@@ -10,7 +10,7 @@ var root = {
     permissions: p,
     startpage: 'catsale',
     router: core.Router(),
-    models: []
+    models: ['catsale.tier', 'catsale.agency', 'catsale.product.commission']
 };
 
 // root.init = function(app){
