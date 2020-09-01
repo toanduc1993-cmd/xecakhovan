@@ -36,6 +36,9 @@ class Model{
                 this.primaryKeys.push(c);
             }
             if (field.relationship && field.relationship.model){
+                if (field.relationship.model === "self"){
+                    field.relationship.model = this;
+                }
                 let fields = this.fields[c].relationship.model.columns;
                 this.fields[c].relationship.to = this.fields[c].relationship.model.tableName;
                 this.selectable = this.selectable.concat(fields.map(f => c + "." + f))
