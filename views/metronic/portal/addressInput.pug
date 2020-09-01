@@ -1,0 +1,127 @@
+script(type="text/x-template", id="tplAddressInput")
+  div
+    datasource(model='res.address', ref="addresses", url-read=url('portal-my-address'))
+      template(v-slot:default="data")
+        div(v-for="item in data.items") 
+          label(class="kt-radio kt-radio--bold kt-radio--brand")
+            input(type="radio", v-model="item.selected", name="selected", :value="item.id", @change="onSelectedChange(item)")
+            span
+            | {{item.line2}} - {{item.display_text}}
+        div
+          a(href="javascript:;", @click="create") Thêm địa chỉ mới
+      span(slot="pager")
+    el-dialog(width="95%", title="Thêm địa chỉ mới", :visible.sync="modal.visible", append-to-body)
+      .form-group.row
+        label.col-2 Tỉnh/Thành phố
+        .col-10
+          model-select(v-model="modal.form.province_id", model="res.address.entity", label="name", :domains="provinceDomains", @change="onProvinceChanged")
+      .form-group.row
+        label.col-2 Quận/Huyện
+        .col-10
+          model-select(v-model="modal.form.district_id", model="res.address.entity", label="name", :domains="districtDomains", @change="onDistrictChanged")
+      .form-group.row
+        label.col-2 Xã/Phường
+        .col-10
+          model-select(v-model="modal.form.ward_id", model="res.address.entity", label="name", :domains="wardDomains", @change="onWardChanged")
+      .form-group.row
+        label.col-2 Số nhà
+        .col-10
+          input.form-control(type='text', required='required', autocomplete='off', v-model="modal.form.line1", placeholder="Tòa nhà, Tầng, vv")
+      .form-group.row
+        label.col-2 SĐT
+        .col-10
+          input.form-control(type='text', required='required', autocomplete='off', v-model="modal.form.line2")
+      
+      span.dialog-footer(slot="footer")
+        button.btn.btn-secondary(@click="_save") Thêm mới
+
+script.
+  Vue.component("address-input", {
+    template: "#tplAddressInput",
+    props: ['value', 'readonly'],
+    data: function(){
+      return {
+        modalVisible: false,
+        readonly: this.readonly,
+        modelId: 'res.address',
+        domains: [],
+        options: {q: ""},
+        page: 1,
+        perpage: 10,
+        busy: false,
+        items: [],
+        total: 0,
+        provinceDomains: [['country', '=', 'vnm'], ['parent', '=', 'NULL']],
+        districtDomains: [['country', '=', 'vnm'], ['parent', '=', 0]],
+        wardDomains: [['country', '=', 'vnm'], ['parent', '=', 0]],
+        selected: this.value,
+        modal: {
+          form: {},
+          visible: false
+        }
+      }
+    },
+    watch: {
+      value: function(val){
+          this.selected = val;
+      }
+    },
+    mounted: function(){
+      this.$refs.addresses.read();
+    },
+    methods: {
+      validate: function(){ 
+        if (!this.modal.form.line2) return false;
+        return true;
+      },
+      onProvinceChanged: function(province){
+        this.districtDomains = [['parent', '=', province.id]];
+        this.modal.form.province = province.name;
+        this.modal.form.country = province.country;
+      },
+      onDistrictChanged: function(district){
+        this.wardDomains = [['parent', '=', district.id]];
+        this.modal.form.district = district.name;
+      },
+      onSelectedChange: function(e){
+        if (e.id){
+          this.$emit("input", e.id);
+        }
+      },
+      onWardChanged: function(e){
+        this.modal.form.ward = e.name;
+      },
+      create: function(){
+        this.modal.title = "Tạo mới";
+        this.modal.is_new = true;
+        this.modal.visible = true;
+      },
+      select: function(item){
+        this.items.map(function(i){i.selected = false; return i;})
+        item.selected = item.id;
+      },
+      _save: function(){
+        if (!this.validate()) {
+          toastr.warning("Dữ liệu không hợp lệ");
+          return;
+        }
+        if (this.busy) return;
+        this.busy = true;
+        var vm = this;
+        this.$http.post('/system/model/execute', {
+          model:  'res.address', method: 'add_mine',
+          args: [vm.modal.form]
+        }).then(function(res){
+          vm.busy = false;
+          vm.modal.visible = false;
+          var n = res.body.result;
+          vm.$refs.addresses.read().then(r => {
+          });
+        }, function(res){
+          vm.busy = false;
+          toastr.error(res.body.message || "failed");
+        })
+      },
+      //end of methods
+    }
+  })

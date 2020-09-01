@@ -1,0 +1,21 @@
+script(type="text/x-template", id="tplProductInput")
+  el-dialog(title="Sản phẩm", :visible.sync="visible", width="40%", v-on:update:visible="close(visible)")
+    .form-group
+      label Sản phẩm
+      model-select(v-model="form.product_id", model="product", label="display_name", @change="product_change")
+    .form-group.row
+      .col-md-4
+        label Số lượng 
+        input.form-control(type='number', v-model.number="form.quantity")
+      .col-md-8
+        label Đơn vị  
+        model-select(v-model="form.unit_id", model="res.unit", label="display_name", method="list", :domains="[['category_id.code','=', 'unit']]", @change="unit_change")
+    .form-group
+      label Giá
+      input.form-control(type='text', v-model.number="form.price")
+    span.dialog-footer(slot="footer")
+      button.btn.btn-default(type='button', @click="close(false)") Đóng
+      |  
+      button.btn.btn-primary(type='button', @click="_add(false)") Thêm &amp; Tiếp
+      |  
+      button.btn.btn-primary(type='button', @click="_add(true)") Thêm         

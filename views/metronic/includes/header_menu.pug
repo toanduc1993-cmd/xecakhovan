@@ -1,0 +1,141 @@
+// begin:: Header
+#kt_header.kt-header.kt-grid__item.kt-header--fixed
+  // begin:: Header Menu
+  button#kt_header_menu_mobile_close_btn.kt-header-menu-wrapper-close
+    i.la.la-close
+  #kt_header_menu_wrapper.kt-header-menu-wrapper
+    #kt_header_menu.kt-header-menu.kt-header-menu-mobile.kt-header-menu--layout-default
+      ul.kt-menu__nav
+        li.kt-menu__item.kt-menu__item--submenu.kt-menu__item--rel.kt-menu__item--active(data-ktmenu-submenu-toggle='click', aria-haspopup='true')
+          a.kt-menu__link.kt-menu__toggle(href='javascript:;')
+            span.kt-header__topbar-icon
+              svg.kt-svg-icon(xmlns='http://www.w3.org/2000/svg', xmlns:xlink='http://www.w3.org/1999/xlink', width='24px', height='24px', viewBox='0 0 24 24', version='1.1')
+                g(stroke='none', stroke-width='1', fill='none', fill-rule='evenodd')
+                  rect#bound(x='0', y='0', width='24', height='24')
+                  rect#Rectangle-7(fill='#000000', x='4', y='4', width='7', height='7', rx='1.5')
+                  path#Combined-Shape(d='M5.5,13 L9.5,13 C10.3284271,13 11,13.6715729 11,14.5 L11,18.5 C11,19.3284271 10.3284271,20 9.5,20 L5.5,20 C4.67157288,20 4,19.3284271 4,18.5 L4,14.5 C4,13.6715729 4.67157288,13 5.5,13 Z M14.5,4 L18.5,4 C19.3284271,4 20,4.67157288 20,5.5 L20,9.5 C20,10.3284271 19.3284271,11 18.5,11 L14.5,11 C13.6715729,11 13,10.3284271 13,9.5 L13,5.5 C13,4.67157288 13.6715729,4 14.5,4 Z M14.5,13 L18.5,13 C19.3284271,13 20,13.6715729 20,14.5 L20,18.5 C20,19.3284271 19.3284271,20 18.5,20 L14.5,20 C13.6715729,20 13,19.3284271 13,18.5 L13,14.5 C13,13.6715729 13.6715729,13 14.5,13 Z', fill='#000000', opacity='0.3')
+            
+          .kt-menu__submenu.kt-menu__submenu--classic.kt-menu__submenu--left
+            ul.kt-menu__subnav
+              li.kt-menu__item(aria-haspopup='true')
+                a.kt-menu__link(href=url("admin-dashboard"))
+                  span.kt-menu__link-text Dashboard
+              each nav in appNavigations
+                li.kt-menu__item(aria-haspopup='true')
+                  a.kt-menu__link(href=url(nav.url))
+                    span.kt-menu__link-text #{nav.text}
+        li.kt-menu__item
+          a(href=url(homeUrl))
+            h3 #{moduleName}    
+        each item in moduleNavigations
+          li.kt-menu__item.kt-menu__item--submenu.kt-menu__item--rel(data-ktmenu-submenu-toggle='click', aria-haspopup='true')
+            if item.url == '#'
+              a.kt-menu__link.kt-menu__toggle(href='javascript:;')
+                span.kt-menu__link-text #{item.text}
+            else
+              a.kt-menu__link(href=url(item.url, item.params))
+                span.kt-menu__link-text #{item.text}
+            if item.children && item.children.length
+              .kt-menu__submenu.kt-menu__submenu--classic.kt-menu__submenu--left
+                ul.kt-menu__subnav
+                  each sub in item.children
+                    li.kt-menu__item(aria-haspopup='true')
+                      a.kt-menu__link(href=url(sub.url, sub.params))
+                        span.kt-menu__link-text #{sub.text}
+                        if sub.children && sub.children.length
+                          i.kt-menu__hor-arrow.la.la-angle-right
+                      if sub.children && sub.children.length
+                        .kt-menu__submenu.kt-menu__submenu--classic.kt-menu__submenu--right
+                          ul.kt-menu__subnav
+                            each sub2 in sub.children
+                              li.kt-menu__item(aria-haspopup='true')
+                                a.kt-menu__link(href=url(sub2.url, sub2.params))
+                                  i.kt-menu__link-bullet.kt-menu__link-bullet--dot
+                                    span
+                                  span.kt-menu__link-text #{sub2.text}
+    
+  // end:: Header Menu
+  // begin:: Header Topbar
+  .kt-header__topbar
+    // begin: Search
+    // begin: Search
+    #kt_quick_search_toggle.kt-header__topbar-item.kt-header__topbar-item--search.dropdown
+      .kt-header__topbar-wrapper(data-toggle='dropdown', data-offset='10px,0px')
+        span.kt-header__topbar-icon
+          svg.kt-svg-icon(xmlns='http://www.w3.org/2000/svg', xmlns:xlink='http://www.w3.org/1999/xlink', width='24px', height='24px', viewBox='0 0 24 24', version='1.1')
+            g(stroke='none', stroke-width='1', fill='none', fill-rule='evenodd')
+              rect#bound(x='0', y='0', width='24', height='24')
+              path#Path-2(d='M14.2928932,16.7071068 C13.9023689,16.3165825 13.9023689,15.6834175 14.2928932,15.2928932 C14.6834175,14.9023689 15.3165825,14.9023689 15.7071068,15.2928932 L19.7071068,19.2928932 C20.0976311,19.6834175 20.0976311,20.3165825 19.7071068,20.7071068 C19.3165825,21.0976311 18.6834175,21.0976311 18.2928932,20.7071068 L14.2928932,16.7071068 Z', fill='#000000', fill-rule='nonzero', opacity='0.3')
+              path#Path(d='M11,16 C13.7614237,16 16,13.7614237 16,11 C16,8.23857625 13.7614237,6 11,6 C8.23857625,6 6,8.23857625 6,11 C6,13.7614237 8.23857625,16 11,16 Z M11,18 C7.13400675,18 4,14.8659932 4,11 C4,7.13400675 7.13400675,4 11,4 C14.8659932,4 18,7.13400675 18,11 C18,14.8659932 14.8659932,18 11,18 Z', fill='#000000', fill-rule='nonzero')
+      .dropdown-menu.dropdown-menu-fit.dropdown-menu-right.dropdown-menu-anim.dropdown-menu-lg
+        #kt_quick_search_inline.kt-quick-search.kt-quick-search--inline
+          form.kt-quick-search__form(method='get')
+            .input-group
+              .input-group-prepend
+                span.input-group-text
+                  i.flaticon2-search-1
+              input.form-control.kt-quick-search__input(type='text', placeholder='Search...')
+              .input-group-append
+                span.input-group-text
+                  i.la.la-close.kt-quick-search__close
+          .kt-quick-search__wrapper.kt-scroll(data-scroll='true', data-height='300', data-mobile-height='200')
+    // end: Search
+    // begin: Quick panel toggler
+    .kt-header__topbar-item.kt-header__topbar-item--quick-panel(data-toggle='kt-tooltip', title='Quick panel', data-placement='right')
+      span#kt_quick_panel_toggler_btn.kt-header__topbar-icon
+        svg.kt-svg-icon(xmlns='http://www.w3.org/2000/svg', xmlns:xlink='http://www.w3.org/1999/xlink', width='24px', height='24px', viewBox='0 0 24 24', version='1.1')
+          g(stroke='none', stroke-width='1', fill='none', fill-rule='evenodd')
+            rect#bound(x='0', y='0', width='24', height='24')
+            rect#Rectangle-7(fill='#000000', x='4', y='4', width='7', height='7', rx='1.5')
+            path#Combined-Shape(d='M5.5,13 L9.5,13 C10.3284271,13 11,13.6715729 11,14.5 L11,18.5 C11,19.3284271 10.3284271,20 9.5,20 L5.5,20 C4.67157288,20 4,19.3284271 4,18.5 L4,14.5 C4,13.6715729 4.67157288,13 5.5,13 Z M14.5,4 L18.5,4 C19.3284271,4 20,4.67157288 20,5.5 L20,9.5 C20,10.3284271 19.3284271,11 18.5,11 L14.5,11 C13.6715729,11 13,10.3284271 13,9.5 L13,5.5 C13,4.67157288 13.6715729,4 14.5,4 Z M14.5,13 L18.5,13 C19.3284271,13 20,13.6715729 20,14.5 L20,18.5 C20,19.3284271 19.3284271,20 18.5,20 L14.5,20 C13.6715729,20 13,19.3284271 13,18.5 L13,14.5 C13,13.6715729 13.6715729,13 14.5,13 Z', fill='#000000', opacity='0.3')
+    // end: Quick panel toggler
+    // begin: Language bar
+    .kt-header__topbar-item.kt-header__topbar-item--langs
+      .kt-header__topbar-wrapper(data-toggle='dropdown', data-offset='10px,0px')
+        span.kt-header__topbar-icon
+          img(src=`/themes/${app.theme}/media/flags/020-flag.svg`, alt='')
+      .dropdown-menu.dropdown-menu-fit.dropdown-menu-right.dropdown-menu-anim.dropdown-menu-top-unround
+        ul.kt-nav.kt-margin-t-10.kt-margin-b-10
+          li.kt-nav__item.kt-nav__item--active
+            a.kt-nav__link(href='#')
+              span.kt-nav__link-icon
+                img(src=`/themes/${app.theme}/media/flags/020-flag.svg`, alt='')
+              span.kt-nav__link-text English
+          li.kt-nav__item
+            a.kt-nav__link(href='#')
+              span.kt-nav__link-icon
+                img(src=`/themes/${app.theme}/media/flags/017-germany.svg`, alt='')
+              span.kt-nav__link-text German
+    // end: Language bar
+    // begin: User Bar
+    .kt-header__topbar-item.kt-header__topbar-item--user
+      .kt-header__topbar-wrapper(data-toggle='dropdown', data-offset='0px,0px')
+        .kt-header__topbar-user
+          span.kt-header__topbar-welcome.kt-hidden-mobile Hi,
+          span.kt-header__topbar-username.kt-hidden-mobile #{user.name}
+          img(alt='Pic', src=`/themes/${app.theme}/media/users/default.jpg`)
+          //-use below badge element instead the user avatar to display username's first letter(remove kt-hidden class to display it)
+          //-span.kt-badge.kt-badge--username.kt-badge--unified-success.kt-badge--lg.kt-badge--rounded.kt-badge--bold S
+      .dropdown-menu.dropdown-menu-fit.dropdown-menu-right.dropdown-menu-anim.dropdown-menu-top-unround.dropdown-menu-xl
+        // begin: Head
+        .kt-user-card.kt-user-card--skin-dark.kt-notification-item-padding-x(style=`background-image: url(/themes/${app.theme}/media/misc/bg-1.jpg)`)
+          .kt-user-card__avatar
+            img(alt='Pic', src=`/themes/${app.theme}/media/users/default.jpg`)
+            //-use below badge element instead the user avatar to display username's first letter(remove kt-hidden class to display it)
+            //-span.kt-badge.kt-badge--lg.kt-badge--rounded.kt-badge--bold.kt-font-success S
+          .kt-user-card__name
+            | #{user.name}
+          
+        // end: Head
+        // begin: Navigation
+        .kt-notification
+          a.kt-notification__item(href=url('user-profile'))
+            .kt-notification__item-icon
+              i.flaticon2-calendar-3.kt-font-success
+            .kt-notification__item-details
+              .kt-notification__item-title.kt-font-bold
+                | My Profile
+              .kt-notification__item-time
+                | Account settings and more
+          .kt-notification__custom
+            a.btn.btn-label-brand.btn-sm.btn-bold(href=url('logout')) Sign Out

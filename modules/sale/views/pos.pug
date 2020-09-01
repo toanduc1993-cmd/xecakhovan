@@ -1,0 +1,617 @@
+extends /layout 
+block vars
+  - var title = "Sales"
+  - var modelId = "sale.order"
+  - subheaderEnabled = false
+block subheader
+
+block main
+  div#main-ui
+    .row(v-cloak)
+      .col-md-4(v-show="model.session_id")
+        .kt-portlet.kt-portlet--height-fluid
+          .kt-portlet__head
+            .kt-portlet__head-label
+              h3.kt-portlet__head-title #{title}
+            .kt-portlet__head-toolbar
+              .kt-portlet__head-actions
+                .dropdown.dropdown-inline
+                  a.btn.btn-clean.btn-sm.btn-icon.btn-icon.md(data-toggle="dropdown", href="#")
+                    i.flaticon-more-1
+                  .dropdown-menu.dropdown-menu-right
+                    ul.kt-nav
+                      li.kt-nav__item
+                        a.kt-nav__link(href="#", @click="session_close")
+                          i.kt-nav__link-icon.flaticon2-power
+                          span Đóng phiên
+          .kt-portlet__body
+            .kt-section
+              .kt-section
+                .kt-section__content
+                  div
+                    party-input(v-model="model.customer_id", placeholder="Khách hàng")
+                  .my-datatable
+                    table.table.table-striped.table-hover
+                      thead.my-datatable__head
+                        tr
+                          th Sản phẩm
+                          th.text-right SL
+                          th.text-right Giá
+                          th.text-right Thành tiền
+                          th(width="40px")
+                      tbody(v-cloak)
+                        tr(v-for="(item,index) in model.lines")
+                          td.pointer(@click="editline(item)") 
+                            | {{item.product_name}} &nbsp;
+                            span(class="kt-badge kt-badge--info  kt-badge--rounded", v-if="item.promotions.length") {{item.promotions.length}}
+                          td.text-right.pointer(@click="editline(item)") {{item.quantity | number}}
+                          td.text-right.pointer(@click="editline(item)") {{item.price | number}}
+                          td.text-right.pointer(@click="editline(item)") 
+                            | {{item.price * item.quantity | number}}
+                            span.kt-font-success(v-if="_line_discount(item).discount != 0") 
+                              br 
+                              | {{_line_discount(item).discount | number}}
+                          td 
+                            a(@click="removeline(index)", href="javascript:void(0)")
+                              i.flaticon2-trash
+                        tr(v-for="item in free_products")
+                          td {{item.product_name}}
+                          td.text-right {{item.quantity | number}}
+                          td.text-right 0
+                          td.text-right 0
+                          td 
+
+                        tr.table-primary
+                          th(colspan="3") Tổng SP
+                          td.text-right {{totalItem | number}}
+                          td
+                        tr.table-primary
+                          th(colspan="3") Tiền 
+                          td.text-right {{total | number}}
+                          td
+                        tr.table-success(@click="pdialog.visible=true").pointer
+                          th(colspan="3") 
+                            | KM &nbsp;
+                            span(class="kt-badge kt-badge--info  kt-badge--rounded", v-if="applicable_promotions.length") {{applicable_promotions.length}}
+                          td.text-right {{total_discount | number}}
+                          td
+                        tr.table-primary
+                          th(colspan="3") Thanh toán 
+                          th.text-right {{total + total_discount | number}}
+                          td
+                  div.kt-form__actions
+                    button.btn.btn-primary(@click="hold") Giữ 
+                    |  
+                    button.btn.btn-secondary(@click="reset") Làm lại
+                    button.btn.btn-success(@click="open_payment").pull-right Thanh toán 
+                  br
+                  div
+                    button.btn.btn-secondary(v-for="(h,i) in holds", @click="unhold(i)") SO\#{{i+1}}
+
+      .col-md-8(v-show="model.session_id")
+        .kt-form
+          .form-group 
+            .kt-input-icon.kt-input-icon--right
+              input.form-control(type="text", placeholder="Tìm sản phẩm", v-model="query", @keyup.enter="search")
+              span.kt-input-icon__icon.kt-input-icon__icon--right
+                span
+                  i.flaticon2-search-1      
+        datasource(model="product", ref="products")
+          template(v-slot:default="data")
+            .row
+              .col-md-2(v-for="item in data.items")
+                .kt-portlet.pointer
+                  .kt-portlet__body(@click="addproduct(item)")
+                    span {{item.code}}.{{item.name}}
+      
+      el-dialog(:visible.sync="sdialog.visible",
+        :before-close="sdialog_close",
+        :close-on-click-modal="false", :close-on-press-escape="false", title="Thiết lập phiên bán hàng")
+        .kt-form
+          .alert.alert-info(role="alert", v-if="!sdialog.has_open_session")
+            .alert-text Vui lòng thiết lập các thông tin sau trước khi bắt đầu bán hàng.
+          .alert.alert-warning(role="alert", v-if="sdialog.has_open_session")
+            .alert-text Bạn có một phiên bán hàng chưa đóng, tiếp tục phiên cũ hoặc tạo phiên mới
+          .form-group.row
+            label.col-form-label.col-3 Cửa hàng
+            .col-9
+              model-select(model="sale.store", label="name", v-model="sdialog.store_id")
+          .form-group.row
+            label.col-form-label.col-3 Tiền mặt
+            .col-9
+              cleave.form-control(v-model="sdialog.cash_before_hand", v-auto-select, :options="{numeral: true}")
+          .form-group.row(v-if="sdialog.has_open_session")
+            label.col-form-label.col-3 Thời gian bắt đầu
+            .col-9
+              input.form-control(type="text", readonly, :value="sdialog.open_time | datetime")
+
+        span(slot="footer")
+          button.btn.btn-success(v-if="sdialog.has_open_session", @click="session_close") Đóng phiên cũ
+          |  
+          button.btn.btn-primary(v-if="sdialog.has_open_session", @click="session_continue") Tiếp tục phiên cũ
+          |  
+          button.btn.btn-primary(@click="open_session", v-if="!sdialog.has_open_session") Tạo mới
+
+      el-dialog(:visible.sync="cdialog.visible", title="Đã đóng phiên", width="30%")
+        .kt-form
+          .form-group.row
+            label.col-form-label.col-3 Doanh thu
+            .col-9.text-right
+              h4 {{cdialog.receivable | number}}
+          .form-group.row
+            label.col-form-label.col-3 Tiền mặt
+            .col-9.text-right
+              h4 {{cdialog.receivable_cash | number}}
+        span(slot="footer")
+          button.btn.btn-primary(@click="cdialog.visible=false") OK
+
+      el-dialog(:visible.sync="pdialog.visible", title="Chọn chương trình KM")
+        .mydatatable
+          table.table.table-striped.table-hover
+            thead
+              tr
+                th Chương trình KM
+                th Mô tả
+                th Sử dụng
+            tbody
+              tr(v-for="pro in applicable_promotions").pointer
+                td(@click="_apply(pro)") {{pro.name}}
+                td(@click="_apply(pro)") {{pro.description}}
+                td 
+                  label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand
+                    input(type="checkbox", v-model="pro.used", @change="apply_promotion(pro)")
+                    span
+        span(slot="footer")
+          button.btn.btn-primary(@click="pdialog.visible=false") OK
+      el-dialog(:visible.sync="idialog.visible", :title="idialog.line.product_name", width="40%")
+        .kt-form
+          .form-group.row
+            label.col-3.col-form-label Giá
+            .col-md-9 
+              cleave.text-right.form-control(v-model="idialog.line.price", v-auto-select, :options="{numeral: true}")
+          .form-group.row
+            label.col-3.col-form-label Số lượng
+            .input-group.col-md-9 
+              .input-group-prepend
+                button.btn.btn-secondary(@click="idialog.line.quantity--") -
+              input(type="text", v-auto-select, v-model.number="idialog.line.quantity", @change="line_promo_change()").form-control.text-right
+              .input-group-append
+                button.btn.btn-secondary(@click="idialog.line.quantity++") +
+          .form-group.row
+            label.col-3.col-form-label Khuyến mãi
+            .col-md-9
+              input.form-control.text-right(type="text", readonly, :value="_line_discount(idialog.line).discount | number")
+          .form-group.row(v-if="idialog.promo.free.length")
+            label.col-3.col-form-label Tặng
+            .col-md-9.text-success
+              ul
+                li(v-for="p in idialog.promo.free") {{p.quantity}} {{p.uom_display_name}} {{p.product_name}}
+            
+          .form-group.row.mydatatable
+            table.table.table-hover
+              tbody
+                tr(v-for="pro in idialog.line.promotions")
+                  td {{pro.name}}
+                  td {{pro.description}}
+                  td
+                    label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand
+                      input(type="checkbox", v-model="idialog.line.selected_promo[pro.id]", @change="line_promo_change(pro)")
+                      span
+
+        span(slot="footer")
+          button.btn.btn-primary(@click="idialog.visible=false") OK
+      el-dialog(:visible.sync="paymentdialog.visible", title="Thanh toán")
+        .kt-form
+          .form-group.row
+            label.col-3.col-form-label Tổng SP
+            .col-md-9.text-right 
+              h3 {{totalItem | number}}
+          .form-group.row
+            label.col-3.col-form-label Số tiền cần thanh toán
+            .col-md-9.text-right 
+              h3 {{total + total_discount | number}}      
+          .form-group.row
+            label.col-3.col-form-label Phương thức thanh toán
+            .col-md-9 
+              .kt-radio-inline
+                label.kt-radio
+                  input(type="radio", name="payment", value="cash", v-model="paymentdialog.payment", @change="payment_change")
+                  | Tiền mặt
+                  span 
+                label.kt-radio
+                  input(type="radio", name="payment", value="card", v-model="paymentdialog.payment", @change="payment_change")
+                  | Thẻ
+                  span 
+          .form-group.row
+            label.col-3.col-form-label Khách đưa
+            .col-md-9 
+              cleave.form-control.text-right(type="text", v-auto-select, v-model="paymentdialog.receive", :options="{numeral: true}", :disabled="paymentdialog.payment!='cash'")      
+          .form-group.row
+            label.col-3.col-form-label Trả lại
+            .col-md-9       
+              input.form-control.text-right(type="text", readonly, :value="paymentdialog.receive-(total + total_discount) | number")
+        span(slot="footer")
+          button.btn.btn-primary(@click="post") OK
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  link(rel='stylesheet', href='/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.css')
+block script
+  script(src="/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.js")
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  include /components/addressInput
+  include /components/productInput
+  include /components/partyInput
+  script.
+    var categoryCache = {};
+    var templateModel = { name: '', code: '', type: 'warehouse', parent_id: 0, active: true};
+    function addOnce(arr, item){
+      if (!arr.find(a => a == item)){
+        arr.push(item);
+        return true;
+      }
+      return false;
+    }
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        model: {
+          customer_id: #{default_customer_id},
+          lines: [],
+          discount: 0,
+          session_id: 0
+        },
+        domains: [],
+        promotions: [],
+        applicable_promotions: [],
+        pdialog: {
+          visible: false
+        },
+        sdialog: {visible: false, has_open_session: false, store_id: 0, cash_before_hand: 0, open_time: new Date()},
+        idialog: {visible: false, line: {}, promo: {discount: 0, free: []}},
+        cdialog: {visible: false},
+        paymentdialog:{
+          visible: false,
+          payment: 'cash',
+          receive: 0,
+        },
+        query: "",
+        modelId: '#{modelId}',
+        holds: [],
+      },
+      computed: {
+        totalItem: function(){
+          var freeproduct = this.free_products.reduce((s, p) => { return s + p.quantity}, 0);
+          return this.model.lines.reduce(function(t, i){ return t + i.quantity}, 0) + freeproduct;
+        },
+        total: function(){
+          var c = this._line_discount;
+          return this.model.lines.reduce(function(t, i){ return t + (i.quantity * i.price) + c(i).discount }, 0);
+        },
+        free_products: function(){
+          var promotions = this.applicable_promotions.filter(function(p){ return p.used && p.free && p.free.product && p.apply_for == 2 })
+                                                     .map(p => p.free);
+          for(var line of this.model.lines){
+            var d = this._line_discount(line);
+            for(var f of d.free){
+              f.receive_quantity = f.quantity;
+              promotions.push(f);
+            }
+          }
+          var products = [];
+          for(var p of promotions){
+            var _p = products.find(pd => pd.product_id == p.product);
+            if (_p){
+              _p.quantity += p.receive_quantity;
+            }else{
+              products.push({
+                product_id: p.product, product_name: p.product_code + "." + p.product_name,
+                quantity: p.receive_quantity
+              })
+            }
+          }
+          return products;
+        },
+        total_discount: function(){
+          return this.applicable_promotions.filter(function(p){ return p.used && p.discount})
+                                    .reduce(function(s, p){ return s + p.discount}, 0);
+        }
+      },
+      watch: {
+        model: {
+          handler(val){
+            this.refresh_promotion();
+          },
+          deep: true
+        }
+      },
+      created: function(){
+        this.load_promotions();
+      },
+      mounted: function(){
+        this.precheck();
+      },
+      methods: {
+        precheck: function(){
+          var vm = this;
+          this.busy = true;
+          this.$http.post('#{url("common-model-execute")}', 
+            {model: 'sale.session', method: 'check_open', args: []}).then(res => {
+            if (res.body.ok){
+              vm.sdialog.visible = true;
+              if (res.body.result){
+                vm.sdialog.has_open_session = true;
+                vm.sdialog.store_id = res.body.result.store_id;
+                vm.sdialog.cash_before_hand = res.body.result.cash_before_hand;
+                vm.sdialog.open_time = res.body.result.open_time;
+                vm.sdialog.session_id = res.body.result.id;
+              }else{
+                vm.sdialog.has_open_session = false;
+              }
+            }else{
+              toastr.error(res.body.message);
+            }
+            this.busy = false;
+          }, function(){this.busy = false});
+        },
+        open_session: function(){
+          if (this.busy == true) return;
+          this.busy = true;
+          var vm = this;
+          this.$http.post('#{url("common-model-execute")}', 
+            {model: 'sale.session', method: 'open', args: [this.sdialog]}).then(res => {
+            if (res.body.ok){
+              vm.model.session_id = res.body.result.id;
+              vm.sdialog.visible = false;
+            }else{
+              toastr.error(res.body.message);
+            }
+            this.busy = false;
+          }, this._handle_error);
+        },
+        session_close: function(){
+          if (this.busy == true) return;
+          this.busy = true;
+          var vm = this;
+          this.$http.post('#{url("common-model-execute")}', 
+            {model: 'sale.session', method: 'close', args: [vm.sdialog.session_id]}).then(res => {
+            if (res.body.ok){
+              vm.cdialog.visible = true;
+              vm.cdialog.receivable = res.body.result.receivable;
+              vm.cdialog.receivable_cash = res.body.result.receivable_cash;    
+              vm.sdialog.has_open_session = false;
+              vm.sdialog.cash_before_hand = 0;
+              vm.model.session_id=0;
+              vm.sdialog.visible = true;
+            }else{
+              toastr.error(res.body.message);
+            }
+            this.busy = false;
+          }, this._handle_error);
+        },
+        session_continue: function(){
+          if (this.sdialog.session_id){
+            this.model.session_id = this.sdialog.session_id;
+            this.sdialog.visible = false;
+          }
+        },
+        sdialog_close: function(done){
+
+        },
+        reset: function(){
+          this.model.customer_id = #{default_customer_id};
+          this.model.lines = [];
+          this.promotions.map(p => {p.used = false; return p});
+          this.load_promotions();
+        },
+        hold: function(){
+          if (this.model.lines.length < 1) return;
+          this.holds.push({
+            customer_id: this.model.customer_id,
+            lines: this.model.lines,
+            promotions: this.applicable_promotions.filter(p => p.used).map(p => p.id)
+          });
+          this.reset();
+          this.holds[this.holds.length-1].lines.map(l => {l.promotions = []});
+        },
+        unhold: function(i){
+          //todo: hold or save current?
+          var d = this.holds[i];
+          this.model.customer_id = d.customer_id;
+          this.model.lines = d.lines;
+          this.promotions.map(p => {
+            p.used = d.promotions.includes(p.id);
+            return p;
+          })
+          this.holds.splice(i, 1);
+        },
+        addproduct: function(product){
+          var _line = this.model.lines.find(function(l){ return l.product_id == product.id});
+          if (_line){
+            _line.quantity ++;
+          }else{
+            this.model.lines.push({
+              code: product.code,
+              product_id: product.id,
+              product_name: product.name,
+              price: product.list_price,
+              quantity: 1,
+              unit_id: product.default_uom,
+              category_id: product.category_id,
+              manufacturer_id: product.manufacturer_id,
+              discount: 0,
+              free: {},
+              selected_promo: {},
+              promotions: []
+            });
+          }
+        },
+        editline: function(line){
+          this.idialog.visible = true;
+          this.idialog.line = line;
+          this.idialog.promo = this._line_discount(line);
+        },
+        line_promo_change: function(pro){
+          if (pro && !pro.mutual_apply){
+            this.idialog.line.selected_promo = {};
+            this.idialog.line.selected_promo[pro.id] = true;
+          }
+          this.idialog.promo = this._line_discount(this.idialog.line);
+        },
+        removeline: function(i){
+          this.model.lines.splice(i, 1);
+        },
+        open_payment: function(){
+          this.paymentdialog.visible = true;
+          this.paymentdialog.receive = this.total + this.total_discount;
+          this.paymentdialog.payment = 'cash';
+        },
+        payment_change: function(){
+          this.paymentdialog.receive = this.total + this.total_discount;
+        },
+        load_promotions: function(){
+          this.$http.get('#{url("sale-active-promotion")}').then(function(res){
+            this.promotions = res.body.promotions.map(function(p){ p.used = false; return p;});
+          });
+        },
+        _line_discount: function(line){
+          var discount = 0;
+          if (!line.promotions){
+            return {discount, free: []}
+          }
+          var promotions = line.promotions.filter(p => line.selected_promo[p.id] == true);
+          var value = line.quantity * line.price;
+          var free = {};
+          
+          for(var i=0; i<promotions.length; i++){
+            var pro = promotions[i];
+            let _discount = 0;
+            if (pro.discount_rate > 0){
+              _discount = value * pro.discount_rate / 100;
+            }
+            if (pro.discount_fixed > 0 && pro.discount_fixed > _discount){
+              _discount = pro.discount_fixed;
+            }
+            discount += _discount;
+            if (pro.free && pro.free.product){
+              let q = pro.free.quantity;
+              if (pro.free.based_on == "value"){
+                q = Math.floor(value / pro.free.rate)
+              }
+              if (pro.free.based_on == "quantity"){
+                q = Math.floor(line.quantity / pro.free.rate)
+              }
+              if (q > pro.free.max){
+                q = pro.free.max;
+              }
+              free[pro.id] = Object.assign({}, pro.free);
+              free[pro.id].quantity = q;
+            }
+          }
+          return {
+            free: Object.values(free),
+            discount: -discount,
+          }
+        },
+        _apply: function(pro){
+          pro.used = !pro.used;
+          this.apply_promotion(pro);
+        },
+        apply_promotion: function(pro){
+          if (!pro.used){
+            return;
+          }
+          if (!pro.mutual_apply){
+            //remove all current used
+            this.applicable_promotions.filter(p => p.used && p.apply_for == 2 && p.id != pro.id)
+                                      .map(p => {p.used = false; return p});
+          }else{
+            this.applicable_promotions.filter(p => p.used && p.apply_for == 2 && !p.mutual_apply)
+                                      .map(p => {p.used = false; return p});
+          }
+          let discount = 0;
+          if (pro.discount_rate > 0){
+            discount = this.total * pro.discount_rate / 100;
+          }
+          if (pro.discount_fixed > 0 && pro.discount_fixed > discount){
+            discount = pro.discount_fixed;
+          }
+          pro.discount = -discount;
+          if (pro.free && pro.free.product){
+            let q = pro.free.quantity;
+            if (pro.free.based_on == "value"){
+              q = Math.floor(this.total / pro.free.rate)
+            }
+            if (q > pro.free.max){
+              q = pro.free.max;
+            }
+            pro.free.receive_quantity = q;
+          }
+        },
+        refresh_promotion: function(){
+          this.applicable_promotions = [];
+          for(var i=0; i<this.promotions.length; i++){
+            var pro = this.promotions[i];
+            if (pro.apply_for == 1){ //km cho san pham
+              for(var li=0; li<this.model.lines.length; li++){
+                //info
+                var line = this.model.lines[li];
+                line.value = line.quantity * line.price;
+                if (is_belongs(line, pro.domains)){
+                  if (addOnce(line.promotions, pro)){
+                    if (!pro.mutual_apply){
+                      line.selected_promo = {};  
+                    }
+                    line.selected_promo[pro.id] = true;
+                  }
+                }else{
+                  if (line.promotions.find(p => p == pro)){
+                    line.promotions = line.promotions.filter(p => p != pro);
+                    delete line.selected_promo[pro.id];
+                  }
+                }
+              }
+            }else if (pro.apply_for == 2){//km cho ca don hang
+              var totalItem = this.model.lines.reduce((s, l) => { return s + l.quantity}, 0);
+              if (is_belongs({value: this.total, quantity: totalItem}, pro.domains)){
+                pro.used = true;
+                this.applicable_promotions.push(pro);
+                this.apply_promotion(pro);
+              }
+            }
+          }
+        },
+        edit: function(item){
+          location.href = '#{url("sale-order")}?id=' + item.id;
+        },
+        search: function(){
+          var domains = ['|', ['code', '=', this.query], ['name', 'ilike', this.query]];
+          this.$refs.products.read(domains)
+        },
+        post: function(){
+          if (this.busy == false) return;
+          this.busy = true;
+          var vm = this;
+          this.model.promotions = this.applicable_promotions.filter(p => p.used);
+          this.model.payment_method = this.paymentdialog.payment;
+          this.$http.post('#{url("common-model-execute")}', 
+            {model: vm.modelId, method: 'pos_order', args: [this.model]}).then(res => {
+            if (res.body.ok){
+              toastr.success(res.body.message);
+              vm.paymentdialog.visible = false;
+              vm.reset();
+            }else{
+              toastr.error(res.body.message);
+            }
+            this.busy = false;
+          }, this._handle_error);
+        },
+        _handle_error: function(res){
+          this.busy = false;
+          toastr.error(res.body.message || "Unknown error");
+        }
+      }
+    });

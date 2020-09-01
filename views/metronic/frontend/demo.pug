@@ -1,0 +1,20 @@
+//-YAML
+  widgets:
+  - ref: home
+    desc: Chính giữa
+    module: ws-text
+  - ref: leftside
+    desc: Cột bên trái
+    module: ws-richtext
+  - ref: logo
+    desc: Logo
+    module: ws-file
+  - ref: banner
+    desc: Banner 
+    module: ws-images
+//--
+
+h2=home
+for b in banner
+  a(href=b.url)
+    img(src=b.file, alt=b.text)

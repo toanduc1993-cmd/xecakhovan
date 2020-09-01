@@ -1,0 +1,174 @@
+extends /layout 
+
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      a.btn.btn-secondary(href=url("admin-roles"))
+        i.flaticon2-back
+        | Quay lại
+      button.btn.btn-success.btn-bold(@click="_save")
+        | Lưu 
+      
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="remove")
+                  i.kt-nav__link-icon.flaticon2-trash
+                  span.kt-nav__link-text Delete
+
+block main
+  .row
+    .col-md-8.offset-md-2
+      .kt-portlet#table_main
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Roles
+          
+        .kt-portlet__body
+          .kt-form.kt-form--label-right
+            .form-group.row
+              label.col-2.col-form-label Name
+              .col-8
+                input.form-control(type="text", v-model="model.name")
+          ul.nav.nav-tabs.nav-tabs-line(role='tablist')
+            li.nav-item
+              a.nav-link.active(data-toggle='tab', href='#kt_tabs_1_1', role='tab') Phân quyền chức năng
+            
+          .tab-content
+            #kt_tabs_1_1.tab-pane.active(role='tabpanel')
+              .kt-form
+                .row
+                  each permission in permissions
+                    .col-3
+                      .kt-heading.kt-heading--sm.kt-heading--space-sm
+                        | #{permission.name}
+                      each item in permission.items
+                        .form-group.form-group-xs.row
+                          label.col-8.form-group-label(for=item.id) #{item.text}
+                          .col-4.kt-align-right
+                            span.kt-switch.kt-switch--sm.kt-switch--brand
+                              label
+                                input(type="checkbox", id=item.id, v-model=`granted['${item.id}']`)
+                                span
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  script(src="/vendors/vue-element/element.min.js")
+  script.
+    function blockTable(text){
+      text = text || "Please wait..."
+      KTApp.block("#table_main", {
+          overlayColor: "#000000",
+          type: "v2",
+          state: "success",
+          message: text
+      })
+    }
+    function unblock(){
+      KTApp.unblock("#table_main");
+    }
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        options: {},
+        domains: [],
+        modelId: 'role',
+        granted: {},
+        keys: !{JSON.stringify(keys)},
+        model: {}
+      },
+      computed: {
+        selected: function(){
+          return this.items.filter(function(e){ return e.selected});
+        }
+      },
+      mounted: function(){
+        this._read(#{recordId});
+      },
+      methods: {
+        cancel: function(){
+          location.href = "?";
+        },
+        remove: function(){
+          //remove selected
+          var vm = this;
+          Swal.fire({
+            title: 'Are you sure?',
+            text: 'This record will be removed',
+            type: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Xóa!',
+            cancelButtonText: 'Hủy'
+          }).then((result) => {
+            if (result.value) {
+              if (vm.busy) return;
+              vm.busy = true;
+              vm.$http.post('#{url("common-model-delete")}', {model: vm.modelId, ids: [#{recordId}]}).then(function(res){
+                toastr.success("Record deleted");
+                vm.busy = false;
+                location.href="?";
+              }, function(res){
+                vm.busy = false;
+                toastr.error("Cannot delete selected records!");
+              });
+            }
+          })
+        },
+        _read: function(id){
+          var self = this;
+          this.$http.post('#{url("common-model-read")}', {model: this.modelId, id: #{recordId}}).then(function(res){
+            var model = res.body.data;
+            var granted = {}
+            if (model.granted !== undefined){
+              let _granted = model.granted.split(",");
+              for(var i=0; i<_granted.length; i++){
+                if (_granted[i]){
+                  granted[_granted[i]] = true;
+                }
+              }
+            }
+            self.model = model;
+            self.granted = granted;
+          });
+        },
+        _save: function(){
+          if (this.busy) return;
+          this.busy = true;
+          var vm = this;
+          //TODO: only update what changes
+          var granted = vm.keys.filter(function(k){
+            return vm.granted[k] == true;
+          })
+          vm.model.granted = granted.join(',');
+          this.$http.post('#{url("common-model-write")}', {
+            model:  vm.modelId,
+            is_new: false,
+            args: vm.model
+          }).then(function(res){
+            vm.busy = false;
+            toastr.success(res.body.message);
+            vm._read();
+            //TODO: only called when permissions is changed
+            vm.$http.post('#{url("event-acl-changed")}', {});
+          }, function(res){
+            vm.busy = false;
+            toastr.error(res.body.message || "failed");
+          })
+        },
+        create: function(){
+          this.modal.title = "Tạo mới";
+          this.modal.is_new = true;
+          this.modal.form = {
+            username: '', fullname: '', active: 1, portal: '1', password: '', roles: []
+          }
+          $('#form_modal').modal('show');
+        },
+      }
+    });

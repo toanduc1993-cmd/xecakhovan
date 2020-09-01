@@ -1,0 +1,59 @@
+script(type="text/x-template", id="tplPartyInput")
+  div
+    model-view.form-control(:modelid="modelId", label="name", :value="selected", v-if="readonly")
+    div.input-group(v-if="!readonly")
+      model-search.form-control(v-model="selected", :model="modelId", label="name",
+        :disabled="readonly"
+       :placeholder="placeholder", @change="onSelectedChange")
+      .input-group-append(v-if="!readonly")
+        button.btn.btn-secondary(@click="showTable")
+          i.flaticon2-search-1
+    el-dialog(title="Party", :visible.sync="modalVisible", width="70%", v-if="!readonly", append-to-body)
+      .row.align-items-center
+        .input-group
+          .input-group-prepend
+            button.btn.btn-secondary Filter
+          input.form-control(type="text", v-model="options.q", @keyup.enter="search")
+          .input-group-append
+            button.btn.btn-secondary(@click="search") Search
+
+      .my-datatable
+        table.table.table-striped.table-hover
+          thead.my-datatable__head
+            tr.heading(role='row')
+              th(width="20px")
+              th(is="sorting-cell", title="Tên", field="name", @sorting="_sort")
+              th(is="sorting-cell", title="SĐT", field="mobile", @sorting="_sort")
+              
+          tbody
+            tr(v-for="item in items", :class="{'table-primary': item.selected}")
+              td(width="20px")
+                label(class="kt-radio kt-radio--bold kt-radio--brand")
+                  input(type="radio", v-model="item.selected", name="selected", :value="item.id")
+                  span
+              td(@click="select(item)", @dblclick="ok(item)").cursor-pointer {{item.name}}
+              td(@click="select(item)", @dblclick="ok(item)").cursor-pointer {{item.mobile}}
+      
+      el-dialog(width="60%", title="Thêm party mới", :visible.sync="modal.visible", append-to-body)
+        .form-group.row
+          label.col-2 Tên 
+          .col-10
+            input.form-control(type='text', required='required', autocomplete='off', v-model="modal.form.name")
+        .form-group.row
+          label.col-2 SĐT
+          .col-10
+            input.form-control(type='text', required='required', autocomplete='off', v-model="modal.form.mobile")
+        span.dialog-footer(slot="footer")
+          button.btn.btn-secondary(@click="_save") Thêm mới
+
+      el-pagination(background, 
+        layout="sizes, prev, pager, next", :total="total", 
+        :current-page.sync="page", :page-size.sync="perpage", 
+        @current-change="_read()", @size-change="_read()")
+
+      span.dialog-footer(slot="footer")
+        button.btn.btn-secondary(@click="create") Thêm mới
+        |  
+        button.btn.btn-secondary(@click="search") Tìm
+        |  
+        button.btn.btn-primary(@click="ok") OK

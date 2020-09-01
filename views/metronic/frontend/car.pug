@@ -1,0 +1,18 @@
+//-YAML
+  widgets:
+  - ref: demo
+    desc:  Menu
+    module: ws-yaml
+//--
+
+html(lang="en")
+  head
+    meta(charset="UTF-8")
+    meta(name="viewport", content="width=device-width, initial-scale=1.0")
+    title IPCOMS Platform
+  body(style="text-align: center")
+    h2 Welcome to IPCOMS Back Office Platform
+    if user
+      a(href=url("admin-dashboard")) Go to dashboard
+    else
+      a(href=url("login")) Go to login

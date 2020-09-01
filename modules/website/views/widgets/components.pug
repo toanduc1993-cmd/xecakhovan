@@ -1,0 +1,145 @@
+script(type="text/x-template", id="tplc_text")
+  input.form-control(type='text', v-model="text", @change="onchange")
+script(type="text/x-template", id="tplc_richtext")
+  div
+    summernote(v-model="html", :options="content_options", @change="onchange")
+script(type="text/x-template", id="tplc_file")
+  div
+    div.input-group
+      input.form-control(type='text', v-model="url", @change="onchange")
+      .input-group-append
+        button.btn.btn-primary(title='Chọn file', @click="browse")
+          | Chọn file
+script(type="text/x-template", id="tplc_images")
+  div
+    .form-group.row.align-items-top(v-for="(image, i) in images")
+      .col-md-3
+        .image-wrap.image-wrap--small
+          img(:src="image.file")
+      .col-md-9
+        .kt-form__group--inline.kt-margin-b-10
+          .kt-form__control
+            input.form-control(type='text', v-model="image.url", placeholder="Link to", @change="onchange")
+        .kt-form__group--inline.kt-margin-b-10
+          .kt-form__control
+            input.form-control(type='text', v-model="image.text", placeholder="Line 1", @change="onchange")
+        .kt-form__group--inline.kt-margin-b-10
+          .kt-form__control
+            input.form-control(type='text', v-model="image.line2", placeholder="Line 2", @change="onchange")
+        .kt-form__group--inline.kt-margin-b-10
+          .kt-form__control
+            textarea.form-control(v-model="image.line3", placeholder="Line 3", @change="onchange")
+        .kt-form__group--inline.kt-margin-b-10
+          button.btn.btn-danger.btn-icon(@click="remove(i)")
+            i.la.la-trash-o
+    div
+      button.btn.btn-primary.btn-icon(@click="add")
+        i.la.la-plus
+script(type="text/x-template", id="tplc_yaml")
+  div
+    textarea.form-control(v-model="raw", @change="onchange", rows=10)
+
+script(src="//cdn.tinymce.com/4/tinymce.min.js") 
+script(src="/vendors/js-yaml/js-yaml.min.js")
+script.
+  Vue.component('ws-yaml', {
+    template: '#tplc_yaml',
+    props: ['value'],
+    data: function(){
+      return {
+        raw: jsyaml.safeDump(this.value.info || {})
+      }
+    },
+    methods: {
+      onchange: function(){
+        this.value.info = jsyaml.safeLoad(this.raw);
+        this.$emit('input', this.value);
+      }
+    }
+  })
+  Vue.component("ws-images", {
+    template: "#tplc_images",
+    props: ['value'],
+    data: function(){
+      return {
+        images: this.value.info || []
+      };
+    },
+    methods: {
+      onchange: function(){
+        this.value.info = this.images;
+        this.$emit('input', this.value);
+      },
+      add: function(){
+        var vm = this;
+        KTUtil.fileManager(function(file){
+          vm.images.push({
+            file: file.url,
+            text: '', line2: '', line3: '',
+            url: ''
+          })
+          vm.onchange();
+        })
+      },
+      remove: function(i){
+        this.images.splice(i, 1);
+        this.onchange();
+      },
+    }
+  });
+  Vue.component("ws-text", {
+    template: "#tplc_text",
+    props: ['value'],
+    data: function(){
+      return {
+        text: this.value.info || ""
+      };
+    },
+    methods: {
+      onchange: function(){
+        this.value.info = this.text;
+        this.$emit('input', this.value);
+      }
+    }
+  });
+  Vue.component("ws-file", {
+    template: "#tplc_file",
+    props: ['value', 'type'],
+    data: function(){
+      return {
+        url: this.value.info || ""
+      };
+    },
+    mounted: function(){},
+    methods: {
+      onchange: function(){
+        this.value.info = this.url;
+        this.$emit('input', this.value);
+      },
+      browse: function(){
+        var vm = this;
+        KTUtil.fileManager(function(file){
+          vm.url = file.url;
+          vm.onchange();
+        })
+      }
+    }
+  });
+  Vue.component("ws-richtext", {
+    template: "#tplc_richtext",
+    props: ['value'],
+    data: function(){
+      return {
+        options: [],
+        content_options: {height: 200},
+        model: this.value,
+        html: this.value.info
+      };
+    },
+    methods: {
+      onchange: function(html){
+        this.model.info = html;
+        this.$emit('input', this.model);
+      }
+    }
+  });

@@ -1,0 +1,192 @@
+extends /layout 
+block vars
+  - var title = "Page"
+  - var modelId = "website.page"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      button.btn.btn-success.btn-bold(@click="_save")
+        | Lưu 
+      button.btn.btn-secondary(@click="cancel")
+        | Hủy 
+      
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="remove")
+                  i.kt-nav__link-icon.flaticon2-trash
+                  span.kt-nav__link-text Delete
+
+block main
+  .row
+    .col-md-8.offset-md-2
+      .kt-portlet#table_main
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title #{title}: {{model.name}}
+          
+        .kt-portlet__body
+          .kt-form.kt-form--label-right
+            .form-group
+              label URL
+              input.form-control(type='text', required='required', autocomplete='off', v-model="model.code")
+            .form-group
+              label Tên
+              input.form-control(type='text', v-model="model.name")
+            .form-group
+              label Mô tả
+              input.form-control(type='text', v-model="model.description")  
+            .form-group
+              label Layout 
+              el-select(v-model="model.layout", filterable, placeholder="Layout")
+                el-option(key="0", label="None", value="0")
+                each p in pages
+                  el-option(key=p.id, label=p.name, value=p.id)
+            .form-group
+              label View 
+              el-select(v-model="view.selected", filterable, placeholder="View", value-key="name", @change="view_changed")
+                el-option(v-for="item in view.items", :key="item.name", :label="item.name", :value="item")
+
+          ul.nav.nav-tabs.nav-tabs-line(role='tablist')
+            li.nav-item
+              a.nav-link.active(data-toggle='tab', href='#kt_tabs_1_1', role='tab') Widgets
+            
+          .tab-content
+            #kt_tabs_1_1.tab-pane.active(role='tabpanel')
+              .kt-form
+                .form-group.row(v-for="w in model.widgets")
+                  label.col-lg-3.col-form-label {{w.desc}}:
+                  .col-lg-9
+                    component(v-bind:is="w.module", v-model="w")
+                    span.form-text.text-muted {{w.module}}:{{w.ref}}
+                  
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  link(rel='stylesheet', href='/vendors/summernote/summernote.css')
+block script
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/vendors/summernote/summernote.min.js")
+  include ./widgets/components
+  script.
+    function blockTable(text){
+      text = text || "Please wait..."
+      KTApp.block("#table_main", {
+          overlayColor: "#000000",
+          type: "v2",
+          state: "success",
+          message: text
+      })
+    }
+    function unblock(){
+      KTApp.unblock("#table_main");
+    }
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        dummy: {},
+        busy: false,
+        options: {},
+        domains: [],
+        allChecked: false,
+        modelId: '#{modelId}',
+        view: {items: !{JSON.stringify(views)}, selected: {}},
+        model: {}
+      },
+      computed: {
+      },
+      mounted: function(){
+        this._read();
+      },
+      methods: {
+        view_changed: function(){
+          if (!this.view.selected) return [];
+          var obj = [];
+          this.model.widgets = this.model.widgets || [];
+          this.model.view = this.view.selected.name;
+          //remove 
+          if (this.view.selected && this.view.selected.widgets){
+            for(var i=0; i<this.view.selected.widgets.length; i++){
+              var c = this.view.selected.widgets[i];
+              var o = this.model.widgets.find(function(w){
+                return w.ref == c.ref
+              });
+              if (o){
+                o.desc = c.desc;
+                obj.push(o);
+              }else{
+                obj.push(c);
+              }
+            }
+          }
+          this.$set(this.model, 'widgets', obj);
+        },
+        cancel: function(){
+          location.href = "?";
+        },
+        remove: function(){
+          //remove selected
+          var vm = this;
+          Swal.fire({
+            title: 'Are you sure?',
+            text: 'This record will be removed',
+            type: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Xóa!',
+            cancelButtonText: 'Hủy'
+          }).then((result) => {
+            if (result.value) {
+              if (vm.busy) return;
+              vm.busy = true;
+              vm.$http.post('#{url("common-model-delete")}', {model: vm.modelId, ids: [#{recordId}]}).then(function(res){
+                toastr.success("Record deleted");
+                vm.busy = false;
+                location.href="?";
+              }, function(res){
+                vm.busy = false;
+                toastr.error("Cannot delete selected records!");
+              });
+            }
+          })
+        },
+        _read: function(id){
+          var self = this;
+          this.$http.post('#{url("common-model-read")}', {model: this.modelId, id: #{recordId}}).then(function(res){
+            self.model = res.body.data;
+            if (self.model.layout == 0){self.model.layout = '0'}
+            self.view.selected = self.view.items.filter(function(v){ return v.name == self.model.view})[0];
+            self.view_changed();
+          });
+        },
+        _save: function(){
+          if (this.busy) return;
+          this.busy = true;
+          var vm = this;
+          //TODO: only update what changes
+          this.$http.post('#{url("common-model-write")}', {
+            model:  vm.modelId,
+            is_new: false,
+            args: vm.model
+          }).then(function(res){
+            vm.busy = false;
+            toastr.success(res.body.message);
+            vm._read();
+          }, function(res){
+            vm.busy = false;
+            toastr.error(res.body.message || "failed");
+          })
+        },
+        create: function(){
+          this.modal.title = "Tạo mới";
+          this.modal.is_new = true;
+          this.model = {
+            username: '', fullname: '', active: 1, portal: '1', password: '', roles: []
+          }
+          $('#form_modal').modal('show');
+        },
+      }
+    });

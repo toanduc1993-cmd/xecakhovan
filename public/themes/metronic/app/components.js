@@ -1,0 +1,1218 @@
+//vue common components
+const resources = {
+  READ: '/system/model/read',
+  WRITE: '/system/model/write',
+  SEARCH: '/system/model/search',
+  EXECUTE: '/system/model/execute',
+  DELETE: '/system/model/delete',
+  EXPORT: '/system/model/export',
+}
+//Cache?
+Vue.component('model-select', {
+  template: '<el-select v-model="val" filterable :loading="busy" :placeholder="placeholder" clearable="true" value-key="id" :disabled="readonly" @change="onChange"><el-option v-for="item in items" :key="item.id" :label="item[label]" :value="item"></el-option></el-select>',
+  props: {
+    value: {},
+    model: {},
+    label: {},
+    placeholder: {default: 'Chọn'},
+    default: {},
+    method: {default: 'search'},
+    readonly: {default: false},
+    valueKey: {default: 'id'},
+    domains: {default: []}
+  },
+  data: function () {
+      var val = {};
+      if (this.value) {
+          val.id = parseInt(this.value);
+      }
+      return {
+        busy: false,
+        val,
+        items: []
+      }
+  },
+  mounted: function () {
+      this.remoteSearch();
+  },
+  watch: {
+      value: function(val){
+        this.val = {id: val}
+      },
+      domains: function(val){
+        if (this.domains == val) return;
+        this.domains = val;
+        this.val = {id: 0};
+        this.remoteSearch();
+      }
+  },
+  methods: {
+      onChange: function () {
+          this.$emit('input', this.val.id);
+          this.$emit('change', this.val, this.model);
+      },
+      remoteSearch: function(query){
+          //todo: share and cache item list.
+          var vm = this;
+          if (this.busy) return;
+          this.busy = true;
+          let method = this.method || 'search';
+          let payload = {
+              model: vm.model,
+              method,
+              args: [this.domains],
+          }
+          this.$http.post(resources.EXECUTE, payload).then(function (res) {
+              vm.busy = false;
+              if (res.body.ok){
+                vm.items = res.body.result;
+              }else{
+                vm.items = [];
+              }
+              if (vm.default){
+                vm.items.unshift(vm.default);
+              }
+          }, function (res) {
+              vm.busy = false;
+          })
+      }
+  }
+})
+Vue.component('model-search', {
+  template: '<el-select v-model="val" :disabled="disabled" filterable remote :remote-method="remoteSearch" :loading="busy" :placeholder="placeholder" value-key="id" @change="onChange"><el-option v-for="item in items" :key="item.id" :label="item[label]" :value="item"></el-option></el-select>',
+  props: {
+    value: {},
+    model: {},
+    label: {},
+    placeholder: {default: 'Tìm kiếm'},
+    default: {},
+    method: {default: 'search'},
+    disabled: {default: false},
+    valueKey: {default: 'id'},
+    domains: {default: []}
+  },
+  data: function () {
+    var val = {};
+    if (this.value) {
+        val.id = this.value;
+    }
+    return {
+        busy: false,
+        val,
+        items: []
+    }
+  },
+  mounted: function () {
+    if (this.value){
+      this.remoteSearch("", [[this.valueKey, "=", this.value]]);
+    }
+  },
+  watch: {
+    value: function(val){
+      if (this.val.id == val) return;
+      this.remoteSearch("", [[this.valueKey, "=", val]]);
+      this.val = {id: val}
+    },
+    domains: function(val){
+      if (this.domains == val) return;
+      this.domains = val;
+      this.model = {id: 0};
+      this.remoteSearch();
+    }
+  },
+  methods: {
+    onChange: function () {
+      this.$emit('input', this.val.id);
+      this.$emit('change', this.val, this.model);
+    },
+    remoteSearch: function(query, domains){
+      var vm = this;
+      if (this.busy) return;
+      this.busy = true;
+      if (domains && domains != this.domains){
+        this.domains = domains;
+      }
+      let method = this.method;
+      let payload = {
+        model: vm.model,
+        method,
+        args: [this.domains, {limit: 25, q: query}],
+      }
+      this.$http.post(resources.EXECUTE, payload).then(function (res) {
+        vm.busy = false;
+        if (res.body.ok){
+          vm.items = res.body.result;
+        }else{
+          vm.items = [];
+        }
+        if (vm.default){
+          vm.items.unshift(vm.default);
+        }
+      }, function (res) {
+        vm.busy = false;
+      })
+    }
+  }
+})
+
+Vue.component('model-view', {
+  template: '<input type="text" :value="displaytext" readonly />',
+  props: ['value', 'modelid', 'label'],
+  data: function () {
+      var model = {};
+      if (this.value) {
+          model.id = parseInt(this.value);
+      }
+      return {
+          busy: false,
+          displaytext: "",
+          disabled: this.disabled,
+      }
+  },
+  mounted: function () {
+    if (this.value || this.value == 0){
+      this.remoteSearch("", [["id", "=", this.value]]);
+    }
+  },
+  watch: {
+      value: function(val){
+          this.remoteSearch("", [["id", "=", parseInt(val)]]);
+      },
+  },
+  methods: {
+    remoteSearch: function(query, domains){
+        var vm = this;
+        let payload = {
+            model: vm.modelid,
+            domains,
+        }
+        this.$http.post('/system/model/search', payload).then(function (res) {
+            vm.busy = false;
+            if (res.body.data && res.body.data.length){
+              vm.displaytext = res.body.data[0][vm.label];
+            }
+        }, function (res) {
+        })
+    }
+  }
+})
+
+function findChanges(original, data, fn) {
+    var _data = [];
+    for (var i = 0; i < original.length; i++) {
+        var o = original[i];
+        var d = data.find(function (item) { return fn(o, item) <= 2 })
+        delete o._update;
+        delete o._remove;
+        delete d._update;
+        if (!d) {
+            o._remove = true;
+            _data.push(o)
+        } else if (fn(o, d) == 1) {
+            d._update = true;
+            _data.push(d)
+        }
+    }
+    for (var i = 0; i < data.length; i++) {
+        var d = data[i];
+        var o = original.find(function (item) { return fn(d, item) <= 2 })
+        if (!o) {
+            _data.push(d);
+        }
+    }
+    return _data;
+}
+
+Vue.component("address-input", {
+    template: "#tplAddressInput",
+    props: ['value', 'readonly'],
+    data: function(){
+      return {
+        modalVisible: false,
+        readonly: this.readonly,
+        modelId: 'res.address',
+        domains: [],
+        options: {q: ""},
+        page: 1,
+        perpage: 10,
+        busy: false,
+        items: [],
+        total: 0,
+        provinceDomains: [['country', '=', 'vnm'], ['parent', '=', 'NULL']],
+        districtDomains: [['country', '=', 'vnm'], ['parent', '=', 0]],
+        wardDomains: [['country', '=', 'vnm'], ['parent', '=', 0]],
+        selected: this.value,
+        modal: {
+          form: {},
+          visible: false
+        }
+      }
+    },
+    watch: {
+      value: function(val){
+          this.selected = val;
+      }
+    },
+    methods: {
+      validate: function(){ return true; },
+      onProvinceChanged: function(province){
+        this.districtDomains = [['parent', '=', province.id]];
+        this.modal.form.province = province.name;
+        this.modal.form.country = province.country;
+      },
+      onDistrictChanged: function(district){
+        this.wardDomains = [['parent', '=', district.id]];
+        this.modal.form.district = district.name;
+      },
+      ok: function(){
+        this.modalVisible = false;
+        var selected = this.items.find(function(t){return t.selected});
+        if (selected){
+            this.selected = selected.id;
+            this.$emit("input", selected.id);
+        }
+      },
+      showTable: function(){
+        if (this.readonly) return;
+        this._read();
+        this.modalVisible = true;
+      },
+      onSelectedChange: function(e){
+        if (e.id){
+            this.$emit("input", e.id);
+        }
+      },
+      onWardChanged: function(e){
+        this.modal.form.ward = e.name;
+      },
+      create: function(){
+        this.modal.title = "Tạo mới";
+        this.modal.is_new = true;
+        //this.modal.form = Object.assign({}, templateModel);
+        this.modal.visible = true;
+      },
+      select: function(item){
+        this.items.map(function(i){i.selected = false; return i;})
+        item.selected = item.id;
+      },
+      search: function(){
+        this._read();
+      },
+      _save: function(){
+        if (!this.validate()) {
+          toastr.warning("Dữ liệu không hợp lệ");
+          return;
+        }
+        if (this.busy) return;
+        this.busy = true;
+        var vm = this;
+        this.$http.post('/system/model/write', {
+          model:  vm.modelId,
+          is_new: vm.modal.is_new,
+          args: vm.modal.form
+        }).then(function(res){
+          vm.busy = false;
+          vm.modal.visible = false;
+          toastr.success(res.body.message);
+          vm._read();
+        }, function(res){
+          vm.busy = false;
+          toastr.error(res.body.message || "failed");
+        })
+      },
+      _sort: function(e){
+        if (e.direction != 'none'){
+          this.options.orderBy = e.field + " " + e.direction
+        }else{
+          delete this.options.orderBy;
+        }
+        this._read();
+      },
+       _read: function(domains){
+        if (this.busy) return;
+        this.busy = true;
+        //blockTable();
+        var vm = this;
+        this.$http.post('/system/model/search', {
+          model: vm.modelId, 
+          domains: domains || vm.domains, 
+          options: vm.options,
+          page: vm.page,
+          perpage: vm.perpage
+        }).then(function(res){
+          vm.allChecked = false;
+          vm.busy = false;
+          vm.items = res.body.data.map(i => {
+            i.selected = false;
+            return i;
+          })
+          vm.total = res.body.meta.total;
+          vm.options.page = res.body.meta.page;
+          //unblock();
+        }, function(res){
+          vm.busy = false;
+          //unblock();
+        })
+      }
+      //end of methods
+    }
+  })
+
+Vue.component("product-input", {
+  template: "#tplProductInput",
+  props: ['value', 'visible'],
+  data: function(){
+    return {
+      visible: this.visible,
+      busy: false,
+      form: {},
+      unit: null,
+    }
+  },
+  methods: {
+    unit_change: function(unit){
+      this.form.unit = unit.display_name;
+      this.unit = unit;
+    },
+    product_change: function(p){
+      var that = this;
+      that.form.product_name = p.display_name;
+      that.form.price = p.list_price;
+      that.form.unit_id = p.default_uom;
+      that.form.quantity = 0;
+      that.form.code = p.code;
+      that.unit = null;
+      if (p.default_uom){
+        //need to get information for unit
+        this.$http.post('/system/model/read', {
+          model: "res.unit", 
+          id: p.default_uom,
+          options: {}
+        }).then(function(res){
+          that.unit = res.body.data;
+          that.form.unit = that.unit.display_name;
+        }, function(res){
+        })
+      }
+    },
+    _add: function(close){
+      //calculate base quantity
+      if (!this.unit || this.form.quantity <= 0) return;
+      if (this.unit.factor > 1){
+        this.form.quantity_base = this.form.quantity * this.unit.factor;
+      }else{
+        this.form.quantity_base = this.form.quantity / this.unit.rate;
+      }
+      this.$emit("add", Object.assign({},this.form));
+      if (close){
+        this.close();
+      }
+    },
+    close: function(val){
+      val = val || false;
+      this.visible = val;
+      this.$emit("update:visible", val);
+    }
+    //end of methods
+  }
+})
+
+Vue.component("party-input", {
+  template: "#tplPartyInput",
+  props: ['value', 'placeholder', 'readonly'],
+  data: function(){
+    return {
+      modalVisible: false,
+      modelId: 'res.party',
+      placeholder: this.placeholder || 'Tìm kiếm',
+      domains: [],
+      options: {q: ""},
+      page: 1,
+      perpage: 10,
+      busy: false,
+      items: [],
+      total: 0,
+      selected: this.value,
+      readonly: this.readonly,
+      modal: {
+        form: {},
+        visible: false
+      }
+    }
+  },
+  watch: {
+    value: function(val){
+        this.selected = val;
+    }
+  },
+  methods: {
+    validate: function(){ return true; },
+    ok: function(){
+      this.modalVisible = false;
+      var selected = this.items.find(function(t){return t.selected});
+      if (selected){
+          this.selected = selected.id;
+          this.$emit("input", selected.id);
+      }
+    },
+    showTable: function(){
+      if (this.readonly) return;
+      this._read();
+      this.modalVisible = true;
+    },
+    onSelectedChange: function(e){
+      if (e.id){
+          this.$emit("input", e.id);
+      }
+    },
+    create: function(){
+      this.modal.title = "Tạo mới";
+      this.modal.is_new = true;
+      //this.modal.form = Object.assign({}, templateModel);
+      this.modal.visible = true;
+    },
+    select: function(item){
+      this.items.map(function(i){i.selected = false; return i;})
+      item.selected = item.id;
+    },
+    search: function(){
+      this._read();
+    },
+    _save: function(){
+      if (!this.validate()) {
+        toastr.warning("Dữ liệu không hợp lệ");
+        return;
+      }
+      if (this.busy) return;
+      this.busy = true;
+      var vm = this;
+      this.$http.post('/system/model/write', {
+        model:  vm.modelId,
+        is_new: vm.modal.is_new,
+        args: vm.modal.form
+      }).then(function(res){
+        vm.busy = false;
+        vm.modal.visible = false;
+        vm.modal.form = {name: "", mobile: ""}
+        toastr.success(res.body.message);
+        vm._read();
+      }, function(res){
+        vm.busy = false;
+        toastr.error(res.body.message || "failed");
+      })
+    },
+    _sort: function(e){
+      if (e.direction != 'none'){
+        this.options.orderBy = e.field + " " + e.direction
+      }else{
+        delete this.options.orderBy;
+      }
+      this._read();
+    },
+     _read: function(domains){
+      if (this.busy) return;
+      this.busy = true;
+      //blockTable();
+      var vm = this;
+      this.$http.post('/system/model/search', {
+        model: vm.modelId, 
+        domains: domains || vm.domains, 
+        options: vm.options,
+        page: vm.page,
+        perpage: vm.perpage
+      }).then(function(res){
+        vm.allChecked = false;
+        vm.busy = false;
+        vm.items = res.body.data.map(i => {
+          i.selected = false;
+          return i;
+        })
+        vm.total = res.body.meta.total;
+        vm.options.page = res.body.meta.page;
+        //unblock();
+      }, function(res){
+        vm.busy = false;
+        //unblock();
+      })
+    }
+    //end of methods
+  }
+})
+
+Vue.component("daterange-subheader", {
+  template: '<a href="#" ref="picker" class="btn kt-subheader__btn-daterange" :data-placement="placement"><span class="kt-subheader__btn-daterange-title">{{title}}</span>&nbsp;<span class="kt-subheader__btn-daterange-date">{{range}}</span><i class="flaticon2-calendar-1"></i></a>',
+  props: ["value", "placement"],
+  data: function(){
+    return {
+      range: "",
+      title: "",
+      placement: this.placement || "left"
+    }
+  },
+  mounted: function(){
+    var picker = $(this.$refs.picker);
+    var val = this.value || {};
+    var start = moment(val.start) || moment();
+    var end = moment(val.end) || moment();
+    var that = this;
+    function cb(start, end, label) {
+      if (label == 'Hôm nay') {
+        that.title = 'Hôm nay:';
+        that.range = start.format('DD/MM');
+      } else if (label == 'Hôm qua') {
+        that.title = 'Hôm qua:';
+        that.range = start.format('DD/MM');
+      } else {
+        that.title = "";
+        that.range = start.format('DD/MM') + ' - ' + end.format('DD/MM');
+      }
+      that.$emit('input', { start: start.startOf('day').toDate(), end: end.endOf('day').toDate() });
+    }
+    
+    picker.daterangepicker({
+      direction: KTUtil.isRTL(),
+      startDate: start,
+      endDate: end,
+      maxDate: moment(),
+      dateLimit: { days: 120 },
+      opens: this.placement,
+      ranges: {
+        'Hôm nay': [moment(), moment()],
+        'Hôm qua': [moment().subtract(1, 'days'), moment().subtract(1, 'days')],
+        '7 Ngày': [moment().subtract(6, 'days'), moment()],
+        '30 Ngày': [moment().subtract(29, 'days'), moment()],
+        'Tháng này': [moment().startOf('month'), moment().endOf('month')],
+        'Tháng trước': [moment().subtract(1, 'month').startOf('month'), moment().subtract(1, 'month').endOf('month')]
+      },
+      locale: {
+        applyLabel: 'Chọn',
+        cancelLabel: 'Chọn lại',
+        fromLabel: 'Từ',
+        toLabel: 'Tới',
+        customRangeLabel: 'Tùy chọn',
+        daysOfWeek: ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'],
+        monthNames: ['Tháng 1', 'Tháng 2', 'Tháng 3', 'Tháng 4', 'Tháng 5', 'Tháng 6', 'Tháng 7', 'Tháng 8', 'Tháng 9', 'Tháng 10', 'Tháng 11', 'Tháng 12'],
+        firstDay: 1
+      }
+    }, cb);
+    
+    cb(start, end, '');
+  },
+  methods: {
+    //end methods
+  }
+})
+
+Vue.component("daterange-future", {
+  template: '<a href="#" ref="picker" class="btn kt-subheader__btn-daterange" :data-placement="placement"><span class="kt-subheader__btn-daterange-title">{{title}}</span>&nbsp;<span class="kt-subheader__btn-daterange-date">{{range}}</span><i class="flaticon2-calendar-1"></i></a>',
+  props: ["value", "placement"],
+  data: function(){
+    return {
+      range: "",
+      title: "",
+      placement: this.placement || "left"
+    }
+  },
+  mounted: function(){
+    var picker = $(this.$refs.picker);
+    var val = this.value || {};
+    var start = moment(val.start) || moment();
+    var end = moment(val.end) || moment();
+    var that = this;
+    function cb(start, end, label) {
+      if (label == 'Hôm nay') {
+        that.title = 'Hôm nay:';
+        that.range = start.format('DD/MM');
+      } else if (label == 'Hôm qua') {
+        that.title = 'Hôm qua:';
+        that.range = start.format('DD/MM');
+      } else {
+        that.title = "";
+        that.range = start.format('DD/MM') + ' - ' + end.format('DD/MM');
+      }
+      that.$emit('input', { start: start.startOf('day').toDate(), end: end.endOf('day').toDate() });
+      that.$emit('change', { start: start.startOf('day').toDate(), end: end.endOf('day').toDate() });
+    }
+    
+    picker.daterangepicker({
+      direction: KTUtil.isRTL(),
+      startDate: start,
+      endDate: end,
+      dateLimit: { days: 60 },
+      opens: this.placement,
+      ranges: {
+        '7 Ngày': [moment(), moment().add(6, 'days')],
+        '30 Ngày': [moment(), moment().add(29, 'days')],
+        'Tháng này': [moment().startOf('month'), moment().endOf('month')],
+      },
+      locale: {
+        applyLabel: 'Chọn',
+        cancelLabel: 'Chọn lại',
+        fromLabel: 'Từ',
+        toLabel: 'Tới',
+        customRangeLabel: 'Tùy chọn',
+        daysOfWeek: ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'],
+        monthNames: ['Tháng 1', 'Tháng 2', 'Tháng 3', 'Tháng 4', 'Tháng 5', 'Tháng 6', 'Tháng 7', 'Tháng 8', 'Tháng 9', 'Tháng 10', 'Tháng 11', 'Tháng 12'],
+        firstDay: 1
+      }
+    }, cb);
+    
+    cb(start, end, '');
+  },
+  methods: {
+    //end methods
+  }
+})
+
+Vue.component("datetime-picker", {
+  template: '<div class="input-group date"><input ref="picker" :value="initial" type="text" class="form-control" readonly/><div class="input-group-append"><span class="input-group-text"><i class="la la-calendar glyphicon-th"></i></span></div></div>',
+  props: ["value", "options"],
+  data: function(){
+    var initial = "";
+    if (this.value){
+      initial = moment(this.value).format("DD/MM/YYYY HH:mm");
+    }
+    var _options = Object.assign({
+      todayHighlight: true,
+      autoclose: true,
+      pickerPosition: 'bottom-left',
+      todayBtn: true,
+      initialDate: this.value,
+      endDate: new Date(),
+      format: 'dd/mm/yyyy hh:ii'
+    }, this.options);
+    return {
+      value: this.value,
+      initial,
+      opts: _options,
+    }
+  },
+  watch: {
+    value: function(val){
+      if (true){
+        this.initial = moment(val).format("DD/MM/YYYY HH:mm");
+        $(this.$refs.picker).datetimepicker('update');
+      }
+    }
+  },
+  mounted: function(){
+    var picker = $(this.$refs.picker);
+    var that = this;
+    picker.datetimepicker(this.opts).on('changeDate', ev => {
+      that.$emit('input', ev.date);
+      that.$emit('change', ev.date);
+    })
+  }
+})
+
+Vue.component("date-picker", {
+  template: '<div class="input-group date"><input ref="picker" :value="initial" type="text" class="form-control" readonly/><div class="input-group-append"><span class="input-group-text"><i class="la la-calendar glyphicon-th"></i></span></div></div>',
+  props: ["value", "options"],
+  data: function(){
+    var initial = "";
+    if (this.value){
+      initial = moment(this.value).format("DD/MM/YYYY");
+    }
+    var arrows;
+    if (KTUtil.isRTL()) {
+        arrows = {
+            leftArrow: '<i class="la la-angle-right"></i>',
+            rightArrow: '<i class="la la-angle-left"></i>'
+        }
+    } else {
+        arrows = {
+            leftArrow: '<i class="la la-angle-left"></i>',
+            rightArrow: '<i class="la la-angle-right"></i>'
+        }
+    }
+
+    var _options = Object.assign({
+      rtl: KTUtil.isRTL(),
+      todayBtn: "linked",
+      todayHighlight: true,
+      autoclose: true,
+      templates: arrows,
+      format: 'dd/mm/yyyy'
+    }, this.options);
+    return {
+      value: this.value,
+      initial,
+      opts: _options,
+    }
+  },
+  mounted: function(){
+    var picker = $(this.$refs.picker);
+    var that = this;
+    picker.datepicker(this.opts).on('changeDate', ev => {
+      that.$emit('input', ev.date);
+      that.$emit('change', ev.date);
+    })
+  }
+})
+
+Vue.component("datasource", {
+  template: '<div ref="self"><slot v-bind:items="items" :sort="sort" :toggle_all="toggle_all" :all_checked="all_checked"></slot>' + 
+  '<slot name="pager" :paging="paging" :read="read"><el-pagination layout="sizes, prev, pager, next" :total="paging.total" :current-page.sync="paging.page" :page-size.sync="paging.perpage" @current-change="read()" @size-change="read()"></el-pagination></slot>' + 
+  '</div>',
+  props: ['model', 'domains', 'options', 'perpage', 'url-read'],
+  data: function(){
+    return {
+      busy: false,
+      all_checked: false,
+      model: this.model,
+      paging: {
+        total: 0, page: 1, perpage: this.perpage || 20
+      },
+      options: this.options || {},
+      items: []
+    }
+  },
+  watch:{
+    domains: {
+      deep: true,
+      handler: function(newVal){
+        this.read();
+      }
+    }
+  },
+  mounted: function(){
+    this.read();
+  },
+  methods: {
+    sort: function(e){
+      if (e.direction != 'none'){
+        this.options.orderBy = e.field + " " + e.direction
+      }else{
+        delete this.options.orderBy;
+      }
+      this.read();
+    },
+    remove: function(){
+      //remove selected
+      var vm = this;
+      var selected = this.items.filter(function(e){ return e.selected });
+      if (selected.length < 1) return;
+      Swal.fire({
+        title: 'Are you sure?',
+        text: "" + selected.length + ' records will be removed',
+        type: 'warning',
+        showCancelButton: true,
+        confirmButtonText: 'Xóa!',
+        cancelButtonText: 'Hủy'
+      }).then((result) => {
+        if (result.value) {
+          if (vm.busy) return;
+          vm.busy = true;
+          var ids = selected.map(function(e){ return e.id});
+          vm.$http.post('/system/model/delete', {model: vm.model, ids}).then(function(res){
+            toastr.success("Records deleted");
+            vm.busy = false;
+            vm.read();
+          }, function(res){
+            vm.busy = false;
+            toastr.error("Cannot delete selected records!");
+          });
+        }
+      })
+    },
+    export: function(){
+      if (this.busy) return;
+      var params = {model: this.model}
+      if (this.all_checked){
+        params.domains = this.domains;
+      }else{
+        params.ids = this.items.filter(function(i){ return i.selected}).map(function(e){ return e.id });
+        if (params.ids.length < 1){
+          toastr.warning("Please select at least one record");
+          return;
+        }
+      }
+      this.busy = true;
+      var filename = this.model + "-" + moment().format("YYYYMMDD-HHmmss") + ".csv";
+      this.$http.post('/system/model/export', params).then(function(res){
+        var headers = res.headers;
+        var blob = new Blob([res.data],{type:headers['content-type']});
+        var link = document.createElement('a');
+        link.href = window.URL.createObjectURL(blob);
+        link.download = filename;
+        link.click();
+        this.busy = false;
+      }, function(res){
+        this.busy = false;
+        toastr.error(res.body.message || "failed");
+      });
+    },
+    toggle_all: function(){
+      this.all_checked = !this.all_checked;
+      for(var i=0; i<this.items.length; i++){
+        this.items[i].selected = this.all_checked
+      }
+    },
+    page_change: function(){
+      this.read();
+    },
+    get: function(id){
+      return this.$http.get('/system/model/read', {model: vm.model, id: id});
+    },
+    save: function(data, cb){
+      if (this.busy) return;
+      this.busy = true;
+      var vm = this;
+      this.$http.post('/system/model/write', {
+        model:  vm.model,
+        args: data
+      }).then(function(res){
+        vm.busy = false;
+        if (res.body.ok){
+          toastr.success(res.body.message);
+          vm.read();
+          vm.$emit("saved", res.body);
+          if (cb){ cb(null, res.body); }
+        }else{
+          toastr.error(res.body.message || "failed");  
+          if (cb){ cb(res.body); }
+        }
+      }, function(res){
+        vm.busy = false;
+        if (cb){ cb(res.body); }
+        toastr.error(res.body.message || "failed");
+      })
+    },
+    read: function(domains){
+      if (this.busy) return;
+      this.busy = true;
+      this._block();
+      var vm = this;
+      domains = domains || this.domains;
+      return this.$http.post(this.urlRead || '/system/model/search', {
+        model: vm.model, 
+        domains, 
+        options: vm.options,
+        page: vm.paging.page,
+        perpage: vm.paging.perpage
+      }).then(function(res){
+        vm.allChecked = false;
+        vm.busy = false;
+        vm.items = res.body.data.map(i => {
+          i.selected = false;
+          return i;
+        })
+        vm.paging.total = res.body.meta.total;
+        vm._unblock();
+      }, function(res){
+        vm.busy = false;
+        vm._unblock();
+      })
+    },
+    _block: function(text){
+      text = text || "Please wait..."
+      KTApp.block(this.$refs.self, {
+          overlayColor: "#000000",
+          type: "v2",
+          state: "success",
+          message: text
+      })
+    },
+    _unblock: function(){KTApp.unblock(this.$refs.self)}
+    //end methods
+  }
+})
+
+Vue.component("print-dialog", {
+  template: '<div v-if="hastemplate"><button class="btn btn-icon btn-success" :title="title" @click="dialog=true"><i class="fa fa-print"></i></button>'+
+  '<el-dialog append-to-body :title="title" :visible.sync="dialog" width="30%"><div class="form-group"><select class="form-control" v-model="template">'+
+  '<option v-for="t in templates" :value="t.id">{{t.name}}</option></select></div><span class="dialog-footer" slot="footer">'+
+  '<button class="btn btn-secondary" @click="cancel">Cancel</button><button class="btn btn-primary kt-margin-l-10" @click="_print(1)">Excel</button>'+
+  '<button class="btn btn-primary kt-margin-l-10" @click="_print(2)">PDF</button></span></el-dialog>'+
+  '</div>',
+  props: ['model', 'title', 'category', 'recordid'],
+  data: function(){
+    return {
+      busy: false,
+      dialog: false,
+      all_checked: false,
+      model: this.model,
+      templates: [],
+      hastemplate: false,
+      template: 0
+    }
+  },
+  mounted: function(){
+    this.read();
+  },
+  methods: {
+    cancel: function(){
+      this.dialog = false;
+    },
+    _print: function(f){
+      this.dialog = false;
+      if (!this.recordid){return}
+      var format = "excel";
+      if (f == 2) {format = "pdf"}
+      const link = document.createElement('a')
+      link.href = "/system/model/print?model=" + this.model + "&id=" + this.recordid + "&template=" + this.template + "&format=" + format;
+      link.setAttribute('download', "");
+      document.body.appendChild(link)
+      link.click()
+    },
+    read: function(domains){
+      var vm = this;
+      domains = domains || this.domains;
+      this.$http.post('/system/model/search', {
+        model: "res.printable", 
+        domains: [['category', '=', this.category]], 
+        options: {fetchall: true}
+      }).then(function(res){
+        vm.templates = res.body.data;
+        vm.hastemplate = vm.templates.length > 0;
+        if (vm.templates.length > 0){
+          vm.template = vm.templates[0].id;
+        }
+      }, function(res){
+      })
+    }
+    //end methods
+  }
+})
+
+Vue.component("daterange", {
+  template: '<div class="input-group" ref="picker"><input class="form-control" type="text" readonly :placeholder="placeholder" v-model="range"><div class="input-group-append"><span class="input-group-text"><i class="la la-calendar-check-o"></i></span></div></div></div>',
+  props: ["value", "placement", "placeholder"],
+  data: function(){
+    var value = this.value || {};
+    var range = "";
+    if (value.start && value.end){
+      range = moment(value.start).format('DD/MM/YYYY') + ' - ' + moment(value.end).format('DD/MM/YYYY');
+    }
+    return {
+      range,
+      picker: {},
+      start: moment(value.start) || moment(),
+      end: moment(value.end) || moment(),
+      placement: this.placement || "left"
+    }
+  },
+  watch: {
+    value: function(val){
+        if (val.start && val.end){
+          var range = moment(val.start).format('DD/MM/YYYY') + ' - ' + moment(val.end).format('DD/MM/YYYY');
+          if (range != this.range){
+            this.range = range;
+            var picker = this.picker.data('daterangepicker');
+            picker.setStartDate(moment(val.start));
+            picker.setEndDate(moment(val.end));
+          }
+        }else{
+          var start = moment();
+          this.range = start.format('DD/MM/YYYY') + ' - ' + start.format('DD/MM/YYYY');
+          var picker = this.picker.data('daterangepicker');
+          picker.setStartDate(start);
+          picker.setEndDate(start);
+          this.$emit('input', { start: start.startOf('day').toDate(), end: start.endOf('day').toDate() });
+        }
+    }
+  },
+  mounted: function(){
+    this.picker = $(this.$refs.picker);
+    var that = this;
+
+    function cb(start, end, label) {
+      this.start = start;
+      this.end = end;
+      that.range = start.format('DD/MM/YYYY') + ' - ' + end.format('DD/MM/YYYY');
+      that.$emit('input', { start: start.startOf('day').toDate(), end: end.endOf('day').toDate() });
+    }
+    
+    this.picker.daterangepicker({
+      direction: KTUtil.isRTL(),
+      startDate: this.start,
+      endDate: this.end,
+      opens: this.placement,
+      locale: {
+        applyLabel: 'Chọn',
+        cancelLabel: 'Chọn lại',
+        fromLabel: 'Từ',
+        toLabel: 'Tới',
+        customRangeLabel: 'Tùy chọn',
+        daysOfWeek: ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'],
+        monthNames: ['Tháng 1', 'Tháng 2', 'Tháng 3', 'Tháng 4', 'Tháng 5', 'Tháng 6', 'Tháng 7', 'Tháng 8', 'Tháng 9', 'Tháng 10', 'Tháng 11', 'Tháng 12'],
+        firstDay: 1
+      }
+    }, cb);
+    //cb(start, end, '');
+  },
+  methods: {
+    //end methods
+  }
+})
+
+Vue.component("domain-input", {
+  template: "#tplDomainInput",
+  props: ['value', 'placeholder', "title"],
+  data: function(){
+    return {
+      placeholder: this.placeholder,
+      domains: this.value,
+      modal: {
+        visible: false
+      }
+    }
+  },
+  computed: {
+    display_value: function(){
+      return JSON.stringify(this.domains);
+    }
+  },
+  watch: {
+    value: function(val){
+        this.domains = val;
+    }
+  },
+  methods: {
+    add: function(){
+      this.domains.push(["", "=", ""]);
+    },
+    remove: function(index){
+      this.domains = this.domains.splice(index, 1);
+    },
+    ok: function(){
+      this.$emit("input", this.domains);
+      this.modal.visible = false;
+    },
+    closeHandler: function(){
+      this.$emit("input", this.domains);
+      this.modal.visible = false;
+    },
+    show: function(){
+      this.modal.visible = true;
+    }
+    //end of methods
+  }
+})
+
+Vue.component('cleave', {
+  name: 'cleave',
+  render(el) {
+    return el('input', {
+      attrs: {
+        type: 'text',
+        value: this.value// Cleave.js will set this as initial value
+      },
+      on: {
+        blur: this.onBlur
+      }
+    })
+  },
+  props: {
+    value: {
+      default: null,
+      required: true,
+      validator(value) {
+        return value === null || typeof value === 'string' || value instanceof String || typeof value === 'number'
+      }
+    },
+    options: {
+      type: Object,
+      default: () => ({})
+    },
+    raw: {
+      type: Boolean,
+      default: true
+    },
+  },
+  data() {
+    return {
+      cleave: null,
+      onValueChangedFn: null,
+    }
+  },
+  mounted() {
+    if (this.cleave) return;
+    this.cleave = new Cleave(this.$el, this.getOptions(this.options));
+  },
+  methods: {
+    getOptions(options) {
+      this.onValueChangedFn = options.onValueChanged;
+      return Object.assign({}, options, {
+        onValueChanged: this.onValueChanged
+      });
+    },
+    onValueChanged(event) {
+      let value = this.raw ? event.target.rawValue : event.target.value;
+      this.$emit('input', value);
+      if (typeof this.onValueChangedFn === 'function') {
+        this.onValueChangedFn.call(this, event)
+      }
+    },
+    onBlur(event) {
+      this.$emit('blur', this.value)
+    }
+  },
+  watch: {
+    options: {
+      deep: true,
+      handler(newOptions) {
+        this.cleave.destroy();
+        this.cleave = new Cleave(this.$el, this.getOptions(newOptions));
+        this.cleave.setRawValue(this.value)
+      }
+    },
+    value(newValue) {
+      if (!this.cleave) return;
+      if (this.raw && newValue === this.cleave.getRawValue()) return;
+      if (!this.raw && newValue === this.$el.value) return;
+      this.cleave.setRawValue(newValue);
+    }
+  },
+  beforeDestroy() {
+    if (!this.cleave) return;
+
+    this.cleave.destroy();
+    this.cleave = null;
+    this.onValueChangedFn = null;
+  }
+})
+
+Vue.component("file-input", {
+  template: '<div class="input-group"><input type="text" v-model="val" class="form-control" @change="onchange"/><div class="input-group-append"><button @click="browse" class="btn btn-primary">Chọn file</button></div></div>',
+  props: ['value'],
+  data: function(){
+    return {
+      val: this.value,
+      file: {url: this.value}
+    }
+  },
+  watch: {
+    value: function(val){
+      this.val = val;
+    }
+  },
+  methods: {
+    onchange: function(){
+      this.$emit('input', this.val);
+    },
+    browse: function(){
+      var vm = this;
+      KTUtil.fileManager(function(file){
+        vm.val = file.url;
+        vm.file = file;
+        vm.onchange();
+      })
+    }
+    //end of methods
+  }
+})
+
+Vue.directive('auto-select', {
+  bind: function(el){
+    const handler = function(){
+      el.select();
+    }
+    el.__vueSelectOnFocus = el.select(); 
+    el.addEventListener('focus', handler);
+  },
+  unbind: function(el){
+    el.removeEventListener(el.__vueSelectOnFocus);
+    el.__vueSelectOnFocus = null;
+  }
+})

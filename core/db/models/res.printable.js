@@ -1,0 +1,120 @@
+const {Model, DATATYPES} = require('./base');
+const Cell = require('aspose.cells');
+const moment = require('moment');
+
+class Printable extends Model {
+    constructor(db){
+        super("res_printable", {
+            id: {pk: true, datatype: "serial"},
+            name: {datatype: "VARCHAR(250)", required: true},
+            template: {datatype: "VARCHAR(250)", required: true},
+            sheet: {datatype: DATATYPES.SMALLINT, required: true},
+            definition: {datatype: "JSON", required: true},
+            read_options: {datatype: "JSON"},
+            module: {datatype: DATATYPES.SHORT_STRING, required: true},
+            category: {datatype: DATATYPES.SHORT_STRING, required: true}
+        }, db)
+    }
+
+    permissions(){
+        return {
+            read: true,
+            write: "sys_printable"
+        }
+    }
+
+    /**
+     * [
+            {cell: 'A1', value: 'code'},
+            {cell: 'A2', value: 'code'},
+            {cell: 'A3', value: 'date', format: "DD/MM/YYYY"},
+            {cell: 'A4', value: 'items', cols: [
+                ['B', 'code'],
+                ['D', 'code'],
+                ['E', 'code'],
+            ]},
+            {cell: 'A5', value: 'code'}
+        ]
+     * @param {*} model 
+     * @param {*} data 
+     */
+    print(model, data, prepare){
+        let definitions = model.definition;
+        let wb = new Cell.Workbook(model.template);
+        let cells = wb.getWorksheets().get(model.sheet).getCells();
+
+        if (prepare && typeof prepare === 'function'){
+            prepare(wb);
+        }
+
+        let offset = 0;
+        for(let def of definitions){
+            let cell;
+            if (def.cell){
+                cell = cells.get(def.cell);
+            }else{
+                cell = cells.get(def.row, def.column);
+            }
+            let row = cell.getRow();
+            let col = cell.getColumn();
+            if (offset > 0){
+                cell = cells.get(row + offset-1, col);
+            }
+            if (def.value == "date"){
+                cell.putValue(moment().format(def.format))
+            }else if (def.cols){
+                let index = 0;
+                cells.insertRows(row + offset + 1, data[def.value].length - 1);
+                for(let item of data[def.value]){
+                    if (index > 0){
+                        cells.copyRows(cells, row + offset, row + offset + index, 1);
+                    }
+                    for(let col of def.cols){
+                        let f = col[1];
+                        if (item[f] !== undefined && item[f] != null){
+                            if (typeof col[0] === 'number'){
+                                cells.get(row+offset+index, col[0]).putValue(item[f]);
+                            }else{
+                                cells.get(`${col[0]}${row+offset+index+1}`).putValue(item[f]);
+                            }
+                        }
+                    }
+                    index++;
+                }
+                offset += index;
+            }else{
+                if (def.format){
+                    cell.putValue(def.format.replaceAll("{}", data[def.value]))
+                }else{
+                    cell.putValue(data[def.value]);
+                }
+            }
+        }
+        return wb;
+    }
+
+    printToRes(stream, template, data, opts){
+        opts = opts || { format: "excel" };
+        let wb = this.print(template, data, opts.prepare);
+        let format;
+        switch(opts.format){
+            case "pdf":
+                format = Cell.SaveFormat.PDF;
+                stream.writeHead(200, {
+                    'Content-Type': 'application/pdf',
+                    'Content-disposition': 'attachment;filename=' + opts.filename + '.pdf'
+                });
+                break;
+            default:
+                format = Cell.SaveFormat.XLSX;
+                stream.writeHead(200, {
+                    'Content-Type': 'application/vnd.ms-excel',
+                    'Content-disposition': 'attachment;filename=' + opts.filename + '.xlsx',
+                });
+                break;
+        }
+        Cell.Workbook.saveToStream(wb, stream, format);
+    }
+}
+
+module.exports = Printable;

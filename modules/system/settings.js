@@ -1,0 +1,71 @@
+// const saga = require('../../saga'),
+//     db = saga.db,
+//     schema = db.schemas,
+//     auth = saga.auth;
+const core = require('template-core'), 
+schemas = core.schemas;
+
+const _ = require('lodash');
+const ACTIONS = require('./auth');
+const sys_setting = {
+    "additionalProperties": false,
+    properties: {
+        auto_confirm_full: { type: "string" },
+        auto_confirm_partial: { type: "string" },
+        auto_confirm_full_delay: { type: "integer", minimum: 0 },
+        auto_confirm_partial_delay: { type: "integer", minimum: 0 },
+        note_mod_limit: { type: "integer", minimum: 0 }
+    }
+}
+schemas.add("sys_setting", sys_setting);
+
+var ctrl = {};
+ctrl.home = function (req, res, next) {
+    res.render('system:dashboard', {
+        show_dashboard: req.allowTo(ACTIONS.DASHBOARD)
+    });
+}
+
+ctrl.settings = async function (req, res, next) {
+    try {
+        console.log(req.method);
+        if (req.body && req.body.id){
+            let setting = req.db.getModel('res.setting');
+            let item = await setting.findById(req.body.id);
+            req.required(`${item.module}_manage`);
+            let rs = await setting.write({id: req.body.id, _value: req.body.value});
+            res.json({ok: true, message: 'Thành công', result: rs});
+        }else{
+            res.render('system:settings', {});    
+        }
+    } catch (e) {
+        next(e);
+    }
+}
+
+ctrl.update_grant = async function (req, res, next) {
+    try {
+        req.required(ACTIONS.SETTING_ROLES);
+        let role = {
+            id: req.body.id,
+            granted: req.body.grant
+        }
+        
+        var r = await db.portal.roles.grant(role.id, role.granted);
+        res.json({ message: "Thành công.", data: r });
+    } catch (e) {
+        res.status(500).json(e);
+    }
+}
+
+ctrl.get_roles = async function (req, res, next) {
+    try {
+        req.required(ACTIONS.SETTING_ROLES);
+        var r = await db.portal.roles.add(role);
+        res.json({ message: "Thành công.", data: r });
+    } catch (e) {
+        res.status(500).json(e);
+    }
+}
+
+module.exports = ctrl;

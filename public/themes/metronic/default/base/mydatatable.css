@@ -1,0 +1,41 @@
+.my-datatable {}
+.my-datatable .my-datatable__head .my-datatable__cell.my-datatable__cell--sorted span {
+    color: #5d78ff;
+}
+
+.my-datatable .my-datatable__head .my-datatable__cell.my-datatable__cell--sorted span i {
+    font-size: 0.6rem;
+    display: inline-block;
+    position: relative;
+    right: -10px;
+    line-height: 0;
+    vertical-align: middle;
+}
+
+.my-datatable .my-datatable__head .my-datatable__cell.my-datatable__cell--sort {
+    cursor: pointer;
+}
+
+.my-datatable .my-datatable__head .my-datatable__cell span{
+    color: #6c7293;
+}
+
+.my-datatable .kt-checkbox--single{
+    margin-bottom: 0;
+    vertical-align: middle;
+}
+
+.kt-menu__item h3{margin-left: 10px; margin-bottom: 4px; margin-right: 10px;}
+.image-wrap{
+    padding: 4px;
+    border: 1px solid #ddd;
+    overflow: hidden;
+    text-align: center;
+    vertical-align: middle;
+}
+.image-wrap.image-wrap--small{
+    height: 150px;
+}
+.image-wrap img{
+    max-width: 100%; max-height: 100%;
+}

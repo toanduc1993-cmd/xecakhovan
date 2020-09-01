@@ -1,0 +1,339 @@
+const core = require('template-core'), 
+stringify = require('csv-stringify'),
+moment = require('moment');
+var ctrl = {};
+ctrl.search = async function (req, res, next) {
+    try {
+        let data = req.body;
+        //restrict access to model by user/roles
+        let model = req.db.getModel(req.body.model, {user: req.user});
+        let permission = model.permissions();
+        if (permission.read !== true){
+            req.required(permission.read, permission.write);
+        }
+        data.options = data.options || {};
+        if (!data.fetchall) {
+            if (data.page && data.page > 0){
+                data.options.offset = (data.page - 1) * data.perpage;
+            }else{
+                data.page = 1;
+                data.options.offset = 0;
+            }
+            if (data.perpage){
+                data.options.limit = data.perpage;
+            }else{
+                data.perpage = 20;
+                data.options.limit = 20;
+            }
+        }
+        let count = 0;
+        let items = await model.search(data.domains, data.options);
+        if (data.fetchall){
+            count = items.length;
+        }else if (data.options.limit > items.length){
+            count = items.length + data.options.offset;
+        }else{
+            count = await model.count(data.domains, data.options);
+        }
+
+        res.json({
+            data: items,
+            meta: {
+                page: data.page,
+                pages: parseInt(Math.ceil(count/data.perpage)),
+                perpage: data.perpage,
+                total: parseInt(count)
+            }
+        });
+    } catch (e) {
+        next(e)
+    }
+}
+
+ctrl.write = async function(req, res, next){
+    try {
+        let data = req.body;
+        let model = req.db.getModel(req.body.model, {user: req.user});
+        //TODO: do we need seperate create and update?
+        let permission = model.permissions();
+        if (permission.write !== true){
+            req.required(permission.write);
+        }
+        let result = await model.write(data.args);
+        res.json({ok: true, message: "Thành công!", result});
+    } catch (error) {
+        console.log(error);
+        res.status(500).json({ok: false, message: error.message});
+    }
+}
+
+ctrl.execute = async function(req, res, next){
+    try {
+        let data = req.body;
+        if (data.method == "init" || data.method == "sync" || data.method.indexOf("_") == 0){
+            throw new Error("method not supported");
+        }
+        let model = req.db.getModel(req.body.model, {user: req.user});
+        let permission = model.permissions();
+        if (permission[data.method] !== true){
+            req.required({id: permission[data.method] || `${data.model}_${data.method}`});
+        }
+        if (data.options){
+            let keys = Object.keys(data.options);
+            for(let key of keys){
+                if (key.indexOf("_") == 0){
+                    delete data.options[key];
+                }
+            }
+        }else{
+            data.options = {};
+        }
+        if (typeof model[data.method] != "function"){
+            throw new Error(`Phương thức ${data.model}.${data.method} không tồn tại`);
+        }
+        let result = null;
+        if (data.args){
+            result = await model[data.method](...data.args);
+        }else{
+            result = await model[data.method](data.domains, data.options);
+        }
+        res.json({ok: true, message: "Thành công!", result});
+    } catch (error) {
+        console.log(error);
+        res.json({ok: false, message: error.message});
+    }
+}
+
+ctrl.delete = async function(req, res, next){
+    try {
+        let data = req.body;
+        let model = req.db.getModel(req.body.model, {user: req.user});
+        let permission = model.permissions();
+        if (permission.write !== true){
+            req.required(permission.write);
+        }
+        let result = await model.remove([['id', 'IN', data.ids]], {});
+        if (result.rowCount > 0){
+            res.json({ok: true, message: `${result.rowCount} record deleted.`})
+        }else{
+            res.status(500).json({ok: false, message: `Record cannot be deleted.`});
+        }
+    } catch (error) {
+        console.log(error);
+        res.status(500).json({ok: false, message: error.message});
+    }
+}
+
+ctrl.read = async function(req, res, next){
+    try {
+        let options = req.body.options || {};
+        let model = req.db.getModel(req.body.model, {user: req.user});
+        let permission = model.permissions();
+        if (permission.read !== true){
+            req.required(permission.read, permission.write);
+        }
+        let record = await model.read([['id', '=', req.body.id]], options);
+        res.json({
+            data: record[0]
+        });
+    } catch (error) {
+        console.log(error);
+        res.status(500).json({})
+    }
+}
+
+const path = require('path');
+ctrl.print = async function(req, res, next){
+    try {
+        let model = req.db.getModel(req.query.model || req.body.model, {user: req.user});
+        let permission = model.permissions();
+        if (permission.read !== true){
+            req.required(permission.read, permission.write);
+        }
+        let print = req.db.getModel("res.printable", {user: req.user});
+        let printTemplate;
+        if (req.query.template){
+            printTemplate = await print.findById(req.query.template);
+        }else if (req.query.pcat){
+            let templates = await print.search([['category', '=', req.query.pcat]]);
+            printTemplate = templates[0];
+        }
+        
+        if (!printTemplate) {
+            throw new Error('Missing data');
+        }
+        
+        let opts = printTemplate.read_options || {};
+        let record = await model.findById(req.query.id, opts);
+        
+        res.cookie('dlid', req.query.dlid || req.query.id);
+        printTemplate.template = path.resolve(path.join("./", printTemplate.template));
+        print.printToRes(res, printTemplate, record, {
+            format: req.query.format,
+            filename: `${req.query.name || record.name || req.query.model}-${req.query.id}`
+        })
+    } catch (error) {
+        res.cookie('dlid', req.query.dlid || req.query.id);
+        next(error);
+    }
+}
+/**
+ * input: model, ids, domains
+ */
+ctrl.export = async function(req, res, next){
+    try {
+        let data = req.body;
+        //restrict access to model by user/roles
+        let model = req.db.getModel(req.body.model, {user: req.user});
+        let permission = model.permissions();
+        if (permission.read !== true){
+            req.required(permission.read, permission.write);
+        }
+        data.options = data.options || {};
+        
+        //TODO: exclude sensitive data
+        let items = [];
+        if (data.ids && data.ids.length > 0){
+            //export by selected ids
+            items = await model.search([['id', 'IN', data.ids]]);
+        }else{
+            //export all items by domains
+            items = await model.search(data.domains, data.options);
+        }
+
+        res.setHeader('Content-Type', 'text/csv');
+        res.setHeader('Content-Disposition', `attachment; filename="${data.model}-${moment().unix()}.csv"`);
+        res.setHeader('Cache-Control', 'no-cache');
+        res.setHeader('Pragma', 'no-cache');
+
+        stringify(items, {header: true}).pipe(res);
+    } catch (error) {
+        res.status(500).json({message: error.message});
+    }
+}
+
+ctrl.subscribe = async function(req, res, next){
+    try{
+        if (!req.query.model || !req.query.event){
+            return res.status(400).json({});
+        }
+        //default is permissive
+        let model = req.db.getModel(req.query.model, {user: req.user});
+        let permission = model.permissions();
+        if (permission[`evt_${req.query.event}`]){
+            req.required(permission.read, permission.write);
+        }
+        const headers = {
+            'Content-Type': 'text/event-stream',
+            'Connection': 'keep-alive',
+            'Cache-Control': 'no-cache'
+        };
+        res.writeHead(200, headers);
+        res.write('data: hello\n\n');
+        let _channel = `${req.query.model}:${req.query.event}`;
+        const listener = (channel, message) => {
+            if (channel == _channel){
+                res.write(`data: ${message}\n\n`);
+            }
+        }
+        req.db.on('message', listener);
+        req.db.subscribe(_channel);
+        req.on('close', () => {
+           req.db.off('message', listener);
+           req.db.unsubscribe(_channel); 
+        });
+    }catch(e){
+        next(e);
+    }
+}
+
+const Cell = require('aspose.cells');
+//import
+ctrl.import_preview = async function(req, res, next){
+    try{
+        if (req.file){
+            let model = req.db.getModel(req.body.model, {user: req.user});
+            let ext = path.extname(req.file.originalname);
+            if (ext != ".xlsx" && ext != ".xls"){
+                throw new Error("Chỉ hỗ trợ file excel");
+            }
+            //req.file.path
+            let wb = new Cell.Workbook(req.file.path);
+            let cells = wb.getWorksheets().get(0).getCells();
+            
+            let maxCol = cells.getMaxColumn();
+            let maxRow = cells.getMaxRow();
+            //read header
+            let headers = [];
+            for(let i=0; i<maxCol; i++){
+                let cell = cells.get(0, i).getValue();
+                if (cell && typeof cell === 'string'){
+                    headers.push({field: cell, col: i});
+                }
+            }
+            //read first 10 lines
+            if (maxRow > 11) maxRow = 11;
+            let previews = [];
+            for(let i=1; i<maxRow; i++){
+                let row = {};
+                for(header of headers){
+                    let cell = cells.get(i, header.col).getValue();
+                    row[header.field] = cell;
+                }
+                previews.push(row);
+            }
+            res.json({
+                file: req.file.filename,
+                headers,
+                previews,
+                columns: model.importable_fields(),
+                message: 'Thành công'
+            })
+        }else{
+            throw new Error('No file provided');
+        }
+    }catch(e){
+        console.log(e);
+        res.status(500).json({message: e.message});
+    }
+}
+
+ctrl.import = async function(req, res, next){
+    try{
+        let model = req.db.getModel(req.body.model, {user: req.user});
+        let file = path.join('/tmp/multer', req.body.file);
+        let wb = new Cell.Workbook(file);
+        let cells = wb.getWorksheets().get(0).getCells();
+        
+        let maxCol = cells.getMaxColumn();
+        let maxRow = cells.getMaxRow();
+        //read header
+        let headers = [];
+        for(let i=0; i<maxCol; i++){
+            let cell = cells.get(0, i).getValue();
+            if (cell && typeof cell === 'string'){
+                headers.push({field: cell, col: i});
+            }
+        }
+        let success = [], failed = [];
+        for(let i=1; i<maxRow; i++){
+            try{
+                let row = {};
+                for(header of headers){
+                    let cell = cells.get(i, header.col).getValue();
+                    row[header.field] = cell;
+                }
+                //console.log(row);
+                let rs = await model._import(row);
+                success.push(rs);
+            }catch(e){
+                failed.push({row: i, message: e.message})
+            }
+        }
+        res.json({ok: true, success, failed});
+    }catch(e){
+        res.status(500).json({message: e.message});
+    }
+}
+
+module.exports = ctrl;

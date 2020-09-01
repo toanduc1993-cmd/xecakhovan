@@ -1,0 +1,138 @@
+doctype html
+html(lang='en')
+  head
+    meta(charset='utf-8')
+    title=app.name
+    meta(name='description', content='Page with empty content')
+    meta(name='viewport', content='width=device-width, initial-scale=1, shrink-to-fit=no')
+    // begin::Fonts
+    script(src='https://ajax.googleapis.com/ajax/libs/webfont/1.6.16/webfont.js')
+    script.
+      WebFont.load({
+      google: {
+      "families": ["Poppins:300,400,500,600,700", "Roboto:300,400,500,600,700"]
+      },
+      active: function() {
+      sessionStorage.fonts = true;
+      }
+      });
+    // end::Fonts
+    // begin::Page Vendors Styles(used by this page)
+    link(href=`/themes/${app.theme}/vendors/custom/fullcalendar/fullcalendar.bundle.css`, rel='stylesheet', type='text/css')
+    // end::Page Vendors Styles
+    // begin:: Global Mandatory Vendors
+    link(href=`/themes/${app.theme}/vendors/general/perfect-scrollbar/css/perfect-scrollbar.css`, rel='stylesheet', type='text/css')
+    // end:: Global Mandatory Vendors
+    
+    link(href=`/themes/${app.theme}/vendors/general/tether/dist/css/tether.css`, rel='stylesheet', type='text/css')
+    link(href=`/themes/${app.theme}/vendors/general/bootstrap-datepicker/dist/css/bootstrap-datepicker3.css`, rel='stylesheet', type='text/css')
+    link(href=`/themes/${app.theme}/vendors/general/bootstrap-datetime-picker/css/bootstrap-datetimepicker.css`, rel='stylesheet', type='text/css')
+    link(href=`/themes/${app.theme}/vendors/general/bootstrap-timepicker/css/bootstrap-timepicker.css`, rel='stylesheet', type='text/css')
+    link(href=`/themes/${app.theme}/vendors/general/bootstrap-daterangepicker/daterangepicker.css`, rel='stylesheet', type='text/css')
+    link(href=`/themes/${app.theme}/vendors/general/bootstrap-touchspin/dist/jquery.bootstrap-touchspin.css`, rel='stylesheet', type='text/css')
+    link(href=`/themes/${app.theme}/vendors/general/bootstrap-select/dist/css/bootstrap-select.css`, rel='stylesheet', type='text/css')
+    link(href=`/themes/${app.theme}/vendors/general/bootstrap-switch/dist/css/bootstrap3/bootstrap-switch.css`, rel='stylesheet', type='text/css')
+    link(href=`/themes/${app.theme}/vendors/general/select2/dist/css/select2.css`, rel='stylesheet', type='text/css')
+    link(href=`/themes/${app.theme}/vendors/general/ion-rangeslider/css/ion.rangeSlider.css`, rel='stylesheet', type='text/css')
+    link(href=`/themes/${app.theme}/vendors/general/nouislider/distribute/nouislider.css`, rel='stylesheet', type='text/css')
+    link(href=`/themes/${app.theme}/vendors/general/owl.carousel/dist/assets/owl.carousel.css`, rel='stylesheet', type='text/css')
+    link(href=`/themes/${app.theme}/vendors/general/owl.carousel/dist/assets/owl.theme.default.css`, rel='stylesheet', type='text/css')
+    link(href=`/themes/${app.theme}/vendors/general/dropzone/dist/dropzone.css`, rel='stylesheet', type='text/css')
+    link(href=`/themes/${app.theme}/vendors/general/summernote/dist/summernote.css`, rel='stylesheet', type='text/css')
+    link(href=`/themes/${app.theme}/vendors/general/bootstrap-markdown/css/bootstrap-markdown.min.css`, rel='stylesheet', type='text/css')
+    link(href=`/themes/${app.theme}/vendors/general/animate.css/animate.css`, rel='stylesheet', type='text/css')
+    link(href=`/themes/${app.theme}/vendors/general/toastr/build/toastr.css`, rel='stylesheet', type='text/css')
+    link(href=`/themes/${app.theme}/vendors/general/morris.js/morris.css`, rel='stylesheet', type='text/css')
+    link(href=`/themes/${app.theme}/vendors/general/sweetalert2/dist/sweetalert2.css`, rel='stylesheet', type='text/css')
+    link(href=`/themes/${app.theme}/vendors/general/socicon/css/socicon.css`, rel='stylesheet', type='text/css')
+    link(href=`/themes/${app.theme}/vendors/custom/vendors/line-awesome/css/line-awesome.css`, rel='stylesheet', type='text/css')
+    link(href=`/themes/${app.theme}/vendors/custom/vendors/flaticon/flaticon.css`, rel='stylesheet', type='text/css')
+    link(href=`/themes/${app.theme}/vendors/custom/vendors/flaticon2/flaticon.css`, rel='stylesheet', type='text/css')
+    link(href=`/themes/${app.theme}/vendors/custom/vendors/fontawesome5/css/all.min.css`, rel='stylesheet', type='text/css')
+    // end:: Global Optional Vendors
+    
+    // begin::Global Theme Styles(used by all pages)
+    link(href=`/themes/${app.theme}/default/base/style.bundle.css`, rel='stylesheet', type='text/css')
+    // end::Global Theme Styles
+    // begin::Layout Skins(used by all pages)
+    link(href=`/themes/${app.theme}/default/skins/header/base/light.css`, rel='stylesheet', type='text/css')
+    link(href=`/themes/${app.theme}/default/skins/header/menu/light.css`, rel='stylesheet', type='text/css')
+    link(href=`/themes/${app.theme}/default/skins/brand/dark.css`, rel='stylesheet', type='text/css')
+    link(href=`/themes/${app.theme}/app/custom/login/login-v4.default.css`, rel='stylesheet', type='text/css')
+    // end::Layout Skins
+    link(rel='shortcut icon', href=`/themes/${app.theme}/media/logos/favicon.ico`)
+  // end::Head
+  // begin::Body
+  body.kt-header--fixed.kt-header-mobile--fixed.kt-subheader--fixed.kt-subheader--enabled.kt-subheader--solid.kt-aside--enabled.kt-aside--fixed.kt-page--loading.kt-aside--minimize
+    .kt-grid.kt-grid--ver.kt-grid--root
+      #kt_login.kt-grid.kt-grid--hor.kt-grid--root.kt-login.kt-login--v4.kt-login--signin
+        .kt-grid__item.kt-grid__item--fluid.kt-grid.kt-grid--hor(style=`background-image: url(/themes/${app.theme}/media/bg/bg-2.jpg);`)
+          .kt-grid__item.kt-grid__item--fluid.kt-login__wrapper
+            .kt-login__container
+              .kt-login__logo
+                a(href='#')
+                  img(src=`/themes/${app.theme}/media/logos/logo-5.png`)
+              .kt-login__signin
+                .kt-login__head
+                  h3.kt-login__title Sign In To Admin
+                form.kt-form(action=url("login", {noredirect: "true"}), method="POST")
+                  .input-group
+                    input.form-control(type='text', placeholder='Username or Email', name='username', autocomplete='off')
+                  .input-group
+                    input.form-control(type='password', placeholder='Password', name='password')
+                  
+                  .kt-login__actions
+                    button#kt_login_signin_submit.btn.btn-brand.btn-pill.kt-login__btn-primary Sign In
+    
+    script.
+      var KTAppOptions = {
+      "colors": {
+      "state": {
+      "brand": "#5d78ff",
+      "dark": "#282a3c",
+      "light": "#ffffff",
+      "primary": "#5867dd",
+      "success": "#34bfa3",
+      "info": "#36a3f7",
+      "warning": "#ffb822",
+      "danger": "#fd3995"
+      },
+      "base": {
+      "label": ["#c5cbe3", "#a1a8c3", "#3d4465", "#3e4466"],
+      "shape": ["#f0f3ff", "#d9dffa", "#afb4d4", "#646c9a"]
+      }
+      }
+      };
+    // end::Global Config
+    // begin:: Global Mandatory Vendors
+    script(src=`/themes/${app.theme}/vendors/general/jquery/dist/jquery.js`, type='text/javascript')
+    script(src=`/themes/${app.theme}/vendors/general/popper.js/dist/umd/popper.js`, type='text/javascript')
+    script(src=`/themes/${app.theme}/vendors/general/bootstrap/dist/js/bootstrap.min.js`, type='text/javascript')
+    script(src=`/themes/${app.theme}/vendors/general/js-cookie/src/js.cookie.js`, type='text/javascript')
+    script(src=`/themes/${app.theme}/vendors/general/moment/min/moment.min.js`, type='text/javascript')
+    script(src=`/themes/${app.theme}/vendors/general/tooltip.js/dist/umd/tooltip.min.js`, type='text/javascript')
+    script(src=`/themes/${app.theme}/vendors/general/perfect-scrollbar/dist/perfect-scrollbar.js`, type='text/javascript')
+    script(src=`/themes/${app.theme}/vendors/general/sticky-js/dist/sticky.min.js`, type='text/javascript')
+    script(src=`/themes/${app.theme}/vendors/general/wnumb/wNumb.js`, type='text/javascript')
+    // end:: Global Mandatory Vendors
+    script(src=`/themes/${app.theme}/vendors/general/block-ui/jquery.blockUI.js`, type='text/javascript')
+    script(src=`/themes/${app.theme}/vendors/general/jquery-form/dist/jquery.form.min.js`, type='text/javascript')
+    script(src=`/themes/${app.theme}/vendors/general/jquery-validation/dist/jquery.validate.min.js`, type='text/javascript')
+    script(src=`/themes/${app.theme}/vendors/general/bootstrap-maxlength/src/bootstrap-maxlength.js`, type='text/javascript')
+    script(src=`/themes/${app.theme}/vendors/general/handlebars/dist/handlebars.js`, type='text/javascript')
+    script(src=`/themes/${app.theme}/vendors/general/autosize/dist/autosize.js`, type='text/javascript')
+    script(src=`/themes/${app.theme}/vendors/general/toastr/build/toastr.min.js`, type='text/javascript')
+    script(src=`/themes/${app.theme}/vendors/general/es6-promise-polyfill/promise.min.js`, type='text/javascript')
+    // begin::Global Theme Bundle(used by all pages)
+    script(src=`/themes/${app.theme}/default/base/scripts.bundle.js`, type='text/javascript')
+    // end::Global Theme Bundle
+    // begin::Page Vendors(used by this page)
+    script(src=`/themes/${app.theme}/vendors/custom/fullcalendar/fullcalendar.bundle.js`, type='text/javascript')
+    // end::Page Vendors
+    // begin::Page Scripts(used by this page)
+    script(src=`/themes/${app.theme}/app/custom/login/login-general.js`, type='text/javascript')
+    // end::Page Scripts
+    // begin::Global App Bundle(used by all pages)
+    script(src=`/themes/${app.theme}/app/bundle/app.bundle.js`, type='text/javascript')
+    // end::Global App Bundle
+    // end::Body

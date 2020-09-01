@@ -1,0 +1,317 @@
+[
+    {
+      "code": 1,
+      "name": "Hà Nội",
+      "prefix": "Thành phố"
+    },
+    {
+      "code": 2,
+      "name": "Hà Giang",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 4,
+      "name": "Cao Bằng",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 6,
+      "name": "Bắc Kạn",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 8,
+      "name": "Tuyên Quang",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 10,
+      "name": "Lào Cai",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 11,
+      "name": "Điện Biên",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 12,
+      "name": "Lai Châu",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 14,
+      "name": "Sơn La",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 15,
+      "name": "Yên Bái",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 17,
+      "name": "Hoà Bình",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 19,
+      "name": "Thái Nguyên",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 20,
+      "name": "Lạng Sơn",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 22,
+      "name": "Quảng Ninh",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 24,
+      "name": "Bắc Giang",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 25,
+      "name": "Phú Thọ",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 26,
+      "name": "Vĩnh Phúc",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 27,
+      "name": "Bắc Ninh",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 30,
+      "name": "Hải Dương",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 31,
+      "name": "Hải Phòng",
+      "prefix": "Thành phố"
+    },
+    {
+      "code": 33,
+      "name": "Hưng Yên",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 34,
+      "name": "Thái Bình",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 35,
+      "name": "Hà Nam",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 36,
+      "name": "Nam Định",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 37,
+      "name": "Ninh Bình",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 38,
+      "name": "Thanh Hóa",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 40,
+      "name": "Nghệ An",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 42,
+      "name": "Hà Tĩnh",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 44,
+      "name": "Quảng Bình",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 45,
+      "name": "Quảng Trị",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 46,
+      "name": "Thừa Thiên Huế",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 48,
+      "name": "Đà Nẵng",
+      "prefix": "Thành phố"
+    },
+    {
+      "code": 49,
+      "name": "Quảng Nam",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 51,
+      "name": "Quảng Ngãi",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 52,
+      "name": "Bình Định",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 54,
+      "name": "Phú Yên",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 56,
+      "name": "Khánh Hòa",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 58,
+      "name": "Ninh Thuận",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 60,
+      "name": "Bình Thuận",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 62,
+      "name": "Kon Tum",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 64,
+      "name": "Gia Lai",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 66,
+      "name": "Đắk Lắk",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 67,
+      "name": "Đắk Nông",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 68,
+      "name": "Lâm Đồng",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 70,
+      "name": "Bình Phước",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 72,
+      "name": "Tây Ninh",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 74,
+      "name": "Bình Dương",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 75,
+      "name": "Đồng Nai",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 77,
+      "name": "Bà Rịa - Vũng Tàu",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 79,
+      "name": "Hồ Chí Minh",
+      "prefix": "Thành phố"
+    },
+    {
+      "code": 80,
+      "name": "Long An",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 82,
+      "name": "Tiền Giang",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 83,
+      "name": "Bến Tre",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 84,
+      "name": "Trà Vinh",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 86,
+      "name": "Vĩnh Long",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 87,
+      "name": "Đồng Tháp",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 89,
+      "name": "An Giang",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 91,
+      "name": "Kiên Giang",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 92,
+      "name": "Cần Thơ",
+      "prefix": "Thành phố"
+    },
+    {
+      "code": 93,
+      "name": "Hậu Giang",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 94,
+      "name": "Sóc Trăng",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 95,
+      "name": "Bạc Liêu",
+      "prefix": "Tỉnh"
+    },
+    {
+      "code": 96,
+      "name": "Cà Mau",
+      "prefix": "Tỉnh"
+    }
+   ]

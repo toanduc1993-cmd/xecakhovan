@@ -1,0 +1,71 @@
+script(type="text/x-template", id="tplAddressInput")
+  div
+    model-view.form-control(modelid="res.address", label="display_text", :value="selected", v-if="readonly")
+    .input-group(v-if="!readonly")
+      model-search.form-control(v-model="selected", model="res.address", label="display_text", @change="onSelectedChange", placeholder="Tìm kiếm")
+      .input-group-append(v-if="!readonly")
+        button.btn.btn-secondary(@click="showTable")
+          i.flaticon2-search-1
+
+    el-dialog(title="Địa chỉ", :visible.sync="modalVisible", width="70%", append-to-body, v-if="!readonly")
+      .row.align-items-center
+        .input-group
+          .input-group-prepend
+            button.btn.btn-secondary Filter
+          input.form-control(type="text", v-model="options.q", @keyup.enter="search")
+          .input-group-append
+            button.btn.btn-secondary(@click="search") Search
+
+      .my-datatable
+        table.table.table-striped.table-hover
+          thead.my-datatable__head
+            tr.heading(role='row')
+              th(width="50px")
+              th(is="sorting-cell", title="Địa chỉ", field="line1", @sorting="_sort")
+              th(is="sorting-cell", title="Phường/Xã", field="ward", @sorting="_sort")
+              th(is="sorting-cell", title="Quận/Huyện", field="district", @sorting="_sort")
+              th(is="sorting-cell", title="Tỉnh/Thành phố", field="province", @sorting="_sort")
+              
+          tbody
+            tr(v-for="item in items", :class="{'table-primary': item.selected}")
+              td 
+                label(class="kt-radio kt-radio--bold kt-radio--brand")
+                  input(type="radio", v-model="item.selected", name="selected", :value="item.id")
+                  span
+              td(@click="select(item)", @dblclick="ok(item)").cursor-pointer {{item.line1}}
+              td(@click="select(item)", @dblclick="ok(item)").cursor-pointer {{item.ward}}
+              td(@click="select(item)", @dblclick="ok(item)").cursor-pointer {{item.district}}
+              td(@click="select(item)", @dblclick="ok(item)").cursor-pointer {{item.province}}
+      
+      el-dialog(width="60%", title="Thêm địa chỉ mới", :visible.sync="modal.visible", append-to-body)
+        .form-group.row
+          label.col-2 Tỉnh/Thành phố
+          .col-10
+            model-select(v-model="modal.form.province_id", model="res.address.entity", label="name", :domains="provinceDomains", @change="onProvinceChanged")
+        .form-group.row
+          label.col-2 Quận/Huyện
+          .col-10
+            model-select(v-model="modal.form.district_id", model="res.address.entity", label="name", :domains="districtDomains", @change="onDistrictChanged")
+        .form-group.row
+          label.col-2 Xã/Phường
+          .col-10
+            model-select(v-model="modal.form.ward_id", model="res.address.entity", label="name", :domains="wardDomains", @change="onWardChanged")
+        .form-group.row
+          label.col-2 Số nhà
+          .col-10
+            input.form-control(type='text', required='required', autocomplete='off', v-model="modal.form.line1", placeholder="Tòa nhà, Tầng, vv")
+        
+        span.dialog-footer(slot="footer")
+          button.btn.btn-secondary(@click="_save") Thêm mới
+
+      el-pagination(background, 
+        layout="sizes, prev, pager, next", :total="total", 
+        :current-page.sync="page", :page-size.sync="perpage", 
+        @current-change="_read()", @size-change="_read()")
+
+      span.dialog-footer(slot="footer")
+        button.btn.btn-secondary(@click="create") Thêm mới
+        |  
+        button.btn.btn-secondary(@click="search") Tìm
+        |  
+        button.btn.btn-primary(@click="ok") OK

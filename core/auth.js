@@ -1,0 +1,199 @@
+var BitArray = require('bit-array'),
+    crypto = require('crypto'),
+    _ = require("lodash");
+
+function Auth(app, args){
+    this.app = app;
+    this.config = args;
+    this.permissions = [];
+    this.permissionCount = 0;
+    this.permissionKey = {};
+    this.permissionSize = 128;
+    this.footprint = "0";
+}
+
+Auth.prototype.register = function (m, permissions) {
+    var arr = _.values(permissions);
+    if (!arr.length) { return; }
+    arr = arr.filter(i => i.id);
+
+    for(let i=0; i<arr.length; i++){
+        this.permissionKey[arr[i].id] = this.permissionCount++;
+    }
+    this.permissions.push({
+        name: m,
+        items: arr
+    });
+    while(this.permissionSize < this.permissionCount){
+        this.permissionSize += 8;
+    }
+    let fpstring = Object.keys(this.permissionKey).join(";");
+    this.footprint = crypto.createHash('md5').update(fpstring).digest('hex');
+}
+
+Auth.prototype.authenticated = function (req, res, next) {
+    if (!req.user) {
+        return res.redirect("/system/login");
+    } else {
+        next();
+    }
+}
+
+Auth.prototype.middleware = function(){
+    var self = this;
+    return async function(req, res, next){
+        //this might not the best place to put this config
+        res.locals.basedir = self.app.view_basedir;
+        //==================
+        res.locals.username = 'Guest';
+        req.core = self.app;
+        if (req.user){
+            /**
+             * in case of application reload and there's changes in the module
+             * or module permission, the permissions cached in invalid
+             * 
+             * TODO: 
+             * + truong hop role thay doi phan quyen
+             * + truong hop user thay doi role
+             */
+            res.locals.username = req.user.username;
+            if (req.session.permissions && req.session.permissionfp == self.footprint && self.app.config.env != "development") {
+                req.user.permissions = new BitArray(self.permissionSize, req.session.permissions);
+            }else{
+                var _roles = await self.app.db.search('role', [], {});
+                req.user.permissions = new BitArray(self.permissionSize);
+                for (var i = 0; i < _roles.length; i++) {
+                    var _role = _roles[i];
+                    if (!_role.granted) {
+                        continue;
+                    }
+                    if (req.user.roles.indexOf(_role.id) >= 0) {
+                        let grants = _role.granted.split(',');
+                        for (var j = 0; j < grants.length; j++) {
+                            req.user.permissions.set(self.permissionKey[grants[j]], true);
+                        }
+                    }
+                }
+                req.session.permissions = req.user.permissions.toHexString();
+                req.session.permissionfp = self.footprint;
+            }
+        }
+
+        req.allowTo = function (action) {
+            if (!req.user) return false;
+            if (req.user.admin === true) return true;
+            if (typeof action === "string"){
+                let _act = self.permissionKey[action];
+                return req.user.permissions.get(_act);
+            }
+            if (typeof action === "number") {
+                return req.user.permissions.get(action);
+            }
+            if (typeof action === "object") {
+                let _act = self.permissionKey[action.id];
+                return req.user.permissions.get(_act);
+            }
+            return false;
+        }
+        req.required = function(...actions){
+            for(let i=0; i<actions.length; i++){
+                if (req.allowTo(actions[i])) {return true}
+            }
+            let err = new Error("Access denied!");
+            err.status = 403;
+            throw err;
+        }
+        req.isInRole = function (role) {
+            if (req.user && req.user.roles) {
+                return (req.user.roles.indexOf(role) >= 0)
+            }
+            return false;
+        }
+        next();
+    }
+}
+
+// auth.require = function (action) {
+//     return function (req, res, next) {
+//         if (req.allowTo(action)) {
+//             next();
+//         } else {
+//             var err = new Error('Access denied!');
+//             err.status = 403;
+//             next(err);
+//         }
+//     }
+// }
+// auth.fireUnauthorized = function (next) {
+//     var err = new Error('Access denied!');
+//     err.status = 403;
+//     next(err);
+// }
+/** PASSPORT */
+var LocalStrategy = require('passport-local').Strategy;
+Auth.prototype.LocalStrategy = function(){
+    let self = this;
+    let strategy = new LocalStrategy(
+        function (username, password, done) {
+            password = self.hash(password);
+            self.app.db.search('user', [['username', '=', username], ['password', '=', password], ['active', '=', true]], {})
+            .then(function (users) {
+                if (users.length == 1){
+                    let modelUser = self.app.db.getModel("user");
+                    modelUser.last_login(users[0].id);
+                    done(null, users[0]);
+                }else{
+                    done(null, false);
+                }
+            });
+        }
+    );
+    return strategy;
+}
+Auth.prototype.serializeUser = function (user, done) {
+    done(null, user.id);
+}
+Auth.prototype.deserializeUser = function (id, done) {
+    this.app.db.get('user', id, {}).then(function (user) {
+        if (user){
+            delete user.password;
+            done(null, user);
+        }else{
+            done(new Error("User not found"));
+        }
+    }).catch(function (e) {
+        done(e);
+    });
+}
+
+/********/
+var crypto = require('crypto'),
+    sjcl = require('sjcl');
+
+var kdfbinary = function (password, salt, iterations, length) {
+    iterations = iterations;
+    length = length || 512;
+    salt = sjcl.codec.base64.toBits(salt);
+    var hash = sjcl.hash.sha256.hash(sjcl.hash.sha256.hash(password));
+    var prff = function (key) {
+        return new sjcl.misc.hmac(hash, sjcl.hash.sha1);
+    };
+    return sjcl.misc.pbkdf2(hash, salt, iterations, length, prff);
+};
+var sha256 = function (data) {
+    return new Buffer(crypto.createHash('sha256').update(data).digest('binary'), 'binary');
+};
+var sha256sha256 = function (data) {
+    return sha256(sha256(data));
+};
+Auth.prototype.hash = function(text){
+    var kdfb = kdfbinary(text, this.config.secret, this.config.iterations);
+    var kdfb64 = sjcl.codec.base64.fromBits(kdfb);
+    var keyBuf = new Buffer(kdfb64);
+    var passphrase = sha256sha256(keyBuf).toString('base64');
+    return passphrase;
+}
+
+//test
+
+module.exports = Auth;

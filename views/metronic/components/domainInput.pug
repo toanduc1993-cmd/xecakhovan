@@ -1,0 +1,39 @@
+script(type="text/x-template", id="tplDomainInput")
+  div
+    .input-group
+      input.form-control(type="text", v-model="display_value", readonly)
+      .input-group-append
+        button.btn.btn-secondary(@click="show")
+          i.flaticon-interface-6
+
+    el-dialog(:title="title", :visible.sync="modal.visible", 
+      :before-close="closeHandler"
+      width="40%", append-to-body)
+      .kt-form
+        .form-group.row(v-for="(domain, index) in domains")
+          .col-4
+            select.form-control(v-model="domain[0]")
+              option(value="") - Chọn -
+              option(value="product_id") ID sản phẩm
+              option(value="code") Mã sản phẩm
+              option(value="category_id") Danh mục sản phẩm
+              option(value="manufacturer_id") Hãng sản xuất
+              option(value="quantity") Số lượng
+              option(value="value") Giá trị
+          .col-3
+            select.form-control(v-model="domain[1]")
+              option(value="=") =
+              option(value="<>") Khác
+              option(value=">") &gt;
+              option(value="<") &lt;
+              option(value=">=") &gt;=
+              option(value="<=") &lt;=
+          .col-4
+            input.form-control(type="text", v-model="domain[2]")
+          .col-1
+            button.btn.btn-icon(@click="remove(index)")
+              i.flaticon2-trash
+        .form-group
+          button.btn.btn-primary(@click="add") Thêm 
+      span.dialog-footer(slot="footer")
+        button.btn.btn-primary(@click="ok") OK

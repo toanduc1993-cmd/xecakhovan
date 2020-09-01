@@ -1,0 +1,141 @@
+extends /layout 
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      button.btn.btn-label-success.btn-bold(@click="create")
+        | Thêm
+      .kt-input-icon.kt-input-icon--right.kt-subheader__search
+        input.form-control(type='text', placeholder='Search...', @keyup.enter="search", v-model="filters.q")
+        span.kt-input-icon__icon.kt-input-icon__icon--right(@click="search")
+          span
+            i.flaticon2-search-1
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="_export")
+                  i.kt-nav__link-icon.flaticon2-download-symbol
+                  span.kt-nav__link-text Export
+              li.kt-nav__item
+                a.kt-nav__link(href='?import=true')
+                  i.kt-nav__link-icon.flaticon2-layers-1
+                  span.kt-nav__link-text Import
+              li.kt-nav__separator
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="remove")
+                  i.kt-nav__link-icon.flaticon2-trash
+                  span.kt-nav__link-text Delete
+
+block main
+  .row
+    .col-md-12
+      .kt-portlet#table_main
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title #{title}
+          
+        .kt-portlet__body.kt-portlet__body--fit
+          .kt-section
+            .kt-section__content.my-datatable
+              datasource(:model="modelId", ref="vehicles", :options="options")
+                template(v-slot:default="data")
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th(width="50px")
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
+                            span
+                        th(is="sorting-cell", title="Mã SP", field="product.code", @sorting="data.sort")
+                        th(is="sorting-cell", title="Tên SP", field="product.name", @sorting="data.sort")
+                        th(is="sorting-cell", title="Giá", field="price", @sorting="data.sort")
+                        
+                    tbody
+                      tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                        td 
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="item.selected")
+                            span
+                        td(@click="edit(item)").cursor-pointer {{item.product_code}}
+                        td(@click="edit(item)").cursor-pointer {{item.product_name}}
+                        td(@click="edit(item)").cursor-pointer {{item.price}}
+  
+  el-dialog(:visible.sync="fdialog.visible", :title="fdialog.title")
+    .kt-form
+      .form-group.row
+        label.col-2.col-form-label Sản phẩm
+        .col-10
+          model-search(model='product', label="display_name", v-model="fdialog.form.product")
+      .form-group.row
+        label.col-2.col-form-label Giá
+        .col-10
+          cleave.form-control(:options="{numeral: true}", v-model="fdialog.form.price")
+        
+    span(slot="footer")
+      button.btn.btn-secondary(@click="fdialog.visible=false") Đóng
+      |  
+      button.btn.btn-primary(@click="save") Ok
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        fdialog: {visible: false, title:"Thêm sản phẩm", form: {}},
+        options: {
+          includes: ['product'],
+          fields: ['product.id', 'product.code', 'product.name', 'price']
+        },
+        domains: [['supplier', '=', #{supplier}]],
+        supplier_id: #{supplier},
+        modelId: 'supplier.product',
+        filters: {q: ""},
+      },
+      methods: {
+        create: function(){
+          this.fdialog.title = "Thêm sản phẩm";
+          this.fdialog.form = { supplier: this.supplier_id, price: 0, product: 0 };
+          this.fdialog.visible = true;
+        },
+        save: function(){
+          if (this.busy) return;
+          this.busy = true;
+          var vm = this;
+          this.$refs.vehicles.save(this.fdialog.form, (err, result) => {
+            this.busy = false;
+            if (!err){
+              vm.fdialog.visible = false;
+            }
+          })
+        },
+        edit: function(item){
+          this.fdialog.title = "Cập nhật thông tin";
+          this.fdialog.form = { supplier: this.supplier_id, price: item.price, product: item.product_id};
+          this.fdialog.visible = true;
+        },
+        _export: function(){
+          this.$refs.vehicles.export();
+        },
+        remove: function(){
+          this.$refs.vehicles.remove();
+        },
+        search: function(){
+          if (this.filters.q && this.filters.q != ""){
+            this.domains = [['supplier', '=', #{supplier}], '|', ['product.name',  'ilike', this.filters.q], ['product.code',  'ilike', this.filters.q]];
+          }else{
+            this.domains = [['supplier', '=', #{supplier}]];
+          }
+          this.$refs.vehicles.read(this.domains);
+        },
+      }
+    });

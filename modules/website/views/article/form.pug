@@ -1,0 +1,166 @@
+extends /layout 
+block vars
+  - var title = "Bài viết"
+  - var modelId = "website.article"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      a.btn.btn-secondary(href=url('website-article', {cat: category}))
+        | Quay lại
+      button.btn.btn-success.btn-bold(@click="_save")
+        | Lưu 
+      button.btn.btn-primary.btn-bold(@click="publish")
+        | Đăng ngay
+      
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="remove")
+                  i.kt-nav__link-icon.flaticon2-trash
+                  span.kt-nav__link-text Delete
+
+block main
+  .row
+    .col-md-9
+      .kt-portlet#table_main
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title #{title}
+          
+        .kt-portlet__body
+          .kt-form.kt-form--label-right
+            .form-group
+              label Tiêu đề 
+              input.form-control(type='text', v-model="model.title")
+          ul.nav.nav-tabs.nav-tabs-line(role='tablist')
+            li.nav-item
+              a.nav-link.active(data-toggle='tab', href='#kt_tabs_1', role='tab') Nội dung
+            li.nav-item
+              a.nav-link(data-toggle='tab', href='#kt_tabs_2', role='tab') SEO
+            
+          .tab-content
+            #kt_tabs_1.tab-pane.active(role='tabpanel')
+              .kt-form
+                .form-group
+                  tinymce(v-model="model.body", upload="/system/fileman-mce")#article-body
+
+            #kt_tabs_2.tab-pane(role='tabpanel')
+              .kt-form
+                .form-group
+                  label Meta Description
+                  input.form-control(type='text', v-model="model.meta_description")
+                .form-group
+                  label Meta Keywords
+                  input.form-control(type='text', v-model="model.meta_keywords")
+    .col-md-3
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title
+          
+        .kt-portlet__body
+          .kt-form.kt-form--label-right
+            .form-group
+              label Ảnh bìa
+              file-input(v-model="model.image")
+            .form-group
+              label Trạng thái
+              select.form-control(v-model="model.status")
+                option(value="1") Nháp 
+                option(value="2") Đăng
+                option(value="99") Xóa
+            .form-group
+              label Ngày đăng
+              datetime-picker(type='text', v-model="model.publish_date")
+            .form-group
+              label Tác giả
+              input.form-control(type='text', v-model="model.author")
+                  
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/vendors/general/bootstrap-datetime-picker/js/bootstrap-datetimepicker.min.js")
+  script(src="/vendors/tinymce/tinymce.min.js")
+  script(src="/themes/metronic/app/components.js")
+  
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        dummy: {},
+        busy: false,
+        options: {},
+        domains: [],
+        allChecked: false,
+        modelId: 'website.article',
+        recordId: #{record_id || 0},
+        model: {body:'', category: #{category || 0} }
+      },
+      computed: {
+      },
+      mounted: function(){
+        this._read();
+      },
+      methods: {
+        publish(){
+          this.model.status = 2;
+          this.model.publish_date = new Date();
+          this._save();
+        },
+        remove: function(){
+          //remove selected
+          var vm = this;
+          Swal.fire({
+            title: 'Are you sure?',
+            text: 'This record will be removed',
+            type: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Xóa!',
+            cancelButtonText: 'Hủy'
+          }).then((result) => {
+            if (result.value) {
+              if (vm.busy) return;
+              vm.busy = true;
+              vm.$http.post('#{url("common-model-delete")}', {model: vm.modelId, ids: [vm.recordId]}).then(function(res){
+                toastr.success("Record deleted");
+                vm.busy = false;
+                location.href="?";
+              }, function(res){
+                vm.busy = false;
+                toastr.error("Cannot delete selected records!");
+              });
+            }
+          })
+        },
+        _read: function(id){
+          var self = this;
+          if (this.recordId !== 'create' && this.recordId > 0){
+            this.$http.post('#{url("common-model-read")}', {model: this.modelId, id: this.recordId}).then(function(res){
+              self.model = res.body.data;
+            });
+          }
+        },
+        _save: function(){
+          if (this.busy) return;
+          this.busy = true;
+          var vm = this;
+          this.$http.post('#{url("common-model-write")}', {
+            model:  vm.modelId,
+            args: vm.model
+          }).then(function(res){
+            vm.busy = false;
+            toastr.success(res.body.message);
+            vm._read();
+          }, function(res){
+            vm.busy = false;
+            toastr.error(res.body.message || "failed");
+          })
+        },
+      }
+    });

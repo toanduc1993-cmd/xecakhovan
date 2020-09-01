@@ -1,0 +1,104 @@
+extends ./layout 
+
+block main
+  .row
+    .col-md-8.offset-md-2
+      .kt-portlet#table_main
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title My Profile
+          
+        .kt-portlet__body
+          .kt-form.kt-form--label-right
+            .form-group
+              label Tên đăng nhập
+              input.form-control(type='text', required='required', autocomplete='off', v-model="model.username", disabled)
+            .form-group
+              label Email
+              input.form-control(type='email', required='required', autocomplete='off', v-model="model.email")
+            .form-group
+              label Tên
+              input.form-control(type='text', required='required', autocomplete='off', v-model="model.name")
+        .kt-portlet__foot
+          .kt-form__actions
+            button.btn.btn-success(@click="_save") Lưu 
+            |  
+            button.btn.btn-secondary(@click="openChangePass") Đổi mật khẩu
+  
+  #form_modal.modal(data-backdrop='static', aria-hidden='false')
+    .modal-dialog.modal-lg
+      .modal-content
+        .modal-header
+          h5.modal-title Cập nhật mật khẩu
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+          .form-group
+            label Mật khẩu hiện tại 
+            input.form-control(type='password', required='required', autocomplete='off', v-model="changePassModel.currentPassword")
+          .form-group
+            label Mật khẩu mới 
+            input.form-control(type='password', required='required', autocomplete='off', v-model="changePassModel.password")
+          .form-group
+            label Nhắc lại mật khẩu mới
+            input.form-control(type='password', required='required', autocomplete='off', v-model="changePassModel.passwordRepeat")
+          
+        .modal-footer
+          button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+          button.btn.btn-primary(type='button', @click="changePassword") Đổi mật khẩu
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  script(src="/vendors/vue-element/element.min.js")
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        modelId: 'user',
+        changePassModel: {password: "", passwordRepeat: "", currentPassword: ""},
+        model: !{JSON.stringify(user)}
+      },
+      computed: {
+      },
+      mounted: function(){
+      },
+      methods: {
+        cancel: function(){
+          location.href = "?";
+        },
+        openChangePass: function(){
+          $("#form_modal").modal('show');
+        },
+        changePassword: function(){
+          if (this.changePassModel.password != this.changePassModel.passwordRepeat){
+            toastr.error("Mật khẩu nhắc lại không khớp!");
+            return;
+          }
+          if (this.busy) return;
+          this.busy = true;
+          var vm = this;
+          this.$http.post('#{url("portal-update-my-password")}', vm.changePassModel).then(function(res){
+            vm.busy = false;
+            toastr.success(res.body.message);
+            $("#form_modal").modal('hide');
+          }, function(res){
+            vm.busy = false;
+            toastr.error(res.body.message || "failed");
+          })
+        },
+        _save: function(){
+          if (this.busy) return;
+          this.busy = true;
+          var vm = this;
+          //TODO: only update what changes
+          this.$http.post('#{url("portal-update-profile")}', vm.model).then(function(res){
+            vm.busy = false;
+            toastr.success(res.body.message);
+          }, function(res){
+            vm.busy = false;
+            toastr.error(res.body.message || "failed");
+          })
+        },
+      }
+    });

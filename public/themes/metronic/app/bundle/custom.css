@@ -1,0 +1,10 @@
+.el-input.form-control { display: block; padding: 0; border: none; width: 100%;}
+.el-select.form-control { display: block; padding: 0; border: none;}
+.el-select.form-control input {height: 38px;border-top-right-radius: 0; border-bottom-right-radius: 0}
+tr .kt-radio {height: 18px; margin-bottom: 0;}
+.kt-subheader input {height: 32px;}
+.pointer{cursor: pointer;}
+[v-cloak]{display: none;}
+.icon-flip{-moz-transform: scaleX(-1); -o-transform: scaleX(-1); -webkit-transform: scaleX(-1); transform: scaleX(-1); display:inline-block;}
+.kt-subheader .kt-subheader__main .btn-group .btn {margin-right: 0}
+.kt-subheader .kt-subheader__main .btn-group {margin-right: 0.5rem}

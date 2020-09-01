@@ -1,0 +1,118 @@
+extends /layout 
+block vars
+  - var title = "My Profile"
+  - var modelId = "user"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      button.btn.btn-success.btn-bold(@click="_save")
+        | Lưu 
+      
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="openChangePass")
+                  i.kt-nav__link-icon.la.la-key
+                  span.kt-nav__link-text Đổi mật khẩu
+block main
+  .row
+    .col-md-8.offset-md-2
+      .kt-portlet#table_main
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title #{title}
+          
+        .kt-portlet__body
+          .kt-form.kt-form--label-right
+            .form-group
+              label Tên đăng nhập
+              input.form-control(type='text', required='required', autocomplete='off', v-model="model.username", disabled)
+            .form-group
+              label Email
+              input.form-control(type='email', required='required', autocomplete='off', v-model="model.email")
+            .form-group
+              label Tên
+              input.form-control(type='text', required='required', autocomplete='off', v-model="model.name")
+  
+  #form_modal.modal(data-backdrop='static', aria-hidden='false')
+    .modal-dialog.modal-lg
+      .modal-content
+        .modal-header
+          h5.modal-title Cập nhật mật khẩu
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+          .form-group
+            label Mật khẩu hiện tại 
+            input.form-control(type='password', required='required', autocomplete='off', v-model="changePassModel.currentPassword")
+          .form-group
+            label Mật khẩu mới 
+            input.form-control(type='password', required='required', autocomplete='off', v-model="changePassModel.password")
+          .form-group
+            label Nhắc lại mật khẩu mới
+            input.form-control(type='password', required='required', autocomplete='off', v-model="changePassModel.passwordRepeat")
+          
+        .modal-footer
+          button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+          button.btn.btn-primary(type='button', @click="changePassword") Đổi mật khẩu
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  script(src="/vendors/vue-element/element.min.js")
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        modelId: '#{modelId}',
+        changePassModel: {password: "", passwordRepeat: "", currentPassword: ""},
+        model: !{JSON.stringify(user)}
+      },
+      computed: {
+      },
+      mounted: function(){
+      },
+      methods: {
+        cancel: function(){
+          location.href = "?";
+        },
+        openChangePass: function(){
+          $("#form_modal").modal('show');
+        },
+        changePassword: function(){
+          if (this.changePassModel.password != this.changePassModel.passwordRepeat){
+            toastr.error("Mật khẩu nhắc lại không khớp!");
+            return;
+          }
+          if (this.busy) return;
+          this.busy = true;
+          var vm = this;
+          this.$http.post('#{url("user-update-my-password")}', vm.changePassModel).then(function(res){
+            vm.busy = false;
+            toastr.success(res.body.message);
+            $("#form_modal").modal('hide');
+          }, function(res){
+            vm.busy = false;
+            toastr.error(res.body.message || "failed");
+          })
+        },
+        _save: function(){
+          if (this.busy) return;
+          this.busy = true;
+          var vm = this;
+          //TODO: only update what changes
+          this.$http.post('#{url("user-update-profile")}', vm.model).then(function(res){
+            vm.busy = false;
+            toastr.success(res.body.message);
+          }, function(res){
+            vm.busy = false;
+            toastr.error(res.body.message || "failed");
+          })
+        },
+      }
+    });

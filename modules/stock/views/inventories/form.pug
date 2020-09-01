@@ -1,0 +1,333 @@
+extends /layout 
+block vars
+  - var title = operation.text
+  - var modelId = "stock.inventory"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      a.btn.btn-secondary(href=url("stock-inventories", {operation: operation.id}))
+        i.flaticon2-back
+        | Quay lại
+        
+      button.btn.btn-icon.btn-success(@click="_save", title="Lưu", v-if="model.status==1")
+        i.fa.fa-save
+      button.btn.btn-icon.btn-success(@click="_exec_wrap(state.action)", :title="state.action_text", v-if="buttonNextVisible")
+        i.fa.fa-check
+      print-dialog(title="In", category="stock.inventory", :model="modelId", :recordid="recordId")
+      //- button.btn.btn-icon.btn-secondary(@click="_exec('cancel')", title="Hủy đơn hàng", v-if="model.id")
+      //-   i.flaticon2-delete
+      
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="remove")
+                  i.kt-nav__link-icon.flaticon2-trash
+                  span.kt-nav__link-text Delete
+
+block main
+  .row
+    .col-md-8.offset-md-2
+      .kt-portlet#table_main
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title #{title}: {{model.code}}
+          
+        .kt-portlet__body
+          .kt-form
+            .form-group.row
+              .col-md-6
+                label Reference
+                input.form-control(type='text', required='required', autocomplete='off', v-model="model.reference")
+              .col-md-6
+                label Mã
+                input.form-control(type='text', v-model="model.code", disabled)
+            .form-group.row
+              .col-md-6
+                label Từ 
+                model-select(v-model="model.source", model="stock.location", label="name", :domains="sourceDomains")
+              .col-md-6
+                label Tới
+                model-select(v-model="model.destination", model="stock.location", label="name", :domains="destinationDomains")
+            .form-group.row
+              .col-md-6
+                
+              .col-md-6
+                label Ngày hiệu lực
+                el-date-picker.form-control(v-model="model.effective_date", type="date", placeholder="Chọn ngày", format="dd/MM/yyyy", disabled)
+            .form-group.row
+              .col-md-6
+                label Trạng thái
+                select.form-control(type='text', required='required', autocomplete='off', v-model="model.status", disabled)
+                  each t in statuses
+                    option(value=t.id) #{t.text}
+              .col-md-6
+                label Ghi chú 
+                textarea.form-control(type='text', required='required', autocomplete='off', v-model="model.notes", row="5")
+            
+          ul.nav.nav-tabs.nav-tabs-line(role='tablist')
+            li.nav-item
+              a.nav-link.active(data-toggle='tab', href='#kt_tabs_1_1', role='tab') Lines
+            li.nav-item
+              a.nav-link(data-toggle='tab', href='#kt_tabs_2', role='tab') Sub Transactions
+            
+          .tab-content
+            #kt_tabs_1_1.tab-pane.active(role='tabpanel')
+              .buttons(v-if="model.status==1")
+                button.btn.btn-sm.btn-icon.btn-primary(title="Thêm dòng", @click="showAddLine=true")
+                  i.flaticon2-plus-1
+                |   
+                button.btn.btn-sm.btn-icon.btn-secondary(title="Xóa dòng được chọn", @click="remove_selected")
+                  i.flaticon2-trash
+              .my-datatable
+                table.table.table-striped.table-hover
+                  thead.my-datatable__head
+                    tr.heading(role='row')
+                      th(is="sorting-cell", title="Sản phẩm", field="code",)
+                      th(is="sorting-cell", title="Số lượng", field="name",)
+                      th(is="sorting-cell", title="Đơn vị", field="type",)
+                      th(is="sorting-cell", title="Giá", field="active",)
+                      th(is="sorting-cell", title="Thành tiền", field="active",)
+                  tbody
+                    tr(v-for="item in model.lines", :class="{'table-primary': item.selected}", @click="select($event, item)")
+                      td.cursor-pointer {{item.product_name}}
+                      td.cursor-pointer {{item.quantity | number}}
+                      td.cursor-pointer {{item.unit}}
+                      td.cursor-pointer {{item.price | number}}
+                      td.cursor-pointer {{item.price * item.quantity | number}}
+            #kt_tabs_2.tab-pane(role='tabpanel')
+              .my-datatable
+                table.table.table-striped.table-hover
+                  thead.my-datatable__head
+                    tr.heading(role='row')
+                      th Mã
+                      th Trạng thái
+                      th Ngày hiệu lực
+                      th Kho đi
+                      th Kho đến
+                      th Ngày cập nhật
+                  tbody
+                    tr(v-for="item in model.transactions")
+                      td {{item.code}}
+                      td {{statuses[item.status]}}
+                      td {{item.effective_date | date}}
+                      td {{item.source_name}}
+                      td {{item.destination_name}}
+                      td {{item.updated_at | datetime}}
+    
+    product-input(:visible.sync="showAddLine", v-on:add="addline")
+
+    el-dialog(
+      title="Chọn kho đến"
+      :visible.sync="dialogDestination"
+    )
+      .kt-form
+        .form-group
+          select.form-control(v-model="nextPayload.destination")
+            option(v-for="d in nextDestinations", :value="d.id") {{d.name}}
+      span(slot="footer" class="dialog-footer")
+        button.btn.btn-secondary(@click="dialogDestination=false") Đóng
+        |  
+        button.btn.btn-primary(@click="_next_dest_selected") Ok
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  link(rel='stylesheet', href='/vendors/summernote/summernote.css')
+block script
+  include /components/productInput
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/vendors/summernote/summernote.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script.
+    function blockTable(text){
+      text = text || "Please wait..."
+      KTApp.block("#table_main", {
+          overlayColor: "#000000",
+          type: "v2",
+          state: "success",
+          message: text
+      })
+    }
+    function unblock(){
+      KTApp.unblock("#table_main");
+    }
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        dummy: {},
+        busy: false,
+        options: {},
+        domains: [],
+        allChecked: false,
+        modelId: '#{modelId}',
+        recordId: #{recordId  || 0},
+        view: {items: [], selected: {}},
+        model: {
+          status: 'Draft',
+          lines: []
+        },
+        showAddLine: false,
+        sourceDomains: [],
+        destinationDomains: [],
+        operation: !{JSON.stringify(operation)},
+        statuses: !{JSON.stringify(status_map)},
+        nextDestinations: [],
+        dialogDestination: false,
+        nextPayload: {
+          id: #{recordId  || 0},
+          destination: '',
+          target: 1
+        }
+      },
+      computed: {
+        buttonNextVisible: function(){
+          return this.model.id && this.model.state < #{operation.states.length-1};
+        },
+        state: function(){
+          return this.operation.states[this.model.state || 0];
+        }
+      },
+      created: function(){
+        this.sourceDomains = this.operation.states[0].source;
+        this.destinationDomains = this.operation.states[this.operation.states.length - 1].destination;
+        this.model.operation = this.operation.id;
+        this.model.status = 1;
+        this.nextPayload.target = this.state.id + 1;
+      },
+      mounted: function(){
+        this._read();
+        this.check();
+      },
+      methods: {
+        addline: function(line){
+          line.selected = false;
+          this.model.lines.push(line);
+        },
+        remove_selected: function(){
+          this.model.lines = this.model.lines.filter(function(l){ return !l.selected});
+        },
+        select: function(e, item){
+          if (!e.ctrlKey){
+            this.model.lines.map(function(m){m.selected = false; return m});
+          }
+          item.selected = !item.selected
+        },
+        next: function(){
+
+        },
+        check: function(){
+          var self = this;
+          this.$http.post('#{url("stock-pre-execute")}', {
+            operation: this.model.operation,
+            inventory_id: this.recordId,
+            target: this.state.id + 1
+          })
+          .then(function(res){
+            self.nextDestinations = res.body.locations;
+          }, function(res){
+            toastr.error(res.body.message);
+          });
+        },
+        //common methods
+        cancel: function(){
+          
+        },
+        remove: function(){
+          //remove selected
+          var vm = this;
+          Swal.fire({
+            title: 'Are you sure?',
+            text: 'This record will be removed',
+            type: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Xóa!',
+            cancelButtonText: 'Hủy'
+          }).then((result) => {
+            if (result.value) {
+              if (vm.busy) return;
+              vm.busy = true;
+              vm.$http.post('#{url("common-model-delete")}', {model: vm.modelId, ids: [#{recordId}]}).then(function(res){
+                toastr.success("Record deleted");
+                vm.busy = false;
+                location.href="?";
+              }, function(res){
+                vm.busy = false;
+                toastr.error("Cannot delete selected records!");
+              });
+            }
+          })
+        },
+        _next_dest_selected: function(){
+          this._exec(this.state.action, this.nextPayload);
+        },
+        _exec_wrap: function(method){
+          if (this.nextDestinations.length < 1){
+            toastr.error("Không có kho tiếp theo");
+            return;
+          }else if (this.nextDestinations.length > 1){
+            this.dialogDestination = true;
+          }else {
+            this.nextPayload.destination = this.nextDestinations[0].id;
+            this._exec(method, this.nextPayload);
+          }
+        },
+        _exec: function(method, domains){
+          var self = this;
+          if (this.recordId){
+            //if we need a destination.
+            this.$http.post('#{url("common-model-execute")}', {
+              model: this.modelId, 
+              method,
+              domains
+            })
+            .then(function(res){
+              if (res.body.result.success){
+                toastr.success(res.body.result.message);
+                self._read();
+                self.dialogDestination = false;
+              }else{
+                toastr.error(res.body.result.message);
+              }
+            }, function(res){
+              toastr.error(res.body.message);
+            });
+          }
+        },
+        _read: function(id){
+          var self = this;
+          if (this.recordId){
+            this.$http.post('#{url("common-model-read")}', {model: this.modelId, id: this.recordId}).then(function(res){
+              res.body.data.lines = res.body.data.lines.map(l => {
+                l.selected = false;
+                return l;
+              })
+              self.model = res.body.data;
+              //update state
+            });
+          }
+        },
+        _save: function(){
+          if (this.busy) return;
+          this.busy = true;
+          var vm = this;
+          //TODO: only update what changes
+          this.$http.post('#{url("stock-inventories-save")}', this.model).then(function(res){
+            vm.busy = false;
+            toastr.success(res.body.message);
+            if (!vm.recordId){
+              vm.recordId = res.body.result.id;
+              location.href = "?id="+res.body.result.id;
+            }
+          }, function(res){
+            vm.busy = false;
+            toastr.error(res.body.message || "failed");
+          })
+        },
+        //end methods
+      }
+    });

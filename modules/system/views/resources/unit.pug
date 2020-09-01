@@ -1,0 +1,204 @@
+extends /layout 
+block vars
+  - var title = "Units"
+  - var modelId = "res.unit"
+//- Step
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      button.btn.btn-label-success.btn-bold(@click="create")
+        | Create
+      .kt-input-icon.kt-input-icon--right.kt-subheader__search
+        input.form-control(type='text', placeholder='Search...', @keyup.enter="search", v-model="filters.q")
+        span.kt-input-icon__icon.kt-input-icon__icon--right
+          span
+            i.flaticon2-search-1
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="_export")
+                  i.kt-nav__link-icon.flaticon2-download-symbol
+                  span.kt-nav__link-text Export
+              li.kt-nav__item
+                a.kt-nav__link(href='#')
+                  i.kt-nav__link-icon.flaticon2-layers-1
+                  span.kt-nav__link-text Import
+              li.kt-nav__separator
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="remove")
+                  i.kt-nav__link-icon.flaticon2-trash
+                  span.kt-nav__link-text Delete
+
+block main
+  .row
+    .col-md-12
+      .kt-portlet#table_main
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title #{title}
+          
+        .kt-portlet__body.kt-portlet__body--fit
+          .kt-section
+            .kt-section__content
+              datasource.my-datatable(model=modelId, :domains="domains", :options="options", ref="units")
+                template(v-slot:default="data")
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th(width="50px")
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
+                            span
+                        th(is="sorting-cell", title="ID", field="id", @sorting="data.sort")
+                        th(is="sorting-cell", title="Tên", field="display_name", @sorting="data.sort")
+                        th(is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
+                        th(is="sorting-cell", title="Ký hiệu", field="symbol", @sorting="data.sort")
+                        th(is="sorting-cell", title="Loại", field="category_id", @sorting="data.sort")
+                        th(is="sorting-cell", title="Factor", field="factor", @sorting="data.sort")
+                        th(is="sorting-cell", title="Rate", field="rate", @sorting="data.sort")
+                    tbody
+                      tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                        td 
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="item.selected")
+                            span
+                        td(@click="edit(item)").cursor-pointer {{item.id}}
+                        td(@click="edit(item)").cursor-pointer {{item.display_name}}
+                        td(@click="edit(item)").cursor-pointer {{item.code}}
+                        td(@click="edit(item)").cursor-pointer {{item.symbol}}
+                        td(@click="edit(item)").cursor-pointer {{item.category_id_name}}
+                        td(@click="edit(item)").cursor-pointer {{item.factor}}
+                        td(@click="edit(item)").cursor-pointer {{item.rate}}
+    
+    
+
+    //- 
+    #form_modal.modal(data-backdrop='static', aria-hidden='false')
+      .modal-dialog
+        .modal-content
+          .modal-header
+            h5.modal-title {{modal.title}}
+            button.close(type='button', data-dismiss='modal', aria-hidden='true')
+          .modal-body
+            .form-group
+              label Code
+              input.form-control(type='text', required='required', autocomplete='off', v-model="modal.form.code")
+            .form-group
+              label Tên
+              input.form-control(type='text', v-model="modal.form.display_name")
+            .form-group
+              label Ký hiệu 
+              input.form-control(type='text', required='required', autocomplete='off', v-model="modal.form.symbol")
+            .form-group
+              label Loại 
+              model-select(v-model="modal.form.category_id", model="res.unit.category", label="name")
+            .form-group(title="Hệ số cho công thức: x * đơn vị cơ bản = 1")
+              label Factor
+              input.form-control(type='text', required='required', autocomplete='off', v-model="modal.form.factor", @change="factorchange")
+            .form-group(title="Hệ số cho công thức: x * đv này = 1 đơn vị cơ bản")
+              label Rate
+              input.form-control(type='text', required='required', autocomplete='off', v-model="modal.form.rate", @change="ratechange")
+                                 
+          .modal-footer
+            button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+            button.btn.btn-primary(type='button', @click="_save") Lưu lại
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script.
+    var templateModel = { display_name: '', code: '', symbol: '', category_id: 0, rate: '', factor: ''};
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        options: {include_relation: true},
+        domains: [],
+        allChecked: false,
+        modelId: '#{modelId}',
+        filters: {q: ""},
+        modal: {
+          title: "",
+          edit: false,
+          form: Object.assign({}, templateModel)
+        }
+      },
+      created: function(){
+      },
+      methods: {
+        validate: function(){
+          var modal = this.modal.form;
+          return (modal.code && modal.display_name && modal.category_id && modal.rate > 0 && modal.factor > 0);
+        },
+        factorchange: function(){
+          if (this.modal.form.factor > 0){
+            this.modal.form.rate = 1/this.modal.form.factor;
+          }
+        },
+        ratechange: function(){
+          if (this.modal.form.rate > 0){
+            this.modal.form.factor = 1/this.modal.form.rate;
+          }
+        },
+        search: function(){
+          if (this.filters.q && this.filters.q != ""){
+            this.domains = [['display_name',  'ilike', this.filters.q]];
+          }else{
+            this.domains = [];
+          }
+          this.$refs.units.read(this.domains);
+        },
+        _export: function(){
+          this.$refs.units.export();
+        },
+        remove: function(){
+          this.$refs.units.remove();
+        },
+        edit: function(item){
+          //location.href = "?id=" + item.id;
+          this.$http.post('#{url("common-model-read")}', {model: this.modelId, id: item.id}).then(function(res){
+            this.modal.form = res.body.data;
+            this.modal.is_new = false;
+            this.modal.title = "Cập nhật: " + this.modal.form.display_name;
+            $('#form_modal').modal('show');
+          });
+        },
+        _save: function(){
+          if (!this.validate()) {
+            toastr.warning("Dữ liệu không hợp lệ");
+            return;
+          }
+          if (this.busy) return;
+          this.busy = true;
+          var vm = this;
+          //TODO: only update what changes
+          this.$http.post('#{url("common-model-write")}', {
+            model:  vm.modelId,
+            is_new: vm.modal.is_new,
+            args: vm.modal.form
+          }).then(function(res){
+            vm.busy = false;
+            $('#form_modal').modal('hide');
+            toastr.success(res.body.message);
+            vm.$refs.units.read();
+          }, function(res){
+            vm.busy = false;
+            toastr.error(res.body.message || "failed");
+          })
+        },
+        create: function(){
+          this.modal.title = "Tạo mới";
+          this.modal.is_new = true;
+          this.modal.form = Object.assign({}, templateModel);
+          $('#form_modal').modal('show');
+        },
+        //end method
+      }
+    });

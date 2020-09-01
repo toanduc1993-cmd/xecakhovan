@@ -1,0 +1,65 @@
+const {Model, DATATYPES} = require('./base');
+const UnitCategory = require('./res.unit.category');
+
+class ResourceUnit extends Model {
+    constructor(db){
+        let categories = new UnitCategory(db);
+        super("res_unit", {
+            id: {pk: true, datatype: "serial"},
+            code: {datatype: "VARCHAR(50)", unique: true, required: true},
+            display_name: {datatype: "VARCHAR(100)", required: true},
+            symbol: {datatype: "VARCHAR(10)", required: true},
+            factor: {datatype: DATATYPES.FLOAT, required: true},
+            rate: {datatype: DATATYPES.FLOAT, required: true},
+            category_id: {datatype: DATATYPES.INTEGER, relationship: {to: 'res_unit_category', model: categories, ondelete: "CASCADE"}}
+        }, db)
+        this.categories = categories;
+    }
+
+    permissions(){
+        return {
+            read: true,
+            write: "sys_manager"
+        }
+    }
+
+    async write(args, options){
+        let rs = await super.write(args, options);
+        return rs;
+    }
+    async read(domains, options){
+        let records = await super.search(domains, options);
+        return records;
+    }
+    async search(domains, options){
+        options = options || {};
+        if (options.include_relation){
+            options.includes = ['category_id'];
+            options.fields = ['res_unit.id', 'res_unit.code', 'display_name', 'factor', 'rate', 'symbol', 'category_id.name']
+        }
+        if (options.category){
+            let category = await this.categories.search([['code', '=', options.category]]);
+            if (category && category[0]){
+                let category_id = category[0].id;
+                domains = domains || [];
+                domains.push(['category_id', '=', category_id]);
+            }
+        }
+        return super.search(domains, options);
+    }
+    async list(domains){
+        return super.search(domains, {
+            includes: ['category_id'],
+            fields: ['res_unit.id', 'res_unit.code', 'display_name', 'factor', 'rate', 'symbol', 'category_id.name']
+        })
+    }
+    to_base_quantity(unit, quantity){
+        if (unit.factor > 1){
+            return quantity * unit.factor;
+        }else{
+            return quantity / unit.rate;
+        }
+    }
+}
+
+module.exports = ResourceUnit;

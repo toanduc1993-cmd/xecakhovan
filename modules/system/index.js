@@ -1,0 +1,117 @@
+const path = require('path');
+const core = require('template-core'), 
+    NavigationBuilder = core.NavigationBuilder,
+    RouteBuilder = core.RouteBuilder;
+
+const p = require('./auth');
+var root = {
+    id: 'system',
+    prefix: "/system",
+    name: 'Hệ thống',
+    permissions: p,
+    startpage: 'admin-dashboard',
+    router: core.Router(),
+    models: ['role', 'user', 'sys.schedule']
+};
+
+/**
+ * TODO: navigation are currently shared among all instances
+ */
+
+var nav = new NavigationBuilder();
+const home = require('./home');
+
+let public = new RouteBuilder(root.prefix);
+public.get("login", "/login", home.login);
+public.post("login-post", "/login", home.processLogin);
+public.get("logout", "/logout", home.logout);
+
+public.build(root.router);
+
+var rt = new RouteBuilder(root.prefix);
+root.router.use(core.auth.authenticated);
+root.router.use(function(req, res, next){
+    if (req.user.is_external && !req.path.match("/model/")){
+        return res.redirect(req._url("portal-home"));
+    }
+    res.locals.moduleNavigations = nav.build(req);
+    res.locals.moduleName = 'System';
+    next();    
+})
+
+const multer = require('multer');
+const upload = multer({ dest: '/tmp/multer' });
+
+const common = require('./common');
+rt.post('common-model-search', '/model/search', common.search);
+rt.post('common-model-write', '/model/write', common.write);
+rt.post('common-model-read', '/model/read', common.read);
+rt.post('common-model-export', '/model/export', common.export);
+rt.post('common-model-delete', '/model/delete', common.delete);
+rt.post('common-model-execute', '/model/execute', common.execute);
+rt.get('common-model-print', '/model/print', common.print);
+rt.get('common-event-subscribe', '/event/subscribe', common.subscribe);
+rt.post('common-import-preview', '/import/preview', [upload.single('file'), common.import_preview]);
+rt.post('common-import', '/import', common.import);
+
+const user = require('./users');
+rt.register('admin-users', '/users', rt.GET, user.list);
+rt.register('admin-roles', '/roles', rt.GET, user.roles);
+rt.register('event-acl-changed', '/event/acl-changed', rt.POST, user.aclChanged);
+rt.register('user-profile', '/profile', rt.GET, user.profile);
+rt.register('user-update-profile', '/profile', rt.POST, user.updateProfile);
+rt.register('user-update-my-password', '/profile/password', rt.POST, user.updateMyPassword);
+
+const settings = require('./settings');
+rt.register('admin-dashboard', '/', rt.GET, settings.home);
+rt.register('admin-settings', '/settings', rt.GET | rt.POST, settings.settings);
+
+const resources = require('./resources');
+rt.register('res-printable', '/res/print-template', rt.GET, resources.printable);
+rt.register('res-printable-save', '/res/print-template', rt.POST, [upload.single('file'), resources.printable_save]);
+rt.register('res-party', '/res/party', rt.GET, resources.party);
+
+
+const elfinder = require('./elfinder');
+rt.get('fileman', '/fileman', elfinder.fm);
+rt.get('fileman-mce', '/fileman-mce', elfinder.fm_mce);
+const elFinder = require("./elfinder-connector");
+
+const roots = [
+    {
+        driver: elFinder.LocalFileStorage,
+        tmbURL: "/system/elconnector",
+        URL: "/content/",
+        path: path.resolve(__dirname + "/../../public/content"),
+        permissions: { read:1, write: 1, lock: 0 }
+    }
+];
+root.router.use( "/elconnector", elFinder( roots ) );
+
+const schedule = require('./schedule');
+rt.register('sys-schedule', '/schedule', rt.GET, schedule.list);
+rt.register('sys-sequence', '/sequence', rt.GET, schedule.sequence);
+
+rt.build(root.router);
+nav.register([
+    { 
+        parent: 'root', 
+        id: 'system-users',
+        url: '#', 
+        text: 'Users & Roles', 
+        icon: "icon-settings", 
+        p: p.MANAGE_USER,
+        children: [
+            {url: 'admin-users', text: 'Users', p: p.MANAGE_USER},
+            {url: 'admin-roles', text: 'Roles', p: p.SETTING_ROLES},
+            {url: 'res-party', text: 'Parties', p: p.MANAGER},
+        ]
+    },
+    {parent: 'root', id: 'system-schedule', url: 'sys-schedule', text: 'Scheduled tasks', p: p.MANAGE_SCHEDULE_TASKS},
+    {parent: 'root', id: 'system-settings', url: '#', text: 'Settings', p: p.SETTINGS},
+    {parent: 'system-settings', id: 'system-settings-general', url: 'admin-settings', text: 'Chung', p: p.SETTINGS},
+    {parent: 'system-settings', id: 'system-sequence', url: 'sys-sequence', text: 'Sequence', p: p.MANAGE_SEQUENCE},
+    {parent: 'system-settings', id: 'system-print-template', url: 'res-printable', text: 'Mẫu In', p: p.MANAGE_PRINT_TEMPLATE},
+])
+
+module.exports = root;

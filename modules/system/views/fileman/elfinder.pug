@@ -1,0 +1,47 @@
+extends /layout 
+
+block main
+  .row
+    .col-md-12
+      #elfinder
+
+block css
+  //- link(rel="stylesheet", type="text/css", href="//cdnjs.cloudflare.com/ajax/libs/jqueryui/1.12.1/themes/smoothness/jquery-ui.css")
+  //- link(rel="stylesheet" type="text/css" href="/vendors/elfinder/css/elfinder.min.css")
+  //- link(rel="stylesheet" type="text/css" href="/vendors/elfinder/css/theme.css")
+
+block script
+  //- script(src="/vendors/elfinder/js/elfinder.min.js")
+  //- script(src="/vendors/elfinder/js/extras/editors.default.min.js")
+
+  script.
+    $(document).ready(function() {
+        $('#elfinder').elfinder(
+            // 1st Arg - options
+            {
+                cssAutoLoad : false,               // Disable CSS auto loading
+                baseUrl : './',                    // Base URL to css/*, js/*
+                url : '/system/elconnector'  // connector URL (REQUIRED)
+                // , lang: 'ru'                    // language (OPTIONAL)
+            },
+            // 2nd Arg - before boot up function
+            function(fm, extraObj) {
+                // `init` event callback function
+                fm.bind('init', function() {
+                    
+                });
+                // Optional for set document.title dynamically.
+                var title = document.title;
+                fm.bind('open', function() {
+                    var path = '',
+                        cwd  = fm.cwd();
+                    if (cwd) {
+                        path = fm.path(cwd.hash) || null;
+                    }
+                    document.title = path? path + ':' + title : title;
+                }).bind('destroy', function() {
+                    document.title = title;
+                });
+            }
+        );
+    });

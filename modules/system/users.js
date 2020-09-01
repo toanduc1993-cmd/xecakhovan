@@ -1,0 +1,110 @@
+const core = require('template-core');
+var ctrl = {};
+const _actions = require('./auth');
+ctrl.list = async function (req, res, next) {
+    try {
+        req.required(_actions.MANAGE_USER);
+        if (req.query.import){
+            let model = req.db.getModel(req.query.import);
+            return res.render('system:import', {
+                model: req.query.import,
+                columns: model.importable_fields()
+            });
+        }
+        res.render('system:users', {users: [], roles: []});
+    } catch (e) {
+        next(e)
+    }
+}
+
+ctrl.roles = async function (req, res, next) {
+    try {
+        req.required(_actions.MANAGE_USER);
+        if (req.query.id){
+            let permissions = core.currentApp.auth.permissions;
+            let keys = Object.keys(core.currentApp.auth.permissionKey);
+            res.render('system:role-detail', {recordId: req.query.id, permissions, keys});
+        }else{
+            res.render('system:roles');
+        }
+    } catch (e) {
+        next(e)
+    }
+}
+
+ctrl.aclChanged = async function(req, res, next){
+    try {
+        req.required(_actions.MANAGE_USER);
+        core.currentApp.sessionStore.all((err, sessions)  => {
+            if (err){
+                return;
+            }
+            for(let i=0; i<sessions.length; i++){
+                if (req.body.user){
+                    if (sessions[i].password.user == req.body.user){
+                        sessions[i].permissionfp = '';
+                        core.currentApp.sessionStore.set(sessions[i].id, sessions[i], () => {
+
+                        })
+                        break;
+                    }
+                }else{
+                    //force all session to update
+                    sessions[i].permissionfp = '';
+                    core.currentApp.sessionStore.set(sessions[i].id, sessions[i], () => {
+
+                    })
+                }
+            }
+        })
+        res.json({});
+    } catch (e) {
+        next(e)
+    }
+}
+
+ctrl.profile = async function (req, res, next) {
+    try {
+        let user = await core.currentApp.db.get('user', req.user.id);
+        res.render('system:profile', {user});
+    } catch (e) {
+        next(e)
+    }
+}
+
+ctrl.updateProfile = async function(req, res, next){
+    try {
+        let args = {
+            id: req.user.id,
+            name: req.body.name,
+            email: req.body.email
+        }
+        let result = await core.currentApp.db.write("user", args);
+        res.json({ok: true, message: "Thành công!"});
+    } catch (error) {
+        console.log(error);
+        res.status(500).json({ok: false, message: error.message});
+    }
+}
+
+ctrl.updateMyPassword = async function(req, res, next){
+    try {
+        let data = req.body;
+        let args = {
+            id: req.user.id,
+            password: data.password
+        }
+        let currentPass = core.currentApp.auth.hash(data.currentPassword);
+        let result = await req.db.write("user", args, {domains: [['password', '=', currentPass]]});
+        if (result === false){
+            return res.status(400).json({ok: false, message: "Mật khẩu cũ không chính xác!"})
+        }else{
+            res.json({ok: true, message: "Thành công!"});
+        }
+    } catch (error) {
+        console.log(error);
+        res.status(500).json({ok: false, message: error.message});
+    }
+}
+
+module.exports = ctrl;

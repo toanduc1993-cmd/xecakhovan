@@ -1,0 +1,140 @@
+const {Model, DATATYPES} = require('template-core').models;
+
+class User extends Model {
+    constructor(db){
+        let party = db.getModel("res.party");
+        super("account", {
+            id: {pk: true, datatype: "serial"},
+            name: {datatype: "VARCHAR(100)"},
+            username: {datatype: "VARCHAR(50)", unique: true, required: true},
+            password: {datatype: "VARCHAR(50)", required: true},
+            email: {datatype: "VARCHAR(355)", unique: true},
+            active: {datatype: "BOOLEAN", required: true},
+            admin: {datatype: "BOOLEAN", required: true, importable: false},
+            created_on: {datatype: "TIMESTAMP", required: true},
+            last_login: {datatype: "TIMESTAMP"},
+            party_id: {datatype: DATATYPES.INTEGER, relationship: {model: party}, required: true, unique: true},
+            is_external: {datatype: DATATYPES.BOOLEAN, required: true},
+        }, db)
+        this.roles = new Model("account_role", {
+            role_id: {pk: true, datatype: 'integer', relationship: {to: 'role', ondelete: 'CASCADE'}},
+            user_id: {pk: true, datatype: 'integer', relationship: {to: 'account', ondelete: 'CASCADE'}},
+        }, db)
+        this.auth = db.app.auth;
+        this.party = party;
+    }
+    async init(){
+        await super.init()
+        await this.roles.init();
+    }
+    async sync(){
+        await super.sync()
+        await this.roles.sync();
+    }
+
+    importable_fields(){
+        let fields = super.importable_fields();
+        fields.push({field: 'mobile', label: 'Số điện thoại'});
+        return fields;
+    }
+
+    async write_external(args){
+        delete args.admin;
+        if (args.password){
+            args.password = this.auth.hash(args.password);
+        }else{
+            delete args.password;
+        }
+        if (args.id){
+            delete args.created_on;
+        }else{
+            args.created_on = new Date();
+        }
+        args.is_external = true;
+        args.admin = false;
+        return super.write(args)
+    }
+
+    last_login(id){
+        return super.write({id: id, last_login: new Date()})
+    }
+    
+    async write(args, options){
+        options = options || {};
+        if (!options.create_admin){
+            args.admin = false;
+        }
+        if (args.id){
+            //khong cap nhat truong nay
+            delete args.admin;
+        }
+        if (args.password){
+            args.password = this.auth.hash(args.password);
+        }else{
+            delete args.password;
+        }
+        let roles = args.roles;
+        let _client = await this.pool.connect();
+        try{
+            await _client.query("BEGIN");
+            if (args.id){
+                delete args.created_on;
+                delete args.party_id;
+                delete args.is_external;
+                if (args.name){
+                    let user = await this.findById(args.id);
+                    await this.party.write({
+                        name: args.name,
+                        mobile: args.mobile,
+                        id: user.party_id
+                    }, {_client});
+                }
+            }else{
+                args.created_on = new Date();
+                let party = await this.party.write({
+                    name: args.name,
+                    mobile: args.mobile
+                }, {_client});
+                args.party_id = party.id;
+            }
+            options._client = _client;
+            let user = await super.write(args, options)
+            //delete current roles
+            if (args.roles){
+                await this.roles.remove([['user_id', '=', user.id]], {_client});
+                //insert new record
+                for(let i=0; i<roles.length; i++){
+                    await this.roles.write({user_id: user.id, role_id: roles[i]}, {return: false, _client});
+                }
+            }
+            await _client.query("COMMIT");
+            return user;
+        }catch(e){
+            await _client.query("ROLLBACK");
+            throw e;
+        }finally {
+            _client.release();
+        }
+    }
+    async search(domains, options){
+        options = options || {};
+        if (!options.fields){
+            options.fields = this.columns;
+        }
+        options.fields = options.fields.filter(f => f != 'password');
+        return super.search(domains, options);
+    }
+    async read(domains, options){
+        let results = await this.search(domains, options);
+        for(let i=0; i<results.length; i++){
+            delete results[i].password;
+            if (true){
+                let roles = await this.roles.search([['user_id', '=', results[i].id]]);
+                results[i].roles = roles.map(r => r.role_id);
+            }
+        }
+        return results;
+    }
+}
+
+module.exports = User;

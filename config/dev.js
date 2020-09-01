@@ -1,0 +1,45 @@
+var path = require('path');
+const config = {
+    env: "development", //production
+    port: 3404,
+    log: {
+        path: "console",
+        rotate: false,
+        level: 'debug', //One of 'fatal', 'error', 'warn', 'info', 'debug', 'trace' or 'silent'.
+    },
+    app_name: "Web 2020.01",
+    node: "localnode",
+    media_dir: path.resolve('./media'),
+    database: {
+        pg: {
+            user: 'pg',
+            host: 'localhost',
+            database: 'webtemplate',
+            password: 'pg'
+        },
+        redis: {host: '127.0.0.1', port: 6379}
+    },
+    pages: {
+        views: path.resolve("./views/metronic"),
+        folders: ["frontend"]
+    },
+    security: {
+        secret: 'Un8VRSXQpbK123TQ3GfaM',
+        iterations: 92,
+        permissionsize: 128,
+    },
+    session: {
+        store: "redis", //redis,pg
+        options: {prefix: 'sess:'}
+    },
+    i18n: {
+        locales: ['en', 'vi'],
+        directory: __dirname + "/../locales",
+        queryParameter: 'hl',
+        defaultLocale: 'en'
+    },
+    views: 'metronic',
+    theme: 'metronic',
+    modules: ['system', 'portal', 'product', 'stock','sale', 'website/admin', 'website/frontend'] //frontend module must alway be loaded last
+}
+module.exports = config;
