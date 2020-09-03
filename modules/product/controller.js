@@ -24,7 +24,7 @@ ctrl.unit = async function (req, res, next){
     try{
         req.required(_actions.VIEW_UNIT);
         let units = await req.db.search('res.unit', [], {fields: ['id', 'code', 'name']})
-        res.render('resources/unit', {
+        res.render('system:resources/unit', {
             units
         })
     }catch(e){
@@ -35,7 +35,7 @@ ctrl.unit = async function (req, res, next){
 ctrl.unit_category = async function (req, res, next){
     try{
         req.required(_actions.VIEW_UNIT);
-        res.render('resources/unit_category')
+        res.render('system:resources/unit_category')
     }catch(e){
         next(e)
     }
