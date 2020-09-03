@@ -96,7 +96,7 @@ class SaleOrder extends Model {
             name: 'Webstore',
             description: '',
             module: 'sale',
-            category: '',
+            category: '-',
             _value: 1
         })
         await setting.write({
@@ -104,8 +104,11 @@ class SaleOrder extends Model {
             name: 'Slack Notification Webhook',
             description: '',
             module: 'sale',
-            category: '',
-            _value: ''
+            category: '-',
+            _value: 0
+        })
+        await setting.write({ id: 'sale.default_customer',
+            name: 'Default Customer', description: '', module: 'sale', category: '-', _value: 1
         })
     }
     async sync() {
