@@ -263,7 +263,7 @@ class Model{
             let label = field.label || column;
             let raw = data[column];
 
-            if (insert && field.required && (raw === undefined || raw === "" || raw === null)){
+            if (insert && field.required && !field.computed && (raw === undefined || raw === "" || raw === null)){
                 throw new Error(`Trường "${label}" là bắt buộc`);
             }
             if (raw === undefined || raw === null){

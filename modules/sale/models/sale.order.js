@@ -25,7 +25,7 @@ class SaleOrder extends Model {
             notes: { datatype: "VARCHAR(500)" },
             discount: { datatype: DATATYPES.FLOAT },
             channel: { datatype: DATATYPES.SHORT_STRING, required: true },
-            receivable: { datatype: DATATYPES.FLOAT, required: true },
+            receivable: { datatype: DATATYPES.FLOAT, required: true, computed: true },
         }, db)
         let product = db.getModel('product');
         this.lines = new Model("sale_order_line", {
@@ -83,13 +83,7 @@ class SaleOrder extends Model {
         this.product = product;
         this.app = db.app;
     }
-
-    async init() {
-        await super.init();
-        await this.lines.init();
-        await this.pos_session_order.init();
-        await this.order_promo.init();
-        await this.history.init();
+    async _default_setting(){
         let setting = this.db.getModel('res.setting');
         await setting.write({
             id: 'sale.webstore',
@@ -111,12 +105,21 @@ class SaleOrder extends Model {
             name: 'Default Customer', description: '', module: 'sale', category: '-', _value: 1
         })
     }
+    async init() {
+        await super.init();
+        await this.lines.init();
+        await this.pos_session_order.init();
+        await this.order_promo.init();
+        await this.history.init();
+        await this._default_setting();
+    }
     async sync() {
         await super.sync();
         await this.lines.sync();
         await this.pos_session_order.sync();
         await this.order_promo.sync();
         await this.history.sync();
+        await this._default_setting();
     }
     permissions() {
         return {

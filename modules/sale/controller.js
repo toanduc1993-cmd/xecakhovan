@@ -29,14 +29,39 @@ ctrl.sales = async function (req, res, next) {
     }
 }
 
+ctrl.confirm1 = async function (req, res, next) {
+    try {
+        req.required(_actions.VIEW);
+        let model = req.db.getModel('sale.order');
+        let keys = Object.keys(model.statuses);
+        let map = {};
+        for (let k of keys){
+            let s = model.statuses[k];
+            map[s.id] = s;
+        }
+        res.render('sale:list', {
+            status: map
+        });
+    } catch (e) {
+        next(e)
+    }
+}
+
 ctrl.saleorder = async function (req, res, next) {
     try {
         req.required(_actions.VIEW);
         let sale = req.db.getModel("sale.order");
+
+        let Setting = req.db.getModel("res.setting");
+        let default_customer = await Setting.readInt("sale.default_customer");
+        let default_store = await Setting.readInt("sale.webstore");
+
         res.render('sale:order', {
             statuses: Object.values(sale.statuses),
             recordId: req.query.id,
             cloneId: req.query.clone || 0,
+            default_customer,
+            default_store,
         });
     } catch (e) {
         next(e)

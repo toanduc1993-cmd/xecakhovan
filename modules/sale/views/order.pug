@@ -75,9 +75,10 @@ block main
                 model-select(v-model="model.store_id", model="sale.store", label="name", v-if="edittable")
                 model-view.form-control(:value="model.store_id", modelid="sale.store", label="name", v-if="!edittable")
             .form-group.row
-              label.col-1.col-form-label 
+              label.col-1.col-form-label PTTT
               .col-md-4
-                
+                select.form-control(v-model="model.payment_method")
+                  option(value="cash") Tiền mặt
               label.col-2.col-form-label NV bán hàng
               .col-md-5
                 party-input(v-model="model.sale_person", :readonly="!edittable")
@@ -287,10 +288,13 @@ block script
         recordId: #{recordId  || 0},
         clone: #{cloneId},
         model: {
-          status: '1', invoice_party_id: 0, receive_party_id: 0, customer_id: 0, invoice_address_id: 0, receive_address_id: 0,
+          status: '1', invoice_party_id: 0, receive_party_id: 0, 
+          customer_id: #{default_customer}, invoice_address_id: 0, receive_address_id: 0,
           notes: '', sale_person: #{user.party_id},
+          store_id: #{default_store},
           discount: 0,
           channel: "backend",
+          payment_method: 'cash',
           lines: []
         },
         productAdd: false,
