@@ -13,6 +13,8 @@ const arr = {
     VIEW: {text: "Xem", id: "sale_view"},
     POS_CREATE_ORDER: {text: "POS - Tạo đơn hàng", id: "sale_pos_order"},
     ORDER_CONFIRM: {text: "Xác nhận đơn hàng", id: "sale_order_confirm"},
+    ORDER_CONFIRM1: {text: "Xác nhận đơn hàng", id: "sale_order_confirm1"},
+    ORDER_CONFIRM2: {text: "Xác nhận đơn hàng", id: "sale_order_confirm2"},
     ORDER_CANCEL: {text: "Hủy đơn hàng", id: "sale_order_cancel"},
     ORDER_COMPLETE: {text: "Hoàn thành đơn hàng", id: "sale_order_complete"},
 };

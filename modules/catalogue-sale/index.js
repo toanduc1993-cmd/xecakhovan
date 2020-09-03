@@ -33,7 +33,7 @@ rt.get('catsale', '/', controller.home);
 rt.get('catsale-agency', '/agency', controller.agency);
 rt.get('catsale-policy', '/policy', controller.policy);
 
-const controller = require('./report');
+const report = require('./report');
 
 
 rt.build(root.router);

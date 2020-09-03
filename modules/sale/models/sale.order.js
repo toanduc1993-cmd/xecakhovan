@@ -67,7 +67,10 @@ class SaleOrder extends Model {
         this.statuses = {
             DRAFT: { id: 1, text: "Draft" },
             PROCESSING: { id: 10, text: "Processing" },
-            CONFIRMED: { id: 11, text: "Đã xác nhận" },
+            CONFIRMED: { id: 11, text: "Đã xác nhận" }, //xã
+            CONFIRMED1: { id: 12, text: "Đã xác nhận" }, //tỉnh
+            CONFIRMED2: { id: 13, text: "Đã xác nhận" }, //btcom
+            ISSUED: { id: 19, text: "Đã xuất kho" },
             COMPLETED: { id: 20, text: "Hoàn thành" },
             CANCELLED: { id: 99, text: "Hủy" },
         }
@@ -117,6 +120,8 @@ class SaleOrder extends Model {
             pos_order: auth.POS_CREATE_ORDER.id,
             self_order: true,
             confirm: auth.ORDER_CONFIRM.id,
+            confirm1: auth.ORDER_CONFIRM1.id,
+            confirm2: auth.ORDER_CONFIRM2.id,
             cancel: auth.ORDER_CANCEL.id,
             complete: auth.ORDER_COMPLETE.id
         }
@@ -142,22 +147,23 @@ class SaleOrder extends Model {
         }
         return records;
     }
-
-    async confirm(domains){
-        let order = await this.findById(domains.id);
-        if (order.status == this.statuses.PROCESSING.id || order.status == this.statuses.DRAFT.id) {
+    async _update_status(id, pre, target, note){
+        let order = await this.findById(id);
+        //this status checking is not 100% guaranted
+        if ((Array.isArray(pre) && pre.includes(order.status)) ||
+            order.status == pre) {
             let _client = await this.pool.connect();
             try{
                 _client.query("BEGIN");
                 this.history.write({
                     order_id: order.id,
-                    status: this.statuses.CONFIRMED.id,
-                    action: "Xác nhận đơn hàng",
+                    status: target,
+                    action: note || "Thay đổi trạng thái",
                     actor: this.user.username
                 }, {_client});
                 let rs = await super.write({
                     id: domains.id,
-                    status: this.statuses.CONFIRMED.id
+                    status: target
                 }, {_client});
                 _client.query("COMMIT");
                 return rs;
@@ -168,8 +174,31 @@ class SaleOrder extends Model {
                 _client.release();
             }
         } else {
-            throw new Error("Không thể xác nhận đơn hàng từ trạng thái khác.")
+            throw new Error("Không thể thay đổi trạng thái đơn hàng.")
         }
+    }
+    async confirm(domains){
+        return this._update_status(
+            domains.id, 
+            [this.statuses.PROCESSING.id, this.statuses.DRAFT.id], 
+            this.statuses.CONFIRMED.id,
+            "Xác nhận đơn hàng");
+    }
+
+    async confirm1(domains){
+        return this._update_status(
+            domains.id, 
+            this.statuses.CONFIRMED.id, 
+            this.statuses.CONFIRMED1.id,
+            "Xác nhận đơn hàng");
+    }
+
+    async confirm2(domains){
+        return this._update_status(
+            domains.id, 
+            this.statuses.CONFIRMED1.id, 
+            this.statuses.CONFIRMED2.id,
+            "Xác nhận đơn hàng");
     }
 
     async complete(domains, options) {
