@@ -150,15 +150,12 @@ Db.prototype.get = async function(table, id){
 
 Db.prototype.getModel = function(model, context){
     if (this.models.includes(model)){
-        if (this.models.includes(model)){
-            if (context){
-                let _class = this[model].constructor;
-                let instance = new _class(this);
-                instance.context = context;
-                instance.user = context.user || false;
-                return instance;
-            }
-            return this[model];
+        if (context){
+            let _class = this[model].constructor;
+            let instance = new _class(this);
+            instance.context = context;
+            instance.user = context.user || false;
+            return instance;
         }
         return this[model];
     }
