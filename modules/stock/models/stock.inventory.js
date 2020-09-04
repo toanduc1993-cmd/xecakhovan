@@ -136,6 +136,13 @@ class Inventory extends Model {
             operation: this.operations.SHIP_TO_SUPPLIER
         });
     }
+
+    complete_ship2customer(domains){
+        return this._move(domains.id, {
+            target: 1, destination: domains.destination, operation: this.operations.SHIP_TO_CUSTOMER
+        })
+    }
+
     async _countInstock(location, product, opts){
         let sql = `SELECT SUM(CASE WHEN t2.destination=$1 THEN t3.quantity_base END) as in_quantity,
         SUM(CASE WHEN t2.source=$1 THEN t3.quantity_base END) as out_quantity
@@ -448,6 +455,7 @@ class Inventory extends Model {
                 let line = should_removed.pop();
                 l.id = line.id;
             }
+            l.report_status = 0;
             return l;
         });
         let _client = await this.pool.connect();

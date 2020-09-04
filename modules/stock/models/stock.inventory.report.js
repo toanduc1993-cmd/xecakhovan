@@ -1,6 +1,11 @@
 const {Model, DATATYPES} = require('template-core').models;
 const moment = require('moment');
 
+/**
+ * This code is using 9999/12/31 as the ultimate date. Hence, it will not work properly after this day.
+ * Good luck ;)
+ */
+
 class InventoryReport extends Model {
     constructor(db){
         var location = db.getModel("stock.location");
@@ -228,6 +233,74 @@ class InventoryReport extends Model {
             rows: Object.values(results),
             total
         } 
+    }
+
+    /**
+     * Lấy tồn kho hiện tại
+     * args: location, product
+     */
+    async instock(args){
+        args.from = new Date();
+        let before_domains = [['location', '=', args.location], ['effective_date', '<=', args.from], ['effective_before', '>', args.from]];
+        if (args.product){
+            before_domains.push(['product', '=', args.product]);
+        }
+        if (args.products && Array.isArray(args.products)){
+            before_domains.push(['product', 'IN', args.products]);
+        }
+        let before = await this.search(before_domains);
+        //combine results.
+        let results = {};
+        let total = {
+            quantity_before: 0,
+            quantity_in: 0,
+            quantity_out: 0,
+            value_in: 0,
+            value_out: 0,
+            quantity_after: 0
+        }
+        let product_cache = {};
+        let that = this;
+        async function get_product(id){
+            if (product_cache[id]){
+                return product_cache[id];
+            }
+            product_cache[id] = await that.product.findById(id);
+            return product_cache[id];
+        }
+        for(let row of before){
+            let product = await get_product(row.product);
+            results[row.product] = {
+                product: row.product,
+                product_name: product.name,
+                product_code: product.code,
+                quantity_before: 0,
+                quantity_in: 0,
+                quantity_out: 0,
+                value_in: 0,
+                value_out: 0
+            }
+            if (row.effective_date == args.from){
+                results[row.product].quantity_before = row.quantity_before;
+                results[row.product].quantity_in += row.quantity_in;
+                results[row.product].quantity_out += row.quantity_out
+                results[row.product].value_in += row.value_in;
+                results[row.product].value_out += row.value_out;
+            }else{
+                results[row.product].quantity_before = row.quantity_before + row.quantity_in - row.quantity_out;
+            }
+            results[row.product].quantity_after = results[row.product].quantity_before + results[row.product].quantity_in - results[row.product].quantity_out;
+            total.quantity_before += results[row.product].quantity_before;
+            total.quantity_in += results[row.product].quantity_in;
+            total.quantity_out += results[row.product].quantity_out;
+            total.value_in += results[row.product].value_in;
+            total.value_out += results[row.product].value_out;
+        }
+        total.quantity_after = total.quantity_before + total.quantity_in - total.quantity_out;
+        return {
+            rows: Object.values(results),
+            total
+        }
     }
 }
 

@@ -47,6 +47,7 @@ nav.register([
     {parent: 'stock-inventories', id: 'stock-inventories-in', url: "stock-inventories", params: {operation: 1}, text: 'Nhập kho từ NCC', p: p.VIEW},
     {parent: 'stock-inventories', id: 'stock-inventories-to-supplier', url: "stock-inventories", params: {operation: 2}, text: 'Xuất trả NCC', p: p.VIEW},
     {parent: 'stock-inventories', id: 'stock-inventories-int', url: "stock-inventories", params: {operation: 5}, text: 'Điều chuyển', p: p.VIEW},
+    {parent: 'stock-inventories', id: 'stock-inventories-to-customer', url: "stock-inventories", params: {operation: 3}, text: 'Xuất bán hàng', p: p.VIEW},
     {parent: 'root', id: 'stock-report', url: 'stock-inventories-report', text: 'Báo cáo', p: p.VIEW},
     {parent: 'root', id: 'stock-setting', url: '#', text: 'Settings', p: p.MANAGE},
     {parent: 'stock-setting', id: 'stock-location', url: 'stock-location', text: 'Danh Sách Kho', p: p.MANAGE_LOCATION},
