@@ -7,11 +7,16 @@ block subheader
     .kt-subheader__main
       button.btn.btn-label-success.btn-bold(@click="create")
         | Create
-      .kt-input-icon.kt-input-icon--right.kt-subheader__search
-        input.form-control(type='text', placeholder='Search...', @keyup.enter="search", v-model="filters.q")
-        span.kt-input-icon__icon.kt-input-icon__icon--right
-          span
-            i.flaticon2-search-1
+      search-box(model="product", @change="search", :search-fields='["code", "name"]', :fields='{manufacturer_id: {select: true}}')
+      //- .kt-input-icon.kt-input-icon--right.kt-subheader__search.kt-subheader__customsearch
+      //-   input.form-control(type='text', placeholder='Search...', @keyup.enter="search", v-model="filters.q")
+      //-   span.kt-input-icon__icon.kt-input-icon__icon--left.pointer
+      //-     span
+      //-       i.flaticon2-console
+      //-   span.kt-input-icon__icon.kt-input-icon__icon--right
+      //-     span
+      //-       i.flaticon2-search-1
+          
     .kt-subheader__toolbar
       .kt-subheader__wrapper
         .dropdown.dropdown-inline()
@@ -126,6 +131,7 @@ block main
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
 block script
+  include /components/searchBox
   script(src="/vendors/vue-element/element.min.js")
   script(src="/vendors/tinymce/tinymce.min.js")
   script(src="/themes/metronic/app/components.js")
@@ -214,7 +220,8 @@ block script
             });
           }
         },
-        search: function(){
+        search: function(domains){
+          this.domains = domains;
           if (this.filters.q && this.filters.q != ""){
             this.domains = [['name',  'ilike', this.filters.q]];
           }

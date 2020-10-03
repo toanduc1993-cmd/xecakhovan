@@ -5,13 +5,13 @@ class Product extends Model {
     constructor(db){
         let unitModel = db.getModel('res.unit');
         super("product", {
-            id: {pk: true, datatype: "serial"},
+            id: {pk: true, datatype: "serial", label: "ID"},
             name: {datatype: "VARCHAR(100)", required: true, label: "Tên"},
             code: {datatype: "VARCHAR(50)", unique: true, required: true, label: "Mã hệ thống"},
             image: {datatype: "VARCHAR(500)", label: "Ảnh"},
-            category_id: {datatype: "integer", relationship: {to: "product_category"}, label: "Danh mục"},
-            manufacturer_id: {datatype: "integer", relationship: {to: "product_manufacturer"}, label: "Hãng sản xuất"},
-            base_id: {datatype: DATATYPES.INTEGER, relationship: {to: "product"}, label: "Sản phẩm cha"},
+            category_id: {datatype: "integer", relationship: {to: "product_category", model: 'product.category'}, label: "Danh mục"},
+            manufacturer_id: {datatype: "integer", relationship: {to: "product_manufacturer", model: 'product.manufacturer'}, label: "Hãng sản xuất"},
+            base_id: {datatype: DATATYPES.INTEGER, relationship: {to: "product", model: 'self'}, label: "Sản phẩm cha"},
             purchasable: {datatype: DATATYPES.BOOLEAN, required: true, label: "Có thể mua hàng"},
             salable: {datatype: DATATYPES.BOOLEAN, required: true, label: "Có thể bán"},
             list_price: {datatype: DATATYPES.INTEGER, required: true, label: "Giá niêm yết"},

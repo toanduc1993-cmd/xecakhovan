@@ -14,6 +14,7 @@ class ResourceUnit extends Model {
             category_id: {datatype: DATATYPES.INTEGER, relationship: {to: 'res_unit_category', model: categories, ondelete: "CASCADE"}}
         }, db)
         this.categories = categories;
+        this.name = 'res.unit';
     }
 
     permissions(){

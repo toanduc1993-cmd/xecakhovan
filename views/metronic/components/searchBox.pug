@@ -1,0 +1,46 @@
+script(type="text/x-template", id="tplSearchbox")
+  div
+    .kt-input-icon.kt-input-icon--right.kt-subheader__search.kt-subheader__customsearch
+      input.form-control(type='text', :placeholder='placeholder', @keyup.enter="search", v-model="keyword")
+      span.kt-input-icon__icon.kt-input-icon__icon--left.pointer(@click="open_domain")
+        span
+          i.flaticon2-console
+      span.kt-input-icon__icon.kt-input-icon__icon--right
+        span
+          i.flaticon2-search-1
+
+    el-dialog(title="Điều kiện tìm kiếm", :visible.sync="dialog.visible", append-to-body)
+      .form-group.row(v-for="(domain, i) in domains")
+        label.col-3 {{domain.label}}
+        .col-2
+          select.form-control(v-model="domain.operator")
+            option(v-for="op in domain.ops", :value="op") {{op}}
+        .col
+          input.form-control(v-if="domain.ops_type == 'number'", v-model.number="domain.value")
+          model-select.form-control(v-if="domain.ops_type == 'model-select'", :model="domain.relationship", v-model="domain.value", label="name")
+          model-search.form-control(v-if="domain.ops_type == 'model-search'", :model="domain.relationship", v-model="domain.value", label="name")
+          input(v-if='domain.ops_type == "boolean"', type='checkbox', v-model='domain.value', )
+          date-picker(v-if='domain.ops_type == "date"', v-model='domain.value')
+          input.form-control(v-if="domain.ops_type == 'other'", v-model='domain.value')
+        .col-2
+          button.btn.btn-secondary(@click="del(i)") Xóa
+      
+      .form-group.row
+        .col-3
+          select.form-control(v-model="dialog.field", @change="col_change")
+            option(v-for="field in cols", :value="field.name") {{field.label || field.name}}
+        .col-2
+          select.form-control(v-model="dialog.operator")
+            option(v-for="op in ops", :value="op") {{op}}
+        .col
+          input.form-control(v-if="ops_type == 'number'", v-model.number="dialog.value")
+          model-select.form-control(v-if="ops_type == 'model-select'", :model="dialog.relationship", v-model="dialog.value", label="name")
+          model-search.form-control(v-if="ops_type == 'model-search'", :model="dialog.relationship", v-model="dialog.value", label="name")
+          input(type='checkbox', v-model='dialog.value', v-if='ops_type == "boolean"')
+          date-picker(v-if='ops_type == "date"', v-model='dialog.value')
+          input.form-control(v-if="ops_type == 'other'", v-model='dialog.value')
+        .col-2
+          button.btn.btn-primary(@click='push') Thêm
+
+      span.dialog-footer(slot="footer")
+        button.btn.btn-primary(@click="search") Tìm

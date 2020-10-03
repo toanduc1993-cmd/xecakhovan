@@ -22,8 +22,8 @@ class Model{
         this.log = db.app.logger;
         this.tableName = tableName;
         this.fields = fields;
-        this.fields.updated_at = {datatype: DATATYPES.TIMESTAMPTZ, required: true, importable: false}
-        this.fields.created_at = {datatype: DATATYPES.TIMESTAMPTZ, required: true, importable: false}
+        this.fields.updated_at = {datatype: DATATYPES.TIMESTAMPTZ, required: true, importable: false, label: "Ngày tạo"}
+        this.fields.created_at = {datatype: DATATYPES.TIMESTAMPTZ, required: true, importable: false, label: "Ngày cập nhật"}
         this.columns = Object.keys(fields);
         this.selectable = Object.keys(fields);
         this.primaryKeys = [];
@@ -38,6 +38,15 @@ class Model{
             if (field.relationship && field.relationship.model){
                 if (field.relationship.model === "self"){
                     field.relationship.model = this;
+                }
+                if (typeof field.relationship.model === 'string'){
+                    try{
+                        let _model = db.getModel(field.relationship.model);
+                        field.relationship.model = _model;  
+                    }catch(e){
+                        //neu model chua duoc dang ky?
+                        continue;
+                    }
                 }
                 let fields = this.fields[c].relationship.model.columns;
                 this.fields[c].relationship.to = this.fields[c].relationship.model.tableName;
@@ -55,6 +64,21 @@ class Model{
             }
             return undefined;
         }).filter(c => c != null);
+    }
+
+    get_fields(){
+        return this.columns.map(c => {
+            let f = this.fields[c];
+            let r = {
+                name: c,
+                label: f.label,
+                datatype: f.datatype,
+            }
+            if (f.relationship && f.relationship.model){
+                r.relationship = f.relationship.model.name;
+            }
+            return r;
+        })
     }
 
     async permissions(){

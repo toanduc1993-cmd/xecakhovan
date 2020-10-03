@@ -155,6 +155,7 @@ Db.prototype.getModel = function(model, context){
             let instance = new _class(this);
             instance.context = context;
             instance.user = context.user || false;
+            instance.name = model;
             return instance;
         }
         return this[model];

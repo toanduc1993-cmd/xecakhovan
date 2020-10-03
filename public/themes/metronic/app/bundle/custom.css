@@ -8,3 +8,10 @@ tr .kt-radio {height: 18px; margin-bottom: 0;}
 .icon-flip{-moz-transform: scaleX(-1); -o-transform: scaleX(-1); -webkit-transform: scaleX(-1); transform: scaleX(-1); display:inline-block;}
 .kt-subheader .kt-subheader__main .btn-group .btn {margin-right: 0}
 .kt-subheader .kt-subheader__main .btn-group {margin-right: 0.5rem}
+.kt-subheader .kt-subheader__search.kt-subheader__customsearch{
+    width: 275px;
+    
+}
+.kt-subheader .kt-subheader__search.kt-subheader__customsearch input{
+    padding-left: 2.9em;
+}

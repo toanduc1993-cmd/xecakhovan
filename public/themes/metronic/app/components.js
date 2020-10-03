@@ -8,6 +8,139 @@ const resources = {
   EXPORT: '/system/model/export',
 }
 //Cache?
+Vue.component('search-box', {
+  template: '#tplSearchbox',
+  props: {
+    value: {},
+    model: {},
+    placeholder: {default: 'Tìm kiếm'},
+    searchFields: {default: []},
+    fields: {},
+    domains: {default: []}
+  },
+  data: function () {
+    return {
+      keyword: '',
+      dialog: {visible: false, field: null, operator: '='},
+      operators: {
+        'number': ['=', '>', '<', '>=', '<=', '<>'],
+        'string': ['=', '<>', 'LIKE', 'iLIKE'],
+        'date': ['=', '>', '<', '>=', '<=', '<>'],
+        'other': ['=', '<>'],
+      },
+      cols: [],
+      busy: false,
+    }
+  },
+  mounted: function () {
+    this.load_fields();    
+  },
+  computed: {
+    ops: function(){
+      var f = this.cols.find(f => f.name == this.dialog.field);
+      if (f){
+        var datatype = f.datatype.toLowerCase();
+        switch(datatype){
+          case 'serial':
+          case 'integer':
+          case 'float':
+            return this.operators.number;
+          case 'timestamptz': return this.operators.date;
+          case 'text': return this.operators.string;
+          default:
+            if (datatype.indexOf("varchar") >= 0){
+              return this.operators.string;
+            }
+            return this.operators.other;
+        }
+      }
+      return this.operators.other;
+    },
+    ops_type: function(){
+      var f = this.cols.find(f => f.name == this.dialog.field);
+      if (f){
+        if (f.relationship){
+          if (this.fields && this.fields[f.name] && this.fields[f.name].select){
+            return 'model-select';
+          }
+          return 'model-search';
+        }
+        var datatype = f.datatype.toLowerCase();
+        switch(datatype){
+          case 'serial':
+          case 'integer':
+          case 'float':
+            return 'number';
+          case 'timestamptz': return 'date';
+          case 'text': return 'other';
+          case 'boolean': return 'boolean';
+          default:
+            return 'other';
+        }
+      }
+      return 'other';
+    }
+  },
+  watch: {
+    
+  },
+  methods: {
+    push: function(){
+      var f = this.cols.find(f => f.name == this.dialog.field);
+      this.domains.push({
+        label: f.label || f.name,
+        field: this.dialog.field,
+        value: this.dialog.value,
+        operator: this.dialog.operator,
+        ops: this.ops,
+        ops_type: this.ops_type,
+        relationship: f.relationship
+      });
+      this.dialog.operator = '=';
+      this.dialog.value = '';
+    },
+    col_change: function(){
+      var f = this.cols.find(f => f.name == this.dialog.field);
+      if (f){
+        this.dialog.relationship = f.relationship;
+        this.dialog.col = f;
+        this.dialog.value='';
+      }
+    },
+    del: function(i){
+      this.domains.splice(i, 1);
+    },
+    search: function(){
+      let domains = this.domains.map(d => {
+        return [d.field, d.operator, d.value]
+      });
+      if (this.keyword){
+        for(var i=0; i<this.searchFields.length-1; i++){
+          domains.push("|")
+        }
+        for(var i=0; i<this.searchFields.length; i++){
+          domains.push([this.searchFields[i], 'ilike', this.keyword]);
+        }
+      }
+      this.$emit('input', domains);
+      this.$emit('change', domains);
+      this.dialog.visible = false;
+    },
+    open_domain: function(){
+      this.dialog.visible = true;
+    },
+    load_fields: function(){
+      var vm = this;
+      this.$http.post(resources.EXECUTE, {
+        model: this.model, method: 'get_fields', args: []
+      }).then(function (res) {
+        vm.cols = res.body.result;
+      }, function (res) {
+      })
+    }
+  }
+})
+
 Vue.component('model-select', {
   template: '<el-select v-model="val" filterable :loading="busy" :placeholder="placeholder" clearable="true" value-key="id" :disabled="readonly" @change="onChange"><el-option v-for="item in items" :key="item.id" :label="item[label]" :value="item"></el-option></el-select>',
   props: {
