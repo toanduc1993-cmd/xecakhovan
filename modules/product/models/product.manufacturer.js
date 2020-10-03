@@ -4,7 +4,7 @@ class ProductCategory extends Model {
     constructor(db){
         super("product_manufacturer", {
             id: {pk: true, datatype: "serial"},
-            name: {datatype: "VARCHAR(100)", required: true}
+            name: {datatype: "VARCHAR(100)", required: true, label: "Tên"}
         }, db)
     }
     async init(){

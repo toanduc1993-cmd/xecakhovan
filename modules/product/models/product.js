@@ -6,18 +6,18 @@ class Product extends Model {
         let unitModel = db.getModel('res.unit');
         super("product", {
             id: {pk: true, datatype: "serial"},
-            name: {datatype: "VARCHAR(100)", required: true},
-            code: {datatype: "VARCHAR(50)", unique: true, required: true},
-            image: {datatype: "VARCHAR(500)"},
-            category_id: {datatype: "integer", relationship: {to: "product_category"}},
-            manufacturer_id: {datatype: "integer", relationship: {to: "product_manufacturer"}},
-            base_id: {datatype: DATATYPES.INTEGER, relationship: {to: "product"}},
-            purchasable: {datatype: DATATYPES.BOOLEAN, required: true},
-            salable: {datatype: DATATYPES.BOOLEAN, required: true},
-            list_price: {datatype: DATATYPES.INTEGER, required: true},
-            cost_price: {datatype: DATATYPES.INTEGER, required: true},
-            default_uom: {datatype: DATATYPES.INTEGER, relationship: {model: unitModel}},
-            description: {datatype: DATATYPES.TEXT}
+            name: {datatype: "VARCHAR(100)", required: true, label: "Tên"},
+            code: {datatype: "VARCHAR(50)", unique: true, required: true, label: "Mã hệ thống"},
+            image: {datatype: "VARCHAR(500)", label: "Ảnh"},
+            category_id: {datatype: "integer", relationship: {to: "product_category"}, label: "Danh mục"},
+            manufacturer_id: {datatype: "integer", relationship: {to: "product_manufacturer"}, label: "Hãng sản xuất"},
+            base_id: {datatype: DATATYPES.INTEGER, relationship: {to: "product"}, label: "Sản phẩm cha"},
+            purchasable: {datatype: DATATYPES.BOOLEAN, required: true, label: "Có thể mua hàng"},
+            salable: {datatype: DATATYPES.BOOLEAN, required: true, label: "Có thể bán"},
+            list_price: {datatype: DATATYPES.INTEGER, required: true, label: "Giá niêm yết"},
+            cost_price: {datatype: DATATYPES.INTEGER, required: true, label: "Giá vốn"},
+            default_uom: {datatype: DATATYPES.INTEGER, relationship: {model: unitModel}, label: "Đơn vị tính mặc định"},
+            description: {datatype: DATATYPES.TEXT, label: "Mô tả"}
         }, db)
         let attributeModel = db.getModel('product.attribute');
         this.attributes = new Model("product_attribute_values", {

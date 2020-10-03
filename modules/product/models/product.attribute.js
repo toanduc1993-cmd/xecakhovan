@@ -4,10 +4,10 @@ class ProductAttribute extends Model {
     constructor(db){
         super("product_attribute", {
             id: {pk: true, datatype: "serial"},
-            code: {datatype: "VARCHAR(50)", unique: true, required: true},
-            datatype: {datatype: "VARCHAR(10)", required: true},
-            display_name: {datatype: "VARCHAR(100)", required: true},
-            display_order: {datatype: "integer", required: true}
+            code: {datatype: "VARCHAR(50)", unique: true, required: true, label: "Mã"},
+            datatype: {datatype: "VARCHAR(10)", required: true, label: "Kiểu dữ liệu"},
+            display_name: {datatype: "VARCHAR(100)", required: true, label: "Tên"},
+            display_order: {datatype: "integer", required: true, label: "Thứ tự"}
         }, db)
     }
     async init(){
