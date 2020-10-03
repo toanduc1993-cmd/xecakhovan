@@ -9,22 +9,22 @@ class SaleOrder extends Model {
         let address = db.getModel("res.address");
         let store = db.getModel("sale.store");
         super("sale_order", {
-            id: { pk: true, datatype: "serial" },
-            code: { datatype: DATATYPES.SHORT_STRING, required: true, unique: true },
-            customer_id: { datatype: DATATYPES.INTEGER, relationship: { model: party }, required: true },
-            invoice_party_id: { datatype: DATATYPES.INTEGER, relationship: { model: party }, required: true },
-            receive_party_id: { datatype: DATATYPES.INTEGER, relationship: { model: party }, required: true },
-            invoice_address_id: { datatype: DATATYPES.INTEGER, relationship: { model: address }, required: true },
-            receive_address_id: { datatype: DATATYPES.INTEGER, relationship: { model: address }, required: true },
-            store_id: { datatype: DATATYPES.INTEGER, relationship: { model: store }, required: true },
-            sale_person: { datatype: DATATYPES.INTEGER, relationship: { model: party }, required: true },
-            reference: { datatype: DATATYPES.SHORT_STRING },
-            payment_method: { datatype: DATATYPES.SHORT_STRING, required: true },
-            effective_date: { datatype: DATATYPES.TIMESTAMPTZ },
-            status: { datatype: DATATYPES.INTEGER, required: true },
-            notes: { datatype: "VARCHAR(500)" },
+            id: { pk: true, datatype: "serial", label: 'ID' },
+            code: { datatype: DATATYPES.SHORT_STRING, required: true, unique: true , label: 'Mã đơn hàng'},
+            customer_id: { datatype: DATATYPES.INTEGER, relationship: { model: party }, required: true , label: 'Khách hàng'},
+            invoice_party_id: { datatype: DATATYPES.INTEGER, relationship: { model: party }, required: true , label: 'Đối tượng xuất hóa đơn'},
+            receive_party_id: { datatype: DATATYPES.INTEGER, relationship: { model: party }, required: true, label: 'Người nhận' },
+            invoice_address_id: { datatype: DATATYPES.INTEGER, relationship: { model: address }, required: true , label: 'Địa chỉ hóa đơn'},
+            receive_address_id: { datatype: DATATYPES.INTEGER, relationship: { model: address }, required: true , label: 'Địa chỉ nhận'},
+            store_id: { datatype: DATATYPES.INTEGER, relationship: { model: store }, required: true , label: 'Cửa hàng'},
+            sale_person: { datatype: DATATYPES.INTEGER, relationship: { model: party }, required: true , label: 'Người bán'},
+            reference: { datatype: DATATYPES.SHORT_STRING , label: 'Số chứng từ'},
+            payment_method: { datatype: DATATYPES.SHORT_STRING, required: true , label: 'Phương thức thanh toán'},
+            effective_date: { datatype: DATATYPES.TIMESTAMPTZ , label: 'Ngày hiệu lực'},
+            status: { datatype: DATATYPES.INTEGER, required: true , label: 'Trạng thái'},
+            notes: { datatype: "VARCHAR(500)" , label: 'Ghi chú'},
             discount: { datatype: DATATYPES.FLOAT },
-            channel: { datatype: DATATYPES.SHORT_STRING, required: true },
+            channel: { datatype: DATATYPES.SHORT_STRING, required: true , label: 'Kênh'},
             receivable: { datatype: DATATYPES.FLOAT, required: true, computed: true },
         }, db)
         let product = db.getModel('product');
@@ -74,6 +74,8 @@ class SaleOrder extends Model {
             COMPLETED: { id: 20, text: "Hoàn thành" },
             CANCELLED: { id: 99, text: "Hủy" },
         }
+        this.fields.status.options = Object.values(this.statuses);
+        this.fields.payment_method.options = [{id: 'cash', text: 'Tiền mặt'}, {id: 'transfer', text: 'Chuyển khoản'}];
 
         this.sequence = db.getModel("res.sequence");
         this.unit = db.getModel("res.unit");

@@ -1,5 +1,6 @@
 script(type="text/x-template", id="tplSearchbox")
   div
+    daterange-subheader(v-model="dates", v-if="daterange")
     .kt-input-icon.kt-input-icon--right.kt-subheader__search.kt-subheader__customsearch
       input.form-control(type='text', :placeholder='placeholder', @keyup.enter="search", v-model="keyword")
       span.kt-input-icon__icon.kt-input-icon__icon--left.pointer(@click="open_domain")
@@ -22,6 +23,8 @@ script(type="text/x-template", id="tplSearchbox")
           input(v-if='domain.ops_type == "boolean"', type='checkbox', v-model='domain.value', )
           date-picker(v-if='domain.ops_type == "date"', v-model='domain.value')
           input.form-control(v-if="domain.ops_type == 'other'", v-model='domain.value')
+          select.form-control(v-if='domain.ops_type=="select"', v-model='domain.value')
+            option(v-for="op in domain.options", :value='op.id') {{op.text}}
         .col-2
           button.btn.btn-secondary(@click="del(i)") Xóa
       
@@ -38,6 +41,8 @@ script(type="text/x-template", id="tplSearchbox")
           model-search.form-control(v-if="ops_type == 'model-search'", :model="dialog.relationship", v-model="dialog.value", label="name")
           input(type='checkbox', v-model='dialog.value', v-if='ops_type == "boolean"')
           date-picker(v-if='ops_type == "date"', v-model='dialog.value')
+          select.form-control(v-if='ops_type=="select"', v-model='dialog.value')
+            option(v-for="op in dialog.col.options", :value='op.id') {{op.text}}
           input.form-control(v-if="ops_type == 'other'", v-model='dialog.value')
         .col-2
           button.btn.btn-primary(@click='push') Thêm

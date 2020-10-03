@@ -7,7 +7,7 @@ class Party extends Model {
             name: {datatype: "VARCHAR(250)", required: true},
             mobile: {datatype: DATATYPES.SHORT_STRING},
         }, db)
-
+        this.name = "res.party";
         this.NOBODY = 1;
         this.PROTECT_ID_BELOW = 1;
     }

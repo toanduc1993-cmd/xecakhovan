@@ -16,9 +16,22 @@ Vue.component('search-box', {
     placeholder: {default: 'Tìm kiếm'},
     searchFields: {default: []},
     fields: {},
+    daterange: {},
     domains: {default: []}
   },
   data: function () {
+    var dates = {
+      start: moment().add(-6, 'day').startOf('day').toDate(),
+      end: moment().endOf('day').toDate()
+    };
+    if (this.daterange && typeof this.daterange === 'object'){
+      if (this.daterange.default < 0){
+        date.start = moment().add(this.daterange.default, 'day').startOf('day').toDate();
+      }else{
+        date.start = moment().startOf('day').toDate()
+        date.end = moment().add(this.daterange.default, 'day').endOf('day').toDate();
+      }
+    }
     return {
       keyword: '',
       dialog: {visible: false, field: null, operator: '='},
@@ -29,6 +42,7 @@ Vue.component('search-box', {
         'other': ['=', '<>'],
       },
       cols: [],
+      dates,
       busy: false,
     }
   },
@@ -65,6 +79,9 @@ Vue.component('search-box', {
           }
           return 'model-search';
         }
+        if (f.options && f.options.length > 0){
+          return 'select';
+        }
         var datatype = f.datatype.toLowerCase();
         switch(datatype){
           case 'serial':
@@ -94,7 +111,8 @@ Vue.component('search-box', {
         operator: this.dialog.operator,
         ops: this.ops,
         ops_type: this.ops_type,
-        relationship: f.relationship
+        relationship: f.relationship,
+        options: this.dialog.col.options
       });
       this.dialog.operator = '=';
       this.dialog.value = '';
@@ -114,6 +132,16 @@ Vue.component('search-box', {
       let domains = this.domains.map(d => {
         return [d.field, d.operator, d.value]
       });
+      if (this.daterange){
+        let f = ''
+        if (typeof this.daterange === 'string'){
+          f = this.daterange;
+        }else{
+          f = this.daterange.col;
+        }
+        domains.unshift([f, '>=', this.dates.start]);
+        domains.unshift([f, '<', this.dates.end]);
+      }
       if (this.keyword){
         for(var i=0; i<this.searchFields.length-1; i++){
           domains.push("|")

@@ -73,6 +73,7 @@ class Model{
                 name: c,
                 label: f.label,
                 datatype: f.datatype,
+                options: f.options
             }
             if (f.relationship && f.relationship.model){
                 r.relationship = f.relationship.model.name;

@@ -15,3 +15,4 @@ tr .kt-radio {height: 18px; margin-bottom: 0;}
 .kt-subheader .kt-subheader__search.kt-subheader__customsearch input{
     padding-left: 2.9em;
 }
+.kt-subheader .kt-subheader__main .btn {margin-bottom: 1px;}

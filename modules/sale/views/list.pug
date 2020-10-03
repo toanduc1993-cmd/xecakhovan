@@ -7,12 +7,7 @@ block subheader
     .kt-subheader__main
       a.btn.btn-label-success.btn-bold(href=url('sale-order'))
         | Create
-      daterange-subheader(v-model="dates")
-      .kt-input-icon.kt-input-icon--right.kt-subheader__search
-        input.form-control(type='text', placeholder='Search...', @keyup.enter="search", v-model="filters.q")
-        span.kt-input-icon__icon.kt-input-icon__icon--right(@click="search")
-          span
-            i.flaticon2-search-1
+      search-box(model="sale.order", @change="search", :search-fields='["code"]', daterange="sale_order.created_at", ref="searchbox")
     .kt-subheader__toolbar
       .kt-subheader__wrapper
         .dropdown.dropdown-inline()
@@ -80,6 +75,7 @@ block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   link(rel='stylesheet', href='/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.css')
 block script
+  include /components/searchBox
   script(src="/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.js")
   script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
@@ -122,16 +118,11 @@ block script
         roles: [],
         allChecked: false,
         modelId: '#{modelId}',
-        filters: {q: ""},
         modal: {
           title: "",
           edit: false,
           _origin: null,
           form: Object.assign({}, templateModel)
-        },
-        dates: {
-          start: moment().add(-6, 'day').startOf('day').toDate(),
-          end: moment().endOf('day').toDate()
         },
         status: !{JSON.stringify(status)}
       },
@@ -140,14 +131,12 @@ block script
           return this.items.filter(function(e){ return e.selected});
         }
       },
-      created: function(){
-        this._read();
+      mounted: function(){
+        this.$refs.searchbox.search();
       },
       methods: {
-        search: function(){
-          if (this.filters.q && this.filters.q != ""){
-            this.domains = [['code',  'ilike', this.filters.q]];
-          }
+        search: function(domains){
+          this.domains = domains;
           this._read();
         },
         checkall: function(){
@@ -248,9 +237,7 @@ block script
           this.busy = true;
           blockTable();
           var vm = this;
-          var domains = vm.domains.slice(0);
-          domains = [['sale_order.created_at', '>=', vm.dates.start], 
-                     ['sale_order.created_at', '<=', vm.dates.end]].concat(domains);
+          var domains = vm.domains;
           this.$http.post('#{url("common-model-search")}', {
             model: vm.modelId, 
             domains, 
