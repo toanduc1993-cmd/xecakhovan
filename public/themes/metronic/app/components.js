@@ -53,6 +53,9 @@ Vue.component('search-box', {
     ops: function(){
       var f = this.cols.find(f => f.name == this.dialog.field);
       if (f){
+        if (f.options && f.options.length > 0){
+          return this.operators.other;
+        }
         var datatype = f.datatype.toLowerCase();
         switch(datatype){
           case 'serial':
