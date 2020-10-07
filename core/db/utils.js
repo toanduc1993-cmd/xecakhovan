@@ -22,6 +22,18 @@ function evalPrefix(domains, values){
         if (isOperand(domains[i])){
             let domain = domains[i];
             if (domain.length >= 3 && validOperators.includes(domain[1].toUpperCase())){
+                //domain[0] must be a valid column. protect against sql injection.
+                if (!domain[0] || typeof domain[0] !== 'string'){
+                    continue;
+                }
+                // there is a more appropriate but complex regex but is not used because of performance concern.
+                // /^[a-zA-Z_@#][a-zA-Z_@#0-9]{0,127}(\.[a-zA-Z_@#][a-zA-Z_@#0-9]{0,127})?$/
+                // the regex used below does not filter all the invalid column name but capable of protecting 
+                // against SQL inject.
+                if (/^[a-zA-Z_@#0-9\.]+$/.test(domain[0]) !== true){
+                    continue;
+                }
+                
                 switch(domain[1].toUpperCase()){
                     case 'LIKE':
                     case 'ILIKE':
