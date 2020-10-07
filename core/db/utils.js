@@ -67,6 +67,9 @@ function evalPrefix(domains, values){
                 }
             }
         }else{
+            //TODO: may there be a way to reduce parentheses
+            // the current implementation will produce (((a AND b) AND c) AND d) while 
+            // (a AND b AND c AND d) is more elegant
             let operand1 = stack.pop();
             let operand2 = stack.pop();
             switch(domains[i]){
