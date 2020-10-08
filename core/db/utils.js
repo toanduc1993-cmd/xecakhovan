@@ -53,7 +53,7 @@ function evalPrefix(domains, values){
                         stack.push(`${domain[0]} = ANY($${values.length})`);
                         break;
                     default:
-                        if (domain[2] === "NULL"){
+                        if (domain[2] === "NULL" || domain[2] === null){
                             if (domain[1] == '<>'){
                                 stack.push(`${domain[0]} IS NOT NULL`);    
                             }else{
