@@ -126,7 +126,7 @@ block main
             button.btn.btn-default(type='button', data-dismiss='modal') Đóng
             button.btn.btn-primary(type='button', @click="_save") Lưu lại
             button.btn.btn-secondary(type='button', @click="_runonce") Chạy một lần
-            button.btn.btn-secondary(type='button', @click="_disable") Disable
+            button.btn.btn-secondary(type='button', @click="_disable") {{ modal.form.status == 4 ? 'Enable':'Disable'}}
 
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
@@ -193,7 +193,11 @@ block script
           this._save();
         },
         _disable: function(){
-          this.modal.form.status = 4;
+          if (this.modal.form.status == 4){
+            this.modal.form.status = 1;  
+          }else{
+            this.modal.form.status = 4;
+          }
           this._save();
         },
         _export: function(){
