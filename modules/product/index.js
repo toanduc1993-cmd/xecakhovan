@@ -10,7 +10,8 @@ var root = {
     permissions: p,
     startpage: 'product-list',
     router: core.Router(),
-    models: ['product.attribute','product.category', 'product.manufacturer', 'product', 'product.supplier', 'product.price.history']
+    models: ['product.attribute','product.category', 'product.manufacturer', 'product', 'product.supplier', 'product.price.history',
+    'product.crawlmap']
 };
 
 /**
