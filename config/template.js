@@ -14,6 +14,7 @@ const config = {
         pg: {
             user: 'pg',
             host: 'localhost',
+            //host: '/var/run/postgresql', //for ident authentication
             database: 'webtemplate',
             password: 'pg'
         },

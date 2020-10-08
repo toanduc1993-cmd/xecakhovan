@@ -45,7 +45,7 @@ const pull = {
                         url: 'https://super-mro.com/api/v1/a/products/post',
                         method: 'POST',
                         json: {
-                            "pagesize": 5,
+                            "pagesize": 500,
                             "page": page,
                             "query": "",
                             "orderby": "td",
@@ -69,49 +69,58 @@ const pull = {
             const supplier = argv.supplier;
 
             //loop
-            let result = await fetch(1);
-            for(let p of result.products){
-                //check if this product is add before.
-                let hasmap = await CrawlMap.count([['supplier', '=', supplier], ['source_id', '=', p.code]]);
-                if (hasmap > 0){
-                    continue;
+            page = 1;
+            while(true){
+                let result = await fetch(page);
+                //stop when there is no more product
+                if (result.products.length <= 0 || page > result.page_count){
+                    break;
                 }
-                
-                let _client = await app.db.pool.connect();
-                try{
-                    await _client.query("BEGIN");
-                    //create product
-                    let product = await Product.write({
-                        name: p.name,
-                        code: 'M' + p.code,
-                        category_id: argv.category,
-                        purchasable: false,
-                        salable: false,
-                        list_price: p.price_raw,
-                        cost_price: p.price_raw
-                    }, {_client})
-                    let price = await ProductPriceHistory.write({
-                        product: product.id,
-                        supplier,
-                        price: p.price_raw,
-                        start_date: new Date()
-                    }, {_client})
-                    let map = await CrawlMap.write({
-                        product: product.id,
-                        supplier,
-                        source_id: p.code,
-                        url: 'https://super-mro.com' + p.url
-                    }, {_client})
+                page++;
+                for(let p of result.products){
+                    //check if this product is add before.
+                    let hasmap = await CrawlMap.count([['supplier', '=', supplier], ['source_id', '=', p.code]]);
+                    if (hasmap > 0){
+                        continue;
+                    }
+                    
+                    let _client = await app.db.pool.connect();
+                    try{
+                        await _client.query("BEGIN");
+                        //create product
+                        let product = await Product.write({
+                            name: p.name,
+                            code: 'M' + p.code,
+                            category_id: argv.category,
+                            purchasable: false,
+                            salable: false,
+                            list_price: p.price_raw,
+                            cost_price: p.price_raw
+                        }, {_client})
+                        let price = await ProductPriceHistory.write({
+                            product: product.id,
+                            supplier,
+                            price: p.price_raw,
+                            start_date: new Date()
+                        }, {_client})
+                        let map = await CrawlMap.write({
+                            product: product.id,
+                            supplier,
+                            source_id: p.code,
+                            url: 'https://super-mro.com' + p.url
+                        }, {_client})
 
-                    await _client.query("COMMIT");
-                    console.log("Add product", p.name, p.url, ": ok");
-                }catch (e) {
-                    console.log("rollback", e);
-                    await _client.query("ROLLBACK");
-                } finally {
-                    _client.release();
+                        await _client.query("COMMIT");
+                        console.log("Add product", p.name, p.url, ": ok");
+                    }catch (e) {
+                        console.log("rollback", e);
+                        await _client.query("ROLLBACK");
+                    } finally {
+                        _client.release();
+                    }
                 }
             }
+            
         }catch(e){
             console.error(e);
             process.exit(1);
