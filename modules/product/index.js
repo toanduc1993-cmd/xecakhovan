@@ -10,7 +10,7 @@ var root = {
     permissions: p,
     startpage: 'product-list',
     router: core.Router(),
-    models: ['product.attribute','product.category', 'product.manufacturer', 'product', 'product.supplier']
+    models: ['product.attribute','product.category', 'product.manufacturer', 'product', 'product.supplier', 'product.price.history']
 };
 
 /**
@@ -34,6 +34,7 @@ rt.get('product-category', '/categories', controller.category);
 rt.get('product-attribute', '/attributes', controller.attributes);
 rt.get('product-supplier', '/suppliers', controller.suppliers);
 rt.get('product-supplier-product', '/supplier/:supplier/products', controller.supplier_products);
+rt.get('product-price-history', '/price/history', controller.price_history);
 
 rt.build(root.router);
 nav.register([
@@ -44,6 +45,8 @@ nav.register([
         text: 'Products', 
         p: p.VIEW
     },
+    {parent: 'root',id: 'product-other',url: '#', text: 'Khác', p: p.VIEW},
+    {parent: 'product-other', id: 'product-price-history', url: 'product-price-history', text: 'Lịch sử giá', p: p.VIEW_PRICE_HISTORY},
     {parent: 'root',id: 'product-setting',url: '#', text: 'Settings', p: p.VIEW},
     {parent: 'product-setting', id: 'product-supplier', url: 'product-supplier', text: 'Nhà cung cấp', p: p.MANAGE},
     {parent: 'product-setting', id: 'product-unit', url: 'resource-unit', text: 'Units', p: p.VIEW_UNIT},
@@ -51,6 +54,7 @@ nav.register([
     {parent: 'product-setting', id: 'product-manufacturer', url: 'product-manufacturer', text: 'Manufacturers', p: p.VIEW_MANUFACTURER},
     {parent: 'product-setting', id: 'product-category', url: 'product-category', text: 'Categories', p: p.VIEW_CATEGORY},
     {parent: 'product-setting', id: 'product-attribute', url: 'product-attribute', text: 'Attributes', p: p.VIEW_ATTRIBUTE},
+
 ])
 
 module.exports = root;

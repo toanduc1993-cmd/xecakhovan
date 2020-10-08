@@ -1,0 +1,198 @@
+extends /layout 
+block vars
+  - var title = "Lịch sử giá"
+  - var modelId = "product.price.history"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      button.btn.btn-label-success.btn-bold(@click="create")
+        | Create
+      search-box(model="product.price.history", @change="search")
+          
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="_export")
+                  i.kt-nav__link-icon.flaticon2-download-symbol
+                  span.kt-nav__link-text Export
+              li.kt-nav__item
+                a.kt-nav__link(href='#')
+                  i.kt-nav__link-icon.flaticon2-layers-1
+                  span.kt-nav__link-text Import
+              li.kt-nav__separator
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="remove")
+                  i.kt-nav__link-icon.flaticon2-trash
+                  span.kt-nav__link-text Delete
+
+block main
+  .row
+    .col-md-12
+      .kt-portlet#table_main
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title #{title}
+          
+        .kt-portlet__body.kt-portlet__body--fit
+          .kt-section
+            .kt-section__content.my-datatable
+              datasource(model="product.price.history", ref="datasource", :options="options")
+                template(v-slot:default="data")
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th(width="50px")
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
+                            span
+                        th(is="sorting-cell", title="ID", field="id", @sorting="data.sort")
+                        th(is="sorting-cell", title="Sản phẩm", field="product_name", @sorting="data.sort")
+                        th(is="sorting-cell", title="Nhà cung cấp", field="supplier_name", @sorting="data.sort")
+                        th(is="sorting-cell", title="Giá", field="price", @sorting="data.sort")
+                        th(is="sorting-cell", title="Từ ngày", field="start_date", @sorting="data.sort")
+                        th(is="sorting-cell", title="Đến ngày", field="end_date", @sorting="data.sort")
+                        th(is="sorting-cell", title="Ngày cập nhật", field="updated_at", @sorting="data.sort")
+                    tbody
+                      tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                        td 
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="item.selected")
+                            span
+                        td(@click="edit(item)").cursor-pointer {{item.id}}
+                        td(@click="edit(item)").cursor-pointer {{item.product_code}} {{item.product_name}}
+                        td(@click="edit(item)").cursor-pointer {{item.supplier_name}}
+                        td(@click="edit(item)").cursor-pointer {{item.price}}
+                        td(@click="edit(item)").cursor-pointer {{item.start_date}}
+                        td(@click="edit(item)").cursor-pointer {{item.end_date}}
+                        td(@click="edit(item)").cursor-pointer {{item.updated_at}}
+              
+    //- 
+    el-dialog(:visible.sync="modal.visible", :title="modal.title")
+      .form-group
+        label Sản phẩm
+        model-search(v-model="modal.form.product", model="product", label="display_name", placeholder="Tìm sản phẩm")
+      .form-group
+        label Công ty
+        model-select(v-model="modal.form.supplier", model="product.supplier", label="name")
+      .form-group
+        label Giá
+        input.form-control(type='text', v-model.number="modal.form.price")
+      .form-group
+        label Ngày bắt đầu
+        date-picker(type='text', v-model.number="modal.form.start_date")
+      .form-group
+        label Ngày kết thúc
+        date-picker(type='text', v-model.number="modal.form.end_date")
+      
+      span(slot="footer")
+        button.btn.btn-default(type='button', @click="modal.visible=false") Đóng
+        |  
+        button.btn.btn-primary(type='button', @click="_save") Lưu lại
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  include /components/searchBox
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/vendors/tinymce/tinymce.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script.
+    var categoryCache = {};
+    function blockTable(text){
+      text = text || "Please wait..."
+      KTApp.block("#table_main", {
+          overlayColor: "#000000",
+          type: "v2",
+          state: "success",
+          message: text
+      })
+    }
+    function unblock(){
+      KTApp.unblock("#table_main");
+    }
+    function checkAttributeChanges(i, o){
+      if (i.attribute_id == o.attribute_id){
+        if (i.value != o.value){ return 1;}
+        return 2;
+      }
+      return 3;
+    }
+    var templateModel = { product: 0, supplier: 0, price: 0};
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        options: {
+          includes: ['product', 'supplier'],
+          fields: ['product_price_history.*', 'product.name', 'product.code', 'supplier.name']
+        },
+        domains: [],
+        roles: [],
+        allChecked: false,
+        modelId: '#{modelId}',
+        modal: {
+          title: "",
+          edit: false, visible: false,
+          _origin: null,
+          form: Object.assign({}, templateModel)
+        }
+      },
+      computed: {
+        
+      },
+      created: function(){
+      },
+      methods: {
+        validate: function(){
+          return true;
+        },
+        search: function(domains){
+          
+        },
+        _export: function(){
+          this.$refs.datasource.export();
+        },
+        remove: function(){
+          this.$refs.datasource.remove();
+        },
+        edit: function(item){
+          this.$http.post('#{url("common-model-read")}', {model: this.modelId, id: item.id}).then(function(res){
+            this.modal.form = res.body.data;
+            this.modal.is_new = false;
+            this.modal.title = "Cập nhật lịch sử giá sản phẩm";
+            this.modal.visible = true;
+          });
+        },
+        _save: function(){
+          if (!this.validate()) {
+            toastr.warning("Dữ liệu không hợp lệ");
+            return;
+          }
+          if (this.busy) return;
+          this.busy = true;
+          var vm = this;
+          this.$http.post('#{url("common-model-write")}', {
+            model:  vm.modelId,
+            args: vm.modal.form
+          }).then(function(res){
+            vm.busy = false;
+            vm.modal.visible = false;
+            toastr.success(res.body.message);
+            vm.$refs.datasource.read();
+          }, function(res){
+            vm.busy = false;
+            toastr.error(res.body.message || "failed");
+          })
+        },
+        create: function(){
+          this.modal.title = "Tạo mới";
+          this.modal.form = {};
+          this.modal.visible = true;
+        },
+      }
+    });
