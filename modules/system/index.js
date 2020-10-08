@@ -93,6 +93,11 @@ rt.register('sys-schedule', '/schedule', rt.GET, schedule.list);
 rt.register('sys-sequence', '/sequence', rt.GET, schedule.sequence);
 
 rt.build(root.router);
+
+root.init = function(app){
+    schedule.run(app);
+}
+
 nav.register([
     { 
         parent: 'root', 

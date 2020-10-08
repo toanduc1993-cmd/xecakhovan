@@ -31,6 +31,17 @@ class ScheduledTask extends Model {
             DISABLED: {id: 4, text: "Disabled"},
         }
     }
+    acquire(task){
+        return super.write({
+            id: task.id,
+            status: this.status.RUNNING.id
+        }, {
+            domains: [['status', '=', this.status.READY.id]]
+        });
+    }
+    due_tasks(){
+        return this.search([['status', '=', this.status.READY.id], ['next_run', '<=', new Date()]]);
+    }
     async write(args, options){
         if (args.repeat && (args.start_date || args.last_run) && args.interval && args.days){
             let orginal_lastrun = args.last_run;
@@ -97,11 +108,11 @@ class ScheduledTask extends Model {
                     _next_run.date(next_dom);
                     break;
                 default:
-                    next_run = moment(model.last_run).add(model.repeat, model.interval);
+                    _next_run = moment(model.last_run).add(model.repeat, model.interval);
             }
         }
         if (_next_run < moment()){
-            model.last_run = _next_run;
+            model.last_run = moment();
             return this.next_run(model);
         }
         return _next_run.toDate();

@@ -250,6 +250,9 @@ class Model{
             sql.text += ` OFFSET $${sql.values.length+1}`;
             sql.values.push(options.offset);
         }
+        if (options.lock_update === true){
+            sql.text += ' FOR UPDATE';
+        }
         this.log.debug(sql, "sql");
         let result = await this.pool.query(sql);
         return result.rows;
