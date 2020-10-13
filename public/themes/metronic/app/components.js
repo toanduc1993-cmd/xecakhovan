@@ -11,13 +11,12 @@ const resources = {
 Vue.component('search-box', {
   template: '#tplSearchbox',
   props: {
-    value: {},
+    value: {default: []},
     model: {},
     placeholder: {default: 'Tìm kiếm'},
     searchFields: {default: []},
     fields: {},
     daterange: {},
-    domains: {default: []}
   },
   data: function () {
     var dates = {
@@ -26,10 +25,10 @@ Vue.component('search-box', {
     };
     if (this.daterange && typeof this.daterange === 'object'){
       if (this.daterange.default < 0){
-        date.start = moment().add(this.daterange.default, 'day').startOf('day').toDate();
+        dates.start = moment().add(this.daterange.default, 'day').startOf('day').toDate();
       }else{
-        date.start = moment().startOf('day').toDate()
-        date.end = moment().add(this.daterange.default, 'day').endOf('day').toDate();
+        dates.start = moment().startOf('day').toDate()
+        dates.end = moment().add(this.daterange.default, 'day').endOf('day').toDate();
       }
     }
     return {
@@ -42,12 +41,16 @@ Vue.component('search-box', {
         'other': ['=', '<>'],
       },
       cols: [],
+      domains: [],
       dates,
       busy: false,
     }
   },
   mounted: function () {
-    this.load_fields();    
+    this.load_fields();
+    if (this.daterange){
+      this.search();
+    }  
   },
   computed: {
     ops: function(){
@@ -100,9 +103,6 @@ Vue.component('search-box', {
       }
       return 'other';
     }
-  },
-  watch: {
-    
   },
   methods: {
     push: function(){
@@ -940,7 +940,8 @@ Vue.component("datasource", {
     }
   },
   mounted: function(){
-    this.read();
+    //do not search on mounted. this make unwanted request when the domains is not populated.
+    //this.read();
   },
   methods: {
     sort: function(e){

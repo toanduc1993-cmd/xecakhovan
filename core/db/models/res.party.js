@@ -32,10 +32,8 @@ class Party extends Model {
     async init(){
         await super.init();
         await this.write({
-            id: 1,
             name: "Không",
             mobile: "",
-            _insert: true
         })
     }
 }

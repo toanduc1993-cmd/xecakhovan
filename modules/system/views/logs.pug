@@ -1,0 +1,98 @@
+extends /layout 
+block vars
+  - var title = "Logs"
+  - var modelId = "sys.log"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      search-box(model="sys.log", v-model="domains", daterange="created_at", :search-fields='["action", "category", "username"]')
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="_export")
+                  i.kt-nav__link-icon.flaticon2-download-symbol
+                  span.kt-nav__link-text Export
+block main
+  .row
+    .col-md-12
+      .kt-portlet#table_main
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title #{title}
+          
+        .kt-portlet__body.kt-portlet__body--fit
+          .kt-section
+            .kt-section__content.my-datatable
+              datasource(model="sys.log", ref="datasource", :domains="domains" :options="options")
+                template(v-slot:default="data")
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th(width="50px")
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
+                            span
+                        th(is="sorting-cell", title="ID", field="id", @sorting="data.sort")
+                        th(is="sorting-cell", title="Thời gian", field="created_at", @sorting="data.sort")
+                        th(is="sorting-cell", title="User", field="username", @sorting="data.sort")
+                        th(is="sorting-cell", title="Hành động", field="action", @sorting="data.sort")
+                        th(is="sorting-cell", title="Phân loại", field="category", @sorting="data.sort")
+                    tbody
+                      tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                        td 
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="item.selected")
+                            span
+                        td(@click="edit(item)").cursor-pointer {{item.id}}
+                        td(@click="edit(item)").cursor-pointer {{item.created_at | datetime}}
+                        td(@click="edit(item)").cursor-pointer {{item.username}}
+                        td(@click="edit(item)").cursor-pointer {{item.action}}
+                        td(@click="edit(item)").cursor-pointer {{item.category}}
+ 
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  link(rel='stylesheet', href='/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.css')
+block script
+  include /components/partyInput
+  include /components/searchBox
+  script(src="/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.js")
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        fdialog: {visible: false, title:"Thêm mới", form: {}},
+        options: {},
+        domains: [],
+        roles: [],
+        allChecked: false,
+        modelId: '#{modelId}',
+        filters: {q: ""},
+      },
+      computed: {
+      },
+      created: function(){
+      },
+      methods: {
+        edit: function(item){
+          
+        },
+        _export: function(){
+          this.$refs.datasource.export();
+        },
+        remove: function(){
+          this.$refs.datasource.remove();
+        },
+        search: function(){
+          
+        },
+      }
+    });

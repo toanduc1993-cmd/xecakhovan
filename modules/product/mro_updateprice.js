@@ -33,6 +33,7 @@ async function execute(context){
             const ProductCrawlMap = context.db.getModel('product.crawlmap');
             const ProductPriceHistory = context.db.getModel('product.price.history');
             let min_id = 0;
+            let total =0, updated = 0;
             while(true){
                 let products = await ProductCrawlMap.search(
                     [['supplier', '=', supplier], ['id', '>', min_id]], 
@@ -41,7 +42,7 @@ async function execute(context){
                 if (products.length <= 0){
                     break;
                 }
-
+                total += products.length;
                 for(let product of products){
                     if (product.id > min_id){
                         min_id = product.id;
@@ -60,6 +61,7 @@ async function execute(context){
                                 price: parseInt(p.price_raw),
                                 start_date: price.end_date
                             });
+                            updated++;
                         }
                     }else{
                         //does not have price yet, insert new.
@@ -69,13 +71,15 @@ async function execute(context){
                             price: parseInt(p.price_raw),
                             start_date: new Date()
                         });
+                        updated++;
                     }
                 }
             }
-            
+            context.db.log("_system", `Update mro product price: ${updated}/${total}`, "product.crawl.mro", {total, updated});
         }
     }catch(e){
         //log?
+        context.db.log("_system", "Update mro product price failed", "product.crawl.mro", {detail: e.message});
     }
 }
 

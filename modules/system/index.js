@@ -91,6 +91,8 @@ root.router.use( "/elconnector", elFinder( roots ) );
 const schedule = require('./schedule');
 rt.register('sys-schedule', '/schedule', rt.GET, schedule.list);
 rt.register('sys-sequence', '/sequence', rt.GET, schedule.sequence);
+const logs = require('./logs');
+rt.get('sys-log', '/logs', logs.list);
 
 rt.build(root.router);
 
@@ -117,6 +119,7 @@ nav.register([
     {parent: 'system-settings', id: 'system-settings-general', url: 'admin-settings', text: 'Chung', p: p.SETTINGS},
     {parent: 'system-settings', id: 'system-sequence', url: 'sys-sequence', text: 'Sequence', p: p.MANAGE_SEQUENCE},
     {parent: 'system-settings', id: 'system-print-template', url: 'res-printable', text: 'Mẫu In', p: p.MANAGE_PRINT_TEMPLATE},
+    {parent: 'root', id: 'system-logs', url: 'sys-log', text: 'Logs', p: p.MANAGER},
 ])
 
 module.exports = root;

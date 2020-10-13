@@ -9,6 +9,7 @@ function Db(app){
         'res.setting', 'res.enum',
         'res.printable',
         'res.counter',
+        'sys.log',
     ];
     this.app = app;
     this._subscribe_clients = {};
@@ -222,6 +223,16 @@ Db.prototype.increase = async function(prefix, start, step, lifetime){
         let seq = await counter.next(prefix, start, step, _lifetime);
         return seq;
     }
+}
+
+Db.prototype.log = async function(username, action, category, info){
+    let Log = this.getModel("sys.log");
+    return Log.write({
+        username,
+        action,
+        category,
+        info
+    });
 }
 
 module.exports = Db;
