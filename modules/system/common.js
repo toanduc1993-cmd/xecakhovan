@@ -301,6 +301,10 @@ ctrl.import_preview = async function(req, res, next){
 ctrl.import = async function(req, res, next){
     try{
         let model = req.db.getModel(req.body.model, {user: req.user});
+        let permission = model.permissions();
+        if (permission.write !== true){
+            req.required(permission.write);
+        }
         let file = path.join('/tmp/multer', req.body.file);
         let wb = new Cell.Workbook(file);
         let cells = wb.getWorksheets().get(0).getCells();

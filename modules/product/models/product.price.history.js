@@ -13,6 +13,13 @@ class ProductPriceHistory extends Model {
         }, db);
         this.product = product;
     }
+
+    async latest(){
+        let result = await this.pool.query({
+            text: 'SELECT FROM product_price_history WHERE product=$1',
+            values: []
+        })
+    }
 }
 
 module.exports = ProductPriceHistory;
