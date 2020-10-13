@@ -36,6 +36,7 @@ rt.get('product-attribute', '/attributes', controller.attributes);
 rt.get('product-supplier', '/suppliers', controller.suppliers);
 rt.get('product-supplier-product', '/supplier/:supplier/products', controller.supplier_products);
 rt.get('product-price-history', '/price/history', controller.price_history);
+rt.get('product-import', '/import', controller.import);
 
 rt.build(root.router);
 nav.register([

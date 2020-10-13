@@ -19,7 +19,7 @@ block main
           .kt-section
             .kt-section__content(v-loading="busy")
               .row
-                .col-6.offset-md-3
+                .col-5.offset-md-1
                   form(ref="form").kt-form
                     .form-group
                       label File
@@ -44,6 +44,13 @@ block main
                         tr
                           td #{col.field}
                           td #{col.label}
+                .col-3
+                  .alert.alert-dark(role="alert")
+                    .alert-text
+                      ul
+                        li Hỗ trợ file excel (.xslx)
+                        li Bỏ trống trường id để tạo mới, nếu trường id có giá trị, sẽ cập nhật bản ghi tương ứng.
+                        li Cột đầu tiên phải luôn có giá trị. Trong trường hợp tạo mới, nên bỏ cột id hoặc để cột id về phía sau nếu trường này không có giá trị.
               .sep
               .result(v-if="state==2")
                 .my-datatable

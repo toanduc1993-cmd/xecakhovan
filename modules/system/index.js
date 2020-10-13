@@ -93,6 +93,7 @@ rt.register('sys-schedule', '/schedule', rt.GET, schedule.list);
 rt.register('sys-sequence', '/sequence', rt.GET, schedule.sequence);
 const logs = require('./logs');
 rt.get('sys-log', '/logs', logs.list);
+rt.get('sys-import', '/import', user.import);
 
 rt.build(root.router);
 
