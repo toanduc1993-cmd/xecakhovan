@@ -133,7 +133,8 @@ block script
           form: Object.assign({}, templateModel)
         }
       },
-      created: function(){
+      mounted: function(){
+        this.search();
       },
       methods: {
         validate: function(){

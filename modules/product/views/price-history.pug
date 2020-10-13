@@ -7,7 +7,7 @@ block subheader
     .kt-subheader__main
       button.btn.btn-label-success.btn-bold(@click="create")
         | Create
-      search-box(model="product.price.history", @change="search")
+      search-box(model="product.price.history", v-model="domains")
           
     .kt-subheader__toolbar
       .kt-subheader__wrapper
@@ -41,7 +41,7 @@ block main
         .kt-portlet__body.kt-portlet__body--fit
           .kt-section
             .kt-section__content.my-datatable
-              datasource(model="product.price.history", ref="datasource", :options="options")
+              datasource(model="product.price.history", :domains="domains", ref="datasource", :options="options")
                 template(v-slot:default="data")
                   table.table.table-striped.table-hover
                     thead.my-datatable__head

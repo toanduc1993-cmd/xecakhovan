@@ -44,32 +44,28 @@ block main
           
         .kt-portlet__body.kt-portlet__body--fit
           .kt-section
-            .kt-section__content.my-datatable
-              table.table.table-striped.table-hover
-                thead.my-datatable__head
-                  tr.heading(role='row')
-                    th(width="50px")
-                      label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
-                        input(type="checkbox", v-model="allChecked", @change="checkall")
-                        span
-                    th(is="sorting-cell", title="ID", field="id", @sorting="_sort")
-                    th(is="sorting-cell", title="Mã", field="code", @sorting="_sort")
-                    th(is="sorting-cell", title="Tên", field="name", @sorting="_sort")
-                tbody
-                  tr(v-for="item in items", :class="{'table-primary': item.selected}")
-                    td 
-                      label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
-                        input(type="checkbox", v-model="item.selected")
-                        span
-                    td(@click="edit(item)").cursor-pointer {{item.id}}
-                    td(@click="edit(item)").cursor-pointer {{item.code}}
-                    td(@click="edit(item)").cursor-pointer {{item.name}}
-              
-              el-pagination(background, 
-                layout="sizes, prev, pager, next", :total="total", 
-                :current-page.sync="page", :page-size.sync="perpage", 
-                @current-change="_read", @size-change="_read")
-
+            .kt-section__content
+              datasource.my-datatable(model=modelId, :domains="domains", :options="options", ref="datasource")
+                template(v-slot:default="data")
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th(width="50px")
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
+                            span
+                        th(is="sorting-cell", title="ID", field="id", @sorting="data.sort")
+                        th(is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
+                        th(is="sorting-cell", title="Tên", field="name", @sorting="data.sort")
+                    tbody
+                      tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                        td 
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="item.selected")
+                            span
+                        td(@click="edit(item)").cursor-pointer {{item.id}}
+                        td(@click="edit(item)").cursor-pointer {{item.code}}
+                        td(@click="edit(item)").cursor-pointer {{item.name}}
     //- 
     #form_modal.modal(data-backdrop='static', aria-hidden='false')
       .modal-dialog
@@ -123,7 +119,8 @@ block script
           form: Object.assign({}, templateModel)
         }
       },
-      created: function(){
+      mounted: function(){
+        this.search();
       },
       methods: {
         validate: function(){
@@ -146,10 +143,10 @@ block script
           }else{
             this.domains = [];
           }
-          this.$refs.units.read(this.domains);
+          this.$refs.datasource.read(this.domains);
         },
         _export: function(){
-          this.$refs.units.export();
+          this.$refs.datasource.export();
         },
         remove: function(){
           //remove selected
@@ -204,7 +201,7 @@ block script
             vm.busy = false;
             $('#form_modal').modal('hide');
             toastr.success(res.body.message);
-            vm.$refs.units.read();
+            vm.$refs.datasource.read();
           }, function(res){
             vm.busy = false;
             toastr.error(res.body.message || "failed");

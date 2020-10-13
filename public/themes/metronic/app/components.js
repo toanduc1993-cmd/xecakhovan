@@ -48,9 +48,7 @@ Vue.component('search-box', {
   },
   mounted: function () {
     this.load_fields();
-    if (this.daterange){
-      this.search();
-    }  
+    this.search();
   },
   computed: {
     ops: function(){
@@ -941,7 +939,9 @@ Vue.component("datasource", {
   },
   mounted: function(){
     //do not search on mounted. this make unwanted request when the domains is not populated.
-    //this.read();
+    if (!this.domains){
+      this.read();
+    }
   },
   methods: {
     sort: function(e){
