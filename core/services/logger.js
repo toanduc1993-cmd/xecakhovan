@@ -10,7 +10,8 @@ function instance(obj){
     let config = obj.opts;
     let dest = null;
     if (config.path == 'console'){
-        dest = pino.destination();
+        //neu set dest thi se khong chay trong moi truong PM2
+        //dest = pino.destination();
     }else {
         let key = ""
         if (config.rotate){
