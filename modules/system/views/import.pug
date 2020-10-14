@@ -11,71 +11,92 @@ block main
   .row
     .col-md-12
       .kt-portlet#table_main
-        .kt-portlet__head
-          .kt-portlet__head-label
-            h3.kt-portlet__head-title IMPORT
-          
-        .kt-portlet__body
-          .kt-section
-            .kt-section__content(v-loading="busy")
-              .row
-                .col-5.offset-md-1
-                  form(ref="form").kt-form
-                    .form-group
-                      label File
-                      div
-                        input(type="file", name="file", ref="file")
-                    .kt-form__actions
-                      a.btn.btn-primary(href="javascript:;", @click="upload") Upload
-                      |  
-                      a.btn.btn-success(href="javascript:;", @click="do_import", v-if="can_import") Import
-                    
-                    .result(v-if="state==2")
-                      h3.kt-font-success Import thành công: {{import_success.length}}
-                      h3.kt-font-danger Thất bại: {{import_failed.length}}
-                .col-3
-                  table.table.table-bordered
-                    thead
-                      tr
-                        th Tên 
-                        th Nhãn
-                    tbody
-                      each col in columns
-                        tr
-                          td #{col.field}
-                          td #{col.label}
-                .col-3
-                  .alert.alert-dark(role="alert")
-                    .alert-text
-                      ul
-                        li Hỗ trợ file excel (.xslx)
-                        li Bỏ trống trường id để tạo mới, nếu trường id có giá trị, sẽ cập nhật bản ghi tương ứng.
-                        li Cột đầu tiên phải luôn có giá trị. Trong trường hợp tạo mới, nên bỏ cột id hoặc để cột id về phía sau nếu trường này không có giá trị.
-              .sep
-              .result(v-if="state==2")
-                .my-datatable
-                  table.table.table-striped.table-bordered
-                    thead.my-datatable__head
-                      tr.heading(role='row')
-                        th Hàng
-                        th Lỗi 
-                    tbody
-                      tr(v-for="item in import_failed")
-                        td {{item.row+1}}
-                        td {{item.message}}
-
-              .my-datatable(v-if="state==1")
-                table.table.table-striped.table-bordered
-                  thead.my-datatable__head
-                    tr.heading(role='row')
-                      th(v-for="h in headers") {{h.field}}
-                  tbody
-                    tr(v-for="item in items", :class="{'table-primary': item.selected}")
-                      td(v-for="h in headers") {{item[h.field]}}
+        .kt-portlet__body.kt-portlet__body--fit
+          #kt_wizard_v1.kt-grid.kt-wizard-v1.kt-wizard-v1--white(data-ktwizard-state='step-first')
+            .kt-grid__item
+              // begin: Form Wizard Nav
+              .kt-wizard-v1__nav
+                .kt-wizard-v1__nav-items
+                  a.kt-wizard-v1__nav-item(href='#' data-ktwizard-type='step' data-ktwizard-state='current')
+                    .kt-wizard-v1__nav-body
+                      .kt-wizard-v1__nav-icon
+                        i.flaticon-file-1
+                      .kt-wizard-v1__nav-label
+                        | 1) Upload
+                  a.kt-wizard-v1__nav-item(href='#' data-ktwizard-type='step')
+                    .kt-wizard-v1__nav-body
+                      .kt-wizard-v1__nav-icon
+                        i.flaticon-list
+                      .kt-wizard-v1__nav-label
+                        | 2) Xem trước &amp; Thực hiện
+                
+              // end: Form Wizard Nav
+            .kt-grid__item.kt-grid__item--fluid.kt-wizard-v1__wrapper
+              #kt_form.kt-form
+                .kt-wizard-v1__content(data-ktwizard-type='step-content' data-ktwizard-state='current')
+                  .kt-form__section.kt-form__section--first
+                    .kt-wizard-v1__form
+                      .row(v-loading="busy")
+                        .col
+                          form(ref="form")
+                            .form-group
+                              label File
+                              div
+                                input(type="file", name="file", ref="file")
+                          br
+                          .alert.alert-dark(role="alert")
+                            .alert-text
+                              ul
+                                li Hỗ trợ file excel (.xslx)
+                                li Bỏ trống trường id để tạo mới, nếu trường id có giá trị, sẽ cập nhật bản ghi tương ứng.
+                                li Cột đầu tiên phải luôn có giá trị. Trong trường hợp tạo mới, nên bỏ cột id hoặc để cột id về phía sau nếu trường này không có giá trị.
+                        .col-4
+                          table.table.table-bordered
+                            thead
+                              tr
+                                th Tên 
+                                th Nhãn
+                            tbody
+                              each col in columns
+                                tr
+                                  td #{col.field}
+                                  td #{col.label}
+                .kt-wizard-v1__content(data-ktwizard-type='step-content')
+                  .kt-form__section.kt-form__section--first
+                    .kt-wizard-v1__form
+                      //- preview
+                      .my-datatable(v-if="state != 2")
+                        table.table.table-striped.table-bordered
+                          thead.my-datatable__head
+                            tr.heading(role='row')
+                              th(v-for="h in headers") {{h.field}}
+                          tbody
+                            tr(v-for="item in items", :class="{'table-primary': item.selected}")
+                              td(v-for="h in headers") {{item[h.field]}}
+                      //- failed 
+                      .my-datatable(v-if="import_failed && import_failed.length")
+                        table.table.table-striped.table-bordered
+                          thead.my-datatable__head
+                            tr.heading(role='row')
+                              th Hàng
+                              th Lỗi 
+                          tbody
+                            tr(v-for="item in import_failed")
+                              td {{item.row+1}}
+                              td {{item.message}}
+                .kt-form__actions
+                  .btn.btn-secondary.btn-md.btn-tall.btn-wide.kt-font-bold.kt-font-transform-u(data-ktwizard-type='action-prev')
+                    | Previous
+                  .btn.btn-success.btn-md.btn-tall.btn-wide.kt-font-bold.kt-font-transform-u(data-ktwizard-type='action-submit', @click="do_import")
+                    | Submit
+                  .btn.btn-brand.btn-md.btn-tall.btn-wide.kt-font-bold.kt-font-transform-u(data-ktwizard-type='action-next')
+                    | Next Step
 
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  link(rel='stylesheet', href='/themes/metronic/app/custom/wizard/wizard-v1.default.min.css')
 block script
+  //-script(src="/themes/metronic/app/custom/wizard/wizard-v1.js")
   include /components/partyInput
   script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
@@ -92,6 +113,7 @@ block script
     function unblock(){
       KTApp.unblock("#table_main");
     }
+    var wizard;
     var app = new Vue({
       el: '#vueapp',
       data: {
@@ -105,6 +127,32 @@ block script
         columns: [],
         file: '',
         state: 1
+      },
+      mounted: function(){
+        var vm = this;
+        wizard = new KTWizard('kt_wizard_v1', { startStep: 1 });
+        wizard.on('beforeNext', async function(wizardObj) {
+          if (wizard.currentStep == 1){
+            try{
+              var res = await vm.upload();
+              vm.busy = false;
+              vm.headers = res.body.headers;
+              vm.items = res.body.previews;
+              vm.file = res.body.file;
+              vm.columns = res.body.columns;
+              vm.can_import = true;
+            }catch(e){
+              vm.busy = false;
+              toastr.error(e.body.message || "failed");
+              wizardObj.goFirst();
+            }
+          }
+        })
+        wizard.on('change', function(wizard) {
+          setTimeout(function() {
+            KTUtil.scrollTop();	
+          }, 500);
+        });
       },
       methods: {
         do_import: function(){
@@ -120,6 +168,16 @@ block script
             vm.import_success = res.body.success;
             vm.import_failed = res.body.failed;
             vm.can_import = false;
+            if (res.body.success > 0){
+              swal.fire({
+                "title": "", 
+                "text": "Import thành công " + res.body.success + " bản ghi.", 
+                "type": "success",
+                "confirmButtonClass": "btn btn-secondary"
+              });
+            }else{
+
+            }
           }, function(res){
             vm.busy = false;
             toastr.error(res.body.message || "failed");
@@ -133,20 +191,9 @@ block script
           var vm = this;
           var formData = new FormData(this.$refs.form);
           formData.append('model', this.model);
-          this.$http.post('#{url("common-import-preview")}', formData, {headers: {
+          return this.$http.post('#{url("common-import-preview")}', formData, {headers: {
               'Content-Type': 'multipart/form-data'
-          }}).then(function(res){
-            vm.busy = false;
-            toastr.success(res.body.message);
-            vm.headers = res.body.headers;
-            vm.items = res.body.previews;
-            vm.file = res.body.file;
-            vm.columns = res.body.columns;
-            vm.can_import = true;
-          }, function(res){
-            vm.busy = false;
-            toastr.error(res.body.message || "failed");
-          })
+          }});
         }
       }
     });
