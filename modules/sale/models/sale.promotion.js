@@ -32,6 +32,10 @@ class SalePromotion extends Model {
             ORDER: {id: 2, text: "Đơn hàng"}
         }
     }
+    async _drop(){
+        await this.free_product._drop();
+        return super._drop();
+    }
     async init(){
         await this.free_product._drop();
         await super.init();

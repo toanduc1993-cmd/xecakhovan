@@ -60,7 +60,6 @@ class SaleOrder extends Model {
         }, db)
 
         db.register_instance('sale.order.history', this.history);
-        db.register_instance('sale.session', this.session);
         db.register_instance('sale.session.order', this.pos_session_order);
         db.register_instance('sale.order.promo', this.order_promo);
 
@@ -106,6 +105,13 @@ class SaleOrder extends Model {
         await setting.write({ id: 'sale.default_customer',
             name: 'Default Customer', description: '', module: 'sale', category: '-', _value: 1
         })
+    }
+    async _drop(){
+        await this.lines._drop();
+        await this.pos_session_order._drop();
+        await this.order_promo._drop();
+        await this.history._drop();
+        return super._drop();
     }
     async init() {
         await super.init();
