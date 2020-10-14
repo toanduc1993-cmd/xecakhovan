@@ -57,7 +57,7 @@ block main
                         span
                     th(is="sorting-cell", title="Tên đăng nhập", field="username", @sorting="_sort")
                     th(is="sorting-cell", title="Tên đầy đủ", field="name", @sorting="_sort")
-                    th(is="sorting-cell", title="Ngày tạo", field="created_on", @sorting="_sort")
+                    th(is="sorting-cell", title="Ngày tạo", field="created_at", @sorting="_sort")
                     th(is="sorting-cell", title="Đăng nhập lần cuối", field="last_login", @sorting="_sort")
                     th
                       label Phân quyền
@@ -70,7 +70,7 @@ block main
                         span
                     td(@click="edit(item)").cursor-pointer {{item.username}}
                     td(@click="edit(item)").cursor-pointer {{item.name}}
-                    td(@click="edit(item)").cursor-pointer {{item.created_on | date}}
+                    td(@click="edit(item)").cursor-pointer {{item.created_at | date}}
                     td(@click="edit(item)").cursor-pointer {{item.last_login | date}}
                     td(@click="edit(item)").cursor-pointer
                       span.label.label-sm.label-info(v-for="role in item.roles_name") {{role}}
