@@ -5,16 +5,15 @@ class User extends Model {
         let party = db.getModel("res.party");
         super("account", {
             id: {pk: true, datatype: "serial"},
-            name: {datatype: "VARCHAR(100)"},
-            username: {datatype: "VARCHAR(50)", unique: true, required: true},
-            password: {datatype: "VARCHAR(50)", required: true},
-            email: {datatype: "VARCHAR(355)", unique: true},
-            active: {datatype: "BOOLEAN", required: true},
+            name: {datatype: "VARCHAR(100)", label: "Tên"},
+            username: {datatype: "VARCHAR(50)", unique: true, required: true, label: "Tên đăng nhập"},
+            password: {datatype: "VARCHAR(50)", required: true, label: "Mật khẩu"},
+            email: {datatype: "VARCHAR(355)", unique: true, label: "Email"},
+            active: {datatype: "BOOLEAN", required: true, label: "Hoạt động"},
             admin: {datatype: "BOOLEAN", required: true, importable: false},
-            created_on: {datatype: "TIMESTAMP", required: true},
             last_login: {datatype: "TIMESTAMP"},
             party_id: {datatype: DATATYPES.INTEGER, relationship: {model: party}, required: true, unique: true},
-            is_external: {datatype: DATATYPES.BOOLEAN, required: true},
+            is_external: {datatype: DATATYPES.BOOLEAN, required: true, label: "Portal User"},
         }, db)
         this.roles = new Model("account_role", {
             role_id: {pk: true, datatype: 'integer', relationship: {to: 'role', ondelete: 'CASCADE'}},
@@ -45,11 +44,6 @@ class User extends Model {
         }else{
             delete args.password;
         }
-        if (args.id){
-            delete args.created_on;
-        }else{
-            args.created_on = new Date();
-        }
         args.is_external = true;
         args.admin = false;
         return super.write(args)
@@ -78,7 +72,6 @@ class User extends Model {
         try{
             await _client.query("BEGIN");
             if (args.id){
-                delete args.created_on;
                 delete args.party_id;
                 delete args.is_external;
                 if (args.name){
@@ -90,7 +83,6 @@ class User extends Model {
                     }, {_client});
                 }
             }else{
-                args.created_on = new Date();
                 let party = await this.party.write({
                     name: args.name,
                     mobile: args.mobile
