@@ -113,6 +113,11 @@ const database = {
                     break;
                 case "init":
                     if (models.length){
+                        let r = models.slice().reverse();
+                        console.log(r);
+                        for(let m of r){
+                            await app.db.getModel(m)._drop();
+                        }
                         for(let m of models){
                             await app.db.getModel(m).init();
                         }

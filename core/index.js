@@ -100,6 +100,9 @@ SagaApp.prototype.startExpress = function(db, router){
     // will print stacktrace
     if (app.get('env') === 'development') {
         app.use(function (err, req, res, next) {
+            if (err.message == 'User not found'){
+                req.session.destroy(() => {});
+            }
             res.status(err.status || 500);
             console.log(err);
             res.render('error', {
@@ -112,6 +115,9 @@ SagaApp.prototype.startExpress = function(db, router){
     // production error handler
     // no stacktraces leaked to user
     app.use(function (err, req, res, next) {
+        if (err.message == 'User not found'){
+            req.session.destroy(() => {});
+        }
         res.status(err.status || 500);
         if (err.status == 403) {
             res.render('error403', { message: err.message });

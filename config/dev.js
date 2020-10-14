@@ -14,7 +14,7 @@ const config = {
         pg: {
             user: 'pg',
             host: 'localhost',
-            database: 'webtemplate',
+            database: 'webt01',
             password: 'pg'
         },
         redis: {host: '127.0.0.1', port: 6379}
@@ -40,6 +40,6 @@ const config = {
     },
     views: 'metronic',
     theme: 'metronic',
-    modules: ['system', 'portal', 'product', 'stock','sale', 'catalogue-sale', 'website/admin', 'website/frontend'] //frontend module must alway be loaded last
+    modules: ['system', 'portal', 'product', 'stock', 'sale', 'website/admin', 'website/frontend'] //frontend module must alway be loaded last
 }
 module.exports = config;
