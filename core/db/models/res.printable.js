@@ -12,6 +12,7 @@ class Printable extends Model {
             definition: {datatype: "JSON", required: true},
             read_options: {datatype: "JSON"},
             module: {datatype: DATATYPES.SHORT_STRING, required: true},
+            model: {datatype: DATATYPES.SHORT_STRING, required: true},
             category: {datatype: DATATYPES.SHORT_STRING, required: true}
         }, db)
     }
@@ -27,7 +28,7 @@ class Printable extends Model {
      * [
             {cell: 'A1', value: 'code'},
             {cell: 'A2', value: 'code'},
-            {cell: 'A3', value: 'date', format: "DD/MM/YYYY"},
+            {cell: 'A3', value: '$date', format: "DD/MM/YYYY"},
             {cell: 'A4', value: 'items', cols: [
                 ['B', 'code'],
                 ['D', 'code'],
@@ -40,7 +41,7 @@ class Printable extends Model {
      */
     print(model, data, prepare){
         let definitions = model.definition;
-        let wb = new Cell.Workbook(model.template);
+        let wb = model.workbook ? model.workbook : new Cell.Workbook(model.template);
         let cells = wb.getWorksheets().get(model.sheet).getCells();
 
         if (prepare && typeof prepare === 'function'){
@@ -60,7 +61,7 @@ class Printable extends Model {
             if (offset > 0){
                 cell = cells.get(row + offset-1, col);
             }
-            if (def.value == "date"){
+            if (def.value == "$date"){
                 cell.putValue(moment().format(def.format))
             }else if (def.cols){
                 let index = 0;
@@ -96,6 +97,28 @@ class Printable extends Model {
     printToRes(stream, template, data, opts){
         opts = opts || { format: "excel" };
         let wb = this.print(template, data, opts.prepare);
+        let format;
+        switch(opts.format){
+            case "pdf":
+                format = Cell.SaveFormat.PDF;
+                stream.writeHead(200, {
+                    'Content-Type': 'application/pdf',
+                    'Content-disposition': 'attachment;filename=' + opts.filename + '.pdf'
+                });
+                break;
+            default:
+                format = Cell.SaveFormat.XLSX;
+                stream.writeHead(200, {
+                    'Content-Type': 'application/vnd.ms-excel',
+                    'Content-disposition': 'attachment;filename=' + opts.filename + '.xlsx',
+                });
+                break;
+        }
+        Cell.Workbook.saveToStream(wb, stream, format);
+    }
+
+    printWorkbook(stream, wb, opts){
+        opts = opts || { format: "excel" };
         let format;
         switch(opts.format){
             case "pdf":

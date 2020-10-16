@@ -71,41 +71,104 @@ block main
                         td(@click="edit(item)").cursor-pointer {{item.category}}
    
     //- 
+    el-dialog(title="Chỉnh sửa cột", :visible.sync="dlColumn.visible")
+      .form-group.row
+        table.table.table-bordered
+          thead
+            tr
+              th
+                input.form-control(type="text", v-model="dlColumn.col")
+              th
+                input.form-control(type="text", v-model="dlColumn.value")
+              th
+                button.btn.btn-primary(type="button", @click="dl_add") Thêm
+          tbody
+            tr(v-for="(row,i) in dlColumn.cols")
+              td.editable
+                input(v-model="row[0]")
+              td.editable
+                input(v-model="row[1]")
+              td
+                a(href="javascript:void()", @click="dl_remove(i)") Xóa
+      
+      span.dialog-footer(slot="footer")
+        button.btn.btn-default(type='button', @click="dlColumn.visible=false") Đóng
+
     #form_modal.modal(data-backdrop='static', aria-hidden='false')
-      .modal-dialog.modal-lg
+      .modal-dialog.modal-xl
         .modal-content
           .modal-header
             h5.modal-title {{modal.title}}
             button.close(type='button', data-dismiss='modal', aria-hidden='true')
           .modal-body
             form(ref="form")
-              input(type="hidden", v-model="modal.form.id", name="id")
-              .form-group
-                label Tên
-                input.form-control(type='text', v-model="modal.form.name", name="name")
-              .form-group
-                label Module
-                input.form-control(type='text', v-model="modal.form.module", name="module")
-              .form-group
-                label Nhóm
-                select.form-control(type='text', v-model="modal.form.category", name="category")
-                  each cat in categories
-                    option(value=cat.evalue) [#{cat.module}] #{cat.name}
-              .form-group
-                label File mẫu
-                div
-                  input(type="file", name="file", ref="file")
+              .row
+                .col-3
+                  input(type="hidden", v-model="modal.form.id", name="id")
+                  .form-group
+                    label Tên
+                    input.form-control(type='text', v-model="modal.form.name", name="name")
+                  .form-group
+                    label Module
+                    input.form-control(type='text', v-model="modal.form.module", name="module")
+                  .form-group
+                    label Model
+                    input.form-control(type='text', v-model="modal.form.model", name="model", @change="load_fields")
+                  .form-group
+                    label Nhóm
+                    select.form-control(type='text', v-model="modal.form.category", name="category")
+                      each cat in categories
+                        option(value=cat.evalue) [#{cat.module}] #{cat.name}
+                  .form-group
+                    label File mẫu
+                    div
+                      input(type="file", name="file", ref="file")
 
-              .form-group
-                label Sheet
-                input.form-control(type='number', v-model="modal.form.sheet", name="sheet")
-              .form-group
-                label Cấu hình
-                textarea.form-control(name="definition", v-model="modal.form.definition", cols="30", rows="10")
-              .form-group
-                label Read Options
-                textarea.form-control(name="read_options", v-model="modal.form.read_options", cols="30", rows="10")
-                                 
+                  .form-group
+                    label Sheet
+                    input.form-control(type='number', v-model="modal.form.sheet", name="sheet")
+                  .form-group
+                    label Read Options
+                    textarea.form-control(name="read_options", v-model="modal.form.read_options", cols="30", rows="10")
+                .col
+                  .form-group
+                    label Cấu hình
+                    table.table.table-bordered
+                      thead
+                        tr
+                          th Ô 
+                          th Giá trị
+                          th Định dạng
+                          th
+                        tr
+                          th
+                            input.form-control(type="text", v-model="modal.definition.cell")
+                          th
+                            input.form-control(type="text", v-model="modal.definition.value")
+                          th
+                            input.form-control(type="text", v-model="modal.definition.format")
+                          th
+                            button.btn.btn-primary(type="button", @click="add_definition") Thêm
+                      tbody
+                        tr(v-for="(row,i) in modal.form.definition")
+                          td.editable
+                            input(v-model="row.cell")
+                          td.editable 
+                            input(v-model="row.value")
+                          td.editable
+                            input(v-model="row.format")
+                          td
+                            a(href="javascript:;", @click="remove_definition(i)")
+                              i.flaticon2-trash
+                            | &nbsp;
+                            a(href="javascript:;", @click="dl_open(row)", title="Chỉnh sửa các cột đối với mảng")
+                              i.flaticon2-add
+                .col-3
+                  p Có thể định dạng giá trị trước khi cho vào ô excel bằng cách nhập vào ô định dạng như ví dụ sau:
+                    | "Tên: {}". Khi đó {} sẽ được thay bằng giá trị thật.
+                  p
+                    span $date - Ngày hiện tại, format theo momentjs
+                    span(v-for="f in modal.fields") {{f.name}} - {{f.label}} <br/>
           .modal-footer
             button.btn.btn-default(type='button', data-dismiss='modal') Đóng
             button.btn.btn-primary(type='button', @click="_save") Lưu lại
@@ -126,10 +189,13 @@ block script
         allChecked: false,
         modelId: 'res.printable',
         filters: {q: ""},
+        dlColumn: {visible: false, cols: [], col: '', value: ''},
         modal: {
           title: "",
           edit: false,
           file: "",
+          definition: {cell: '', value: '', format: ''},
+          fields: [],
           form: Object.assign({}, templateModel)
         }
       },
@@ -137,6 +203,47 @@ block script
         this.search();
       },
       methods: {
+        add_definition(){
+          if (this.modal.definition.cell && this.modal.definition.value){
+            this.modal.form.definition.push(Object.assign({}, this.modal.definition));
+            this.modal.definition = {cell: '', value: '', format: ''}
+          }
+        },
+        remove_definition(i){
+          this.modal.form.definition.splice(i, 1)
+        },
+        dl_open(row){
+          if (!row.cols) {row.cols = []}
+          this.dlColumn.cols = row.cols;
+          this.dlColumn.visible = true;
+        },
+        dl_add(){
+          if (this.dlColumn.col && this.dlColumn.value){
+            this.dlColumn.cols.push([this.dlColumn.col, this.dlColumn.value])
+            this.dlColumn.col = ''; this.dlColumn.value = '';
+          }
+        },
+        dl_remove(i){
+          this.dlColumn.cols.splice(i, 1);
+        },
+        dl_test(e){
+          console.log(e);
+        },
+        load_fields(){
+          var vm = this;
+          if (this.modal.form.model){
+            this.$http.post('#{url("common-model-execute")}', {
+              model: this.modal.form.model,
+              method: 'get_fields', args: [{to_print: true}]
+            }).then(res => {
+              if (res.body.ok){
+                vm.modal.fields = res.body.result;
+              }
+            })
+          }else{
+            vm.modal.fields = [];
+          }
+        },
         validate: function(){
           var modal = this.modal.form;
           return (modal.name && modal.category && modal.module);
@@ -156,8 +263,8 @@ block script
             this.modal.form = res.body.data;
             this.modal.is_new = false;
             this.modal.title = "Cập nhật: " + this.modal.form.name;
-            this.modal.form.definition = JSON.stringify(res.body.data.definition, null, 1);
             this.modal.form.read_options = JSON.stringify(res.body.data.read_options, null, 1);
+            vm.load_fields();
             $('#form_modal').modal('show');
           });
         },
@@ -170,6 +277,7 @@ block script
           this.busy = true;
           var vm = this;
           var formData = new FormData(this.$refs.form);
+          formData.set("definition", JSON.stringify(this.modal.form.definition));
           this.$http.post('#{url("res-printable-save")}', formData, {headers: {
               'Content-Type': 'multipart/form-data'
           }}).then(function(res){

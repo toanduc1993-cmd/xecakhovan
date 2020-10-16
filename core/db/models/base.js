@@ -66,8 +66,8 @@ class Model{
         }).filter(c => c != null);
     }
 
-    get_fields(){
-        return this.columns.map(c => {
+    get_fields(opts){
+        let fields = this.columns.map(c => {
             let f = this.fields[c];
             let r = {
                 name: c,
@@ -79,7 +79,13 @@ class Model{
                 r.relationship = f.relationship.model.name;
             }
             return r;
-        })
+        });
+
+        if (opts && opts.to_print === true){
+
+        }
+
+        return fields;
     }
 
     async permissions(){
