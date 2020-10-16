@@ -51,7 +51,7 @@ block main
                         .form-group.form-group-xs.row
                           label.col-8.form-group-label(for=item.id) #{item.text}
                           .col-4.kt-align-right
-                            span.kt-switch.kt-switch--sm.kt-switch--brand
+                            span.kt-switch.kt-switch--sm
                               label
                                 input(type="checkbox", id=item.id, v-model=`granted['${item.id}']`)
                                 span

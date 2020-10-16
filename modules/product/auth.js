@@ -19,8 +19,8 @@ const arr = {
     VIEW_MANUFACTURER: {text: "Xem nsx", id: "model_product.manufacturer_read"},
     VIEW_ATTRIBUTE: {text: "Xem thuộc tính sản phẩm", id: "model_product.attribute_read"},
     VIEW_UNIT: {text: "Xem đơn vị", id: "model_res.unit_read"},
-    VIEW_PRICE_HISTORY: {text: "Xem đơn vị", id: "product_view_price_history"},
-    MANAGE_PRICE_HISTORY: {text: "Xem đơn vị", id: "product_write_price_history"},
+    VIEW_PRICE_HISTORY: {text: "Xem lịch sử giá", id: "product_view_price_history"},
+    MANAGE_PRICE_HISTORY: {text: "Quản lý lịch sử giá", id: "product_write_price_history"},
 };
 
 module.exports = arr;
