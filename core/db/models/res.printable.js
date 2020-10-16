@@ -2,6 +2,24 @@ const {Model, DATATYPES} = require('./base');
 const Cell = require('aspose.cells');
 const moment = require('moment');
 
+/**
+ * Chưa hỗ trợ trường hợp dùng []
+ */
+function parseValue(object, exp){
+    if (exp.indexOf('.') > 0){
+        let parts = exp.split('.');
+        let val = object;
+        while(parts.length > 0){
+            let p = parts.shift();
+            console.log(p);
+            val = val[p];
+        }
+        console.log(parts);
+        return val;
+    }
+    return object[exp];
+}
+
 class Printable extends Model {
     constructor(db){
         super("res_printable", {
@@ -63,31 +81,37 @@ class Printable extends Model {
             }
             if (def.value == "$date"){
                 cell.putValue(moment().format(def.format))
-            }else if (def.cols){
-                let index = 0;
-                cells.insertRows(row + offset + 1, data[def.value].length - 1);
-                for(let item of data[def.value]){
-                    if (index > 0){
-                        cells.copyRows(cells, row + offset, row + offset + index, 1);
+            }else {
+                let value = parseValue(data, def.value);
+                if (Array.isArray(value)){
+                    let index = 0;
+                    if (value.length > 1){
+                        cells.insertRows(row + offset + 1, value.length - 1);
                     }
-                    for(let col of def.cols){
-                        let f = col[1];
-                        if (item[f] !== undefined && item[f] != null){
-                            if (typeof col[0] === 'number'){
-                                cells.get(row+offset+index, col[0]).putValue(item[f]);
-                            }else{
-                                cells.get(`${col[0]}${row+offset+index+1}`).putValue(item[f]);
+                    for(let item of value){
+                        if (index > 0){
+                            cells.copyRows(cells, row + offset, row + offset + index, 1);
+                        }
+                        for(let col of def.cols){
+                            if (col.length < 2) continue;
+                            let col_val = parseValue(item, col[1]);
+                            if (col_val !== undefined && col_val != null){
+                                if (typeof col[0] === 'number'){
+                                    cells.get(row+offset+index, col[0]).putValue(col_val);
+                                }else{
+                                    cells.get(`${col[0]}${row+offset+index+1}`).putValue(col_val);
+                                }
                             }
                         }
+                        index++;
                     }
-                    index++;
-                }
-                offset += index;
-            }else{
-                if (def.format){
-                    cell.putValue(def.format.replaceAll("{}", data[def.value]))
+                    offset += index;
                 }else{
-                    cell.putValue(data[def.value]);
+                    if (def.format){
+                        cell.putValue(def.format.replaceAll("{}", value))
+                    }else{
+                        cell.putValue(value);
+                    }
                 }
             }
         }
