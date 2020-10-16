@@ -11,7 +11,7 @@ const resources = {
 Vue.component('search-box', {
   template: '#tplSearchbox',
   props: {
-    value: {default: []},
+    value: {default: [], type: Array},
     model: {},
     placeholder: {default: 'Tìm kiếm'},
     searchFields: {default: []},
@@ -47,8 +47,13 @@ Vue.component('search-box', {
     }
   },
   mounted: function () {
-    this.load_fields();
-    this.search();
+    this.load_fields(() => {
+      for(var i=0; i<this.value.length; i++){
+        var domain = this.value[i];
+        this.push({field: domain[0], operator: domain[1], value: domain[2]});
+      }
+      this.search();
+    });
   },
   computed: {
     ops: function(){
@@ -103,17 +108,20 @@ Vue.component('search-box', {
     }
   },
   methods: {
-    push: function(){
-      var f = this.cols.find(f => f.name == this.dialog.field);
+    push: function(args){
+      args = args || this.dialog;
+      var f = this.cols.find(f => f.name == args.field) || {
+        label: args.field
+      };
       this.domains.push({
         label: f.label || f.name,
-        field: this.dialog.field,
-        value: this.dialog.value,
-        operator: this.dialog.operator,
+        field: args.field,
+        value: args.value,
+        operator: args.operator,
         ops: this.ops,
         ops_type: this.ops_type,
         relationship: f.relationship,
-        options: this.dialog.col.options
+        options: f.options
       });
       this.dialog.operator = '=';
       this.dialog.value = '';
@@ -158,12 +166,13 @@ Vue.component('search-box', {
     open_domain: function(){
       this.dialog.visible = true;
     },
-    load_fields: function(){
+    load_fields: function(cb){
       var vm = this;
       this.$http.post(resources.EXECUTE, {
         model: this.model, method: 'get_fields', args: []
       }).then(function (res) {
         vm.cols = res.body.result;
+        cb && cb();
       }, function (res) {
       })
     }
