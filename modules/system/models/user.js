@@ -83,6 +83,7 @@ class User extends Model {
                     }, {_client});
                 }
             }else{
+                args.is_external = false;
                 let party = await this.party.write({
                     name: args.name,
                     mobile: args.mobile
