@@ -109,9 +109,16 @@ ctrl.delete = async function(req, res, next){
         let data = req.body;
         let model = req.db.getModel(req.body.model, {user: req.user});
         let permission = model.permissions();
-        if (permission.write !== true){
-            req.required(permission.write);
+        if (permission.delete === undefined){
+            if (permission.write !== true){
+                req.required(permission.write);
+            }
+        }else{
+            if (permission.delete !== true){
+                req.required(permission.delete);
+            }
         }
+        
         let result = await model.remove([['id', 'IN', data.ids]], {});
         if (result.rowCount > 0){
             res.json({ok: true, message: `${result.rowCount} record deleted.`})
