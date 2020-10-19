@@ -58,6 +58,8 @@ function compressJs(){
                 './public/vendors/vue/vue.min.js',
                 './public/vendors/vue/resource.min.js',
                 './public/vendors/cleave/cleave.min.js',
+                './public/vendors/numeral/numeral.min.js',
+                './public/vendors/numeral/locales.min.js',
                 './public/themes/metronic/vendors/custom/vue/common.js',
                 './public/themes/metronic/vendors/general/block-ui/jquery.blockUI.js',
                 //'./public/themes/metronic/vendors/general/bootstrap-maxlength/src/bootstrap-maxlength.js',

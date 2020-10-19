@@ -1,12 +1,4 @@
 //vue common components
-const resources = {
-  READ: '/system/model/read',
-  WRITE: '/system/model/write',
-  SEARCH: '/system/model/search',
-  EXECUTE: '/system/model/execute',
-  DELETE: '/system/model/delete',
-  EXPORT: '/system/model/export',
-}
 //Cache?
 Vue.component('search-box', {
   template: '#tplSearchbox',
@@ -357,12 +349,11 @@ Vue.component('model-view', {
             model: vm.modelid,
             domains,
         }
-        this.$http.post('/system/model/search', payload).then(function (res) {
+        $fn.model.search(payload).then(function (res) {
             vm.busy = false;
-            if (res.body.data && res.body.data.length){
-              vm.displaytext = res.body.data[0][vm.label];
+            if (res.data && resdata.length){
+              vm.displaytext = res.data[0][vm.label];
             }
-        }, function (res) {
         })
     }
   }
@@ -477,18 +468,14 @@ Vue.component("address-input", {
         if (this.busy) return;
         this.busy = true;
         var vm = this;
-        this.$http.post('/system/model/write', {
-          model:  vm.modelId,
-          is_new: vm.modal.is_new,
-          args: vm.modal.form
-        }).then(function(res){
+        $fn.model.write(vm.modelId, vm.modal.form).then((res) => {
           vm.busy = false;
           vm.modal.visible = false;
-          toastr.success(res.body.message);
+          toastr.success(res.message);
           vm._read();
-        }, function(res){
+        }).catch(res => {
           vm.busy = false;
-          toastr.error(res.body.message || "failed");
+          toastr.error(res.message || "failed");
         })
       },
       _sort: function(e){
@@ -504,7 +491,7 @@ Vue.component("address-input", {
         this.busy = true;
         //blockTable();
         var vm = this;
-        this.$http.post('/system/model/search', {
+        $fn.model.search({
           model: vm.modelId, 
           domains: domains || vm.domains, 
           options: vm.options,
@@ -513,14 +500,14 @@ Vue.component("address-input", {
         }).then(function(res){
           vm.allChecked = false;
           vm.busy = false;
-          vm.items = res.body.data.map(i => {
+          vm.items = res.data.map(i => {
             i.selected = false;
             return i;
           })
-          vm.total = res.body.meta.total;
-          vm.options.page = res.body.meta.page;
+          vm.total = res.meta.total;
+          vm.options.page = res.meta.page;
           //unblock();
-        }, function(res){
+        }).catch(function(res){
           vm.busy = false;
           //unblock();
         })
@@ -555,14 +542,10 @@ Vue.component("product-input", {
       that.unit = null;
       if (p.default_uom){
         //need to get information for unit
-        this.$http.post('/system/model/read', {
-          model: "res.unit", 
-          id: p.default_uom,
-          options: {}
-        }).then(function(res){
-          that.unit = res.body.data;
+        $fn.model.read('res.unit', p.default_uom, {}).then(function(res){
+          that.unit = res.data;
           that.form.unit = that.unit.display_name;
-        }, function(res){
+        }).catch(function(res){
         })
       }
     },
@@ -657,19 +640,15 @@ Vue.component("party-input", {
       if (this.busy) return;
       this.busy = true;
       var vm = this;
-      this.$http.post('/system/model/write', {
-        model:  vm.modelId,
-        is_new: vm.modal.is_new,
-        args: vm.modal.form
-      }).then(function(res){
+      $fn.model.write(vm.modelId, vm.modal.form).then(function(res){
         vm.busy = false;
         vm.modal.visible = false;
         vm.modal.form = {name: "", mobile: ""}
-        toastr.success(res.body.message);
+        toastr.success(res.message);
         vm._read();
-      }, function(res){
+      }).catch(function(res){
         vm.busy = false;
-        toastr.error(res.body.message || "failed");
+        toastr.error(res.message || "failed");
       })
     },
     _sort: function(e){
@@ -683,9 +662,8 @@ Vue.component("party-input", {
      _read: function(domains){
       if (this.busy) return;
       this.busy = true;
-      //blockTable();
       var vm = this;
-      this.$http.post('/system/model/search', {
+      $fn.model.search({
         model: vm.modelId, 
         domains: domains || vm.domains, 
         options: vm.options,
@@ -694,16 +672,14 @@ Vue.component("party-input", {
       }).then(function(res){
         vm.allChecked = false;
         vm.busy = false;
-        vm.items = res.body.data.map(i => {
+        vm.items = res.data.map(i => {
           i.selected = false;
           return i;
         })
-        vm.total = res.body.meta.total;
-        vm.options.page = res.body.meta.page;
-        //unblock();
-      }, function(res){
+        vm.total = res.meta.total;
+        vm.options.page = res.meta.page;
+      }).catch(function(res){
         vm.busy = false;
-        //unblock();
       })
     }
     //end of methods
@@ -978,11 +954,11 @@ Vue.component("datasource", {
           if (vm.busy) return;
           vm.busy = true;
           var ids = selected.map(function(e){ return e.id});
-          vm.$http.post('/system/model/delete', {model: vm.model, ids}).then(function(res){
+          $fn.model.delete(vm.model, ids).then(function(res){
             toastr.success("Records deleted");
             vm.busy = false;
             vm.read();
-          }, function(res){
+          }).catch(function(res){
             vm.busy = false;
             toastr.error("Cannot delete selected records!");
           });
@@ -1003,17 +979,9 @@ Vue.component("datasource", {
       }
       this.busy = true;
       var filename = this.model + "-" + moment().format("YYYYMMDD-HHmmss") + ".csv";
-      this.$http.post('/system/model/export', params).then(function(res){
-        var headers = res.headers;
-        var blob = new Blob([res.data],{type:headers['content-type']});
-        var link = document.createElement('a');
-        link.href = window.URL.createObjectURL(blob);
-        link.download = filename;
-        link.click();
-        this.busy = false;
-      }, function(res){
-        this.busy = false;
-        toastr.error(res.body.message || "failed");
+      var vm = this;
+      $fn.model.export_csv(this.model, params, filename).then(() => {
+        vm.busy = false;
       });
     },
     toggle_all: function(){
@@ -1026,13 +994,13 @@ Vue.component("datasource", {
       this.read();
     },
     get: function(id){
-      return this.$http.get('/system/model/read', {model: vm.model, id: id});
+      return this.$http.get(resources.READ, {model: vm.model, id: id});
     },
     save: function(data, cb){
       if (this.busy) return;
       this.busy = true;
       var vm = this;
-      this.$http.post('/system/model/write', {
+      this.$http.post(resources.WRITE, {
         model:  vm.model,
         args: data
       }).then(function(res){
@@ -1058,7 +1026,7 @@ Vue.component("datasource", {
       this._block();
       var vm = this;
       domains = domains || this.domains;
-      return this.$http.post(this.urlRead || '/system/model/search', {
+      return this.$http.post(this.urlRead || resources.SEARCH, {
         model: vm.model, 
         domains, 
         options: vm.options,
@@ -1132,7 +1100,7 @@ Vue.component("print-dialog", {
     read: function(domains){
       var vm = this;
       domains = domains || this.domains;
-      this.$http.post('/system/model/search', {
+      this.$http.post(resources.SEARCH, {
         model: "res.printable", 
         domains: [['category', '=', this.category]], 
         options: {fetchall: true}
