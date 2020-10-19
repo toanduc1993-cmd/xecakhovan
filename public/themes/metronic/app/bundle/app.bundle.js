@@ -180,34 +180,34 @@ var KTQuickSearch = function () {
 
         query = input.value;
 
-        KTUtil.removeClass(target, resultClass);
-        showProgress();
+        // KTUtil.removeClass(target, resultClass);
+        // showProgress();
 
-        setTimeout(function () {
-            $.ajax({
-                url: 'https://keenthemes.com/metronic/themes/themes/metronic/dist/preview/inc/api/quick_search.php',
-                data: {
-                    query: query
-                },
-                dataType: 'html',
-                success: function (res) {
-                    hasResult = true;
-                    hideProgress();
-                    KTUtil.addClass(target, resultClass);
-                    KTUtil.setHTML(resultWrapper, res);
-                    showDropdown();
-                    KTUtil.scrollUpdate(resultWrapper);
-                },
-                error: function (res) {
-                    hasResult = false;
-                    hideProgress();
-                    KTUtil.addClass(target, resultClass);
-                    KTUtil.setHTML(resultWrapper, '<span class="kt-quick-search__message">Connection error. Pleae try again later.</div>');
-                    showDropdown();
-                    KTUtil.scrollUpdate(resultWrapper);
-                }
-            });
-        }, 1000);
+        // setTimeout(function () {
+        //     $.ajax({
+        //         url: 'https://keenthemes.com/metronic/themes/themes/metronic/dist/preview/inc/api/quick_search.php',
+        //         data: {
+        //             query: query
+        //         },
+        //         dataType: 'html',
+        //         success: function (res) {
+        //             hasResult = true;
+        //             hideProgress();
+        //             KTUtil.addClass(target, resultClass);
+        //             KTUtil.setHTML(resultWrapper, res);
+        //             showDropdown();
+        //             KTUtil.scrollUpdate(resultWrapper);
+        //         },
+        //         error: function (res) {
+        //             hasResult = false;
+        //             hideProgress();
+        //             KTUtil.addClass(target, resultClass);
+        //             KTUtil.setHTML(resultWrapper, '<span class="kt-quick-search__message">Connection error. Pleae try again later.</div>');
+        //             showDropdown();
+        //             KTUtil.scrollUpdate(resultWrapper);
+        //         }
+        //     });
+        // }, 1000);
     }
 
     var handleCancel = function (e) {
