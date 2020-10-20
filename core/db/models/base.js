@@ -91,7 +91,8 @@ class Model{
     async permissions(){
         return {
             read: `model_${this.tableName.replace(/_/g, '.')}_read`,
-            write: `model_${this.tableName.replace(/_/g, '.')}_write`
+            write: `model_${this.tableName.replace(/_/g, '.')}_write`,
+            get_fields: true,
         }
     }
 
