@@ -115,6 +115,7 @@ Vue.component('search-box', {
         relationship: f.relationship,
         options: f.options
       });
+      this.dialog.field = '';
       this.dialog.operator = '=';
       this.dialog.value = '';
     },
@@ -150,6 +151,9 @@ Vue.component('search-box', {
         for(var i=0; i<this.searchFields.length; i++){
           domains.push([this.searchFields[i], 'ilike', this.keyword]);
         }
+      }
+      if (this.dialog.field && this.dialog.value){
+        domains.push([this.dialog.field, this.dialog.operator, this.dialog.value]);
       }
       this.$emit('input', domains);
       this.$emit('change', domains);
