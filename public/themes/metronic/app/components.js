@@ -9,6 +9,7 @@ Vue.component('search-box', {
     searchFields: {default: []},
     fields: {},
     daterange: {},
+    tablename: {},
   },
   data: function () {
     var dates = {
@@ -167,7 +168,10 @@ Vue.component('search-box', {
       this.$http.post(resources.EXECUTE, {
         model: this.model, method: 'get_fields', args: []
       }).then(function (res) {
-        vm.cols = res.body.result;
+        vm.cols = res.body.result.map(c => {
+          c.name = c.fullname;
+          return c;
+        });
         cb && cb();
       }, function (res) {
       })

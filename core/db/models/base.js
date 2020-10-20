@@ -71,6 +71,7 @@ class Model{
             let f = this.fields[c];
             let r = {
                 name: c,
+                fullname: this.tableName + "." + c,
                 label: f.label,
                 datatype: f.datatype,
                 options: f.options
