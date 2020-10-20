@@ -89,10 +89,14 @@ class Model{
     }
 
     async permissions(){
+        this._base_permissions();
+    }
+
+    _base_permissions(){
         return {
             read: `model_${this.tableName.replace(/_/g, '.')}_read`,
             write: `model_${this.tableName.replace(/_/g, '.')}_write`,
-            get_fields: true,
+            get_fields: true
         }
     }
 

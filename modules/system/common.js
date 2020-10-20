@@ -75,6 +75,10 @@ ctrl.execute = async function(req, res, next){
         }
         let model = req.db.getModel(req.body.model, {user: req.user});
         let permission = model.permissions();
+        if (permission[data.method] === undefined){
+            permission = model._base_permissions();
+        }
+        
         if (permission[data.method] !== true){
             req.required({id: permission[data.method] || `${data.model}_${data.method}`});
         }
