@@ -141,6 +141,7 @@ block script
         wizard.on('beforeNext', async function(wizardObj) {
           if (wizard.currentStep == 1){
             try{
+              blockTable();
               var res = await vm.upload();
               vm.busy = false;
               vm.headers = res.body.headers;
@@ -149,6 +150,7 @@ block script
               vm.columns = res.body.columns;
               vm.can_import = true;
               vm.rowcount = res.body.rowcount;
+              unblock();
             }catch(e){
               vm.busy = false;
               toastr.error(e.body.message || "failed");
