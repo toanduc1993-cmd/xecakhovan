@@ -123,7 +123,6 @@ ctrl.delete = async function(req, res, next){
                 req.required(permission.delete);
             }
         }
-        
         let result = await model.remove([['id', 'IN', data.ids]], {});
         if (result.rowCount > 0){
             res.json({ok: true, message: `${result.rowCount} record deleted.`})
@@ -284,9 +283,9 @@ ctrl.import_preview = async function(req, res, next){
                 }
             }
             //read first 10 lines
-            if (maxRow > 11) maxRow = 11;
+            let preview = maxRow > 10 ? 10 : maxRow;
             let previews = [];
-            for(let i=1; i<maxRow; i++){
+            for(let i=1; i<=preview; i++){
                 let row = {};
                 for(header of headers){
                     let cell = cells.get(i, header.col).getValue();
@@ -298,6 +297,7 @@ ctrl.import_preview = async function(req, res, next){
                 file: req.file.filename,
                 headers,
                 previews,
+                rowcount: maxRow,
                 columns: model.importable_fields(),
                 message: 'Thành công'
             })
@@ -332,7 +332,7 @@ ctrl.import = async function(req, res, next){
             }
         }
         let success = [], failed = [];
-        for(let i=1; i<maxRow; i++){
+        for(let i=1; i<=maxRow; i++){
             try{
                 let row = {};
                 for(header of headers){

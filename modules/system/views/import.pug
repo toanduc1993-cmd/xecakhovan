@@ -49,7 +49,7 @@ block main
                               ul
                                 li Hỗ trợ file excel (.xslx)
                                 li Bỏ trống trường id để tạo mới, nếu trường id có giá trị, sẽ cập nhật bản ghi tương ứng.
-                                li Cột đầu tiên phải luôn có giá trị. Trong trường hợp tạo mới, nên bỏ cột id hoặc để cột id về phía sau nếu trường này không có giá trị.
+                                li (*) Trường bắt buộc khi thêm mới bản ghi
                         .col-4
                           table.table.table-bordered
                             thead
@@ -59,12 +59,18 @@ block main
                             tbody
                               each col in columns
                                 tr
-                                  td #{col.field}
+                                  td 
+                                    | #{col.field}
+                                    if col.required === true
+                                      span.kt-font-danger *
                                   td #{col.label}
                 .kt-wizard-v1__content(data-ktwizard-type='step-content')
                   .kt-form__section.kt-form__section--first
                     .kt-wizard-v1__form
                       //- preview
+                      .alert.alert-info(role="alert")
+                        .alert-text Xem trước <strong>{{items.length}}</strong> trong tổng số <strong>{{rowcount}}</strong> bản ghi.
+                          
                       .my-datatable(v-if="state != 2")
                         table.table.table-striped.table-bordered
                           thead.my-datatable__head
@@ -125,6 +131,7 @@ block script
         import_success: [],
         import_failed: [],
         columns: [],
+        rowcount: 0,
         file: '',
         state: 1
       },
@@ -141,6 +148,7 @@ block script
               vm.file = res.body.file;
               vm.columns = res.body.columns;
               vm.can_import = true;
+              vm.rowcount = res.body.rowcount;
             }catch(e){
               vm.busy = false;
               toastr.error(e.body.message || "failed");
