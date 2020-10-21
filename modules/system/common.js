@@ -276,7 +276,7 @@ ctrl.import_preview = async function(req, res, next){
             let maxRow = cells.getMaxRow();
             //read header
             let headers = [];
-            for(let i=0; i<maxCol; i++){
+            for(let i=0; i<=maxCol; i++){
                 let cell = cells.get(0, i).getValue();
                 if (cell && typeof cell === 'string'){
                     headers.push({field: cell, col: i});
@@ -325,7 +325,7 @@ ctrl.import = async function(req, res, next){
         let maxRow = cells.getMaxRow();
         //read header
         let headers = [];
-        for(let i=0; i<maxCol; i++){
+        for(let i=0; i<=maxCol; i++){
             let cell = cells.get(0, i).getValue();
             if (cell && typeof cell === 'string'){
                 headers.push({field: cell, col: i});

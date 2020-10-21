@@ -150,8 +150,10 @@ block script
               vm.columns = res.body.columns;
               vm.can_import = true;
               vm.rowcount = res.body.rowcount;
+              vm.import_failed = [];
               unblock();
             }catch(e){
+              unblock();
               vm.busy = false;
               toastr.error(e.body.message || "failed");
               wizardObj.goFirst();
@@ -175,15 +177,15 @@ block script
           }).then(function(res){
             vm.state = 2;
             vm.busy = false;
-            vm.import_success = res.body.success;
+            vm.import_success = res.body.success.length;
             vm.import_failed = res.body.failed;
             vm.can_import = false;
-            if (res.body.success > 0){
+            if (res.body.success.length > 0){
               swal.fire({
                 "title": "", 
-                "text": "Import thành công " + res.body.success + " bản ghi.", 
+                "text": "Import thành công " + res.body.success.length + " bản ghi.", 
                 "type": "success",
-                "confirmButtonClass": "btn btn-secondary"
+                "confirmButtonClass": "btn btn-primary"
               });
             }else{
 
