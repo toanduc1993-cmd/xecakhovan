@@ -12,6 +12,12 @@ class SysLog extends Model {
         }, db)
         this.name = "sys.log";
     }
+
+    permissions(){
+        return {
+            read: 'sys_view_log'
+        }
+    }
 }
 
 module.exports = SysLog;

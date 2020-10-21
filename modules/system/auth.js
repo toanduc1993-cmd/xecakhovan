@@ -10,6 +10,7 @@
  */
 const arr = {
     MANAGER: {text: "Quản lý", id: "sys_manager"},
+    VIEW_AUDIT: {text: "Xem audit log", id: "sys_view_log"},
     SETTINGS: {text: "Cài đặt", id: "model_settings_write"},
     MANAGE_USER: {text: "Quản lý người dùng", id: "model_user_write"},
     SETTING_ROLES: {text: "Quản lý phân quyền", id: "model_role_write"},
