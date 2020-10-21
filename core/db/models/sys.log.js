@@ -7,6 +7,7 @@ class SysLog extends Model {
             username: {datatype: DATATYPES.STRING, required: true},
             category: {datatype: DATATYPES.STRING},
             action: {datatype: DATATYPES.STRING, required: true},
+            objectid: {datatype: DATATYPES.INTEGER},
             info: {datatype: DATATYPES.JSON}
         }, db)
         this.name = "sys.log";

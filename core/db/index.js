@@ -225,13 +225,14 @@ Db.prototype.increase = async function(prefix, start, step, lifetime){
     }
 }
 
-Db.prototype.log = async function(username, action, category, info){
+Db.prototype.log = async function(username, action, category, info, objectid){
     let Log = this.getModel("sys.log");
     return Log.write({
         username,
         action,
         category,
-        info
+        info,
+        objectid
     });
 }
 
