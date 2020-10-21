@@ -229,6 +229,15 @@ class Model{
                                             });
             field = options.fields.join(',');
         }
+        //neu co truong tim kiem trung va model co dinh nghia danh sach cac truong de tim kiem
+        if (options.q && this._query_search_fields){
+            for(let i=0; i<this._query_search_fields.length-1; i++){
+                domains.push("|");
+            }
+            for(let f of this._query_search_fields){
+                domains.push([f, 'ILIKE', options.q]);
+            }
+        }
         let sql = utils.evalPrefix(domains);
         let where = sql.text;
         sql.text = `SELECT ${field} FROM ${this.tableName}`;
