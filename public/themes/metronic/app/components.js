@@ -361,6 +361,8 @@ Vue.component('model-view', {
             vm.busy = false;
             if (res.data && resdata.length){
               vm.displaytext = res.data[0][vm.label];
+            }else{
+              vm.displaytext = "";
             }
         })
     }
