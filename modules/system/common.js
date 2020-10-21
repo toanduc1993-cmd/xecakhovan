@@ -125,6 +125,7 @@ ctrl.delete = async function(req, res, next){
         }
         let result = await model.remove([['id', 'IN', data.ids]], {});
         if (result.rowCount > 0){
+            req.db.log(req.user.username, `Xóa ${data.model}`, `${data.model}.delete`, {ids: data.ids});
             res.json({ok: true, message: `${result.rowCount} record deleted.`})
         }else{
             res.status(500).json({ok: false, message: `Record cannot be deleted.`});
