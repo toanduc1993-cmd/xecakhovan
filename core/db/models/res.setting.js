@@ -18,7 +18,24 @@ class ResourceSetting extends Model {
             write: "model_settings_write"
         }
     }
-
+    async _default_setting(){
+        return this.write({
+            id: 'sys.telegram.token',
+            name: 'Telegram Bot Token',
+            description: 'Telegram Chat bot token',
+            module: 'system',
+            category: 'notification',
+            _value: '0'
+        });
+    }
+    async sync(){
+        await super.sync();
+        await this._default_setting();
+    }
+    async init(){
+        await super.init();
+        await this._default_setting();
+    }
     async write(args, options){
         let rs = await super.write(args, options);
         return rs;

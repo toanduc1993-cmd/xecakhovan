@@ -250,7 +250,7 @@ Vue.component('model-select', {
   }
 })
 Vue.component('model-search', {
-  template: '<el-select v-model="val" :disabled="disabled" filterable remote :remote-method="remoteSearch" :loading="busy" :placeholder="placeholder" value-key="id" @change="onChange"><el-option v-for="item in items" :key="item.id" :label="item[label]" :value="item"></el-option></el-select>',
+  template: '<el-select v-model="val" :disabled="disabled" clearable="true" filterable remote :remote-method="remoteSearch" :loading="busy" :placeholder="placeholder" value-key="id" @change="onChange"><el-option v-for="item in items" :key="item.id" :label="item[label]" :value="item"></el-option></el-select>',
   props: {
     value: {},
     model: {},
