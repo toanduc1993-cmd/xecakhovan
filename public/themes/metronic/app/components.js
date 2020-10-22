@@ -307,7 +307,7 @@ Vue.component('model-search', {
       let payload = {
         model: vm.model,
         method,
-        args: [domains, {limit: 25, q: query}],
+        args: [domains || [], {limit: 25, q: query}],
       }
       this.$http.post(resources.EXECUTE, payload).then(function (res) {
         vm.busy = false;
