@@ -3,7 +3,7 @@ const {Model} = require('./base');
 class Session extends Model{
     constructor(db){
         super("session", {
-        }, db.pool)
+        }, db)
     }
     async init(){
         await this.pool.query(`CREATE TABLE "session" (
@@ -23,7 +23,3 @@ CREATE INDEX "IDX_session_expire" ON "session" ("expire");`);
 }
 
 module.exports = Session;
-
-
-
-  
