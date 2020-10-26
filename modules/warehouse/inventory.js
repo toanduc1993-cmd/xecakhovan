@@ -1,0 +1,139 @@
+var ctrl = {};
+const _actions = require('./auth');
+
+ctrl.list = async function (req, res, next){
+    try{
+        req.required(_actions.VIEW);
+        const Inventory = req.db.getModel("wh.inventory");
+        let operation_key = req.params.operation.toUpperCase();
+        const operation = Inventory.operations[operation_key];
+        if (!operation){
+            let err = new Error('Not Found');
+            err.code = 404;
+            throw err;
+        }
+      
+        let domains = [];
+        
+        let title = operation.text;
+        domains = [['operation', '=', operation.id]];
+        res.render('warehouse:inventories/list', {
+            domains,
+            operation,
+            title
+        })
+    }catch(e){
+        next(e)
+    }
+}
+
+ctrl.form = async function (req, res, next){
+    try{
+        const Inventory = req.db.getModel("wh.inventory");
+        let operation_key = req.params.operation.toUpperCase();
+        const operation = Inventory.operations[operation_key];
+        if (!operation){
+            let err = new Error('Not Found');
+            err.code = 404;
+            throw err;
+        }
+        req.required(operation.permission);
+
+        let state = operation.states[0];
+        state.id = 0;
+        if (req.query.id){
+            let inventory = await Inventory.findById(req.query.id);
+            state = operation.states[inventory.state];
+            state.id = inventory.state;
+        }
+        
+        res.render('warehouse:inventories/form', {
+            operation,
+            statuses: Object.values(Inventory.statuses),
+            state,
+            record: req.query.id
+        })
+    }catch(e){
+        next(e)
+    }
+}
+
+ctrl.check_pre_execute = async function(req, res, next){
+    try{
+        req.required(_actions.MANAGE_INVENTORIES);
+        if (req.body.target < 0){
+            return res.json({});
+        }
+
+        let stockInventories = req.db.getModel('stock.inventory');
+        let stockLocation = req.db.getModel('stock.location');
+        let operation = stockInventories.get_operation(req.body.operation);
+        if (req.body.target >= operation.states.length){
+            return res.json({});
+        }
+
+        if (req.body.target == operation.states.length - 1){
+            if (req.body.inventory_id){
+                let inventory = await stockInventories.findById(req.body.inventory_id);
+                res.json({
+                    locations: [{id: inventory.destination}]
+                })
+            }else{
+                res.json({
+                    locations: []
+                })
+            }
+        }else{
+            let state = operation.states[req.body.target];
+            let locations = await stockLocation.search(state.destination);
+            res.json({
+                locations
+            })
+        }
+        
+    }catch(e){
+        console.log(e);
+        res.status(500).json({})
+    }
+}
+
+ctrl.view = async function (req, res, next){
+    try{
+        req.required(_actions.MANAGE_INVENTORIES);
+        let stockInventories = req.db.getModel('stock.inventory');
+        let inventory = await stockInventories.findById(req.query.id);
+        let operation = stockInventories.get_operation(inventory.operation);
+        let state = operation.states[0];
+        state.id = 0;
+        if (req.query.id){
+            state = operation.states[inventory.state] || operation.states[operation.states.length-1];
+            state.id = inventory.state;
+        }
+        let status_map = {};
+        for(let s in stockInventories.statuses){
+            status_map[stockInventories.statuses[s].id] = stockInventories.statuses[s].text;
+        }
+        res.render('stock:inventories/form', {
+            statuses: stockInventories.statuses,
+            status_map,
+            operation,
+            recordId: req.query.id,
+            state
+        })
+    }catch(e){
+        next(e)
+    }
+}
+
+ctrl.save =  async function (req, res, next){
+    try{
+        req.required(_actions.MANAGE_INVENTORIES);
+        let stockInventories = req.db.getModel("stock.inventory");
+        let result = await stockInventories.write(req.body);
+        res.json({ok: true, message: 'Thành công', result});
+    }catch(e){
+        res.status(500).json({ok: false, message: e.message});
+    }
+}
+
+module.exports = ctrl;

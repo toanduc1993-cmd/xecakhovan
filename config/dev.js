@@ -1,7 +1,7 @@
 var path = require('path');
 const config = {
     env: "development", //production
-    port: 3404,
+    port: 3406,
     log: {
         path: "console",
         rotate: false,

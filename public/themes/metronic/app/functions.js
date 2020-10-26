@@ -20,33 +20,37 @@
         execute(model, method, args){
             return jQuery.post(resources.EXECUTE, {
                 model, method, args
-            }, "application/json")
+            }, "json")
         },
         search(payload){
-            return jQuery.post(resources.SEARCH, payload, "application/json");
+            return jQuery.post(resources.SEARCH, payload, "json");
         },
         write(model, data){
-            return jQuery.post(resources.WRITE, {
-                model,
-                args: data
-            }, "application/json");
+            return jQuery.ajax(resources.WRITE, {
+                data: JSON.stringify({
+                    model,
+                    args: data
+                }),
+                method: 'POST',
+                contentType: 'application/json'
+            });
         },
         read(model, id, options){
             return jQuery.post(resources.READ, {
                 model,
                 id,
                 options
-            }, "application/json");
+            }, "json");
         },
         export(model, args){
             args = args || {};
             args.model = model;
-            return jQuery.post(resources.EXPORT, args, "application/json");
+            return jQuery.post(resources.EXPORT, args, "json");
         },
         export_csv(model, args, filename){
             args = args || {};
             args.model = model;
-            return jQuery.post(resources.EXPORT, args, "application/json").then(function(body, text, res){
+            return jQuery.post(resources.EXPORT, args, "json").then(function(body, text, res){
                 var blob = new Blob([body],{type: res.getResponseHeader('content-type')});
                 var link = document.createElement('a');
                 link.href = window.URL.createObjectURL(blob);
@@ -62,7 +66,7 @@
             return jQuery.post(resources.DELETE, {
                 model,
                 ids,
-            }, "application/json");
+            }, "json");
         }
     }
 
@@ -83,6 +87,19 @@
             format = format || 'DD/MM/YYYY hh:mm:ss';
             return moment(input).format(format);
         }
+    }
+
+    fn.hash = function(str) {
+        if (typeof str == 'object'){
+            str = JSON.stringify(str);
+        }
+        var hash = 0, i, chr;
+        for (i = 0; i < str.length; i++) {
+            chr   = str.charCodeAt(i);
+            hash  = ((hash << 5) - hash) + chr;
+            hash |= 0; // Convert to 32bit integer
+        }
+        return hash;
     }
 
 	exports.default = fn;

@@ -179,6 +179,7 @@ Vue.component('search-box', {
   }
 })
 
+var __select_cached = {};
 Vue.component('model-select', {
   template: '<el-select v-model="val" filterable :loading="busy" :placeholder="placeholder" clearable="true" value-key="id" :disabled="readonly" @change="onChange"><el-option v-for="item in items" :key="item.id" :label="item[label]" :value="item"></el-option></el-select>',
   props: {
@@ -211,9 +212,10 @@ Vue.component('model-select', {
         this.val = {id: val}
       },
       domains: function(val){
-        if (this.domains == val) return;
+        //bo check vi neu check thi cho chon dia chi k chay
         this.domains = val;
-        this.val = {id: 0};
+        //why reset?
+        //this.val = {id: 0};
         this.remoteSearch();
       }
   },
@@ -224,6 +226,11 @@ Vue.component('model-select', {
       },
       remoteSearch: function(query){
           //todo: share and cache item list.
+          var key = $fn.hash(this.domains);
+          if (__select_cached[key] && __select_cached[key].time + 15 > moment().unix()){
+            this.items = __select_cached[key].value;
+            return;
+          }
           var vm = this;
           if (this.busy) return;
           this.busy = true;
@@ -242,6 +249,10 @@ Vue.component('model-select', {
               }
               if (vm.default){
                 vm.items.unshift(vm.default);
+              }
+              __select_cached[key] = {
+                value: vm.items,
+                time: moment().unix()
               }
           }, function (res) {
               vm.busy = false;
@@ -1004,7 +1015,7 @@ Vue.component("datasource", {
       this.read();
     },
     get: function(id){
-      return this.$http.get(resources.READ, {model: vm.model, id: id});
+      return this.$http.post(resources.READ, {model: this.model, id});
     },
     save: function(data, cb){
       if (this.busy) return;

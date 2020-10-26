@@ -1,0 +1,55 @@
+const core = require('template-core'), 
+    NavigationBuilder = core.NavigationBuilder,
+    RouteBuilder = core.RouteBuilder;
+
+const p = require('./auth');
+var root = {
+    id: 'warehouse',
+    prefix: "/admin/warehouse",
+    name: 'Warehouse',
+    permissions: p,
+    startpage: 'wh-startpage',
+    router: core.Router(),
+    models: ['wh.warehouse', 'wh.storer', 'wh.location', 'wh.inventory']
+};
+
+/**
+ * TODO: navigation are currently shared among all instances
+ */
+var nav = new NavigationBuilder();
+var rt = new RouteBuilder(root.prefix);
+root.router.use(core.auth.authenticated);
+root.router.use(function(req, res, next){
+    res.locals.moduleNavigations = nav.build(req);
+    res.locals.moduleName = root.name;
+    next();    
+})
+
+const controller = require('./controller');
+rt.get('wh-startpage', '/', controller.startpage);
+rt.get('wh-warehouse', '/warehouse', controller.warehouse);
+rt.get('wh-location', '/location', controller.location);
+rt.get('wh-storer', '/storer', controller.storer);
+
+const inventory = require('./inventory');
+rt.get('wh-inv', '/inventory/:operation', inventory.list);
+rt.get('wh-inv-form', '/inventory/:operation/form', inventory.form);
+
+rt.build(root.router);
+nav.register([
+    {parent: 'root', id: 'wh-inbound', url: "#", text: 'Nhập Kho', p: p.INV_INBOUND, children: [
+        {text: 'Nhập kho', id: 'wh-inv-in', url: 'wh-inv', params: {operation: 'receive'}}
+    ]},
+    // {parent: 'wh-inventories', id: 'wh-inventories-in', url: "wh-inventories", params: {operation: 1}, text: 'Nhập kho từ NCC', p: p.VIEW},
+    // {parent: 'wh-inventories', id: 'wh-inventories-to-supplier', url: "wh-inventories", params: {operation: 2}, text: 'Xuất trả NCC', p: p.VIEW},
+    // {parent: 'wh-inventories', id: 'wh-inventories-int', url: "wh-inventories", params: {operation: 5}, text: 'Điều chuyển', p: p.VIEW},
+    // {parent: 'wh-inventories', id: 'wh-inventories-to-customer', url: "wh-inventories", params: {operation: 3}, text: 'Xuất bán hàng', p: p.VIEW},
+    
+    {parent: 'root', id: 'wh-settings', url: '#', text: 'Cấu hình', p: p.MANAGE, children: [
+        {text: 'Kho', url:'wh-warehouse', id: 'wh-setting-warehouse'},
+        {text: 'Vị trí kho', url:'wh-location', id: 'wh-setting-location'},
+        {text: 'Chủ hàng', url:'wh-storer', id: 'wh-setting-storer'},
+    ]},
+])
+
+module.exports = root;
