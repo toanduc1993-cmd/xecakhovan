@@ -22,8 +22,10 @@ ctrl.list = async function (req, res, next) {
 ctrl.sequence = async function (req, res, next) {
     try {
         req.required(_actions.MANAGE_SEQUENCE);
-        let model = req.db.getModel("sys.schedule");
+        const Enum = req.db.getModel("res.enum");
+        let categories = await Enum.search([['category', '=', Enum.categories.SEQUENCE]]);
         res.render('system:sequence', {
+            categories
         });
     } catch (e) {
         next(e)

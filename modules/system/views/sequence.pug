@@ -90,7 +90,8 @@ block main
               label.col-2 Nhóm
               .col-md-6
                 select(v-model="modal.form.id").form-control
-                  option(:value="opt.id", v-for="opt in categories") {{opt.name}}
+                  for opt in categories
+                    option(value=opt.evalue) #{opt.name}
             .form-group.row
               label.col-2 Định dạng 
               .col-md-6
@@ -159,15 +160,7 @@ block script
         allChecked: false,
         modelId: '#{modelId}',
         filters: {q: ""},
-        categories: [
-          {id: "sale.order", name: "Bán hàng (sale order)", variables: ['demo']},
-          {id: "stock.inventory.in", name: "[Inventory] Nhập từ NCC", variables: []},
-          {id: "stock.inventory.out.supplier", name: "[Inventory] Xuất trả NCC", variables: []},
-          {id: "stock.inventory.out.customer", name: "[Inventory] Xuất bán hàng", variables: []},
-          {id: "stock.inventory.in.customer", name: "[Inventory] Khách hàng trả lại", variables: []},
-          {id: "stock.inventory", name: "[Inventory] Nội bộ", variables: []},
-          {id: "purchase.order", name: "Mua hàng (purchasing)", variables: ['test']}
-        ],
+        categories: [],
         modal: {
           title: "",
           edit: false,
