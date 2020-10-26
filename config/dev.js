@@ -7,7 +7,7 @@ const config = {
         rotate: false,
         level: 'debug', //One of 'fatal', 'error', 'warn', 'info', 'debug', 'trace' or 'silent'.
     },
-    app_name: "Web 2020.01",
+    app_name: "Liberico Logistic",
     node: "localnode",
     media_dir: path.resolve('./media'),
     database: {
@@ -40,6 +40,6 @@ const config = {
     },
     views: 'metronic',
     theme: 'metronic',
-    modules: ['system', 'portal', 'product', 'stock', 'sale', 'website/admin', 'website/frontend'] //frontend module must alway be loaded last
+    modules: ['system', 'portal', 'product', 'warehouse'] //frontend module must alway be loaded last
 }
 module.exports = config;
