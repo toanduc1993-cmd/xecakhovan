@@ -12,7 +12,8 @@ class ResourceEnum extends Model {
         }, db)
 
         this.categories = {
-            PRINTABLE: "printable"
+            PRINTABLE: "printable",
+            SEQUENCE: "sequence",
         }
     }
 

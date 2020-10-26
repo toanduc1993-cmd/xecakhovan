@@ -57,6 +57,16 @@ NavBuilder.prototype.build = function (req) {
             }
             if (!allow) continue;
         }
+        if (page.children){
+            let _to_remove = [];
+            for(let child of page.children){
+                if (child.p && !req.allowTo(child.p)){
+                    //remove this one from the list.
+                    _to_remove.push(child.id);
+                }
+            }
+            page.children = page.children.filter(c => !_to_remove.includes(c.id));
+        }
         if (page.parent == 'root'){
             display_pages.push(page);
         }else{
