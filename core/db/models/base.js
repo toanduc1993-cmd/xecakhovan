@@ -300,7 +300,7 @@ class Model{
         sql.text += ` WHERE ${where}`;
         this.log.debug(sql, "sql");
         let result;
-        if (options._client){
+        if (options && options._client){
             result = await options._client.query(sql);
         }else{
             result = await this.pool.query(sql);

@@ -34,6 +34,7 @@ class WhInventory extends Model {
             best_before_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Best before'},
             expired_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Hạn sử dụng'},
             location: {datatype: DATATYPES.INTEGER, relationship: {model: 'wh.location'}, label: 'Vị trí'}, //vi tri den
+            loc_from: {datatype: DATATYPES.INTEGER, relationship: {model: 'wh.location'}, label: 'Vị trí (đi)'}, //vi tri di
             container_box: {datatype: DATATYPES.SHORT_STRING, label: 'Mã Thùng'}, //don vi chua cap 1
             container_pallet: {datatype: DATATYPES.SHORT_STRING, label: 'Mã Pallet'},
             price: {datatype: DATATYPES.INTEGER, required: true, label: 'Giá'} //gia 1 don vi co ban
@@ -55,7 +56,9 @@ class WhInventory extends Model {
         this.statuses = {
             DRAFT: {id: 1, text: "Mới"},
             PROPOSAL: {id: 10, text: "_Proposal"},
-            IN_RECEIVING: {id: 20, text: "Đang Nhập"},
+            IN_RECEIVING: {id: 20, text: "Nhập một phần"},
+            PARTLY_SHIPPED: {id: 21, text: "Chuyển một phần"},
+            SHIPPED: {id: 21, text: "Đã chuyển"},
             COMPLETED: {id: 30, text: "Hoàn thành"},
             CANCELLED: {id: 99, text: "Hủy"},
         }
@@ -63,6 +66,7 @@ class WhInventory extends Model {
             NEW: {id: 1, text: 'Mới'},
             SHIPPED: {id: 2, text: 'Đã chuyển'},
             RECEIVED: {id: 3, text: 'Đã nhận'},
+            PROPOSAL: {id: 9, text: '_PROPOSAL'},
         }
 
         this.operations = {
@@ -70,16 +74,16 @@ class WhInventory extends Model {
                 id: 1, text: "Nhập kho", key: 'receive', permission: auth.INV_INBOUND.id,
                 sequence: "wh.inventory.in",
                 states: [
-                    {source: [["type", "=", warehouse.Types.SUPPLIER.id]], action: "complete_in", action_text: "Hoàn thành"},
+                    {source: [], action: "complete_in", action_text: "Hoàn thành"},
                     {destination: [["type", "=", warehouse.Types.WAREHOUSE.id]]},
                 ]
             },
-            SHIP_TO_SUPPLIER: {
-                id: 2, text: "Xuất trả NCC", key: 'ship_to_supplier',
-                sequence: "wh.inventory.out.supplier",
+            SHIP: {
+                id: 2, text: "Xuất kho", key: 'ship',
+                sequence: "wh.inventory.out",
                 states: [
                     {source: [["type", "=", warehouse.Types.WAREHOUSE.id]], action: "complete_in_return", action_text: "Hoàn thành"},
-                    {destination: [["type", "=", warehouse.Types.SUPPLIER.id]]},
+                    {destination: []},
                 ]
             },
             SHIP_TO_CUSTOMER: {
@@ -121,6 +125,7 @@ class WhInventory extends Model {
             read: auth.VIEW.id,
             write: auth.MANAGE.id,
             receive: auth.INV_INBOUND.id,
+            ship: auth.INV_SHIP.id,
         }
     }
     async sync(){
@@ -143,16 +148,37 @@ class WhInventory extends Model {
             description: "",
         })
     }
-    
-    async receive(id, lines){
+    async _count_inbound(product, location){
+        let sql = `SELECT SUM(qty_approved) as quantity FROM ${this.lines.tableName} WHERE product=$1 AND location=$2 AND status=$3`;
+        let result = await this.pool.query({
+            text: sql,
+            values: [product, location, this.line_status.RECEIVED.id]
+        })
+        return result.rows[0].quantity;
+    }
+    async _count_outbound(product, location, include_proposal){
+        let sql = `SELECT SUM(qty_approved) as quantity FROM ${this.lines.tableName} WHERE product=$1 AND loc_from=$2 
+        AND (status=$3 OR status=$4 ${include_proposal == true ? 'OR status=$5' : ''})`;
+        let result = await this.pool.query({
+            text: sql,
+            values: [product, location, this.line_status.SHIPPED.id, this.line_status.RECEIVED.id, this.line_status.PROPOSAL.id]
+        })
+        return result.rows[0].quantity;
+    }
+
+    async ship(id, lines){
         //receive one or more lines.
         let inv = await this.findById(id);
         //validate each line
-        let new_lines = [];
         const Unit = this.db.getModel('res.unit');
+        const Location = this.db.getModel("wh.location");
         for(let line of lines){
-            if (!line.location){
+            if (!line.loc_from){
                 throw new Error('Chưa chọn vị trí trong kho');
+            }
+            let location = await Location.findById(line.loc_from);
+            if (location.warehouse != inv.source){
+                throw new Error('Vị trí không hợp lệ');
             }
             let _line = await this.lines.findById(line.id);
             if (_line.inventory != id){
@@ -161,6 +187,120 @@ class WhInventory extends Model {
             if (_line.status != this.line_status.NEW.id){
                 throw new Error('Không thể cập nhật dòng trạng thái không phải: ' + this.line_status.NEW.text);
             }
+            if (line.qty_approved > _line.qty_base){
+                throw new Error('Số lượng duyệt vượt quá dự kiến');
+            }
+            if (line.qty_approved < 0){
+                throw new Error('Không thể chọn số lượng âm');
+            }
+
+            if (!line.qty_approved || line.qty_approved == _line.qty_base){
+                line.qty_approved = _line.qty_base;
+            }
+            //set all line status to proposal, and check inventory
+            line.status = this.line_status.PROPOSAL.id;
+            line._current = _line;
+        }
+
+        let proposed = [];
+        try{
+            for(let line of lines){
+                await this.lines.write(line);
+                proposed.push(line);
+                //TODO: chưa tính đến ngày nhận và ngày ship
+                // => tổng tồn kho sẽ dương nhưng xem theo từng khoảng ngày có thể sẽ bị âm.
+                let inbound = await this._count_inbound(line.product, line.loc_from);
+                let outbound = await this._count_outbound(line.product, line.loc_from, true);
+                if (outbound > inbound){
+                    throw new Error('Xuất vượt tồn kho');
+                }
+            }
+        }catch(e){
+            //reverse
+            //not every thing is reversed
+            for(let line of proposed){
+                line.status = this.line_status.NEW.id;
+                line.qty_approved = 0;
+                await this.lines.write(line);
+            }
+            throw e;
+        }
+
+        //everything ok. let make it real.
+        //should in transaction?
+        for(let line of lines){
+            if (line.qty_approved == line.qty_base){
+                line.status = this.line_status.SHIPPED.id;
+            }else if (line.qty_approved < line.qty_base){
+                let remain = line.qty_base - line.qty_approved;
+                let unit = await Unit.findById(line.unit);
+                //update old row quantity
+                await this.lines.write({
+                    id: line.id, 
+                    status: this.line_status.NEW.id, 
+                    qty_approved: 0,
+                    qty_base: remain, 
+                    quantity: Unit.to_unit_quantity(unit, remain)});
+                delete line.id;
+                line.qty_base = line.qty_approved;
+                line.quantity = Unit.to_unit_quantity(unit, line.qty_base);
+                line.status = this.line_status.SHIPPED.id;
+            }
+            if (!line.ship_date){
+                line.ship_date = new Date();
+            }
+            //update or write new line
+            await this.lines.write(line);
+        }
+
+        //update status to shipped or partly shipped
+        if (lines.length > 0){
+            let in_progress = await this.lines.count([['inventory', '=', id], ['status', '=', this.line_status.NEW.id]]);
+            let status = this.statuses.PARTLY_SHIPPED;
+            if (in_progress == 0){
+                status = this.statuses.SHIPPED;
+            }
+            await super.write({id, status: status.id});
+        }
+        return true;
+    }
+    
+    async receive(id, lines){
+        //receive one or more lines.
+        let inv = await this.findById(id);
+        //validate each line
+        let new_lines = [];
+        const Unit = this.db.getModel('res.unit');
+        const Location = this.db.getModel("wh.location");
+        for(let line of lines){
+            console.log(line);
+            if (!line.location){
+                throw new Error('Chưa chọn vị trí trong kho');
+            }
+            if (line.qty_approved < 0){
+                throw new Error('Không thể chọn số lượng âm');
+            }
+            let location = await Location.findById(line.location);
+            if (location.warehouse != inv.destination){
+                throw new Error('Vị trí không hợp lệ');
+            }
+            let _line = await this.lines.findById(line.id);
+            if (_line.inventory != id){
+                throw new Error('Invalid operation data');
+            }
+            //truong hop la phieu xuat kho, khong the nhan truoc khi ship;
+            console.log(inv.operation, this.operations.SHIP.id)
+            if (inv.operation == this.operations.SHIP.id){
+                console.log(_line.status, this.line_status.SHIPPED.id)
+                if (_line.status != this.line_status.SHIPPED.id){
+                    throw new Error('Không thể nhận hàng thuộc trạng thái hiện tại');
+                }
+            }else{
+                if (_line.status != this.line_status.NEW.id){
+                    throw new Error('Không thể cập nhật dòng trạng thái không phải: ' + this.line_status.NEW.text);
+                }
+            }
+
             if (!line.qty_approved || line.qty_approved == _line.qty_base){
                 line.qty_approved = _line.qty_base;
                 if (!line.receive_date){
@@ -194,11 +334,13 @@ class WhInventory extends Model {
                 await this.lines.write(line, {_client});
             }
             let in_progress = await this.lines.count([['inventory', '=', id], ['status', '<>', this.line_status.RECEIVED.id]], {_client});
+            let inv_update = {id, status: status.id}
             if (in_progress == 0){
                 status = this.statuses.COMPLETED;
+                inv_update.effective_date = new Date();
             }
             //update status if needed
-            await super.write({id, status: status.id});
+            await super.write(inv_update, {_client});
             await _client.query("COMMIT");
             return true;
         }catch(e){
@@ -300,8 +442,8 @@ class WhInventory extends Model {
             let record = records[i];
             let items = await this.lines.search([['inventory', '=', records[i].id]], {
                 orderBy: 'id ASC',
-                includes: ['product', 'unit', 'location'],
-                fields: ['wh_inventory_line.*', 'product.name', 'unit.display_name', 'location.name']
+                includes: ['product', 'unit', 'location', 'loc_from'],
+                fields: ['wh_inventory_line.*', 'product.name', 'unit.display_name', 'location.name', 'loc_from.name']
             });
             record.lines = items;
             let carrier = await this.carrier.search([['wh_inventory_carrier.id', '=', record.id]], {includes: ['driver'], fields: ['wh_inventory_carrier.*', 'driver.mobile']});
