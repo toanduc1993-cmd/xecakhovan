@@ -118,6 +118,7 @@ class Model{
             let _definition = `${columns[i]} ${field.datatype}`;
             if (field.unique) {_definition += " UNIQUE"}
             if (field.required || field.pk) {_definition += " NOT NULL"}
+            if (field.default) {_definition += " DEFAULT " + field.default}
             if (field.pk) {primaryKeys.push(column)}
             defs.push(_definition);
 
@@ -188,19 +189,23 @@ class Model{
                 if (field.unique) {sql += " UNIQUE"}
                 if (field.required || field.pk) {
                     let _default = "";
-                    switch (field.datatype.toLowerCase()){
-                        case 'boolean':
-                        case 'bool':
-                            _default = "false";
-                            break;
-                        case 'integer': _default = "0"; break;
-                        case 'timestamptz': _default = "CURRENT_TIMESTAMP"; break;
-                        case 'float':
-                        case 'smallint':
-                        case 'int2':
-                        case 'float(12)': _default = "0"; break;
-                        default: _default = "'nil'"; break;
-
+                    if (field.default){
+                        _default = field.default;
+                    }else{
+                        switch (field.datatype.toLowerCase()){
+                            case 'boolean':
+                            case 'bool':
+                                _default = "false";
+                                break;
+                            case 'integer': _default = "0"; break;
+                            case 'timestamptz': _default = "CURRENT_TIMESTAMP"; break;
+                            case 'float':
+                            case 'smallint':
+                            case 'int2':
+                            case 'float(12)': _default = "0"; break;
+                            default: _default = "'nil'"; break;
+    
+                        }
                     }
                     sql += ` NOT NULL DEFAULT ${_default}`;
                 }
