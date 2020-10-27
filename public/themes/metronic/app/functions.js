@@ -16,36 +16,30 @@
 	var fn = function fn(options) {
       
     };
+    function _post(url, data){
+        return jQuery.ajax(url, {
+            data: JSON.stringify(data),
+            method: 'POST',
+            contentType: 'application/json'
+        });
+    }
     fn.model = {
         execute(model, method, args){
-            return jQuery.post(resources.EXECUTE, {
-                model, method, args
-            }, "json")
+            return _post(resources.EXECUTE, {model, method, args})
         },
         search(payload){
-            return jQuery.post(resources.SEARCH, payload, "json");
+            return _post(resources.SEARCH, payload);
         },
         write(model, data){
-            return jQuery.ajax(resources.WRITE, {
-                data: JSON.stringify({
-                    model,
-                    args: data
-                }),
-                method: 'POST',
-                contentType: 'application/json'
-            });
+            return _post(resources.WRITE, {model, args: data});
         },
         read(model, id, options){
-            return jQuery.post(resources.READ, {
-                model,
-                id,
-                options
-            }, "json");
+            return _post(resources.READ, {model, id, options});
         },
         export(model, args){
             args = args || {};
             args.model = model;
-            return jQuery.post(resources.EXPORT, args, "json");
+            return _post(resources.EXPORT, args);
         },
         export_csv(model, args, filename){
             args = args || {};
@@ -63,10 +57,10 @@
             });
         },
         delete(model, ids){
-            return jQuery.post(resources.DELETE, {
+            return _post(resources.DELETE, {
                 model,
                 ids,
-            }, "json");
+            });
         }
     }
 

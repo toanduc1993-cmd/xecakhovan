@@ -299,7 +299,12 @@ class Model{
         }
         sql.text += ` WHERE ${where}`;
         this.log.debug(sql, "sql");
-        let result = await this.pool.query(sql);
+        let result;
+        if (options._client){
+            result = await options._client.query(sql);
+        }else{
+            result = await this.pool.query(sql);
+        }
         return result.rows[0].total;
     }
     beforeUpdate(args, model){
@@ -408,6 +413,10 @@ class Model{
                 let updated_fields = [];
                 for(let field of fields){
                     if (dbrecord[field] != args[field]){
+                        if (this.fields[field].datatype == DATATYPES.TIMESTAMPTZ &&
+                            moment(dbrecord[field]).isSame(moment(args[field]))){
+                            continue;
+                        }
                         updated_fields.push(field);
                     }
                 }

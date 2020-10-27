@@ -61,6 +61,13 @@ class ResourceUnit extends Model {
             return quantity / unit.rate;
         }
     }
+    to_unit_quantity(unit, base_quantity){
+        if (unit.rate > 1){
+            return base_quantity * unit.rate;
+        }else{
+            return base_quantity / unit.factor;
+        }
+    }
 }
 
 module.exports = ResourceUnit;

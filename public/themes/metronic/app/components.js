@@ -228,8 +228,8 @@ Vue.component('model-select', {
           //todo: share and cache item list.
           var key = $fn.hash(this.domains);
           if (__select_cached[key] && __select_cached[key].time + 15 > moment().unix()){
-            this.items = __select_cached[key].value;
-            return;
+            // this.items = __select_cached[key].value;
+            // return;
           }
           var vm = this;
           if (this.busy) return;
@@ -628,6 +628,7 @@ Vue.component("party-input", {
       if (selected){
           this.selected = selected.id;
           this.$emit("input", selected.id);
+          this.$emit("change", selected);
       }
     },
     showTable: function(){
@@ -638,6 +639,7 @@ Vue.component("party-input", {
     onSelectedChange: function(e){
       if (e.id){
           this.$emit("input", e.id);
+          this.$emit("change", e);
       }
     },
     create: function(){
@@ -900,12 +902,17 @@ Vue.component("date-picker", {
       todayHighlight: true,
       autoclose: true,
       templates: arrows,
+      zIndexOffset: 100,
       format: 'dd/mm/yyyy'
     }, this.options);
     return {
-      value: this.value,
       initial,
       opts: _options,
+    }
+  },
+  watch: {
+    value: function(val){
+      $(this.$refs.picker).datepicker('update', moment(val).toDate());
     }
   },
   mounted: function(){

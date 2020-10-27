@@ -85,7 +85,10 @@ block script
       el: '#vueapp',
       data: {
         busy: false,
-        options: {},
+        options: {
+          includes: ['source', 'destination'],
+          fields: ['wh_inventory.*', 'source.name', 'destination.name']
+        },
         domains: !{JSON.stringify(domains)},
         status: {},
         modelId: '#{modelId}',
@@ -110,7 +113,7 @@ block script
           this.$refs.datasource.remove();
         },
         edit: function(item){
-          location.href = '#{url("stock-inventories-view")}?id=' + item.id;
+          location.href = '#{url("wh-inv-form", {operation: operation.key})}?id=' + item.id;
         },
       }
     });

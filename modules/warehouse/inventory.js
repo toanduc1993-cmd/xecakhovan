@@ -46,10 +46,16 @@ ctrl.form = async function (req, res, next){
             state = operation.states[inventory.state];
             state.id = inventory.state;
         }
+        let line_status = {};
+        for(let s of Object.values(Inventory.line_status)){
+            line_status[s.id] = s;
+        }
+
         
         res.render('warehouse:inventories/form', {
             operation,
             statuses: Object.values(Inventory.statuses),
+            line_status,
             state,
             record: req.query.id
         })
