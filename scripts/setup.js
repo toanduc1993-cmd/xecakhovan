@@ -103,6 +103,8 @@ const database = {
             }
             switch(argv.action){
                 case "sync":
+                    let remains = argv._.slice(1);
+                    models = models.concat(remains);
                     if (models.length){
                         for(let m of models){
                             await app.db.getModel(m).sync();
@@ -112,6 +114,8 @@ const database = {
                     }
                     break;
                 case "init":
+                    let remains = argv._.slice(1);
+                    models = models.concat(remains);
                     if (models.length){
                         let r = models.slice().reverse();
                         console.log(r);
