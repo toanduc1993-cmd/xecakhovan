@@ -117,7 +117,7 @@ block main
                   input.form-control(type="text", v-model="model.buyer.phone")
             
           .col-md-9
-            .my-datatable
+            .my-datatable#lines
               table.table.table-striped.table-hover.table-bordered
                 thead.my-datatable__head
                   tr.heading(role='row')
@@ -213,7 +213,7 @@ block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   link(rel='stylesheet', href='/vendors/summernote/summernote.css')
   style.
-    .my-datatable {overflow-x: auto}
+    #lines {overflow-x: auto}
     .table {width: auto;}
 block script
   include /components/productInput
