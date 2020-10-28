@@ -84,7 +84,7 @@ class WhInventory extends Model {
                 ]
             },
             SHIP: {
-                id: 2, text: "Xuất kho", key: 'ship',
+                id: 2, text: "Xuất kho", key: 'ship', permission: auth.INV_OUTBOUND.id,
                 sequence: "wh.inventory.out",
                 states: [
                     {source: [["type", "=", warehouse.Types.WAREHOUSE.id]], action: "complete_in_return", action_text: "Hoàn thành"},
@@ -177,7 +177,7 @@ class WhInventory extends Model {
 
     async ship(id, lines){
         //TODO: ship hang theo chu hang?
-        
+
         //receive one or more lines.
         let inv = await this.findById(id);
         //validate each line
