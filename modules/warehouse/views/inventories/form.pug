@@ -36,15 +36,15 @@ block main
         h3.kt-portlet__head-title #{title}: {{model.code}}
       .kt-portlet__head-toolbar
         .kt-portlet__head-actions
-          button.btn.btn-sm.btn-default(@click="add_blank()", :disabled="!editable")
+          button.btn.btn-sm.btn-primary(@click="add_blank()", :disabled="!editable")
             i.flaticon2-add-1
             | Thêm
           | &nbsp;
-          button.btn.btn-sm.btn-default(@click="receive")
+          button.btn.btn-sm.btn-success(@click="receive")
             i.flaticon2-download-1
             | Nhận 
           | &nbsp;
-          button.btn.btn-sm.btn-default(@click="ship")
+          button.btn.btn-sm.btn-primary(@click="ship", v-if="!(cols.ship_button && cols.ship_button.hide)")
             i.flaticon2-lorry
             | Ship 
           | &nbsp;
@@ -75,9 +75,14 @@ block main
                   label Chủ hàng 
                   model-select(v-model="model.owner", model="wh.storer", label="name")
                 .form-group
+                  label Loại
+                  select.form-control(v-model="model.type")
+                    option(value="") - Chọn một -
+                    option(v-for="opt in operation.types", :value="opt.id") {{opt.text}}
+                .form-group(v-if="!(cols.source && cols.source.hide)")
                   label Từ 
                   model-select(v-model="model.source", model="wh.warehouse", label="name", :domains="sourceDomains")
-                .form-group
+                .form-group(v-if="!(cols.destination && cols.destination.hide)")
                   label Tới
                   model-select(v-model="model.destination", model="wh.warehouse", label="name", :domains="destinationDomains")
                 .form-group
@@ -129,9 +134,9 @@ block main
                     th(style="min-width: 140px;") Best before
                     th(style="min-width: 140px;") HSD
                     th(style="min-width: 80px;") Giá
-                    th(style="min-width: 100px;") Từ Vị trí
+                    th(style="min-width: 100px;", v-if="!(cols.loc_from && cols.loc_from.hide)") Từ Vị trí
                     th(style="min-width: 100px;") Vị trí 
-                    th(style="min-width: 140px;") Ngày chuyển
+                    th(style="min-width: 140px;", v-if="!(cols.ship_date && cols.ship_date.hide)") Ngày chuyển
                     th(style="min-width: 140px;") Ngày nhận
                     th Mã Thùng
                     th Mã Pallet
@@ -157,11 +162,11 @@ block main
                       date-picker(v-model="item.expired_date")
                     td.editable
                       input(v-model.number="item.price")
-                    td.editable
+                    td.editable(v-if="!(cols.loc_from && cols.loc_from.hide)")
                       model-select(model="wh.location", v-model="item.loc_from", label="name", :domains="locFromDomains")
                     td.editable
                       model-select(model="wh.location", v-model="item.location", label="name", :domains="locationDomains")
-                    td.editable
+                    td.editable(v-if="!(cols.ship_date && cols.ship_date.hide)")
                       date-picker(v-model="item.ship_date")
                     td.editable
                       date-picker(v-model="item.receive_date")
@@ -219,6 +224,17 @@ block script
   script(src="/themes/metronic/app/components.js")
   script(src="/themes/metronic/vendors/custom/vue/common.js")
   script.
+    var cols = {
+      receive: {
+        loc_from: {hide: true},
+        ship_date: {hide: true},
+        ship_button: {hide: true},
+        source: {hide: true, default: #{blackhole}}
+      },
+      ship: {
+        destination: {hide: true, default: #{blackhole}}
+      }
+    }
     function blockTable(text){
       text = text || "Please wait..."
       KTApp.block("#table_main", {
@@ -248,6 +264,7 @@ block script
           code: 'Mới',
           lines: [],
           lines_readonly: [],
+          type: '',
           carrier: {
             driver: '', phone: ''
           },
@@ -263,6 +280,7 @@ block script
         statuses: {},
         nextDestinations: [],
         dialogDestination: false,
+        cols: {},
         nextPayload: {
           id: #{recordId  || 0},
           destination: '',
@@ -293,11 +311,18 @@ block script
         }
       },
       created: function(){
+        this.cols = cols[this.operation.key];
         this.sourceDomains = this.operation.states[0].source;
         this.destinationDomains = this.operation.states[this.operation.states.length - 1].destination;
         this.model.operation = this.operation.id;
         this.model.status = 1;
         this.nextPayload.target = this.state.id + 1;
+        if (this.cols.source && this.cols.source.default){
+          this.model.source = this.cols.source.default;
+        }
+        if (this.cols.destination && this.cols.destination.default){
+          this.model.destination = this.cols.destination.default;
+        }
       },
       mounted: function(){
         this._read();
@@ -344,6 +369,11 @@ block script
         },
         async receive(){
           var lines = this.model.lines.filter(l => l.selected);
+          var shipped = this.model.lines_readonly.filter(l => l.selected && l.status == 2);
+          lines = lines.concat(shipped);
+          if (lines.length == 0){
+            return;
+          }
           if (this.busy) return;
           this.busy = true;
           var res = await $fn.model.execute(this.modelId, 'receive', [this.model.id, lines]);
@@ -357,6 +387,7 @@ block script
         },
         async ship(){
           var lines = this.model.lines.filter(l => l.selected);
+          if (lines.length == 0) return;
           if (this.busy) return;
           this.busy = true;
           var res = await $fn.model.execute(this.modelId, 'ship', [this.model.id, lines]);

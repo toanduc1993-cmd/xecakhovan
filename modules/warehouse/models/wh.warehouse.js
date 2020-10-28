@@ -17,6 +17,7 @@ class WhWarehouse extends Model {
             WAREHOUSE: {id: "warehouse", text: "Warehouse"},
             DISTRIBUTION: {id: "distribution", text: "Distribution"},
             TRANSFER: {id: "transfer", text: "Trung chuyển"},
+            BLACKHOLE: {id: "blackhole", text: "BLACK HOLE"},
             DROP: {id: "drop", text: "Drop"}
         }
     }

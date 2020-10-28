@@ -50,14 +50,21 @@ ctrl.form = async function (req, res, next){
         for(let s of Object.values(Inventory.line_status)){
             line_status[s.id] = s;
         }
-
+        const Warehouse = req.db.getModel("wh.warehouse");
+        let blackhole = await Warehouse.search([['type', '=', 'blackhole']]);
+        if (blackhole.length){
+            blackhole = blackhole[0].id;
+        }else{
+            blackhole = 0;
+        }
         
         res.render('warehouse:inventories/form', {
             operation,
             statuses: Object.values(Inventory.statuses),
             line_status,
             state,
-            record: req.query.id
+            record: req.query.id,
+            blackhole
         })
     }catch(e){
         next(e)

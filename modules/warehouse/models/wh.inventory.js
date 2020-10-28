@@ -17,6 +17,7 @@ class WhInventory extends Model {
             state: {datatype: DATATYPES.SMALLINT, required: true, label: 'Tiến trình'},
             owner: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'wh.storer'}, label: 'Chủ hàng'},
             createdby: {datatype: DATATYPES.SHORT_STRING, label: 'Người lập', required: true},
+            type: {datatype: DATATYPES.SMALLINT, required: true, label: 'Loại'},
         }, db)
 
         let product = db.getModel('product');
@@ -76,6 +77,10 @@ class WhInventory extends Model {
                 states: [
                     {source: [], action: "complete_in", action_text: "Hoàn thành"},
                     {destination: [["type", "=", warehouse.Types.WAREHOUSE.id]]},
+                ],
+                types: [
+                    {id: 10, text: 'Nhập tồn kho'},
+                    {id: 11, text: 'Nhập điều chỉnh'},
                 ]
             },
             SHIP: {
@@ -84,6 +89,10 @@ class WhInventory extends Model {
                 states: [
                     {source: [["type", "=", warehouse.Types.WAREHOUSE.id]], action: "complete_in_return", action_text: "Hoàn thành"},
                     {destination: []},
+                ],
+                types: [
+                    {id: 20, text: 'Xuất bán'},
+                    {id: 21, text: 'Xuất điều chỉnh'},
                 ]
             },
             SHIP_TO_CUSTOMER: {
@@ -167,6 +176,8 @@ class WhInventory extends Model {
     }
 
     async ship(id, lines){
+        //TODO: ship hang theo chu hang?
+        
         //receive one or more lines.
         let inv = await this.findById(id);
         //validate each line

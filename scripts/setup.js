@@ -118,7 +118,6 @@ const database = {
                     models = models.concat(remains);
                     if (models.length){
                         let r = models.slice().reverse();
-                        console.log(r);
                         for(let m of r){
                             await app.db.getModel(m)._drop();
                         }
