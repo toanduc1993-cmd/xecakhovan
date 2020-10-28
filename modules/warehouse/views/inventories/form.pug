@@ -189,9 +189,9 @@ block main
                     td {{item.best_before_date | date}}
                     td {{item.expired_date | date}}
                     td {{item.price | number}}
-                    td {{item.loc_from_name}}
+                    td(v-if="!(cols.loc_from && cols.loc_from.hide)") {{item.loc_from_name}}
                     td {{item.location_name}}
-                    td {{item.ship_date | date}}
+                    td(v-if="!(cols.ship_date && cols.ship_date.hide)") {{item.ship_date | date}}
                     td {{item.receive_date | date}}
                     td {{item.container_box}}
                     td {{item.container_pallet}}
