@@ -101,9 +101,9 @@ const database = {
             }else if (argv.drop){
                 argv.action = "drop";
             }
+            let remains = argv._.slice(1);
             switch(argv.action){
                 case "sync":
-                    let remains = argv._.slice(1);
                     models = models.concat(remains);
                     if (models.length){
                         for(let m of models){
@@ -114,7 +114,6 @@ const database = {
                     }
                     break;
                 case "init":
-                    let remains = argv._.slice(1);
                     models = models.concat(remains);
                     if (models.length){
                         let r = models.slice().reverse();
