@@ -6,7 +6,7 @@ block subheader
     .kt-subheader__main
       a.btn.btn-label-success.btn-bold(href=url('wh-inv-form', {operation: operation.key}))
         | Thêm
-      search-box(model="wh.inventory", v-model="domains", daterange='wh_inventory.created_at')
+      search-box(model="wh.inventory", v-model="domains", :search-fields="['wh_inventory.code']" daterange='wh_inventory.created_at')
     .kt-subheader__toolbar
       .kt-subheader__wrapper
         .dropdown.dropdown-inline()
@@ -52,8 +52,8 @@ block main
                         th(is="sorting-cell", title="Tham chiếu", field="reference", @sorting="data.sort")
                         th(is="sorting-cell", title="Ngày hiệu lực", field="effective_date", @sorting="data.sort")
                         th(is="sorting-cell", title="Ngày dự kiến", field="planned_date", @sorting="data.sort")
-                        th(is="sorting-cell", title="Từ kho", field="source", @sorting="data.sort")
-                        th(is="sorting-cell", title="Đến kho", field="destination", @sorting="data.sort")
+                        th(is="sorting-cell", title="Từ", field="source", @sorting="data.sort")
+                        th(is="sorting-cell", title="Đến", field="destination", @sorting="data.sort")
                         th(is="sorting-cell", title="Trạng thái", field="status", @sorting="data.sort")
                         th(is="sorting-cell", title="Ngày cập nhật", field="updated_at", @sorting="data.sort")
                     tbody
@@ -69,6 +69,7 @@ block main
                         td(@click="edit(item)").cursor-pointer {{item.source_name}}
                         td(@click="edit(item)").cursor-pointer {{item.destination_name}}
                         td(@click="edit(item)").cursor-pointer 
+                          span(:class='{"kt-font-success": item.status==3}') {{status_text(item)}}
                         td(@click="edit(item)").cursor-pointer {{item.updated_at | datetime}}
 
 block css
@@ -91,7 +92,7 @@ block script
           fields: ['wh_inventory.*', 'source.name', 'destination.name']
         },
         domains: !{JSON.stringify(domains)},
-        status: {},
+        status: !{JSON.stringify(status)},
         modelId: '#{modelId}',
         modal: {
           title: "",
@@ -104,6 +105,12 @@ block script
       mounted: function(){
       },
       methods: {
+        status_text(item){
+          if (this.status[item.status]){
+            return this.status[item.status].text
+          }
+          return '-';
+        },
         search: function(){
           this.$refs.datasource.read();
         },

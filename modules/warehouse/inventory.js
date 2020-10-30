@@ -14,13 +14,18 @@ ctrl.list = async function (req, res, next){
         }
       
         let domains = [];
+        let status = {};
+        for(let s of Object.values(Inventory.statuses)){
+            status[s.id] = s;
+        }
         
         let title = operation.text;
         domains = [['operation', '=', operation.id]];
         res.render('warehouse:inventories/list', {
             domains,
             operation,
-            title
+            title,
+            status,
         })
     }catch(e){
         next(e)

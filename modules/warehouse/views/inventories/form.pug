@@ -103,8 +103,15 @@ block main
                 .form-group
                   label Người vận chuyển
                   party-input(@change="carrier_driver_change", v-model="model.carrier.driver")    
+                  br
                   label SDT
                   input.form-control(type="text", readonly, :value="model.carrier.phone")
+                  br
+                  label Phụ xe 
+                  party-input(v-model="model.carrier.driver2")
+                  br
+                  label Biển số xe
+                  input.form-control(type="text", v-model="model.carrier.vehicle_licplate")
               #kt_tabs_3.tab-pane(role='tabpanel')  
                 .form-group
                   label Khách hàng

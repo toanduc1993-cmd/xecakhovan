@@ -43,7 +43,9 @@ class WhInventory extends Model {
 
         this.carrier = new Model('wh_inventory_carrier', {
             id: {pk: true, datatype: DATATYPES.INTEGER, relationship: {model: this, ondelete: 'CASCADE'}, label: 'ID'},
-            driver: {datatype: DATATYPES.INTEGER, relationship: {model: 'res.party'}, label: 'Lái xe'}
+            driver: {datatype: DATATYPES.INTEGER, relationship: {model: 'res.party'}, label: 'Lái xe'},
+            driver2: {datatype: DATATYPES.INTEGER, relationship: {model: 'res.party'}, label: 'Phụ xe'},
+            vehicle_licplate: {datatype: DATATYPES.SHORT_STRING, label: 'Biển số xe'},
         }, db);
 
         this.buyer = new Model('wh_inventory_buyer', {
