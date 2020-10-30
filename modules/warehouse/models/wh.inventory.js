@@ -70,6 +70,7 @@ class WhInventory extends Model {
             SHIPPED: {id: 2, text: 'Đã chuyển'},
             RECEIVED: {id: 3, text: 'Đã nhận'},
             PROPOSAL: {id: 9, text: '_PROPOSAL'},
+            CANCELED: {id: 8, text: 'Hủy'},
         }
 
         this.operations = {
@@ -139,6 +140,7 @@ class WhInventory extends Model {
             write: auth.MANAGE.id,
             receive: auth.INV_RECEIVE.id,
             ship: auth.INV_SHIP.id,
+            cancel: auth.INV_RECEIVE.id,
         }
     }
     async sync(){
@@ -296,7 +298,6 @@ class WhInventory extends Model {
         const Unit = this.db.getModel('res.unit');
         const Location = this.db.getModel("wh.location");
         for(let line of lines){
-            console.log(line);
             if (!line.location){
                 throw new Error('Chưa chọn vị trí trong kho');
             }
@@ -312,9 +313,7 @@ class WhInventory extends Model {
                 throw new Error('Invalid operation data');
             }
             //truong hop la phieu xuat kho, khong the nhan truoc khi ship;
-            console.log(inv.operation, this.operations.SHIP.id)
             if (inv.operation == this.operations.SHIP.id){
-                console.log(_line.status, this.line_status.SHIPPED.id)
                 if (_line.status != this.line_status.SHIPPED.id){
                     throw new Error('Không thể nhận hàng thuộc trạng thái hiện tại');
                 }
@@ -364,6 +363,53 @@ class WhInventory extends Model {
             }
             //update status if needed
             await super.write(inv_update, {_client});
+            await _client.query("COMMIT");
+            return true;
+        }catch(e){
+            await _client.query("ROLLBACK");
+            throw e;
+        } finally {
+            _client.release();
+        }
+    }
+
+    async cancel(id, lines){
+        //receive one or more lines.
+        let inv = await this.findById(id);
+        //validate each line
+        let new_lines = [];
+        const Unit = this.db.getModel('res.unit');
+        for(let line of lines){
+            let _line = await this.lines.findById(line.id);
+            if (_line.inventory != id){
+                throw new Error('Invalid operation data');
+            }
+            if (_line.status != this.line_status.NEW.id){
+                throw new Error('Không thể cập nhật dòng trạng thái không phải: ' + this.line_status.NEW.text);
+            }
+            new_lines.push({
+                id: _line.id,
+                status: this.line_status.CANCELED.id
+            });
+        }
+        let _client = await this.pool.connect();
+        try{
+            //update all or none
+            await _client.query("BEGIN");
+            for(let line of new_lines){
+                await this.lines.write(line, {_client});
+            }
+
+            //TODO: update overall status
+            // let in_progress = await this.lines.count([['inventory', '=', id], ['status', '<>', this.line_status.RECEIVED.id]], {_client});
+            // let inv_update = {id, status: status.id}
+            // if (in_progress == 0){
+            //     status = this.statuses.COMPLETED;
+            //     inv_update.effective_date = new Date();
+            // }
+            // //update status if needed
+            // await super.write(inv_update, {_client});
+
             await _client.query("COMMIT");
             return true;
         }catch(e){
