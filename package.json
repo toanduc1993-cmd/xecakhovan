@@ -5,7 +5,9 @@
   "scripts": {
     "start": "supervisor -w modules,core app.js",
     "dev": "supervisor -w modules,core app.js",
-    "compress": "node scripts/compress.js"
+    "compress": "node scripts/compress.js",
+    "dbinit": "node scripts/setup.js db --init",
+    "setup": "node scripts/setup.js"
   },
   "dependencies": {
     "ajv": "^5.2.2",

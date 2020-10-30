@@ -41,7 +41,8 @@ nav.register([
         {text: 'Nhập kho', id: 'wh-inv-in', url: 'wh-inv', params: {operation: 'receive'}}
     ]},
     {parent: 'root', id: 'wh-outbound', url: "#", text: 'Xuất Kho', p: p.INV_OUTBOUND, children: [
-        {text: 'Xuất kho', id: 'wh-inv-out', url: 'wh-inv', params: {operation: 'ship'}}
+        {text: 'Xuất kho', id: 'wh-inv-out', url: 'wh-inv', params: {operation: 'ship'}},
+        {text: 'Điều chuyển nội bộ', id: 'wh-inv-internal', url: 'wh-inv', params: {operation: 'internal'}, p: p.INV_INTERNAL_SHIP},
     ]},
     // {parent: 'wh-inventories', id: 'wh-inventories-in', url: "wh-inventories", params: {operation: 1}, text: 'Nhập kho từ NCC', p: p.VIEW},
     // {parent: 'wh-inventories', id: 'wh-inventories-to-supplier', url: "wh-inventories", params: {operation: 2}, text: 'Xuất trả NCC', p: p.VIEW},

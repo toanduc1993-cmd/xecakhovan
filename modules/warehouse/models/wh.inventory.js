@@ -113,14 +113,16 @@ class WhInventory extends Model {
                     {destination: [["type", "=", warehouse.Types.WAREHOUSE.id]]},
                 ]
             },
-            INTERNAL_SHIP: {
-                id: 5, 
+            INTERNAL: {
+                id: 5, key: 'internal', permission: auth.INV_INTERNAL_SHIP,
                 text: "Chuyển kho nội bộ",
-                sequence: "wh.inventory",
+                sequence: "wh.inventory.seq",
                 states: [
                     {source: [["type", "=", warehouse.Types.WAREHOUSE.id]], action: "to_transfer", action_text: "Xuất kho"},
-                    //{destination: [["type", "=", warehouse.Types.TRANSFER.id]], action: "to_transfer", action_text: "Hoàn thành"},
                     {destination: [["type", "=", warehouse.Types.WAREHOUSE.id]],}
+                ],
+                types: [
+                    {id: 30, text: 'Xuất điều chuyển nội bộ'},
                 ]
             },
         }
@@ -135,7 +137,7 @@ class WhInventory extends Model {
         return {
             read: auth.VIEW.id,
             write: auth.MANAGE.id,
-            receive: auth.INV_INBOUND.id,
+            receive: auth.INV_RECEIVE.id,
             ship: auth.INV_SHIP.id,
         }
     }
@@ -156,6 +158,14 @@ class WhInventory extends Model {
             module: 'warehouse',
             category: Enum.categories.SEQUENCE,
             evalue: 'wh.inventory.out',
+            description: "",
+        })
+        await Enum.write({
+            id: 'wh.inventory.seq',
+            name: 'Warehouse Sequence',
+            module: 'warehouse',
+            category: Enum.categories.SEQUENCE,
+            evalue: 'wh.inventory.seq',
             description: "",
         })
     }
