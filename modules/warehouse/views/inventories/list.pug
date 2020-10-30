@@ -50,6 +50,7 @@ block main
                             span
                         th(is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
                         th(is="sorting-cell", title="Tham chiếu", field="reference", @sorting="data.sort")
+                        th(is="sorting-cell", title="Chủ hàng", field="storer", @sorting="data.sort")
                         th(is="sorting-cell", title="Ngày hiệu lực", field="effective_date", @sorting="data.sort")
                         th(is="sorting-cell", title="Ngày dự kiến", field="planned_date", @sorting="data.sort")
                         th(is="sorting-cell", title="Từ", field="source", @sorting="data.sort")
@@ -64,6 +65,7 @@ block main
                             span
                         td(@click="edit(item)").cursor-pointer {{item.code}}
                         td(@click="edit(item)").cursor-pointer {{item.reference}}
+                        td(@click="edit(item)").cursor-pointer {{item.owner_name}}
                         td(@click="edit(item)").cursor-pointer {{item.effective_date | date}}
                         td(@click="edit(item)").cursor-pointer {{item.planned_date | date}}
                         td(@click="edit(item)").cursor-pointer {{item.source_name}}
@@ -88,8 +90,8 @@ block script
       data: {
         busy: false,
         options: {
-          includes: ['source', 'destination'],
-          fields: ['wh_inventory.*', 'source.name', 'destination.name']
+          includes: ['source', 'destination', 'owner'],
+          fields: ['wh_inventory.*', 'source.name', 'destination.name', 'owner.name']
         },
         domains: !{JSON.stringify(domains)},
         status: !{JSON.stringify(status)},
