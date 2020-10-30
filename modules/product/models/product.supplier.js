@@ -1,4 +1,5 @@
 const {Model, DATATYPES} = require('template-core').models;
+const auth = require('../auth');
 
 class SupplierProduct extends Model {
     constructor(db, supplier){
@@ -9,6 +10,13 @@ class SupplierProduct extends Model {
             price: {datatype: DATATYPES.INTEGER, required: true}  
         }, db);
         this.product = product;
+    }
+
+    permissions(){
+        return {
+            write: auth.MANAGE.id,
+            read: auth.VIEW.id
+        }
     }
 
     write(args, options){
@@ -42,6 +50,13 @@ class Supplier extends Model {
         }, db);
         this.products = new SupplierProduct(db, this);
         db.register_instance('supplier.product', this.products);
+    }
+
+    permissions(){
+        return {
+            write: auth.MANAGE.id,
+            read: auth.VIEW.id
+        }
     }
 }
 

@@ -1,4 +1,5 @@
 const {Model, DATATYPES} = require('template-core').models;
+const auth = require('../auth');
 
 class ProductCategory extends Model {
     constructor(db){
@@ -7,6 +8,14 @@ class ProductCategory extends Model {
             name: {datatype: "VARCHAR(100)", required: true, label: "Tên"}
         }, db)
     }
+
+    permissions(){
+        return {
+            write: auth.MANAGE.id,
+            read: auth.VIEW.id
+        }
+    }
+
     async init(){
         await super.init();
     }

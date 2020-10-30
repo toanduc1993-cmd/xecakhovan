@@ -1,4 +1,5 @@
 const {Model, DATATYPES} = require('template-core').models;
+const auth = require('../auth');
 
 class ProductAttribute extends Model {
     constructor(db){
@@ -10,6 +11,14 @@ class ProductAttribute extends Model {
             display_order: {datatype: "integer", required: true, label: "Thứ tự"}
         }, db)
     }
+    
+    permissions(){
+        return {
+            write: auth.MANAGE.id,
+            read: auth.VIEW.id
+        }
+    }
+
     async init(){
         await super.init();
     }
