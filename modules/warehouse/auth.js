@@ -15,7 +15,8 @@ const arr = {
     INV_OUTBOUND: {text: "Xuất kho", id: "wh_inv_outbound"},
     INV_SHIP: {text: "Xác nhận ship", id: "wh_inv_ship"},
     INV_RECEIVE: {text: "Xác nhận nhập kho", id: "wh_inv_receive"},
-    INV_INTERNAL_SHIP: {text: "Chuyển kho nội bộ", id: 'wh_inv_internal_ship'}
+    INV_INTERNAL_SHIP: {text: "Chuyển kho nội bộ", id: 'wh_inv_internal_ship'},
+    ALL_WAREHOUSE: {text: "Gắn tất cả các kho", id: 'wh_all_warehouse'},
 };
 
 module.exports = arr;

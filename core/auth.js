@@ -38,7 +38,22 @@ Auth.prototype.authenticated = function (req, res, next) {
         next();
     }
 }
-
+Auth.prototype.user_can = function(user, action){
+    if (!user) return false;
+    if (user.admin === true) return true;
+    if (typeof action === "string"){
+        let _act = this.permissionKey[action];
+        return user.permissions.get(_act);
+    }
+    if (typeof action === "number") {
+        return user.permissions.get(action);
+    }
+    if (typeof action === "object") {
+        let _act = this.permissionKey[action.id];
+        return user.permissions.get(_act);
+    }
+    return false;
+}
 Auth.prototype.middleware = function(){
     var self = this;
     return async function(req, res, next){

@@ -508,8 +508,12 @@ class Model{
         }
         return records[0];
     }
+    
     _import(args, opts){
         return this.write(args, opts);
+    }
+    _user_can(action){
+        return this.db.app.auth.user_can(this.user, action);
     }
 }
 

@@ -189,9 +189,17 @@ class WhInventory extends Model {
         return result.rows[0].quantity;
     }
 
+    async _check_permission(warehouse){
+        if (this._user_can(auth.ALL_WAREHOUSE)){
+            return true;
+        }
+        const User = this.db.getModel('wh.warehouse.user');
+        let assigned = await User.count([['warehouse', '=', warehouse], ['party', '=', this.user.party_id]]);
+        return assigned > 0;
+    }
+
     async ship(id, lines){
         //TODO: ship hang theo chu hang?
-
         //receive one or more lines.
         let inv = await this.findById(id);
         //validate each line
@@ -226,7 +234,9 @@ class WhInventory extends Model {
             line.status = this.line_status.PROPOSAL.id;
             line._current = _line;
         }
-
+        if (! await this._check_permission(inv.source)){
+            throw new Error('Bạn không có quyền thực hiện');
+        }
         let proposed = [];
         try{
             for(let line of lines){
@@ -344,6 +354,9 @@ class WhInventory extends Model {
                 throw new Error('Số lượng duyệt vượt quá dự kiến');
             }
         }
+        if (! await this._check_permission(inv.destination)){
+            throw new Error('Bạn không có quyền thực hiện');
+        }
         let status = this.statuses.IN_RECEIVING;
         let _client = await this.pool.connect();
         try{
@@ -391,6 +404,16 @@ class WhInventory extends Model {
                 id: _line.id,
                 status: this.line_status.CANCELED.id
             });
+        }
+        //hay kho di?
+        if (inv.operation == this.operations.SHIP.id){
+            if (! await this._check_permission(inv.source)){
+                throw new Error('Bạn không có quyền thực hiện');
+            }
+        }else{
+            if (! await this._check_permission(inv.destination)){
+                throw new Error('Bạn không có quyền thực hiện');
+            }
         }
         let _client = await this.pool.connect();
         try{
