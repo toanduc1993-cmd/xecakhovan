@@ -491,9 +491,9 @@ class WhInventory extends Model {
         }
 
         //check permission
-        if (operation_id == this.operations.RECEIVE.id && ! await this._check_permission(source)){
+        if (operation_id == this.operations.RECEIVE.id && ! await this._check_permission(destination)){
             throw new Error('Bạn không có quyền thực hiện');
-        }else if (operation_id == this.operations.SHIP.id && ! await this._check_permission(destination)){
+        }else if (operation_id == this.operations.SHIP.id && ! await this._check_permission(source)){
             throw new Error('Bạn không có quyền thực hiện');
         }else if (! await this._check_permission(source) || ! await this._check_permission(destination)){
             throw new Error('Bạn không có quyền thực hiện');
