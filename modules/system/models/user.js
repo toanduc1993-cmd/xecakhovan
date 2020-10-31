@@ -1,4 +1,5 @@
 const {Model, DATATYPES} = require('template-core').models;
+const auth = require('../auth');
 
 class User extends Model {
     constructor(db){
@@ -22,6 +23,14 @@ class User extends Model {
         this.auth = db.app.auth;
         this.party = party;
     }
+
+    permissions(){
+        return {
+            read: true,
+            write: auth.MANAGER.id
+        }
+    }
+
     async init(){
         await super.init()
         await this.roles.init();

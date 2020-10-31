@@ -1,5 +1,6 @@
 const {Model, DATATYPES} = require('template-core').models;
 const moment = require('moment');
+const auth = require('../auth');
 
 class ScheduledTask extends Model {
     constructor(db){
@@ -31,6 +32,14 @@ class ScheduledTask extends Model {
             DISABLED: {id: 4, text: "Disabled"},
         }
     }
+
+    permissions(){
+        return {
+            read: true,
+            write: auth.MANAGER.id
+        }
+    }
+    
     acquire(task){
         return super.write({
             id: task.id,
