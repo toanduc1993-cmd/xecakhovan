@@ -354,9 +354,16 @@ class WhInventory extends Model {
                 throw new Error('Số lượng duyệt vượt quá dự kiến');
             }
         }
-        if (! await this._check_permission(inv.destination)){
-            throw new Error('Bạn không có quyền thực hiện');
+        if (inv.operation == this.operations.SHIP.id){
+            if (! await this._check_permission(inv.source)){
+                throw new Error('Bạn không có quyền thực hiện');
+            }
+        }else{
+            if (! await this._check_permission(inv.destination)){
+                throw new Error('Bạn không có quyền thực hiện');
+            }
         }
+        
         let status = this.statuses.IN_RECEIVING;
         let _client = await this.pool.connect();
         try{
@@ -450,11 +457,14 @@ class WhInventory extends Model {
         }
         let lines = data.lines;
         //TODO: save history
-
+        let operation_id, source, destination;
         let current_lines = [];
         if (data.id){
             //TODO: check trang thai.
             let inv = await this.findById(data.id);
+            operation_id = inv.operation;
+            source = inv.source;
+            destination = inv.destination;
             if (inv.status != this.statuses.DRAFT.id && inv.status != this.statuses.IN_RECEIVING.id){
                 throw new Error('Không thể cập nhật ở trạng thái này');
             }
@@ -475,6 +485,18 @@ class WhInventory extends Model {
             delete data.effective_date;
             data.state = 0;
             data.createdby = this.user.username;
+            operation_id = operation.id;
+            source = data.source;
+            destination = data.destination;
+        }
+
+        //check permission
+        if (operation_id == this.operations.RECEIVE.id && ! await this._check_permission(source)){
+            throw new Error('Bạn không có quyền thực hiện');
+        }else if (operation_id == this.operations.SHIP.id && ! await this._check_permission(destination)){
+            throw new Error('Bạn không có quyền thực hiện');
+        }else if (! await this._check_permission(source) || ! await this._check_permission(destination)){
+            throw new Error('Bạn không có quyền thực hiện');
         }
         //prepare lines
         let unchanged_ids = lines.filter(l => l.id).map(l => l.id);
