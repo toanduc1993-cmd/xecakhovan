@@ -512,7 +512,9 @@ class WhInventory extends Model {
             let items = await this.lines.search([['inventory', '=', records[i].id]], {
                 orderBy: 'id ASC',
                 includes: ['product', 'unit', 'location', 'loc_from'],
-                fields: ['wh_inventory_line.*', 'product.name', 'unit.display_name', 'location.name', 'loc_from.name']
+                fields: ['wh_inventory_line.*', 'product.name', 'unit.display_name', 
+                'location.name', 'loc_from.name', 'product.code'
+            ]
             });
             record.lines = items;
             let carrier = await this.carrier.search([['wh_inventory_carrier.id', '=', record.id]], {includes: ['driver'], fields: ['wh_inventory_carrier.*', 'driver.mobile']});

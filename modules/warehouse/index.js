@@ -10,7 +10,9 @@ var root = {
     permissions: p,
     startpage: 'wh-startpage',
     router: core.Router(),
-    models: ['wh.warehouse', 'wh.storer', 'wh.location', 'wh.inventory']
+    models: ['wh.warehouse', 'wh.storer', 'wh.location', 'wh.inventory',
+        'wh.warehouse.user'
+    ]
 };
 
 /**

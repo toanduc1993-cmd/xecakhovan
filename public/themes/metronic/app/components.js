@@ -181,7 +181,7 @@ Vue.component('search-box', {
 
 var __select_cached = {};
 Vue.component('model-select', {
-  template: '<el-select v-model="val" filterable :loading="busy" :placeholder="placeholder" clearable="true" value-key="id" :disabled="readonly" @change="onChange"><el-option v-for="item in items" :key="item.id" :label="item[label]" :value="item"></el-option></el-select>',
+  template: '<el-select v-model="val" filterable :loading="busy" :placeholder="placeholder" clearable="true" :value-key="valueKey" :disabled="readonly" @change="onChange"><el-option v-for="item in items" :key="item[valueKey]" :label="item[label]" :value="item"></el-option></el-select>',
   props: {
     value: {},
     model: {},
@@ -209,7 +209,9 @@ Vue.component('model-select', {
   },
   watch: {
       value: function(val){
-        this.val = {id: val}
+        var v = {};
+        v[this.valueKey] = val;
+        this.val = v;
       },
       domains: function(val){
         //bo check vi neu check thi cho chon dia chi k chay
@@ -221,7 +223,7 @@ Vue.component('model-select', {
   },
   methods: {
       onChange: function () {
-          this.$emit('input', this.val.id);
+          this.$emit('input', this.val[this.valueKey]);
           this.$emit('change', this.val, this.model);
       },
       remoteSearch: function(query){
