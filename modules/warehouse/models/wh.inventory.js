@@ -142,6 +142,7 @@ class WhInventory extends Model {
             receive: auth.INV_RECEIVE.id,
             ship: auth.INV_SHIP.id,
             cancel: auth.INV_RECEIVE.id,
+            get_instock: auth.INV_INSTOCK.id,
         }
     }
     async init(){
