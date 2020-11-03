@@ -1,0 +1,70 @@
+script(type="text/x-template", id="tpl-location-picker")
+  div
+    .input-group
+      input.form-control(type='text', readonly, :value="location.name")
+      .input-group-append(@click="visible=true")
+        span#basic-addon2.input-group-text
+          i.la.la-search
+    el-dialog(:visible.sync="visible", title="Chọn vị trí trong kho")
+      .my-datatable
+        table.table.table-striped.table-hover.table-bordered
+          thead.my-datatable__head
+            tr.heading(role='row')
+              th Vị trí 
+              th Số lượng khả dụng (DV cơ bản)
+          tbody
+            tr(v-for="l in locations", @click="selected(l)").pointer
+              td {{l.name}}
+              td {{l.quantity}}
+      span(slot="footer")
+        button.btn.btn-primary(@click="load_data") Làm mới
+script.
+  Vue.component('location-picker', {
+    template: '#tpl-location-picker',
+    props: {
+      warehouse: {type: Number},
+      product: {type: Number},
+      value: {type: String}
+    },
+    data: function(){
+      return {
+        visible: false,
+        location: {name: '-Chọn-'},
+        locations: []
+      }
+    },
+    watch: {
+      warehouse: function(){
+        this.load_data();
+      },
+      product: function(){
+        this.load_data();
+      }
+    },
+    mounted: function(){
+      this.load_data();
+    },
+    methods: {
+      selected(item){
+        this.location = item;
+        this.$emit('input', item.location);
+        this.$emit('change', item);
+        this.visible = false;
+      },
+      load_data(){
+        if (!this.warehouse || !this.product) return;
+        var vm = this;
+        $fn.model.execute('wh.inventory', 'get_instock', [this.warehouse, this.product]).then(res => {
+          if (res.ok){
+            vm.locations = res.result;
+            if (vm.value){
+              var lo = vm.locations.find(l => l.location == vm.value);
+              if (lo){
+                vm.location = lo;
+              }
+            }
+          }
+        })
+      }
+    }
+  })

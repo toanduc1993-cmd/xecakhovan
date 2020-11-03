@@ -146,7 +146,7 @@ block main
                     th(style="min-width: 140px;") Best before
                     th(style="min-width: 140px;") HSD
                     th(style="min-width: 80px;") Giá
-                    th(style="min-width: 100px;", v-if="!(cols.loc_from && cols.loc_from.hide)") Từ Vị trí
+                    th(style="min-width: 120px;", v-if="!(cols.loc_from && cols.loc_from.hide)") Từ Vị trí
                     th(style="min-width: 100px;", v-if="!(cols.location && cols.location.hide)") Vị trí 
                     th(style="min-width: 140px;", v-if="!(cols.ship_date && cols.ship_date.hide)") Ngày xuất thực tế
                     th(style="min-width: 140px;") Ngày nhận thực thế
@@ -176,7 +176,7 @@ block main
                     td.editable
                       input(v-model.number="item.price")
                     td.editable(v-if="!(cols.loc_from && cols.loc_from.hide)")
-                      model-select(model="wh.location", v-model="item.loc_from", label="name", :domains="locFromDomains")
+                      location-picker(:warehouse="model.source", :product="item.product")
                     td.editable(v-if="!(cols.location && cols.location.hide)")
                       model-select(model="wh.location", v-model="item.location", label="name", :domains="locationDomains")
                     td.editable(v-if="!(cols.ship_date && cols.ship_date.hide)")
@@ -209,31 +209,19 @@ block main
                     td {{item.receive_date | date}}
                     td {{item.container_box}}
                     td {{item.container_pallet}}
-        
-    el-dialog(
-      title="Chọn kho đến"
-      :visible.sync="dialogDestination"
-    )
-      .kt-form
-        .form-group
-          select.form-control(v-model="nextPayload.destination")
-            option(v-for="d in nextDestinations", :value="d.id") {{d.name}}
-      span(slot="footer" class="dialog-footer")
-        button.btn.btn-secondary(@click="dialogDestination=false") Đóng
-        |  
-        button.btn.btn-primary(@click="_next_dest_selected") Ok
-
+    
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   link(rel='stylesheet', href='/vendors/summernote/summernote.css')
   style.
     #lines {overflow-x: auto}
-    #lines .table {width: auto;}
+    #lines > .table {width: auto;}
     .sidebar { overflow-y: auto; max-height: 620px;}
 block script
   include /components/productInput
   include /components/partyInput
   include /components/addressInput
+  include ./dl_location
   script(src="/vendors/vue-element/element.min.js")
   script(src="/vendors/summernote/summernote.min.js")
   script(src="/themes/metronic/app/components.js")

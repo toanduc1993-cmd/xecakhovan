@@ -144,8 +144,13 @@ class WhInventory extends Model {
             cancel: auth.INV_RECEIVE.id,
         }
     }
+    async init(){
+        await super.init();
+        await this._create_view();
+    }
     async sync(){
         await super.sync();
+        await this._create_view();
         const Enum = this.db.getModel('res.enum');
         await Enum.write({
             id: 'wh.inventory.in',
@@ -171,6 +176,15 @@ class WhInventory extends Model {
             evalue: 'wh.inventory.seq',
             description: "",
         })
+    }
+
+    _create_view(){
+        let text = `DROP VIEW IF EXISTS vw_inventory_instock;
+        CREATE VIEW vw_inventory_instock AS
+        SELECT qty_approved as quantity, product, location, inventory, 1 as status FROM ${this.lines.tableName} WHERE location IS NOT NULL AND status=3
+        UNION
+        SELECT -qty_approved as quantity, product, loc_from as location, inventory, status FROM ${this.lines.tableName} WHERE loc_from IS NOT NULL AND status IN (2,3,9)`
+        return this.pool.query(text);
     }
     async _count_inbound(product, location){
         let sql = `SELECT SUM(qty_approved) as quantity FROM ${this.lines.tableName} WHERE product=$1 AND location=$2 AND status=$3`;
@@ -199,6 +213,21 @@ class WhInventory extends Model {
         return assigned > 0;
     }
 
+    /**
+     * Lấy số lượng tồn kho khả dụng. Nếu muốn tồn thực tế thì cần thêm params.
+     * @param {Number} warehouse 
+     * @param {*} product 
+     */
+    async get_instock(warehouse, product){
+        let query = {
+            text: `SELECT SUM(i.quantity) as quantity, l.name, i.location FROM vw_inventory_instock i JOIN wh_location l ON i.location = l.id
+            WHERE l.warehouse=$1 AND i.product=$2
+            GROUP BY i.location, l.name`,
+            values: [warehouse, product]
+        }
+        let rs = await this.pool.query(query);
+        return rs.rows;
+    }
     async ship(id, lines){
         //TODO: ship hang theo chu hang?
         //receive one or more lines.
