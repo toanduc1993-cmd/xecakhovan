@@ -30,7 +30,7 @@ block subheader
 
 block main
   
-  .kt-portlet
+  .kt-portlet.kt-portlet--height-fluid
     .kt-portlet__head
       .kt-portlet__head-label
         h3.kt-portlet__head-title #{title}: {{model.code}}
@@ -67,7 +67,7 @@ block main
                 a.nav-link(data-toggle='tab', href='#kt_tabs_2', role='tab') Vận chuyển
               li.nav-item
                 a.nav-link(data-toggle='tab', href='#kt_tabs_3', role='tab') Người mua
-            .tab-content
+            .tab-content.sidebar
               #kt_tabs_1.tab-pane.active(role='tabpanel')    
                 .form-group
                   label Mã
@@ -229,6 +229,7 @@ block css
   style.
     #lines {overflow-x: auto}
     #lines .table {width: auto;}
+    .sidebar { overflow-y: auto; max-height: 580px;}
 block script
   include /components/productInput
   include /components/partyInput
