@@ -287,17 +287,50 @@ class WhInventory extends Model {
             //update or write new line
             await this.lines.write(line);
         }
-
         //update status to shipped or partly shipped
-        if (lines.length > 0){
-            let in_progress = await this.lines.count([['inventory', '=', id], ['status', '=', this.line_status.NEW.id]]);
-            let status = this.statuses.PARTLY_SHIPPED;
-            if (in_progress == 0){
-                status = this.statuses.SHIPPED;
-            }
-            await super.write({id, status: status.id});
-        }
+        await this._update_status(inv);
         return true;
+    }
+
+    async _update_status(inv, options){
+        let query = {
+            text: `SELECT COUNT(*) as total, status FROM ${this.lines.tableName} WHERE inventory=$1 GROUP BY status`,
+            values: [inv.id]
+        }
+        let pool = options && options._client ? options._client : this.pool;
+        let rs = await pool.query(query);
+        let _new = 0, _shipped = 0, _received = 0, total = 0;
+        for(let r in rs.rows){
+            switch (r.status){
+                case this.line_status.NEW.id: _new = r.total; break;
+                case this.line_status.SHIPPED.id: _shipped = r.total; break;
+                case this.line_status.RECEIVED.id: _received = r.total; break;
+            }
+            total += r.total;
+        }
+        let status = this.statuses.DRAFT;
+        let object = {id: inv.id}
+        if (_received >= total){
+            status = this.statuses.COMPLETED;
+            object.effective_date = new Date();
+        }else if (_received > 0){
+            status = this.statuses.IN_RECEIVING;
+        }else if (_shipped >= total) {
+            status = this.statuses.SHIPPED;
+            object.effective_date = new Date();
+        }else if (_shipped > 0){
+            status = this.statuses.PARTLY_SHIPPED;
+        }else if (_new > 0){
+            //no changes?
+        }
+        if (status.id != inv.status && 
+            inv.status != this.statuses.COMPLETED.id && 
+            inv.status != this.statuses.PROPOSAL.id && 
+            inv.status != this.statuses.CANCELLED.id){
+                object.status = status.id;
+                return super.write(object, options);
+        }
+        return inv;
     }
     
     async receive(id, lines){
@@ -375,14 +408,7 @@ class WhInventory extends Model {
             for(let line of new_lines){
                 await this.lines.write(line, {_client});
             }
-            let in_progress = await this.lines.count([['inventory', '=', id], ['status', '<>', this.line_status.RECEIVED.id]], {_client});
-            let inv_update = {id, status: status.id}
-            if (in_progress == 0){
-                status = this.statuses.COMPLETED;
-                inv_update.effective_date = new Date();
-            }
-            //update status if needed
-            await super.write(inv_update, {_client});
+            await this._update_status(inv, {_client});
             await _client.query("COMMIT");
             return true;
         }catch(e){
@@ -429,17 +455,7 @@ class WhInventory extends Model {
             for(let line of new_lines){
                 await this.lines.write(line, {_client});
             }
-
-            //TODO: update overall status
-            // let in_progress = await this.lines.count([['inventory', '=', id], ['status', '<>', this.line_status.RECEIVED.id]], {_client});
-            // let inv_update = {id, status: status.id}
-            // if (in_progress == 0){
-            //     status = this.statuses.COMPLETED;
-            //     inv_update.effective_date = new Date();
-            // }
-            // //update status if needed
-            // await super.write(inv_update, {_client});
-
+            await this._update_status(inv, {_client});
             await _client.query("COMMIT");
             return true;
         }catch(e){
