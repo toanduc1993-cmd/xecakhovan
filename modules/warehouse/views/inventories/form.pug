@@ -40,13 +40,13 @@ block main
             i.flaticon2-add-1
             | Thêm
           | &nbsp;
-          button.btn.btn-sm.btn-success(@click="receive")
+          button.btn.btn-sm.btn-success(@click="receive", v-if="!(cols.btn_receive && cols.btn_receive.hide)")
             i.flaticon2-download-1
             | Nhận 
           | &nbsp;
           button.btn.btn-sm.btn-primary(@click="ship", v-if="!(cols.ship_button && cols.ship_button.hide)")
             i.flaticon2-lorry
-            | Ship 
+            | Xuất kho
           | &nbsp;
           button.btn.btn-sm.btn-danger(@click="line_cancel")
             i.flaticon-cancel
@@ -142,14 +142,14 @@ block main
                     th Dự kiến 
                     th(style="min-width: 80px;") Đơn vị tính
                     th Xác nhận
-                    th Thực nhập
+                    th {{cols.qty_approve.text}}
                     th(style="min-width: 140px;") Best before
                     th(style="min-width: 140px;") HSD
                     th(style="min-width: 80px;") Giá
                     th(style="min-width: 100px;", v-if="!(cols.loc_from && cols.loc_from.hide)") Từ Vị trí
-                    th(style="min-width: 100px;") Vị trí 
-                    th(style="min-width: 140px;", v-if="!(cols.ship_date && cols.ship_date.hide)") Ngày chuyển
-                    th(style="min-width: 140px;") Ngày nhận
+                    th(style="min-width: 100px;", v-if="!(cols.location && cols.location.hide)") Vị trí 
+                    th(style="min-width: 140px;", v-if="!(cols.ship_date && cols.ship_date.hide)") Ngày xuất thực tế
+                    th(style="min-width: 140px;") Ngày nhận thực thế
                     th Mã Thùng
                     th Mã Pallet
                 tbody
@@ -177,7 +177,7 @@ block main
                       input(v-model.number="item.price")
                     td.editable(v-if="!(cols.loc_from && cols.loc_from.hide)")
                       model-select(model="wh.location", v-model="item.loc_from", label="name", :domains="locFromDomains")
-                    td.editable
+                    td.editable(v-if="!(cols.location && cols.location.hide)")
                       model-select(model="wh.location", v-model="item.location", label="name", :domains="locationDomains")
                     td.editable(v-if="!(cols.ship_date && cols.ship_date.hide)")
                       date-picker(v-model="item.ship_date")
@@ -204,7 +204,7 @@ block main
                     td {{item.expired_date | date}}
                     td {{item.price | number}}
                     td(v-if="!(cols.loc_from && cols.loc_from.hide)") {{item.loc_from_name}}
-                    td {{item.location_name}}
+                    td(v-if="!(cols.location && cols.location.hide)") {{item.location_name}}
                     td(v-if="!(cols.ship_date && cols.ship_date.hide)") {{item.ship_date | date}}
                     td {{item.receive_date | date}}
                     td {{item.container_box}}
@@ -244,12 +244,17 @@ block script
         loc_from: {hide: true},
         ship_date: {hide: true},
         ship_button: {hide: true},
-        source: {hide: true, default: #{blackhole}}
+        source: {hide: true, default: #{blackhole}},
+        qty_approve: {text: 'Thực nhập'}
       },
       ship: {
-        destination: {hide: true, default: #{blackhole}}
+        destination: {hide: true, default: #{blackhole}},
+        location: {hide: true},
+        qty_approve: {text: 'Thực xuất'},
+        btn_receive: {hide: true}
       },
       internal: {
+        qty_approve: {text: 'Thực tế'}
       }
     }
     function blockTable(text){

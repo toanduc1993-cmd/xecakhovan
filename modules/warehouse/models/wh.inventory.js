@@ -60,14 +60,14 @@ class WhInventory extends Model {
             DRAFT: {id: 1, text: "Mới"},
             PROPOSAL: {id: 10, text: "_Proposal"},
             IN_RECEIVING: {id: 20, text: "Nhập một phần"},
-            PARTLY_SHIPPED: {id: 21, text: "Chuyển một phần"},
-            SHIPPED: {id: 21, text: "Đã chuyển"},
+            PARTLY_SHIPPED: {id: 21, text: "Xuất một phần"},
+            SHIPPED: {id: 21, text: "Đã xuất kho"},
             COMPLETED: {id: 30, text: "Hoàn thành"},
             CANCELLED: {id: 99, text: "Hủy"},
         }
         this.line_status = {
             NEW: {id: 1, text: 'Mới'},
-            SHIPPED: {id: 2, text: 'Đã chuyển'},
+            SHIPPED: {id: 2, text: 'Đã xuất kho'},
             RECEIVED: {id: 3, text: 'Đã nhận'},
             PROPOSAL: {id: 9, text: '_PROPOSAL'},
             CANCELED: {id: 8, text: 'Hủy'},
@@ -96,6 +96,7 @@ class WhInventory extends Model {
                 types: [
                     {id: 20, text: 'Xuất bán'},
                     {id: 21, text: 'Xuất điều chỉnh'},
+                    {id: 22, text: 'Xuất hủy'},
                 ]
             },
             SHIP_TO_CUSTOMER: {
