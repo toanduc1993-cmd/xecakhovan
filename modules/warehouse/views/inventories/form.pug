@@ -165,7 +165,7 @@ block main
                     td.editable
                       input(v-model.number="item.quantity")
                     td.editable
-                      model-select(model="res.unit", v-model="item.unit", :domains="uom_domains" label="display_name")
+                      model-select(model="product", v-model="item.unit", :domains="item.product", method="get_units", label="name")
                     td.editable
                       input(v-model.number="item.qty_approved")
                     td

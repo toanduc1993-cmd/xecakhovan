@@ -49,6 +49,7 @@ class Product extends Model {
     permissions(){
         return {
             read: true,
+            get_units: true,
             write: auth.MANAGE.id
         }
     }
@@ -90,6 +91,20 @@ class Product extends Model {
         }
         return rs;
     }
+
+    async get_units(product){
+        let units = await this.units.search([['product', '=', product]], {
+            includes: ['unit'],
+            fields: ['unit.id', 'unit.display_name', 'unit.factor']
+        });
+        return units.map(u => {
+            u.id = u.unit_id;
+            u.name = u.unit_display_name;
+            u.factor = u.unit_factor;
+            return u;
+        })
+    }
+
     async read(domains, options){
         let records = await super.search(domains, options);
         for(let i=0; i<records.length; i++){
