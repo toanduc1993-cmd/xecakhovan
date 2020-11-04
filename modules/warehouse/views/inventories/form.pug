@@ -155,8 +155,8 @@ block main
                     th(style="min-width: 80px;") Đơn vị tính
                     th Xác nhận
                     th {{cols.qty_approve.text}}
-                    th(style="min-width: 140px;") Best before
-                    th(style="min-width: 140px;") HSD
+                    th(style="min-width: 140px;", v-if="!(cols.best_before_date && cols.best_before_date.hide)") Best before
+                    th(style="min-width: 140px;", v-if="!(cols.expired_date && cols.expired_date.hide)") HSD
                     th(style="min-width: 80px;") Giá
                     th(style="min-width: 120px;", v-if="!(cols.loc_from && cols.loc_from.hide)") Từ Vị trí
                     th(style="min-width: 100px;", v-if="!(cols.location && cols.location.hide)") Vị trí 
@@ -181,9 +181,9 @@ block main
                     td.editable
                       input(v-model.number="item.qty_approved")
                     td
-                    td.editable
+                    td.editable(v-if="!(cols.best_before_date && cols.best_before_date.hide)")
                       date-picker(v-model="item.best_before_date")
-                    td.editable
+                    td.editable(v-if="!(cols.expired_date && cols.expired_date.hide)")
                       date-picker(v-model="item.expired_date")
                     td.editable
                       input(v-model.number="item.price")
@@ -212,11 +212,13 @@ block main
                     td {{item.unit_display_name}}
                     td 
                     td.text-right {{item.qty_approved | number}}
-                    td {{item.best_before_date | date}}
-                    td {{item.expired_date | date}}
+                    td(v-if="!(cols.best_before_date && cols.best_before_date.hide)") {{item.best_before_date | date}}
+                    td(v-if="!(cols.expired_date && cols.expired_date.hide)") {{item.expired_date | date}}
                     td {{item.price | number}}
                     td(v-if="!(cols.loc_from && cols.loc_from.hide)") {{item.loc_from_name}}
-                    td(v-if="!(cols.location && cols.location.hide)") {{item.location_name}}
+                    td(v-if="!(cols.location && cols.location.hide)", :class='{editable: item.status==2}')
+                      span(v-if="item.status!=2") {{item.location_name}}
+                      model-select(model="wh.location", v-model="item.location", label="name", :domains="locationDomains", v-if="item.status==2")
                     td(v-if="!(cols.ship_date && cols.ship_date.hide)") {{item.ship_date | date}}
                     td {{item.receive_date | date}}
                     td {{item.container_box}}
@@ -251,10 +253,14 @@ block script
         destination: {hide: true, default: #{blackhole}},
         location: {hide: true},
         qty_approve: {text: 'Thực xuất'},
-        btn_receive: {hide: true}
+        btn_receive: {hide: true},
+        best_before_date: {hide: true},
+        expired_date: {hide: true}
       },
       internal: {
-        qty_approve: {text: 'Thực tế'}
+        qty_approve: {text: 'Thực tế'},
+        best_before_date: {hide: true},
+        expired_date: {hide: true}
       }
     }
     function blockTable(text){

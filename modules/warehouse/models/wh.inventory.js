@@ -486,7 +486,7 @@ class WhInventory extends Model {
                 throw new Error('Invalid operation data');
             }
             //truong hop la phieu xuat kho, khong the nhan truoc khi ship;
-            if (inv.operation == this.operations.SHIP.id){
+            if (inv.operation == this.operations.SHIP.id || inv.operation == this.operations.INTERNAL.id){
                 if (_line.status != this.line_status.SHIPPED.id){
                     throw new Error('Không thể nhận hàng thuộc trạng thái hiện tại');
                 }
