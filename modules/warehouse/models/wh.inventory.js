@@ -271,36 +271,11 @@ class WhInventory extends Model {
         if (! await this._check_permission(inv.source)){
             throw new Error('Bạn không có quyền thực hiện');
         }
-        let proposed = [];
-        try{
-            for(let line of lines){
-                await this.lines.write(line);
-                proposed.push(line);
-                //TODO: chưa tính đến ngày nhận và ngày ship
-                // => tổng tồn kho sẽ dương nhưng xem theo từng khoảng ngày có thể sẽ bị âm.
-                let inbound = await this._count_inbound(line.product, line.loc_from);
-                let outbound = await this._count_outbound(line.product, line.loc_from, true);
-                if (outbound > inbound){
-                    throw new Error('Xuất vượt tồn kho');
-                }
-            }
-        }catch(e){
-            //reverse
-            //not every thing is reversed
-            for(let line of proposed){
-                line.status = this.line_status.NEW.id;
-                line.qty_approved = 0;
-                await this.lines.write(line);
-            }
-            throw e;
-        }
-
-        //everything ok. let make it real.
+        //try to ship each line. _fifo will make sure the instock is sufficient
         let _client = await this.pool.connect();
-        try{
-            //update all or none
-            await _client.query("BEGIN");
-            for(let line of lines){
+        for(let line of lines){
+            try{
+                await _client.query("BEGIN");
                 if (line.qty_approved == line.qty_base){
                     line.status = this.line_status.SHIPPED.id;
                 }else if (line.qty_approved < line.qty_base){
@@ -325,18 +300,16 @@ class WhInventory extends Model {
                 await this._fifo(inv, line, {_client});
                 //update or write new line
                 await this.lines.write(line, {_client});
+                await _client.query("COMMIT");
+            }catch(e){
+                await _client.query("ROLLBACK");
+                //push product back in queue?
+                throw e;
             }
-            //update status to shipped or partly shipped
-            await this._update_status(inv);
-
-            await _client.query("COMMIT");
-        }catch(e){
-            await _client.query("ROLLBACK");
-            //push product back in queue?
-            throw e;
-        } finally {
-            _client.release();
         }
+        //update status to shipped or partly shipped
+        await this._update_status(inv);
+        _client.release();
         return true;
     }
 
@@ -387,30 +360,43 @@ class WhInventory extends Model {
          * nghĩa là redis báo k đủ tồn kho.
          * Trường hợp 2: sau khi set thì qty_instock < 0 => db redis sai.
          */
+        let card = await this.db.redis.zcard(`whfifo:${inv.source}:${line.product}`);
+        card = parseInt(card);
+        if (card < line.qty_approved){
+            throw new Error('Tồn kho không đủ')
+        }
+        let candidates = [];
         try{
-            let candidates = await this.db.redis.zpopmin(`whfifo:${inv.source}:${line.product}`, line.qty_approved);
+            candidates = await this.db.redis.zpopmin(`whfifo:${inv.source}:${line.product}`, line.qty_approved);
+            let _can = [];
             let count = {};
-            for(let c of candidates){
-                let line_id = c.split(':')[0];
+            for(let i=0; i<candidates.length-1; i += 2){
+                let line_id = candidates[i].split(':')[0];
+                _can.push({line_id, score: candidates[i+1]});
                 if (!count[line_id]) {count[line_id] = 0}
                 count[line_id]++;
             }
+            candidates = _can;
             let source_lines = Object.keys(count);
             for(let sl of source_lines){
-                await options._client.query({
-                    text: `UPDATE ${this.lines.tableName} SET qty_instock=qty_instock - $1 WHERE id=$2`,
+                let result = await options._client.query({
+                    text: `UPDATE ${this.lines.tableName} SET qty_instock=qty_instock - $1 WHERE id=$2 RETURNING qty_instock as instock`,
                     values: [count[sl], parseInt(sl)]
-                })
+                });
+                result = result.rows[0];
+                if (result.instock < 0){
+                    throw new Error('Không thể xuất vượt giới hạn');
+                }
             }
             return {
                 candidates,
-                error: null
             };
         }catch(e){
-            return {
-                candidates,
-                error: e
+            //push candidates back
+            for(let c of candidates){
+                await this.db.redis.zadd(`whfifo:${inv.source}:${line.product}`, c.score, c.line_id);
             }
+            throw e;
         }
     }
     async _push_in_queue(inv, line){
