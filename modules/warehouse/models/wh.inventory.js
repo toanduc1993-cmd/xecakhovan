@@ -1,4 +1,6 @@
 const {Model, DATATYPES} = require('template-core').models;
+const moment = require('moment');
+const { option } = require('yargs');
 const auth = require('../auth');
 
 class WhInventory extends Model {
@@ -30,6 +32,7 @@ class WhInventory extends Model {
             unit: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'res.unit'}, label: 'Đơn vị'},
             qty_base: {datatype: DATATYPES.FLOAT, required: true, label: 'Số lượng dự kiến (đơn vị cơ bản)'},
             qty_approved: {datatype: DATATYPES.FLOAT, required: true, label: 'Xác nhận'}, //so luong thuc nhan, tinh theo don vi co ban
+            qty_instock: {datatype: DATATYPES.FLOAT, required: true, label: ''}, //số lượng hàng còn lại
             ship_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày chuyển hàng'},
             receive_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày nhận'},
             best_before_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Best before'},
@@ -293,33 +296,47 @@ class WhInventory extends Model {
         }
 
         //everything ok. let make it real.
-        //should in transaction?
-        for(let line of lines){
-            if (line.qty_approved == line.qty_base){
-                line.status = this.line_status.SHIPPED.id;
-            }else if (line.qty_approved < line.qty_base){
-                let remain = line.qty_base - line.qty_approved;
-                let unit = await Unit.findById(line.unit);
-                //update old row quantity
-                await this.lines.write({
-                    id: line.id, 
-                    status: this.line_status.NEW.id, 
-                    qty_approved: 0,
-                    qty_base: remain, 
-                    quantity: Unit.to_unit_quantity(unit, remain)});
-                delete line.id;
-                line.qty_base = line.qty_approved;
-                line.quantity = Unit.to_unit_quantity(unit, line.qty_base);
-                line.status = this.line_status.SHIPPED.id;
+        let _client = await this.pool.connect();
+        try{
+            //update all or none
+            await _client.query("BEGIN");
+            for(let line of lines){
+                if (line.qty_approved == line.qty_base){
+                    line.status = this.line_status.SHIPPED.id;
+                }else if (line.qty_approved < line.qty_base){
+                    let remain = line.qty_base - line.qty_approved;
+                    let unit = await Unit.findById(line.unit);
+                    //update old row quantity
+                    await this.lines.write({
+                        id: line.id, 
+                        status: this.line_status.NEW.id, 
+                        qty_approved: 0,
+                        qty_base: remain, 
+                        quantity: Unit.to_unit_quantity(unit, remain)}, {_client});
+                    delete line.id;
+                    line.qty_base = line.qty_approved;
+                    line.quantity = Unit.to_unit_quantity(unit, line.qty_base);
+                    line.status = this.line_status.SHIPPED.id;
+                }
+                if (!line.ship_date){
+                    line.ship_date = new Date();
+                }
+                //assuming FIFO
+                await this._fifo(inv, line, {_client});
+                //update or write new line
+                await this.lines.write(line, {_client});
             }
-            if (!line.ship_date){
-                line.ship_date = new Date();
-            }
-            //update or write new line
-            await this.lines.write(line);
+            //update status to shipped or partly shipped
+            await this._update_status(inv);
+
+            await _client.query("COMMIT");
+        }catch(e){
+            await _client.query("ROLLBACK");
+            //push product back in queue?
+            throw e;
+        } finally {
+            _client.release();
         }
-        //update status to shipped or partly shipped
-        await this._update_status(inv);
         return true;
     }
 
@@ -364,7 +381,52 @@ class WhInventory extends Model {
         }
         return inv;
     }
-    
+    async _fifo(inv, line, options){
+        /**
+         * NOTES: xử lý như thế nào nếu candidates không bằng qty_approved?
+         * nghĩa là redis báo k đủ tồn kho.
+         * Trường hợp 2: sau khi set thì qty_instock < 0 => db redis sai.
+         */
+        try{
+            let candidates = await this.db.redis.zpopmin(`whfifo:${inv.source}:${line.product}`, line.qty_approved);
+            let count = {};
+            for(let c of candidates){
+                let line_id = c.split(':')[0];
+                if (!count[line_id]) {count[line_id] = 0}
+                count[line_id]++;
+            }
+            let source_lines = Object.keys(count);
+            for(let sl of source_lines){
+                await options._client.query({
+                    text: `UPDATE ${this.lines.tableName} SET qty_instock=qty_instock - $1 WHERE id=$2`,
+                    values: [count[sl], parseInt(sl)]
+                })
+            }
+            return {
+                candidates,
+                error: null
+            };
+        }catch(e){
+            return {
+                candidates,
+                error: e
+            }
+        }
+    }
+    async _push_in_queue(inv, line){
+        if (line.status == this.line_status.RECEIVED.id){
+            for(let i=0; i<line.qty_approved; i++){
+                let score = 0;
+                if (line.expired_date){
+                    score = moment(line.expired_date).unix();
+                }else{
+                    score = moment(line.receive_date).add(5, 'years').unix();
+                }
+                await this.db.redis.zadd(`whfifo:${inv.destination}:${line.product}`, score, `${line.id}:${i}`);
+            }
+        }
+    }
+
     async receive(id, lines){
         //receive one or more lines.
         let inv = await this.findById(id);
@@ -400,6 +462,7 @@ class WhInventory extends Model {
 
             if (!line.qty_approved || line.qty_approved == _line.qty_base){
                 line.qty_approved = _line.qty_base;
+                line.qty_instock = line.qty_approved;
                 if (!line.receive_date){
                     line.receive_date = new Date();
                 }
@@ -410,6 +473,7 @@ class WhInventory extends Model {
                 new_lines.push({id: line.id, qty_base: remain, quantity: Unit.to_unit_quantity(unit, remain)});
                 delete line.id;
                 line.qty_base = line.qty_approved;
+                line.qty_instock = line.qty_approved;
                 line.quantity = Unit.to_unit_quantity(unit, line.qty_base);
                 line.status = this.line_status.RECEIVED.id;
                 if (!line.receive_date){
@@ -429,26 +493,32 @@ class WhInventory extends Model {
             }
         }
         
-        let status = this.statuses.IN_RECEIVING;
         let _client = await this.pool.connect();
         try{
             //update all or none
             await _client.query("BEGIN");
             for(let line of lines){
-                await this.lines.write(line, {_client});
+                let r = await this.lines.write(line, {_client});
+                line.id = r.id;
             }
             for(let line of new_lines){
                 await this.lines.write(line, {_client});
             }
             await this._update_status(inv, {_client});
             await _client.query("COMMIT");
-            return true;
         }catch(e){
             await _client.query("ROLLBACK");
             throw e;
         } finally {
             _client.release();
         }
+
+        //new_lines is the lines with status is new. does not need to handle those
+        for(let line of lines){
+            this._push_in_queue(inv, line).catch(e => {
+            });
+        }
+        return true;
     }
 
     async cancel(id, lines){
@@ -572,6 +642,7 @@ class WhInventory extends Model {
             line.qty_base = Unit.to_base_quantity(unit, line.quantity);
             line.status = this.line_status.NEW.id;
             line.qty_approved = 0;
+            line.qty_instock = 0;
         }
         let _client = await this.pool.connect();
         try{
