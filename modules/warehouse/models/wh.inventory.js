@@ -413,6 +413,25 @@ class WhInventory extends Model {
         }
     }
 
+    async sync_instock_queue(line_id){
+        let line = await this.lines.findById(line_id);
+        let inv = await this.findById(line.inventory);
+        if (line.status == this.line_status.RECEIVED.id && line.location){
+            for(let i=line.qty_instock; i<line.qty_approved; i++){
+                this.db.redis.zrem(`whfifo:${inv.destination}:${line.product}`, `${line.id}:${i}`);
+            }
+            for(let i=0; i<line.qty_instock; i++){
+                let score = 0;
+                if (line.expired_date){
+                    score = moment(line.expired_date).unix();
+                }else{
+                    score = moment(line.receive_date).add(5, 'years').unix();
+                }
+                await this.db.redis.zadd(`whfifo:${inv.destination}:${line.product}`, score, `${line.id}:${i}`);
+            }
+        }
+    }
+
     async receive(id, lines){
         //receive one or more lines.
         let inv = await this.findById(id);
