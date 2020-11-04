@@ -211,7 +211,8 @@ block main
                     td {{item.product_name}}
                     td.text-right {{ $fn.format.number(item.quantity, '0,0.00')}}
                     td {{item.unit_display_name}}
-                    td 
+                    td(:class='{editable: item.status==2}')
+                      input.form-control(v-model="item.qty_approved", v-if="item.status==2")
                     td.text-right {{item.qty_approved | number}}
                     td(v-if="!(cols.best_before_date && cols.best_before_date.hide)") {{item.best_before_date | date}}
                     td(v-if="!(cols.expired_date && cols.expired_date.hide)") {{item.expired_date | date}}

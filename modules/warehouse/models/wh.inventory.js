@@ -506,7 +506,11 @@ class WhInventory extends Model {
             }else if (line.qty_approved < _line.qty_base){
                 let unit = await Unit.findById(line.unit);
                 let remain = line.qty_base - line.qty_approved;
-                new_lines.push({id: line.id, qty_base: remain, quantity: Unit.to_unit_quantity(unit, remain)});
+                let update = {id: line.id, qty_base: remain, quantity: Unit.to_unit_quantity(unit, remain)};
+                if (_line.status == this.line_status.SHIPPED.id){
+                    update.qty_approved = remain;
+                }
+                new_lines.push(update);
                 delete line.id;
                 line.qty_base = line.qty_approved;
                 line.qty_instock = line.qty_approved;
