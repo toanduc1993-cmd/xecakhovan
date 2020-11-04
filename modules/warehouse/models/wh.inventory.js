@@ -232,6 +232,15 @@ class WhInventory extends Model {
         let rs = await this.pool.query(query);
         return rs.rows;
     }
+    async get_instock_sum(warehouse, product){
+        let query = {
+            text: `SELECT SUM(i.quantity) as quantity FROM vw_inventory_instock i JOIN wh_location l ON i.location = l.id
+            WHERE l.warehouse=$1 AND i.product=$2`,
+            values: [warehouse, product]
+        }
+        let rs = await this.pool.query(query);
+        return (rs.rows[0].quantity || 0);
+    }
     async ship(id, lines){
         //TODO: ship hang theo chu hang?
         //receive one or more lines.
@@ -355,15 +364,37 @@ class WhInventory extends Model {
         return inv;
     }
     async _fifo(inv, line, options){
-        /**
-         * NOTES: xử lý như thế nào nếu candidates không bằng qty_approved?
-         * nghĩa là redis báo k đủ tồn kho.
-         * Trường hợp 2: sau khi set thì qty_instock < 0 => db redis sai.
-         */
         let card = await this.db.redis.zcard(`whfifo:${inv.source}:${line.product}`);
         card = parseInt(card);
         if (card < line.qty_approved){
-            throw new Error('Tồn kho không đủ')
+            //initiate self correction process
+            let real_instock = await this.get_instock_sum(inv.source, line.product);
+            if (real_instock < line.qty_approved){
+                throw new Error('Tồn kho không đủ')
+            }else{
+                let lines = await this.lines.search([['product', '=', line.product], 
+                ['qty_instock', '>', 0], 
+                ['status', '=', this.line_status.RECEIVED.id],
+                ['location.warehouse', '=', inv.source]], {
+                    includes: ['location'],
+                    fields: ['wh_inventory_line.*', 'location.warehouse']
+                });
+                for(let line of lines){
+                    for(let i=line.qty_instock; i<line.qty_approved; i++){
+                        this.db.redis.zrem(`whfifo:${inv.source}:${line.product}`, `${line.id}:${i}`);
+                    }
+                    for(let i=0; i<line.qty_instock; i++){
+                        let score = 0;
+                        if (line.expired_date){
+                            score = moment(line.expired_date).unix();
+                        }else{
+                            score = moment(line.receive_date).add(5, 'years').unix();
+                        }
+                        this.db.redis.zadd(`whfifo:${inv.source}:${line.product}`, score, `${line.id}:${i}`);
+                    }
+                }
+                throw new Error('E100: Vui lòng thử lại');
+            }
         }
         let candidates = [];
         try{
