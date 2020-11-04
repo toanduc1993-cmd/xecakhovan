@@ -2,7 +2,7 @@ script(type="text/x-template", id="tpl-location-picker")
   div
     .input-group
       input.form-control(type='text', readonly, :value="location.name")
-      .input-group-append(@click="visible=true")
+      .input-group-append(@click="open")
         span#basic-addon2.input-group-text
           i.la.la-search
     el-dialog(:visible.sync="visible", title="Chọn vị trí trong kho")
@@ -41,10 +41,11 @@ script.
         this.load_data();
       }
     },
-    mounted: function(){
-      this.load_data();
-    },
     methods: {
+      open(){
+        this.load_data();
+        this.visible = true;
+      },
       selected(item){
         this.location = item;
         this.$emit('input', item.location);
