@@ -331,7 +331,8 @@ class WhInventory extends Model {
         let pool = options && options._client ? options._client : this.pool;
         let rs = await pool.query(query);
         let _new = 0, _shipped = 0, _received = 0, total = 0;
-        for(let r in rs.rows){
+        for(let r of rs.rows){
+            r.total = parseInt(r.total);
             switch (r.status){
                 case this.line_status.NEW.id: _new = r.total; break;
                 case this.line_status.SHIPPED.id: _shipped = r.total; break;
