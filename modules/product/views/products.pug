@@ -100,6 +100,10 @@ block main
         label Đơn vị tính mặc định 
         model-select(v-model="modal.form.default_uom", model="res.unit", label="display_name", :domains="unitDomains")
       .form-group
+        label Đơn vị đóng gói
+        el-select(v-model="modal.form.units", multiple, filterable, remote, :remote-method="unitSearch")
+          el-option(v-for="item in unit_options", :key="item.id", :value="item.id", :label="item.display_name")
+      .form-group
         label Giá list
         input.form-control(type='text', v-model.number="modal.form.list_price")
       .form-group
@@ -157,7 +161,7 @@ block script
       return 3;
     }
     var templateModel = { name: '', code: '', category_id: '', manufacturer_id: '', attributes: [], 
-    default_uom: '',
+    default_uom: '', units: [],
     list_price: '',
     image: '',
     purchasable: true, salable: true};
@@ -181,7 +185,8 @@ block script
           edit: false, visible: false,
           _origin: null,
           form: Object.assign({}, templateModel)
-        }
+        },
+        unit_options: []
       },
       computed: {
         selected: function(){
@@ -192,6 +197,24 @@ block script
         this._read();
       },
       methods: {
+        unitSearch(query){
+          if (query !== '') {
+            this.loading = true;
+            var vm = this;
+            $fn.model.execute('res.unit', 'search', [[], {category: 'unit', q: query}]).then(res => {
+              if (res.ok){
+                vm.unit_options = res.result.map(u => {
+                  u.display_name = u.display_name + " = "+u.factor+" DV cơ bản";
+                  return u;
+                });
+              }else{
+                vm.unit_options = [];
+              }
+            })
+          } else {
+            this.unit_options = [];
+          }
+        },
         onCategoryChange: function(data, model){
           if (!data.id) return;
           if (data.attributes && !categoryCache[data.id]){
@@ -292,6 +315,11 @@ block script
             this.modal.is_new = false;
             this.modal.visible = true;
             this.modal.title = "Cập nhật: " + this.modal.form.name;
+            this.unit_options = res.body.data.units_full.map(u => {
+              u.id = u.unit_id;
+              u.display_name = u.unit_display_name + " = " + u.unit_factor + " DV cơ bản";
+              return u;
+            })
             this.onCategoryChange({id: this.modal.form.category_id}, "product.category")
           });
         },

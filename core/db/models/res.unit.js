@@ -14,6 +14,7 @@ class ResourceUnit extends Model {
             category_id: {datatype: DATATYPES.INTEGER, relationship: {to: 'res_unit_category', model: categories, ondelete: "CASCADE"}}
         }, db)
         this.categories = categories;
+        this._query_search_fields = ['code', 'display_name'];
         this.name = 'res.unit';
     }
 

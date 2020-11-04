@@ -1,4 +1,5 @@
 const {Model, DATATYPES} = require('template-core').models;
+const { option } = require('yargs');
 const auth = require('../auth');
 
 class Product extends Model {
@@ -28,6 +29,13 @@ class Product extends Model {
             double_value: {datatype: "DOUBLE PRECISION"},
             unit_id: {datatype: "integer", relationship: {to: "res_unit", model: unitModel}}
         }, db);
+
+        //a product is associated with multiple packing units
+        this.units = new Model("product_units", {
+            product: {pk: true, datatype: DATATYPES.INTEGER, relationship: {model: this, ondelete: 'CASCADE'}},
+            unit: {pk: true, datatype: DATATYPES.INTEGER, relationship: {model: unitModel, ondelete: 'CASCADE'}},
+        }, db);
+        db.register_instance('product.units', this.units);
     }
     async init(){
         await super.init();
@@ -67,6 +75,19 @@ class Product extends Model {
                 }
             }
         }
+        if (args.units){
+            let current_units = await this.units.search([['product', '=', rs.id]]);
+            for(let unit of current_units){
+                if (!args.units.find(u => u == unit.unit)){
+                    await this.units.remove([['product', '=', rs.id], ['unit', '=', unit.unit]]);
+                }else{
+                    args.units = args.units.filter(u => u.unit != unit.unit);
+                }
+            }
+            for(let unit of args.units){
+                await this.units.write({product: rs.id, unit}, {return: false});
+            }
+        }
         return rs;
     }
     async read(domains, options){
@@ -91,6 +112,12 @@ class Product extends Model {
                     value
                 }
             });
+            let units = await this.units.search([['product', '=', records[i].id]], {
+                includes: ['unit'],
+                fields: ['unit.id', 'unit.display_name', 'unit.factor']
+            });
+            records[i].units = units.map(u => u.unit_id);
+            records[i].units_full = units;
         }
         return records;
     }
