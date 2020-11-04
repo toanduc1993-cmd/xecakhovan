@@ -8,16 +8,28 @@ block subheader
       a.btn.btn-secondary(href=url("wh-inv", {operation: operation.key}))
         i.flaticon2-back
         | Quay lại
-        
-      button.btn.btn-icon.btn-success(@click="_save", title="Lưu", v-if="editable")
-        i.fa.fa-save
-      //- button.btn.btn-icon.btn-success(@click="_exec_wrap(state.action)", :title="state.action_text", v-if="buttonNextVisible")
-      //-   i.fa.fa-check
-      //- button.btn.btn-icon.btn-secondary(@click="_exec('cancel')", title="Hủy đơn hàng", v-if="model.id")
-      //-   i.flaticon2-delete
+      h3.kt-subheader__title #{title}: {{model.code}}
       
     .kt-subheader__toolbar
       .kt-subheader__wrapper
+        button.btn.btn-bold.btn-success(@click="_save", title="Lưu", v-if="editable")
+          i.fa.fa-save
+          | Lưu
+        button.btn.btn-bold.btn-sm.btn-primary(@click="add_blank()", :disabled="!editable")
+          i.flaticon2-add-1
+          | Thêm
+        button.btn.btn-bold.btn-sm.btn-success(@click="receive", v-if="!(cols.btn_receive && cols.btn_receive.hide)")
+          i.flaticon2-download-1
+          | Nhận 
+        button.btn.btn-bold.btn-sm.btn-primary(@click="ship", v-if="!(cols.ship_button && cols.ship_button.hide)")
+          i.flaticon2-lorry
+          | Xuất kho
+        button.btn.btn-bold.btn-sm.btn-danger(@click="line_cancel")
+          i.flaticon-cancel
+          | Hủy 
+        button.btn.btn-bold.btn-sm.btn-danger(@click="line_delete()", :disabled="!editable")
+          i.flaticon2-trash
+          | Xóa
         .dropdown.dropdown-inline()
           a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
             | Actions
@@ -31,30 +43,30 @@ block subheader
 block main
   
   .kt-portlet.kt-portlet--height-fluid
-    .kt-portlet__head
-      .kt-portlet__head-label
-        h3.kt-portlet__head-title #{title}: {{model.code}}
-      .kt-portlet__head-toolbar
-        .kt-portlet__head-actions
-          button.btn.btn-sm.btn-primary(@click="add_blank()", :disabled="!editable")
-            i.flaticon2-add-1
-            | Thêm
-          | &nbsp;
-          button.btn.btn-sm.btn-success(@click="receive", v-if="!(cols.btn_receive && cols.btn_receive.hide)")
-            i.flaticon2-download-1
-            | Nhận 
-          | &nbsp;
-          button.btn.btn-sm.btn-primary(@click="ship", v-if="!(cols.ship_button && cols.ship_button.hide)")
-            i.flaticon2-lorry
-            | Xuất kho
-          | &nbsp;
-          button.btn.btn-sm.btn-danger(@click="line_cancel")
-            i.flaticon-cancel
-            | Hủy 
-          | &nbsp;
-          button.btn.btn-sm.btn-danger(@click="line_delete()", :disabled="!editable")
-            i.flaticon2-trash
-            | Xóa
+    //- .kt-portlet__head
+    //-   .kt-portlet__head-label
+    //-     h3.kt-portlet__head-title #{title}: {{model.code}}
+    //-   .kt-portlet__head-toolbar
+    //-     .kt-portlet__head-actions
+    //-       button.btn.btn-sm.btn-primary(@click="add_blank()", :disabled="!editable")
+    //-         i.flaticon2-add-1
+    //-         | Thêm
+    //-       | &nbsp;
+    //-       button.btn.btn-sm.btn-success(@click="receive", v-if="!(cols.btn_receive && cols.btn_receive.hide)")
+    //-         i.flaticon2-download-1
+    //-         | Nhận 
+    //-       | &nbsp;
+    //-       button.btn.btn-sm.btn-primary(@click="ship", v-if="!(cols.ship_button && cols.ship_button.hide)")
+    //-         i.flaticon2-lorry
+    //-         | Xuất kho
+    //-       | &nbsp;
+    //-       button.btn.btn-sm.btn-danger(@click="line_cancel")
+    //-         i.flaticon-cancel
+    //-         | Hủy 
+    //-       | &nbsp;
+    //-       button.btn.btn-sm.btn-danger(@click="line_delete()", :disabled="!editable")
+    //-         i.flaticon2-trash
+    //-         | Xóa
 
     .kt-portlet__body
       .kt-form
@@ -69,9 +81,9 @@ block main
                 a.nav-link(data-toggle='tab', href='#kt_tabs_3', role='tab') Người mua
             .tab-content.sidebar
               #kt_tabs_1.tab-pane.active(role='tabpanel')    
-                .form-group
-                  label Mã
-                  input.form-control(type='text', v-model="model.code", disabled)
+                //- .form-group
+                //-   label Mã
+                //-   input.form-control(type='text', v-model="model.code", disabled)
                 .form-group
                   label Số tham chiếu 
                   input.form-control(type='text', v-model="model.reference")
@@ -216,7 +228,7 @@ block css
   style.
     #lines {overflow-x: auto}
     #lines > .table {width: auto;}
-    .sidebar { overflow-y: auto; max-height: 620px;}
+    .sidebar { overflow-y: auto; max-height: 660px;}
 block script
   include /components/productInput
   include /components/partyInput
