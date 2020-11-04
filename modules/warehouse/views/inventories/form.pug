@@ -43,31 +43,6 @@ block subheader
 block main
   
   .kt-portlet.kt-portlet--height-fluid
-    //- .kt-portlet__head
-    //-   .kt-portlet__head-label
-    //-     h3.kt-portlet__head-title #{title}: {{model.code}}
-    //-   .kt-portlet__head-toolbar
-    //-     .kt-portlet__head-actions
-    //-       button.btn.btn-sm.btn-primary(@click="add_blank()", :disabled="!editable")
-    //-         i.flaticon2-add-1
-    //-         | Thêm
-    //-       | &nbsp;
-    //-       button.btn.btn-sm.btn-success(@click="receive", v-if="!(cols.btn_receive && cols.btn_receive.hide)")
-    //-         i.flaticon2-download-1
-    //-         | Nhận 
-    //-       | &nbsp;
-    //-       button.btn.btn-sm.btn-primary(@click="ship", v-if="!(cols.ship_button && cols.ship_button.hide)")
-    //-         i.flaticon2-lorry
-    //-         | Xuất kho
-    //-       | &nbsp;
-    //-       button.btn.btn-sm.btn-danger(@click="line_cancel")
-    //-         i.flaticon-cancel
-    //-         | Hủy 
-    //-       | &nbsp;
-    //-       button.btn.btn-sm.btn-danger(@click="line_delete()", :disabled="!editable")
-    //-         i.flaticon2-trash
-    //-         | Xóa
-
     .kt-portlet__body
       .kt-form
         .row
@@ -79,65 +54,66 @@ block main
                 a.nav-link(data-toggle='tab', href='#kt_tabs_2', role='tab') Vận chuyển
               li.nav-item
                 a.nav-link(data-toggle='tab', href='#kt_tabs_3', role='tab') Người mua
-            .tab-content.sidebar
-              #kt_tabs_1.tab-pane.active(role='tabpanel')    
-                //- .form-group
-                //-   label Mã
-                //-   input.form-control(type='text', v-model="model.code", disabled)
-                .form-group
-                  label Số tham chiếu 
-                  input.form-control(type='text', v-model="model.reference")
-                .form-group
-                  label Chủ hàng 
-                  model-select(v-model="model.owner", model="wh.storer", label="name")
-                .form-group
-                  label Loại
-                  select.form-control(v-model="model.type")
-                    option(value="") - Chọn một -
-                    option(v-for="opt in operation.types", :value="opt.id") {{opt.text}}
-                .form-group(v-if="!(cols.source && cols.source.hide)")
-                  label Từ 
-                  model-select(v-model="model.source", model="wh.warehouse", label="name", :domains="sourceDomains")
-                .form-group(v-if="!(cols.destination && cols.destination.hide)")
-                  label Tới
-                  model-select(v-model="model.destination", model="wh.warehouse", label="name", :domains="destinationDomains")
-                .form-group
-                  label Ngày dự kiến
-                  date-picker(v-model="model.planned_date")
-                .form-group
-                  label Trạng thái
-                  select.form-control(type='text', v-model="model.status", disabled)
-                    each t in statuses
-                      option(value=t.id) #{t.text}
-                .form-group
-                  label Người tạo đề nghị
-                  input.form-control(type="text", :value="model.createdby", disabled)
-                .form-group
-                  label Ghi chú 
-                  textarea.form-control(type='text', v-model="model.notes", row="5")
-              #kt_tabs_2.tab-pane(role='tabpanel')
-                .form-group
-                  label Người vận chuyển
-                  party-input(@change="carrier_driver_change", v-model="model.carrier.driver")    
-                  br
-                  label SDT
-                  input.form-control(type="text", readonly, :value="model.carrier.phone")
-                  br
-                  label Phụ xe 
-                  party-input(v-model="model.carrier.driver2")
-                  br
-                  label Biển số xe
-                  input.form-control(type="text", v-model="model.carrier.vehicle_licplate")
-              #kt_tabs_3.tab-pane(role='tabpanel')  
-                .form-group
-                  label Khách hàng
-                  party-input(@change="buyer_party_change", v-model="model.buyer.party") 
-                .form-group
-                  label Địa chỉ nhận hàng
-                  address-input(v-model="model.buyer.shipto")
-                .form-group
-                  label SĐT 
-                  input.form-control(type="text", v-model="model.buyer.phone")
+            .sidebar.scrollbar
+              .tab-content
+                #kt_tabs_1.tab-pane.active(role='tabpanel')    
+                  //- .form-group
+                  //-   label Mã
+                  //-   input.form-control(type='text', v-model="model.code", disabled)
+                  .form-group
+                    label Số tham chiếu 
+                    input.form-control(type='text', v-model="model.reference")
+                  .form-group
+                    label Chủ hàng 
+                    model-select(v-model="model.owner", model="wh.storer", label="name")
+                  .form-group
+                    label Loại
+                    select.form-control(v-model="model.type")
+                      option(value="") - Chọn một -
+                      option(v-for="opt in operation.types", :value="opt.id") {{opt.text}}
+                  .form-group(v-if="!(cols.source && cols.source.hide)")
+                    label Từ 
+                    model-select(v-model="model.source", model="wh.warehouse", label="name", :domains="sourceDomains")
+                  .form-group(v-if="!(cols.destination && cols.destination.hide)")
+                    label Tới
+                    model-select(v-model="model.destination", model="wh.warehouse", label="name", :domains="destinationDomains")
+                  .form-group
+                    label Ngày dự kiến
+                    date-picker(v-model="model.planned_date")
+                  .form-group
+                    label Trạng thái
+                    select.form-control(type='text', v-model="model.status", disabled)
+                      each t in statuses
+                        option(value=t.id) #{t.text}
+                  .form-group
+                    label Người tạo đề nghị
+                    input.form-control(type="text", :value="model.createdby", disabled)
+                  .form-group
+                    label Ghi chú 
+                    textarea.form-control(type='text', v-model="model.notes", row="5")
+                #kt_tabs_2.tab-pane(role='tabpanel')
+                  .form-group
+                    label Người vận chuyển
+                    party-input(@change="carrier_driver_change", v-model="model.carrier.driver")    
+                    br
+                    label SDT
+                    input.form-control(type="text", readonly, :value="model.carrier.phone")
+                    br
+                    label Phụ xe 
+                    party-input(v-model="model.carrier.driver2")
+                    br
+                    label Biển số xe
+                    input.form-control(type="text", v-model="model.carrier.vehicle_licplate")
+                #kt_tabs_3.tab-pane(role='tabpanel')  
+                  .form-group
+                    label Khách hàng
+                    party-input(@change="buyer_party_change", v-model="model.buyer.party") 
+                  .form-group
+                    label Địa chỉ nhận hàng
+                    address-input(v-model="model.buyer.shipto")
+                  .form-group
+                    label SĐT 
+                    input.form-control(type="text", v-model="model.buyer.phone")
             
           .col-md-9
             .my-datatable#lines
@@ -228,18 +204,18 @@ block main
     
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
-  link(rel='stylesheet', href='/vendors/summernote/summernote.css')
+  link(rel='stylesheet', href='/vendors/perfect-scrollbar/perfect-scrollbar.css')
   style.
-    #lines {overflow-x: auto}
+    #lines { overflow-x: auto; position: relative;}
     #lines > .table {width: auto;}
-    .sidebar { overflow-y: auto; max-height: 660px;}
+    .sidebar { max-height: 660px; position: relative; padding-right: 10px;}
 block script
   include /components/productInput
   include /components/partyInput
   include /components/addressInput
   include ./dl_location
   script(src="/vendors/vue-element/element.min.js")
-  script(src="/vendors/summernote/summernote.min.js")
+  script(src="/vendors/perfect-scrollbar/perfect-scrollbar.min.js")
   script(src="/themes/metronic/app/components.js")
   script(src="/themes/metronic/vendors/custom/vue/common.js")
   script.
@@ -356,6 +332,7 @@ block script
       },
       mounted: function(){
         this._read();
+        new PerfectScrollbar('.scrollbar');
         //this.check();
       },
       methods: {
