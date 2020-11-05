@@ -47,7 +47,8 @@
     "pug": "^3.0.0",
     "querystring": "^0.2.0",
     "sjcl": "^1.0.7",
-    "template-core": "file:core"
+    "template-core": "file:core",
+    "underscore": "^1.11.0"
   },
   "devDependencies": {
     "@node-minify/clean-css": "^5.2.0",

@@ -11,6 +11,8 @@ class WhReport extends Model {
 
     permissions(){
         return {
+            xnt: auth.REPORT_XNT.id,
+            stock_card: auth.REPORT_CARD,
         }
     }
 
@@ -42,6 +44,55 @@ class WhReport extends Model {
         let rs = await this.pool.query(query_in);
         return rs.rows;
     }
+
+    async _query(text, params){
+        let rs = await this.pool.query({
+            text, values: params
+        });
+        return rs.rows;
+    }
+
+    async stock_card(args){
+        let {warehouse, start, end, product} = args;
+        if (!warehouse || !start || !end || !product){
+            return {
+                items: [], meta: {total: 0}
+            }
+        }
+        let pre = await this._query(`SELECT SUM(quantity) as quantity FROM vw_inventory_instock v JOIN wh_location l ON v.location = l.id
+        WHERE l.warehouse=$1 AND v.effective_date<$2 AND status != 9 AND v.product=$3`, [warehouse, start, product]);
+        let bet = await this._query(`SELECT i.id, t.code, i.product, i.qty_approved as quantity, i.receive_date as effective_date FROM wh_inventory_line i 
+        JOIN wh_inventory t ON i.inventory = t.id
+        WHERE t.destination=$1 AND i.receive_date >= $2 AND i.receive_date <= $3 AND i.status=3 AND i.product=$4
+        UNION
+        SELECT i.id, t.code, i.product, -i.qty_approved as quantity, i.ship_date as effective_date
+        FROM wh_inventory_line i 
+        JOIN wh_inventory t ON i.inventory = t.id
+        WHERE t.source=$1 AND i.ship_date >= $2 AND i.ship_date <= $3 AND i.product=$4 AND (i.status=3 OR i.status=2)`, [warehouse, start, end, product]);
+        let result = [{
+            inv: '', inbound: '', outbound: '', after: pre[0].quantity
+        }];
+        const _ = require("underscore");
+        bet = _.sortBy(bet, 'effective_date');
+        let current = pre[0].quantity;
+        for(let r of bet){
+            current += r.quantity;
+            result.push({
+                inv: r.code, 
+                inbound: r.quantity > 0 ? r.quantity: 0,
+                outbound: r.quantity > 0 ? 0 : r.quantity * -1,
+                date: r.effective_date,
+                after: current
+            });
+        }
+        return {
+            items: result,
+            meta: {
+                total: result.length
+            }
+        };
+    }
+
     /**
      * Bao cao xuat nhap ton theo kho
      */

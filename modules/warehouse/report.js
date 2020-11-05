@@ -10,5 +10,13 @@ ctrl.xnt = async function (req, res, next) {
         next(e)
     }
 }
+ctrl.stock_card = async function (req, res, next) {
+    try {
+        req.required(_actions.REPORT_CARD);
+        res.render('warehouse:report/stock_card');
+    } catch (e) {
+        next(e)
+    }
+}
 
 module.exports = ctrl;
