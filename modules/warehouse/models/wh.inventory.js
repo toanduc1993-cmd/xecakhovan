@@ -241,6 +241,17 @@ class WhInventory extends Model {
         let rs = await this.pool.query(query);
         return (rs.rows[0].quantity || 0);
     }
+
+    async get_location_instock(location, product){
+        let query = {
+            text: `SELECT SUM(i.quantity) as quantity FROM vw_inventory_instock i
+            WHERE i.location=$1 AND i.product=$2`,
+            values: [location, product]
+        }
+        let rs = await this.pool.query(query);
+        return (rs.rows[0].quantity || 0);
+    }
+
     async ship(id, lines){
         //TODO: ship hang theo chu hang?
         //receive one or more lines.
@@ -364,24 +375,22 @@ class WhInventory extends Model {
         return inv;
     }
     async _fifo(inv, line, options){
-        let card = await this.db.redis.zcard(`whfifo:${inv.source}:${line.product}`);
+        let card = await this.db.redis.zcard(`whfifo:${line.loc_from}:${line.product}`);
+        let location = line.loc_from;
         card = parseInt(card);
         if (card < line.qty_approved){
             //initiate self correction process
-            let real_instock = await this.get_instock_sum(inv.source, line.product);
+            let real_instock = await this.get_location_instock(line.loc_from, line.product);
             if (real_instock < line.qty_approved){
                 throw new Error('Tồn kho không đủ')
             }else{
                 let lines = await this.lines.search([['product', '=', line.product], 
                 ['qty_instock', '>', 0], 
                 ['status', '=', this.line_status.RECEIVED.id],
-                ['location.warehouse', '=', inv.source]], {
-                    includes: ['location'],
-                    fields: ['wh_inventory_line.*', 'location.warehouse']
-                });
+                ['location', '=', location]]);
                 for(let line of lines){
                     for(let i=line.qty_instock; i<line.qty_approved; i++){
-                        this.db.redis.zrem(`whfifo:${inv.source}:${line.product}`, `${line.id}:${i}`);
+                        this.db.redis.zrem(`whfifo:${location}:${line.product}`, `${line.id}:${i}`);
                     }
                     for(let i=0; i<line.qty_instock; i++){
                         let score = 0;
@@ -390,7 +399,7 @@ class WhInventory extends Model {
                         }else{
                             score = moment(line.receive_date).add(5, 'years').unix();
                         }
-                        this.db.redis.zadd(`whfifo:${inv.source}:${line.product}`, score, `${line.id}:${i}`);
+                        this.db.redis.zadd(`whfifo:${location}:${line.product}`, score, `${line.id}:${i}`);
                     }
                 }
                 throw new Error('E100: Vui lòng thử lại');
@@ -398,7 +407,7 @@ class WhInventory extends Model {
         }
         let candidates = [];
         try{
-            candidates = await this.db.redis.zpopmin(`whfifo:${inv.source}:${line.product}`, line.qty_approved);
+            candidates = await this.db.redis.zpopmin(`whfifo:${location}:${line.product}`, line.qty_approved);
             let _can = [];
             let count = {};
             for(let i=0; i<candidates.length-1; i += 2){
@@ -424,8 +433,10 @@ class WhInventory extends Model {
             };
         }catch(e){
             //push candidates back
+            console.log('error', e)
+            console.log('push back');
             for(let c of candidates){
-                await this.db.redis.zadd(`whfifo:${inv.source}:${line.product}`, c.score, c.line_id);
+                await this.db.redis.zadd(`whfifo:${location}:${line.product}`, c.score, c.line_id);
             }
             throw e;
         }
@@ -439,17 +450,16 @@ class WhInventory extends Model {
                 }else{
                     score = moment(line.receive_date).add(5, 'years').unix();
                 }
-                await this.db.redis.zadd(`whfifo:${inv.destination}:${line.product}`, score, `${line.id}:${i}`);
+                await this.db.redis.zadd(`whfifo:${line.location}:${line.product}`, score, `${line.id}:${i}`);
             }
         }
     }
 
     async sync_instock_queue(line_id){
         let line = await this.lines.findById(line_id);
-        let inv = await this.findById(line.inventory);
         if (line.status == this.line_status.RECEIVED.id && line.location){
             for(let i=line.qty_instock; i<line.qty_approved; i++){
-                this.db.redis.zrem(`whfifo:${inv.destination}:${line.product}`, `${line.id}:${i}`);
+                this.db.redis.zrem(`whfifo:${line.location}:${line.product}`, `${line.id}:${i}`);
             }
             for(let i=0; i<line.qty_instock; i++){
                 let score = 0;
@@ -458,7 +468,7 @@ class WhInventory extends Model {
                 }else{
                     score = moment(line.receive_date).add(5, 'years').unix();
                 }
-                await this.db.redis.zadd(`whfifo:${inv.destination}:${line.product}`, score, `${line.id}:${i}`);
+                await this.db.redis.zadd(`whfifo:${line.location}:${line.product}`, score, `${line.id}:${i}`);
             }
         }
     }
