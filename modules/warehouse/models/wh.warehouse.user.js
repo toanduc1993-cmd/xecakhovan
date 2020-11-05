@@ -21,6 +21,24 @@ class WhWarehouseUser extends Model {
     async write(args, options){
         return super.write(args, options);
     }
+
+    async mine(){
+        if (this._user_can(auth.ALL_WAREHOUSE)){
+            const Warehouse = this.db.getModel('wh.warehouse');
+            return Warehouse.search([['type', '<>', Warehouse.Types.BLACKHOLE.id]])
+        }
+        let warehouses = await this.search([['party', '=', this.user.party_id]], {
+            includes: ['warehouse'],
+            fields: ['warehouse.id', 'warehouse.name', 'warehouse.code']
+        })
+        return warehouses.map(w => {
+            return {
+                id: w.warehouse_id,
+                name: w.warehouse_name,
+                code: w.warehouse_code
+            }
+        });
+    }
 }
 
 module.exports = WhWarehouseUser;
