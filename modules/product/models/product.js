@@ -138,6 +138,7 @@ class Product extends Model {
     }
 
     async search(domains, options){
+        options = options || {};
         if (options && options.q){
             domains = domains || [];
             domains.push('|');
