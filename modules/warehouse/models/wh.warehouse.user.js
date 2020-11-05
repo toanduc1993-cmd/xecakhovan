@@ -14,6 +14,7 @@ class WhWarehouseUser extends Model {
     permissions(){
         return {
             read: auth.VIEW.id,
+            mine: true,
             write: auth.MANAGE.id
         }
     }
