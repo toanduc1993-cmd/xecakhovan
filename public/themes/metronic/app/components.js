@@ -940,7 +940,7 @@ Vue.component("datasource", {
       paging: {
         total: 0, page: 1, perpage: this.perpage || 20
       },
-      options: this.options || {},
+      options_: this.options || {},
       items: []
     }
   },
@@ -954,7 +954,7 @@ Vue.component("datasource", {
   },
   computed: {
     display_items: function(){
-      if (!this.options.client_paging){
+      if (!this.options_.client_paging){
         return this.items;
       }
       let skip = (this.paging.page - 1) * this.paging.perpage;
@@ -969,7 +969,7 @@ Vue.component("datasource", {
   },
   methods: {
     sort: function(e){
-      if (!this.options.client_paging){
+      if (!this.options_.client_paging){
         if (e.direction != 'none'){
           this.options.orderBy = e.field + " " + e.direction
         }else{
@@ -1038,7 +1038,7 @@ Vue.component("datasource", {
       }
     },
     page_change: function(){
-      if (!this.options.client_paging){
+      if (!this.options_.client_paging){
         this.read();
       }
     },
