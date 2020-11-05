@@ -928,10 +928,10 @@ Vue.component("date-picker", {
 })
 
 Vue.component("datasource", {
-  template: '<div ref="self"><slot v-bind:items="items" :sort="sort" :toggle_all="toggle_all" :all_checked="all_checked"></slot>' + 
-  '<slot name="pager" :paging="paging" :read="read"><el-pagination layout="sizes, prev, pager, next" :total="paging.total" :current-page.sync="paging.page" :page-size.sync="paging.perpage" @current-change="read()" @size-change="read()"></el-pagination></slot>' + 
+  template: '<div ref="self"><slot v-bind:items="display_items" :sort="sort" :toggle_all="toggle_all" :all_checked="all_checked"></slot>' + 
+  '<slot name="pager" :paging="paging" :read="read"><el-pagination layout="sizes, prev, pager, next" :total="paging.total" :current-page.sync="paging.page" :page-size.sync="paging.perpage" @current-change="page_change()" @size-change="page_change()"></el-pagination></slot>' + 
   '</div>',
-  props: ['model', 'domains', 'options', 'perpage', 'url-read'],
+  props: ['model', 'domains', 'options', 'perpage', 'url-read', 'method'],
   data: function(){
     return {
       busy: false,
@@ -952,6 +952,15 @@ Vue.component("datasource", {
       }
     }
   },
+  computed: {
+    display_items: function(){
+      if (!this.options.client_paging){
+        return this.items;
+      }
+      let skip = (this.paging.page - 1) * this.paging.perpage;
+      return this.items.slice(skip, skip + this.paging.perpage);
+    }
+  },
   mounted: function(){
     //do not search on mounted. this make unwanted request when the domains is not populated.
     if (!this.domains){
@@ -960,12 +969,20 @@ Vue.component("datasource", {
   },
   methods: {
     sort: function(e){
-      if (e.direction != 'none'){
-        this.options.orderBy = e.field + " " + e.direction
+      if (!this.options.client_paging){
+        if (e.direction != 'none'){
+          this.options.orderBy = e.field + " " + e.direction
+        }else{
+          delete this.options.orderBy;
+        }
+        this.read();
       }else{
-        delete this.options.orderBy;
+        if (e.direction == 'asc'){
+          this.items = _.sortBy(this.items, e.field);
+        }else{
+          this.items = _.sortBy(this.items, e.field).reverse();
+        }
       }
-      this.read();
     },
     remove: function(){
       //remove selected
@@ -1021,7 +1038,9 @@ Vue.component("datasource", {
       }
     },
     page_change: function(){
-      this.read();
+      if (!this.options.client_paging){
+        this.read();
+      }
     },
     get: function(id){
       return this.$http.post(resources.READ, {model: this.model, id});
@@ -1056,6 +1075,27 @@ Vue.component("datasource", {
       this._block();
       var vm = this;
       domains = domains || this.domains;
+      if (this.method){
+        return this.$http.post(resources.EXECUTE, {
+          model: vm.model, 
+          method: this.method, 
+          args: [domains, {page: vm.paging.page, perpage: vm.paging.perpage}]
+        }).then(function(res){
+          vm.allChecked = false;
+          vm.busy = false;
+          if (res.body.ok){
+            vm.items = res.body.result.items.map(i => {
+              i.selected = false;
+              return i;
+            })
+            vm.paging.total = res.body.result.meta.total;
+          }
+          vm._unblock();
+        }, function(res){
+          vm.busy = false;
+          vm._unblock();
+        })  
+      }
       return this.$http.post(this.urlRead || resources.SEARCH, {
         model: vm.model, 
         domains, 

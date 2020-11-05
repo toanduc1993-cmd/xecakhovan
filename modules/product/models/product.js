@@ -149,6 +149,20 @@ class Product extends Model {
             r.display_name = r.code + "." + r.name;
             return r;
         });
+        if (options.include_base_unit){
+            for(let r of records){
+                let unit = await this.units.search([['product', '=', r.id], ['unit.factor', '=', 1]], {includes: ['unit'], fields: ['unit.id', 'unit.display_name']});
+                if (unit.length){
+                    r.base_unit = {
+                        id: unit[0].unit_id, name: unit[0].unit_display_name
+                    }
+                }else{
+                    r.base_unit = {
+                        id: 0, name: 'Unit'
+                    }
+                }
+            }
+        }
         return records;
     }
 }

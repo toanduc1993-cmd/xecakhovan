@@ -11,7 +11,8 @@ var root = {
     startpage: 'wh-startpage',
     router: core.Router(),
     models: ['wh.warehouse', 'wh.storer', 'wh.location', 'wh.inventory',
-        'wh.warehouse.user'
+        'wh.warehouse.user',
+        'wh.report'
     ]
 };
 
@@ -37,6 +38,9 @@ const inventory = require('./inventory');
 rt.get('wh-inv', '/inventory/:operation', inventory.list);
 rt.get('wh-inv-form', '/inventory/:operation/form', inventory.form);
 
+const report = require('./report');
+rt.get('wh-report-xnt', '/report/xnt', report.xnt);
+
 rt.build(root.router);
 nav.register([
     {parent: 'root', id: 'wh-inbound', url: "#", text: 'Nhập Kho', p: p.INV_INBOUND, children: [
@@ -45,6 +49,9 @@ nav.register([
     {parent: 'root', id: 'wh-outbound', url: "#", text: 'Xuất Kho', p: p.INV_OUTBOUND, children: [
         {text: 'Xuất kho', id: 'wh-inv-out', url: 'wh-inv', params: {operation: 'ship'}},
         {text: 'Điều chuyển nội bộ', id: 'wh-inv-internal', url: 'wh-inv', params: {operation: 'internal'}, p: p.INV_INTERNAL_SHIP},
+    ]},
+    {parent: 'root', id: 'wh-report', url: "#", text: 'Báo cáo', children: [
+        {text: 'Xuất nhập tồn', id: 'wh-report-xnt', url: 'wh-report-xnt', p: p.REPORT_XNT},
     ]},
     // {parent: 'wh-inventories', id: 'wh-inventories-in', url: "wh-inventories", params: {operation: 1}, text: 'Nhập kho từ NCC', p: p.VIEW},
     // {parent: 'wh-inventories', id: 'wh-inventories-to-supplier', url: "wh-inventories", params: {operation: 2}, text: 'Xuất trả NCC', p: p.VIEW},

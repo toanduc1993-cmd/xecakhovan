@@ -185,9 +185,9 @@ class WhInventory extends Model {
     _create_view(){
         let text = `DROP VIEW IF EXISTS vw_inventory_instock;
         CREATE VIEW vw_inventory_instock AS
-        SELECT qty_approved as quantity, product, location, inventory, 1 as status FROM ${this.lines.tableName} WHERE location IS NOT NULL AND status=3
+        SELECT qty_approved as quantity, product, location, inventory, 1 as status, receive_date as effective_date FROM ${this.lines.tableName} WHERE location IS NOT NULL AND status=3
         UNION
-        SELECT -qty_approved as quantity, product, loc_from as location, inventory, status FROM ${this.lines.tableName} WHERE loc_from IS NOT NULL AND status IN (2,3,9)`
+        SELECT -qty_approved as quantity, product, loc_from as location, inventory, status, ship_date as effective_date FROM ${this.lines.tableName} WHERE loc_from IS NOT NULL AND status IN (2,3,9)`
         return this.pool.query(text);
     }
     async _count_inbound(product, location){
