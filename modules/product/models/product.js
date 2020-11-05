@@ -82,7 +82,7 @@ class Product extends Model {
                 if (!args.units.find(u => u == unit.unit)){
                     await this.units.remove([['product', '=', rs.id], ['unit', '=', unit.unit]]);
                 }else{
-                    args.units = args.units.filter(u => u.unit != unit.unit);
+                    args.units = args.units.filter(u => u != unit.unit);
                 }
             }
             for(let unit of args.units){
