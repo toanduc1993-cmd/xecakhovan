@@ -12,7 +12,7 @@ class WhReport extends Model {
     permissions(){
         return {
             xnt: auth.REPORT_XNT.id,
-            stock_card: auth.REPORT_CARD,
+            stock_card: auth.REPORT_CARD.id,
         }
     }
 

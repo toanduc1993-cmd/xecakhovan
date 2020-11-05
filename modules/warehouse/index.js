@@ -64,6 +64,7 @@ nav.register([
         {text: 'Kho', url:'wh-warehouse', id: 'wh-setting-warehouse'},
         {text: 'Vị trí kho', url:'wh-location', id: 'wh-setting-location'},
         {text: 'Chủ hàng', url:'wh-storer', id: 'wh-setting-storer'},
+        {text: 'Sản phẩm', url:'product-list', id: 'wh-setting-product'},
     ]},
 ])
 
