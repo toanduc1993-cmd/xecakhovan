@@ -127,10 +127,9 @@ block main
                     th(style="min-width: 100px;") Trạng thái
                     th(style="min-width: 100px;") Mã SP
                     th(style="min-width: 200px;") Sản phẩm
-                    th Dự kiến 
-                    th(style="min-width: 80px;") Đơn vị tính
-                    th Xác nhận
-                    th {{cols.qty_approve.text}}
+                    th(colspan=2, style="min-width: 120px;") Dự kiến 
+                    th Xác nhận (DVCB)
+                    th {{cols.qty_approve.text}} (DVCB)
                     th(style="min-width: 140px;", v-if="!(cols.best_before_date && cols.best_before_date.hide)") Best before
                     th(style="min-width: 140px;", v-if="!(cols.expired_date && cols.expired_date.hide)") HSD
                     th(style="min-width: 80px;") Giá
