@@ -149,7 +149,7 @@ block main
                       span(:class='{"kt-font-success": item.status==3, "kt-font-warning": item.status==2}') {{_line_status(item)}}
                     td {{item.product_code}}
                     td.editable
-                      model-select(model="product", v-model="item.product", label="name", @change="product_change")
+                      model-search(model="product", v-model="item.product", label="name", @change="product_change")
                     td.editable
                       input(v-model.number="item.quantity")
                     td.editable

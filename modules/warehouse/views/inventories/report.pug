@@ -7,7 +7,7 @@ block subheader
     .kt-subheader__main
       daterange-subheader(v-model="domains.dates")
       .kt-input
-        model-select(v-model="domains.location", model="stock.location", label="name", :domains="location_domains")
+        model-search(v-model="domains.location", model="stock.location", label="name", :domains="location_domains")
       button.btn.btn-primary.kt-margin-l-10(@click="_read") Xem
     .kt-subheader__toolbar
       .kt-subheader__wrapper
