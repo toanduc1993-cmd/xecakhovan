@@ -49,6 +49,7 @@ class Product extends Model {
     permissions(){
         return {
             read: true,
+            delete: auth.DELETE.id,
             get_units: true,
             write: auth.MANAGE.id
         }

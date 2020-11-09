@@ -10,6 +10,7 @@
  */
 const arr = {
     MANAGE: {text: "Quản trị", id: "wh_manage"},
+    DELETE: {text: "Xóa phiếu", id: "wh_del"},
     VIEW: {text: "Xem", id: "wh_view"},
     INV_INBOUND: {text: "Nhập kho", id: "wh_inv_inbound"},
     INV_OUTBOUND: {text: "Xuất kho", id: "wh_inv_outbound"},

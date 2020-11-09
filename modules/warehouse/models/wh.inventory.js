@@ -149,6 +149,7 @@ class WhInventory extends Model {
     permissions(){
         return {
             read: auth.VIEW.id,
+            delete: auth.DELETE.id,
             stats: auth.VIEW.id,
             write: auth.MANAGE.id,
             receive: auth.INV_RECEIVE.id,

@@ -10,6 +10,7 @@
  */
 const arr = {
     MANAGE: {text: "Quản trị sản phẩm", id: "model_product_write"},
+    DELETE: {text: "Xóa sản phẩm", id: "product_del"},
     MANAGE_CATEGORY: {text: "Quản trị danh mục sản phẩm", id: "model_product.category_write"},
     MANAGE_MANUFACTURER: {text: "Quản trị nsx", id: "model_product.manufacturer_write"},
     MANAGE_ATTRIBUTE: {text: "Quản trị thuộc tính sản phẩm", id: "model_product.attribute_write"},
