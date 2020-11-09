@@ -287,7 +287,9 @@ class WhInventory extends Model {
             if (line.qty_approved < 0){
                 throw new Error('Không thể chọn số lượng âm');
             }
-
+            if (line.ship_date && !this._user_can(auth.INV_SELECT_DATE)){
+                throw new Error('Bạn không được phép chọn ngày xuất');
+            }
             if (!line.qty_approved || line.qty_approved == _line.qty_base){
                 line.qty_approved = _line.qty_base;
             }
@@ -505,6 +507,9 @@ class WhInventory extends Model {
             let _line = await this.lines.findById(line.id);
             if (_line.inventory != id){
                 throw new Error('Invalid operation data');
+            }
+            if (line.receive_date && !this._user_can(auth.INV_SELECT_DATE)){
+                throw new Error('Bạn không được phép chọn ngày nhập');
             }
             //truong hop la phieu xuat kho, khong the nhan truoc khi ship;
             if (inv.operation == this.operations.SHIP.id || inv.operation == this.operations.INTERNAL.id){
