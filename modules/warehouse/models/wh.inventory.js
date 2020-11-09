@@ -1,4 +1,5 @@
 const {Model, DATATYPES} = require('template-core').models;
+const e = require('express');
 const moment = require('moment');
 const { option } = require('yargs');
 const auth = require('../auth');
@@ -148,6 +149,7 @@ class WhInventory extends Model {
     permissions(){
         return {
             read: auth.VIEW.id,
+            stats: auth.VIEW.id,
             write: auth.MANAGE.id,
             receive: auth.INV_RECEIVE.id,
             ship: auth.INV_SHIP.id,
@@ -257,6 +259,56 @@ class WhInventory extends Model {
         }
         let rs = await this.pool.query(query);
         return (rs.rows[0].quantity || 0);
+    }
+
+    async stats(){
+        let query = {};
+        if (this._user_can(auth.ALL_WAREHOUSE)){
+            query = {
+                text: `SELECT l.qty_base, i.planned_date, i.operation FROM wh_inventory_line l
+                JOIN wh_inventory i ON l.inventory = i.id
+                WHERE l.status=$1`,
+                values: [this.line_status.NEW.id]
+            }
+        }else{
+            query = {
+                text: `SELECT l.qty_base, i.planned_date, i.operation FROM wh_inventory_line l 
+                JOIN wh_inventory i ON l.inventory = i.id
+                LEFT JOIN wh_warehouse_user u ON i.source = u.warehouse
+                LEFT JOIN wh_warehouse_user u1 ON i.destination = u1.warehouse
+                WHERE l.status=$1 AND (u.party IS NOT NULL AND u.party=$2) OR (u1.party IS NOT NULL AND u1.party=$2)`,
+                values: [this.line_status.NEW.id, this.user.party_id]
+            }
+        }
+        let rs = await this.pool.query(query);
+        let r = {
+            ship: {today: 0, next: 0},
+            receive: {today: 0, next: 0},
+        };
+        for(let row of rs.rows){
+            if (moment(row.planned_date).isBefore(moment().endOf('day'))){
+                if (row.operation == 1 || row.operation == 5){
+                    r['receive'].today += row.qty_base;
+                }
+                if (row.operation == 2 || row.operation == 5){
+                    r['ship'].today += row.qty_base;
+                }
+            }else{
+                if (row.operation == 1 || row.operation == 5){
+                    r['receive'].next += row.qty_base;
+                }
+                if (row.operation == 2 || row.operation == 5){
+                    r['ship'].next += row.qty_base;
+                }
+            }
+        }
+        let expiring = await this.pool.query({
+            text: `SELECT SUM(l.qty_instock) as quantity FROM wh_inventory_line l 
+            WHERE l.status = $1 AND l.expired_date IS NOT NULL AND l.expired_date <= $2`,
+            values: [this.line_status.RECEIVED.id, moment().add(20, 'days').toDate()]
+        });
+        r.expiring = expiring.rows[0].quantity;
+        return r;
     }
 
     async ship(id, lines){

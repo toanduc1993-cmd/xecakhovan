@@ -5,8 +5,67 @@ block vars
 block subheader
 
 block main
-  
+  .kt-portlet
+    .kt-portlet__body.kt-portlet__body--fit
+      .row.row-no-padding.row-col-separator-xl
+        .col-md-12.col-lg-12.col-xl-4
+          .kt-widget1
+            .kt-widget1__item
+              .kt-widget1__info
+                h3.kt-widget1__title Hàng cần nhận hôm nay
+                span.kt-widget1__desc Tổng số hàng theo DVTCB
+              span.kt-widget1__number.kt-font-brand {{stats['receive'].today | number}}
+            .kt-widget1__item
+              .kt-widget1__info
+                h3.kt-widget1__title Hàng cần nhập theo kế hoạch
+                span.kt-widget1__desc Tổng số hàng theo DVTCB
+              span.kt-widget1__number.kt-font-danger {{stats['receive'].next | number}}
+            
+        .col-md-12.col-lg-12.col-xl-4
+          .kt-widget1
+            .kt-widget1__item
+              .kt-widget1__info
+                h3.kt-widget1__title Hàng cần xuất hôm nay
+                span.kt-widget1__desc Tổng số hàng theo DVTCB
+              span.kt-widget1__number.kt-font-brand {{stats['ship'].today | number}}
+            .kt-widget1__item
+              .kt-widget1__info
+                h3.kt-widget1__title Hàng cần xuất theo kế hoạch
+                span.kt-widget1__desc Tổng số hàng theo DVTCB
+              span.kt-widget1__number.kt-font-danger {{stats['ship'].next | number}}
+        .col-md-12.col-lg-12.col-xl-4
+          .kt-widget1
+            .kt-widget1__item
+              .kt-widget1__info
+                h3.kt-widget1__title Hàng sắp hết hạn
+                span.kt-widget1__desc Hết hạn trong vòng 20 ngày
+              span.kt-widget1__number.kt-font-brand {{stats.expiring | number}}
 
 block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
 block script
-  
+  include /components/searchBox
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script.
+    var templateModel = { name: '', code: '', warehouse: 0};
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        stats: {receive: {}, ship: {}},
+      },
+      mounted: function(){
+        this.search();
+      },
+      methods: {
+        search: function(){
+          var vm = this;
+          $fn.model.execute('wh.inventory', 'stats', []).then(res => {
+            if (res.ok){
+              vm.stats = res.result;
+            }
+          })
+        },
+      }
+    });
