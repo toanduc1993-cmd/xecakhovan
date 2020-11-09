@@ -59,7 +59,8 @@ class Model{
         return this.columns.map(c => {
             if (this.fields[c].importable !== false){
                 return {
-                    field: c, label: this.fields[c].label || c
+                    field: c, label: this.fields[c].label || c,
+                    required: this.fields[c].required
                 }
             }
             return undefined;
