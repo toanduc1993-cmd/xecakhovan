@@ -449,6 +449,9 @@ class Model{
             sql.text = `INSERT INTO ${this.tableName} (${fields.join(',')}) VALUES (${params.join(',')})`;
         }
         let returning = 'id';
+        if (!this.fields.id){
+            returning = false;
+        }
         if (options){
             if (options.return !== undefined){
                 returning = options.return;

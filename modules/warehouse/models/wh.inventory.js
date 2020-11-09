@@ -44,6 +44,12 @@ class WhInventory extends Model {
             price: {datatype: DATATYPES.INTEGER, required: true, label: 'Giá'} //gia 1 don vi co ban
         }, db);
 
+        this.lines_out = new Model("wh_inventory_line_out", {
+            line_source: {pk: true, datatype: DATATYPES.INTEGER},
+            line: {pk: true, datatype: DATATYPES.INTEGER},
+            quantity: {datatype: DATATYPES.FLOAT, required: true, label: 'Số lượng'}
+        }, db)
+
         this.carrier = new Model('wh_inventory_carrier', {
             id: {pk: true, datatype: DATATYPES.INTEGER, relationship: {model: this, ondelete: 'CASCADE'}, label: 'ID'},
             driver: {datatype: DATATYPES.INTEGER, relationship: {model: 'res.party'}, label: 'Lái xe'},
@@ -134,6 +140,7 @@ class WhInventory extends Model {
 
         this.sequence = db.getModel("res.sequence");
         db.register_instance("wh.inventory.line", this.lines);
+        db.register_instance("wh.inventory.line.out", this.lines_out);
         db.register_instance("wh.inventory.carrier", this.carrier);
         db.register_instance("wh.inventory.buyer", this.buyer);
     }
@@ -317,9 +324,10 @@ class WhInventory extends Model {
                     line.ship_date = new Date();
                 }
                 //assuming FIFO
-                await this._fifo(inv, line, {_client});
                 //update or write new line
-                await this.lines.write(line, {_client});
+                let rs = await this.lines.write(line, {_client});
+                line.id = rs.id;
+                await this._fifo(inv, line, {_client});
                 await _client.query("COMMIT");
             }catch(e){
                 await _client.query("ROLLBACK");
@@ -423,6 +431,9 @@ class WhInventory extends Model {
                     text: `UPDATE ${this.lines.tableName} SET qty_instock=qty_instock - $1 WHERE id=$2 RETURNING qty_instock as instock`,
                     values: [count[sl], parseInt(sl)]
                 });
+                await this.lines_out.write({
+                    line: line.id, line_source: parseInt(sl), quantity: count[sl]
+                },options);
                 result = result.rows[0];
                 if (result.instock < 0){
                     throw new Error('Không thể xuất vượt giới hạn');
