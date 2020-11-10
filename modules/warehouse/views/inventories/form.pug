@@ -12,27 +12,23 @@ block subheader
       
     .kt-subheader__toolbar
       .kt-subheader__wrapper
-        button.btn.btn-bold.btn-secondary(@click="dl_history_show", title="Lịch sử")
+        button.btn.btn-icon.btn-secondary(@click="dl_history_show", title="Lịch sử")
           i.fa.fa-history
-          | Lịch sử 
-        button.btn.btn-bold.btn-success(@click="_save", title="Lưu", v-if="editable")
+        button.btn.btn-icon.btn-success(@click="_save", title="Lưu", v-if="editable")
           i.fa.fa-save
-          | Lưu
-        button.btn.btn-bold.btn-sm.btn-primary(@click="add_blank()", :disabled="!editable")
+        button.btn.btn-icon.btn-primary(@click="add_blank()", title="Thêm dòng", :disabled="!editable")
           i.flaticon2-add-1
-          | Thêm
         button.btn.btn-bold.btn-sm.btn-success(@click="receive", v-if="!(cols.btn_receive && cols.btn_receive.hide)")
           i.flaticon2-download-1
           | Nhận 
         button.btn.btn-bold.btn-sm.btn-primary(@click="ship", v-if="!(cols.ship_button && cols.ship_button.hide)")
           i.flaticon2-lorry
           | Xuất kho
-        button.btn.btn-bold.btn-sm.btn-danger(@click="line_cancel")
-          i.flaticon-cancel
-          | Hủy 
-        button.btn.btn-bold.btn-sm.btn-danger(@click="line_delete()", :disabled="!editable")
+        |&nbsp;&nbsp;&nbsp;&nbsp;
+        button.btn.btn-icon.btn-danger(@click="line_cancel", title="Hủy")
+          i.fa.fa-ban
+        button.btn.btn-icon.btn-danger(@click="line_delete()", title="Xóa dòng", :disabled="!editable")
           i.flaticon2-trash
-          | Xóa
         .dropdown.dropdown-inline()
           a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
             | Actions
