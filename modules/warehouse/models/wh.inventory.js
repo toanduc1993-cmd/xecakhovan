@@ -403,6 +403,7 @@ class WhInventory extends Model {
         }
         //update status to shipped or partly shipped
         await this._update_status(inv);
+        await History.write(history);
         _client.release();
         return true;
     }
