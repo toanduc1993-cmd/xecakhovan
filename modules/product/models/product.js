@@ -2,6 +2,16 @@ const {Model, DATATYPES} = require('template-core').models;
 const { option } = require('yargs');
 const auth = require('../auth');
 
+class ProductUnit extends Model {
+    constructor(db){
+        super("product_units", {
+            product: {pk: true, datatype: DATATYPES.INTEGER, relationship: {model: 'product', ondelete: 'CASCADE'}, label: 'ID sản phẩm'},
+            unit: {pk: true, datatype: DATATYPES.INTEGER, relationship: {model: 'res.unit', ondelete: 'CASCADE'}, label: 'ID đơn vị'},
+        }, db);
+        this.name = "product.units";
+    }
+}
+
 class Product extends Model {
     constructor(db){
         let unitModel = db.getModel('res.unit');
@@ -31,10 +41,7 @@ class Product extends Model {
         }, db);
 
         //a product is associated with multiple packing units
-        this.units = new Model("product_units", {
-            product: {pk: true, datatype: DATATYPES.INTEGER, relationship: {model: this, ondelete: 'CASCADE'}},
-            unit: {pk: true, datatype: DATATYPES.INTEGER, relationship: {model: unitModel, ondelete: 'CASCADE'}},
-        }, db);
+        this.units = new ProductUnit(db);
         db.register_instance('product.units', this.units);
     }
     async init(){
