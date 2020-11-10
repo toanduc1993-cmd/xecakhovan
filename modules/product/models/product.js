@@ -10,6 +10,13 @@ class ProductUnit extends Model {
         }, db);
         this.name = "product.units";
     }
+
+    permissions(){
+        return {
+            write: auth.MANAGE.id,
+            read: auth.VIEW.id
+        }
+    }
 }
 
 class Product extends Model {
