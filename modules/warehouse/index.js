@@ -12,6 +12,7 @@ var root = {
     router: core.Router(),
     models: ['wh.warehouse', 'wh.storer', 'wh.location', 'wh.inventory',
         'wh.warehouse.user',
+        'wh.invt.history',
         'wh.report'
     ]
 };

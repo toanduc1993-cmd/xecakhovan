@@ -1,0 +1,33 @@
+const {Model, DATATYPES} = require('template-core').models;
+const auth = require('../auth');
+class WhInventoryHistory extends Model {
+    constructor(db){
+        super("wh_invt_history", {
+            id: {pk: true, datatype: "serial", label: 'ID'},
+            who: {datatype: DATATYPES.SHORT_STRING, required: true, label: "Username"},
+            category: {datatype: DATATYPES.SHORT_STRING, required: true, label: "Nhóm"},
+            action: {datatype: DATATYPES.STRING, required: true, label: "Hành động"},
+            inventory: {datatype: DATATYPES.INTEGER, relationship: {model: 'wh.inventory', ondelete: "CASCADE"}},
+            info: {datatype: DATATYPES.JSON, label: "Chi tiết"}
+        }, db);
+        this.name = 'wh.invt.history';
+    }
+    permissions(){
+        return {
+            view: true
+        }
+    }
+
+    async view(id){
+        let items = await this.search([['inventory', '=', id]]);
+        return{
+            items,
+            meta: {
+                total: items.length
+            }
+        }
+    }
+
+}
+
+module.exports = WhInventoryHistory;

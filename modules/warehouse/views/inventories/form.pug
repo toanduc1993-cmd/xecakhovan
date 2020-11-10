@@ -12,6 +12,9 @@ block subheader
       
     .kt-subheader__toolbar
       .kt-subheader__wrapper
+        button.btn.btn-bold.btn-secondary(@click="dl_history_show", title="Lịch sử")
+          i.fa.fa-history
+          | Lịch sử 
         button.btn.btn-bold.btn-success(@click="_save", title="Lưu", v-if="editable")
           i.fa.fa-save
           | Lưu
@@ -130,7 +133,6 @@ block main
                     th(colspan=2, style="min-width: 120px;") Dự kiến 
                     th Xác nhận (DVCB)
                     th {{cols.qty_approve.text}} (DVCB)
-                    th(style="min-width: 140px;", v-if="!(cols.best_before_date && cols.best_before_date.hide)") Best before
                     th(style="min-width: 140px;", v-if="!(cols.expired_date && cols.expired_date.hide)") HSD
                     th(style="min-width: 80px;") Giá
                     th(style="min-width: 120px;", v-if="!(cols.loc_from && cols.loc_from.hide)") Từ Vị trí
@@ -139,6 +141,7 @@ block main
                     th(style="min-width: 140px;") Ngày nhận thực tế
                     th Mã Thùng
                     th Mã Pallet
+                    th(style="min-width: 140px;", v-if="!(cols.best_before_date && cols.best_before_date.hide)") Best before
                 tbody
                   tr(v-for="item in model.lines")
                     td
@@ -157,8 +160,6 @@ block main
                     td.editable
                       input(v-model.number="item.qty_approved")
                     td
-                    td.editable(v-if="!(cols.best_before_date && cols.best_before_date.hide)")
-                      date-picker(v-model="item.best_before_date")
                     td.editable(v-if="!(cols.expired_date && cols.expired_date.hide)")
                       date-picker(v-model="item.expired_date")
                     td.editable
@@ -175,6 +176,8 @@ block main
                       input(v-model="item.container_box")
                     td.editable
                       input(v-model="item.container_pallet")
+                    td.editable(v-if="!(cols.best_before_date && cols.best_before_date.hide)")
+                      date-picker(v-model="item.best_before_date")
                   tr(v-for="item in model.lines_readonly")
                     td
                       label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
@@ -189,7 +192,6 @@ block main
                     td(:class='{editable: item.status==2}')
                       input.form-control(v-model="item.qty_approved", v-if="item.status==2")
                     td.text-right {{item.qty_approved | number}}
-                    td(v-if="!(cols.best_before_date && cols.best_before_date.hide)") {{item.best_before_date | date}}
                     td(v-if="!(cols.expired_date && cols.expired_date.hide)") {{item.expired_date | date}}
                     td {{item.price | number}}
                     td(v-if="!(cols.loc_from && cols.loc_from.hide)") {{item.loc_from_name}}
@@ -200,6 +202,31 @@ block main
                     td {{item.receive_date | date}}
                     td {{item.container_box}}
                     td {{item.container_pallet}}
+                    td(v-if="!(cols.best_before_date && cols.best_before_date.hide)") {{item.best_before_date | date}}
+  
+  #dl_history.modal(data-backdrop='static', aria-hidden='false')
+    .modal-dialog.modal-lg
+      .modal-content
+        .modal-header
+          h5.modal-title Lịch sử thay đổi
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+          .my-datatable
+            datasource(model="wh.invt.history", :domains="dl_history.domains", ref="history", method="view")
+              template(v-slot:default="data")
+                table.table.table-striped.table-hover    
+                  thead.my-datatable__head
+                    tr.heading(role='row')
+                      th Hành động
+                      th Bởi
+                      th Thời gian
+                  tbody
+                    tr(v-for="item in data.items")
+                      td {{item.action}}
+                      td {{item.who}}
+                      td {{item.created_at | datetime}}
+        .modal-footer
+          button.btn.btn-default(type='button', data-dismiss='modal') Đóng
     
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
@@ -278,6 +305,10 @@ block script
           }
         },
         showAddLine: false,
+        dl_history: {
+          visible: false,
+          domains: #{record || 0},
+        },
         sourceDomains: [],
         destinationDomains: [],
         operation: !{JSON.stringify(operation)},
@@ -335,6 +366,10 @@ block script
         //this.check();
       },
       methods: {
+        dl_history_show(){
+          this.$refs.history.read();
+          $('#dl_history').modal('show');
+        },
         add_blank(){
           this.model.lines.push({price: 0, selected: false, status: 1});
         },

@@ -353,6 +353,12 @@ class WhInventory extends Model {
         if (! await this._check_permission(inv.source)){
             throw new Error('Bạn không có quyền thực hiện');
         }
+
+        const History = this.db.getModel('wh.invt.history');
+        let history = {
+            who: this.user.username, category: 'inventory.ship', action: 'Xuất hàng', inventory: id,
+            info: {lines: []}
+        };
         //try to ship each line. _fifo will make sure the instock is sufficient
         let _client = await this.pool.connect();
         for(let line of lines){
@@ -383,9 +389,14 @@ class WhInventory extends Model {
                 let rs = await this.lines.write(line, {_client});
                 line.id = rs.id;
                 await this._fifo(inv, line, {_client});
+                history.info.lines.push({id: line.id, quantity: line.qty_approved});
                 await _client.query("COMMIT");
             }catch(e){
                 await _client.query("ROLLBACK");
+                //save history in case some lines are shipped.
+                if (history.info.lines.length > 0){
+                    await History.write(history);
+                }
                 //push product back in queue?
                 throw e;
             }
@@ -611,7 +622,11 @@ class WhInventory extends Model {
                 throw new Error('Bạn không có quyền thực hiện');
             }
         }
-        
+        const History = this.db.getModel('wh.invt.history');
+        let history = {
+            who: this.user.username, category: 'inventory.receive', action: 'Nhận hàng', inventory: id,
+            info: {lines: []}
+        };
         let _client = await this.pool.connect();
         try{
             //update all or none
@@ -619,11 +634,14 @@ class WhInventory extends Model {
             for(let line of lines){
                 let r = await this.lines.write(line, {_client});
                 line.id = r.id;
+                history.info.lines.push({id: line.id, quantity: line.qty_approved});
             }
+            //new_lines status are new, do not need to save in history.
             for(let line of new_lines){
                 await this.lines.write(line, {_client});
             }
             await this._update_status(inv, {_client});
+            await History.write(history, {_client});
             await _client.query("COMMIT");
         }catch(e){
             await _client.query("ROLLBACK");

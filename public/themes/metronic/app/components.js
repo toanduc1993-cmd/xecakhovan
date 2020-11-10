@@ -931,7 +931,7 @@ Vue.component("datasource", {
   template: '<div ref="self"><slot v-bind:items="display_items" :sort="sort" :toggle_all="toggle_all" :all_checked="all_checked"></slot>' + 
   '<slot name="pager" :paging="paging" :read="read"><el-pagination layout="sizes, prev, pager, next" :total="paging.total" :current-page.sync="paging.page" :page-size.sync="paging.perpage" @current-change="page_change()" @size-change="page_change()"></el-pagination></slot>' + 
   '</div>',
-  props: ['model', 'domains', 'options', 'perpage', 'url-read', 'method'],
+  props: ['model', 'domains', 'options', 'perpage', 'url-read', 'method', 'readOnMount'],
   data: function(){
     return {
       busy: false,
@@ -963,7 +963,7 @@ Vue.component("datasource", {
   },
   mounted: function(){
     //do not search on mounted. this make unwanted request when the domains is not populated.
-    if (!this.domains){
+    if (!this.domains || this.readOnMount == true){
       this.read();
     }
   },
