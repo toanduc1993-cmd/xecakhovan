@@ -66,15 +66,18 @@ class WhReport extends Model {
         let offset = (page - 1) * limit;
         
         let rows = await this._query(`SELECT l.id, l.product, p.name, p.code, l.qty_instock,l.expired_date FROM wh_inventory_line l
+        JOIN wh_location w ON l.location = w.id
         LEFT JOIN product p ON l.product=p.id
-        WHERE l.status=$1 AND l.qty_instock>0
+        WHERE l.status=$1 AND l.qty_instock>0 AND w.warehouse=$4
         ORDER BY l.product, l.expired_date
-        OFFSET $2 LIMIT $3`, [3, offset, limit]);
+        OFFSET $2 LIMIT $3`, [3, offset, limit, warehouse]);
 
         let count = rows.length;
         if (rows.length >= limit){
-            let rscount = await this._query(`SELECT count(*) as total FROM wh_inventory_line l WHERE l.status=$1 AND l.qty_instock>0`, 
-            [3]);
+            let rscount = await this._query(`SELECT count(*) as total FROM wh_inventory_line l 
+            JOIN wh_location w ON l.location = w.id
+            WHERE w.warehouse = $1 AND l.status=$2 AND l.qty_instock>0`, 
+            [warehouse, 3]);
             count = rscount[0].total;
         }
         let cursor = null;
@@ -96,7 +99,10 @@ class WhReport extends Model {
         return {
             items: rows,
             meta: {
-                total: count
+                total: count,
+                perpage: limit,
+                page,
+                pages: Math.ceil(count/limit)
             }
         };
     }
