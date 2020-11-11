@@ -156,6 +156,7 @@ class WhInventory extends Model {
             ship: auth.INV_SHIP.id,
             cancel: auth.INV_RECEIVE.id,
             get_instock: auth.INV_INSTOCK.id,
+            get_instock_details: auth.INV_INSTOCK.id
         }
     }
     async init(){
@@ -260,6 +261,14 @@ class WhInventory extends Model {
         }
         let rs = await this.pool.query(query);
         return (rs.rows[0].quantity || 0);
+    }
+
+    async get_instock_details(location, product){
+        let rs = await this.pool.query({
+            text: `SELECT * FROM wh_inventory_line l WHERE l.location=$1 AND l.product=$2 AND l.qty_instock > 0 AND l.status=$3`,
+            values: [location, product, this.line_status.RECEIVED.id]
+        });
+        return rs.rows;
     }
 
     async stats(){

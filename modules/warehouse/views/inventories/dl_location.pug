@@ -15,7 +15,20 @@ script(type="text/x-template", id="tpl-location-picker")
           tbody
             tr(v-for="l in locations", @click="selected(l)").pointer
               td {{l.name}}
-              td.text-right {{l.quantity | number}}
+              td.text-right 
+                a(href="javascript:;", @click="load_detail($event, l)") {{l.quantity | number}}
+                table.table.table-stripped(v-show="l.details && l.details.length")
+                  thead
+                    tr
+                      th #
+                      th Số lượng
+                      th Hạn sử dụng
+                  tbody
+                    tr(v-for="d in l.details")
+                      td {{d.id}}
+                      td {{d.qty_instock}}
+                      td {{d.expired_date | date}}
+                    
       span(slot="footer")
         button.btn.btn-primary(@click="load_data") Làm mới
 script.
@@ -52,12 +65,25 @@ script.
         this.$emit('change', item);
         this.visible = false;
       },
+      load_detail(e, location){
+        e.stopPropagation();
+        var vm = this;
+        $fn.model.execute('wh.inventory', 'get_instock_details', [location.location, this.product]).then(res => {
+          if (res.ok){
+            location.details = res.result;
+          }
+        })
+        console.log(location);
+      },
       load_data(){
         if (!this.warehouse || !this.product) return;
         var vm = this;
         $fn.model.execute('wh.inventory', 'get_instock', [this.warehouse, this.product]).then(res => {
           if (res.ok){
-            vm.locations = res.result;
+            vm.locations = res.result.map(l => {
+              l.details = [];
+              return l;
+            });
             if (vm.value){
               var lo = vm.locations.find(l => l.location == vm.value);
               if (lo){
