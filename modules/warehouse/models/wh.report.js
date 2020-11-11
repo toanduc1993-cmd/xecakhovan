@@ -72,7 +72,7 @@ class WhReport extends Model {
         ORDER BY l.product, l.expired_date
         OFFSET $2 LIMIT $3`, [3, offset, limit, warehouse]);
 
-        let count = rows.length;
+        let count = offset + rows.length;
         if (rows.length >= limit){
             let rscount = await this._query(`SELECT count(*) as total FROM wh_inventory_line l 
             JOIN wh_location w ON l.location = w.id
