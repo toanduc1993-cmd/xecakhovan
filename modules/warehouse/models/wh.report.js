@@ -78,7 +78,7 @@ class WhReport extends Model {
             JOIN wh_location w ON l.location = w.id
             WHERE w.warehouse = $1 AND l.status=$2 AND l.qty_instock>0`, 
             [warehouse, 3]);
-            count = rscount[0].total;
+            count = parseInt(rscount[0].total);
         }
         let cursor = null;
         for(let row of rows){
