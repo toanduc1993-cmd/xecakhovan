@@ -42,6 +42,7 @@ rt.get('wh-inv-form', '/inventory/:operation/form', inventory.form);
 const report = require('./report');
 rt.get('wh-report-xnt', '/report/xnt', report.xnt);
 rt.get('wh-report-card', '/report/stock-card', report.stock_card);
+rt.get('wh-report-expires', '/report/stock-expires', report.by_expires);
 
 rt.build(root.router);
 nav.register([
@@ -55,6 +56,7 @@ nav.register([
     {parent: 'root', id: 'wh-report', url: "#", text: 'Báo cáo', children: [
         {text: 'Xuất nhập tồn', id: 'wh-report-xnt', url: 'wh-report-xnt', p: p.REPORT_XNT},
         {text: 'Thẻ kho', id: 'wh-report-card', url: 'wh-report-card', p: p.REPORT_CARD},
+        {text: 'Lô date', id: 'wh-report-expires', url: 'wh-report-expires', p: p.REPORT_CARD},
     ]},
     // {parent: 'wh-inventories', id: 'wh-inventories-in', url: "wh-inventories", params: {operation: 1}, text: 'Nhập kho từ NCC', p: p.VIEW},
     // {parent: 'wh-inventories', id: 'wh-inventories-to-supplier', url: "wh-inventories", params: {operation: 2}, text: 'Xuất trả NCC', p: p.VIEW},

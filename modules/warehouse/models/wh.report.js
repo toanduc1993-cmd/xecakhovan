@@ -13,6 +13,7 @@ class WhReport extends Model {
         return {
             xnt: auth.REPORT_XNT.id,
             stock_card: auth.REPORT_CARD.id,
+            by_expires: auth.REPORT_CARD.id,
         }
     }
 
@@ -50,6 +51,54 @@ class WhReport extends Model {
             text, values: params
         });
         return rs.rows;
+    }
+
+    async by_expires(args, opts){
+        let {warehouse} = args;
+        if (!warehouse){
+            return {
+                items: [], meta: {total: 0}
+            }
+        }
+
+        let limit = opts.perpage || 20;
+        let page = opts.page || 1;
+        let offset = (page - 1) * limit;
+        
+        let rows = await this._query(`SELECT l.id, l.product, p.name, p.code, l.qty_instock,l.expired_date FROM wh_inventory_line l
+        LEFT JOIN product p ON l.product=p.id
+        WHERE l.status=$1 AND l.qty_instock>0
+        ORDER BY l.product, l.expired_date
+        OFFSET $2 LIMIT $3`, [3, offset, limit]);
+
+        let count = rows.length;
+        if (rows.length >= limit){
+            let rscount = await this._query(`SELECT count(*) as total FROM wh_inventory_line l WHERE l.status=$1 AND l.qty_instock>0`, 
+            [3]);
+            count = rscount[0].total;
+        }
+        let cursor = null;
+        for(let row of rows){
+            if (cursor == null){
+                cursor = row;
+                row.first = true;
+                row.total = 1;
+            }else{
+                if (cursor.product == row.product){
+                    cursor.total++;
+                }else{
+                    cursor = row;
+                    row.first = true;
+                    row.total = 1;
+                }
+            }
+        }
+        return {
+            items: rows,
+            meta: {
+                total: count
+            }
+        };
     }
 
     async stock_card(args){
