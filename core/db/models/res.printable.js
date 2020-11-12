@@ -11,10 +11,8 @@ function parseValue(object, exp){
         let val = object;
         while(parts.length > 0){
             let p = parts.shift();
-            console.log(p);
             val = val[p];
         }
-        console.log(parts);
         return val;
     }
     return object[exp];
@@ -94,6 +92,7 @@ class Printable extends Model {
                         }
                         for(let col of def.cols){
                             if (col.length < 2) continue;
+                            item['$index'] = index + 1;
                             let col_val = parseValue(item, col[1]);
                             if (col_val !== undefined && col_val != null){
                                 if (typeof col[0] === 'number'){
@@ -107,8 +106,11 @@ class Printable extends Model {
                     }
                     offset += index;
                 }else{
+                    if (value == null){
+                        value = '';
+                    }
                     if (def.format){
-                        cell.putValue(def.format.replaceAll("{}", value))
+                        cell.putValue(def.format.replace(/\{\}/g, value));
                     }else{
                         cell.putValue(value);
                     }

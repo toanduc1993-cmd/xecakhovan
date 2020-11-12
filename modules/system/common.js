@@ -171,18 +171,23 @@ ctrl.print = async function(req, res, next){
             printTemplate = templates[0];
         }
         
-        if (!printTemplate) {
+        if (!printTemplate || !req.query.id) {
             throw new Error('Missing data');
         }
         
         let opts = printTemplate.read_options || {};
-        let record = await model.findById(req.query.id, opts);
+        let record = await model._read_for_print([['id', '=', req.query.id]], opts);
+        record = record[0];
+
+        if (!record){
+            throw new Error('Record not found');
+        }
         
         res.cookie('dlid', req.query.dlid || req.query.id);
         printTemplate.template = path.resolve(path.join("./", printTemplate.template));
         print.printToRes(res, printTemplate, record, {
             format: req.query.format,
-            filename: `${req.query.name || record.name || req.query.model}-${req.query.id}`
+            filename: `${encodeURIComponent(req.query.name || record.name || req.query.model)}-${req.query.id}`
         })
     } catch (error) {
         res.cookie('dlid', req.query.dlid || req.query.id);

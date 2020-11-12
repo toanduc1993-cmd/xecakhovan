@@ -512,6 +512,10 @@ class Model{
         }
         return records[0];
     }
+
+    _read_for_print(domains, options){
+        return this.read(domains, options);
+    }
     
     _import(args, opts){
         return this.write(args, opts);

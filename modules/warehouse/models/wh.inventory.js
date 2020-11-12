@@ -1,4 +1,5 @@
 const {Model, DATATYPES} = require('template-core').models;
+const {moneyToText} = require('template-core').utils;
 const e = require('express');
 const moment = require('moment');
 const { option } = require('yargs');
@@ -824,6 +825,7 @@ class WhInventory extends Model {
 
     async read(domains, options){
         let records = await super.search(domains, options);
+        const Product = this.db.getModel("product");
         for(let i=0; i<records.length; i++){
             let record = records[i];
             let items = await this.lines.search([['inventory', '=', records[i].id]], {
@@ -833,9 +835,19 @@ class WhInventory extends Model {
                 'location.name', 'loc_from.name', 'product.code'
             ]
             });
+            let total_amount = 0;
+            for(let item of items){
+                item.base_unit = await Product.get_base_unit(item.product);
+                item.total = item.qty_approved * item.price;
+                total_amount += item.qty_approved * item.price;
+            }
+            record.total_amount = total_amount;
+            record.total_text = moneyToText(total_amount || 0);
             record.lines = items;
             let carrier = await this.carrier.search([['wh_inventory_carrier.id', '=', record.id]], {includes: ['driver'], fields: ['wh_inventory_carrier.*', 'driver.mobile']});
-            let buyer = await this.buyer.search([['id', '=', record.id]]);
+            let buyer = await this.buyer.search([['wh_inventory_buyer.id', '=', record.id]], {
+                includes: ['party'], fields: ['wh_inventory_buyer.*', 'party.name']
+            });
             if (carrier.length > 0){
                 record.carrier = carrier[0];
                 record.carrier.phone = carrier[0].driver_mobile;

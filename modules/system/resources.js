@@ -6,6 +6,9 @@ const _actions = require('./auth');
 ctrl.printable = async function (req, res, next) {
     try {
         req.required(_actions.MANAGE_PRINT_TEMPLATE);
+        if (!fs.existsSync('/tmp/multer')){
+            fs.mkdirSync('/tmp/multer');
+        }
         let Enum = req.db.getModel('res.enum');
         let categories = await Enum.search([['category', '=', Enum.categories.PRINTABLE]]);
         

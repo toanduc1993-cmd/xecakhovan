@@ -566,11 +566,11 @@ block script
           vm.busy = false;
           if (res && res.ok){
             toastr.success(res.message);
-          }
-          if (this.recordId){
-            this._read();
-          }else{
-            location.href = "?id=" + res.result.id; 
+              if (this.recordId){
+              this._read();
+            }else{
+              location.href = "?id=" + res.result.id; 
+            }
           }
         },
         //end methods

@@ -70,8 +70,119 @@ function isInDomains(values, domains){
     }
     return stack.pop();
 }
+var ChuSo = new Array(" không ", " một ", " hai ", " ba ", " bốn ", " năm ", " sáu ", " bảy ", " tám ", " chín ");
+var Tien = new Array("", "nghìn", "triệu", "tỷ", "nghìn tỷ", "triệu tỷ");
+
+//1. Hàm đọc số có ba chữ số;
+function append(...args){
+    let r = args.filter(a => !!a).map(a => a.trim()).join(" ");
+    return r;
+}
+function DocSo3ChuSo(baso, follow) {
+    var tram;
+    var chuc;
+    var donvi;
+    var KetQua = "";
+    tram = parseInt(baso / 100);
+    chuc = parseInt((baso % 100) / 10);
+    donvi = baso % 10;
+    if (tram == 0 && chuc == 0 && donvi == 0) return "";
+    if (tram != 0 || follow) {
+        KetQua = append(KetQua, ChuSo[tram], "trăm");
+        if ((chuc == 0) && (donvi != 0)) KetQua = append(KetQua, "linh")
+    }
+    if ((chuc != 0) && (chuc != 1)) {
+        KetQua = append(KetQua, ChuSo[chuc], "mươi");
+        if ((chuc == 0) && (donvi != 0)) KetQua = append(KetQua, "linh")
+    }
+    if (chuc == 1) KetQua = append(KetQua,"mười ");
+    switch (donvi) {
+        case 1:
+            if ((chuc != 0) && (chuc != 1)) {
+                KetQua = append(KetQua, "mốt ");
+            }
+            else {
+                KetQua = append(KetQua,ChuSo[donvi]);
+            }
+            break;
+        case 5:
+            if (chuc == 0) {
+                KetQua = append(KetQua,ChuSo[donvi]);
+            }
+            else {
+                KetQua = append(KetQua, "lăm ");
+            }
+            break;
+        default:
+            if (donvi != 0) {
+                KetQua = append(KetQua,ChuSo[donvi]);
+            }
+            break;
+    }
+    return KetQua;
+}
+
+//2. Hàm đọc số thành chữ (Sử dụng hàm đọc số có ba chữ số)
+
+function DocTienBangChu(SoTien) {
+    var lan = 0;
+    var i = 0;
+    var KetQua = "";
+    var tmp = "";
+    var ViTri = [0,0,0,0,0,0]
+    if (SoTien < 0) return "Số tiền âm !";
+    if (SoTien == 0) return "Không đồng !";
+    if (SoTien > 8999999999999999) {
+        return "Số quá lớn!";
+    }
+    let so = Math.floor(SoTien);
+    let str_dec = "";
+    if (so < SoTien){
+        //doc phan thap phan
+        let dec = SoTien.toString().split(".")[1]
+        let n = parseInt(dec);
+        if (n > 9 && n < 100){
+            str_dec = DocSo3ChuSo(n);
+        }else{
+            for(let d of dec){
+                str_dec = append(str_dec, ChuSo[parseInt(d)]);
+            }
+        }
+    }
+
+    for(let i=0; i<ViTri.length; i++){
+        if (so <= 0) break;
+        let part = so % 1000;
+        ViTri[i] = part;
+        lan=i
+        so = (so - part) / 1000;
+    }
+
+    for (i = lan; i >= 0; i--) {
+        tmp = DocSo3ChuSo(ViTri[i], i<lan);
+        KetQua = append(KetQua, tmp);
+        if (ViTri[i] > 0) KetQua = append(KetQua, Tien[i]);
+        //if ((i > 0) && (tmp.length > 0)) KetQua += ',';//&& (!string.IsNullOrEmpty(tmp))
+    }
+    //    if (KetQua.substring(KetQua.length - 1) == ',')
+    //    {
+    //         KetQua = KetQua.substring(0, KetQua.length - 1);
+    //    }
+    KetQua = KetQua.substring(0, 1).toUpperCase() + KetQua.substring(1);
+    if (str_dec){
+        KetQua = append(KetQua, "phảy", str_dec, "đồng.");
+    }else{
+        KetQua = append(KetQua, "đồng.");
+    }
+    return KetQua;
+}
+
+function round(value, decimals) {
+    return Number(Math.round(value+'e'+decimals)+'e-'+decimals);
+}
 
 module.exports = {
     changes,
-    isInDomains
+    isInDomains,
+    moneyToText: DocTienBangChu
 }

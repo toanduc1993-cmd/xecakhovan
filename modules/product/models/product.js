@@ -120,6 +120,20 @@ class Product extends Model {
         })
     }
 
+    async get_base_unit(product){
+        let unit = await this.units.search([['product', '=', product], ['unit.factor', '=', 1]], 
+            {includes: ['unit'], fields: ['unit.id', 'unit.display_name']});
+        if (unit.length){
+            return {
+                id: unit[0].unit_id, name: unit[0].unit_display_name
+            }
+        }else{
+            return {
+                id: 0, name: 'Unit'
+            }
+        }
+    }
+
     async read(domains, options){
         let records = await super.search(domains, options);
         for(let i=0; i<records.length; i++){
