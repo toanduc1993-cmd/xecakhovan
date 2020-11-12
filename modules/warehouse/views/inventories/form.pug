@@ -14,6 +14,7 @@ block subheader
       .kt-subheader__wrapper
         button.btn.btn-icon.btn-secondary(@click="dl_history_show", title="Lịch sử")
           i.fa.fa-history
+        print-dialog(title="In " + operation.text, model="wh.inventory", recordid=record, category="wh.printable." + operation.key)
         button.btn.btn-icon.btn-success(@click="_save", title="Lưu", v-if="editable")
           i.fa.fa-save
         button.btn.btn-icon.btn-primary(@click="add_blank()", title="Thêm dòng", :disabled="!editable")

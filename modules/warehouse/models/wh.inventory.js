@@ -169,6 +169,30 @@ class WhInventory extends Model {
         await this._create_view();
         const Enum = this.db.getModel('res.enum');
         await Enum.write({
+            id: 'wh.printable.receive',
+            name: 'Warehouse Inbound',
+            module: 'warehouse',
+            category: Enum.categories.PRINTABLE,
+            evalue: 'wh.printable.receive',
+            description: "",
+        });
+        await Enum.write({
+            id: 'wh.printable.ship',
+            name: 'Warehouse Outbound',
+            module: 'warehouse',
+            category: Enum.categories.PRINTABLE,
+            evalue: 'wh.printable.ship',
+            description: "",
+        });
+        await Enum.write({
+            id: 'wh.printable.internal',
+            name: 'Warehouse Interal',
+            module: 'warehouse',
+            category: Enum.categories.PRINTABLE,
+            evalue: 'wh.printable.internal',
+            description: "",
+        });
+        await Enum.write({
             id: 'wh.inventory.in',
             name: 'Warehouse Inbound',
             module: 'warehouse',

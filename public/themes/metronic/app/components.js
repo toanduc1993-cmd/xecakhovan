@@ -1131,12 +1131,12 @@ Vue.component("datasource", {
 })
 
 Vue.component("print-dialog", {
-  template: '<div v-if="hastemplate"><button class="btn btn-icon btn-success" :title="title" @click="dialog=true"><i class="fa fa-print"></i></button>'+
+  template: '<span v-if="hastemplate"><button class="btn btn-icon btn-secondary" :title="title" @click="dialog=true"><i class="fa fa-print"></i></button>'+
   '<el-dialog append-to-body :title="title" :visible.sync="dialog" width="30%"><div class="form-group"><select class="form-control" v-model="template">'+
   '<option v-for="t in templates" :value="t.id">{{t.name}}</option></select></div><span class="dialog-footer" slot="footer">'+
   '<button class="btn btn-secondary" @click="cancel">Cancel</button><button class="btn btn-primary kt-margin-l-10" @click="_print(1)">Excel</button>'+
   '<button class="btn btn-primary kt-margin-l-10" @click="_print(2)">PDF</button></span></el-dialog>'+
-  '</div>',
+  '</span>',
   props: ['model', 'title', 'category', 'recordid'],
   data: function(){
     return {
