@@ -53,7 +53,8 @@ block main
                           label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                             input(type="checkbox", v-model="item.selected")
                             span
-                        td {{item.inv}}
+                        td 
+                          a(:href="view_url(item)", target="_blank") {{item.inv}}
                         td {{item.date | date}}
                         td.text-right.kt-font-success {{format_number(item.inbound)}}
                         td.text-right.kt-font-danger {{format_number(item.outbound)}}
@@ -86,6 +87,9 @@ block script
         //this.search();
       },
       methods: {
+        view_url(item){
+          return '#{url("wh-inv-form", {operation: "auto"})}?id=' + item.inv_id
+        },
         format_number(n, force){
           if ((n && n != 0) || force){
             if (!n) n = 0;

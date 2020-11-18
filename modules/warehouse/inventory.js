@@ -35,7 +35,16 @@ ctrl.list = async function (req, res, next){
 ctrl.form = async function (req, res, next){
     try{
         const Inventory = req.db.getModel("wh.inventory");
+        let inventory = null;
+        if (req.query.id){
+            inventory = await Inventory.findById(req.query.id);
+        }
         let operation_key = req.params.operation.toUpperCase();
+        if (operation_key == 'AUTO' && inventory != null){
+            let op = Inventory.get_operation(inventory.operation);
+            req.params.operation = op.key;
+            operation_key = op.key.toUpperCase();
+        }
         const operation = Inventory.operations[operation_key];
         if (!operation){
             let err = new Error('Not Found');
@@ -46,8 +55,7 @@ ctrl.form = async function (req, res, next){
 
         let state = operation.states[0];
         state.id = 0;
-        if (req.query.id){
-            let inventory = await Inventory.findById(req.query.id);
+        if (inventory != null){
             state = operation.states[inventory.state];
             state.id = inventory.state;
         }

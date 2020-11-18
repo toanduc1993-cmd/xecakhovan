@@ -253,6 +253,13 @@ class WhInventory extends Model {
         return assigned > 0;
     }
 
+    get_operation(id){
+        if (typeof id == "number"){
+            return Object.values(this.operations).find(t => t.id == id);
+        }else{
+            return this.operations[id.toUpperCase()]
+        }
+    }
     /**
      * Lấy số lượng tồn kho khả dụng. Nếu muốn tồn thực tế thì cần thêm params.
      * @param {Number} warehouse 
