@@ -19,6 +19,8 @@ block subheader
           i.fa.fa-save
         button.btn.btn-icon.btn-primary(@click="add_blank()", title="Thêm dòng", :disabled="!editable")
           i.flaticon2-add-1
+        button.btn.btn-icon.btn-primary(@click="line_copy()", title="Nhân đôi", :disabled="!editable")
+          i.flaticon2-copy
         button.btn.btn-bold.btn-sm.btn-success(@click="receive", v-if="!(cols.btn_receive && cols.btn_receive.hide)")
           i.flaticon2-download-1
           | Nhận 
@@ -127,8 +129,8 @@ block main
                     th(style="min-width: 100px;") Trạng thái
                     th(style="min-width: 230px;") Sản phẩm
                     th(colspan=2, style="min-width: 120px;") Dự kiến 
-                    th Xác nhận (DVCB)
-                    th {{cols.qty_approve.text}} (DVCB)
+                    th Xác nhận
+                    th {{cols.qty_approve.text}}
                     th(style="min-width: 140px;", v-if="!(cols.expired_date && cols.expired_date.hide)") HSD
                     th(style="min-width: 80px;") Giá
                     th(style="min-width: 120px;", v-if="!(cols.loc_from && cols.loc_from.hide)") Từ Vị trí
@@ -153,7 +155,7 @@ block main
                     td.editable
                       model-select(model="product", v-model="item.unit", :domains="item.product", method="get_units", label="name")
                     td.editable
-                      input(v-model.number="item.qty_approved")
+                      input(v-model.number="item._approved")
                     td
                     td.editable(v-if="!(cols.expired_date && cols.expired_date.hide)")
                       date-picker(v-model="item.expired_date")
@@ -183,9 +185,9 @@ block main
                     td {{item.product_code}} - {{item.product_name}}
                     td.text-right {{ $fn.format.number(item.quantity, '0,0.00')}}
                     td {{item.unit_display_name}}
-                    td(:class='{editable: item.status==2}')
-                      input.form-control(v-model="item.qty_approved", v-if="item.status==2")
-                    td.text-right {{item.qty_approved | number}}
+                    td(:class='{editable: item.status==2 && cols.qty_approve.editable==true}')
+                      input.form-control(v-model="item._approved", v-if="item.status==2 && cols.qty_approve.editable==true")
+                    td.text-right {{item.qty_approved_unit | number}}
                     td(v-if="!(cols.expired_date && cols.expired_date.hide)") {{item.expired_date | date}}
                     td {{item.price | number}}
                     td(v-if="!(cols.loc_from && cols.loc_from.hide)") {{item.loc_from_name}}
@@ -250,7 +252,7 @@ block script
       ship: {
         destination: {hide: true, default: #{blackhole}},
         location: {hide: true},
-        qty_approve: {text: 'Thực xuất'},
+        qty_approve: {text: 'Thực xuất', editable: true},
         btn_receive: {hide: true},
         best_before_date: {hide: true},
         expired_date: {hide: true}
@@ -369,6 +371,13 @@ block script
         },
         line_delete(){
           this.model.lines = this.model.lines.filter(l => !l.selected);
+        },
+        line_copy(){
+          var l = this.model.lines.find(l => l.selected);
+          var copy = Object.assign({}, l);
+          delete copy.id;
+          copy.selected = false;
+          this.model.lines.push(copy);
         },
         product_change(product){
           //dont know what line changed :(
@@ -537,6 +546,7 @@ block script
             $fn.model.read(this.modelId, this.recordId).then(res => {
               res.data.lines = res.data.lines.map(l => {
                 l.selected = false;
+                l._approved = l.qty_approved_unit || '';
                 return l;
               })
               res.data.lines_readonly = res.data.lines.filter(l => l.status != 1);
