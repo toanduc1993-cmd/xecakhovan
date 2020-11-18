@@ -54,8 +54,9 @@ block main
                 a.nav-link.active(data-toggle='tab', href='#kt_tabs_1', role='tab') Chung
               li.nav-item
                 a.nav-link(data-toggle='tab', href='#kt_tabs_2', role='tab') Vận chuyển
-              li.nav-item
-                a.nav-link(data-toggle='tab', href='#kt_tabs_3', role='tab') Người mua
+              if operation.key == 'receive'
+                li.nav-item
+                  a.nav-link(data-toggle='tab', href='#kt_tabs_3', role='tab') Người mua
             .sidebar.scrollbar
               .tab-content
                 #kt_tabs_1.tab-pane.active(role='tabpanel')    
@@ -109,16 +110,17 @@ block main
                     br
                     label Biển số xe
                     input.form-control(type="text", v-model="model.carrier.vehicle_licplate")
-                #kt_tabs_3.tab-pane(role='tabpanel')  
-                  .form-group
-                    label Khách hàng
-                    party-input(@change="buyer_party_change", v-model="model.buyer.party") 
-                  .form-group
-                    label Địa chỉ nhận hàng
-                    address-input(v-model="model.buyer.shipto")
-                  .form-group
-                    label SĐT 
-                    input.form-control(type="text", v-model="model.buyer.phone")
+                if operation.key == 'receive'
+                  #kt_tabs_3.tab-pane(role='tabpanel')  
+                    .form-group
+                      label Khách hàng
+                      party-input(@change="buyer_party_change", v-model="model.buyer.party") 
+                    .form-group
+                      label Địa chỉ nhận hàng
+                      address-input(v-model="model.buyer.shipto")
+                    .form-group
+                      label SĐT 
+                      input.form-control(type="text", v-model="model.buyer.phone")
             
           .col-md-9
             .my-datatable#lines
