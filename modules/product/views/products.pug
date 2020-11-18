@@ -8,14 +8,6 @@ block subheader
       button.btn.btn-label-success.btn-bold(@click="create")
         | Create
       search-box(model="product", @change="search", :search-fields='["code", "name"]', :fields='{manufacturer_id: {select: true}}')
-      //- .kt-input-icon.kt-input-icon--right.kt-subheader__search.kt-subheader__customsearch
-      //-   input.form-control(type='text', placeholder='Search...', @keyup.enter="search", v-model="filters.q")
-      //-   span.kt-input-icon__icon.kt-input-icon__icon--left.pointer
-      //-     span
-      //-       i.flaticon2-console
-      //-   span.kt-input-icon__icon.kt-input-icon__icon--right
-      //-     span
-      //-       i.flaticon2-search-1
           
     .kt-subheader__toolbar
       .kt-subheader__wrapper
@@ -85,10 +77,6 @@ block main
         label.col-2.col-form-label Tên
         .col-10
           input.form-control(type='text', v-model="modal.form.name")
-      .form-group.row
-        label.col-2.col-form-label Ảnh
-        .col-10
-          file-input(v-model="modal.form.image")
       .form-group
         label Danh mục  2
         model-select(v-model="modal.form.category_id", model="product.category", method="list", label="fullpath", 
@@ -104,20 +92,30 @@ block main
         el-select(v-model="modal.form.units", multiple, filterable, remote, :remote-method="unitSearch")
           el-option(v-for="item in unit_options", :key="item.id", :value="item.id", :label="item.display_name")
       .form-group
-        label Giá list
+        label Giá niêm yết
         input.form-control(type='text', v-model.number="modal.form.list_price")
       .form-group
-        label Giá vốn
-        input.form-control(type='text', v-model.number="modal.form.cost_price")
+        label Mã vạch
+        input.form-control(type='text', v-model="modal.form.barcode")
+      .form-group
+        label Thời gian sử dụng (tháng)
+        input.form-control(type='text', v-model.number="modal.form.life_time")
+      .form-group
+        label Số lượng mỗi pallet
+        input.form-control(type='text', v-model.number="modal.form.item_per_pallet")
+      .form-group
+        label Trọng lượng (kg)
+        input.form-control(type='text', v-model.number="modal.form.weight")
+
       .form-group
         .kt-checkbox-inline
           label.kt-checkbox.kt-checkbox--brand()
             input(type="checkbox", v-model="modal.form.purchasable")
-            | Có thể Mua hàng
+            | Có thể nhập
             span
           label.kt-checkbox.kt-checkbox--brand()
             input(type="checkbox", v-model="modal.form.salable")
-            | Có thể Bán
+            | Có thể xuất 
             span
       .form-group
         tinymce(v-model="modal.form.description")#product-desc

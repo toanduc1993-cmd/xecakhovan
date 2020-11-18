@@ -105,10 +105,8 @@ class Model{
     async _drop(){
         return this.pool.query(`DROP TABLE IF EXISTS ${this.tableName};`);
     }
-    async init(){
-        this.log.info(`Drops and create table ${this.tableName}`);
-        await this._drop();
-        let sql =  `CREATE TABLE ${this.tableName} (\n`;
+    async _create_table(){
+        let sql =  `CREATE TABLE IF NOT EXISTS ${this.tableName} (\n`;
         let columns = this.columns;
         let defs = [];
         let constaints = [];
@@ -135,9 +133,14 @@ class Model{
         sql += ")";
         await this.pool.query(sql);
     }
+    async init(){
+        this.log.info(`Drops and create table ${this.tableName}`);
+        await this._drop();
+        await this._create_table();
+    }
 
     async sync(){
-        //TODO: if table is not existed, call init instead.
+        await this._create_table();
         //TODO: remove column, constraints, etc...
         //This function can only add or modify column.
         this.log.info(`Synchronize table ${this.tableName}`);
