@@ -368,20 +368,20 @@ class WhInventory extends Model {
             if (_line.status != this.line_status.NEW.id){
                 throw new Error('Không thể cập nhật dòng trạng thái không phải: ' + this.line_status.NEW.text);
             }
-            if (line.qty_approved > _line.qty_base){
+            if (!line._approved){
+                line._approved = _line.quantity;
+            }
+            if (line._approved > _line.quantity){
                 throw new Error('Số lượng duyệt vượt quá dự kiến');
             }
-            if (line.qty_approved < 0){
+            if (line._approved < 0){
                 throw new Error('Không thể chọn số lượng âm');
             }
             if (line.ship_date && !this._user_can(auth.INV_SELECT_DATE)){
                 throw new Error('Bạn không được phép chọn ngày xuất');
             }
-            if (!line.qty_approved || line.qty_approved == _line.qty_base){
-                line.qty_approved = _line.qty_base;
-            }
             //set all line status to proposal, and check inventory
-            line.status = this.line_status.PROPOSAL.id;
+            //line.status = this.line_status.PROPOSAL.id;
             line._current = _line;
         }
         if (! await this._check_permission(inv.source)){
@@ -398,11 +398,12 @@ class WhInventory extends Model {
         for(let line of lines){
             try{
                 await _client.query("BEGIN");
+                let unit = await Unit.findById(line.unit);
+                line.qty_approved = Unit.to_base_quantity(unit, line._approved);
                 if (line.qty_approved == line.qty_base){
                     line.status = this.line_status.SHIPPED.id;
                 }else if (line.qty_approved < line.qty_base){
                     let remain = line.qty_base - line.qty_approved;
-                    let unit = await Unit.findById(line.unit);
                     //update old row quantity
                     await this.lines.write({
                         id: line.id, 
@@ -414,6 +415,8 @@ class WhInventory extends Model {
                     line.qty_base = line.qty_approved;
                     line.quantity = Unit.to_unit_quantity(unit, line.qty_base);
                     line.status = this.line_status.SHIPPED.id;
+                }else{
+                    throw new Error('Invalid quantity');
                 }
                 if (!line.ship_date){
                     line.ship_date = new Date();
@@ -456,6 +459,8 @@ class WhInventory extends Model {
                 case this.line_status.NEW.id: _new = r.total; break;
                 case this.line_status.SHIPPED.id: _shipped = r.total; break;
                 case this.line_status.RECEIVED.id: _received = r.total; break;
+                case this.line_status.CANCELED.id:
+                    continue;
             }
             total += r.total;
         }
@@ -474,6 +479,7 @@ class WhInventory extends Model {
         }else if (_new > 0){
             //no changes?
         }
+        console.log("update status", status, inv, object);
         if (status.id != inv.status && 
             inv.status != this.statuses.COMPLETED.id && 
             inv.status != this.statuses.PROPOSAL.id && 
@@ -596,7 +602,10 @@ class WhInventory extends Model {
             if (!line.location){
                 throw new Error('Chưa chọn vị trí trong kho');
             }
-            if (line.qty_approved < 0){
+            if (!line._approved){
+                line._approved = line.quantity;
+            }
+            if (line._approved <= 0){
                 throw new Error('Không thể chọn số lượng âm');
             }
             let location = await Location.findById(line.location);
@@ -604,6 +613,9 @@ class WhInventory extends Model {
                 throw new Error('Vị trí không hợp lệ');
             }
             let _line = await this.lines.findById(line.id);
+            if (line._approved > _line.quantity){
+                throw new Error('Không thể nhập quá số lượng dự kiến');
+            }
             if (_line.inventory != id){
                 throw new Error('Invalid operation data');
             }
@@ -620,8 +632,9 @@ class WhInventory extends Model {
                     throw new Error('Không thể cập nhật dòng trạng thái không phải: ' + this.line_status.NEW.text);
                 }
             }
-
-            if (!line.qty_approved || line.qty_approved == _line.qty_base){
+            let unit = await Unit.findById(line.unit);
+            line.qty_approved = Unit.to_base_quantity(unit, line._approved);
+            if (line.qty_approved == _line.qty_base){
                 line.qty_approved = _line.qty_base;
                 line.qty_instock = line.qty_approved;
                 if (!line.receive_date){
@@ -629,7 +642,6 @@ class WhInventory extends Model {
                 }
                 line.status = this.line_status.RECEIVED.id;
             }else if (line.qty_approved < _line.qty_base){
-                let unit = await Unit.findById(line.unit);
                 let remain = line.qty_base - line.qty_approved;
                 let update = {id: line.id, qty_base: remain, quantity: Unit.to_unit_quantity(unit, remain)};
                 if (_line.status == this.line_status.SHIPPED.id){
@@ -644,7 +656,7 @@ class WhInventory extends Model {
                 if (!line.receive_date){
                     line.receive_date = new Date();
                 }
-            }else if (line.qty_approved > _line.qty_base){
+            }else{
                 throw new Error('Số lượng duyệt vượt quá dự kiến');
             }
         }
@@ -850,17 +862,19 @@ class WhInventory extends Model {
     async read(domains, options){
         let records = await super.search(domains, options);
         const Product = this.db.getModel("product");
+        const Unit = this.db.getModel('res.unit');
         for(let i=0; i<records.length; i++){
             let record = records[i];
             let items = await this.lines.search([['inventory', '=', records[i].id]], {
                 orderBy: 'id ASC',
                 includes: ['product', 'unit', 'location', 'loc_from'],
                 fields: ['wh_inventory_line.*', 'product.name', 'unit.display_name', 
-                'location.name', 'loc_from.name', 'product.code'
+                'location.name', 'loc_from.name', 'product.code', 'unit.factor', 'unit.rate'
             ]
             });
             let total_amount = 0;
             for(let item of items){
+                item.qty_approved_unit = Unit.to_unit_quantity({factor: item.unit_factor, rate: item.unit_rate}, item.qty_approved);
                 item.base_unit = await Product.get_base_unit(item.product);
                 item.total = item.qty_approved * item.price;
                 total_amount += item.qty_approved * item.price;
