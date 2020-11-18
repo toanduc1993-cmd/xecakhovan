@@ -20,6 +20,7 @@ class WhInventory extends Model {
             operation: {datatype: DATATYPES.INTEGER, required: true, label: 'Hành động'},
             state: {datatype: DATATYPES.SMALLINT, required: true, label: 'Tiến trình'},
             owner: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'wh.storer'}, label: 'Chủ hàng'},
+            supplier: {datatype: DATATYPES.INTEGER, relationship: {model: 'product.supplier'}, label: 'Nhà cung cấp'},
             createdby: {datatype: DATATYPES.SHORT_STRING, label: 'Người lập', required: true},
             type: {datatype: DATATYPES.SMALLINT, required: true, label: 'Loại'},
         }, db)
@@ -801,6 +802,9 @@ class WhInventory extends Model {
 
         //check permission
         if (operation_id == this.operations.RECEIVE.id){
+            if (!data.supplier){
+                throw new Error('Chưa chọn nhà cung cấp');
+            }
             if (! await this._check_permission(destination)){
                 throw new Error('Bạn không có quyền thực hiện');
             }

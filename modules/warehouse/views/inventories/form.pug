@@ -68,6 +68,9 @@ block main
                   .form-group
                     label Chủ hàng 
                     model-select(v-model="model.owner", model="wh.storer", label="name")
+                  .form-group(v-if="!(cols.supplier && cols.supplier.hide)")
+                    label Nhà cung cấp 
+                    model-select(v-model="model.supplier", model="product.supplier", label="name")
                   .form-group
                     label Loại
                     select.form-control(v-model="model.type")
@@ -255,11 +258,13 @@ block script
         qty_approve: {text: 'Thực xuất', editable: true},
         btn_receive: {hide: true},
         best_before_date: {hide: true},
-        expired_date: {hide: true}
+        expired_date: {hide: true},
+        supplier: {hide: true}
       },
       internal: {
         qty_approve: {text: 'Thực tế'},
         best_before_date: {hide: true},
+        supplier: {hide: true},
         expired_date: {hide: true}
       }
     }
