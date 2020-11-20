@@ -73,7 +73,7 @@ class WhInventory extends Model {
             PROPOSAL: {id: 10, text: "_Proposal"},
             IN_RECEIVING: {id: 20, text: "Nhập một phần"},
             PARTLY_SHIPPED: {id: 21, text: "Xuất một phần"},
-            SHIPPED: {id: 21, text: "Đã xuất kho"},
+            SHIPPED: {id: 22, text: "Đã xuất kho"},
             COMPLETED: {id: 30, text: "Hoàn thành"},
             CANCELLED: {id: 99, text: "Hủy"},
         }
