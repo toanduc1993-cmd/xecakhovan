@@ -153,10 +153,11 @@ block main
                         span
                     td 
                       span(:class='{"kt-font-success": item.status==3, "kt-font-warning": item.status==2}') {{_line_status(item)}}
+                    td.editable(v-if="editable")
+                      model-search(model="product", v-model="item.product", label="display_name", @change="product_change", :disabled="!editable")
+                    td(v-if="!editable") {{item.product_code}} - {{item.product_name}}
                     td.editable
-                      model-search(model="product", v-model="item.product", label="display_name", @change="product_change")
-                    td.editable
-                      input(v-model.number="item.quantity")
+                      input(v-model.number="item.quantity", :readonly="!editable")
                     td.editable
                       model-select(model="product", v-model="item.unit", :domains="item.product", method="get_units", label="name")
                     td.editable
@@ -346,7 +347,7 @@ block script
           return [];
         },
         editable(){
-          return this.model.status == 1 || this.model.status == 20;
+          return this.model.status == 1;
         }
       },
       created: function(){

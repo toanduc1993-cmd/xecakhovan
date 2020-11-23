@@ -292,6 +292,7 @@ class WhInventory extends Model {
             WHERE i.location=$1 AND i.product=$2`,
             values: [location, product]
         }
+        console.log(query);
         let rs = await this.pool.query(query);
         return (rs.rows[0].quantity || 0);
     }
@@ -377,10 +378,7 @@ class WhInventory extends Model {
                 throw new Error('Không thể cập nhật dòng trạng thái không phải: ' + this.line_status.NEW.text);
             }
             if (!line._approved){
-                line._approved = _line.quantity;
-            }
-            if (line._approved > _line.quantity){
-                throw new Error('Số lượng duyệt vượt quá dự kiến');
+                line._approved = line.quantity;
             }
             if (line._approved < 0){
                 throw new Error('Không thể chọn số lượng âm');
@@ -388,6 +386,12 @@ class WhInventory extends Model {
             if (line.ship_date && !this._user_can(auth.INV_SELECT_DATE)){
                 throw new Error('Bạn không được phép chọn ngày xuất');
             }
+            let receiving_unit = await Unit.findById(line.unit);
+            let receiving_qty = Unit.to_base_quantity(receiving_unit, line._approved);
+            if (receiving_qty > _line.qty_base){
+                throw new Error('Số lượng duyệt vượt quá dự kiến');
+            }
+            line.qty_approved = receiving_qty;
             //set all line status to proposal, and check inventory
             //line.status = this.line_status.PROPOSAL.id;
             line._current = _line;
@@ -403,38 +407,50 @@ class WhInventory extends Model {
         };
         //try to ship each line. _fifo will make sure the instock is sufficient
         let _client = await this.pool.connect();
+        let lines_update = [];
         for(let line of lines){
             try{
                 await _client.query("BEGIN");
-                let unit = await Unit.findById(line.unit);
-                line.qty_approved = Unit.to_base_quantity(unit, line._approved);
-                if (line.qty_approved == line.qty_base){
-                    line.status = this.line_status.SHIPPED.id;
-                }else if (line.qty_approved < line.qty_base){
-                    let remain = line.qty_base - line.qty_approved;
+                let _line = line;
+                //let unit = await Unit.findById(line.unit);
+                //line.qty_approved = Unit.to_base_quantity(unit, line._approved);
+                if (line.qty_approved == line._current.qty_base){
+                    await this.lines.write({
+                        id: line.id, 
+                        status: this.line_status.SHIPPED.id,
+                        qty_approved: line.qty_approved,
+                        ship_date: line.ship_date || new Date()
+                    }, {_client});
+                    _line = line._current;
+                    _line.loc_from = line.loc_from;
+                    _line.qty_approved = line.qty_approved;
+                }else if (line.qty_approved < line._current.qty_base){
+                    let remain = line._current.qty_base - line.qty_approved;
+                    let planned_unit = await Unit.findById(line._current.unit);
                     //update old row quantity
                     await this.lines.write({
                         id: line.id, 
                         status: this.line_status.NEW.id, 
                         qty_approved: 0,
                         qty_base: remain, 
-                        quantity: Unit.to_unit_quantity(unit, remain)}, {_client});
-                    delete line.id;
-                    line.qty_base = line.qty_approved;
-                    line.quantity = Unit.to_unit_quantity(unit, line.qty_base);
-                    line.status = this.line_status.SHIPPED.id;
+                        quantity: Unit.to_unit_quantity(planned_unit, remain)}, {_client});
+                    let _new_line = Object.assign({}, line._current);
+                    delete _new_line.id;
+                    _new_line.unit = line.unit;
+                    _new_line.qty_base = line.qty_approved;
+                    _new_line.qty_approved = line.qty_approved;
+                    _new_line.quantity = line._approved;
+                    _new_line.status = this.line_status.SHIPPED.id;
+                    _new_line.loc_from = line.loc_from;
+                    _new_line.ship_date = line.ship_date || new Date();
+                    let rs = await this.lines.write(_new_line, {_client});
+                    _line = _new_line;
+                    _line.id = rs.id;
                 }else{
                     throw new Error('Invalid quantity');
                 }
-                if (!line.ship_date){
-                    line.ship_date = new Date();
-                }
-                //assuming FIFO
-                //update or write new line
-                let rs = await this.lines.write(line, {_client});
-                line.id = rs.id;
-                await this._fifo(inv, line, {_client});
-                history.info.lines.push({id: line.id, quantity: line.qty_approved});
+                await this._fifo(inv, _line, {_client});
+                history.info.lines.push({id: _line.id, quantity: _line.qty_approved});
                 await _client.query("COMMIT");
             }catch(e){
                 await _client.query("ROLLBACK");
@@ -487,7 +503,6 @@ class WhInventory extends Model {
         }else if (_new > 0){
             //no changes?
         }
-        console.log("update status", status, inv, object);
         if (status.id != inv.status && 
             inv.status != this.statuses.COMPLETED.id && 
             inv.status != this.statuses.PROPOSAL.id && 
@@ -504,6 +519,7 @@ class WhInventory extends Model {
         if (card < line.qty_approved){
             //initiate self correction process
             let real_instock = await this.get_location_instock(line.loc_from, line.product);
+            console.log('instock', real_instock, line);
             if (real_instock < line.qty_approved){
                 throw new Error('Tồn kho không đủ')
             }else{
@@ -603,7 +619,8 @@ class WhInventory extends Model {
         //receive one or more lines.
         let inv = await this.findById(id);
         //validate each line
-        let new_lines = [];
+        let lines_update = [];
+        let lines_new = [];
         const Unit = this.db.getModel('res.unit');
         const Location = this.db.getModel("wh.location");
         for(let line of lines){
@@ -621,14 +638,16 @@ class WhInventory extends Model {
                 throw new Error('Vị trí không hợp lệ');
             }
             let _line = await this.lines.findById(line.id);
-            if (line._approved > _line.quantity){
-                throw new Error('Không thể nhập quá số lượng dự kiến');
-            }
             if (_line.inventory != id){
                 throw new Error('Invalid operation data');
             }
             if (line.receive_date && !this._user_can(auth.INV_SELECT_DATE)){
                 throw new Error('Bạn không được phép chọn ngày nhập');
+            }
+            let receiving_unit = await Unit.findById(line.unit);
+            let qty_receiving = Unit.to_base_quantity(receiving_unit, line._approved);
+            if (qty_receiving > _line.qty_base){
+                throw new Error('Không thể nhập quá số lượng dự kiến');
             }
             //truong hop la phieu xuat kho, khong the nhan truoc khi ship;
             if (inv.operation == this.operations.SHIP.id || inv.operation == this.operations.INTERNAL.id){
@@ -640,30 +659,36 @@ class WhInventory extends Model {
                     throw new Error('Không thể cập nhật dòng trạng thái không phải: ' + this.line_status.NEW.text);
                 }
             }
-            let unit = await Unit.findById(line.unit);
-            line.qty_approved = Unit.to_base_quantity(unit, line._approved);
-            if (line.qty_approved == _line.qty_base){
-                line.qty_approved = _line.qty_base;
-                line.qty_instock = line.qty_approved;
-                if (!line.receive_date){
-                    line.receive_date = new Date();
-                }
-                line.status = this.line_status.RECEIVED.id;
-            }else if (line.qty_approved < _line.qty_base){
-                let remain = line.qty_base - line.qty_approved;
-                let update = {id: line.id, qty_base: remain, quantity: Unit.to_unit_quantity(unit, remain)};
+            //let unit = await Unit.findById(line.unit);
+            //line.qty_approved = Unit.to_base_quantity(unit, line._approved);
+            if (qty_receiving == _line.qty_base){
+                lines_new.push({
+                    id: line.id, 
+                    qty_approved: _line.qty_base,
+                    qty_instock: _line.qty_base,
+                    receive_date: line.receive_date || new Date(),
+                    status: this.line_status.RECEIVED.id
+                });
+            }else if (qty_receiving < _line.qty_base){
+                let planned_unit = line.unit == _line.unit ? receiving_unit : await Unit.findById(_line.unit);
+                let remain = _line.qty_base - qty_receiving;
+                let update = {id: line.id, qty_base: remain, quantity: Unit.to_unit_quantity(planned_unit, remain)};
                 if (_line.status == this.line_status.SHIPPED.id){
                     update.qty_approved = remain;
                 }
-                new_lines.push(update);
-                delete line.id;
-                line.qty_base = line.qty_approved;
-                line.qty_instock = line.qty_approved;
-                line.quantity = Unit.to_unit_quantity(unit, line.qty_base);
-                line.status = this.line_status.RECEIVED.id;
-                if (!line.receive_date){
-                    line.receive_date = new Date();
+                lines_update.push(update);
+                let _new = Object.assign({}, _line);
+                delete _new.id;
+                _new.qty_base = qty_receiving;
+                _new.qty_instock = qty_receiving;
+                _new.qty_approved = qty_receiving;
+                _new.quantity = line._approved;
+                _new.status = this.line_status.RECEIVED.id;
+                _new.unit = line.unit;
+                if (!_new.receive_date){
+                    _new.receive_date = new Date();
                 }
+                lines_new.push(_new);
             }else{
                 throw new Error('Số lượng duyệt vượt quá dự kiến');
             }
@@ -686,13 +711,13 @@ class WhInventory extends Model {
         try{
             //update all or none
             await _client.query("BEGIN");
-            for(let line of lines){
+            for(let line of lines_new){
                 let r = await this.lines.write(line, {_client});
                 line.id = r.id;
                 history.info.lines.push({id: line.id, quantity: line.qty_approved});
             }
             //new_lines status are new, do not need to save in history.
-            for(let line of new_lines){
+            for(let line of lines_update){
                 await this.lines.write(line, {_client});
             }
             await this._update_status(inv, {_client});
@@ -705,8 +730,8 @@ class WhInventory extends Model {
             _client.release();
         }
 
-        //new_lines is the lines with status is new. does not need to handle those
-        for(let line of lines){
+        //lines_update is the lines with status is new. does not need to handle those
+        for(let line of lines_new){
             this._push_in_queue(inv, line).catch(e => {
             });
         }
