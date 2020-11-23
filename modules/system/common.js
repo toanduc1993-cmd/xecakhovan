@@ -176,7 +176,7 @@ ctrl.print = async function(req, res, next){
         }
         
         let opts = printTemplate.read_options || {};
-        let record = await model._read_for_print([['id', '=', req.query.id]], opts);
+        let record = await model._read_for_print([['id', '=', req.query.id]], opts, req);
         record = record[0];
 
         if (!record){

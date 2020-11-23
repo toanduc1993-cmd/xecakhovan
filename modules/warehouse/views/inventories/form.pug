@@ -14,7 +14,9 @@ block subheader
       .kt-subheader__wrapper
         button.btn.btn-icon.btn-secondary(@click="dl_history_show", title="Lịch sử")
           i.fa.fa-history
-        print-dialog(title="In " + operation.text, model="wh.inventory", recordid=record, category="wh.printable." + operation.key)
+        print-dialog(title="In " + operation.text, 
+          :onprint="onprint",
+          model="wh.inventory", recordid=record, category="wh.printable." + operation.key)
         button.btn.btn-icon.btn-success(@click="_save", title="Lưu", v-if="editable")
           i.fa.fa-save
         button.btn.btn-icon.btn-primary(@click="add_blank()", title="Thêm dòng", :disabled="!editable")
@@ -154,7 +156,7 @@ block main
                     td 
                       span(:class='{"kt-font-success": item.status==3, "kt-font-warning": item.status==2}') {{_line_status(item)}}
                     td.editable(v-if="editable")
-                      model-search(model="product", v-model="item.product", label="display_name", @change="product_change", :disabled="!editable")
+                      model-search(model="product", v-model="item.product", label="display_name", @change="product_change")
                     td(v-if="!editable") {{item.product_code}} - {{item.product_name}}
                     td.editable
                       input(v-model.number="item.quantity", :readonly="!editable")
@@ -370,6 +372,14 @@ block script
         //this.check();
       },
       methods: {
+        onprint(link){
+          let selected = this.model.lines.filter(l => l.selected).map(l => l.id);
+          let selected2 = this.model.lines_readonly.filter(l => l.selected).map(l => l.id);
+          selected = selected.concat(selected2);
+          if (selected.length){
+            link.href += '&lines=' + selected.join('-');
+          }
+        },
         dl_history_show(){
           this.$refs.history.read();
           $('#dl_history').modal('show');

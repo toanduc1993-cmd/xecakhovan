@@ -933,6 +933,52 @@ class WhInventory extends Model {
         }
         return records;
     }
+
+    async _read_for_print(domains, options, req){
+        let records = await super.search(domains, options);
+        const Product = this.db.getModel("product");
+        const Unit = this.db.getModel('res.unit');
+        for(let i=0; i<records.length; i++){
+            let record = records[i];
+            let items = await this.lines.search([['inventory', '=', records[i].id]], {
+                orderBy: 'id ASC',
+                includes: ['product', 'unit', 'location', 'loc_from'],
+                fields: ['wh_inventory_line.*', 'product.name', 'unit.display_name', 
+                'location.name', 'loc_from.name', 'product.code', 'unit.factor', 'unit.rate'
+            ]
+            });
+            if (req.query && req.query.lines){
+                let lines = req.query.lines.split('-').map(l => parseInt(l));
+                items = items.filter(i => lines.includes(i.id));
+            }
+            let total_amount = 0;
+            for(let item of items){
+                item.qty_approved_unit = Unit.to_unit_quantity({factor: item.unit_factor, rate: item.unit_rate}, item.qty_approved);
+                item.base_unit = await Product.get_base_unit(item.product);
+                item.total = item.qty_approved * item.price;
+                total_amount += item.qty_approved * item.price;
+            }
+            record.total_amount = total_amount;
+            record.total_text = moneyToText(total_amount || 0);
+            record.lines = items;
+            let carrier = await this.carrier.search([['wh_inventory_carrier.id', '=', record.id]], {includes: ['driver'], fields: ['wh_inventory_carrier.*', 'driver.mobile']});
+            let buyer = await this.buyer.search([['wh_inventory_buyer.id', '=', record.id]], {
+                includes: ['party'], fields: ['wh_inventory_buyer.*', 'party.name']
+            });
+            if (carrier.length > 0){
+                record.carrier = carrier[0];
+                record.carrier.phone = carrier[0].driver_mobile;
+            }else{
+                record.carrier = {driver: '', phone: ''}
+            }
+            if (buyer.length > 0){
+                record.buyer = buyer[0];
+            }else{
+                record.buyer = {party: '', shipto: '', phone: ''}
+            }
+        }
+        return records;
+    }
 }
 
 module.exports = WhInventory;

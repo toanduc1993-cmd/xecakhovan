@@ -1137,7 +1137,7 @@ Vue.component("print-dialog", {
   '<button class="btn btn-secondary" @click="cancel">Cancel</button><button class="btn btn-primary kt-margin-l-10" @click="_print(1)">Excel</button>'+
   '<button class="btn btn-primary kt-margin-l-10" @click="_print(2)">PDF</button></span></el-dialog>'+
   '</span>',
-  props: ['model', 'title', 'category', 'recordid'],
+  props: ['model', 'title', 'category', 'recordid', 'onprint'],
   data: function(){
     return {
       busy: false,
@@ -1164,6 +1164,9 @@ Vue.component("print-dialog", {
       const link = document.createElement('a')
       link.href = "/system/model/print?model=" + this.model + "&id=" + this.recordid + "&template=" + this.template + "&format=" + format;
       link.setAttribute('download', "");
+      if (this.onprint && typeof this.onprint == 'function'){
+        this.onprint(link);
+      }
       document.body.appendChild(link)
       link.click()
     },
