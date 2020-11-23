@@ -1160,15 +1160,19 @@ Vue.component("print-dialog", {
       this.dialog = false;
       if (!this.recordid){return}
       var format = "excel";
-      if (f == 2) {format = "pdf"}
-      const link = document.createElement('a')
+      const link = document.createElement('a');
+      if (f == 2) {
+        format = "print";
+        link.setAttribute('target', '_blank');
+      }else{
+        link.setAttribute('download', '');
+      }
       link.href = "/system/model/print?model=" + this.model + "&id=" + this.recordid + "&template=" + this.template + "&format=" + format;
-      link.setAttribute('download', "");
       if (this.onprint && typeof this.onprint == 'function'){
         this.onprint(link);
       }
       document.body.appendChild(link)
-      link.click()
+      link.click();
     },
     read: function(domains){
       var vm = this;

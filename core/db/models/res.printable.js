@@ -132,6 +132,12 @@ class Printable extends Model {
                     'Content-disposition': 'attachment;filename=' + opts.filename + '.pdf'
                 });
                 break;
+            case "print":
+                format = Cell.SaveFormat.PDF;
+                stream.writeHead(200, {
+                    'Content-Type': 'application/pdf',
+                });
+                break;
             default:
                 format = Cell.SaveFormat.XLSX;
                 stream.writeHead(200, {
