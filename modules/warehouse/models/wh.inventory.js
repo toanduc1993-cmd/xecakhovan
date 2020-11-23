@@ -292,7 +292,6 @@ class WhInventory extends Model {
             WHERE i.location=$1 AND i.product=$2`,
             values: [location, product]
         }
-        console.log(query);
         let rs = await this.pool.query(query);
         return (rs.rows[0].quantity || 0);
     }
@@ -519,7 +518,6 @@ class WhInventory extends Model {
         if (card < line.qty_approved){
             //initiate self correction process
             let real_instock = await this.get_location_instock(line.loc_from, line.product);
-            console.log('instock', real_instock, line);
             if (real_instock < line.qty_approved){
                 throw new Error('Tồn kho không đủ')
             }else{
@@ -576,7 +574,6 @@ class WhInventory extends Model {
         }catch(e){
             //push candidates back
             console.log('error', e)
-            console.log('push back');
             for(let c of candidates){
                 await this.db.redis.zadd(`whfifo:${location}:${line.product}`, c.score, c.line_id);
             }
