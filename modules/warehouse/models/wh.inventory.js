@@ -96,6 +96,7 @@ class WhInventory extends Model {
                 types: [
                     {id: 10, text: 'Nhập tồn kho'},
                     {id: 11, text: 'Nhập điều chỉnh'},
+                    {id: 12, text: 'Nhập trả lại'},
                 ]
             },
             SHIP: {
@@ -109,6 +110,7 @@ class WhInventory extends Model {
                     {id: 20, text: 'Xuất bán'},
                     {id: 21, text: 'Xuất điều chỉnh'},
                     {id: 22, text: 'Xuất hủy'},
+                    {id: 23, text: 'Xuất trả lại'},
                 ]
             },
             SHIP_TO_CUSTOMER: {
@@ -137,6 +139,7 @@ class WhInventory extends Model {
                 ],
                 types: [
                     {id: 30, text: 'Xuất điều chuyển nội bộ'},
+                    {id: 31, text: 'Sắp xếp kho'},
                 ]
             },
         }
