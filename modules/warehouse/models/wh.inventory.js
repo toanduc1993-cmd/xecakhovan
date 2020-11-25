@@ -963,6 +963,21 @@ class WhInventory extends Model {
                 item.total = item.qty_approved * item.price;
                 total_amount += item.qty_approved * item.price;
             }
+            if (options.group_product == true){
+                let _group = {};
+                for(let item of items){
+                    if (_group[item.product]){
+                        let _item = _group[item.product];
+                        _item.qty_base += item.qty_base;
+                        _item.qty_approved += item.qty_approved;
+                        _item.qty_remain = _item.qty_base - _item.qty_approved;
+                        _item.total += item.total;
+                    }else{
+                        _group[item.product] = item;
+                    }
+                }
+                items = Object.values(_group);
+            }
             record.total_amount = total_amount;
             record.total_text = moneyToText(total_amount || 0);
             record.lines = items;
