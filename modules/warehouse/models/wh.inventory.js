@@ -685,6 +685,7 @@ class WhInventory extends Model {
                 _new.quantity = line._approved;
                 _new.status = this.line_status.RECEIVED.id;
                 _new.unit = line.unit;
+                _new.location = line.location;
                 if (!_new.receive_date){
                     _new.receive_date = new Date();
                 }
