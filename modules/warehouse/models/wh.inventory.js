@@ -666,6 +666,7 @@ class WhInventory extends Model {
                     id: line.id, 
                     qty_approved: _line.qty_base,
                     qty_instock: _line.qty_base,
+                    location: line.location,
                     receive_date: line.receive_date || new Date(),
                     status: this.line_status.RECEIVED.id
                 });
