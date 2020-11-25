@@ -157,11 +157,14 @@ block main
                       span(:class='{"kt-font-success": item.status==3, "kt-font-warning": item.status==2}') {{_line_status(item)}}
                     td.editable(v-if="editable")
                       model-search(model="product", v-model="item.product", label="display_name", @change="product_change")
-                    td(v-if="!editable") {{item.product_code}} - {{item.product_name}}
-                    td.editable
+                    td.editable(v-if="editable")
                       input(v-model.number="item.quantity", :readonly="!editable")
+                    td(v-if="!editable") {{item.product_code}} - {{item.product_name}}
+                    td(v-if="!editable").text-right {{convert_quantity(item.unit, item.qty_base, item.quantity) | number}}
                     td.editable
-                      model-select(model="product", v-model="item.unit", :domains="item.product", method="get_units", label="name")
+                      model-select(model="product", v-model="item.unit", :domains="item.product", 
+                        @change="unit_change",
+                        method="get_units", label="name")
                     td.editable
                       input(v-model.number="item._approved")
                     td
@@ -170,7 +173,7 @@ block main
                     td.editable
                       input(v-model.number="item.price")
                     td.editable(v-if="!(cols.loc_from && cols.loc_from.hide)")
-                      location-picker(:warehouse="model.source", :product="item.product", v-model="item.loc_from")
+                      location-picker(:warehouse="model.source", :product="item.product", v-model="item.loc_from", style="height: 100%")
                     td.editable(v-if="!(cols.location && cols.location.hide)")
                       model-select(model="wh.location", v-model="item.location", label="name", :domains="locationDomains")
                     td.editable(v-if="!(cols.ship_date && cols.ship_date.hide)")
@@ -260,19 +263,20 @@ block script
       ship: {
         destination: {hide: true, default: #{blackhole}},
         location: {hide: true},
-        qty_approve: {text: 'Thực xuất', editable: true},
+        qty_approve: {text: 'Thực xuất', editable: false},
         btn_receive: {hide: true},
         best_before_date: {hide: true},
         expired_date: {hide: true},
         supplier: {hide: true}
       },
       internal: {
-        qty_approve: {text: 'Thực tế'},
+        qty_approve: {text: 'Thực tế', editable: true},
         best_before_date: {hide: true},
         supplier: {hide: true},
         expired_date: {hide: true}
       }
     }
+    var units = {};
     function blockTable(text){
       text = text || "Please wait..."
       KTApp.block("#table_main", {
@@ -372,6 +376,20 @@ block script
         //this.check();
       },
       methods: {
+        convert_quantity(unit_id, base, quantity){
+          var unit = units[unit_id];
+          if (unit){
+            if (unit.rate > 1){
+                return base * unit.rate;
+            }else{
+                return base / unit.factor;
+            }
+          }
+          return quantity;
+        },
+        unit_change(unit){
+          units[unit.id] = unit;//update unit map.
+        },
         onprint(link){
           let selected = this.model.lines.filter(l => l.selected).map(l => l.id);
           let selected2 = this.model.lines_readonly.filter(l => l.selected).map(l => l.id);
@@ -521,42 +539,6 @@ block script
               });
             }
           })
-        },
-        _next_dest_selected: function(){
-          this._exec(this.state.action, this.nextPayload);
-        },
-        _exec_wrap: function(method){
-          if (this.nextDestinations.length < 1){
-            toastr.error("Không có kho tiếp theo");
-            return;
-          }else if (this.nextDestinations.length > 1){
-            this.dialogDestination = true;
-          }else {
-            this.nextPayload.destination = this.nextDestinations[0].id;
-            this._exec(method, this.nextPayload);
-          }
-        },
-        _exec: function(method, domains){
-          var self = this;
-          if (this.recordId){
-            //if we need a destination.
-            this.$http.post('#{url("common-model-execute")}', {
-              model: this.modelId, 
-              method,
-              domains
-            })
-            .then(function(res){
-              if (res.body.result.success){
-                toastr.success(res.body.result.message);
-                self._read();
-                self.dialogDestination = false;
-              }else{
-                toastr.error(res.body.result.message);
-              }
-            }, function(res){
-              toastr.error(res.body.message);
-            });
-          }
         },
         _read: function(id){
           var self = this;
