@@ -173,7 +173,9 @@ block main
                     td.editable
                       input(v-model.number="item.price")
                     td.editable(v-if="!(cols.loc_from && cols.loc_from.hide)")
-                      location-picker(:warehouse="model.source", :product="item.product", v-model="item.loc_from", style="height: 100%")
+                      location-picker(:warehouse="model.source", :product="item.product", 
+                        @allocated="on_allocated($event, item)"
+                        v-model="item.loc_from", style="height: 100%")
                     td.editable(v-if="!(cols.location && cols.location.hide)")
                       model-select(model="wh.location", v-model="item.location", label="name", :domains="locationDomains")
                     td.editable(v-if="!(cols.ship_date && cols.ship_date.hide)")
@@ -376,6 +378,48 @@ block script
         //this.check();
       },
       methods: {
+        on_allocated(allocated, line){
+          var lines = [];
+          let total = 0;
+          if (!units[line.unit]){
+            units[line.unit] = {
+              factor: line.unit_factor,
+              rate: line.unit_rate
+            }
+          }
+          for(var a of allocated){
+            let l = lines.find(i => i.loc_from == a.location);
+            let q = this.convert_quantity(line.unit, a.qty_select, a.qty_select);
+            total += a.qty_select;
+            if (l){
+              l._allocated.push(a);
+              l._approved += q;
+            }else{
+              l = Object.assign({}, line);
+              l.loc_from = a.location;
+              l._allocated = [a];
+              l._approved = q;
+              lines.push(l);
+            }
+          }
+          if (total > line.qty_base){
+            toastr.error('Chỉ định vượt số lượng dự kiến');
+            return;
+          }
+          if (lines.length == 1){
+            line._allocated = allocated;
+            line.loc_from = lines[0].loc_from;
+            line._approved = lines[0]._approved;
+          }else if (lines.length > 1){
+            let l = lines.pop();
+            line._allocated = l._allocated;
+            line.loc_from = l.loc_from;
+            line._approved = l._approved;
+            for(let l of lines){
+              this.model.lines.push(l);
+            }
+          }
+        },
         convert_quantity(unit_id, base, quantity){
           var unit = units[unit_id];
           if (unit){

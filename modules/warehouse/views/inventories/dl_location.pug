@@ -13,24 +13,35 @@ script(type="text/x-template", id="tpl-location-picker")
               th Vị trí 
               th Số lượng khả dụng (DV cơ bản)
           tbody
-            tr(v-for="l in locations", @click="selected(l)").pointer
-              td {{l.name}}
-              td.text-right 
-                a(href="javascript:;", @click="load_detail($event, l)") {{l.quantity | number}}
-                table.table.table-stripped(v-show="l.details && l.details.length")
+            tr(v-for="l in locations")
+              td(@click="selected(l)").pointer {{l.name}}
+              td.text-right(style="padding: 0")
+                table.table.table-stripped(style="margin: 0")
                   thead
                     tr
                       th #
-                      th Số lượng
+                      th Số lượng theo DVCB
+                      th Xuất
                       th Hạn sử dụng
                   tbody
+                    tr
+                      td Tổng 
+                      td 
+                        a(href="javascript:;", @click="load_detail($event, l)") 
+                          strong {{l.quantity | number}}
+                      td
+                        a(href="javascript:;", @click="selected(l)") Tự động
+                      td
                     tr(v-for="d in l.details")
                       td {{d.id}}
-                      td {{d.qty_instock}}
+                      td {{d.qty_instock | number}}
+                      td.editable
+                        input(v-model.number="d.qty_select")
                       td {{d.expired_date | date}}
                     
       span(slot="footer")
-        button.btn.btn-primary(@click="load_data") Làm mới
+        button.btn.btn-success(@click="allocate") Chỉ định
+        button.btn.btn-secondary(@click="load_data") Làm mới
 script.
   Vue.component('location-picker', {
     template: '#tpl-location-picker',
@@ -65,6 +76,21 @@ script.
         this.$emit('change', item);
         this.visible = false;
       },
+      allocate(){
+        var allocated = [];
+        for(var location of this.locations){
+          for(var line of location.details){
+            if (line.qty_select > line.qty_base || line.qty_select < 0){
+              return;
+            }
+            if (line.qty_select > 0){
+              allocated.push(line);
+            }
+          }
+        }
+        this.$emit('allocated', allocated);
+        this.visible = false;
+      },
       load_detail(e, location){
         e.stopPropagation();
         var vm = this;
@@ -73,7 +99,6 @@ script.
             location.details = res.result;
           }
         })
-        console.log(location);
       },
       load_data(){
         if (!this.warehouse || !this.product) return;

@@ -393,6 +393,15 @@ class WhInventory extends Model {
             if (receiving_qty > _line.qty_base){
                 throw new Error('Số lượng duyệt vượt quá dự kiến');
             }
+            if (line._allocated){
+                for(let a of line._allocated){
+                    let source = await this.lines.findById(a.id);
+                    if (source.location != line.loc_from){
+                        throw new Error('Bad data');
+                    }
+                }
+            }
+
             line.qty_approved = receiving_qty;
             //set all line status to proposal, and check inventory
             //line.status = this.line_status.PROPOSAL.id;
@@ -409,26 +418,27 @@ class WhInventory extends Model {
         };
         //try to ship each line. _fifo will make sure the instock is sufficient
         let _client = await this.pool.connect();
-        let lines_update = [];
         for(let line of lines){
             try{
                 await _client.query("BEGIN");
                 let _line = line;
+                //need to read again from database to make sure data integrity
+                let _current = await this.lines.findById(line.id);
                 //let unit = await Unit.findById(line.unit);
                 //line.qty_approved = Unit.to_base_quantity(unit, line._approved);
-                if (line.qty_approved == line._current.qty_base){
+                if (line.qty_approved == _current.qty_base){
                     await this.lines.write({
                         id: line.id, 
                         status: this.line_status.SHIPPED.id,
                         qty_approved: line.qty_approved,
                         ship_date: line.ship_date || new Date()
                     }, {_client});
-                    _line = line._current;
+                    _line = _current;
                     _line.loc_from = line.loc_from;
                     _line.qty_approved = line.qty_approved;
-                }else if (line.qty_approved < line._current.qty_base){
-                    let remain = line._current.qty_base - line.qty_approved;
-                    let planned_unit = await Unit.findById(line._current.unit);
+                }else if (line.qty_approved < _current.qty_base){
+                    let remain = _current.qty_base - line.qty_approved;
+                    let planned_unit = await Unit.findById(_current.unit);
                     //update old row quantity
                     await this.lines.write({
                         id: line.id, 
@@ -436,7 +446,7 @@ class WhInventory extends Model {
                         qty_approved: 0,
                         qty_base: remain, 
                         quantity: Unit.to_unit_quantity(planned_unit, remain)}, {_client});
-                    let _new_line = Object.assign({}, line._current);
+                    let _new_line = Object.assign({}, _current);
                     delete _new_line.id;
                     _new_line.unit = line.unit;
                     _new_line.qty_base = line.qty_approved;
@@ -451,7 +461,14 @@ class WhInventory extends Model {
                 }else{
                     throw new Error('Invalid quantity');
                 }
-                await this._fifo(inv, _line, {_client});
+                //neu được chỉ định trước.
+                if (line._allocated && line._allocated.length){
+                    _line._allocated = line._allocated;
+                    await this._allocated(inv, _line, {_client});
+                }else{
+                    //tu động lấy theo FIFO
+                    await this._fifo(inv, _line, {_client});
+                }
                 history.info.lines.push({id: _line.id, quantity: _line.qty_approved});
                 await _client.query("COMMIT");
             }catch(e){
@@ -514,6 +531,8 @@ class WhInventory extends Model {
         }
         return inv;
     }
+
+    /** Auto assigned product by FIFO */
     async _fifo(inv, line, options){
         let card = await this.db.redis.zcard(`whfifo:${line.loc_from}:${line.product}`);
         let location = line.loc_from;
@@ -583,6 +602,41 @@ class WhInventory extends Model {
             throw e;
         }
     }
+
+    /**
+     * Ship product from pre allocated location.
+     * @param {*} inv 
+     * @param {*} line 
+     * @param {*} options 
+     */
+    async _allocated(inv, line, options){
+        let allocated = line._allocated; // [{id: , qty_base: }]
+        let total = allocated.reduce((s, i) => { return s + i.qty_select}, 0);
+        if (total != line.qty_approved){
+            throw new Error('E101: Bad data');
+        }
+        for(let sl of allocated){
+            let result = await options._client.query({
+                text: `UPDATE ${this.lines.tableName} SET qty_instock=qty_instock - $1 WHERE id=$2 RETURNING qty_instock as instock`,
+                values: [sl.qty_select, sl.id]
+            });
+            await this.lines_out.write({
+                line: line.id, line_source: sl.id, quantity: sl.qty_select
+            }, options);
+            result = result.rows[0];
+            if (result.instock < 0){
+                throw new Error('Không thể xuất vượt giới hạn');
+            }
+        }
+        //if everything is ok. update queue
+        for(let sl of allocated){
+            this.sync_instock_queue(sl.id, options);
+        }
+        return {
+            candidates: allocated,
+        };
+    }
+
     async _push_in_queue(inv, line){
         if (line.status == this.line_status.RECEIVED.id){
             for(let i=0; i<line.qty_approved; i++){
@@ -597,8 +651,8 @@ class WhInventory extends Model {
         }
     }
 
-    async sync_instock_queue(line_id){
-        let line = await this.lines.findById(line_id);
+    async sync_instock_queue(line_id, options){
+        let line = await this.lines.findById(line_id, options);
         if (line.status == this.line_status.RECEIVED.id && line.location){
             for(let i=line.qty_instock; i<line.qty_approved; i++){
                 this.db.redis.zrem(`whfifo:${line.location}:${line.product}`, `${line.id}:${i}`);
