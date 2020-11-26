@@ -722,6 +722,8 @@ class WhInventory extends Model {
                     qty_approved: _line.qty_base,
                     qty_instock: _line.qty_base,
                     location: line.location,
+                    expired_date: line.expired_date,
+                    best_before_date: line.best_before_date,
                     receive_date: line.receive_date || new Date(),
                     status: this.line_status.RECEIVED.id
                 });
@@ -742,6 +744,8 @@ class WhInventory extends Model {
                 _new.status = this.line_status.RECEIVED.id;
                 _new.unit = line.unit;
                 _new.location = line.location;
+                _new.expired_date = line.expired_date;
+                _new.best_before_date = line.best_before_date;
                 if (!_new.receive_date){
                     _new.receive_date = new Date();
                 }
