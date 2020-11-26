@@ -931,7 +931,7 @@ class WhInventory extends Model {
             }
             for(let line of new_lines){
                 line.inventory = inventories.id;
-                line.owner = inventories.owner;
+                line.owner = data.owner;
                 await this.lines.write(line, {_client});
             }
             if (data.carrier && data.carrier.driver){
