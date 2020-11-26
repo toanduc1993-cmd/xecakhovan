@@ -1,12 +1,12 @@
 extends /layout 
 block vars
-  - var title = "Products"
+  - var title = "Sản phẩm"
   - var modelId = "product"
 block subheader
   #kt_subheader.kt-subheader.kt-grid__item
     .kt-subheader__main
       button.btn.btn-label-success.btn-bold(@click="create")
-        | Create
+        | Thêm
       search-box(model="product", @change="search", :search-fields='["code", "name"]', :fields='{manufacturer_id: {select: true}}')
           
     .kt-subheader__toolbar
@@ -78,7 +78,7 @@ block main
         .col-10
           input.form-control(type='text', v-model="modal.form.name")
       .form-group
-        label Danh mục  2
+        label Danh mục
         model-select(v-model="modal.form.category_id", model="product.category", method="list", label="fullpath", 
           @change="onCategoryChange", placeholder="Chọn danh mục")
       .form-group
