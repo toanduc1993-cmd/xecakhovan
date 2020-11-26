@@ -57,11 +57,20 @@ script.
         locations: []
       }
     },
+    mounted: function(){
+      if (this.value){
+        this.load_data();
+      }
+    },
     watch: {
       warehouse: function(){
         this.load_data();
       },
       product: function(){
+        this.load_data();
+      },
+      value: function(){
+        //reload all instock data. maybe load location name is enough though.
         this.load_data();
       }
     },
