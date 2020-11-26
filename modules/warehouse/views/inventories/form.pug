@@ -174,7 +174,8 @@ block main
                       input(v-model.number="item.price")
                     td.editable(v-if="!(cols.loc_from && cols.loc_from.hide)")
                       location-picker(:warehouse="model.source", :product="item.product", 
-                        @allocated="on_allocated($event, item)"
+                        @allocated="on_allocated($event, item)",
+                        :base-unit="item.base_unit",
                         v-model="item.loc_from", style="height: 100%")
                     td.editable(v-if="!(cols.location && cols.location.hide)")
                       model-select(model="wh.location", v-model="item.location", label="name", :domains="locationDomains")

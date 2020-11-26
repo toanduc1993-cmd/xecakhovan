@@ -20,7 +20,8 @@ script(type="text/x-template", id="tpl-location-picker")
                   thead
                     tr
                       th #
-                      th Số lượng theo DVCB
+                      th Số lượng
+                      th DVT
                       th Xuất
                       th Hạn sử dụng
                   tbody
@@ -29,12 +30,14 @@ script(type="text/x-template", id="tpl-location-picker")
                       td 
                         a(href="javascript:;", @click="load_detail($event, l)") 
                           strong {{l.quantity | number}}
+                      td {{baseUnit.name}}
                       td
                         a(href="javascript:;", @click="selected(l)") Tự động
                       td
                     tr(v-for="d in l.details")
                       td {{d.id}}
                       td {{d.qty_instock | number}}
+                      td {{baseUnit.name}}
                       td.editable
                         input(v-model.number="d.qty_select")
                       td {{d.expired_date | date}}
@@ -49,7 +52,8 @@ script.
     props: {
       warehouse: {type: Number},
       product: {type: Number},
-      value: {type: String}
+      value: {type: String},
+      baseUnit: {type: Object}
     },
     data: function(){
       return {
