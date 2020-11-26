@@ -118,6 +118,23 @@ class ProductCategory extends Model {
         }
         return records;
     }
+
+    async _import(args, options){
+        //convert parent_code to parent_id
+        if (args.parent_code){
+            let parent = await this.findOne([['code', '=', args.parent_code]]);
+            args.parent_id = parent.id;
+        }
+        return this.write(args, options);
+    }
+
+    importable_fields(){
+        let fields = super.importable_fields();
+        fields.push({
+            field: 'parent_code', label: 'Mã danh mục cha'
+        });
+        return fields;
+    }
 }
 
 module.exports = ProductCategory;
