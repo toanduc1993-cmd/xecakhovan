@@ -103,7 +103,7 @@ class Model{
     }
 
     async _drop(){
-        return this.pool.query(`DROP TABLE IF EXISTS ${this.tableName};`);
+        return this.pool.query(`DROP TABLE IF EXISTS ${this.tableName} CASCADE;`);
     }
     async _create_table(){
         let sql =  `CREATE TABLE IF NOT EXISTS ${this.tableName} (\n`;
