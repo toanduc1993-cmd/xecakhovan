@@ -11,7 +11,7 @@ script(type="text/x-template", id="tpl-location-picker")
           thead.my-datatable__head
             tr.heading(role='row')
               th Vị trí 
-              th Số lượng khả dụng (DV cơ bản)
+              th Số lượng khả dụng
           tbody
             tr(v-for="l in locations")
               td(@click="selected(l)").pointer {{l.name}}
