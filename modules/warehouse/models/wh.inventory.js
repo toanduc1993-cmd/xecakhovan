@@ -2,8 +2,33 @@ const {Model, DATATYPES} = require('template-core').models;
 const {moneyToText} = require('template-core').utils;
 const e = require('express');
 const moment = require('moment');
-const { option } = require('yargs');
 const auth = require('../auth');
+
+class WhInventoryLine extends Model {
+    constructor(db, inventory){
+        super("wh_inventory_line", {
+            id: {pk: true, datatype: "serial", label: 'ID'},
+            status: {datatype: DATATYPES.INTEGER, required: true, label: 'Trạng thái', default: 1},
+            inventory: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: inventory || 'wh.inventory', ondelete: "CASCADE"}, label: 'Chứng từ'},
+            product: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'product'}, label: 'Sản phẩm'},
+            quantity: {datatype: DATATYPES.FLOAT, required: true, label: 'Số lượng dự kiến'},
+            unit: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'res.unit'}, label: 'Đơn vị'},
+            qty_base: {datatype: DATATYPES.FLOAT, required: true, label: 'Số lượng dự kiến (đơn vị cơ bản)'},
+            qty_approved: {datatype: DATATYPES.FLOAT, required: true, label: 'Xác nhận'}, //so luong thuc nhan, tinh theo don vi co ban
+            qty_instock: {datatype: DATATYPES.FLOAT, required: true, label: ''}, //số lượng hàng còn lại
+            ship_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày chuyển hàng'},
+            receive_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày nhận'},
+            best_before_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Best before'},
+            expired_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Hạn sử dụng'},
+            location: {datatype: DATATYPES.INTEGER, relationship: {model: 'wh.location'}, label: 'Vị trí'}, //vi tri den
+            loc_from: {datatype: DATATYPES.INTEGER, relationship: {model: 'wh.location'}, label: 'Vị trí (đi)'}, //vi tri di
+            container_box: {datatype: DATATYPES.SHORT_STRING, label: 'Mã Thùng'}, //don vi chua cap 1
+            container_pallet: {datatype: DATATYPES.SHORT_STRING, label: 'Mã Pallet'},
+            owner: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'wh.storer'}, label: 'Chủ hàng'},
+            price: {datatype: DATATYPES.INTEGER, required: true, label: 'Giá'} //gia 1 don vi co ban
+        }, db);
+    }
+}
 
 class WhInventory extends Model {
     constructor(db){
@@ -25,28 +50,7 @@ class WhInventory extends Model {
             type: {datatype: DATATYPES.SMALLINT, required: true, label: 'Loại'},
         }, db)
 
-        let product = db.getModel('product');
-        this.lines = new Model("wh_inventory_line", {
-            id: {pk: true, datatype: "serial", label: 'ID'},
-            status: {datatype: DATATYPES.INTEGER, required: true, label: 'Trạng thái', default: 1},
-            inventory: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: this, ondelete: "CASCADE"}, label: 'Chứng từ'},
-            product: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: product}, label: 'Sản phẩm'},
-            quantity: {datatype: DATATYPES.FLOAT, required: true, label: 'Số lượng dự kiến'},
-            unit: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'res.unit'}, label: 'Đơn vị'},
-            qty_base: {datatype: DATATYPES.FLOAT, required: true, label: 'Số lượng dự kiến (đơn vị cơ bản)'},
-            qty_approved: {datatype: DATATYPES.FLOAT, required: true, label: 'Xác nhận'}, //so luong thuc nhan, tinh theo don vi co ban
-            qty_instock: {datatype: DATATYPES.FLOAT, required: true, label: ''}, //số lượng hàng còn lại
-            ship_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày chuyển hàng'},
-            receive_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày nhận'},
-            best_before_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Best before'},
-            expired_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Hạn sử dụng'},
-            location: {datatype: DATATYPES.INTEGER, relationship: {model: 'wh.location'}, label: 'Vị trí'}, //vi tri den
-            loc_from: {datatype: DATATYPES.INTEGER, relationship: {model: 'wh.location'}, label: 'Vị trí (đi)'}, //vi tri di
-            container_box: {datatype: DATATYPES.SHORT_STRING, label: 'Mã Thùng'}, //don vi chua cap 1
-            container_pallet: {datatype: DATATYPES.SHORT_STRING, label: 'Mã Pallet'},
-            owner: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'wh.storer'}, label: 'Chủ hàng'},
-            price: {datatype: DATATYPES.INTEGER, required: true, label: 'Giá'} //gia 1 don vi co ban
-        }, db);
+        this.lines = new WhInventoryLine(db);
 
         this.lines_out = new Model("wh_inventory_line_out", {
             line_source: {pk: true, datatype: DATATYPES.INTEGER},
