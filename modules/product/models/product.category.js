@@ -33,6 +33,7 @@ class ProductCategory extends Model {
         return {
             read: true,
             tree: true,
+            list: true,
             write: auth.MANAGE_CATEGORY.id
         }
     }
