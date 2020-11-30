@@ -50,7 +50,7 @@ class WhInventory extends Model {
             type: {datatype: DATATYPES.SMALLINT, required: true, label: 'Loại'},
         }, db)
 
-        this.lines = new WhInventoryLine(db);
+        this.lines = new WhInventoryLine(db, this);
 
         this.lines_out = new Model("wh_inventory_line_out", {
             line_source: {pk: true, datatype: DATATYPES.INTEGER},
