@@ -95,6 +95,7 @@ class Product extends Model {
             }
         }
         if (args.units){
+            args.units = args.units.filter(u => !!u);
             let current_units = await this.units.search([['product', '=', rs.id]]);
             for(let unit of current_units){
                 if (!args.units.find(u => u == unit.unit)){

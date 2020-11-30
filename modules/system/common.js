@@ -316,6 +316,42 @@ ctrl.import_preview = async function(req, res, next){
     }
 }
 
+function travel(obj, path, val){
+    let props;
+    if (typeof path == 'string'){
+        props = path.split('.');
+    }else{
+        props = path;
+    }
+    if (props.length == 0){
+        return obj;
+    }
+    let prop = props[0];
+    //if prop is an array
+    if (/^[a-zA-Z_][a-zA-Z0-9_-]*\[\d+\]$/.test(prop)){
+        let a = prop.slice(0, -1).split('[');
+        prop = a[0];
+        let i = parseInt(a[1]);
+        if (!obj[prop]){
+            obj[prop] = [];
+        }
+        if (props.length == 1 && val !== undefined && val !== null){
+            return obj[prop][i] = val;
+        }
+        if (!obj[prop][i]){
+            obj[prop][i] = {};
+        }
+        return travel(obj[prop][i], props.slice(1), val);
+    }else{
+        if (!obj[prop]){
+            obj[prop] = {};
+        }
+        if (props.length == 1 && val !== undefined){
+            return obj[prop] = val;
+        }
+        return travel(obj[prop], props.slice(1), val);
+    }
+}
 ctrl.import = async function(req, res, next){
     try{
         let model = req.db.getModel(req.body.model, {user: req.user});
@@ -343,9 +379,8 @@ ctrl.import = async function(req, res, next){
                 let row = {};
                 for(header of headers){
                     let cell = cells.get(i, header.col).getValue();
-                    row[header.field] = cell;
+                    travel(row, header.field, cell);
                 }
-                //console.log(row);
                 let rs = await model._import(row);
                 success.push(rs);
             }catch(e){
