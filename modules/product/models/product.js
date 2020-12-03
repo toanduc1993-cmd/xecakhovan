@@ -24,7 +24,7 @@ class Product extends Model {
         let unitModel = db.getModel('res.unit');
         super("product", {
             id: {pk: true, datatype: "serial", label: "ID"},
-            name: {datatype: "VARCHAR(100)", required: true, label: "Tên"},
+            name: {datatype: DATATYPES.STRING, required: true, label: "Tên"},
             code: {datatype: "VARCHAR(50)", unique: true, required: true, label: "Mã hệ thống"},
             image: {datatype: "VARCHAR(500)", label: "Ảnh"},
             category_id: {datatype: "integer", relationship: {to: "product_category", model: 'product.category'}, label: "Danh mục"},
