@@ -171,10 +171,12 @@ block script
           if (this.busy) return;
           this.busy = true;
           var vm = this;
+          blockTable();
           this.$http.post('#{url("common-import")}', {
             file: this.file,
             model: this.model
           }).then(function(res){
+            unblock();
             vm.state = 2;
             vm.busy = false;
             vm.import_success = res.body.success.length;
@@ -191,6 +193,7 @@ block script
 
             }
           }, function(res){
+            unblock();
             vm.busy = false;
             toastr.error(res.body.message || "failed");
           })
