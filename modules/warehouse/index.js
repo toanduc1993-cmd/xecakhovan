@@ -34,6 +34,7 @@ rt.get('wh-startpage', '/', controller.startpage);
 rt.get('wh-warehouse', '/warehouse', controller.warehouse);
 rt.get('wh-location', '/location', controller.location);
 rt.get('wh-storer', '/storer', controller.storer);
+rt.get('wh-import', '/import', controller.import);
 
 const inventory = require('./inventory');
 rt.get('wh-inv', '/inventory/:operation', inventory.list);

@@ -20,7 +20,7 @@ block subheader
                   i.kt-nav__link-icon.flaticon2-download-symbol
                   span.kt-nav__link-text Export
               li.kt-nav__item
-                a.kt-nav__link(href='#')
+                a.kt-nav__link(href=url('wh-import', {model: 'wh.location'}))
                   i.kt-nav__link-icon.flaticon2-layers-1
                   span.kt-nav__link-text Import
               li.kt-nav__separator
@@ -112,10 +112,10 @@ block script
           this.$refs.datasource.read();
         },
         _export: function(){
-          this.$refs.units.export();
+          this.$refs.datasource.export();
         },
         remove: function(){
-          this.$refs.units.remove();
+          this.$refs.datasource.remove();
         },
         edit: function(item){
           var vm = this;
