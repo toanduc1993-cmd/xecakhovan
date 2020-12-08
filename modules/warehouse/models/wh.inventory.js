@@ -436,6 +436,7 @@ class WhInventory extends Model {
                         id: line.id, 
                         status: this.line_status.SHIPPED.id,
                         qty_approved: line.qty_approved,
+                        loc_from: line.loc_from,
                         ship_date: line.ship_date || new Date()
                     }, {_client});
                     _line = _current;
@@ -591,6 +592,9 @@ class WhInventory extends Model {
                     line: line.id, line_source: parseInt(sl), quantity: count[sl]
                 },options);
                 result = result.rows[0];
+                if (!result){
+                    throw new Error('E101: Có lỗi xảy ra, vui lòng thử lại sau.');
+                }
                 if (result.instock < 0){
                     throw new Error('Không thể xuất vượt giới hạn');
                 }
