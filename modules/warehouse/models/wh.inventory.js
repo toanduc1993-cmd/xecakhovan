@@ -577,7 +577,7 @@ class WhInventory extends Model {
             let count = {};
             for(let i=0; i<candidates.length-1; i += 2){
                 let line_id = candidates[i].split(':')[0];
-                _can.push({line_id, score: candidates[i+1]});
+                _can.push({line_id, val: candidates[i], score: candidates[i+1]});
                 if (!count[line_id]) {count[line_id] = 0}
                 count[line_id]++;
             }
@@ -604,9 +604,15 @@ class WhInventory extends Model {
             };
         }catch(e){
             //push candidates back
-            console.log('error', e)
-            for(let c of candidates){
-                await this.db.redis.zadd(`whfifo:${location}:${line.product}`, c.score, c.line_id);
+            //NOTE: co che dong bo chua hieu qua.
+            //1. ham sync_instock_queue khong an toan voi nhieu thread
+            //2. truong hop line_id da bi xoa, thi chua co cach go toan bo cac muc cua line nay trong
+            //queue ra.
+            let line_ids = candidates.map(c => c.line_id);
+            let ids = Array.from(new Set(line_ids));
+            for(let id of ids){
+                await this.sync_instock_queue(id, {}).catch((er) => {
+                });
             }
             throw e;
         }
