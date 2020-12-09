@@ -729,6 +729,7 @@ class WhInventory extends Model {
                     id: line.id, 
                     qty_approved: _line.qty_base,
                     qty_instock: _line.qty_base,
+                    product: _line.product,
                     location: line.location,
                     expired_date: line.expired_date,
                     best_before_date: line.best_before_date,
