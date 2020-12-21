@@ -52,7 +52,41 @@ class WhReport extends Model {
         });
         return rs.rows;
     }
-
+    async _read_for_print(domains, opts, req){
+        let warehouse = req.query.warehouse;
+        if (!warehouse){
+            return [{
+                items: [], warehouse: {}
+            }]
+        }
+        const Warehouse = this.db.getModel('wh.warehouse');
+        let wh = await Warehouse.findById(warehouse);
+        let sql = `
+        WITH l AS (
+            SELECT l.owner, l.product, l.location, l.expired_date, SUM(l.qty_instock) as qty_instock 
+            FROM wh_inventory_line l 
+            WHERE l.qty_instock > 0 AND l.status=$1
+            GROUP BY l.owner, l.product, l.location, l.expired_date
+            )
+        SELECT 
+            l.product, p.name, p.code, qty_instock, l.expired_date, w.code as location, s.name as owner 
+        FROM l
+        JOIN wh_location w ON l.location = w.id
+        LEFT JOIN product p ON l.product=p.id
+        LEFT JOIN wh_storer s ON s.id = l.owner
+        WHERE w.warehouse=$2
+        ORDER BY l.product, l.expired_date`
+        
+        let rows = await this._query(sql, [3, warehouse]);
+        rows.map(r => {
+            r.warehouse = wh.name;
+            return r;
+        })
+        return [{
+            items: rows,
+            warehouse: wh
+        }];
+    }
     async by_expires(args, opts){
         let {warehouse} = args;
         if (!warehouse){

@@ -195,10 +195,18 @@ class WhInventory extends Model {
         });
         await Enum.write({
             id: 'wh.printable.internal',
-            name: 'Warehouse Interal',
+            name: 'Warehouse Internal',
             module: 'warehouse',
             category: Enum.categories.PRINTABLE,
             evalue: 'wh.printable.internal',
+            description: "",
+        });
+        await Enum.write({
+            id: 'wh.printable.stockcheck',
+            name: 'Phiếu kiểm kho',
+            module: 'warehouse',
+            category: Enum.categories.PRINTABLE,
+            evalue: 'wh.printable.stockcheck',
             description: "",
         });
         await Enum.write({
