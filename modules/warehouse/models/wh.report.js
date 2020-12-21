@@ -64,13 +64,36 @@ class WhReport extends Model {
         let limit = opts.perpage || 20;
         let page = opts.page || 1;
         let offset = (page - 1) * limit;
-        
-        let rows = await this._query(`SELECT l.id, l.product, p.name, p.code, l.qty_instock,l.expired_date FROM wh_inventory_line l
+
+        let sql = ''
+        if (args.by_location == true){
+            sql = `
+            WITH l AS (
+                SELECT l.owner, l.product, l.location, l.expired_date, SUM(l.qty_instock) as qty_instock 
+                FROM wh_inventory_line l 
+                WHERE l.qty_instock > 0 AND l.status=$1
+                GROUP BY l.owner, l.product, l.location, l.expired_date
+                )
+            SELECT 
+                l.product, p.name, p.code, qty_instock, l.expired_date, w.code as location, s.name as owner 
+            FROM l
+            JOIN wh_location w ON l.location = w.id
+            LEFT JOIN product p ON l.product=p.id
+            LEFT JOIN wh_storer s ON s.id = l.owner
+            WHERE w.warehouse=$4
+            ORDER BY l.product, l.expired_date
+            OFFSET $2 LIMIT $3`
+        }else{
+            sql = `SELECT 
+            l.id, l.product, p.name, p.code, l.qty_instock, l.expired_date, w.code as location FROM wh_inventory_line l
         JOIN wh_location w ON l.location = w.id
         LEFT JOIN product p ON l.product=p.id
         WHERE l.status=$1 AND l.qty_instock>0 AND w.warehouse=$4
         ORDER BY l.product, l.expired_date
-        OFFSET $2 LIMIT $3`, [3, offset, limit, warehouse]);
+        OFFSET $2 LIMIT $3`
+        }
+        
+        let rows = await this._query(sql, [3, offset, limit, warehouse]);
 
         let count = offset + rows.length;
         if (rows.length >= limit){
