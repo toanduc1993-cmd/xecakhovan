@@ -14,6 +14,7 @@ class WhReport extends Model {
             xnt: auth.REPORT_XNT.id,
             stock_card: auth.REPORT_CARD.id,
             by_expires: auth.REPORT_CARD.id,
+            read: auth.REPORT_XNT.id
         }
     }
 
@@ -53,7 +54,7 @@ class WhReport extends Model {
         return rs.rows;
     }
     async _read_for_print(domains, opts, req){
-        let warehouse = req.query.warehouse;
+        let warehouse = req.query.id;
         if (!warehouse){
             return [{
                 items: [], warehouse: {}
