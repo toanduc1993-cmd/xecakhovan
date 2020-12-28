@@ -7,6 +7,8 @@ block subheader
     .kt-subheader__main
       model-select(model="wh.warehouse.user", method="mine", label="name", v-model="domains.warehouse")
       |  &nbsp;
+      model-search(model="product", label="name", v-model="domains.product")
+      |  &nbsp;
       button.btn.btn-primary(@click="search") Xem
       //-search-box(:model='modelId')
     .kt-subheader__toolbar
@@ -76,7 +78,7 @@ block script
         options: {
         },
         products: {},
-        domains: { warehouse: '', start: moment().startOf('month').toDate(), end: new Date(), by_location: true},
+        domains: { warehouse: '', product: '', start: moment().startOf('month').toDate(), end: new Date(), by_location: true},
         modelId: '#{modelId}',
       },
       mounted: function(){
