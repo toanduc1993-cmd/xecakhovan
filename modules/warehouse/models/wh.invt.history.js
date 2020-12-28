@@ -18,12 +18,15 @@ class WhInventoryHistory extends Model {
         }
     }
 
-    async view(id){
-        let items = await this.search([['inventory', '=', id]]);
+    async view(id, opts){
+        let limit = opts.perpage || 20;
+        let offset = ((opts.page || 1) - 1) * limit;
+        let items = await this.search([['inventory', '=', id]], {limit, offset});
+        let total = await this.count([['inventory', '=', id]]);
         return{
             items,
             meta: {
-                total: items.length
+                total: parseInt(total)
             }
         }
     }
