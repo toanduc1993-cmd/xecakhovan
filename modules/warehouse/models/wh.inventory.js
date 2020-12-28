@@ -31,10 +31,16 @@ class WhInventoryLine extends Model {
     async _import(args, options){
         //convert product_code to product id
         const Product = this.db.getModel('product');
+        const Unit = this.db.getModel('unit');
         if (!args.product && args.product_code){
             let parent = await Product.findOne([['code', '=', args.product_code]]);
             args.product = parent.id;
         }
+        let unit = await Unit.findById(args.unit);
+        args.qty_base = Unit.to_base_quantity(unit, line.quantity);
+        args.status = this.line_status.NEW.id;
+        args.qty_approved = 0;
+        args.qty_instock = 0;
         return this.write(args, options);
     }
 }
