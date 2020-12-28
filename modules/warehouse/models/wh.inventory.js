@@ -37,7 +37,7 @@ class WhInventoryLine extends Model {
             args.product = parent.id;
         }
         let unit = await Unit.findById(args.unit);
-        args.qty_base = Unit.to_base_quantity(unit, line.quantity);
+        args.qty_base = Unit.to_base_quantity(unit, args.quantity);
         args.status = this.line_status.NEW.id;
         args.qty_approved = 0;
         args.qty_instock = 0;
