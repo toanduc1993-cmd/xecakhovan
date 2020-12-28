@@ -31,7 +31,7 @@ class WhInventoryLine extends Model {
     async _import(args, options){
         //convert product_code to product id
         const Product = this.db.getModel('product');
-        const Unit = this.db.getModel('unit');
+        const Unit = this.db.getModel('res.unit');
         if (!args.product && args.product_code){
             let parent = await Product.findOne([['code', '=', args.product_code]]);
             args.product = parent.id;
