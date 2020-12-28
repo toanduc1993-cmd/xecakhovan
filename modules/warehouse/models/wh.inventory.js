@@ -28,6 +28,15 @@ class WhInventoryLine extends Model {
             price: {datatype: DATATYPES.INTEGER, required: true, label: 'Giá'} //gia 1 don vi co ban
         }, db);
     }
+    async _import(args, options){
+        //convert product_code to product id
+        const Product = this.db.getModel('product');
+        if (!args.product && args.product_code){
+            let parent = await Product.findOne([['code', '=', args.product_code]]);
+            args.product = parent.id;
+        }
+        return this.write(args, options);
+    }
 }
 
 class WhInventory extends Model {
