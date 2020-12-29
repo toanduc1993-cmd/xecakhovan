@@ -1,5 +1,7 @@
 const {Model, DATATYPES} = require('template-core').models;
 const auth = require('../auth');
+const moment = require('moment');
+
 class WhReport extends Model {
     constructor(db){
         super("wh_report", {}, db);
@@ -54,6 +56,49 @@ class WhReport extends Model {
         return rs.rows;
     }
     async _read_for_print(domains, opts, req){
+        console.log(opts);
+        if (opts.xnt){
+            let {warehouse, start, end} = req.query;
+            if (!warehouse || !start || !end){
+                return [{
+                    items: []
+                }]
+            }
+            start = moment.unix(start).toDate();
+            end = moment.unix(end).toDate();
+            let pre = await this.instock_to_date(warehouse, start);
+            let bet = await this.inventory_between(warehouse, start, end);
+
+            let result = {};
+            for(let line of pre){
+                result[line.product] = { product: line.product, before: line.quantity, inbound: 0, outbound: 0, after: line.quantity};
+            }
+            for(let line of bet){
+                if (!result[line.product]){
+                    result[line.product] = {product: line.product, before: 0, inbound: 0, outbound: 0, after: 0}
+                }
+                let r = result[line.product];
+                if (line.quantity > 0){
+                    r.inbound += line.quantity;
+                }else{
+                    r.outbound += line.quantity * -1;
+                }
+                r.after = r.before + r.inbound - r.outbound;
+            }
+            let items = Object.values(result);
+            //lay ten, ma va don vi tinh
+            const Product = this.db.getModel('product');
+            for(let item of items){
+                let product = await Product.findById(item.product);
+                item.product = product;
+                item.unit = await Product.get_base_unit(product.id);
+            }
+            return [{
+                start,
+                end,
+                items,
+            }]
+        }
         let warehouse = req.query.id;
         if (!warehouse){
             return [{

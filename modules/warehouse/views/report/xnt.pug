@@ -12,6 +12,7 @@ block subheader
       //-search-box(:model='modelId')
     .kt-subheader__toolbar
       .kt-subheader__wrapper
+        print-dialog(title="In báo cáo", model="wh.report", :args='printargs', :recordid='domains.warehouse', category="wh.printable.stockcheck")
         .dropdown.dropdown-inline()
           a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
             | Actions
@@ -84,6 +85,15 @@ block script
       },
       mounted: function(){
         //this.search();
+      },
+      computed: {
+        printargs: function(){
+          return {
+            warehouse: this.domains.warehouse,
+            start: moment(this.dates.start).unix(),
+            end: moment(this.dates.end).unix()
+          }
+        }
       },
       methods: {
         _request_product(id){
