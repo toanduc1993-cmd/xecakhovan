@@ -415,6 +415,11 @@ class WhInventory extends Model {
             }
             if (line.ship_date && !this._user_can(auth.INV_SELECT_DATE)){
                 throw new Error('Bạn không được phép chọn ngày xuất');
+            }else{
+                if (line.ship_date){
+                    //xuat phai la cuoi ngay de tranh bi am
+                    line.ship_date = moment(line.ship_date).endOf('day').toDate();
+                }
             }
             let receiving_unit = await Unit.findById(line.unit);
             let receiving_qty = Unit.to_base_quantity(receiving_unit, line._approved);
