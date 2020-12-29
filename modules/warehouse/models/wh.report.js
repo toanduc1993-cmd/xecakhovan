@@ -235,7 +235,7 @@ class WhReport extends Model {
             inv: '', inbound: '', outbound: '', after: pre[0].quantity
         }];
         const _ = require("underscore");
-        bet = _(bet).chain().sortBy('effective_date').sortBy('inventory').value();
+        bet = _.sortBy(bet, 'effective_date');
         let current = pre[0].quantity;
         for(let r of bet){
             current += r.quantity;
