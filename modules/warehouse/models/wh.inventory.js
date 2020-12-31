@@ -600,7 +600,7 @@ class WhInventory extends Model {
         }
         let candidates = [];
         try{
-            candidates = await this.db.redis.zpopmin(`whfifo:${location}:${line.product}`, line.qty_approved);
+            candidates = await this.db.redis.zpopmin(`whfifo:${location}:${line.product}`, Math.ceil(line.qty_approved));
             let _can = [];
             let count = {};
             for(let i=0; i<candidates.length-1; i += 2){
@@ -610,14 +610,33 @@ class WhInventory extends Model {
                 count[line_id]++;
             }
             candidates = _can;
-            let source_lines = Object.keys(count);
-            for(let sl of source_lines){
+            let source_lines = Object.keys(count).map(id => parseInt(id));
+            //make sure we have enough in stock
+            let lines = await this.lines.search([['id', 'IN', source_lines]]);
+            let total_instock = lines.reduce((t, l) => { return t + l.qty_instock;}, 0);
+            let need_sync = [];
+            while (total_instock < line.qty_approved){
+                //need to get more
+                let _additional_line = await this.db.redis.zpopmin(`whfifo:${location}:${line.product}`, 1);
+                let _id = _additional_line[0].split(':')[0];
+                if (count[_id]){
+                    continue;
+                }
+                let _line = await this.lines.findById(_id);
+                lines.push(_line);
+                candidates.push({line_id: _id});
+                source_lines.push(parseInt(_id));
+                total_instock += _line.qty_instock;
+            }
+            let total = line.qty_approved;
+            for(let sl of lines){
+                let take = Math.min(sl.qty_instock, total);
                 let result = await options._client.query({
                     text: `UPDATE ${this.lines.tableName} SET qty_instock=qty_instock - $1 WHERE id=$2 RETURNING qty_instock as instock`,
-                    values: [count[sl], parseInt(sl)]
+                    values: [take, sl.id]
                 });
                 await this.lines_out.write({
-                    line: line.id, line_source: parseInt(sl), quantity: count[sl]
+                    line: line.id, line_source: sl.id, quantity: take
                 },options);
                 result = result.rows[0];
                 if (!result){
@@ -626,6 +645,13 @@ class WhInventory extends Model {
                 if (result.instock < 0){
                     throw new Error('Không thể xuất vượt giới hạn');
                 }
+                total = total - take;
+                if (take < sl.qty_instock){
+                    need_sync.push(sl.id);
+                }
+            }
+            for(let id of need_sync){
+                await this.sync_instock_queue(id, options).catch((er) => {});
             }
             return {
                 candidates,
@@ -639,8 +665,7 @@ class WhInventory extends Model {
             let line_ids = candidates.map(c => c.line_id);
             let ids = Array.from(new Set(line_ids));
             for(let id of ids){
-                await this.sync_instock_queue(id, {}).catch((er) => {
-                });
+                await this.sync_instock_queue(id, options).catch((er) => {});
             }
             throw e;
         }
@@ -697,9 +722,10 @@ class WhInventory extends Model {
     async sync_instock_queue(line_id, options){
         let line = await this.lines.findById(line_id, options);
         if (line.status == this.line_status.RECEIVED.id && line.location){
-            for(let i=line.qty_instock; i<line.qty_approved; i++){
+            for(let i=Math.ceil(line.qty_instock); i<line.qty_approved; i++){
                 this.db.redis.zrem(`whfifo:${line.location}:${line.product}`, `${line.id}:${i}`);
             }
+            console.log("syncing", line);
             for(let i=0; i<line.qty_instock; i++){
                 let score = 0;
                 if (line.expired_date){

@@ -284,7 +284,8 @@ class Model{
             sql.text += ' FOR UPDATE';
         }
         this.log.debug(sql, "sql");
-        let result = await this.pool.query(sql);
+        let pool = options._client || this.pool;
+        let result = await pool.query(sql);
         return result.rows;
     }
     async count(domains, options){
