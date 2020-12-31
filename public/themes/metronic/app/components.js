@@ -43,7 +43,7 @@ Vue.component('search-box', {
     this.load_fields(() => {
       for(var i=0; i<this.value.length; i++){
         var domain = this.value[i];
-        this.push({field: domain[0], operator: domain[1], value: domain[2]});
+        this.push({hidden: true, field: domain[0], operator: domain[1], value: domain[2]});
       }
       this.search();
     });
@@ -114,7 +114,8 @@ Vue.component('search-box', {
         ops: this.ops,
         ops_type: this.ops_type,
         relationship: f.relationship,
-        options: f.options
+        options: f.options,
+        hidden: !!args.hidden
       });
       this.dialog.field = '';
       this.dialog.operator = '=';

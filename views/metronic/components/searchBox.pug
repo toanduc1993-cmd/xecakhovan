@@ -11,7 +11,7 @@ script(type="text/x-template", id="tplSearchbox")
           i.flaticon2-search-1
 
     el-dialog(title="Điều kiện tìm kiếm", :visible.sync="dialog.visible", append-to-body)
-      .form-group.row(v-for="(domain, i) in domains")
+      .form-group.row(v-for="(domain, i) in domains", v-show="!domain.hidden")
         label.col-3 {{domain.label}}
         .col-2
           select.form-control(v-model="domain.operator")
@@ -45,7 +45,7 @@ script(type="text/x-template", id="tplSearchbox")
             option(v-for="op in dialog.col.options", :value='op.id') {{op.text}}
           input.form-control(v-if="ops_type == 'other'", v-model='dialog.value')
         .col-2
-          button.btn.btn-primary(@click='push') Thêm
+          button.btn.btn-primary(@click='push()') Thêm
 
       span.dialog-footer(slot="footer")
         button.btn.btn-primary(@click="search") Tìm
