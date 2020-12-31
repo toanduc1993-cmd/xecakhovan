@@ -163,7 +163,7 @@ class WhInventory extends Model {
                 ]
             },
         }
-
+        this.fields.status.options = Object.values(this.statuses).filter(t => t.id != 10);
         this.sequence = db.getModel("res.sequence");
         db.register_instance("wh.inventory.line", this.lines);
         db.register_instance("wh.inventory.line.out", this.lines_out);
