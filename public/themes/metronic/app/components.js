@@ -1085,6 +1085,7 @@ Vue.component("datasource", {
           vm.allChecked = false;
           vm.busy = false;
           if (res.body.ok){
+            vm.$emit('read', res.body.result);
             vm.items = res.body.result.items.map(i => {
               i.selected = false;
               return i;
@@ -1106,6 +1107,7 @@ Vue.component("datasource", {
       }).then(function(res){
         vm.allChecked = false;
         vm.busy = false;
+        vm.$emit('read', res.body);
         vm.items = res.body.data.map(i => {
           i.selected = false;
           return i;

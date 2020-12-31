@@ -35,11 +35,11 @@ block main
         .kt-portlet__head
           .kt-portlet__head-label
             h3.kt-portlet__head-title #{title}
-          
+              small Hiện thị {{meta.display_from}}-{{meta.display_to}} trong tổng số {{meta.total}} phiếu
         .kt-portlet__body.kt-portlet__body--fit
           .kt-section
             .kt-section__content.my-datatable
-              datasource(model="wh.inventory", ref="datasource", :domains="domains", :options="options")
+              datasource(model="wh.inventory", ref="datasource", :domains="domains", :options="options", @read='data_read')
                 template(v-slot:default="data")
                   table.table.table-striped.table-hover
                     thead.my-datatable__head
@@ -101,12 +101,18 @@ block script
           _origin: null,
           form: Object.assign({}, templateModel)
         },
+        meta: {total: 0, page: 1, display_from: 0, display_to: 0}
       },
       computed: {
       },
       mounted: function(){
       },
       methods: {
+        data_read(data){
+          this.meta = data.meta;
+          this.meta.display_from = (data.meta.page - 1) * data.meta.perpage + 1;
+          this.meta.display_to = this.meta.display_from + data.data.length - 1;
+        },
         status_text(item){
           if (this.status[item.status]){
             return this.status[item.status].text
