@@ -54,6 +54,22 @@ Auth.prototype.user_can = function(user, action){
     }
     return false;
 }
+Auth.prototype.get_permission_dict = async function(id){
+    const User = this.app.db.getModel('user');
+    let roles = await User.get_roles(id);
+    let permissions = new BitArray(this.permissionSize);
+    for (var i = 0; i < roles.length; i++) {
+        var _role = roles[i];
+        if (!_role.role_id_granted) {
+            continue;
+        }
+        let grants = _role.role_id_granted.split(',');
+        for (var j = 0; j < grants.length; j++) {
+            permissions.set(this.permissionKey[grants[j]], true);
+        }
+    }
+    return permissions;
+}
 Auth.prototype.middleware = function(){
     var self = this;
     return async function(req, res, next){

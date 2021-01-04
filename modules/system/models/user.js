@@ -17,8 +17,8 @@ class User extends Model {
             is_external: {datatype: DATATYPES.BOOLEAN, required: true, label: "Portal User"},
         }, db)
         this.roles = new Model("account_role", {
-            role_id: {pk: true, datatype: 'integer', relationship: {to: 'role', ondelete: 'CASCADE'}},
-            user_id: {pk: true, datatype: 'integer', relationship: {to: 'account', ondelete: 'CASCADE'}},
+            role_id: {pk: true, datatype: 'integer', relationship: {model: 'role', ondelete: 'CASCADE'}},
+            user_id: {pk: true, datatype: 'integer', relationship: {model: this, ondelete: 'CASCADE'}},
         }, db)
         this.auth = db.app.auth;
         this.party = party;
@@ -45,7 +45,12 @@ class User extends Model {
         fields.push({field: 'mobile', label: 'Số điện thoại'});
         return fields;
     }
-
+    async get_roles(id){
+        return this.roles.search([['user_id', '=', id]], {
+            includes: ['role_id'],
+            fields: ['account_role.*', 'role_id.name', 'role_id.granted']
+        })
+    }
     async write_external(args){
         delete args.admin;
         if (args.password){

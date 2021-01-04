@@ -22,6 +22,7 @@ const arr = {
     INV_INSTOCK: {text: "Xem tồn kho", id: 'wh_view_instock'},
     REPORT_XNT: {text: "Báo cáo xuất nhập tồn", id: 'wh_report_xnt'},
     REPORT_CARD: {text: "Báo cáo thẻ kho", id: 'wh_report_card'},
+    ALL_STORER: {text: "Gắn tất cả chủ hàng", id: "wh_all_storer"},
 };
 
 module.exports = arr;

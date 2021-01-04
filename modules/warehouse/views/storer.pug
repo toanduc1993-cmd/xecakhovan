@@ -54,6 +54,7 @@ block main
                         th(is="sorting-cell", title="Tên", field="name", @sorting="data.sort")
                         th(is="sorting-cell", title="Email", field="email", @sorting="data.sort")
                         th(is="sorting-cell", title="Địa chỉ", field="address", @sorting="data.sort")
+                        th
                     tbody
                       tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
                         td 
@@ -65,7 +66,47 @@ block main
                         td(@click="edit(item)").cursor-pointer {{item.name}}
                         td(@click="edit(item)").cursor-pointer {{item.email}}
                         td(@click="edit(item)").cursor-pointer {{item.address}}
+                        td
+                          a(href="javascript:;", @click="open_dl_user(item)") Người dùng
 
+    //- 
+    #user_modal.modal(data-backdrop='static', aria-hidden='false')
+      .modal-dialog.modal-lg
+        .modal-content
+          .modal-header
+            h5.modal-title {{dl_user.title}}
+            button.close(type='button', data-dismiss='modal', aria-hidden='true')
+          .modal-body
+            .form-group.row
+              label.col-md-2 Người dùng
+              .col-md-6
+                model-select(model="user", v-model="dl_user.user", value-key="party_id", label="name")
+              .col
+                button.btn.btn-primary(@click="dl_user_add") Thêm 
+                |  
+                button.btn.btn-danger(@click="dl_user_remove") Xóa
+            .my-datatable
+              datasource(model="wh.storer.user", :domains="dl_user.domains", :options="dl_user.options", ref="wh_user")
+                template(v-slot:default="data")
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th(width="50px")
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
+                            span
+                        th(is="sorting-cell", title="ID", field="id", @sorting="data.sort")
+                        th(is="sorting-cell", title="Tên", field="party", @sorting="data.sort")
+                    tbody
+                      tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                        td 
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="item.selected")
+                            span
+                        td().cursor-pointer {{item.id}}
+                        td().cursor-pointer {{item.party_name}}
+          .modal-footer
+            button.btn.btn-default(type='button', data-dismiss='modal') Đóng
     //- 
     #form_modal.modal(data-backdrop='static', aria-hidden='false')
       .modal-dialog.modal-lg
@@ -110,12 +151,38 @@ block script
           title: "",
           _origin: null,
           form: Object.assign({}, templateModel)
+        },
+        dl_user: {
+          title: 'Danh sách người dùng',
+          user: '',
+          domains: [],
+          options: {
+            includes: ['party'],
+            fields: ['wh_storer_user.*', 'party.name']
+          }
         }
       },
       mounted: function(){
         this.search();
       },
       methods: {
+        open_dl_user(item){
+          $('#user_modal').modal('show');
+          this.dl_user.domains = [['storer', '=', item.id]];
+          this.dl_user.item = item;
+        },
+        dl_user_remove(){
+          this.$refs.wh_user.remove();
+        },
+        dl_user_add(){
+          var datasource = this.$refs.wh_user;
+          this.$refs.wh_user.save({
+            storer: this.dl_user.item.id,
+            party: this.dl_user.user
+          }, (err) => {
+            datasource.read();
+          })
+        },
         search: function(){
           this.$refs.datasource.read();
         },

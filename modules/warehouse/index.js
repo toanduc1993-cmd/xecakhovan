@@ -13,7 +13,8 @@ var root = {
     models: ['wh.warehouse', 'wh.storer', 'wh.location', 'wh.inventory',
         'wh.warehouse.user',
         'wh.invt.history',
-        'wh.report'
+        'wh.report',
+        'wh.storer.user',
     ]
 };
 

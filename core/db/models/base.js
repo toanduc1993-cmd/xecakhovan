@@ -9,6 +9,7 @@ const DATATYPES = {
     TIMESTAMPTZ: "timestamptz",
     SHORT_STRING: "VARCHAR(50)",
     STRING: "VARCHAR(250)",
+    STRING_LONG: "VARCHAR(1250)",
     BOOLEAN: "BOOLEAN",
     FLOAT12: "FLOAT(12)",
     FLOAT: "FLOAT",

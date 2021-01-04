@@ -84,6 +84,7 @@ class WhInventory extends Model {
             id: {pk: true, datatype: DATATYPES.INTEGER, relationship: {model: this, ondelete: 'CASCADE'}, label: 'ID'},
             party: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'res.party'}, label: 'Khách'},
             shipto: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'res.address'}, label: 'Ship đến'},
+            address: {datatype: DATATYPES.STRING_LONG, label: 'Địa chỉ'}, //fallback for not having an address
             phone: {datatype: DATATYPES.SHORT_STRING, required: true, label: 'Số điện thoại'},
         }, db);
         
@@ -915,6 +916,38 @@ class WhInventory extends Model {
         }
     }
 
+    //limitation with api call
+    //1. source and dest of each operation //check o ham write binh thuong
+    //2. note type
+    //3. owner
+    //4. status
+    /**
+     * Owner do it himself
+     * @param {*} data 
+     */
+    async o_ship(data){
+        data.operation = this.operations.SHIP.id;
+        data.type = 20;//xuat ban. xem trong dinh nghia ben tren.
+        const Warehouse = this.db.getModel('wh.warehouse');
+        let blh = await Warehouse.search([['type', '=', 'blackhole']]);
+        data.destination = blh[0].id;
+        delete data.carrier;
+        //handle customer, address in case of api call
+        if (data.buyer && !data.buyer.id){
+            if (!data.buyer.shipto){
+                data.buyer.shipto = 1;
+            }
+            if (!data.buyer.party){
+                const Party = this.db.getModel('res.party');
+                let party = await Party.search([['mobile', '=', data.buyer.phone]]);
+                if (party){
+                    data.buyer.party = party[0].id;
+                }
+            }
+        }
+        return this.write(data);
+    }
+
     async write(data, options){
         //TODO: apply business logic here
         if (data.source == data.destination){
@@ -963,14 +996,21 @@ class WhInventory extends Model {
             if (! await this._check_permission(destination)){
                 throw new Error('Bạn không có quyền thực hiện');
             }
+            //source must be a blackhole
         }else if (operation_id == this.operations.SHIP.id){
             if (! await this._check_permission(source)){
-                throw new Error('Bạn không có quyền thực hiện');
+                throw new Error('E002.1: Bạn không có quyền thực hiện');
             }
+            //dest must be a blackhole
         }else {
             if (! await this._check_permission(source) || ! await this._check_permission(destination)){
-                throw new Error('Bạn không có quyền thực hiện');
+                throw new Error('E002: Bạn không có quyền thực hiện');
             }
+        }
+        //check user and owner.
+        const StorerUser = this.db.getModel('wh.storer.user');
+        if (!(await StorerUser.has_access(data.owner))){
+            throw new Error('E001: Bạn không có quyền thực hiện');
         }
         //prepare lines
         let unchanged_ids = lines.filter(l => l.id).map(l => l.id);
