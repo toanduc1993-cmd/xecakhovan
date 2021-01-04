@@ -265,6 +265,52 @@ ctrl.subscribe = async function(req, res, next){
 }
 
 const Cell = require('aspose.cells');
+ctrl.read_file = async function(req, res, next){
+    try{
+        if (req.file){
+            let ext = path.extname(req.file.originalname);
+            if (ext != ".xlsx" && ext != ".xls"){
+                throw new Error("Chỉ hỗ trợ file excel");
+            }
+            //req.file.path
+            let wb = new Cell.Workbook(req.file.path);
+            let cells = wb.getWorksheets().get(0).getCells();
+            
+            let maxCol = cells.getMaxColumn();
+            let maxRow = cells.getMaxRow();
+            //read header
+            let headers = [];
+            for(let i=0; i<=maxCol; i++){
+                let cell = cells.get(0, i).getValue();
+                if (cell && typeof cell === 'string'){
+                    headers.push({field: cell, col: i});
+                }
+            }
+            //read first 10 lines
+            let rows = [];
+            for(let i=1; i<=maxRow; i++){
+                let row = {};
+                for(header of headers){
+                    let cell = cells.get(i, header.col).getValue();
+                    row[header.field] = cell;
+                }
+                rows.push(row);
+            }
+            res.json({
+                headers,
+                rows,
+                rowcount: maxRow,
+                message: 'Thành công'
+            })
+        }else{
+            throw new Error('No file provided');
+        }
+    }catch(e){
+        console.log(e);
+        res.status(500).json({message: e.message});
+    }
+}
+
 //import
 ctrl.import_preview = async function(req, res, next){
     try{

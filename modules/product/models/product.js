@@ -112,6 +112,9 @@ class Product extends Model {
     }
 
     async get_units(product){
+        if (!parseInt(product)){
+            return []
+        }
         let units = await this.units.search([['product', '=', product]], {
             includes: ['unit'],
             fields: ['unit.id', 'unit.display_name', 'unit.factor']
