@@ -40,6 +40,9 @@ class WhStorerUser extends Model {
         });
     }
     async has_access(id){
+        if (!this.user){
+            return false;
+        }
         if (this._user_can(auth.ALL_STORER)){
             return true;
         }

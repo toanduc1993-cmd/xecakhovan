@@ -1008,7 +1008,7 @@ class WhInventory extends Model {
             }
         }
         //check user and owner.
-        const StorerUser = this.db.getModel('wh.storer.user');
+        const StorerUser = this.db.getModel('wh.storer.user', this.context);
         if (!(await StorerUser.has_access(data.owner))){
             throw new Error('E001: Bạn không có quyền thực hiện');
         }
