@@ -996,10 +996,16 @@ class WhInventory extends Model {
             if (! await this._check_permission(destination)){
                 throw new Error('Bạn không có quyền thực hiện');
             }
+            for(let line of lines){
+                delete line.loc_from;
+            }
             //source must be a blackhole
         }else if (operation_id == this.operations.SHIP.id){
             if (! await this._check_permission(source)){
                 throw new Error('E002.1: Bạn không có quyền thực hiện');
+            }
+            for(let line of lines){
+                delete line.location;
             }
             //dest must be a blackhole
         }else {
