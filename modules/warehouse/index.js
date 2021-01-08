@@ -15,6 +15,7 @@ var root = {
         'wh.invt.history',
         'wh.report',
         'wh.storer.user',
+        'wh.3rd_product'
     ]
 };
 

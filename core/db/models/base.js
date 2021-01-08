@@ -513,7 +513,7 @@ class Model{
     async findOne(domains, options){
         let records = await this.search(domains, options);
         if (records.length != 1){
-            throw new Error("Invalid query");
+            throw new Error(records.length > 1 ? "More than 1 record found" : "No record found");
         }
         return records[0];
     }
