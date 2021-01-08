@@ -66,6 +66,7 @@ rt.register('user-update-my-password', '/profile/password', rt.POST, user.update
 const settings = require('./settings');
 rt.register('admin-dashboard', '/', rt.GET, settings.home);
 rt.register('admin-settings', '/settings', rt.GET | rt.POST, settings.settings);
+rt.register('admin-settings-tech', '/settings/tech', rt.GET, settings.settings_tech);
 
 const resources = require('./resources');
 rt.register('res-printable', '/res/print-template', rt.GET, resources.printable);
@@ -121,6 +122,7 @@ nav.register([
     {parent: 'system-settings', id: 'system-settings-general', url: 'admin-settings', text: 'Chung', p: p.SETTINGS},
     {parent: 'system-settings', id: 'system-sequence', url: 'sys-sequence', text: 'Sequence', p: p.MANAGE_SEQUENCE},
     {parent: 'system-settings', id: 'system-print-template', url: 'res-printable', text: 'Mẫu In', p: p.MANAGE_PRINT_TEMPLATE},
+    {parent: 'system-settings', id: 'system-setting-tech', url: 'admin-settings-tech', text: 'Technical', p: p.MANAGER},
     {parent: 'root', id: 'system-logs', url: 'sys-log', text: 'Logs', p: p.MANAGER},
 ])
 

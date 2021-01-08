@@ -26,6 +26,11 @@ ctrl.home = function (req, res, next) {
     });
 }
 
+ctrl.settings_tech = function (req, res, next) {
+    res.render('system:settings_tech', {
+    });
+}
+
 ctrl.settings = async function (req, res, next) {
     try {
         console.log(req.method);
