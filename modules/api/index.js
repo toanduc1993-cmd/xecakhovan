@@ -4,6 +4,7 @@ const core = require('template-core'),
 const passport = require('passport'),
 JwtStrategy = require('passport-jwt').Strategy,
 ExtractJwt = require('passport-jwt').ExtractJwt;
+const AuthTokenStrategy = require('passport-auth-token').Strategy;
 
 var root = {
     id: 'api',
@@ -19,15 +20,27 @@ var root = {
         // opts.audience = 'yoursite.net';
         passport.use(new JwtStrategy(opts, async function(jwt_payload, done) {
             try{
-                console.log(jwt_payload);
                 let p = await app.auth.get_permission_dict(jwt_payload.sub);
                 let user = await User.findById(jwt_payload.sub);
                 user.permissions = p;
                 return done(null, user);
             }catch(e){
-                return done(e, false);
+                return done(null, false);
             }
         }));
+
+        passport.use(new AuthTokenStrategy({params: true}, async function(token, done){
+            try{
+                let tokens = token.split(':');
+                let password = app.auth.hash(tokens[1]);
+                let user = await User.findOne([['username', '=', tokens[0]], ["password", '=', password], ['active', '=', true]]);
+                let p = await app.auth.get_permission_dict(user.id);
+                user.permissions = p;
+                return done(null, user);
+            }catch(e){
+                done(null, false);
+            }
+        }))
     }
 };
 
@@ -41,13 +54,12 @@ public.post("api-login", "/login", authentication.login);
 public.build(root.router);
 
 var rt = new RouteBuilder(root.prefix);
-root.router.use(passport.authenticate('jwt', { session: false }))
-root.router.use(function(req, res, next){
-    next();    
-})
-
 const common = require('./api');
-rt.post('api-model-execute', '/execute', common.execute);
+rt.post('api-model-execute', '/execute', [passport.authenticate(['jwt', 'authtoken'], { session: false, params: true }), common.execute]);
+
+const kiotviet = require('./kiotviet_webhook');
+rt.post('api-kiotviet-webhook-order', '/kiotviet/:token/order', 
+    [passport.authenticate('authtoken', {session: false, params: true}), kiotviet.order]);
 rt.build(root.router);
 
 module.exports = root;
