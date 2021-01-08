@@ -86,6 +86,7 @@ class WhInventory extends Model {
             shipto: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'res.address'}, label: 'Ship đến'},
             address: {datatype: DATATYPES.STRING_LONG, label: 'Địa chỉ'}, //fallback for not having an address
             phone: {datatype: DATATYPES.SHORT_STRING, required: true, label: 'Số điện thoại'},
+            name: {datatype: DATATYPES.STRING_LONG, label: 'Tên'},
         }, db);
         
         const warehouse = db.getModel('wh.warehouse');
