@@ -24,7 +24,12 @@ const pull = {
         try{
             let data = require(argv.json);
             for(let item of data){
-                let exist = await Map.get_product_id(argv.thirdparty, item.code).catch(e => {});
+                let exist = null;
+                try{
+                    exist = await Map.get_product_id(argv.thirdparty, item.code);
+                }catch(e){
+
+                }
                 if (!exist){
                     //hien tai ma sp kiot viet va ma logistic trung nhau
                     let product = await Product.findOne([['code', '=', item.code]]);
