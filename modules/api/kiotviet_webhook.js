@@ -64,6 +64,7 @@ ctrl.order = async function(req, res, next){
                                 address: item.orderDelivery.address + ' ' + item.orderDelivery.locationName,
                             },
                             owner,
+                            createdby: 'kiotviet',
                             lines
                         }
                         await Inventory.write(invt);
