@@ -24,20 +24,19 @@ const pull = {
         try{
             let data = require(argv.json);
             for(let item of data){
-                let exist = null;
                 try{
-                    exist = await Map.get_product_id(argv.thirdparty, item.code);
+                    let exist = await Map.get_product_id(argv.thirdparty, item.code);
+                    if (!exist){
+                        //hien tai ma sp kiot viet va ma logistic trung nhau
+                        let product = await Product.findOne([['code', '=', item.code]]);
+                        await Map.write({
+                            third_party: argv.thirdparty,
+                            product: product.id,
+                            other_product_id: item.code
+                        });
+                    }
                 }catch(e){
-
-                }
-                if (!exist){
-                    //hien tai ma sp kiot viet va ma logistic trung nhau
-                    let product = await Product.findOne([['code', '=', item.code]]);
-                    await Map.write({
-                        third_party: argv.thirdparty,
-                        product: product.id,
-                        other_product_id: item.code
-                    });
+                    console.log(e);
                 }
             }
         }catch(e){
