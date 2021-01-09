@@ -1,6 +1,3 @@
-const core = require('template-core'), 
-stringify = require('csv-stringify'),
-moment = require('moment');
 var ctrl = {};
 
 ctrl.order = async function(req, res, next){
@@ -9,10 +6,16 @@ ctrl.order = async function(req, res, next){
         const Inventory = req.db.getModel('wh.inventory');
         const ProductMap = req.db.getModel('wh.3rd_product');
         const Product = req.db.getModel('product');
+        const Settings = req.db.getModel('res.setting');
+        const Warehouse = req.db.getModel('wh.warehouse');
+        const StorerUser = req.db.getModel('wh.storer.user');
         for(let noti of data.Notifications){
-            console.log(noti);
-            if (noti.Action == ''){
+            if (noti.Action.indexOf('order.update' == 0)){
                 for(let item of noti.Data){
+                    if (item.Status != 5) {
+                        //chi lay don o trang thai da xac nhan.
+                        continue;
+                    }
                     //create an issue note
                     let ref = 'KV-' + item.Code;
                     let check = await Inventory.count([['reference', '=', ref]]);
@@ -33,18 +36,39 @@ ctrl.order = async function(req, res, next){
                             unit: unit.id
                         });
                     }
-
-                    let invt = {
-                        source: 1, //configuration,
-                        reference: ref,
-                        planned_date: item.PurchaseDate, //day la ngay mua hang. khong phai ngay du kien xuat kho.
-                        notes: item.Description,
-                        //don xuat k co supplier
-                        buyer: {
-                            phone: '',
-                            address: '',
-                        },
-                        lines
+                    try {
+                        let source = await Settings.readInt('wh.kiotviet-branch.' + item.BranchId);
+                        if (!item.orderDelivery){
+                            item.orderDelivery = {};
+                        }
+                        let blh = await Warehouse.search([['type', '=', 'blackhole']]);
+                        let storers = await StorerUser.search([['party', '=', this.user.party_id]]);
+                        if (storers.length < 1){
+                            continue;
+                        }
+                        let owner = storers[0].storer;
+                        let invt = {
+                            source, //configuration,
+                            destination: blh[0].id,
+                            reference: ref,
+                            planned_date: item.PurchaseDate, //day la ngay mua hang. khong phai ngay du kien xuat kho.
+                            notes: item.Description,
+                            operation: Inventory.operations.SHIP.id,
+                            type: 20,
+                            //don xuat k co supplier
+                            buyer: {
+                                phone: item.orderDelivery.contactNumber,
+                                shipto: 1,//nowhere
+                                party: 1, //nobody
+                                name: item.customerName, 
+                                address: item.orderDelivery.address + ' ' + item.orderDelivery.locationName,
+                            },
+                            owner,
+                            lines
+                        }
+                        await Inventory.write(invt);
+                    } catch (error) {
+                        req.core.logger.error(error.message);
                     }
                 }
             }
@@ -52,9 +76,8 @@ ctrl.order = async function(req, res, next){
         res.json({ok: true, message: "Thành công!"});
     } catch (error) {
         console.log(error);
-        res.status(500).json({ok: false, message: error.message});
+        res.status(500).json({ok: false, message: 'Lỗi'});
     }
 }
-
 
 module.exports = ctrl;

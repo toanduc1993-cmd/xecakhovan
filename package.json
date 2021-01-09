@@ -41,6 +41,7 @@
     "numeral": "^2.0.6",
     "os": "^0.1.1",
     "passport": "^0.3.2",
+    "passport-auth-token": "^1.0.1",
     "passport-jwt": "^4.0.0",
     "passport-local": "^1.0.0",
     "passport-oauth2": "^1.4.0",
