@@ -12,8 +12,10 @@ ctrl.order = async function(req, res, next){
         for(let noti of data.Notifications){
             if (noti.Action.indexOf('order.update' == 0)){
                 for(let item of noti.Data){
-                    if (item.Status != 3 && item.Status != 2) {
+                    if (item.Status != 3 && item.Status != 2 &&
+                        item.Status != 5) {
                         //chi lay don o trang thai da xac nhan.
+                        //5 - xac nhan, 3- hoan thanh, 2 - da xuat kho
                         continue;
                     }
                     //create an issue note
