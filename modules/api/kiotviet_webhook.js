@@ -38,8 +38,8 @@ ctrl.order = async function(req, res, next){
                     }
                     try {
                         let source = await Settings.readInt('wh.kiotviet-branch.' + item.BranchId);
-                        if (!item.orderDelivery){
-                            item.orderDelivery = {};
+                        if (!item.OrderDelivery){
+                            item.OrderDelivery = {};
                         }
                         let blh = await Warehouse.search([['type', '=', 'blackhole']]);
                         let storers = await StorerUser.search([['party', '=', req.user.party_id]]);
@@ -57,11 +57,11 @@ ctrl.order = async function(req, res, next){
                             type: 20,
                             //don xuat k co supplier
                             buyer: {
-                                phone: item.orderDelivery.contactNumber,
+                                phone: item.OrderDelivery.ContactNumber,
                                 shipto: 1,//nowhere
                                 party: 1, //nobody
                                 name: item.customerName, 
-                                address: item.orderDelivery.address + ' ' + item.orderDelivery.locationName,
+                                address: item.OrderDelivery.Address + ' ' + item.OrderDelivery.LocationName,
                             },
                             owner,
                             createdby: 'kiotviet',
@@ -69,7 +69,7 @@ ctrl.order = async function(req, res, next){
                         }
                         await Inventory.write(invt);
                     } catch (error) {
-                        req.core.logger.error("kiotviet error", error);
+                        req.core.logger.error(errror, "kiotviet error");
                     }
                 }
             }
