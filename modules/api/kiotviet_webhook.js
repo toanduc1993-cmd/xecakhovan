@@ -12,7 +12,7 @@ ctrl.order = async function(req, res, next){
         for(let noti of data.Notifications){
             if (noti.Action.indexOf('order.update' == 0)){
                 for(let item of noti.Data){
-                    if (item.Status != 5) {
+                    if (item.Status != 3 && item.Status != 2) {
                         //chi lay don o trang thai da xac nhan.
                         continue;
                     }
@@ -42,7 +42,7 @@ ctrl.order = async function(req, res, next){
                             item.orderDelivery = {};
                         }
                         let blh = await Warehouse.search([['type', '=', 'blackhole']]);
-                        let storers = await StorerUser.search([['party', '=', this.user.party_id]]);
+                        let storers = await StorerUser.search([['party', '=', req.user.party_id]]);
                         if (storers.length < 1){
                             continue;
                         }

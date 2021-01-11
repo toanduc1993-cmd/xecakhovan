@@ -727,7 +727,6 @@ class WhInventory extends Model {
             for(let i=Math.ceil(line.qty_instock); i<line.qty_approved; i++){
                 this.db.redis.zrem(`whfifo:${line.location}:${line.product}`, `${line.id}:${i}`);
             }
-            console.log("syncing", line);
             for(let i=0; i<line.qty_instock; i++){
                 let score = 0;
                 if (line.expired_date){
