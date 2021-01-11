@@ -60,7 +60,7 @@ ctrl.order = async function(req, res, next){
                                 phone: item.OrderDelivery.ContactNumber,
                                 shipto: 1,//nowhere
                                 party: 1, //nobody
-                                name: item.customerName, 
+                                name: item.CustomerName, 
                                 address: item.OrderDelivery.Address + ' ' + item.OrderDelivery.LocationName,
                             },
                             owner,
