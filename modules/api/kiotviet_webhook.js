@@ -3,12 +3,12 @@ var ctrl = {};
 ctrl.order = async function(req, res, next){
     try {
         let data = req.body;
-        const Inventory = req.db.getModel('wh.inventory');
-        const ProductMap = req.db.getModel('wh.3rd_product');
-        const Product = req.db.getModel('product');
-        const Settings = req.db.getModel('res.setting');
-        const Warehouse = req.db.getModel('wh.warehouse');
-        const StorerUser = req.db.getModel('wh.storer.user');
+        const Inventory = req.db.getModel('wh.inventory', {user: req.user});
+        const ProductMap = req.db.getModel('wh.3rd_product', {user: req.user});
+        const Product = req.db.getModel('product', {user: req.user});
+        const Settings = req.db.getModel('res.setting', {user: req.user});
+        const Warehouse = req.db.getModel('wh.warehouse', {user: req.user});
+        const StorerUser = req.db.getModel('wh.storer.user', {user: req.user});
         for(let noti of data.Notifications){
             if (noti.Action.indexOf('order.update' == 0)){
                 for(let item of noti.Data){
@@ -69,7 +69,7 @@ ctrl.order = async function(req, res, next){
                         }
                         await Inventory.write(invt);
                     } catch (error) {
-                        req.core.logger.error(error.message);
+                        req.core.logger.error("kiotviet error", error);
                     }
                 }
             }
