@@ -119,9 +119,13 @@ block main
                     .form-group
                       label Khách hàng
                       party-input(@change="buyer_party_change", v-model="model.buyer.party") 
+                      br
+                      input.form-control(v-model="model.buyer.name")
                     .form-group
                       label Địa chỉ nhận hàng
                       address-input(v-model="model.buyer.shipto")
+                      br
+                      input.form-control(v-model="model.buyer.address")
                     .form-group
                       label SĐT 
                       input.form-control(type="text", v-model="model.buyer.phone")
@@ -265,6 +269,7 @@ block css
     #lines { overflow-x: auto; position: relative;}
     #lines > .table {width: auto;}
     .sidebar { max-height: 660px; position: relative; padding-right: 10px;}
+    .form-group {margin-bottom: 0.5rem;}
 block script
   include /components/productInput
   include /components/partyInput
