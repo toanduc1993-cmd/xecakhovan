@@ -14,6 +14,12 @@ script(type="text/x-template", id="tplSearchbox")
         i.flaticon-star
         | Yêu thích
       .dropdown-menu(aria-labelledby="dropdownMenuButton")
+        .dropdown-item(v-for="item in fav.items")
+          a.dropdown-item(@click="fav_set(item)",
+            href="javascript:;", data-placement="right" data-skin="dark" data-container="body") {{item.name}}
+          a(href="javascript:;", @click="fav_rm(item, $event)")
+            i.la.la-trash-o
+        .dropdown-divider
         a.dropdown-item(href="javascript:;", data-placement="right" data-skin="dark" data-container="body", @click="fav.saving=true; $event.stopPropagation()") 
           | Lưu đk hiện tại
         .dropdown-item(v-if="fav.saving")
@@ -21,11 +27,6 @@ script(type="text/x-template", id="tplSearchbox")
             input.form-control(type="text", v-model="fav.name")
             .input-group-append
               button.btn.btn-primary(@click="fav_save") Ok
-        .dropdown-item(v-for="item in fav.items")
-          a.dropdown-item(@click="fav_set(item)",
-            href="javascript:;", data-placement="right" data-skin="dark" data-container="body") {{item.name}}
-          a(href="javascript:;", @click="fav_rm(item, $event)")
-            i.la.la-trash-o
 
     el-dialog(title="Điều kiện tìm kiếm", :visible.sync="dialog.visible", append-to-body)
       .form-group.row(v-for="(domain, i) in domains", v-show="!domain.hidden")
