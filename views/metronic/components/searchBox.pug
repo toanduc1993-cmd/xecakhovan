@@ -2,11 +2,11 @@ script(type="text/x-template", id="tplSearchbox")
   div
     daterange-subheader(v-model="dates", v-if="daterange")
     .kt-input-icon.kt-input-icon--right.kt-subheader__search.kt-subheader__customsearch
-      input.form-control(type='text', :placeholder='placeholder', @keyup.enter="search", v-model="keyword")
-      span.kt-input-icon__icon.kt-input-icon__icon--left.pointer(@click="open_domain")
+      input.form-control(type='text', :placeholder='condition_text', @keyup.enter="search", v-model="keyword")
+      span.kt-input-icon__icon.kt-input-icon__icon--left.pointer(@click="open_domain", title="Lọc")
         span
-          i.flaticon2-console
-      span.kt-input-icon__icon.kt-input-icon__icon--right(@click="search")
+          i.fa.fa-filter
+      span.kt-input-icon__icon.kt-input-icon__icon--right.pointer(@click="search", title="Tìm")
         span
           i.flaticon2-search-1
 

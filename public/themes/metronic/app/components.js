@@ -52,7 +52,9 @@ Vue.component('search-box', {
     ops: function(){
       var f = this.cols.find(f => f.name == this.dialog.field);
       if (f){
-        if (f.options && f.options.length > 0){
+        if ((f.options && f.options.length > 0) ||
+          f.relationship
+        ){
           return this.operators.other;
         }
         var datatype = f.datatype.toLowerCase();
@@ -98,6 +100,14 @@ Vue.component('search-box', {
         }
       }
       return 'other';
+    },
+    condition_text: function(){
+      var domains = this.domains.filter(d => !d.hidden);
+      if (domains.length == 0) return 'Điều kiện tìm kiếm'
+      var text = domains.map(d => {
+        return d.label + ' ' + d.operator + ' ' + (typeof d.value == 'string' ? '"' + d.value + '"' : d.value)
+      }).join(' & ');
+      return text;
     }
   },
   methods: {
