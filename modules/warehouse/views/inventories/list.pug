@@ -6,7 +6,7 @@ block subheader
     .kt-subheader__main
       a.btn.btn-label-success.btn-bold(href=url('wh-inv-form', {operation: operation.key}))
         | Thêm
-      search-box(model="wh.inventory", v-model="domains", :search-fields="['wh_inventory.code']" daterange='wh_inventory.created_at')
+      search-box(model="wh.inventory", v-model="domains", :search-fields="['wh_inventory.code', 'wh_inventory.reference']" daterange='wh_inventory.created_at')
     .kt-subheader__toolbar
       .kt-subheader__wrapper
         .dropdown.dropdown-inline()
