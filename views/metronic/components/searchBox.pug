@@ -9,6 +9,23 @@ script(type="text/x-template", id="tplSearchbox")
       span.kt-input-icon__icon.kt-input-icon__icon--right.pointer(@click="search", title="Tìm")
         span
           i.flaticon2-search-1
+    .dropdown(style="display: inline-block; margin-left: 5px;")
+      button.btn.btn-secondary(aria-haspopup="true" aria-expanded="false", data-toggle="dropdown") 
+        i.flaticon-star
+        | Yêu thích
+      .dropdown-menu(aria-labelledby="dropdownMenuButton")
+        a.dropdown-item(href="javascript:;", data-placement="right" data-skin="dark" data-container="body", @click="fav.saving=true; $event.stopPropagation()") 
+          | Lưu đk hiện tại
+        .dropdown-item(v-if="fav.saving")
+          .input-group
+            input.form-control(type="text", v-model="fav.name")
+            .input-group-append
+              button.btn.btn-primary(@click="fav_save") Ok
+        .dropdown-item(v-for="item in fav.items")
+          a.dropdown-item(@click="fav_set(item)",
+            href="javascript:;", data-placement="right" data-skin="dark" data-container="body") {{item.name}}
+          a(href="javascript:;", @click="fav_rm(item, $event)")
+            i.la.la-trash-o
 
     el-dialog(title="Điều kiện tìm kiếm", :visible.sync="dialog.visible", append-to-body)
       .form-group.row(v-for="(domain, i) in domains", v-show="!domain.hidden")

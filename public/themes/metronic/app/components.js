@@ -37,6 +37,11 @@ Vue.component('search-box', {
       domains: [],
       dates,
       busy: false,
+      fav: {
+        name: '',
+        saving: false,
+        items: []
+      }
     }
   },
   mounted: function () {
@@ -46,6 +51,7 @@ Vue.component('search-box', {
         this.push({hidden: true, field: domain[0], operator: domain[1], value: domain[2]});
       }
       this.search();
+      this.fav.items = this.fav_list();
     });
   },
   computed: {
@@ -111,6 +117,37 @@ Vue.component('search-box', {
     }
   },
   methods: {
+    fav_save(){
+      if (this.domains && this.domains.length){
+        if (!this.fav.name) return;
+        if (this.fav.items.find(i => i.name == this.fav.name)) return;
+        this.fav.items.push({
+          name: this.fav.name,
+          domains: this.domains
+        });
+        let key = 'searchbox.fav.' + location.pathname;  
+        localStorage.setItem(key, JSON.stringify(this.fav.items));
+        this.fav.saving = false;
+      }
+    },
+    fav_list(){
+      let key = 'searchbox.fav.' + location.pathname;
+      let items = localStorage.getItem(key);
+      if (!items) return [];
+      return JSON.parse(items);
+    },
+    fav_set(item){
+      this.domains = item.domains;
+      this.search();
+    },
+    fav_rm(item, event){
+      let items = this.fav_list();
+      items = items.filter(i => i.name != item.name);
+      this.fav.items = items;
+      let key = 'searchbox.fav.' + location.pathname;
+      localStorage.setItem(key, JSON.stringify(items));
+      event.stopPropagation();
+    },
     push: function(args){
       args = args || this.dialog;
       var f = this.cols.find(f => f.name == args.field) || {
