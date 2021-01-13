@@ -8,6 +8,7 @@ class ResourceSetting extends Model {
             description: {datatype: "VARCHAR(250)"},
             module: {datatype: "VARCHAR(100)", required: true},
             category: {datatype: DATATYPES.SHORT_STRING, required: true},
+            datatype: {datatype: DATATYPES.SHORT_STRING}, //do not required for compatibility
             _value: {datatype: "VARCHAR(250)", required: true},
         }, db)
     }
@@ -26,7 +27,7 @@ class ResourceSetting extends Model {
             module: 'system',
             category: 'notification',
             _value: '0'
-        });
+        }, {write_only: true});
     }
     async sync(){
         await super.sync();
@@ -52,6 +53,19 @@ class ResourceSetting extends Model {
     async readStr(id){
         let item = await this.findById(id);
         return item._value;
+    }
+
+    /**
+     * 
+     * @param {String} category 
+     */
+    async read_to_object(category){
+        let settings = await this.search([['category', '=', category]]);
+        let r = {};
+        for(let s of settings){
+            r[s.id] = s._value;
+        }
+        return r;
     }
 }
 
