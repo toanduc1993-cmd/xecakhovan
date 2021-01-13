@@ -82,5 +82,44 @@ ctrl.order = async function(req, res, next){
         res.status(500).json({ok: false, message: 'Lỗi'});
     }
 }
-
+ctrl.product = async function(req, res, next){
+    try {
+        let data = req.body;
+        const ProductMap = req.db.getModel('wh.3rd_product', {user: req.user});
+        const Product = req.db.getModel('product', {user: req.user});
+        const Unit = req.db.getModel('res.unit', {user: req.user});
+        for(let noti of data.Notifications){
+            try {
+                for(let item of noti.Data){
+                    let map = await ProductMap.get_product_id('ibsdc', item.Code);
+                    if (map){
+                        continue;
+                    }
+                    let our = await Product.search([['code', '=', item.Code]]);
+                    if (our && our[0]){
+                        await ProductMap.write({third_party: 'ibsdc', other_product_id: item.Code, product: our[0].id});
+                    }else{
+                        let unit = await Unit.search([['display_name', '=', item.Unit]]);
+                        let units = unit.map(u => u.id);
+                        our = await Product.write({
+                            code: item.Code, name: item.Name, purchasable: true, salable: true,
+                            list_price: item.BasePrice, 
+                            default_uom: units[0],
+                            description: item.Description,
+                            units
+                        });
+                        await this.write({third_party: 'ibsdc', other_product_id: item.Code, product: our.id});
+                        req.db.log('system', 'Create product follow Kiotviet', 'warehouse.kiotviet.api', {}, our.id);
+                    }
+                }
+            } catch (error) {
+                req.core.logger.error(errror, "kiotviet error");
+            }
+        }
+        res.json({ok: true, message: "Thành công!"});
+    } catch (error) {
+        console.log(error);
+        res.status(500).json({ok: false, message: 'Lỗi'});
+    }
+}
 module.exports = ctrl;

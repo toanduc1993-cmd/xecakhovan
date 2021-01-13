@@ -60,6 +60,8 @@ rt.post('api-model-execute', '/execute', [passport.authenticate(['jwt', 'authtok
 const kiotviet = require('./kiotviet_webhook');
 rt.post('api-kiotviet-webhook-order', '/kiotviet/:token/order', 
     [passport.authenticate('authtoken', {session: false, params: true}), kiotviet.order]);
+rt.post('api-kiotviet-webhook-order', '/kiotviet/:token/product', 
+    [passport.authenticate('authtoken', {session: false, params: true}), kiotviet.product]);
 rt.build(root.router);
 
 module.exports = root;
