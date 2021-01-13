@@ -38,7 +38,14 @@ ctrl.storer = async function (req, res, next){
         next(e)
     }
 }
-
+ctrl.setting = async function (req, res, next){
+    try{
+        req.required(_actions.MANAGE);
+        res.render('warehouse:setting')
+    }catch(e){
+        next(e)
+    }
+}
 ctrl.import = async function(req, res, next){
     try{
         let Model = req.db.getModel(req.query.model);

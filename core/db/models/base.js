@@ -397,6 +397,10 @@ class Model{
             _update = args._update || !!args.id;
         }
 
+        if (options.write_only === true && _update){
+            return args;
+        }
+        
         this.validate(args, !_update);
 
         if (_update){

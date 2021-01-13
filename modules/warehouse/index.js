@@ -18,7 +18,19 @@ var root = {
         'wh.3rd_product'
     ]
 };
-
+root.install = async function(db){
+    const Setting = db.getModel('res.setting');
+    const settings = [
+        {id: 'kiotviet.api.login_url', name: 'Login URL', description: '', category: 'kiotviet.api', module: 'wh', datatype:'string',  _value: 'https://id.kiotviet.vn/connect/token'},
+        {id: 'kiotviet.api.client_id', name: 'Client ID', description: '', category: 'kiotviet.api', module: 'wh', datatype:'string',_value: ' '},
+        {id: 'kiotviet.api.client_secret', name: 'Client Secret', description: '', category: 'kiotviet.api', module: 'wh', datatype:'string',_value: ' '},
+        {id: 'kiotviet.api.host', name: 'Host', description: 'Host', category: 'kiotviet.api', module: 'wh',datatype:'string', _value: 'https://public.kiotapi.com'},
+        {id: 'kiotviet.api.retailer', name: 'Retailer', description: '', category: 'kiotviet.api', module: 'wh',datatype:'string', _value: ' '},
+    ]
+    for(let setting of settings){
+        await Setting.write(setting, {write_only: true});
+    }
+}
 /**
  * TODO: navigation are currently shared among all instances
  */
@@ -36,6 +48,7 @@ rt.get('wh-startpage', '/', controller.startpage);
 rt.get('wh-warehouse', '/warehouse', controller.warehouse);
 rt.get('wh-location', '/location', controller.location);
 rt.get('wh-storer', '/storer', controller.storer);
+rt.get('wh-setting', '/settings', controller.setting);
 rt.get('wh-import', '/import', controller.import);
 
 const inventory = require('./inventory');
@@ -73,6 +86,7 @@ nav.register([
         {text: 'Vị trí kho', url:'wh-location', id: 'wh-setting-location'},
         {text: 'Chủ hàng', url:'wh-storer', id: 'wh-setting-storer'},
         {text: 'Sản phẩm', url:'product-list', id: 'wh-setting-product'},
+        {text: 'Cài đặt', url:'wh-setting', id: 'wh-setting-general'},
     ]},
 ])
 
