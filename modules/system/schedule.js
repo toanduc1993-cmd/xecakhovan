@@ -79,11 +79,11 @@ ctrl.run = function (app) {
         for (let task of tasks) {
             try {
                 await _client.query("BEGIN");
-                task = await Schedule.findById(task.id, {_client, lock_update: true});
                 if (moment().isAfter(moment(task.next_run))){
                     let args = parseArgsStringToArgv(task.task);
                     let script = args.shift();
                     if (script){
+                        task = await Schedule.findById(task.id, {_client, lock_update: true});
                         const t = require(path.join(app.app_dir, 'modules', script));
                         await t.execute({ db: ctrl.db, args });
                         await Schedule.write({
@@ -91,7 +91,7 @@ ctrl.run = function (app) {
                             next_run: Schedule.next_run(task),
                             last_run: new Date(),
                             status: task.repeat ? Schedule.status.READY.id : Schedule.status.COMPLETED.id
-                        })
+                        }, {_client});
                     }
                 }
                 await _client.query("COMMIT");

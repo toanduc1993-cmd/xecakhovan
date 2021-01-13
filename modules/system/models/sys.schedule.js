@@ -52,7 +52,7 @@ class ScheduledTask extends Model {
         return this.search([['status', '=', this.status.READY.id], ['next_run', '<=', new Date()]]);
     }
     async write(args, options){
-        if (args.repeat && (args.start_date || args.last_run) && args.interval && args.days){
+        if (args.repeat && (args.start_date || args.last_run) && args.interval){
             let orginal_lastrun = args.last_run;
             args.next_run = this.next_run(args);
             args.last_run = orginal_lastrun;
