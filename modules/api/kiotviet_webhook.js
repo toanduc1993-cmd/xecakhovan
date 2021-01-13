@@ -71,7 +71,7 @@ ctrl.order = async function(req, res, next){
                         }
                         await Inventory.write(invt);
                     } catch (error) {
-                        req.core.logger.error(errror, "kiotviet error");
+                        req.core.logger.error(error, "kiotviet error");
                     }
                 }
             }
