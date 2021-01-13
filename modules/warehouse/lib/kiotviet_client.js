@@ -26,7 +26,6 @@ class KiotVietClient{
 
     async login(){
         if (this._need_login()){
-            console.log('login');
             const post = bent(this.opts['kiotviet.api.login_url'], 'POST', 'json', 200);
             const response = await post('', 
             to_urlencoded({
@@ -54,7 +53,6 @@ class KiotVietClient{
     }
     async get(url, qs){
         await this.login();
-        console.log('get');
         return this._get(url, qs)
     }
     async post(url, body){
@@ -62,7 +60,6 @@ class KiotVietClient{
         return this._post(url, body);
     }
     async products(qs){
-        console.log('get product')
         return this.get('/products', qs)
     }
 }

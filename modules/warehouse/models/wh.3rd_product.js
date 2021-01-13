@@ -68,10 +68,10 @@ class WhLocation extends Model {
                         this.db.log('system', 'ERROR: syncing product from kiotviet', 'warehouse.kiotviet.api', error);
                     }
                 }
-                if (product.data.length < 100){
+                if (products.data.length < 100){
                     break;
                 }
-                currentItem += product.data.length;
+                currentItem += products.data.length;
             }
             break;
         }
