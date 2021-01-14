@@ -48,6 +48,7 @@ block main
                       label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                         input(type="checkbox", v-model="allChecked", @change="checkall")
                         span
+                    th(is="sorting-cell", title="ID", field="id", @sorting="_sort")
                     th(is="sorting-cell", title="Mã", field="code", @sorting="_sort")
                     th(is="sorting-cell", title="Tên", field="name", @sorting="_sort")
                     th
@@ -58,6 +59,7 @@ block main
                       label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                         input(type="checkbox", v-model="item.selected")
                         span
+                    td(@click="edit(item)").cursor-pointer {{item.id}}
                     td(@click="edit(item)").cursor-pointer {{item.code}}
                     td(@click="edit(item)").cursor-pointer {{item.name}}
                     td(@click="edit(item)").cursor-pointer 
