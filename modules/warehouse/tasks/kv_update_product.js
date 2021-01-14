@@ -40,7 +40,6 @@ async function execute(context){
                         await ProductMap.write({third_party, other_product_id: product.code, product: our.id});
                         db.log('system', 'Create product follow Kiotviet', 'warehouse.kiotviet.api', {}, our.id);
                     }
-                    synced++;
                 } catch (error) {
                     console.log(error);
                     db.log('system', 'ERROR: syncing product from kiotviet', 'warehouse.kiotviet.api', error);
