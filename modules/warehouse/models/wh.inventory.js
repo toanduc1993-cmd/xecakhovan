@@ -949,10 +949,6 @@ class WhInventory extends Model {
     }
 
     async write(data, options){
-        //TODO: apply business logic here
-        if (data.source == data.destination){
-            throw new Error("Source is destination");
-        }
         let lines = data.lines;
         //TODO: save history
         let operation_id, source, destination;
@@ -987,7 +983,12 @@ class WhInventory extends Model {
             source = data.source;
             destination = data.destination;
         }
-
+        //khi điều chuyển nội bộ, kho đến có thể là kho đi.
+        if (operation_id != this.operations.INTERNAL.id){
+            if (data.source == data.destination){
+                throw new Error('Kho đến chính là kho đi');
+            }
+        }
         //check permission
         if (operation_id == this.operations.RECEIVE.id){
             if (!data.supplier){
