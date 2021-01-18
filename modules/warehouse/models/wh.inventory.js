@@ -953,6 +953,8 @@ class WhInventory extends Model {
                 let party = await Party.search([['mobile', '=', data.buyer.phone]]);
                 if (party && party[0]){
                     data.buyer.party = party[0].id;
+                }else{
+                    data.buyer.party = 1;
                 }
             }
         }
