@@ -568,10 +568,12 @@ class WhInventory extends Model {
         }
         return inv;
     }
-
+    _fifo_key(line, location){
+        return `whfifo:${line.owner}:${line.product}:${location}`;
+    }
     /** Auto assigned product by FIFO */
     async _fifo(inv, line, options){
-        let card = await this.db.redis.zcard(`whfifo:${line.loc_from}:${line.product}`);
+        let card = await this.db.redis.zcard(this._fifo_key(line, line.loc_from));
         let location = line.loc_from;
         card = parseInt(card);
         if (card < line.qty_approved){
@@ -585,25 +587,20 @@ class WhInventory extends Model {
                 ['status', '=', this.line_status.RECEIVED.id],
                 ['location', '=', location]]);
                 for(let line of lines){
-                    for(let i=line.qty_instock; i<line.qty_approved; i++){
-                        this.db.redis.zrem(`whfifo:${location}:${line.product}`, `${line.id}:${i}`);
-                    }
-                    for(let i=0; i<line.qty_instock; i++){
-                        let score = 0;
-                        if (line.expired_date){
-                            score = moment(line.expired_date).unix();
-                        }else{
-                            score = moment(line.receive_date).add(5, 'years').unix();
-                        }
-                        this.db.redis.zadd(`whfifo:${location}:${line.product}`, score, `${line.id}:${i}`);
-                    }
+                    await this._sync_fifo_queue(line);
                 }
-                throw new Error('E100: Vui lòng thử lại');
+                //throw new Error('E100: Vui lòng thử lại');
+                //co the van khong du ton kho neu khac chu hang, etc.
+                card = await this.db.redis.zcard(this._fifo_key(line, line.loc_from));
+                card = parseInt(card);
+                if (card < line.qty_approved){
+                    throw new Error('E100: Tồn kho không đủ');
+                }
             }
         }
         let candidates = [];
         try{
-            candidates = await this.db.redis.zpopmin(`whfifo:${location}:${line.product}`, Math.ceil(line.qty_approved));
+            candidates = await this.db.redis.zpopmin(this._fifo_key(line, location), Math.ceil(line.qty_approved));
             let _can = [];
             let count = {};
             for(let i=0; i<candidates.length-1; i += 2){
@@ -620,7 +617,7 @@ class WhInventory extends Model {
             let need_sync = [];
             while (total_instock < line.qty_approved){
                 //need to get more
-                let _additional_line = await this.db.redis.zpopmin(`whfifo:${location}:${line.product}`, 1);
+                let _additional_line = await this.db.redis.zpopmin(this._fifo_key(line, location), 1);
                 let _id = _additional_line[0].split(':')[0];
                 if (count[_id]){
                     continue;
@@ -634,6 +631,11 @@ class WhInventory extends Model {
             let total = line.qty_approved;
             for(let sl of lines){
                 let take = Math.min(sl.qty_instock, total);
+                //check owner
+                let source = await this.lines.findById(sl.id, options);
+                if (source.owner != line.owner){
+                    throw new Error('Không thể xuất hàng của chủ hàng khác');
+                }
                 let result = await options._client.query({
                     text: `UPDATE ${this.lines.tableName} SET qty_instock=qty_instock - $1 WHERE id=$2 RETURNING qty_instock as instock`,
                     values: [take, sl.id]
@@ -687,6 +689,10 @@ class WhInventory extends Model {
             throw new Error('E101: Bad data');
         }
         for(let sl of allocated){
+            let source = await this.lines.findById(sl.id, options);
+            if (source.owner != line.owner){
+                throw new Error('Không thể xuất hàng của chủ hàng khác');
+            }
             let result = await options._client.query({
                 text: `UPDATE ${this.lines.tableName} SET qty_instock=qty_instock - $1 WHERE id=$2 RETURNING qty_instock as instock`,
                 values: [sl.qty_select, sl.id]
@@ -717,16 +723,20 @@ class WhInventory extends Model {
                 }else{
                     score = moment(line.receive_date).add(5, 'years').unix();
                 }
-                await this.db.redis.zadd(`whfifo:${line.location}:${line.product}`, score, `${line.id}:${i}`);
+                await this.db.redis.zadd(this._fifo_key(line, line.location), score, `${line.id}:${i}`);
             }
         }
     }
 
     async sync_instock_queue(line_id, options){
         let line = await this.lines.findById(line_id, options);
+        return this._sync_fifo_queue(line);
+    }
+
+    async _sync_fifo_queue(line){
         if (line.status == this.line_status.RECEIVED.id && line.location){
             for(let i=Math.ceil(line.qty_instock); i<line.qty_approved; i++){
-                this.db.redis.zrem(`whfifo:${line.location}:${line.product}`, `${line.id}:${i}`);
+                this.db.redis.zrem(this._fifo_key(line, line.location), `${line.id}:${i}`);
             }
             for(let i=0; i<line.qty_instock; i++){
                 let score = 0;
@@ -735,7 +745,7 @@ class WhInventory extends Model {
                 }else{
                     score = moment(line.receive_date).add(5, 'years').unix();
                 }
-                await this.db.redis.zadd(`whfifo:${line.location}:${line.product}`, score, `${line.id}:${i}`);
+                await this.db.redis.zadd(this._fifo_key(line, line.location), score, `${line.id}:${i}`);
             }
         }
     }
@@ -1115,7 +1125,14 @@ class WhInventory extends Model {
         }
         return records;
     }
-
+    async remove(domains, options){
+        if (domains){
+            domains.push(['status', '=', this.statuses.NEW.id])
+        }else{
+            domains = [['status', '=', this.statuses.NEW.id]];
+        }
+        return super.remove(domains, options);
+    }
     async _read_for_print(domains, options, req){
         let records = await super.search(domains, options);
         const Product = this.db.getModel("product");
