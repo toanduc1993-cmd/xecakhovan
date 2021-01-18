@@ -951,7 +951,7 @@ class WhInventory extends Model {
             if (!data.buyer.party){
                 const Party = this.db.getModel('res.party');
                 let party = await Party.search([['mobile', '=', data.buyer.phone]]);
-                if (party){
+                if (party && party[0]){
                     data.buyer.party = party[0].id;
                 }
             }
