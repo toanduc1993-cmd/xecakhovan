@@ -1127,9 +1127,9 @@ class WhInventory extends Model {
     }
     async remove(domains, options){
         if (domains){
-            domains.push(['status', '=', this.statuses.NEW.id])
+            domains.push(['status', '=', this.statuses.DRAFT.id])
         }else{
-            domains = [['status', '=', this.statuses.NEW.id]];
+            domains = [['status', '=', this.statuses.DRAFT.id]];
         }
         return super.remove(domains, options);
     }
