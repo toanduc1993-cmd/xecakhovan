@@ -166,17 +166,21 @@ Auth.prototype.LocalStrategy = function(){
     let self = this;
     let strategy = new LocalStrategy(
         function (username, password, done) {
-            password = self.hash(password);
-            self.app.db.search('user', [['username', '=', username], ['password', '=', password], ['active', '=', true]], {})
-            .then(function (users) {
-                if (users.length == 1){
-                    let modelUser = self.app.db.getModel("user");
-                    modelUser.last_login(users[0].id);
-                    done(null, users[0]);
-                }else{
-                    done(null, false);
-                }
-            });
+            try {
+                password = self.hash(password);
+                self.app.db.search('user', [['username', '=', username], ['password', '=', password], ['active', '=', true]], {})
+                .then(function (users) {
+                    if (users.length == 1){
+                        let modelUser = self.app.db.getModel("user");
+                        modelUser.last_login(users[0].id);
+                        done(null, users[0]);
+                    }else{
+                        done(null, false);
+                    }
+                });
+            } catch (error) {
+                done(null, false);
+            }
         }
     );
     return strategy;
@@ -212,15 +216,18 @@ var kdfbinary = function (password, salt, iterations, length) {
     return sjcl.misc.pbkdf2(hash, salt, iterations, length, prff);
 };
 var sha256 = function (data) {
-    return new Buffer(crypto.createHash('sha256').update(data).digest('binary'), 'binary');
+    return Buffer.from(crypto.createHash('sha256').update(data).digest('binary'), 'binary');
 };
 var sha256sha256 = function (data) {
     return sha256(sha256(data));
 };
 Auth.prototype.hash = function(text){
+    if (!text) {
+        throw new Error('Expect string for hash');
+    }
     var kdfb = kdfbinary(text, this.config.secret, this.config.iterations);
     var kdfb64 = sjcl.codec.base64.fromBits(kdfb);
-    var keyBuf = new Buffer(kdfb64);
+    var keyBuf = Buffer.from(kdfb64);
     var passphrase = sha256sha256(keyBuf).toString('base64');
     return passphrase;
 }
