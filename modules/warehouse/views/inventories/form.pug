@@ -73,7 +73,7 @@ block main
                   .form-group
                     label Chủ hàng 
                     model-select(v-model="model.owner", model="wh.storer", label="name")
-                  .form-group(v-if="!(cols.supplier && cols.supplier.hide)")
+                  .form-group(v-if="!(cols.supplier && cols.supplier.hide) || model.type==23")
                     label Nhà cung cấp 
                     model-select(v-model="model.supplier", model="product.supplier", label="name")
                   .form-group
@@ -243,8 +243,11 @@ block main
                       td {{item.who}}
                       td {{item.created_at | datetime}}
                       td
-                        a(:href='history_print_url(item)', title="In", download='download')
+                        a(:href='history_print_url(item)', title="In", download='download', v-if="item.category!='inventory.return'")
                           i.fa.fa-print
+                        | &nbsp;&nbsp;
+                        a(href='javascript:;', @click="hl_return(item)", title="Trả hàng", v-if="(model.operation==1||model.operation==2) && item.category!='inventory.return'")
+                          i.flaticon-reply
         .modal-footer
           button.btn.btn-default(type='button', data-dismiss='modal') Đóng
   #dl_upload.modal(data-backdrop='static', aria-hidden='false')
@@ -404,6 +407,77 @@ block script
         //this.check();
       },
       methods: {
+        //tao phieu tra hang tu lich su.
+        hl_return(history){
+          //tao phieu xuat hoac nhap tuy phieu tuong ung.
+          let order = {
+            destination: this.model.source,
+            source: this.model.destination,
+            notes: null,
+            owner: this.model.owner,
+            planned_date: new Date(),
+            reference: this.model.code,
+            supplier: this.model.supplier,
+            buyer: this.model.buyer,
+            state: 0,
+            status: 1,
+          }
+          //don nhap
+          if (this.model.operation == 1){
+            order.operation = 2;
+            order.type = 23;
+            order.lines = history.info.lines.map(line => {
+              var l = this.model.lines_readonly.find(li => li.id == line.id);
+              return {
+                product: l.product,
+                price: l.price,
+                container_box: l.container_box, container_pallet: l.container_pallet,
+                loc_from: l.location,
+                quantity: this.convert_quantity(l.unit, line.quantity, line.quantity),
+                unit: l.unit
+              }
+            });
+          }else if (this.model.operation == 2){
+            order.operation = 1;
+            order.type = 12;
+            order.supplier = 1;
+            order.lines = history.info.lines.map(line => {
+              var l = this.model.lines_readonly.find(li => li.id == line.id);
+              return {
+                product: l.product,
+                price: l.price,
+                container_box: l.container_box, container_pallet: l.container_pallet,
+                quantity: this.convert_quantity(l.unit, line.quantity, line.quantity),
+                unit: l.unit
+              }
+            });
+          }
+          if (this.busy) return;
+          this.busy = true;
+          var vm = this;
+          $fn.model.write(this.modelId, order)
+          .then(res => {
+            vm.busy = false;
+            if (res.ok){
+              toastr.success(res.message);
+              //save history
+              vm.$http.post(resources.EXECUTE, {model: 'wh.inventory', method: 'history_return', args: [{
+                id: vm.model.id, return_id: res.result.id
+              }]}).then(r => {
+                //location.href = "/admin/warehouse/inventory/auto/form?id=" + res.result.id;
+              }).catch(e => {
+                toastr.error('Cannot save history');
+                //location.href = "/admin/warehouse/inventory/auto/form?id=" + res.result.id;
+              })
+            }
+          })
+          .catch(function(body, text, res){
+            vm.busy = false;
+            var r = body.responseJSON;
+            toastr.error(r.message || "failed");
+          });
+        },
+        //Upload file
         dl_upload_open(){
           document.getElementById("importline").reset();
           $('#dl_upload').modal('show');
@@ -423,8 +497,12 @@ block script
           });
         },
         history_print_url(item){
-          let lines = item.info.lines.map(l => l.id).join('-');
-          return '/system/model/print?model=wh.inventory&id='+item.inventory+'&pcat=wh.printable.'+this.operation.key+'&format=excel&lines=' + lines;
+          if (item.info.lines){
+            let lines = item.info.lines.map(l => l.id).join('-');
+            return '/system/model/print?model=wh.inventory&id='+item.inventory+'&pcat=wh.printable.'+this.operation.key+'&format=excel&lines=' + lines;
+          }else{
+            return '#'
+          }
         },
         on_allocated(allocated, line){
           var lines = [];

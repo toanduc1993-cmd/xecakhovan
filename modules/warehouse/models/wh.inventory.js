@@ -3,6 +3,18 @@ const {moneyToText} = require('template-core').utils;
 const moment = require('moment');
 const auth = require('../auth');
 
+class WhInventoryReturn extends Model{
+    constructor(db, line){
+        super('wh_inventory_return', {
+            id: {pk: true, datatype: DATATYPES.INTEGER, relationship: {model: line | 'wh.inventory.line'}, label: 'ID'},
+            return_id: {datatype: DATATYPES.INTEGER, relationship: {model: line | 'wh.inventory.line'}, label: 'Return Line ID'},
+            reason: {datatype: DATATYPES.STRING, required: true, label: 'Lý do'},
+            product: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'product'}, label: 'Sản phẩm'},
+            qty_base: {datatype: DATATYPES.FLOAT, required: true, label: 'Số lượng cơ bản'}
+        }, db);
+    }
+}
+
 class WhInventoryLine extends Model {
     constructor(db, inventory){
         super("wh_inventory_line", {
@@ -184,7 +196,8 @@ class WhInventory extends Model {
             cancel: auth.INV_RECEIVE.id,
             get_instock: auth.INV_INSTOCK.id,
             get_instock_details: auth.INV_INSTOCK.id,
-            o_ship: auth.INV_SHIP.id
+            o_ship: auth.INV_SHIP.id,
+            history_return: auth.INV_RECEIVE.id,
         }
     }
     async init(){
@@ -524,7 +537,17 @@ class WhInventory extends Model {
         _client.release();
         return true;
     }
-
+    async history_return(args){
+        const History = this.db.getModel('wh.invt.history');
+        let rorder = await this.findById(args.return_id)
+        let history = {
+            who: this.user.username, category: 'inventory.return', action: 'Tạo phiếu trả hàng ' + rorder.code, inventory: args.id,
+            info: {
+                return_id: args.return_id
+            }
+        };
+        return History.write(history);
+    }
     async _update_status(inv, options){
         let query = {
             text: `SELECT COUNT(*) as total, status FROM ${this.lines.tableName} WHERE inventory=$1 GROUP BY status`,
