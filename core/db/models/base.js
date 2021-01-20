@@ -248,6 +248,14 @@ class Model{
                 domains.push([f, 'ILIKE', options.q]);
             }
         }
+        //make sure all field in domains has table name to avoid name ambigious
+        for(let domain of domains){
+            if (Array.isArray(domain)){
+                if (domain[0].indexOf('.') < 0){
+                    domain[0] = this.tableName + '.' + domain[0];
+                }
+            }
+        }
         let sql = utils.evalPrefix(domains);
         let where = sql.text;
         sql.text = `SELECT ${field} FROM ${this.tableName}`;
