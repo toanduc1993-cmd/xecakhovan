@@ -3297,7 +3297,7 @@ exports.Workbook.saveToStream = function(workbook, writeStream, arg3) {
 	workbook.save(outputStreamBuffer, arg3);
 	var buf;
 	while ((buf = outputStreamBuffer.read(4096)) != null) {
-		writeStream.write(new Buffer(buf));
+		writeStream.write(Buffer.from(buf));
 	}
 	writeStream.end();
 };
@@ -3475,7 +3475,7 @@ exports.SheetRender.toImageStream = function(sheetRender, pageIndex, writeStream
 	sheetRender.toImage(pageIndex, outputStreamBuffer);
 	var buf;
 	while ((buf = outputStreamBuffer.read(4096)) != null) {
-		writeStream.write(new Buffer(buf));
+		writeStream.write(Buffer.from(buf));
 	}
 	writeStream.end();
 };
@@ -3524,7 +3524,7 @@ exports.Chart.toImageStream = function(chart, writeStream, imgOptions) {
 	chart.toImage(outputStreamBuffer, imgOptions);
 	var buf;
 	while ((buf = outputStreamBuffer.read(4096)) != null) {
-		writeStream.write(new Buffer(buf));
+		writeStream.write(Buffer.from(buf));
 	}
 	writeStream.end();
 };
@@ -3541,7 +3541,7 @@ exports.Chart.toPdfStream = function(chart, writeStream) {
 	chart.toPdf(outputStreamBuffer);
 	var buf;
 	while ((buf = outputStreamBuffer.read(4096)) != null) {
-		writeStream.write(new Buffer(buf));
+		writeStream.write(Buffer.from(buf));
 	}
 	writeStream.end();
 };
@@ -3560,7 +3560,7 @@ exports.Shape.toImageStream = function(shape, writeStream, arg3) {
 	shape.toImage(outputStreamBuffer, arg3);
 	var buf;
 	while ((buf = outputStreamBuffer.read(4096)) != null) {
-		writeStream.write(new Buffer(buf));
+		writeStream.write(Buffer.from(buf));
 	}
 	writeStream.end();
 };
@@ -3579,7 +3579,7 @@ exports.Sparkline.toImageStream = function(sparkline, writeStream, imgOptions) {
 	sparkline.toImage(outputStreamBuffer, imgOptions);
 	var buf;
 	while ((buf = outputStreamBuffer.read(4096)) != null) {
-		writeStream.write(new Buffer(buf));
+		writeStream.write(Buffer.from(buf));
 	}
 	writeStream.end();
 };
@@ -3597,7 +3597,7 @@ exports.WorkbookRender.toImageStream = function(workbookRender, writeStream) {
 	workbookRender.toImage(outputStreamBuffer);
 	var buf;
 	while ((buf = outputStreamBuffer.read(4096)) != null) {
-		writeStream.write(new Buffer(buf));
+		writeStream.write(Buffer.from(buf));
 	}
 	writeStream.end();
 };
