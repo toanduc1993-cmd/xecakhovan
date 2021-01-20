@@ -1162,6 +1162,7 @@ class WhInventory extends Model {
         let records = await super.search(domains, options);
         const Product = this.db.getModel("product");
         const Unit = this.db.getModel('res.unit');
+        const Supplier = this.db.getModel('product.supplier');
         for(let i=0; i<records.length; i++){
             let record = records[i];
             let items = await this.lines.search([['inventory', '=', records[i].id]], {
@@ -1214,6 +1215,10 @@ class WhInventory extends Model {
                 record.buyer = buyer[0];
             }else{
                 record.buyer = {party: '', shipto: '', phone: ''}
+            }
+            record.supplier = await Supplier.findById(record.supplier).catch(e => {});
+            if (!record.supplier){
+                record.supplier = {};
             }
         }
         return records;
