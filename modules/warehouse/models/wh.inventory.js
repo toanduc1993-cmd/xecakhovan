@@ -147,22 +147,6 @@ class WhInventory extends Model {
                     {id: 23, text: 'Xuất trả lại'},
                 ]
             },
-            SHIP_TO_CUSTOMER: {
-                id: 3, text: "Xuất bán hàng",
-                sequence: "wh.inventory.out.customer",
-                states: [
-                    {source: [["type", "=", warehouse.Types.WAREHOUSE.id]], action: "to_customer", action_text: "Hoàn thành"},
-                    {destination: [["type", "=", warehouse.Types.CUSTOMER.id]]},
-                ]
-            },
-            RECEIVE_FROM_CUSTOMER: {
-                id: 4, text: "Nhập hàng trả lại",
-                sequence: "wh.inventory.in.customer",
-                states: [
-                    {source: [["type", "=", warehouse.Types.CUSTOMER.id]], action: "from_customer", action_text: "Hoàn thành"},
-                    {destination: [["type", "=", warehouse.Types.WAREHOUSE.id]]},
-                ]
-            },
             INTERNAL: {
                 id: 5, key: 'internal', permission: auth.INV_INTERNAL_SHIP,
                 text: "Chuyển kho nội bộ",
@@ -172,12 +156,15 @@ class WhInventory extends Model {
                     {destination: [["type", "=", warehouse.Types.WAREHOUSE.id]],}
                 ],
                 types: [
-                    {id: 30, text: 'Xuất điều chuyển nội bộ'},
-                    {id: 31, text: 'Sắp xếp kho'},
+                    {id: 50, text: 'Xuất điều chuyển nội bộ'},
+                    {id: 51, text: 'Sắp xếp kho'},
                 ]
             },
         }
         this.fields.status.options = Object.values(this.statuses).filter(t => t.id != 10);
+        this.fields.type.options = [].concat(this.operations.RECEIVE.types)
+                                        .concat(this.operations.SHIP.types)
+                                        .concat(this.operations.INTERNAL.types);
         this.sequence = db.getModel("res.sequence");
         db.register_instance("wh.inventory.line", this.lines);
         db.register_instance("wh.inventory.line.out", this.lines_out);
