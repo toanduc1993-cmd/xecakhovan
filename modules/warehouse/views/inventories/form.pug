@@ -61,22 +61,18 @@ block main
                 a.nav-link.active(data-toggle='tab', href='#kt_tabs_1', role='tab') Chung
               li.nav-item
                 a.nav-link(data-toggle='tab', href='#kt_tabs_2', role='tab') Vận chuyển
-              if operation.key == 'ship'
-                li.nav-item
-                  a.nav-link(data-toggle='tab', href='#kt_tabs_3', role='tab') Người mua
+              li.nav-item(v-if="model.operation==2 || model.type==12")
+                a.nav-link(data-toggle='tab', href='#kt_tabs_3', role='tab') Người mua
             .sidebar.scrollbar
               .tab-content
-                #kt_tabs_1.tab-pane.active(role='tabpanel')    
-                  //- .form-group
-                  //-   label Mã
-                  //-   input.form-control(type='text', v-model="model.code", disabled)
+                #kt_tabs_1.tab-pane.active(role='tabpanel')
                   .form-group
                     label Số tham chiếu 
                     input.form-control(type='text', v-model="model.reference")
                   .form-group
                     label Chủ hàng 
                     model-select(v-model="model.owner", model="wh.storer", label="name")
-                  .form-group(v-if="!(cols.supplier && cols.supplier.hide) || model.type==23")
+                  .form-group(v-if="model.type != 12 && (!(cols.supplier && cols.supplier.hide) || model.type==23)")
                     label Nhà cung cấp 
                     model-select(v-model="model.supplier", model="product.supplier", label="name")
                   .form-group
@@ -117,21 +113,20 @@ block main
                     br
                     label Biển số xe
                     input.form-control(type="text", v-model="model.carrier.vehicle_licplate")
-                if operation.key == 'ship'
-                  #kt_tabs_3.tab-pane(role='tabpanel')  
-                    .form-group
-                      label Khách hàng
-                      party-input(@change="buyer_party_change", v-model="model.buyer.party") 
-                      br
-                      input.form-control(v-model="model.buyer.name")
-                    .form-group
-                      label Địa chỉ nhận hàng
-                      address-input(v-model="model.buyer.shipto")
-                      br
-                      input.form-control(v-model="model.buyer.address")
-                    .form-group
-                      label SĐT 
-                      input.form-control(type="text", v-model="model.buyer.phone")
+                #kt_tabs_3.tab-pane(role='tabpanel', v-if="model.operation==2 || model.type==12")
+                  .form-group
+                    label Khách hàng
+                    party-input(@change="buyer_party_change", v-model="model.buyer.party") 
+                    br
+                    input.form-control(v-model="model.buyer.name")
+                  .form-group
+                    label Địa chỉ nhận hàng
+                    address-input(v-model="model.buyer.shipto")
+                    br
+                    input.form-control(v-model="model.buyer.address")
+                  .form-group
+                    label SĐT 
+                    input.form-control(type="text", v-model="model.buyer.phone")
             
           .col-md-9
             .my-datatable#lines
