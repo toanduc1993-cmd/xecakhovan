@@ -464,10 +464,10 @@ block script
               vm.$http.post(resources.EXECUTE, {model: 'wh.inventory', method: 'history_return', args: [{
                 id: vm.model.id, return_id: res.result.id
               }]}).then(r => {
-                //location.href = "/admin/warehouse/inventory/auto/form?id=" + res.result.id;
+                location.href = "/admin/warehouse/inventory/auto/form?id=" + res.result.id;
               }).catch(e => {
                 toastr.error('Cannot save history');
-                //location.href = "/admin/warehouse/inventory/auto/form?id=" + res.result.id;
+                location.href = "/admin/warehouse/inventory/auto/form?id=" + res.result.id;
               })
             }
           })
