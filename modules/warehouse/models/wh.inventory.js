@@ -313,7 +313,23 @@ class WhInventory extends Model {
      * @param {Number} warehouse 
      * @param {*} product 
      */
-    async get_instock(warehouse, product){
+    async get_instock(warehouse, product, details){
+        const Product = this.db.getModel('product');
+        let base_unit = await Product.get_base_unit(product);
+        if (details){
+            let rs = await this.pool.query({
+                text: `SELECT l.id, l.qty_instock as quantity, l.expired_date, l.receive_date, lo.name, l.location FROM wh_inventory_line l 
+                JOIN wh_location lo ON l.location = lo.id
+                WHERE lo.warehouse=$1 AND l.product=$2 AND l.qty_instock > 0 AND l.status=$3
+                ORDER BY l.expired_date, l.receive_date`,
+                values: [warehouse, product, this.line_status.RECEIVED.id]
+            });
+            //order by expires date then by receive date
+            return {
+                base_unit,
+                rows: rs.rows
+            }
+        }
         let query = {
             text: `SELECT SUM(i.quantity) as quantity, l.name, i.location FROM vw_inventory_instock i JOIN wh_location l ON i.location = l.id
             WHERE l.warehouse=$1 AND i.product=$2
@@ -321,8 +337,12 @@ class WhInventory extends Model {
             values: [warehouse, product]
         }
         let rs = await this.pool.query(query);
-        return rs.rows;
+        return {
+            base_unit,
+            rows: rs.rows
+        };
     }
+
     async get_instock_sum(warehouse, product){
         let query = {
             text: `SELECT SUM(i.quantity) as quantity FROM vw_inventory_instock i JOIN wh_location l ON i.location = l.id

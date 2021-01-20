@@ -53,12 +53,13 @@ script.
       warehouse: {type: Number},
       product: {type: Number},
       value: {type: String},
-      baseUnit: {type: Object}
+      //baseUnit: {type: Object}
     },
     data: function(){
       return {
         visible: false,
         location: {name: '-Chọn-'},
+        baseUnit: {},
         locations: []
       }
     },
@@ -119,7 +120,8 @@ script.
         var vm = this;
         $fn.model.execute('wh.inventory', 'get_instock', [this.warehouse, this.product]).then(res => {
           if (res.ok){
-            vm.locations = res.result.map(l => {
+            vm.baseUnit = res.result.base_unit;
+            vm.locations = res.result.rows.map(l => {
               l.details = [];
               return l;
             });

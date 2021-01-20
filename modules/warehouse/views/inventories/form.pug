@@ -21,6 +21,9 @@ block subheader
           i.fa.fa-save
         button.btn.btn-icon.btn-success(@click="dl_upload_open", title="Upload file", v-if="editable")
           i.fa.fa-file-upload
+        button.btn.btn-icon.btn-success(@click="auto_select_location()", title="Assigin Location", :disabled="!editable")
+          i.fa.fa-hand-lizard
+        |  |
         button.btn.btn-icon.btn-primary(@click="add_blank()", title="Thêm dòng", :disabled="!editable")
           i.flaticon2-add-1
         button.btn.btn-icon.btn-primary(@click="line_copy()", title="Nhân đôi", :disabled="!editable")
@@ -407,6 +410,32 @@ block script
         //this.check();
       },
       methods: {
+        _check_inventory(warehouse, product){
+          return this.$http.post(resources.EXECUTE, {model: 'wh.inventory', method: 'get_instock', args: [warehouse, product, true]})
+        },
+        auto_select_location(){
+          //can only work with line that has base_unit
+          var lines = this.model.lines.filter(l => l.status == 1 && !!l.base_unit);
+          for(let line of lines){
+            this._check_inventory(this.model.source, line.product).then(res => {
+              if (res.body.ok){
+                let total = this.convert_quantity(line.base_unit, line.quantity);
+                let suggest = 0;
+                let qty = 0;
+                for(let inv of res.body.result.rows){
+                  if (suggest == 0) suggest = inv.location;
+                  if (suggest != inv.location) break;
+                  qty += inv.quantity;
+                  if (qty >= total) break;
+                }
+                line.loc_from = suggest;
+                if (qty < total){
+                  line._approved = this.convert_quantity({factor: line.unit_factor, rate: line.unit_rate}, qty)
+                }
+              }
+            })
+          }
+        },
         //tao phieu tra hang tu lich su.
         hl_return(history){
           //tao phieu xuat hoac nhap tuy phieu tuong ung.
@@ -547,7 +576,7 @@ block script
           }
         },
         convert_quantity(unit_id, base, quantity){
-          var unit = units[unit_id];
+          var unit = typeof unit_id == 'object' ? unit_id : units[unit_id];
           if (unit){
             if (unit.rate > 1){
                 return base * unit.rate;
@@ -593,6 +622,7 @@ block script
             }
             if (l.product == product.id){
               l.product_code = product.code;
+              //l.base_unit = product.base_unit;
             }
           }
         },

@@ -129,14 +129,15 @@ class Product extends Model {
 
     async get_base_unit(product){
         let unit = await this.units.search([['product', '=', product], ['unit.factor', '=', 1]], 
-            {includes: ['unit'], fields: ['unit.id', 'unit.display_name']});
+            {includes: ['unit'], fields: ['unit.id', 'unit.display_name', 'unit.factor', 'unit.rate']});
         if (unit.length){
             return {
-                id: unit[0].unit_id, name: unit[0].unit_display_name
+                id: unit[0].unit_id, name: unit[0].unit_display_name,
+                factor: unit[0].unit_factor, rate: unit[0].unit_rate
             }
         }else{
             return {
-                id: 0, name: 'Unit'
+                id: 0, name: 'Unit', factor: 1, rate: 1
             }
         }
     }
