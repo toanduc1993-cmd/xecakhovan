@@ -352,7 +352,9 @@ class WhInventory extends Model {
 
     async get_instock_details(location, product){
         let rs = await this.pool.query({
-            text: `SELECT * FROM wh_inventory_line l WHERE l.location=$1 AND l.product=$2 AND l.qty_instock > 0 AND l.status=$3`,
+            text: `SELECT l.*, o.name FROM wh_inventory_line l 
+            JOIN wh_storer o ON l.owner = o.id
+            WHERE l.location=$1 AND l.product=$2 AND l.qty_instock > 0 AND l.status=$3`,
             values: [location, product, this.line_status.RECEIVED.id]
         });
         return rs.rows;

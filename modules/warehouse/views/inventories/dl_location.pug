@@ -20,6 +20,7 @@ script(type="text/x-template", id="tpl-location-picker")
                   thead
                     tr
                       th #
+                      th Chủ hàng
                       th Số lượng
                       th DVT
                       th Xuất
@@ -27,6 +28,7 @@ script(type="text/x-template", id="tpl-location-picker")
                   tbody
                     tr
                       td Tổng 
+                      td 
                       td 
                         a(href="javascript:;", @click="load_detail($event, l)") 
                           strong {{l.quantity | number}}
@@ -36,6 +38,7 @@ script(type="text/x-template", id="tpl-location-picker")
                       td
                     tr(v-for="d in l.details")
                       td {{d.id}}
+                      td {{d.name}}
                       td {{d.qty_instock | number}}
                       td {{baseUnit.name}}
                       td.editable
