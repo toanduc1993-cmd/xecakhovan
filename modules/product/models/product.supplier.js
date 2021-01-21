@@ -43,10 +43,10 @@ class SupplierProduct extends Model {
 class Supplier extends Model {
     constructor(db){
         super("product_supplier", {
-            id: {pk: true, datatype: "serial"},
-            name: {datatype: "VARCHAR(100)", required: true},
-            code: {datatype: DATATYPES.SHORT_STRING, unique: true, required: true},
-            active: {datatype: DATATYPES.BOOLEAN, required: true},
+            id: {pk: true, datatype: "serial", label: 'ID'},
+            name: {datatype: "VARCHAR(100)", required: true, label: 'Tên'},
+            code: {datatype: DATATYPES.SHORT_STRING, unique: true, required: true, label: 'Mã'},
+            active: {datatype: DATATYPES.BOOLEAN, required: true, label: 'Hoạt động'},
         }, db);
         this.products = new SupplierProduct(db, this);
         db.register_instance('supplier.product', this.products);
