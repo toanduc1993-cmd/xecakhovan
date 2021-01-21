@@ -7,11 +7,7 @@ block subheader
     .kt-subheader__main
       button.btn.btn-label-success.btn-bold(@click="create")
         | Create
-      .kt-input-icon.kt-input-icon--right.kt-subheader__search
-        input.form-control(type='text', placeholder='Search...', @keyup.enter="search", v-model="filters.q")
-        span.kt-input-icon__icon.kt-input-icon__icon--right(@click="search")
-          span
-            i.flaticon2-search-1
+      search-box(model=modelId, v-model="domains", :search-fields="['product_supplier.code', 'product_supplier.name']")
     .kt-subheader__toolbar
       .kt-subheader__wrapper
         .dropdown.dropdown-inline()
@@ -44,7 +40,7 @@ block main
         .kt-portlet__body.kt-portlet__body--fit
           .kt-section
             .kt-section__content.my-datatable
-              datasource(:model="modelId", ref="vehicles", :options="options")
+              datasource(:model="modelId", ref="vehicles", :domains="domains", :options="options")
                 template(v-slot:default="data")
                   table.table.table-striped.table-hover
                     thead.my-datatable__head
@@ -97,6 +93,7 @@ block main
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
 block script
+  include /components/searchBox
   script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
   script(src="/themes/metronic/vendors/custom/vue/common.js")
@@ -143,12 +140,7 @@ block script
           this.$refs.vehicles.remove();
         },
         search: function(){
-          if (this.filters.q && this.filters.q != ""){
-            this.domains = [['name',  'ilike', this.filters.q]];
-          }else{
-            this.domains = [];
-          }
-          this.$refs.vehicles.read(this.domains);
+          this.$refs.vehicles.read();
         },
       }
     });
