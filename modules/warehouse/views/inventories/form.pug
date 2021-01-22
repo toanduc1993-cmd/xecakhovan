@@ -241,7 +241,7 @@ block main
                       td {{item.who}}
                       td {{item.created_at | datetime}}
                       td
-                        a(:href='history_print_url(item)', title="In", download='download', v-if="item.category!='inventory.return'")
+                        a(:href='history_print_url(item)', title="In", target="_blank", v-if="item.category!='inventory.return'")
                           i.fa.fa-print
                         | &nbsp;&nbsp;
                         a(href='javascript:;', @click="hl_return(item)", title="Trả hàng", v-if="(model.operation==1||model.operation==2) && item.category!='inventory.return'")
