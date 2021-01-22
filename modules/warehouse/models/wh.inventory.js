@@ -1125,7 +1125,7 @@ class WhInventory extends Model {
         for(let i=0; i<records.length; i++){
             let record = records[i];
             let items = await this.lines.search([['inventory', '=', records[i].id]], {
-                orderBy: 'id ASC',
+                orderBy: 'product ASC',
                 includes: ['product', 'unit', 'location', 'loc_from'],
                 fields: ['wh_inventory_line.*', 'product.name', 'unit.display_name', 
                 'location.name', 'loc_from.name', 'product.code', 'unit.factor', 'unit.rate'
