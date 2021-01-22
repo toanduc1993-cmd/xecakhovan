@@ -59,7 +59,7 @@ ctrl.order = async function(req, res, next){
                             type: 20,
                             //don xuat k co supplier
                             buyer: {
-                                phone: item.OrderDelivery.ContactNumber,
+                                phone: item.OrderDelivery.ContactNumber || '0',
                                 shipto: 1,//nowhere
                                 party: 1, //nobody
                                 name: item.CustomerName, 
@@ -72,6 +72,7 @@ ctrl.order = async function(req, res, next){
                         await Inventory.write(invt);
                     } catch (error) {
                         req.core.logger.error(error, "kiotviet error");
+                        req.db.log('system', 'Create: ' + error.message, 'warehouse.kiotviet.api', item, item.Code);
                     }
                 }
             }
@@ -113,7 +114,7 @@ ctrl.product = async function(req, res, next){
                     }
                 }
             } catch (error) {
-                req.core.logger.error(errror, "kiotviet error");
+                req.core.logger.error(error, "kiotviet error");
             }
         }
         res.json({ok: true, message: "Thành công!"});
