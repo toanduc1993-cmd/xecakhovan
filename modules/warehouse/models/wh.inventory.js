@@ -305,7 +305,8 @@ class WhInventory extends Model {
         let base_unit = await Product.get_base_unit(product);
         if (details){
             let rs = await this.pool.query({
-                text: `SELECT l.id, l.qty_instock as quantity, l.expired_date, l.receive_date, lo.name, l.location FROM wh_inventory_line l 
+                text: `SELECT l.id, l.qty_instock as quantity, l.expired_date, l.receive_date, lo.name, l.location, l.owner 
+                FROM wh_inventory_line l 
                 JOIN wh_location lo ON l.location = lo.id
                 WHERE lo.warehouse=$1 AND l.product=$2 AND l.qty_instock > 0 AND l.status=$3
                 ORDER BY l.expired_date, l.receive_date`,

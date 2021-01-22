@@ -417,15 +417,20 @@ block script
                 let total = this.convert_quantity(line.base_unit, line.quantity);
                 let suggest = 0;
                 let qty = 0;
-                for(let inv of res.body.result.rows){
+                let rows = res.body.result.rows.filter(r => r.owner == this.model.owner);
+                for(let inv of rows){
                   if (suggest == 0) suggest = inv.location;
                   if (suggest != inv.location) break;
                   qty += inv.quantity;
                   if (qty >= total) break;
                 }
-                line.loc_from = suggest;
-                if (qty < total){
-                  line._approved = this.convert_quantity({factor: line.unit_factor, rate: line.unit_rate}, qty)
+                if (suggest == 0 || qty == 0){
+                  toastr.error(line.product_name + ': Không đủ tồn kho');
+                }else{
+                  line.loc_from = suggest;
+                  if (qty < total){
+                    line._approved = this.convert_quantity({factor: line.unit_factor, rate: line.unit_rate}, qty)
+                  }
                 }
               }
             })
