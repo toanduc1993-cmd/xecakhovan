@@ -72,7 +72,7 @@ ctrl.order = async function(req, res, next){
                         await Inventory.write(invt);
                     } catch (error) {
                         req.core.logger.error(error, "kiotviet error");
-                        req.db.log('system', 'Create: ' + error.message, 'warehouse.kiotviet.api', item, item.Code);
+                        req.db.log('system', 'Create: ' + error.message, 'warehouse.kiotviet.api', item, 0);
                     }
                 }
             }
