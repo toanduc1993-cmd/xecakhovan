@@ -518,7 +518,7 @@ class Model{
     async findById(id, options){
         let records = await this.search([[this.tableName + '.id', '=', id]], options);
         if (records.length != 1){
-            throw new Error("Record not found");
+            throw new Error(`Cannot find ${this.name} with id ${id}`);
         }
         return records[0];
     }
