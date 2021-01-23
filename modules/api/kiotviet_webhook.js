@@ -39,7 +39,12 @@ ctrl.order = async function(req, res, next){
                         });
                     }
                     try {
-                        let source = await Settings.readInt('wh.kiotviet-branch.' + item.BranchId);
+                        let source = await Settings.readInt('wh.kiotviet-branch.' + item.BranchId).catch(e => {});
+                        if (!source){
+                            //do not take order from this branch.
+                            req.core.logger.info({code: item.Code}, 'kiotviet skip. branch not found');
+                            continue;
+                        }
                         if (!item.OrderDelivery){
                             item.OrderDelivery = {};
                         }
