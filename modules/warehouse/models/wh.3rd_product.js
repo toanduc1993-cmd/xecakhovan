@@ -73,7 +73,6 @@ class WhLocation extends Model {
                 }
                 currentItem += products.data.length;
             }
-            break;
         }
         return {
             total,
