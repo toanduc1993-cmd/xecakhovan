@@ -15,7 +15,7 @@ class UnitCategory extends Model{
     permissions(){
         return {
             read: true,
-            write: "sys_manager"
+            write: "sys_manage"
         }
     }
 

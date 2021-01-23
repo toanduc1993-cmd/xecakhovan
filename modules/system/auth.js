@@ -9,7 +9,7 @@
  * cần truy vấn.
  */
 const arr = {
-    MANAGER: {text: "Quản lý", id: "sys_manager"},
+    MANAGER: {text: "Quản lý", id: "sys_manage"},
     VIEW_AUDIT: {text: "Xem audit log", id: "sys_view_log"},
     SETTINGS: {text: "Cài đặt", id: "model_settings_write"},
     MANAGE_USER: {text: "Quản lý người dùng", id: "model_user_write"},

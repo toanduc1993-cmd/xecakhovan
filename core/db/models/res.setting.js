@@ -16,7 +16,7 @@ class ResourceSetting extends Model {
     permissions(){
         return {
             read: true,
-            write: "model_settings_write"
+            write: "sys_manage"
         }
     }
     async _default_setting(){

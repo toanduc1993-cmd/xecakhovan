@@ -29,6 +29,7 @@ Db.prototype.connect = async function(opts){
             let name = this.models[i];
             let model = require('./models/' + name);
             this[name] = new model(this);
+            this[name].name = name;
         }
         r();
     });

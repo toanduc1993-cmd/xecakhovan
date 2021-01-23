@@ -15,7 +15,7 @@ class AddressEntity extends Model {
     permissions(){
         return {
             read: true,
-            write: 'unknown'
+            write: 'res_address'
         }
     }
 }
