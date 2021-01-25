@@ -223,11 +223,11 @@ class WhReport extends Model {
         }
         let pre = await this._query(`SELECT SUM(quantity) as quantity FROM vw_inventory_instock v JOIN wh_location l ON v.location = l.id
         WHERE l.warehouse=$1 AND v.effective_date<$2 AND status != 9 AND v.product=$3`, [warehouse, start, product]);
-        let bet = await this._query(`SELECT i.id, i.inventory, t.code, i.product, i.qty_approved as quantity, i.receive_date as effective_date FROM wh_inventory_line i 
+        let bet = await this._query(`SELECT i.id, i.inventory, t.code, t.reference, i.product, i.qty_approved as quantity, i.receive_date as effective_date FROM wh_inventory_line i 
         JOIN wh_inventory t ON i.inventory = t.id
         WHERE t.destination=$1 AND i.receive_date >= $2 AND i.receive_date <= $3 AND i.status=3 AND i.product=$4
         UNION
-        SELECT i.id, i.inventory, t.code, i.product, -i.qty_approved as quantity, i.ship_date as effective_date
+        SELECT i.id, i.inventory, t.code, t.reference, i.product, -i.qty_approved as quantity, i.ship_date as effective_date
         FROM wh_inventory_line i 
         JOIN wh_inventory t ON i.inventory = t.id
         WHERE t.source=$1 AND i.ship_date >= $2 AND i.ship_date <= $3 AND i.product=$4 AND (i.status=3 OR i.status=2)`, [warehouse, start, end, product]);
@@ -242,6 +242,7 @@ class WhReport extends Model {
             result.push({
                 inv: r.code, 
                 inv_id: r.inventory,
+                reference: r.reference,
                 inbound: r.quantity > 0 ? r.quantity: 0,
                 outbound: r.quantity > 0 ? 0 : r.quantity * -1,
                 date: r.effective_date,

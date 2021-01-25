@@ -43,6 +43,7 @@ block main
                             input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
                             span
                         th Mã 
+                        th Mã tham chiếu
                         th Ngày
                         th.text-right Nhập 
                         th.text-right Xuất 
@@ -55,6 +56,7 @@ block main
                             span
                         td 
                           a(:href="view_url(item)", target="_blank") {{item.inv}}
+                        td {{item.reference}}
                         td {{item.date | date}}
                         td.text-right.kt-font-success {{format_number(item.inbound)}}
                         td.text-right.kt-font-danger {{format_number(item.outbound)}}

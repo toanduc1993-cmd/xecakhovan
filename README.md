@@ -2,7 +2,7 @@
 
 # Conventions 
 1. Sử dụng 4 dấu cách thay vì 1 dấu tab
-2. Trong file jade sử dụng 2 dấu cách.
+2. Trong file pug sử dụng 2 dấu cách.
 
 # Install:
 
@@ -41,4 +41,4 @@ node setup.js admin --username admin --password 123456
 ```
 npm run dev
 ```
-lúc này có thể truy cập trang web ở http://localhost:3401
+lúc này có thể truy cập trang web ở http://localhost:3405
