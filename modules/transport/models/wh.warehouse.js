@@ -1,0 +1,37 @@
+const {Model, DATATYPES} = require('template-core').models;
+const auth = require('../auth');
+
+class WhWarehouse extends Model {
+    constructor(db){
+        super("wh_warehouse", {
+            id: {pk: true, datatype: "serial", label: 'ID'},
+            name: {datatype: "VARCHAR(100)", required: true, label: 'Tên'},
+            code: {datatype: DATATYPES.SHORT_STRING, unique: true, required: true, label: 'Mã'},
+            type: {datatype: DATATYPES.SHORT_STRING, required: true, label: 'Loại'},
+            active: {datatype: DATATYPES.BOOLEAN, required: true, label: 'Hoạt động'},
+        }, db);
+        this.name = 'wh.warehouse';
+        this.Types = {
+            SUPPLIER: {id: "supplier", text: "Supplier"},
+            CUSTOMER: {id: "customer", text: "Customer"},
+            WAREHOUSE: {id: "warehouse", text: "Warehouse"},
+            DISTRIBUTION: {id: "distribution", text: "Distribution"},
+            TRANSFER: {id: "transfer", text: "Trung chuyển"},
+            BLACKHOLE: {id: "blackhole", text: "BLACK HOLE"},
+            DROP: {id: "drop", text: "Drop"}
+        }
+    }
+
+    permissions(){
+        return {
+            read: auth.VIEW.id,
+            write: auth.MANAGE.id
+        }
+    }
+    
+    async write(args, options){
+        return super.write(args, options);
+    }
+}
+
+module.exports = WhWarehouse;

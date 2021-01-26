@@ -1,0 +1,187 @@
+extends /layout 
+block vars
+  - var title = "Báo cáo Nhập Xuất Tồn"
+  - var modelId = "stock.inventory.report"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      daterange-subheader(v-model="domains.dates")
+      .kt-input
+        model-search(v-model="domains.location", model="stock.location", label="display_name", :domains="location_domains")
+      button.btn.btn-primary.kt-margin-l-10(@click="_read") Xem
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="_export")
+                  i.kt-nav__link-icon.flaticon2-download-symbol
+                  span.kt-nav__link-text Export
+
+block main
+  .row
+    .col-md-12
+      .kt-portlet#table_main
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title #{title}
+          
+        .kt-portlet__body.kt-portlet__body--fit
+          .kt-section
+            .kt-section__content.my-datatable
+              table.table.table-striped.table-hover.table-bordered
+                thead.my-datatable__head
+                  tr.heading(role='row')
+                    th(rowspan=2).text-center Sản phẩm 
+                    th(rowspan=2).text-center Tồn đầu 
+                    th(colspan=2).text-center Nhập
+                    th(colspan=2).text-center Xuất
+                    th(rowspan=2).text-center Tồn cuối
+                  tr
+                    th.text-right Số lượng
+                    th.text-right Giá trị
+                    th.text-right Số lượng
+                    th.text-right Giá trị
+                tbody
+                  tr(v-for="item in display_items")
+                    td {{item.product_code}} {{item.product_name}}
+                    td.text-right {{item.quantity_before | number}}
+                    td.text-right {{item.quantity_in | number}}
+                    td.text-right {{item.value_in | number}}
+                    td.text-right {{item.quantity_out | number}}
+                    td.text-right {{item.value_out | number}}
+                    td.text-right {{item.quantity_after | number}}
+                  tr
+                    th.text-bold Tổng
+                    th.text-right {{total.quantity_before | number}}
+                    th.text-right {{total.quantity_in | number}}
+                    th.text-right {{total.value_in | number}}
+                    th.text-right {{total.quantity_out | number}}
+                    th.text-right {{total.value_out | number}}
+                    th.text-right {{total.quantity_after | number}}
+
+              el-pagination(background, 
+                layout="sizes, prev, pager, next", :total="total_items", 
+                :current-page.sync="page", :page-size.sync="perpage")
+  
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  link(rel='stylesheet', href='/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.css')
+  style. 
+    .table tr th {vertical-align: middle}
+block script
+  script(src="/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.js")
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script.
+    var categoryCache = {};
+    function blockTable(text){
+      text = text || "Please wait..."
+      KTApp.block("#table_main", {
+          overlayColor: "#000000",
+          type: "v2",
+          state: "success",
+          message: text
+      })
+    }
+    function unblock(){
+      KTApp.unblock("#table_main");
+    }
+    function checkAttributeChanges(i, o){
+      if (i.attribute_id == o.attribute_id){
+        if (i.value != o.value){ return 1;}
+        return 2;
+      }
+      return 3;
+    }
+    var templateModel = { name: '', code: '', type: 'warehouse', parent_id: 0, active: true};
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        items: [],
+        total: {},
+        page: 1,
+        perpage: 20,
+        total_items: 0,
+        location_domains: ['|', ['type', '=', 'warehouse'],['type','=', 'transfer']],
+        domains: {dates: {}, location: ''},
+        roles: [],
+        allChecked: false,
+        modelId: '#{modelId}',
+        dates: {},
+      },
+      computed: {
+        display_items: function(){
+          return this.items.slice((this.page-1) * this.perpage, this.page * this.perpage);
+        }
+      },
+      created: function(){
+      },
+      methods: {
+        search: function(){
+          if (this.filters.q && this.filters.q != ""){
+            this.domains = [['name',  'ilike', this.filters.q]];
+          }
+          this._read();
+        },
+        _export: function(){
+          if (this.busy) return;
+          var params = {model: this.modelId}
+          if (this.allChecked){
+            params.domains = this.domains;
+          }else{
+            params.ids = this.selected.map(function(e){ return e.id });
+            if (params.ids.length < 1){
+              toastr.warning("Please select at least one record");
+              return;
+            }
+          }
+          this.busy = true;
+          this.$http.post('#{url("common-model-export")}', params).then(function(res){
+            var headers = res.headers;
+            var blob = new Blob([res.data],{type:headers['content-type']});
+            var link = document.createElement('a');
+            link.href = window.URL.createObjectURL(blob);
+            link.download = "#{title}.csv";
+            link.click();
+            this.busy = false;
+          }, function(res){
+            this.busy = false;
+            toastr.error(res.body.message || "failed");
+          });
+        },
+        _sort: function(e){
+          if (e.direction != 'none'){
+            this.options.orderBy = e.field + " " + e.direction
+          }else{
+            delete this.options.orderBy;
+          }
+          this._read();
+        },
+        _read: function(){
+          if (this.busy) return;
+          this.busy = true;
+          blockTable();
+          var vm = this;
+          this.$http.post('#{url("common-model-execute")}', {
+            model: vm.modelId, 
+            method: 'get',
+            domains: vm.domains, 
+          }).then(function(res){
+            vm.busy = false;
+            vm.items = res.body.result.rows;
+            vm.total = res.body.result.total;
+            vm.total_items = vm.items.length;
+            unblock();
+          }, function(res){
+            vm.busy = false;
+            unblock();
+          })
+        }
+      }
+    });

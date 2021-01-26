@@ -181,6 +181,7 @@ Vue.component('search-box', {
     },
     search: function(){
       let domains = this.domains.map(d => {
+        if (d.field == '|' || d.field == '&') return d.field;
         return [d.field, d.operator, d.value]
       });
       if (this.daterange){

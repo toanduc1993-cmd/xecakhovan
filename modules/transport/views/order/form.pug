@@ -1,0 +1,350 @@
+extends /layout 
+block vars
+  - var title = 'Vận đơn'
+  - var modelId = "tp.order"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      a.btn.btn-secondary(href=url("tp-orders"))
+        i.flaticon2-back
+        | Quay lại
+      h3.kt-subheader__title #{title}: {{model.code}}
+      
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        button.btn.btn-icon.btn-success(@click="_save", title="Lưu", v-if="editable")
+          i.fa.fa-save
+        button.btn.btn-icon.btn-primary(@click="add_blank()", title="Thêm dòng", :disabled="!editable")
+          i.flaticon2-add-1
+        |&nbsp;&nbsp;&nbsp;&nbsp;
+        button.btn.btn-icon.btn-success(@click="set_ready()", title="Chuẩn bị xong", :disabled="!editable")
+          i.fa.fa-check
+        |&nbsp;&nbsp;&nbsp;&nbsp;
+        button.btn.btn-icon.btn-danger(@click="line_cancel", title="Hủy")
+          i.fa.fa-ban
+        button.btn.btn-icon.btn-danger(@click="line_delete()", title="Xóa dòng", :disabled="!editable")
+          i.flaticon2-trash
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="remove")
+                  i.kt-nav__link-icon.flaticon2-trash
+                  span.kt-nav__link-text Delete
+
+block main
+  .kt-portlet.kt-portlet--height-fluid
+    .kt-portlet__body
+      .kt-form
+        .row
+          .col-md-3
+            ul.nav.nav-tabs.nav-tabs-line(role='tablist')
+              li.nav-item
+                a.nav-link.active(data-toggle='tab', href='#kt_tabs_1', role='tab') Chung
+              li.nav-item
+                a.nav-link(data-toggle='tab', href='#kt_tabs_2', role='tab') COD
+            .sidebar.scrollbar
+              .tab-content
+                #kt_tabs_1.tab-pane.active(role='tabpanel')
+                  .form-group
+                    label Số tham chiếu 
+                    input.form-control(type='text', v-model="model.reference")
+                  .form-group
+                    label Địa chỉ lấy hàng
+                    address-input(v-model="model.pickup")
+                  .form-group
+                    label Địa chỉ nhận hàng
+                    address-input(v-model="model.drop_point")
+                  .form-group
+                    label Ngày dự kiến
+                    date-picker(v-model="model.planned_date")
+                  .form-group
+                    label Trạng thái
+                    select.form-control(type='text', v-model="model.status", disabled)
+                      each t in statuses
+                        option(value=t.id) #{t.text}
+                  .form-group
+                    label Ghi chú 
+                    textarea.form-control(type='text', v-model="model.notes", row="5")
+                #kt_tabs_2.tab-pane(role='tabpanel')
+                  .form-group
+                    label
+                      div
+                        label.kt-checkbox.kt-checkbox--brand
+                          input.form-control(type="checkbox", v-model="model.is_cod")
+                          | COD?
+                          span
+                  .form-group
+                    label Thu hộ
+                    input.form-control(type="text", v-model="model.cod_amount")
+            
+          .col-md-9
+            .my-datatable#lines
+              table.table.table-striped.table-hover.table-bordered
+                thead.my-datatable__head
+                  tr.heading(role='row')
+                    th
+                      label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                        input(type="checkbox", @change="toggle")
+                        span
+                    th(style="min-width: 230px;") Mã
+                    th(style="min-width: 230px;") Sản phẩm
+                    th Số lượng
+                    th Trọng lượng (kg)
+                    th Cao (m)
+                    th Dài (m)
+                    th Sâu (m)
+                    
+                tbody
+                  tr(v-for="item in model.lines", v-if="editable")
+                    td
+                      label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                        input(type="checkbox", v-model="item.selected")
+                        span
+                    td.editable
+                      input(v-model="item.product_code")
+                    td.editable
+                      input(v-model="item.product")
+                    td.editable
+                      input(v-model.number="item.quantity")
+                    td.editable
+                      input(v-model.number="item.weight")
+                    td.editable
+                      input(v-model.number="item.size_h")
+                    td.editable
+                      input(v-model.number="item.size_w")
+                    td.editable
+                      input(v-model.number="item.size_d")
+                  tr(v-for="item in model.lines", v-if="!editable")
+                    td
+                      label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                        input(type="checkbox", v-model="item.selected")
+                        span
+                    td {{item.product_code}}
+                    td {{item.product}}
+                    td.text-right {{item.quantity | number}}
+                    td.text-right {{item.weight | number}}
+                    td.text-right {{item.size_h | number}}
+                    td.text-right {{item.size_w | number}}
+                    td.text-right {{item.size_d | number}}
+                  
+  #dl_history.modal(data-backdrop='static', aria-hidden='false')
+    .modal-dialog.modal-lg
+      .modal-content
+        .modal-header
+          h5.modal-title Lịch sử thay đổi
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+          .my-datatable
+            datasource(model="wh.invt.history", :domains="dl_history.domains", ref="history", method="view")
+              template(v-slot:default="data")
+                table.table.table-striped.table-hover    
+                  thead.my-datatable__head
+                    tr.heading(role='row')
+                      th Hành động
+                      th Bởi
+                      th Thời gian
+                      th
+                  tbody
+                    tr(v-for="item in data.items")
+                      td {{item.action}}
+                      td {{item.who}}
+                      td {{item.created_at | datetime}}
+                      td
+                        a(:href='history_print_url(item)', title="In", target="_blank", v-if="item.category!='inventory.return'")
+                          i.fa.fa-print
+                        | &nbsp;&nbsp;
+                        a(href='javascript:;', @click="hl_return(item)", title="Trả hàng", v-if="(model.operation==1||model.operation==2) && item.category!='inventory.return'")
+                          i.flaticon-reply
+        .modal-footer
+          button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  link(rel='stylesheet', href='/vendors/perfect-scrollbar/perfect-scrollbar.css')
+  style.
+    .sidebar { max-height: 660px; position: relative; padding-right: 10px;}
+    .form-group {margin-bottom: 0.5rem;}
+block script
+  include /components/productInput
+  include /components/partyInput
+  include /components/addressInput
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/vendors/perfect-scrollbar/perfect-scrollbar.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script.
+    var cols = {
+    }
+    var units = {};
+    function blockTable(text){
+      text = text || "Please wait..."
+      KTApp.block("#table_main", {
+          overlayColor: "#000000",
+          type: "v2",
+          state: "success",
+          message: text
+      })
+    }
+    function unblock(){
+      KTApp.unblock("#table_main");
+    }
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        dummy: {},
+        busy: false,
+        options: {},
+        domains: [],
+        modelId: '#{modelId}',
+        recordId: #{record  || 0},
+        view: {items: [], selected: {}},
+        model: {
+          status: 'Draft',
+          code: 'Mới',
+          is_cod: false,
+          lines: [],
+        },
+        showAddLine: false,
+        dl_history: {
+          visible: false,
+          domains: #{record || 0},
+        },
+        statuses: {},
+      },
+      computed: {
+        editable(){
+          return this.model.status == 1;
+        }
+      },
+      created: function(){
+        this.model.status = 1;
+      },
+      mounted: function(){
+        this._read();
+        new PerfectScrollbar('.scrollbar');
+        //this.check();
+      },
+      methods: {
+        execute(model, method, args){
+          return this.$http.post(resources.EXECUTE, {model, method, args});
+        },
+        set_ready(){
+
+          this.execute(this.modelId, 'ready', [this.recordId]).then(res => {
+            if (res.body.ok){
+              toastr.success('Thành công');
+              this._read();
+            }else{
+              toastr.error(res.body.message);
+            }
+          })
+        },
+        add_blank(){
+          this.model.lines.push({price: 0, selected: false, status: 1});
+        },
+        line_delete(){
+          this.model.lines = this.model.lines.filter(l => !l.selected);
+        },
+        line_copy(){
+          var l = this.model.lines.find(l => l.selected);
+          var copy = Object.assign({}, l);
+          delete copy.id;
+          copy.selected = false;
+          this.model.lines.push(copy);
+        },
+        toggle(v){
+          for(var l of this.model.lines){
+            l.selected = v.target.checked;
+          }
+          for(var l of this.model.lines_readonly){
+            l.selected = v.target.checked;
+          }
+        },
+        async line_cancel(){
+          var lines = this.model.lines.filter(l => l.selected);
+          if (lines.length == 0){
+            return;
+          }
+          if (this.busy) return;
+          this.busy = true;
+          var res = await $fn.model.execute(this.modelId, 'cancel', [this.model.id, lines]);
+          this.busy = false;
+          if (res.ok){
+            toastr.success(res.message);
+            this._read(this.model.id);
+          }else{
+            toastr.error(res.message);
+          }
+        },
+        //common methods
+        cancel: function(){
+          
+        },
+        remove: function(){
+          //remove selected
+          var vm = this;
+          Swal.fire({
+            title: 'Are you sure?',
+            text: 'This record will be removed',
+            type: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Xóa!',
+            cancelButtonText: 'Hủy'
+          }).then((result) => {
+            if (result.value) {
+              if (vm.busy) return;
+              vm.busy = true;
+              vm.$http.post('#{url("common-model-delete")}', {model: vm.modelId, ids: [#{recordId}]}).then(function(res){
+                toastr.success("Record deleted");
+                vm.busy = false;
+                location.href="?";
+              }, function(res){
+                vm.busy = false;
+                toastr.error("Cannot delete selected records!");
+              });
+            }
+          })
+        },
+        _read: function(id){
+          var self = this;
+          if (this.recordId){
+            $fn.model.read(this.modelId, this.recordId).then(res => {
+              res.data.lines = res.data.lines.map(l => {
+                l.selected = false;
+                return l;
+              })
+              res.data.lines = res.data.lines;
+              self.model = res.data;
+            }).catch(res => {
+              
+            })
+          }else{
+            this.add_blank();
+          }
+        },
+        _save: async function(){
+          //remove empty line
+          this.model.lines = this.model.lines.filter(l => l.product && l.quantity);
+          if (this.busy) return;
+          this.busy = true;
+          var vm = this;
+          var res = await $fn.model.write(this.modelId, this.model).catch(function(body, text, res){
+            var r = body.responseJSON;
+            toastr.error(r.message || "failed");
+          });
+          vm.busy = false;
+          if (res && res.ok){
+            toastr.success(res.message);
+              if (this.recordId){
+              this._read();
+            }else{
+              location.href = "?id=" + res.result.id; 
+            }
+          }
+        },
+        //end methods
+      }
+    });

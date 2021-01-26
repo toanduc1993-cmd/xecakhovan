@@ -1,0 +1,133 @@
+extends /layout 
+block vars
+  - var title = "Báo cáo xuất nhập tồn"
+  - var modelId = "wh.report"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      daterange-subheader(v-model="dates")
+      model-select(model="wh.warehouse.user", method="mine", label="name", v-model="domains.warehouse")
+      |  &nbsp;
+      button.btn.btn-primary(@click="search") Xem
+      //-search-box(:model='modelId')
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        print-dialog(title="In báo cáo", model="wh.report", :args='printargs', :recordid='domains.warehouse', category="wh.printable.stockcheck")
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+
+block main
+  .row
+    .col-md-12
+      .kt-portlet#table_main
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title #{title}
+          
+        .kt-portlet__body.kt-portlet__body--fit
+          .kt-section
+            .kt-section__content.my-datatable
+              datasource(:model="modelId", method="xnt", :domains="domains", ref="datasource", :options="options")
+                template(v-slot:default="data")
+                  table.table.table-striped.table-hover.table-bordered
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th(width="50px")
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
+                            span
+                        th(is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
+                        th(is="sorting-cell", title="Sản phẩm", field="name", @sorting="data.sort")
+                        th Đơn vị tính
+                        th(is="sorting-cell", title="Tồn đầu", field="before", @sorting="data.sort").text-right
+                        th(is="sorting-cell", title="Nhập", field="inbound", @sorting="data.sort").text-right
+                        th(is="sorting-cell", title="Xuất", field="outbound", @sorting="data.sort").text-right
+                        th(is="sorting-cell", title="Tồn cuối", field="after", @sorting="data.sort").text-right
+                    tbody
+                      tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                        td 
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="item.selected")
+                            span
+                        td {{product(item.product).code}}
+                        td {{product(item.product).name}}
+                        td {{product(item.product).base_unit.name}}
+                        td.text-right {{item.before | number}}
+                        td.text-right {{item.inbound | number}}
+                        td.text-right {{item.outbound | number}}
+                        td.text-right {{item.before + item.inbound - item.outbound | number}}
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  link(rel='stylesheet', href='/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.css')
+block script
+  include /components/searchBox
+  script(src="/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.js")
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script.
+    var templateModel = { name: '', code: '', warehouse: 0};
+    var timeout, pending = new Set();
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        dates: {start: moment().startOf('month').toDate(), end: new Date()},
+        options: {
+          client_paging: true
+        },
+        products: {},
+        domains: { warehouse: '', start: moment().startOf('month').toDate(), end: new Date()},
+        modelId: '#{modelId}',
+      },
+      mounted: function(){
+        //this.search();
+      },
+      computed: {
+        printargs: function(){
+          return {
+            warehouse: this.domains.warehouse,
+            start: moment(this.dates.start).unix(),
+            end: moment(this.dates.end).unix()
+          }
+        }
+      },
+      methods: {
+        _request_product(id){
+          clearTimeout(timeout);
+          pending.add(id);
+          var vm = this;
+          timeout = setTimeout(function(){
+            let ids = Array.from(pending);
+            pending = new Set();
+            $fn.model.execute('product', 'search', [[['id', 'IN', ids]], {include_base_unit: true}]).then(res => {
+              if (res.ok){
+                for(var p of res.result){
+                  vm.$set(vm.products, p.id, p);
+                }
+              }
+              //vm.$forceUpdate();
+            })  
+          }, 100)
+        },
+        product(id){
+          if (!this.products[id]){
+            this._request_product(id);
+            this.$set(this.products, id, {code: '', base_unit: {name: ''}, name: ''});
+            return this.products[id];
+          }
+          return this.products[id];
+        },
+        search: function(){
+          this.domains.start = this.dates.start;
+          this.domains.end = this.dates.end;
+          this.$refs.datasource.read();
+        },
+        _export: function(){
+          this.$refs.datasource.export();
+        },
+      }
+    });

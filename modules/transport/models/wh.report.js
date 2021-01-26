@@ -1,0 +1,300 @@
+const {Model, DATATYPES} = require('template-core').models;
+const auth = require('../auth');
+const moment = require('moment');
+
+class WhReport extends Model {
+    constructor(db){
+        super("wh_report", {}, db);
+        this.name = 'wh.report';
+    }
+    async init(){}
+    async sync(){}
+    async write(args, options){}
+
+    permissions(){
+        return {
+            xnt: auth.REPORT_XNT.id,
+            stock_card: auth.REPORT_CARD.id,
+            by_expires: auth.REPORT_CARD.id,
+            read: auth.REPORT_XNT.id
+        }
+    }
+
+    /**
+     * Ton kho tinh den thoi diem
+     */
+    async instock_to_date(warehouse, date){
+        //status = 9: Proposal
+        let query = {
+            text: `SELECT v.product, SUM(quantity) as quantity FROM vw_inventory_instock v JOIN wh_location l ON v.location = l.id
+            WHERE l.warehouse=$1 AND v.effective_date<$2 AND status != 9
+            GROUP BY v.product`,
+            values: [warehouse, date]
+        }
+        let rs = await this.pool.query(query);
+        return rs.rows;
+    }
+
+    async inventory_between(warehouse, from, to){
+        let query_in = {
+            text: `SELECT i.id, i.product, i.qty_approved as quantity FROM wh_inventory_line i JOIN wh_location l ON i.location = l.id
+            WHERE l.warehouse=$1 AND i.receive_date >= $2 AND i.receive_date <= $3 AND status=3
+            UNION
+            SELECT i.id, i.product, -i.qty_approved as quantity FROM wh_inventory_line i JOIN wh_location l ON i.loc_from = l.id
+            WHERE l.warehouse=$1 AND i.ship_date >= $2 AND i.ship_date <= $3 AND (status=3 OR status=2)
+            `,
+            values: [warehouse, from, to]
+        }
+        let rs = await this.pool.query(query_in);
+        return rs.rows;
+    }
+
+    async _query(text, params){
+        let rs = await this.pool.query({
+            text, values: params
+        });
+        return rs.rows;
+    }
+    async _read_for_print(domains, opts, req){
+        console.log(opts);
+        if (opts.xnt){
+            let {warehouse, start, end} = req.query;
+            if (!warehouse || !start || !end){
+                return [{
+                    items: []
+                }]
+            }
+            start = moment.unix(start).toDate();
+            end = moment.unix(end).toDate();
+            let pre = await this.instock_to_date(warehouse, start);
+            let bet = await this.inventory_between(warehouse, start, end);
+
+            let result = {};
+            for(let line of pre){
+                result[line.product] = { product: line.product, before: line.quantity, inbound: 0, outbound: 0, after: line.quantity};
+            }
+            for(let line of bet){
+                if (!result[line.product]){
+                    result[line.product] = {product: line.product, before: 0, inbound: 0, outbound: 0, after: 0}
+                }
+                let r = result[line.product];
+                if (line.quantity > 0){
+                    r.inbound += line.quantity;
+                }else{
+                    r.outbound += line.quantity * -1;
+                }
+                r.after = r.before + r.inbound - r.outbound;
+            }
+            let items = Object.values(result);
+            //lay ten, ma va don vi tinh
+            const Product = this.db.getModel('product');
+            for(let item of items){
+                let product = await Product.findById(item.product);
+                item.product = product;
+                item.unit = await Product.get_base_unit(product.id);
+            }
+            return [{
+                start,
+                end,
+                items,
+            }]
+        }
+        let warehouse = req.query.id;
+        if (!warehouse){
+            return [{
+                items: [], warehouse: {}
+            }]
+        }
+        const Warehouse = this.db.getModel('wh.warehouse');
+        let wh = await Warehouse.findById(warehouse);
+        let sql = `
+        WITH l AS (
+            SELECT l.owner, l.product, l.location, l.expired_date, SUM(l.qty_instock) as qty_instock 
+            FROM wh_inventory_line l 
+            WHERE l.qty_instock > 0 AND l.status=$1
+            GROUP BY l.owner, l.product, l.location, l.expired_date
+            )
+        SELECT 
+            l.product, p.name, p.code, qty_instock, l.expired_date, w.code as location, s.name as owner 
+        FROM l
+        JOIN wh_location w ON l.location = w.id
+        LEFT JOIN product p ON l.product=p.id
+        LEFT JOIN wh_storer s ON s.id = l.owner
+        WHERE w.warehouse=$2
+        ORDER BY l.product, l.expired_date`
+        
+        let rows = await this._query(sql, [3, warehouse]);
+        rows.map(r => {
+            r.warehouse = wh.name;
+            return r;
+        })
+        return [{
+            items: rows,
+            warehouse: wh
+        }];
+    }
+    async by_expires(args, opts){
+        let {warehouse, product} = args;
+        if (!warehouse){
+            return {
+                items: [], meta: {total: 0}
+            }
+        }
+
+        let limit = opts.perpage || 20;
+        let page = opts.page || 1;
+        let offset = (page - 1) * limit;
+
+        let sql = ''
+        let params = [3, offset, limit, warehouse];
+        if (product > 0){
+            params.push(product);
+        }
+        if (args.by_location == true){
+            sql = `
+            WITH l AS (
+                SELECT l.owner, l.product, l.location, l.expired_date, SUM(l.qty_instock) as qty_instock 
+                FROM wh_inventory_line l 
+                WHERE l.qty_instock > 0 AND l.status=$1 ${product > 0 ? ' AND l.product = $5': ''}
+                GROUP BY l.owner, l.product, l.location, l.expired_date
+                )
+            SELECT 
+                l.product, p.name, p.code, qty_instock, l.expired_date, w.code as location, s.name as owner 
+            FROM l
+            JOIN wh_location w ON l.location = w.id
+            LEFT JOIN product p ON l.product=p.id
+            LEFT JOIN wh_storer s ON s.id = l.owner
+            WHERE w.warehouse=$4
+            ORDER BY l.product, l.expired_date
+            OFFSET $2 LIMIT $3`
+        }else{
+            sql = `SELECT 
+            l.id, l.product, p.name, p.code, l.qty_instock, l.expired_date, w.code as location FROM wh_inventory_line l
+        JOIN wh_location w ON l.location = w.id
+        LEFT JOIN product p ON l.product=p.id
+        WHERE l.status=$1 AND l.qty_instock>0 AND w.warehouse=$4 ${product > 0 ? ' AND l.product = $5': ''}
+        ORDER BY l.product, l.expired_date
+        OFFSET $2 LIMIT $3`
+        }
+        
+        let rows = await this._query(sql, params);
+
+        let count = offset + rows.length;
+        if (rows.length >= limit){
+            let rscount = await this._query(`SELECT count(*) as total FROM wh_inventory_line l 
+            JOIN wh_location w ON l.location = w.id
+            WHERE w.warehouse = $1 AND l.status=$2 AND l.qty_instock>0`, 
+            [warehouse, 3]);
+            count = parseInt(rscount[0].total);
+        }
+        let cursor = null;
+        for(let row of rows){
+            if (cursor == null){
+                cursor = row;
+                row.first = true;
+                row.total = 1;
+            }else{
+                if (cursor.product == row.product){
+                    cursor.total++;
+                }else{
+                    cursor = row;
+                    row.first = true;
+                    row.total = 1;
+                }
+            }
+        }
+        return {
+            items: rows,
+            meta: {
+                total: count,
+                perpage: limit,
+                page,
+                pages: Math.ceil(count/limit)
+            }
+        };
+    }
+
+    async stock_card(args){
+        let {warehouse, start, end, product} = args;
+        if (!warehouse || !start || !end || !product){
+            return {
+                items: [], meta: {total: 0}
+            }
+        }
+        let pre = await this._query(`SELECT SUM(quantity) as quantity FROM vw_inventory_instock v JOIN wh_location l ON v.location = l.id
+        WHERE l.warehouse=$1 AND v.effective_date<$2 AND status != 9 AND v.product=$3`, [warehouse, start, product]);
+        let bet = await this._query(`SELECT i.id, i.inventory, t.code, t.reference, i.product, i.qty_approved as quantity, i.receive_date as effective_date FROM wh_inventory_line i 
+        JOIN wh_inventory t ON i.inventory = t.id
+        WHERE t.destination=$1 AND i.receive_date >= $2 AND i.receive_date <= $3 AND i.status=3 AND i.product=$4
+        UNION
+        SELECT i.id, i.inventory, t.code, t.reference, i.product, -i.qty_approved as quantity, i.ship_date as effective_date
+        FROM wh_inventory_line i 
+        JOIN wh_inventory t ON i.inventory = t.id
+        WHERE t.source=$1 AND i.ship_date >= $2 AND i.ship_date <= $3 AND i.product=$4 AND (i.status=3 OR i.status=2)`, [warehouse, start, end, product]);
+        let result = [{
+            inv: '', inbound: '', outbound: '', after: pre[0].quantity
+        }];
+        const _ = require("underscore");
+        bet = _.sortBy(bet, 'effective_date');
+        let current = pre[0].quantity;
+        for(let r of bet){
+            current += r.quantity;
+            result.push({
+                inv: r.code, 
+                inv_id: r.inventory,
+                reference: r.reference,
+                inbound: r.quantity > 0 ? r.quantity: 0,
+                outbound: r.quantity > 0 ? 0 : r.quantity * -1,
+                date: r.effective_date,
+                after: current
+            });
+        }
+        return {
+            items: result,
+            meta: {
+                total: result.length
+            }
+        };
+    }
+
+    /**
+     * Bao cao xuat nhap ton theo kho
+     */
+    async xnt(args){
+        let {warehouse, start, end} = args;
+        if (!warehouse || !start || !end){
+            return {
+                items: [], meta: {total: 0}
+            }
+        }
+
+        let pre = await this.instock_to_date(warehouse, start);
+        let bet = await this.inventory_between(warehouse, start, end);
+
+        let result = {};
+        for(let line of pre){
+            result[line.product] = { product: line.product, before: line.quantity, inbound: 0, outbound: 0, after: line.quantity};
+        }
+        for(let line of bet){
+            if (!result[line.product]){
+                result[line.product] = {product: line.product, before: 0, inbound: 0, outbound: 0, after: 0}
+            }
+            let r = result[line.product];
+            if (line.quantity > 0){
+                r.inbound += line.quantity;
+            }else{
+                r.outbound += line.quantity * -1;
+            }
+            r.after = r.before + r.inbound - r.outbound;
+        }
+        let items = Object.values(result);
+        return {
+            items,
+            meta: {
+                total: items.length
+            }
+        } 
+    }
+}
+
+module.exports = WhReport;

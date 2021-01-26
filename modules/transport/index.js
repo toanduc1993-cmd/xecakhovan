@@ -1,0 +1,60 @@
+const core = require('template-core'), 
+    NavigationBuilder = core.NavigationBuilder,
+    RouteBuilder = core.RouteBuilder;
+
+const p = require('./auth');
+var root = {
+    id: 'transport',
+    prefix: "/admin/transport",
+    name: 'Transport',
+    permissions: p,
+    startpage: 'tp-startpage',
+    router: core.Router(),
+    models: [
+        'tp.order'
+    ]
+};
+root.install = async function(db){
+    const Setting = db.getModel('res.setting');
+    const Enum = db.getModel('res.enum');
+    const enums = [
+        {id: 'tp.order.seq',name: 'Transport Order',module: 'transport',category: Enum.categories.SEQUENCE,evalue: 'tp.order.seq',description: "",}
+    ]
+    const settings = [
+        //{id: 'kiotviet.api.retailer', name: 'Retailer', description: '', category: 'kiotviet.api', module: 'wh',datatype:'string', _value: ' '},
+    ]
+    for(let setting of settings){
+        await Setting.write(setting, {write_only: true});
+    }
+    for(let e of enums){
+        await Enum.write(e, {write_only: true});
+    }
+}
+/**
+ * TODO: navigation are currently shared among all instances
+ */
+var nav = new NavigationBuilder();
+var rt = new RouteBuilder(root.prefix);
+root.router.use(core.auth.authenticated);
+root.router.use(function(req, res, next){
+    res.locals.moduleNavigations = nav.build(req);
+    res.locals.moduleName = root.name;
+    next();    
+})
+
+const controller = require('./controller');
+rt.get('tp-startpage', '/', controller.startpage);
+rt.get('tp-orders', '/orders', controller.orders);
+rt.get('tp-orders-form', '/order', controller.order_form);
+
+rt.build(root.router);
+nav.register([
+    {parent: 'root', id: 'tp-orders', url: "tp-orders", text: 'Vận đơn', p: p.CREATE_ORDER},
+    {parent: 'root', id: 'wh-inbound', url: "#", text: 'Nhập Kho', p: p.INV_INBOUND, children: [
+            {text: 'Nhập kho', id: 'wh-inv-in', url: 'wh-inv', params: {operation: 'receive'}}
+        ]
+    },
+])
+console.log("load module transport");
+
+module.exports = root;
