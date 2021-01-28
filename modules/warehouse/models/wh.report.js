@@ -232,7 +232,7 @@ class WhReport extends Model {
         JOIN wh_inventory t ON i.inventory = t.id
         WHERE t.source=$1 AND i.ship_date >= $2 AND i.ship_date <= $3 AND i.product=$4 AND (i.status=3 OR i.status=2)`, [warehouse, start, end, product]);
         let result = [{
-            inv: '', inbound: '', outbound: '', after: pre[0].quantity
+            inv: '', reference: '', inbound: '', outbound: '', after: pre[0].quantity
         }];
         const _ = require("underscore");
         bet = _.sortBy(bet, 'effective_date');

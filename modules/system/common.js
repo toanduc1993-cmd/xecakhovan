@@ -215,7 +215,13 @@ ctrl.export = async function(req, res, next){
             items = await model.search([['id', 'IN', data.ids]]);
         }else{
             //export all items by domains
-            items = await model.search(data.domains, data.options);
+            if (data.method){
+                //this method is expected to compatible for use with datasource
+                //component. so, .items should be there.
+                items = (await model[data.method](data.domains, data.options)).items;
+            }else{
+                items = await model.search(data.domains, data.options);
+            }
         }
 
         res.setHeader('Content-Type', 'text/csv');

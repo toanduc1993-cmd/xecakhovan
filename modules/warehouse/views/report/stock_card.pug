@@ -19,7 +19,10 @@ block subheader
             | Actions
           .dropdown-menu.dropdown-menu-right
             ul.kt-nav
-
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="_export")
+                  i.kt-nav__link-icon.flaticon2-download-symbol
+                  span.kt-nav__link-text Export
 block main
   .row
     .col-md-12
@@ -105,6 +108,7 @@ block script
           this.$refs.datasource.read();
         },
         _export: function(){
+          this.$refs.datasource.toggle_all(true);//force to select all.
           this.$refs.datasource.export();
         },
       }

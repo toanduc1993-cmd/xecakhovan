@@ -1075,12 +1075,28 @@ Vue.component("datasource", {
       this.busy = true;
       var filename = this.model + "-" + moment().format("YYYYMMDD-HHmmss") + ".csv";
       var vm = this;
-      $fn.model.export_csv(this.model, params, filename).then(() => {
-        vm.busy = false;
+      if (this.method){
+        params.method = this.method;
+      }
+      this.$http.post(resources.EXPORT, params).then(function(res){
+          var blob = new Blob([res.body], {type: 'text/csv'});
+          var link = document.createElement('a');
+          link.href = window.URL.createObjectURL(blob);
+          link.download = filename;
+          link.click();
+          vm.busy = false;
+          return true;
+      }).catch(function(res){
+          toastr.error(res.message || "failed");
+          vm.busy = false;
+          return false;
       });
     },
-    toggle_all: function(){
+    toggle_all: function(force){
       this.all_checked = !this.all_checked;
+      if (force !== undefined){
+        this.all_checked = force;
+      }
       for(var i=0; i<this.items.length; i++){
         this.items[i].selected = this.all_checked
       }
