@@ -58,7 +58,8 @@ block main
                             input(type="checkbox", v-model="item.selected")
                             span
                         td 
-                          a(:href="view_url(item)", target="_blank") {{item.inv}}
+                          a(:href="view_url(item)", target="_blank", v-if="item.inv_id") {{item.inv}}
+                          span(v-else) {{item.inv}}
                         td {{item.reference}}
                         td {{item.date | date}}
                         td.text-right.kt-font-success {{format_number(item.inbound)}}
