@@ -9,7 +9,7 @@ script(type="text/x-template", id="tplSearchbox")
       span.kt-input-icon__icon.kt-input-icon__icon--right.pointer(@click="search", title="Tìm")
         span
           i.flaticon2-search-1
-    .dropdown(style="display: inline-block; margin-left: 5px;")
+    .dropdown(style="display: inline-block; margin-left: 5px;", v-if="favourite")
       button.btn.btn-secondary(aria-haspopup="true" aria-expanded="false", data-toggle="dropdown") 
         i.flaticon-star
         | Yêu thích

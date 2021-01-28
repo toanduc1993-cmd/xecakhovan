@@ -5,6 +5,7 @@ Vue.component('search-box', {
   props: {
     value: {default: [], type: Array},
     model: {},
+    favourite: {default: true, type: Boolean},
     placeholder: {default: 'Tìm kiếm'},
     searchFields: {default: []},
     fields: {},
@@ -977,7 +978,7 @@ Vue.component("date-picker", {
 })
 
 Vue.component("datasource", {
-  template: '<div ref="self"><slot v-bind:items="display_items" :sort="sort" :toggle_all="toggle_all" :all_checked="all_checked"></slot>' + 
+  template: '<div ref="self"><slot v-bind:items="display_items" :meta="meta" :sort="sort" :toggle_all="toggle_all" :all_checked="all_checked"></slot>' + 
   '<slot name="pager" :paging="paging" :read="read"><el-pagination layout="sizes, prev, pager, next" :total="paging.total" :current-page.sync="paging.page" :page-size.sync="paging.perpage" @current-change="page_change()" @size-change="page_change()"></el-pagination></slot>' + 
   '</div>',
   props: ['model', 'domains', 'options', 'perpage', 'url-read', 'method', 'readOnMount'],
@@ -989,6 +990,7 @@ Vue.component("datasource", {
       paging: {
         total: 0, page: 1, perpage: this.perpage || 20
       },
+      meta: {display_from: 0, display_to: 0, total: 0},
       options_: this.options || {},
       items: []
     }
@@ -1134,6 +1136,9 @@ Vue.component("datasource", {
           vm.busy = false;
           if (res.body.ok){
             vm.$emit('read', res.body.result);
+            vm.meta = Object.assign(vm.meta, res.body.result.meta);
+            vm.meta.display_from = (vm.meta.page - 1) * vm.meta.perpage + 1;
+            vm.meta.display_to = vm.meta.display_from + res.body.result.items.length - 1;
             vm.items = res.body.result.items.map(i => {
               i.selected = false;
               return i;
@@ -1156,6 +1161,9 @@ Vue.component("datasource", {
         vm.allChecked = false;
         vm.busy = false;
         vm.$emit('read', res.body);
+        vm.meta = Object.assign(vm.meta, res.body.meta);
+        vm.meta.display_from = (vm.meta.page - 1) * vm.meta.perpage + 1;
+        vm.meta.display_to = vm.meta.display_from + res.body.data.length - 1;
         vm.items = res.body.data.map(i => {
           i.selected = false;
           return i;

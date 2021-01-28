@@ -32,7 +32,10 @@ class TpOrder extends Model {
             status: {datatype: DATATYPES.INTEGER, required: true, label: 'Trạng thái'},
             notes: {datatype: DATATYPES.STRING, label: 'Ghi chú'},
             is_cod: {datatype: DATATYPES.BOOLEAN, label: 'COD', required: true, default: false},
-            cod_amount: {datatype: DATATYPES.INTEGER, label: 'Thu hộ', default: 0}
+            cod_amount: {datatype: DATATYPES.INTEGER, label: 'Thu hộ', default: 0},
+            deliver_time: {datatype: DATATYPES.STRING, label: 'Thời gian giao'},
+            receiver_name: {datatype: DATATYPES.STRING, label: 'Tên người nhận', required: true},
+            receiver_phone: {datatype: DATATYPES.SHORT_STRING, label: 'SĐT người nhận', required: true},
         }, db)
 
         this.lines = new TpLine(db, this);
