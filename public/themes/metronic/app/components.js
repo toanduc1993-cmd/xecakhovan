@@ -1092,11 +1092,14 @@ Vue.component("datasource", {
           return false;
       });
     },
-    toggle_all: function(force){
-      this.all_checked = !this.all_checked;
-      if (force !== undefined){
-        this.all_checked = force;
+    select_all(val){
+      this.all_checked = val;
+      for(var i=0; i<this.items.length; i++){
+        this.items[i].selected = this.all_checked
       }
+    },
+    toggle_all: function(){
+      this.all_checked = !this.all_checked;
       for(var i=0; i<this.items.length; i++){
         this.items[i].selected = this.all_checked
       }

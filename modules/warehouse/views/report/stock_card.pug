@@ -108,7 +108,7 @@ block script
           this.$refs.datasource.read();
         },
         _export: function(){
-          this.$refs.datasource.toggle_all(true);//force to select all.
+          this.$refs.datasource.select_all(true);//force to select all.
           this.$refs.datasource.export();
         },
       }
