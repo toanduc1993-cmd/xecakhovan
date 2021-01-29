@@ -156,14 +156,23 @@ class TpOrder extends Model {
             _client.release();
         }
     }
-
+    async search(domains, options){
+        if (options && options.read){
+            return this.read(domains, options);
+        }
+        return super.search(domains, options);
+    }
     async read(domains, options){
         let records = await super.search(domains, options);
         for(let i=0; i<records.length; i++){
             let record = records[i];
             let items = await this.lines.search([['tporder', '=', record.id]]);
-
             record.lines = items;
+            record.product_desc = items.map(item => {
+                return item.product + ' SL: ' + item.quantity
+            }).join('\n');
+            record.pickup = [record.pickup_line1, record.pickup_ward, record.pickup_district, record.pickup_province].join(', ');
+            record.drop_point = [record.drop_point_line1, record.drop_point_ward, record.drop_point_district, record.drop_point_province].join(', ');
         }
         return records;
     }

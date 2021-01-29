@@ -15,6 +15,22 @@ class TpDriver extends Model {
             delete: auth.DELETE.id,
         }
     }
+
+    async search(domains, options){
+        let opts = Object.assign({
+            includes: ['id'],
+            fields: ['tp_dirver.*', 'id.name', 'id.email', 'id.mobile', 'id.id']
+        }, options || {});
+        let records = await super.search(domains, opts)
+        return records.map(record => {
+            return {
+                id: record.id_id,
+                name: record.id_name,
+                mobile: record.id_mobile,
+                email: record.id_email,
+            }
+        })
+    }
 }
 
 module.exports = TpDriver;

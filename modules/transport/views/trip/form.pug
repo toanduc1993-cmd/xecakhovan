@@ -53,7 +53,7 @@ block main
                     label Lái xe
                     model-select(model='tp.driver', label='name', v-model="model.driver")
                   .form-group
-                    label Ngày dự kiến
+                    label Ngày dự xuất phát
                     date-picker(v-model="model.planned_date")
                   .form-group
                     label Trạng thái
@@ -73,49 +73,36 @@ block main
                       label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                         input(type="checkbox", @change="toggle")
                         span
-                    th(style="min-width: 230px;") Mã
-                    th(style="min-width: 230px;") Sản phẩm
-                    th Số lượng
-                    th Trọng lượng (kg)
-                    th Cao (m)
-                    th Dài (m)
-                    th Sâu (m)
+                    th() Mã vận đơn 
+                    th() Ngày dự kiến
+                    th Mô tả
+                    th Lấy hàng 
+                    th Giao hàng
+                    th Ghi chú
+                    th COD
+                    th Người nhận 
+                    th SĐT
+                    th Trạng thái
                     
                 tbody
-                  tr(v-for="item in model.lines", v-if="editable")
+                  tr(v-for="item in model.lines")
                     td
                       label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                         input(type="checkbox", v-model="item.selected")
                         span
-                    td.editable
-                      input(v-model="item.product_code")
-                    td.editable
-                      input(v-model="item.product")
-                    td.editable
-                      input(v-model.number="item.quantity")
-                    td.editable
-                      input(v-model.number="item.weight")
-                    td.editable
-                      input(v-model.number="item.size_h")
-                    td.editable
-                      input(v-model.number="item.size_w")
-                    td.editable
-                      input(v-model.number="item.size_d")
-                  tr(v-for="item in model.lines", v-if="!editable")
-                    td
-                      label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
-                        input(type="checkbox", v-model="item.selected")
-                        span
-                    td {{item.product_code}}
-                    td {{item.product}}
-                    td.text-right {{item.quantity | number}}
-                    td.text-right {{item.weight | number}}
-                    td.text-right {{item.size_h | number}}
-                    td.text-right {{item.size_w | number}}
-                    td.text-right {{item.size_d | number}}
-                  
+                    td {{item.order.code}}
+                    td {{item.order.planned_date | date}}
+                    td 
+                      pre {{item.order.product_desc}}
+                    td {{item.order.pickup}}
+                    td {{item.order.drop_point}}
+                    td {{item.order.notes}}
+                    td {{item.order.cod_amount}}
+                    td {{item.order.receiver_name}}
+                    td {{item.order.receiver_phone}}
+                    td đã giao/chưa giao
   
-  dl-order(:visible.sync="dl_order.visible")
+  dl-order(:visible.sync="dl_order.visible", @selected="order_selected")
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   style.
@@ -182,6 +169,17 @@ block script
         this._read();
       },
       methods: {
+        order_selected(orders){
+          console.log('selected', orders);
+          for(let order of orders){
+            this.model.lines.push({
+              selected: false,
+              tporder: order.id,
+              order,
+              is_delivered: false,
+            })
+          }
+        },
         execute(model, method, args){
           return this.$http.post(resources.EXECUTE, {model, method, args});
         },
@@ -211,9 +209,6 @@ block script
         },
         toggle(v){
           for(var l of this.model.lines){
-            l.selected = v.target.checked;
-          }
-          for(var l of this.model.lines_readonly){
             l.selected = v.target.checked;
           }
         },

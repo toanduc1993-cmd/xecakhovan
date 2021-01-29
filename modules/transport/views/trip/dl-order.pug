@@ -8,15 +8,13 @@ script(type="text/x-template", id="dlorder")
         .modal-body
           search-box(model="tp.order", v-model="domains", :search-fields="['tp_order.code', 'tp_order.reference']", :favourite="false")
           .my-datatable
-            datasource(model='tp.order', ref="datasource", :domains="domains", :options="options")
+            datasource(model='tp.order', ref="datasource", :domains="domains", :options="options", :onread="onread")
               template(v-slot:default="data")
                 table.table.table-striped.table-hover
                   thead.my-datatable__head
                     tr.heading(role='row')
                       th(width="50px")
-                        label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
-                          input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
-                          span
+                        
                       th(is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
                       th(is="sorting-cell", title="Tham chiếu", field="reference", @sorting="data.sort")
                       th(is="sorting-cell", title="Ngày dự kiến", field="planned_date", @sorting="data.sort")
@@ -27,7 +25,7 @@ script(type="text/x-template", id="dlorder")
                     tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
                       td 
                         label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
-                          input(type="checkbox", v-model="item.selected")
+                          input(type="checkbox", v-model="item.selected", @change="select(item)")
                           span
                       td {{item.code}}
                       td {{item.reference}}
@@ -39,6 +37,7 @@ script(type="text/x-template", id="dlorder")
                       td {{item.updated_at | datetime}}
         .modal-footer
           button.btn.btn-default(type='button', @click="close()") Đóng
+          button.btn.btn-primary(type='button', @click="finish()") Chọn 
 script.
   Vue.component('dl-order', {
     template: '#dlorder',
@@ -48,7 +47,9 @@ script.
     data: function(){
       return {
         domains: [['status', '=', 20]],
+        selected: {},
         options: {
+          read: true,
           includes: ['pickup', 'drop_point'],
           fields: ['tp_order.*', 'pickup.line1', 'pickup.province', 'pickup.district', 'pickup.ward'
           , 'drop_point.line1', 'drop_point.province', 'drop_point.district', 'drop_point.ward']}
@@ -62,6 +63,25 @@ script.
     mounted: function(){
     },
     methods: {
+      select(item){
+        if (item.selected){
+          this.selected[item.id] = item;
+        }else{
+          delete this.selected[item.id];
+        }
+      },
+      onread(items){
+        for(let item of items){
+          if (this.selected[item.id]){
+            item.selected  = true;
+          }
+        }
+      },
+      finish(){
+        //send selected
+        this.$emit('selected', Object.values(this.selected));
+        this.close();
+      },
       edit(){},
       close(){
         this.visible = false;

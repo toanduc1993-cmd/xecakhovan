@@ -61,6 +61,12 @@ block main
                     label Ngày dự kiến
                     date-picker(v-model="model.planned_date")
                   .form-group
+                    label Tên người nhận
+                    input.form-control(v-model="model.receiver_name")
+                  .form-group
+                    label Điện thoại người nhận
+                    input.form-control(v-model="model.receiver_phone")
+                  .form-group
                     label Trạng thái
                     select.form-control(type='text', v-model="model.status", disabled)
                       each t in statuses

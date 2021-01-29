@@ -65,7 +65,7 @@ block main
                             span
                         td(@click="edit(item)").cursor-pointer {{item.id}}
                         td(@click="edit(item)").cursor-pointer {{item.vehicle_name}}
-                        td(@click="edit(item)").cursor-pointer {{item.driver}}
+                        td(@click="edit(item)").cursor-pointer {{item.driver_name}}
                         td(@click="edit(item)").cursor-pointer {{item.planned_date | date}}
                         td(@click="edit(item)").cursor-pointer {{item.notes}}
                         td(@click="edit(item)").cursor-pointer {{item.status_text}}
@@ -88,7 +88,10 @@ block script
         busy: false,
         options: {
           includes: ['vehicle'],
-          fields: ['*', 'vehicle.name']
+          joins: [
+            {to: 'res.party', by: 'driver'}
+          ],
+          fields: ['tp_trip.*', 'vehicle.name', 'driver.name']
         },
         domains: [],
         //status: !{JSON.stringify(status)},

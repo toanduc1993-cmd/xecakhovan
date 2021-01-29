@@ -981,7 +981,7 @@ Vue.component("datasource", {
   template: '<div ref="self"><slot v-bind:items="display_items" :meta="meta" :sort="sort" :toggle_all="toggle_all" :all_checked="all_checked"></slot>' + 
   '<slot name="pager" :paging="paging" :read="read"><el-pagination layout="sizes, prev, pager, next" :total="paging.total" :current-page.sync="paging.page" :page-size.sync="paging.perpage" @current-change="page_change()" @size-change="page_change()"></el-pagination></slot>' + 
   '</div>',
-  props: ['model', 'domains', 'options', 'perpage', 'url-read', 'method', 'readOnMount'],
+  props: ['model', 'domains', 'options', 'perpage', 'url-read', 'method', 'readOnMount', 'onread'],
   data: function(){
     return {
       busy: false,
@@ -1167,7 +1167,10 @@ Vue.component("datasource", {
         vm.items = res.body.data.map(i => {
           i.selected = false;
           return i;
-        })
+        });
+        if (vm.onread){
+          vm.onread(vm.items);
+        }
         vm.paging.total = res.body.meta.total;
         vm._unblock();
       }, function(res){

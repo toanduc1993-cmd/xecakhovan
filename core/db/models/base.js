@@ -16,35 +16,35 @@ const DATATYPES = {
     JSON: "JSON"
 }
 
-class Model{
-    constructor(tableName, fields, db){
+class Model {
+    constructor(tableName, fields, db) {
         this.pool = db.pool;
         this.db = db;
         this.log = db.app.logger;
         this.tableName = tableName;
         this.fields = fields;
-        this.fields.updated_at = {datatype: DATATYPES.TIMESTAMPTZ, required: true, importable: false, label: "Ngày tạo"}
-        this.fields.created_at = {datatype: DATATYPES.TIMESTAMPTZ, required: true, importable: false, label: "Ngày cập nhật"}
+        this.fields.updated_at = { datatype: DATATYPES.TIMESTAMPTZ, required: true, importable: false, label: "Ngày tạo" }
+        this.fields.created_at = { datatype: DATATYPES.TIMESTAMPTZ, required: true, importable: false, label: "Ngày cập nhật" }
         this.columns = Object.keys(fields);
         this.selectable = Object.keys(fields);
         this.primaryKeys = [];
 
         this.selectable.push(`${tableName}.*`);
-        for(let c of this.columns){
+        for (let c of this.columns) {
             let field = this.fields[c];
             this.selectable.push(`${tableName}.${c}`);
-            if (this.fields[c].pk){
+            if (this.fields[c].pk) {
                 this.primaryKeys.push(c);
             }
-            if (field.relationship && field.relationship.model){
-                if (field.relationship.model === "self"){
+            if (field.relationship && field.relationship.model) {
+                if (field.relationship.model === "self") {
                     field.relationship.model = this;
                 }
-                if (typeof field.relationship.model === 'string'){
-                    try{
+                if (typeof field.relationship.model === 'string') {
+                    try {
                         let _model = db.getModel(field.relationship.model);
-                        field.relationship.model = _model;  
-                    }catch(e){
+                        field.relationship.model = _model;
+                    } catch (e) {
                         //neu model chua duoc dang ky?
                         continue;
                     }
@@ -56,9 +56,9 @@ class Model{
         }
     }
 
-    importable_fields(){
+    importable_fields() {
         return this.columns.map(c => {
-            if (this.fields[c].importable !== false){
+            if (this.fields[c].importable !== false) {
                 return {
                     field: c, label: this.fields[c].label || c,
                     required: this.fields[c].required
@@ -68,7 +68,7 @@ class Model{
         }).filter(c => c != null);
     }
 
-    get_fields(opts){
+    get_fields(opts) {
         let fields = this.columns.map(c => {
             let f = this.fields[c];
             let r = {
@@ -78,24 +78,24 @@ class Model{
                 datatype: f.datatype,
                 options: f.options
             }
-            if (f.relationship && f.relationship.model){
+            if (f.relationship && f.relationship.model) {
                 r.relationship = f.relationship.model.name;
             }
             return r;
         });
 
-        if (opts && opts.to_print === true){
+        if (opts && opts.to_print === true) {
 
         }
 
         return fields;
     }
 
-    async permissions(){
+    async permissions() {
         this._base_permissions();
     }
 
-    _base_permissions(){
+    _base_permissions() {
         return {
             read: `model_${this.tableName.replace(/_/g, '.')}_read`,
             write: `model_${this.tableName.replace(/_/g, '.')}_write`,
@@ -103,26 +103,26 @@ class Model{
         }
     }
 
-    async _drop(){
+    async _drop() {
         return this.pool.query(`DROP TABLE IF EXISTS ${this.tableName} CASCADE;`);
     }
-    async _create_table(){
-        let sql =  `CREATE TABLE IF NOT EXISTS ${this.tableName} (\n`;
+    async _create_table() {
+        let sql = `CREATE TABLE IF NOT EXISTS ${this.tableName} (\n`;
         let columns = this.columns;
         let defs = [];
         let constaints = [];
         let primaryKeys = [];
-        for(let i=0; i<columns.length; i++){
+        for (let i = 0; i < columns.length; i++) {
             let column = columns[i];
             let field = this.fields[columns[i]];
             let _definition = `${columns[i]} ${field.datatype}`;
-            if (field.unique) {_definition += " UNIQUE"}
-            if (field.required || field.pk) {_definition += " NOT NULL"}
-            if (field.default) {_definition += " DEFAULT " + field.default}
-            if (field.pk) {primaryKeys.push(column)}
+            if (field.unique) { _definition += " UNIQUE" }
+            if (field.required || field.pk) { _definition += " NOT NULL" }
+            if (field.default) { _definition += " DEFAULT " + field.default }
+            if (field.pk) { primaryKeys.push(column) }
             defs.push(_definition);
 
-            if (field.relationship){
+            if (field.relationship) {
                 constaints.push(`CONSTRAINT ${this.tableName}_${column}_fkey FOREIGN KEY (${column})
                     REFERENCES ${field.relationship.to} (${field.relationship.field || 'id'})  MATCH SIMPLE
                     ON UPDATE ${field.relationship.onupdate || 'NO ACTION'} ON DELETE ${field.relationship.ondelete || 'NO ACTION'}`);
@@ -130,17 +130,17 @@ class Model{
         }
         constaints.unshift(`PRIMARY KEY (${primaryKeys.join(',')})`);
         sql += defs.join(',\n');
-        sql += ",\n"+constaints.join(',\n');
+        sql += ",\n" + constaints.join(',\n');
         sql += ")";
         await this.pool.query(sql);
     }
-    async init(){
+    async init() {
         this.log.info(`Drops and create table ${this.tableName}`);
         await this._drop();
         await this._create_table();
     }
 
-    async sync(){
+    async sync() {
         await this._create_table();
         //TODO: remove column, constraints, etc...
         //This function can only add or modify column.
@@ -157,47 +157,47 @@ class Model{
         }
         let dbColumns = current.rows;
         //drop column
-        for(let i=0; i<dbColumns.length; i++){
+        for (let i = 0; i < dbColumns.length; i++) {
             let dbColumn = dbColumns[i];
-            if (!this.columns.includes(dbColumn.column_name)){
+            if (!this.columns.includes(dbColumn.column_name)) {
                 sql += `ALTER TABLE ${this.tableName} DROP COLUMN ${dbColumn.column_name};\n`
             }
         }
         //find new column
-        for(let i=0; i<this.columns.length; i++){
+        for (let i = 0; i < this.columns.length; i++) {
             let column = this.columns[i];
             let field = this.fields[column];
             let dbColumn = dbColumns.find(p => p.column_name == column);
-            if (dbColumn){
+            if (dbColumn) {
                 let dt = "";
-                if (dtmap[field.datatype.toLowerCase()]){
+                if (dtmap[field.datatype.toLowerCase()]) {
                     dt = dtmap[field.datatype.toLowerCase()]
-                }else{
+                } else {
                     dt = field.datatype;
                 }
                 let dt2 = dbColumn.udt_name;
-                if (dbColumn.character_maximum_length > 0){
+                if (dbColumn.character_maximum_length > 0) {
                     dt2 += `(${dbColumn.character_maximum_length})`;
                 }
-                if (dt.toLowerCase() != dt2.toLowerCase()){
+                if (dt.toLowerCase() != dt2.toLowerCase()) {
                     sql += `ALTER TABLE ${this.tableName} ALTER COLUMN ${column} TYPE ${dt};\n`
                 }
-                if (dbColumn.is_nullable == 'YES' && field.required){
+                if (dbColumn.is_nullable == 'YES' && field.required) {
                     sql += `ALTER TABLE ${this.tableName} ALTER COLUMN ${column} SET NOT NULL;\n`
                 }
-                if (dbColumn.is_nullable == 'NO' && field.required === false){
+                if (dbColumn.is_nullable == 'NO' && field.required === false) {
                     sql += `ALTER TABLE ${this.tableName} ALTER COLUMN ${column} SET NULL;\n`
                 }
                 //TODO: sync constaints
-            }else{
+            } else {
                 sql += `ALTER TABLE ${this.tableName} ADD COLUMN ${column} ${field.datatype}`;
-                if (field.unique) {sql += " UNIQUE"}
+                if (field.unique) { sql += " UNIQUE" }
                 if (field.required || field.pk) {
                     let _default = "";
-                    if (field.default){
+                    if (field.default) {
                         _default = field.default;
-                    }else{
-                        switch (field.datatype.toLowerCase()){
+                    } else {
+                        switch (field.datatype.toLowerCase()) {
                             case 'boolean':
                             case 'bool':
                                 _default = "false";
@@ -209,7 +209,7 @@ class Model{
                             case 'int2':
                             case 'float(12)': _default = "0"; break;
                             default: _default = "'nil'"; break;
-    
+
                         }
                     }
                     sql += ` NOT NULL DEFAULT ${_default}`;
@@ -221,37 +221,47 @@ class Model{
         return this.pool.query(sql);
     }
 
-    async search(domains, options){
-        let field = '*';
+    async search(domains, options) {
+        let field = this.tableName + '.*';
         options = options || {};
         if (options.fields) {
-            options.fields = this.selectable.filter(c => options.fields.includes(c) && (!options.includes || !options.includes.includes(c)))
-                                            .map(c => {
-                                                if (c == `${this.tableName}.*`){
-                                                    return c;
-                                                }
-                                                if (c.indexOf(`${this.tableName}.`) == 0){
-                                                    c = `${c} as ${c.replace(`${this.tableName}.`, '')}`;
-                                                }else if (c.indexOf('.') >= 0){
-                                                    c = `${c} as ${c.replace('_id.id', '_id').replace('.', '_')}`;
-                                                }
-                                                return c;
-                                            });
-            field = options.fields.join(',');
+            let select_fields = this.selectable.filter(c => options.fields.includes(c) && (!options.includes || !options.includes.includes(c)))
+                .map(c => {
+                    if (c == `${this.tableName}.*`) {
+                        return c;
+                    }
+                    if (c.indexOf(`${this.tableName}.`) == 0) {
+                        c = `${c} as ${c.replace(`${this.tableName}.`, '')}`;
+                    } else if (c.indexOf('.') >= 0) {
+                        c = `${c} as ${c.replace('_id.id', '_id').replace('.', '_')}`;
+                    }
+                    return c;
+                });
+            //should validate fields of join table?
+            if (options.joins) {
+                for(let join of options.joins){
+                    for(let f of options.fields){
+                        if (f.indexOf(join.by + '.') == 0){
+                            select_fields.push(`${f} AS ${f.replace('.', '_')}`);
+                        }
+                    }    
+                }
+            }
+            field = select_fields.join(',');
         }
         //neu co truong tim kiem trung va model co dinh nghia danh sach cac truong de tim kiem
-        if (options.q && this._query_search_fields){
-            for(let i=0; i<this._query_search_fields.length-1; i++){
+        if (options.q && this._query_search_fields) {
+            for (let i = 0; i < this._query_search_fields.length - 1; i++) {
                 domains.push("|");
             }
-            for(let f of this._query_search_fields){
+            for (let f of this._query_search_fields) {
                 domains.push([f, 'ILIKE', options.q]);
             }
         }
         //make sure all field in domains has table name to avoid name ambigious
-        for(let domain of domains){
-            if (Array.isArray(domain)){
-                if (domain[0].indexOf('.') < 0){
+        for (let domain of domains) {
+            if (Array.isArray(domain)) {
+                if (domain[0].indexOf('.') < 0) {
                     domain[0] = this.tableName + '.' + domain[0];
                 }
             }
@@ -259,12 +269,22 @@ class Model{
         let sql = utils.evalPrefix(domains);
         let where = sql.text;
         sql.text = `SELECT ${field} FROM ${this.tableName}`;
-        if (options.includes){
-            for(let column of options.includes){
+        if (options.includes) {
+            for (let column of options.includes) {
                 let _col = this.fields[column];
-                if (_col && _col.relationship){
+                if (_col && _col.relationship) {
                     let field = _col.relationship.field || 'id';
                     sql.text += ` LEFT JOIN ${_col.relationship.to} AS ${column} ON ${this.tableName}.${column} = ${column}.${field}`
+                }
+            }
+        }
+        if (options.joins) {
+            for (let join of options.joins) {
+                let _col = this.fields[join.by];
+                if (_col) {
+                    let other = this.db.getModel(join.to);
+                    let field = join.column || 'id';
+                    sql.text += ` LEFT JOIN ${other.tableName} as ${join.by} ON ${this.tableName}.${join.by} = ${join.by}.${field}`
                 }
             }
         }
@@ -272,24 +292,24 @@ class Model{
 
         if (options.orderBy) {
             let s = options.orderBy.split(' ');
-            if (this.columns.includes(s[0])){
+            if (this.columns.includes(s[0])) {
                 let d = s[1].toLowerCase() == 'asc' ? 'ASC' : 'DESC';
                 sql.text += ` ORDER BY ${s[0]} ${d}`;
             }
-        }else{
-            if (this.fields.id){
+        } else {
+            if (this.fields.id) {
                 sql.text += ` ORDER BY ${this.tableName}.id DESC`;
             }
         }
         if (options.limit && options.limit > 0) {
-            sql.text += ` LIMIT $${sql.values.length+1}`;
+            sql.text += ` LIMIT $${sql.values.length + 1}`;
             sql.values.push(options.limit);
         }
         if (options.offset && options.offset > 0) {
-            sql.text += ` OFFSET $${sql.values.length+1}`;
+            sql.text += ` OFFSET $${sql.values.length + 1}`;
             sql.values.push(options.offset);
         }
-        if (options.lock_update === true){
+        if (options.lock_update === true) {
             sql.text += ' FOR UPDATE';
         }
         this.log.debug(sql, "sql");
@@ -297,15 +317,15 @@ class Model{
         let result = await pool.query(sql);
         return result.rows;
     }
-    async count(domains, options){
+    async count(domains, options) {
         let opts = options || {};
         let sql = utils.evalPrefix(domains);
         let where = sql.text;
         sql.text = `SELECT COUNT(*) as total FROM ${this.tableName}`;
-        if (opts.includes){
-            for(let column of opts.includes){
+        if (opts.includes) {
+            for (let column of opts.includes) {
                 let _col = this.fields[column];
-                if (_col && _col.relationship){
+                if (_col && _col.relationship) {
                     let field = _col.relationship.field || 'id';
                     sql.text += ` LEFT JOIN ${_col.relationship.to} AS ${column} ON ${this.tableName}.${column} = ${column}.${field}`
                 }
@@ -314,70 +334,70 @@ class Model{
         sql.text += ` WHERE ${where}`;
         this.log.debug(sql, "sql");
         let result;
-        if (options && options._client){
+        if (options && options._client) {
             result = await options._client.query(sql);
-        }else{
+        } else {
             result = await this.pool.query(sql);
         }
         return result.rows[0].total;
     }
-    beforeUpdate(args, model){
+    beforeUpdate(args, model) {
         let _last_updated = new Date(args.updated_at);
-        if (_last_updated && _last_updated < model.updated_at){
+        if (_last_updated && _last_updated < model.updated_at) {
             throw new Error("This record has been changed");
         }
     }
 
-    validate(data, insert){
-        for(let column of this.columns){
+    validate(data, insert) {
+        for (let column of this.columns) {
             if (column == 'updated_at' || column == 'created_at') continue;
-            
+
             let field = this.fields[column];
             let label = field.label || column;
             let raw = data[column];
 
-            if (insert && field.required && !field.computed && (raw === undefined || raw === "" || raw === null)){
+            if (insert && field.required && !field.computed && (raw === undefined || raw === "" || raw === null)) {
                 throw new Error(`Trường "${label}" là bắt buộc`);
             }
-            if (raw === undefined || raw === null){
+            if (raw === undefined || raw === null) {
                 delete data[column];
                 continue;
             }
 
-            switch(field.datatype){
+            switch (field.datatype) {
                 case DATATYPES.SERIAL: continue; break;
                 case DATATYPES.SMALLINT:
-                case DATATYPES.INTEGER: 
-                    if (data[column] === ""){
+                case DATATYPES.INTEGER:
+                    if (data[column] === "") {
                         delete data[column];
                         continue;
                     }
                     data[column] = parseInt(data[column]); break;
                 case DATATYPES.FLOAT12:
-                case DATATYPES.FLOAT: 
-                    if (data[column] === ""){
+                case DATATYPES.FLOAT:
+                    if (data[column] === "") {
                         delete data[column];
                         continue;
-                    }    
+                    }
                     data[column] = parseFloat(data[column]); break;
-                case DATATYPES.TIMESTAMPTZ: 
-                    if (!moment(data[column]).isValid()){
+                case DATATYPES.TIMESTAMPTZ:
+                    if (!moment(data[column]).isValid()) {
                         throw new Error(`"${label}" không đúng địng dạng`);
                     }
-                break;
-                case DATATYPES.BOOLEAN: 
+                    break;
+                case DATATYPES.BOOLEAN:
                     data[column] = !!data[column]; break;
             }
-            if (data[column] === NaN){
+            if (data[column] === NaN) {
                 throw new Error(`"${label}" không phải là số.`);
             }
-            if (field.pk && (raw === undefined || raw === "" || raw === null)){
+            if (field.pk && (raw === undefined || raw === "" || raw === null)) {
                 throw new Error(`"${label}" là bắt buộc.`);
             }
         }
     }
 
-    async write(args, options){
+    async write(args, options) {
         let self = this;
         options = options || {};
         delete args.created_at;
@@ -386,106 +406,106 @@ class Model{
             text: "", values: []
         }
         let _update = false;
-        if (args._insert === true){
+        if (args._insert === true) {
 
-        }else if (this.fields.id && this.fields.id.datatype != "serial"){
+        } else if (this.fields.id && this.fields.id.datatype != "serial") {
             //id is not auto generate. need to decice whether to update
             //or insert based on whether it exists in db
-            if (!args.id){
+            if (!args.id) {
                 throw new Error(`"${this.fields.id.label || "id"}" không thể bỏ trống.`);
             }
             let record = await this.pool.query({
                 text: `SELECT id FROM ${this.tableName} WHERE id=$1`,
                 values: [args.id]
             });
-            if (record.rowCount > 0){
+            if (record.rowCount > 0) {
                 _update = true;
             }
-        }else{
+        } else {
             _update = args._update || !!args.id;
         }
 
-        if (options.write_only === true && _update){
+        if (options.write_only === true && _update) {
             return args;
         }
-        
+
         this.validate(args, !_update);
 
-        if (_update){
+        if (_update) {
             //update current record
             let _domains = [];
-            for(let pk of this.primaryKeys){
-                if (!args[pk]){
+            for (let pk of this.primaryKeys) {
+                if (!args[pk]) {
                     throw new Error("Missing primary key value: " + pk);
                 }
-                _domains.push([this.tableName+"."+pk, '=', args[pk]])
+                _domains.push([this.tableName + "." + pk, '=', args[pk]])
             }
             if (_domains.length == 0) throw new Error("Missing primary key value");
             let fields = Object.keys(args).filter(f => !self.primaryKeys.includes(f) && self.columns.includes(f));
             sql.values = fields.map(f => args[f]);
             //check if someone else modified the record
-            if (this.fields.id){ //this.fields.updated_at
+            if (this.fields.id) { //this.fields.updated_at
                 let dbrecord = await this.findOne(_domains);
                 //should await?
                 this.beforeUpdate(args, dbrecord);
                 let updated_fields = [];
-                for(let field of fields){
-                    if (dbrecord[field] != args[field]){
+                for (let field of fields) {
+                    if (dbrecord[field] != args[field]) {
                         if (this.fields[field].datatype == DATATYPES.TIMESTAMPTZ &&
-                            moment(dbrecord[field]).isSame(moment(args[field]))){
+                            moment(dbrecord[field]).isSame(moment(args[field]))) {
                             continue;
                         }
                         updated_fields.push(field);
                     }
                 }
-                if (updated_fields.length > 0){
+                if (updated_fields.length > 0) {
                     fields = updated_fields;
-                }else{
+                } else {
                     return dbrecord;
                 }
             }
             fields.push('updated_at');
             args.updated_at = new Date();
             sql.values = fields.map(f => args[f]);
-            let params = fields.map((f, i) => `${f}=$${i+1}`);
+            let params = fields.map((f, i) => `${f}=$${i + 1}`);
             sql.text = `UPDATE ${this.tableName} SET ${params.join(',')} WHERE `;
-            if (options.domains){
+            if (options.domains) {
                 _domains = _domains.concat(options.domains);
             }
             let _where = utils.evalPrefix(_domains, sql.values);
             sql.text += _where.text;
             sql.values = _where.values;
-        }else{
+        } else {
             args.created_at = new Date();
             args.updated_at = args.created_at;
             let fields = Object.keys(args).filter(f => self.columns.includes(f));
-            if (args._insert !== true && this.fields.id && this.fields.id.datatype == "serial"){
+            if (args._insert !== true && this.fields.id && this.fields.id.datatype == "serial") {
                 fields = fields.filter(f => f != 'id');
             }
             sql.values = fields.map(f => args[f]);
-            let params = fields.map((f, i) => '$'+(i+1));
+            let params = fields.map((f, i) => '$' + (i + 1));
             sql.text = `INSERT INTO ${this.tableName} (${fields.join(',')}) VALUES (${params.join(',')})`;
         }
         let returning = 'id';
-        if (!this.fields.id){
+        if (!this.fields.id) {
             returning = false;
         }
-        if (options){
-            if (options.return !== undefined){
+        if (options) {
+            if (options.return !== undefined) {
                 returning = options.return;
             }
         }
-        if (returning){
+        if (returning) {
             sql.text += ' RETURNING ' + returning;
         }
         let result;
         this.log.debug(sql, "sql");
-        if (options._client){
+        if (options._client) {
             result = await options._client.query(sql);
-        }else{
+        } else {
             result = await this.pool.query(sql);
         }
-        if (result.rowCount == 0){
+        if (result.rowCount == 0) {
             return false;
         }
         //at this point, we successfully update or create model.
@@ -496,48 +516,48 @@ class Model{
         this.db.publish(channel, JSON.stringify(r));
         return r;
     }
-    async remove(domains, options){
+    async remove(domains, options) {
         let sql = utils.evalPrefix(domains);
         let _protected = '';
-        if (this.PROTECT_ID_BELOW !== undefined){
+        if (this.PROTECT_ID_BELOW !== undefined) {
             _protected = `id > ${this.PROTECT_ID_BELOW} AND `;
         }
         sql.text = `DELETE FROM ${this.tableName} WHERE ${_protected} ${sql.text}`;
         let result;
-        if (options && options._client){
+        if (options && options._client) {
             result = await options._client.query(sql);
-        }else{
+        } else {
             result = await this.pool.query(sql);
         }
-        this.db.publish(`${this.name}:delete`, JSON.stringify({count: result.rowCount}));
+        this.db.publish(`${this.name}:delete`, JSON.stringify({ count: result.rowCount }));
         return result;
     }
-    async read(domains, options){
+    async read(domains, options) {
         return this.search(domains, options)
     }
-    async findById(id, options){
+    async findById(id, options) {
         let records = await this.search([[this.tableName + '.id', '=', id]], options);
-        if (records.length != 1){
+        if (records.length != 1) {
             throw new Error(`Cannot find ${this.name} with id ${id}`);
         }
         return records[0];
     }
-    async findOne(domains, options){
+    async findOne(domains, options) {
         let records = await this.search(domains, options);
-        if (records.length != 1){
+        if (records.length != 1) {
             throw new Error(records.length > 1 ? "More than 1 record found" : "No record found");
         }
         return records[0];
     }
 
-    _read_for_print(domains, options){
+    _read_for_print(domains, options) {
         return this.read(domains, options);
     }
-    
-    _import(args, opts){
+
+    _import(args, opts) {
         return this.write(args, opts);
     }
-    _user_can(action){
+    _user_can(action) {
         return this.db.app.auth.user_can(this.user, action);
     }
 }
