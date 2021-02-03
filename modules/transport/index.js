@@ -80,6 +80,5 @@ nav.register([
     },
 
 ])
-console.log("load module transport");
 
 module.exports = root;

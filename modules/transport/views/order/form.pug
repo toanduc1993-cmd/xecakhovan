@@ -20,7 +20,6 @@ block subheader
           i.flaticon2-add-1
         button.btn.btn-icon.btn-warning(@click="dl_inventory.visible=true", title="Thêm từ phiếu xuất/nhập", :disabled="!editable")
           i.flaticon2-add
-
         |&nbsp;&nbsp;&nbsp;&nbsp;
         button.btn.btn-icon.btn-success(@click="set_ready()", title="Chuẩn bị xong", :disabled="!editable")
           i.fa.fa-check
@@ -237,11 +236,13 @@ block script
               let exist = this.model.lines.find(l => l.product == name);
               if (exist){
                 exist.quantity += line.qty_approved_unit;
+                exist.wh_sources.push({id: line.id, quantity: line.qty_approved_unit});
               }else{
                 this.model.lines.push({
                   selected: false, status: 1, product: name,
                   product_code: line.product_code,
                   quantity: line.qty_approved_unit,
+                  wh_sources: [{id: line.id, quantity: line.qty_approved_unit}]
                 });
               }
             }

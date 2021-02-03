@@ -148,6 +148,7 @@ class TpOrder extends Model {
             }
             return l;
         });
+        const TpOrderWh = this.db.getModel('tp.order.wh');
         let _client = await this.pool.connect();
         try{
             //start transaction
@@ -158,7 +159,24 @@ class TpOrder extends Model {
             }
             for(let line of new_lines){
                 line.tporder = order.id;
-                await this.lines.write(line, {_client});
+                let rs = await this.lines.write(line, {_client});
+                if (line.wh_sources){
+                    for(let sl of line.wh_sources){
+                        //check if it dupplicate
+                        let c = await TpOrderWh.count([['inventory_line', '=', sl.id]], {_client});
+                        //TODO: if quantity is less than the quantity of the source line
+                        // it is still possible to add.
+                        // however, to keep it simple, just check if is exist 
+                        if (c > 0){
+                            throw new Error(`Dòng "${line.product}" đã được thêm vào vận đơn khác.`)
+                        }
+                        await TpOrderWh.write({
+                            inventory_line: sl.id,
+                            torder_line: rs.id,
+                            quantity: sl.quantity
+                        }, {_client})
+                    }    
+                }
             }
             await _client.query("COMMIT");
             return order;
