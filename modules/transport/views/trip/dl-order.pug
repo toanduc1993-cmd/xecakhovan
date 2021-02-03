@@ -1,0 +1,91 @@
+script(type="text/x-template", id="dlorder")
+  .modal(data-backdrop='static', aria-hidden='false', ref="modal")
+    .modal-dialog.modal-xl
+      .modal-content
+        .modal-header
+          h5.modal-title Chọn vận đơn
+          button.close(type='button', @click="close()")
+        .modal-body
+          search-box(model="tp.order", v-model="domains", :search-fields="['tp_order.code', 'tp_order.reference']", :favourite="false")
+          .my-datatable
+            datasource(model='tp.order', ref="datasource", :domains="domains", :options="options", :onread="onread")
+              template(v-slot:default="data")
+                table.table.table-striped.table-hover
+                  thead.my-datatable__head
+                    tr.heading(role='row')
+                      th(width="50px")
+                        
+                      th(is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
+                      th(is="sorting-cell", title="Tham chiếu", field="reference", @sorting="data.sort")
+                      th(is="sorting-cell", title="Ngày dự kiến", field="planned_date", @sorting="data.sort")
+                      th(is="sorting-cell", title="Từ", field="pickup", @sorting="data.sort")
+                      th(is="sorting-cell", title="Đến", field="drop_point", @sorting="data.sort")
+                      th(is="sorting-cell", title="Ngày cập nhật", field="updated_at", @sorting="data.sort")
+                  tbody
+                    tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                      td 
+                        label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                          input(type="checkbox", v-model="item.selected", @change="select(item)")
+                          span
+                      td {{item.code}}
+                      td {{item.reference}}
+                      td {{item.planned_date | date}}
+                      td 
+                        | {{item.pickup_line1}}, {{item.pickup_ward}}, {{item.pickup_district}}, {{item.pickup_province}}
+                      td 
+                        | {{item.drop_point_line1}}, {{item.drop_point_ward}}, {{item.drop_point_district}}, {{item.drop_point_province}}
+                      td {{item.updated_at | datetime}}
+        .modal-footer
+          button.btn.btn-default(type='button', @click="close()") Đóng
+          button.btn.btn-primary(type='button', @click="finish()") Chọn 
+script.
+  Vue.component('dl-order', {
+    template: '#dlorder',
+    props: {
+      visible: {type: Boolean, default: false}
+    },
+    data: function(){
+      return {
+        domains: [['status', '=', 20]],
+        selected: {},
+        options: {
+          read: true,
+          includes: ['pickup', 'drop_point'],
+          fields: ['tp_order.*', 'pickup.line1', 'pickup.province', 'pickup.district', 'pickup.ward'
+          , 'drop_point.line1', 'drop_point.province', 'drop_point.district', 'drop_point.ward']}
+      }
+    },
+    watch: {
+      visible: function(val){
+        $(this.$refs.modal).modal(val == true ? 'show' : 'hide');
+      }
+    },
+    mounted: function(){
+    },
+    methods: {
+      select(item){
+        if (item.selected){
+          this.selected[item.id] = item;
+        }else{
+          delete this.selected[item.id];
+        }
+      },
+      onread(items){
+        for(let item of items){
+          if (this.selected[item.id]){
+            item.selected  = true;
+          }
+        }
+      },
+      finish(){
+        //send selected
+        this.$emit('selected', Object.values(this.selected));
+        this.close();
+      },
+      edit(){},
+      close(){
+        this.visible = false;
+        this.$emit('update:visible', this.visible);
+      }
+    }
+  })

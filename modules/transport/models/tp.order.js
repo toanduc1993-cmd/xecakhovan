@@ -1,0 +1,213 @@
+const {Model, DATATYPES} = require('template-core').models;
+const {moneyToText} = require('template-core').utils;
+const moment = require('moment');
+const auth = require('../auth');
+
+class TpLine extends Model {
+    constructor(db, order){
+        super("tp_order_line", {
+            id: {pk: true, datatype: "serial", label: 'ID'},
+            tporder: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: order || 'tp.order', ondelete: "CASCADE"}, label: 'Vận đơn'},
+            quantity: {datatype: DATATYPES.FLOAT, required: true, label: 'Số lượng'},
+            product: {datatype: DATATYPES.STRING_LONG, required: true, label: 'Sản phẩm'},
+            product_code: {datatype: DATATYPES.SHORT_STRING, label: 'Mã Sản phẩm'},
+            weight: {datatype: DATATYPES.FLOAT, label: 'Trọng lượng'},
+            size_h: {datatype: DATATYPES.FLOAT, label: 'Cao'},
+            size_w: {datatype: DATATYPES.FLOAT, label: 'Rộng'},
+            size_d: {datatype: DATATYPES.FLOAT, label: 'Sâu'},
+        }, db);
+    }
+}
+
+class TpOrder extends Model {
+    constructor(db){
+        super("tp_order", {
+            id: {pk: true, datatype: "serial", label: 'ID'},
+            code: {datatype: DATATYPES.SHORT_STRING, required: true, unique: true, label: 'Mã'},
+            pickup: {datatype: DATATYPES.INTEGER, relationship: {model: 'res.address'}, required: true, label: 'Địa chỉ lấy hàng'},
+            drop_point: {datatype: DATATYPES.INTEGER, relationship: {model: 'res.address'}, required: true, label: 'Địa chỉ giao hàng'},
+            reference: {datatype: DATATYPES.SHORT_STRING, label: 'Tham chiếu'},
+            effective_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày thực hiện'},
+            planned_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày dự kiến'},
+            planned_time: {datatype: DATATYPES.STRING, label: 'Thời gian'},
+            status: {datatype: DATATYPES.INTEGER, required: true, label: 'Trạng thái'},
+            notes: {datatype: DATATYPES.STRING, label: 'Ghi chú'},
+            is_cod: {datatype: DATATYPES.BOOLEAN, label: 'COD', required: true, default: false},
+            cod_amount: {datatype: DATATYPES.INTEGER, label: 'Thu hộ', default: 0},
+            deliver_time: {datatype: DATATYPES.STRING, label: 'Thời gian giao'},
+            receiver_name: {datatype: DATATYPES.STRING, label: 'Tên người nhận', required: true},
+            receiver_phone: {datatype: DATATYPES.SHORT_STRING, label: 'SĐT người nhận', required: true},
+        }, db)
+
+        this.lines = new TpLine(db, this);
+        this.statuses = {
+            DRAFT: {id: 1, text: "Mới"},
+            READY: {id: 20, text: "Sẵn sàng"},
+            PICKED: {id: 30, text: "Đang vận chuyển"},
+            DELIVERED: {id: 35, text: "Đã giao"},
+            COMPLETED: {id: 80, text: "Hoàn thành"},
+            CANCELLED: {id: 99, text: "Hủy"},
+        }
+
+        this.fields.status.options = Object.values(this.statuses);
+        this.sequence = db.getModel("res.sequence");
+        db.register_instance("tp.order.line", this.lines);
+    }
+
+    permissions(){
+        return {
+            read: auth.VIEW.id,
+            delete: auth.DELETE.id,
+            write: auth.MANAGE.id,
+            ready: auth.STATUS_READY.id
+        }
+    }
+    async init(){
+        await super.init();
+    }
+    async sync(){
+        await super.sync();
+    }
+    async _write(data, options){
+        return super.write(data, options)
+    }
+    async _update_status_forced(id, target, options){
+
+        return super.write({
+            id,
+            status: target
+        }, options);
+    }
+    async _update_status(id, pre, target){
+        let order = await this.findById(id);
+        //this status checking is not 100% guaranted
+        if ((Array.isArray(pre) && pre.includes(order.status)) ||
+            order.status == pre) {
+            let _client = await this.pool.connect();
+            try{
+                _client.query("BEGIN");
+                // this.history.write({
+                //     order_id: order.id,
+                //     status: target,
+                //     action: note || "Thay đổi trạng thái",
+                //     actor: this.user.username
+                // }, {_client});
+                let rs = await super.write({
+                    id,
+                    status: target
+                }, {_client});
+                _client.query("COMMIT");
+                await this.db.log(this.user.username, 'Cập nhật trạng thái vận đơn', 'tp.order.update', {id, from: order.status, to: target}, id);
+                return rs;
+            }catch (e) {
+                await _client.query("ROLLBACK");
+                throw e;
+            } finally {
+                _client.release();
+            }
+        } else {
+            throw new Error("Không thể thay đổi trạng thái.")
+        }
+    }
+    async ready(id){
+        return this._update_status(id, this.statuses.DRAFT.id, this.statuses.READY.id);
+    }
+    async write(data, options){
+        let lines = data.lines;
+        //TODO: save history
+        let current_lines = [];
+        if (data.id){
+            //TODO: check trang thai.
+            let inv = await this.findById(data.id);
+            if (inv.status != this.statuses.DRAFT.id){
+                throw new Error('Không thể cập nhật ở trạng thái này');
+            }
+            current_lines = await this.lines.search([['tporder', '=', data.id]]);
+            delete data.code;
+            delete data.status;
+            //effective_date?
+            //can be update if status is draft
+            //delete data.source;
+            //delete data.destination;
+        }else{
+            let sequence = await this.sequence.findById('tp.order.seq');
+            data.code = await this.sequence.generate(sequence, data);
+            data.status = this.statuses.DRAFT.id;
+            delete data.effective_date;
+        }
+        //prepare lines
+        let unchanged_ids = lines.filter(l => l.id).map(l => l.id);
+        let should_removed = current_lines.filter(l => {
+            return !unchanged_ids.includes(l.id);
+        });
+        //re-use line id. be carefull when map line with order.
+        let new_lines = lines.filter(l => l.quantity > 0).map(l => {
+            if (!l.id && should_removed.length > 0){
+                let line = should_removed.pop();
+                l.id = line.id;
+            }
+            return l;
+        });
+        let _client = await this.pool.connect();
+        try{
+            //start transaction
+            await _client.query("BEGIN");
+            let order = await super.write(data, {_client});
+            for(let line of should_removed){
+                await this.lines.remove([['id', '=', line.id]], {_client});
+            }
+            for(let line of new_lines){
+                line.tporder = order.id;
+                await this.lines.write(line, {_client});
+            }
+            await _client.query("COMMIT");
+            return order;
+        }catch(e){
+            await _client.query("ROLLBACK");
+            throw e;
+        } finally {
+            _client.release();
+        }
+    }
+    async search(domains, options){
+        if (options && options.read){
+            return this.read(domains, options);
+        }
+        return super.search(domains, options);
+    }
+    async read(domains, options){
+        let records = await super.search(domains, options);
+        for(let i=0; i<records.length; i++){
+            let record = records[i];
+            let items = await this.lines.search([['tporder', '=', record.id]]);
+            record.lines = items;
+            record.product_desc = items.map(item => {
+                return item.product + ' SL: ' + item.quantity
+            }).join('\n');
+            record.pickup_address = [record.pickup_line1, record.pickup_ward, record.pickup_district, record.pickup_province].join(', ');
+            record.drop_point_address = [record.drop_point_line1, record.drop_point_ward, record.drop_point_district, record.drop_point_province].join(', ');
+        }
+        return records;
+    }
+    async remove(domains, options){
+        if (domains){
+            domains.push(['status', '=', this.statuses.DRAFT.id])
+        }else{
+            domains = [['status', '=', this.statuses.DRAFT.id]];
+        }
+        return super.remove(domains, options);
+    }
+    async _read_for_print(domains, options, req){
+        let records = await super.search(domains, options);
+        for(let i=0; i<records.length; i++){
+            let record = records[i];
+            let items = await this.lines.search([['tporder', '=', records[i].id]], {
+                orderBy: 'id ASC',
+            });
+            record.lines = items;
+        }
+        return records;
+    }
+}
+
+module.exports = TpOrder;

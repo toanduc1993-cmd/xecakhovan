@@ -1,0 +1,222 @@
+extends /layout 
+block vars
+  - var title = "Danh Sách Kho"
+  - var modelId = "wh.warehouse"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      button.btn.btn-label-success.btn-bold(@click="create")
+        | Create
+      search-box(model="wh.warehouse", :domains="domains", :search-fields='["code", "name"]')
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="_export")
+                  i.kt-nav__link-icon.flaticon2-download-symbol
+                  span.kt-nav__link-text Export
+              li.kt-nav__item
+                a.kt-nav__link(href='#')
+                  i.kt-nav__link-icon.flaticon2-layers-1
+                  span.kt-nav__link-text Import
+              li.kt-nav__separator
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="remove")
+                  i.kt-nav__link-icon.flaticon2-trash
+                  span.kt-nav__link-text Delete
+
+block main
+  .row
+    .col-md-12
+      .kt-portlet#table_main
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title #{title}
+          
+        .kt-portlet__body.kt-portlet__body--fit
+          .kt-section
+            .kt-section__content.my-datatable
+              datasource(:model="modelId", :domains="domains", ref="datasource")
+                template(v-slot:default="data")
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th(width="50px")
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
+                            span
+                        th(is="sorting-cell", title="ID", field="id", @sorting="data.sort")
+                        th(is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
+                        th(is="sorting-cell", title="Tên", field="name", @sorting="data.sort")
+                        th(is="sorting-cell", title="Loại kho", field="type", @sorting="data.sort")
+                        th(is="sorting-cell", title="Hoạt động", field="active", @sorting="data.sort")
+                        th
+                    tbody
+                      tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                        td 
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="item.selected")
+                            span
+                        td(@click="edit(item)").cursor-pointer {{item.id}}
+                        td(@click="edit(item)").cursor-pointer {{item.code}}
+                        td(@click="edit(item)").cursor-pointer {{item.name}}
+                        td(@click="edit(item)").cursor-pointer {{item.type}}
+                        td(@click="edit(item)").cursor-pointer {{item.active}}
+                        td
+                          a(href="javascript:;", @click="open_dl_user(item)") Người dùng
+
+    //- 
+    #user_modal.modal(data-backdrop='static', aria-hidden='false')
+      .modal-dialog.modal-lg
+        .modal-content
+          .modal-header
+            h5.modal-title {{dl_user.title}}
+            button.close(type='button', data-dismiss='modal', aria-hidden='true')
+          .modal-body
+            .form-group.row
+              label.col-md-2 Người dùng
+              .col-md-6
+                model-select(model="user", v-model="dl_user.user", value-key="party_id", label="name")
+              .col
+                button.btn.btn-primary(@click="dl_user_add") Thêm 
+                |  
+                button.btn.btn-danger(@click="dl_user_remove") Xóa
+            .my-datatable
+              datasource(model="wh.warehouse.user", :domains="dl_user.domains", :options="dl_user.options", ref="wh_user")
+                template(v-slot:default="data")
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th(width="50px")
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
+                            span
+                        th(is="sorting-cell", title="ID", field="id", @sorting="data.sort")
+                        th(is="sorting-cell", title="Tên", field="party", @sorting="data.sort")
+                    tbody
+                      tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                        td 
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="item.selected")
+                            span
+                        td().cursor-pointer {{item.id}}
+                        td().cursor-pointer {{item.party_name}}
+          .modal-footer
+            button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+
+    #form_modal.modal(data-backdrop='static', aria-hidden='false')
+      .modal-dialog.modal-lg
+        .modal-content
+          .modal-header
+            h5.modal-title {{modal.title}}
+            button.close(type='button', data-dismiss='modal', aria-hidden='true')
+          .modal-body
+            .form-group
+              label Mã 
+              input.form-control(type='text', required='required', autocomplete='off', v-model="modal.form.code")
+            .form-group
+              label Tên
+              input.form-control(type='text', v-model="modal.form.name")
+            .form-group
+              label Loại kho 
+              select.form-control(v-model="modal.form.type")
+                each opt in types
+                  option(value=opt.id) #{opt.text}
+            .form-group
+              label.kt-checkbox.kt-checkbox--brand()
+                input(type="checkbox", v-model="modal.form.active")
+                | Hoạt động
+                span
+              
+          .modal-footer
+            button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+            button.btn.btn-primary(type='button', @click="_save") Lưu lại
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  include /components/searchBox
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script.
+    var templateModel = { name: '', code: '', type: 'warehouse', active: true};
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        options: {},
+        domains: [],
+        modelId: '#{modelId}',
+        modal: {
+          title: "",
+          _origin: null,
+          form: Object.assign({}, templateModel)
+        },
+        dl_user: {
+          title: 'Danh sách người dùng',
+          user: '',
+          domains: [],
+          options: {
+            includes: ['party'],
+            fields: ['wh_warehouse_user.*', 'party.name']
+          }
+        }
+      },
+      mounted: function(){
+        this.search();
+      },
+      methods: {
+        open_dl_user(item){
+          $('#user_modal').modal('show');
+          this.dl_user.domains = [['warehouse', '=', item.id]];
+          this.dl_user.item = item;
+        },
+        dl_user_remove(){
+          this.$refs.wh_user.remove();
+        },
+        dl_user_add(){
+          var datasource = this.$refs.wh_user;
+          this.$refs.wh_user.save({
+            warehouse: this.dl_user.item.id,
+            party: this.dl_user.user
+          }, (err) => {
+            datasource.read();
+          })
+        },
+        search: function(){
+          this.$refs.datasource.read();
+        },
+        _export: function(){
+          this.$refs.datasource.export();
+        },
+        remove: function(){
+          this.$refs.datasource.remove();
+        },
+        edit: function(item){
+          var vm = this;
+          this.$refs.datasource.get(item.id).then(function(res){
+            vm.modal._origin = _.cloneDeep(res.body.data);
+            vm.modal.form = res.body.data;
+            vm.modal.title = "Cập nhật: " + vm.modal.form.name;
+            $('#form_modal').modal('show');
+          });
+        },
+        _save: function(){
+          this.$refs.datasource.save(this.modal.form, (err) => {
+            if (err){
+            }else{
+              $('#form_modal').modal('hide');
+            }
+          })
+        },
+        create: function(){
+          this.modal.title = "Tạo mới";
+          this.modal.form = Object.assign({}, templateModel);
+          $('#form_modal').modal('show');
+        },
+      }
+    });

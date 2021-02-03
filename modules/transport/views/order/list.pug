@@ -1,0 +1,138 @@
+extends /layout 
+block vars
+  - var title  = "Vận đơn"
+  - var modelId = "tp.order"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      a.btn.btn-label-success.btn-bold(href=url('tp-orders-form'))
+        | Thêm
+      search-box(model="tp.order", v-model="domains", :search-fields="['tp_order.code', 'tp_order.reference']" daterange='tp_order.created_at')
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="_export")
+                  i.kt-nav__link-icon.flaticon2-download-symbol
+                  span.kt-nav__link-text Export
+              li.kt-nav__item
+                a.kt-nav__link(href='#')
+                  i.kt-nav__link-icon.flaticon2-layers-1
+                  span.kt-nav__link-text Import
+              li.kt-nav__separator
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="remove")
+                  i.kt-nav__link-icon.flaticon2-trash
+                  span.kt-nav__link-text Delete
+
+block main
+  .row
+    .col-md-12
+      .kt-portlet#table_main
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title #{title}
+              small Hiện thị {{meta.display_from}}-{{meta.display_to}} trong tổng số {{meta.total}} phiếu
+          
+        .kt-portlet__body.kt-portlet__body--fit
+          .kt-section
+            .kt-section__content.my-datatable
+              datasource(model=modelId, ref="datasource", :domains="domains", :options="options", @read='data_read')
+                template(v-slot:default="data")
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th(width="50px")
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
+                            span
+                        th(is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
+                        th(is="sorting-cell", title="Tham chiếu", field="reference", @sorting="data.sort")
+                        th(is="sorting-cell", title="Ngày thực tế", field="effective_date", @sorting="data.sort")
+                        th(is="sorting-cell", title="Ngày dự kiến", field="planned_date", @sorting="data.sort")
+                        th(is="sorting-cell", title="Từ", field="pickup", @sorting="data.sort")
+                        th(is="sorting-cell", title="Đến", field="drop_point", @sorting="data.sort")
+                        th(is="sorting-cell", title="Trạng thái", field="status", @sorting="data.sort")
+                        th(is="sorting-cell", title="Ngày cập nhật", field="updated_at", @sorting="data.sort")
+                    tbody
+                      tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                        td 
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="item.selected")
+                            span
+                        td(@click="edit(item)").cursor-pointer {{item.code}}
+                        td(@click="edit(item)").cursor-pointer {{item.reference}}
+                        td(@click="edit(item)").cursor-pointer {{item.effective_date | date}}
+                        td(@click="edit(item)").cursor-pointer {{item.planned_date | date}}
+                        td(@click="edit(item)").cursor-pointer 
+                          | {{item.pickup_line1}}, {{item.pickup_ward}}, {{item.pickup_district}}, {{item.pickup_province}}
+                        td(@click="edit(item)").cursor-pointer 
+                          | {{item.drop_point_line1}}, {{item.drop_point_ward}}, {{item.drop_point_district}}, {{item.drop_point_province}}
+                        td(@click="edit(item)").cursor-pointer 
+                          span(:class='{"kt-font-success": item.status==3}') {{status_text(item)}}
+                        td(@click="edit(item)").cursor-pointer {{item.updated_at | datetime}}
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  link(rel='stylesheet', href='/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.css')
+block script
+  include /components/searchBox
+  script(src="/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.js")
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script.
+    var templateModel = { };
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        options: {
+          includes: ['pickup', 'drop_point'],
+          fields: ['tp_order.*', 'pickup.line1', 'pickup.province', 'pickup.district', 'pickup.ward'
+          , 'drop_point.line1', 'drop_point.province', 'drop_point.district', 'drop_point.ward']
+        },
+        domains: [],
+        status: !{JSON.stringify(status)},
+        modelId: '#{modelId}',
+        modal: {
+          title: "",
+          _origin: null,
+          form: Object.assign({}, templateModel)
+        },
+        meta: {total: 0, page: 1, display_from: 0, display_to: 0}
+      },
+      computed: {
+      },
+      mounted: function(){
+      },
+      methods: {
+        data_read(data){
+          this.meta = data.meta;
+          this.meta.display_from = (data.meta.page - 1) * data.meta.perpage + 1;
+          this.meta.display_to = this.meta.display_from + data.data.length - 1;
+        },
+        status_text(item){
+          if (this.status[item.status]){
+            return this.status[item.status].text
+          }
+          return '-';
+        },
+        search: function(){
+          this.$refs.datasource.read();
+        },
+        _export: function(){
+          this.$refs.datasource.export();
+        },
+        remove: function(){
+          this.$refs.datasource.remove();
+        },
+        edit: function(item){
+          location.href = '#{url("tp-orders-form")}?id=' + item.id;
+        },
+      }
+    });

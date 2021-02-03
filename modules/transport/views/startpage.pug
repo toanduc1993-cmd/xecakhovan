@@ -1,0 +1,35 @@
+extends /layout 
+block vars
+  - var title = "Goods Transport"
+  - subheaderEnabled = false
+//- Step
+block subheader
+
+block main
+  .kt-portlet
+    .kt-portlet__body.kt-portlet__body--fit
+      .row.row-no-padding.row-col-separator-xl
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  include /components/searchBox
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script.
+    var templateModel = { name: '', code: '', warehouse: 0};
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        stats: {receive: {}, ship: {}},
+      },
+      mounted: function(){
+        this.search();
+      },
+      methods: {
+        search: function(){
+          
+        },
+      }
+    });
