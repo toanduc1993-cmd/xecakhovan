@@ -8,7 +8,7 @@ var root = {
     prefix: "/admin/transport",
     name: 'Transport',
     permissions: p,
-    startpage: 'tp-startpage',
+    startpage: 'tp-orders',
     router: core.Router(),
     models: [
         'tp.order', 'tp.vehicle', 'tp.driver', 'tp.trip', 'tp.order.history',
