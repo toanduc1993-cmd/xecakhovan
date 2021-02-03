@@ -127,6 +127,9 @@ block main
                 each opt in types
                   option(value=opt.id) #{opt.text}
             .form-group
+              label Địa chỉ
+              address-input(v-model="modal.form.address")
+            .form-group
               label.kt-checkbox.kt-checkbox--brand()
                 input(type="checkbox", v-model="modal.form.active")
                 | Hoạt động
@@ -140,6 +143,7 @@ block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
 block script
   include /components/searchBox
+  include /components/addressInput
   script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
   script.

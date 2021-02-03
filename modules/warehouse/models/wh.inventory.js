@@ -1119,6 +1119,18 @@ class WhInventory extends Model {
         }
     }
 
+    async search(domains, options){
+        let rows = await super.search(domains, options);
+        let map = {};
+        for(let s of Object.values(this.statuses)){
+            map[s.id] = s;
+        }
+        for(let row of rows){
+            row.status_text = map[row.status] ? map[row.status].text : '-';
+        }
+        return rows;
+    }
+
     async read(domains, options){
         let records = await super.search(domains, options);
         const Product = this.db.getModel("product");
