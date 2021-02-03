@@ -5,7 +5,7 @@ block vars
 block subheader
   #kt_subheader.kt-subheader.kt-grid__item
     .kt-subheader__main
-      a.btn.btn-label-success.btn-bold(href=url('tp-orders-form'))
+      a.btn.btn-label-success.btn-bold(href=url('tp-trip-form'))
         | Thêm
       search-box(model=modelId, v-model="domains", daterange='tp_trip.created_at')
     .kt-subheader__toolbar
@@ -123,7 +123,7 @@ block script
           this.$refs.datasource.remove();
         },
         edit: function(item){
-          location.href = '#{url("tp-orders-form")}?id=' + item.id;
+          location.href = '#{url("tp-trip-form")}?id=' + item.id;
         },
       }
     });

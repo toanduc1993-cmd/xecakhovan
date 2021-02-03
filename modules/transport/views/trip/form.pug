@@ -5,10 +5,10 @@ block vars
 block subheader
   #kt_subheader.kt-subheader.kt-grid__item
     .kt-subheader__main
-      a.btn.btn-secondary(href=url("tp-orders"))
+      a.btn.btn-secondary(href=url("tp-get", {folder: 'trip', file: 'list'}))
         i.flaticon2-back
         | Quay lại
-      h3.kt-subheader__title #{title}: {{model.code}}
+      h3.kt-subheader__title #{title}: \#{{model.id}}
       
     .kt-subheader__toolbar
       .kt-subheader__wrapper
@@ -17,11 +17,9 @@ block subheader
         button.btn.btn-icon.btn-primary(@click="add_blank()", title="Thêm dòng", :disabled="!editable")
           i.flaticon2-add-1
         |&nbsp;&nbsp;&nbsp;&nbsp;
-        button.btn.btn-icon.btn-success(@click="set_ready()", title="Chuẩn bị xong", :disabled="!editable")
+        button.btn.btn-icon.btn-success(@click="set_done()", title="Đã hoàn thành")
           i.fa.fa-check
         |&nbsp;&nbsp;&nbsp;&nbsp;
-        button.btn.btn-icon.btn-danger(@click="line_cancel", title="Hủy")
-          i.fa.fa-ban
         button.btn.btn-icon.btn-danger(@click="line_delete()", title="Xóa dòng", :disabled="!editable")
           i.flaticon2-trash
         .dropdown.dropdown-inline()
@@ -53,12 +51,22 @@ block main
                     label Lái xe
                     model-select(model='tp.driver', label='name', v-model="model.driver")
                   .form-group
-                    label Ngày dự xuất phát
+                    label Phụ xe
+                    party-input(v-model="model.assistant")
+                  .form-group
+                    label Ngày xuất phát
                     date-picker(v-model="model.planned_date")
+                  .form-group
+                    label Thời gian
+                    el-select(v-model="model.planned_time", filterable, allow-create)
+                      el-option(value="Sáng")
+                      el-option(value="Chiều")
+                      el-option(value="Giờ hành chính")
                   .form-group
                     label Trạng thái
                     select.form-control(type='text', v-model="model.status", disabled)
-                     
+                      each t in statuses
+                        option(value=t.id) #{t.text} 
                   .form-group
                     label Ghi chú 
                     textarea.form-control(type='text', v-model="model.notes", row="5")
@@ -83,6 +91,7 @@ block main
                     th Người nhận 
                     th SĐT
                     th Trạng thái
+                    th
                     
                 tbody
                   tr(v-for="item in model.lines")
@@ -94,20 +103,29 @@ block main
                     td {{item.order.planned_date | date}}
                     td 
                       pre {{item.order.product_desc}}
-                    td {{item.order.pickup}}
-                    td {{item.order.drop_point}}
+                    td {{item.order.pickup_address}}
+                    td {{item.order.drop_point_address}}
                     td {{item.order.notes}}
                     td {{item.order.cod_amount}}
                     td {{item.order.receiver_name}}
                     td {{item.order.receiver_phone}}
-                    td đã giao/chưa giao
+                    td {{statuses[item.status] || '-'}}
+                    td 
+                      div.btn-group.mr-2
+                        button.btn.btn-primary.btn-sm.btn-icon(@click="pick(item.id)", v-if="item.status==1", title="Đã lấy")
+                          i.fa.fa-check
+                        button.btn.btn-success.btn-sm.btn-icon(v-if="item.status==20", title="Đã giao", @click="deliver(item)")
+                          i.fa.fa-check
+                        button.btn.btn-warning.btn-sm.btn-icon(v-if="item.status==20", title="Hẹn giao lại", @click="dl_reappoint(item)")
+                          i.flaticon2-time
   
   dl-order(:visible.sync="dl_order.visible", @selected="order_selected")
+  include ./dl-reappoint
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   style.
     .sidebar { }
-    .form-group {margin-bottom: 0.5rem;}
+    .form-group {margin-bottom: 0.8rem;}
 block script
   include /components/productInput
   include /components/partyInput
@@ -148,14 +166,20 @@ block script
           status: 'Draft',
           code: 'Mới',
           is_cod: false,
+          notes: '',
           lines: [],
+        },
+        reappoint: {
+          date: null, time: '', notes: '', line: null,
         },
         showAddLine: false,
         dl_history: {
           visible: false,
           domains: #{record || 0},
         },
-        statuses: {},
+        statuses: {
+          1: 'Chờ', 20: 'Đã lấy hàng', 30: 'Hẹn giao lại', 80: 'Đã giao hàng'
+        },
       },
       computed: {
         editable(){
@@ -169,6 +193,25 @@ block script
         this._read();
       },
       methods: {
+        dl_reappoint(line){
+          //reset
+          this.reappoint.date = null;
+          this.reappoint.time = null;
+          this.reappoint.notes = null;
+          this.reappoint.id = line.id;
+          $('#reappoint').modal('show');
+        },
+        dl_reappoint_submit(){
+          this.execute(this.modelId, 'reappoint', [this.reappoint.id, this.reappoint]).then(res => {
+            if (res.body.ok){
+              toastr.success('Thành công');
+              this._read();
+              $('#reappoint').modal('hide');
+            }else{
+              toastr.error(res.body.message);
+            }
+          })
+        },
         order_selected(orders){
           console.log('selected', orders);
           for(let order of orders){
@@ -176,16 +219,36 @@ block script
               selected: false,
               tporder: order.id,
               order,
-              is_delivered: false,
+              status: 1,
             })
           }
         },
         execute(model, method, args){
           return this.$http.post(resources.EXECUTE, {model, method, args});
         },
-        set_ready(){
-
-          this.execute(this.modelId, 'ready', [this.recordId]).then(res => {
+        set_done(id){
+          this.execute(this.modelId, 'complete', [this.recordId]).then(res => {
+            if (res.body.ok){
+              toastr.success('Thành công');
+              this._read();
+            }else{
+              toastr.error(res.body.message);
+            }
+          })
+        },
+        pick(id){
+          this.execute(this.modelId, 'pick', [id]).then(res => {
+            if (res.body.ok){
+              toastr.success('Thành công');
+              this._read();
+            }else{
+              toastr.error(res.body.message);
+            }
+          })
+        },
+        deliver(line){
+          //Tam thoi mac dinh la giao 1 tram. se lam giao nhieu tram sau.
+          this.execute(this.modelId, 'deliver', [line.id, line.order.drop_point_id]).then(res => {
             if (res.body.ok){
               toastr.success('Thành công');
               this._read();
@@ -268,7 +331,7 @@ block script
               res.data.lines = res.data.lines;
               self.model = res.data;
             }).catch(res => {
-              
+              console.log(res);
             })
           }else{
             this.add_blank();
@@ -276,7 +339,6 @@ block script
         },
         _save: async function(){
           //remove empty line
-          this.model.lines = this.model.lines.filter(l => l.product && l.quantity);
           if (this.busy) return;
           this.busy = true;
           var vm = this;

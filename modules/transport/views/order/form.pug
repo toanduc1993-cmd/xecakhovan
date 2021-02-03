@@ -12,6 +12,8 @@ block subheader
       
     .kt-subheader__toolbar
       .kt-subheader__wrapper
+        button.btn.btn-icon.btn-secondary(@click="dl_history_show", title="Lịch sử")
+          i.fa.fa-history
         button.btn.btn-icon.btn-success(@click="_save", title="Lưu", v-if="editable")
           i.fa.fa-save
         button.btn.btn-icon.btn-primary(@click="add_blank()", title="Thêm dòng", :disabled="!editable")
@@ -60,6 +62,12 @@ block main
                   .form-group
                     label Ngày dự kiến
                     date-picker(v-model="model.planned_date")
+                  .form-group
+                    label Thời gian
+                    el-select(v-model="model.planned_time", filterable, allow-create)
+                      el-option(value="Sáng")
+                      el-option(value="Chiều")
+                      el-option(value="Giờ hành chính")
                   .form-group
                     label Tên người nhận
                     input.form-control(v-model="model.receiver_name")
@@ -136,36 +144,7 @@ block main
                     td.text-right {{item.size_w | number}}
                     td.text-right {{item.size_d | number}}
                   
-  #dl_history.modal(data-backdrop='static', aria-hidden='false')
-    .modal-dialog.modal-lg
-      .modal-content
-        .modal-header
-          h5.modal-title Lịch sử thay đổi
-          button.close(type='button', data-dismiss='modal', aria-hidden='true')
-        .modal-body
-          .my-datatable
-            datasource(model="wh.invt.history", :domains="dl_history.domains", ref="history", method="view")
-              template(v-slot:default="data")
-                table.table.table-striped.table-hover    
-                  thead.my-datatable__head
-                    tr.heading(role='row')
-                      th Hành động
-                      th Bởi
-                      th Thời gian
-                      th
-                  tbody
-                    tr(v-for="item in data.items")
-                      td {{item.action}}
-                      td {{item.who}}
-                      td {{item.created_at | datetime}}
-                      td
-                        a(:href='history_print_url(item)', title="In", target="_blank", v-if="item.category!='inventory.return'")
-                          i.fa.fa-print
-                        | &nbsp;&nbsp;
-                        a(href='javascript:;', @click="hl_return(item)", title="Trả hàng", v-if="(model.operation==1||model.operation==2) && item.category!='inventory.return'")
-                          i.flaticon-reply
-        .modal-footer
-          button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+  include ./dl-history
 
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
@@ -216,7 +195,7 @@ block script
         showAddLine: false,
         dl_history: {
           visible: false,
-          domains: #{record || 0},
+          domains: [['tporder', '=', #{record || 0}]],
         },
         statuses: {},
       },
@@ -234,11 +213,14 @@ block script
         //this.check();
       },
       methods: {
+        dl_history_show(){
+          this.$refs.history.read();
+          $('#dl_history').modal('show');
+        },
         execute(model, method, args){
           return this.$http.post(resources.EXECUTE, {model, method, args});
         },
         set_ready(){
-
           this.execute(this.modelId, 'ready', [this.recordId]).then(res => {
             if (res.body.ok){
               toastr.success('Thành công');

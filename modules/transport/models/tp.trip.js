@@ -1,6 +1,7 @@
 const Model= require('template-core').models.Model;
 const DATATYPES = require('template-core').models.DATATYPES;
 const auth = require('../auth');
+const moment = require('moment');
 
 class TpTripLine extends Model {
     constructor(db, trip){
@@ -8,10 +9,17 @@ class TpTripLine extends Model {
             id: {pk: true, datatype: "serial", label: 'ID'},
             trip: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: trip || 'tp.trip'}, label: 'Chuyến'},
             tporder: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'tp.order'}, label: 'Vận đơn'},
-            is_delivered: {datatype: DATATYPES.BOOLEAN, required: true, default: false, label: 'Đã giao'},
+            status: {datatype: DATATYPES.SMALLINT, required: true, label: 'Trạng thái'},
             delivered_point: {datatype: DATATYPES.INTEGER, label: 'Điểm giao hàng'},
             delivered_time: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Thời gian giao hàng'}
         }, db)
+
+        this.statuses = {
+            DRAFT: {id: 1, text: 'Chờ'},
+            PICKED: {id: 20, text: 'Đã lấy'},
+            REAPPOINTED: {id: 30, text: 'Hẹn giao lại'},
+            DELIVERED: {id: 80, text: 'Đã giao'}
+        }
     }
 }
 
@@ -21,7 +29,9 @@ class TpTrip extends Model {
             id: {pk: true, datatype: "serial", label: 'ID'},
             vehicle: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'tp.vehicle'}, label: 'Xe'},
             driver: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'tp.driver'}, label: 'Lái xe'},
+            assistant: {datatype: DATATYPES.INTEGER, relationship: {model: 'res.party'}, label: 'Phụ xe'},
             planned_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày xuất phát'},
+            planned_time: {datatype: DATATYPES.STRING, label: 'Thời gian'},
             status: {datatype: DATATYPES.SMALLINT, label: 'Trạng thái', required: true},
             notes: {datatype: DATATYPES.STRING, label: 'Ghi chú'},
         }, db);
@@ -42,6 +52,158 @@ class TpTrip extends Model {
             read: auth.VIEW.id,
             write: auth.MANAGE.id,
             delete: auth.DELETE.id,
+            pick: auth.TRIP_PICK.id,
+            deliver: auth.TRIP_DROP.id,
+            reappoint: auth.TRIP_DROP.id,
+            complete: auth.TRIP_COMPLETE.id,
+        }
+    }
+
+    async _update_status(id, pre, target){
+        let order = await this.findById(id);
+        //this status checking is not 100% guaranted
+        if ((Array.isArray(pre) && pre.includes(order.status)) ||
+            order.status == pre) {
+            let _client = await this.pool.connect();
+            try{
+                _client.query("BEGIN");
+                let rs = await super.write({
+                    id,
+                    status: target
+                }, {_client});
+                _client.query("COMMIT");
+                await this.db.log(this.user.username, 'Cập nhật trạng thái chuyến', 'tp.trip.update', {id, from: order.status, to: target}, id);
+                return rs;
+            }catch (e) {
+                await _client.query("ROLLBACK");
+                throw e;
+            } finally {
+                _client.release();
+            }
+        } else {
+            throw new Error("Không thể thay đổi trạng thái.")
+        }
+    }
+
+    async complete(id){
+        return this._update_status(id, [
+            this.statuses.ON_ROAD.id,
+            this.statuses.DRAFT.id], this.statuses.COMPLETED.id);
+    }
+
+    async pick(id){
+        let line = await this.lines.findById(id);
+        console.log(line.status, this.lines.statuses.DRAFT);
+        if (line.status != this.lines.statuses.DRAFT.id){
+            throw new Error("Trạng thái không được phép thực hiện");
+        }
+        const Order = this.db.getModel("tp.order");
+        const History = this.db.getModel('tp.order.history');
+        let _client = await this.pool.connect();
+        try{
+            _client.query("BEGIN");
+            //
+            line.status = this.lines.statuses.PICKED.id;
+            await this.lines.write(line, {_client});
+            let order = await Order.findById(line.tporder);
+            if (order.status == Order.statuses.READY.id){
+                await Order._update_status_forced(line.tporder, Order.statuses.PICKED.id, {_client});
+            }
+            //set history
+            await History.write({
+                tporder: order.id,
+                category: 'pick',
+                action: 'Đã lấy hàng',
+                who: this.user.username,
+                info: {}
+            }, {_client});
+            
+            await _client.query("COMMIT");
+            await this.db.log(this.user.username, 'Cập nhật trạng thái: lấy hàng', 'tp.trip.update', {tporder: order.code, trip: line.trip}, id);
+            return {};
+        }catch (e) {
+            await _client.query("ROLLBACK");
+            throw e;
+        } finally {
+            _client.release();
+        }
+    }
+
+    async deliver(id, address){
+        let line = await this.lines.findById(id);
+        if (line.status != this.lines.statuses.PICKED.id){
+            throw new Error("Trạng thái không được phép thực hiện");
+        }
+        const Order = this.db.getModel("tp.order");
+        const History = this.db.getModel('tp.order.history');
+        let _client = await this.pool.connect();
+        try{
+            _client.query("BEGIN");
+            //
+            line.status = this.lines.statuses.DELIVERED.id;
+            await this.lines.write(line, {_client});
+            //update status of order if it the final destination.
+            let order = await Order.findById(line.tporder);
+            if (order.drop_point == address){
+                await Order._update_status_forced(line.tporder, Order.statuses.DELIVERED.id, {_client});
+            }
+            await History.write({
+                tporder: order.id,
+                category: 'drop',
+                action: 'Đã giao hàng',
+                who: this.user.username,
+                info: {}
+            }, {_client});
+            
+            await _client.query("COMMIT");
+            await this.db.log(this.user.username, 'Cập nhật trạng thái: đã giao', 'tp.trip.update', {trip: line.trip, tporder: order.code}, id);
+            return {};
+        }catch (e) {
+            await _client.query("ROLLBACK");
+            throw e;
+        } finally {
+            _client.release();
+        }
+    }
+    
+    async reappoint(id, data){
+        let line = await this.lines.findById(id);
+        if (line.status != this.lines.statuses.PICKED.id){
+            throw new Error("Trạng thái không được phép thực hiện");
+        }
+        const Order = this.db.getModel("tp.order");
+        const History = this.db.getModel('tp.order.history');
+        let _client = await this.pool.connect();
+        try{
+            _client.query("BEGIN");
+            //
+            line.status = this.lines.statuses.REAPPOINTED.id;
+            await this.lines.write(line, {_client});
+            //update status of order if it the final destination.
+            let order = await Order.findById(line.tporder);
+            //set status back to ready
+            //set date and time for this order
+            await Order._write({
+                id: line.tporder,
+                status: Order.statuses.READY.id,
+                planned_date: data.date,
+                planned_time: data.time,
+                notes: order.notes + '\n' + data.notes
+            }, {_client})
+            await History.write({
+                tporder: order.id,
+                category: 'reappoint',
+                action: `Hẹn giao lại vào ${data.time} ngày ${moment(data.date).format('DD/MM/YYYY')}`,
+                who: this.user.username,
+                info: data
+            }, {_client});
+            await _client.query("COMMIT");
+            return {};
+        }catch (e) {
+            await _client.query("ROLLBACK");
+            throw e;
+        } finally {
+            _client.release();
         }
     }
 
@@ -87,7 +249,7 @@ class TpTrip extends Model {
             return l;
         });
         for(let line of new_lines){
-            let exist = await this.lines.count([['tporder', '=', line.tporder], ['is_delivered', '=', false], ['id', '<>', line.id]]);
+            let exist = await this.lines.count([['tporder', '=', line.tporder], ['status', '=', this.lines.statuses.DRAFT.id], ['id', '<>', line.id]]);
             if (exist > 0){
                 throw new Error(`Vận đơn ${line.order.code} đã được thêm vào chuyến khác`);
             }
@@ -101,7 +263,7 @@ class TpTrip extends Model {
                 await this.lines.remove([['id', '=', line.id]], {_client});
             }
             for(let line of new_lines){
-                line.tporder = order.id;
+                line.trip = order.id;
                 await this.lines.write(line, {_client});
             }
             await _client.query("COMMIT");
@@ -112,6 +274,24 @@ class TpTrip extends Model {
         } finally {
             _client.release();
         }
+    }
+
+    async read(domains, options){
+        let records = await super.search(domains, options);
+        const Order = this.db.getModel('tp.order');
+        for(let i=0; i<records.length; i++){
+            let record = records[i];
+            let items = await this.lines.search([['trip', '=', record.id]]);
+            record.lines = items;
+            for(let line of items){
+                line.order = (await Order.read([['id', '=', line.tporder]], {
+                    includes: ['pickup', 'drop_point'],
+                    fields: ['tp_order.*', 'pickup.line1', 'pickup.province', 'pickup.district', 'pickup.ward'
+                    , 'drop_point.line1', 'drop_point.province', 'drop_point.district', 'drop_point.ward']
+                }))[0];
+            }
+        }
+        return records;
     }
 }
 

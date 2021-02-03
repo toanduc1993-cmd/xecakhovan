@@ -11,7 +11,7 @@ var root = {
     startpage: 'tp-startpage',
     router: core.Router(),
     models: [
-        'tp.order', 'tp.vehicle', 'tp.driver', 'tp.trip'
+        'tp.order', 'tp.vehicle', 'tp.driver', 'tp.trip', 'tp.order.history'
     ]
 };
 root.install = async function(db){
@@ -48,6 +48,9 @@ const controller = require('./controller');
 rt.get('tp-startpage', '/', controller.startpage);
 rt.get('tp-orders', '/orders', controller.orders);
 rt.get('tp-orders-form', '/order', controller.order_form);
+
+const trip = require('./trip');
+rt.get('tp-trip-form', '/trip/form', trip.form);
 
 const fs = require('fs');
 rt.get('tp-get', '/:folder/:file', function(req, res, next){

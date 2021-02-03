@@ -29,6 +29,7 @@ class TpOrder extends Model {
             reference: {datatype: DATATYPES.SHORT_STRING, label: 'Tham chiếu'},
             effective_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày thực hiện'},
             planned_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày dự kiến'},
+            planned_time: {datatype: DATATYPES.STRING, label: 'Thời gian'},
             status: {datatype: DATATYPES.INTEGER, required: true, label: 'Trạng thái'},
             notes: {datatype: DATATYPES.STRING, label: 'Ghi chú'},
             is_cod: {datatype: DATATYPES.BOOLEAN, label: 'COD', required: true, default: false},
@@ -42,6 +43,8 @@ class TpOrder extends Model {
         this.statuses = {
             DRAFT: {id: 1, text: "Mới"},
             READY: {id: 20, text: "Sẵn sàng"},
+            PICKED: {id: 30, text: "Đang vận chuyển"},
+            DELIVERED: {id: 35, text: "Đã giao"},
             COMPLETED: {id: 80, text: "Hoàn thành"},
             CANCELLED: {id: 99, text: "Hủy"},
         }
@@ -64,6 +67,16 @@ class TpOrder extends Model {
     }
     async sync(){
         await super.sync();
+    }
+    async _write(data, options){
+        return super.write(data, options)
+    }
+    async _update_status_forced(id, target, options){
+
+        return super.write({
+            id,
+            status: target
+        }, options);
     }
     async _update_status(id, pre, target){
         let order = await this.findById(id);
@@ -171,8 +184,8 @@ class TpOrder extends Model {
             record.product_desc = items.map(item => {
                 return item.product + ' SL: ' + item.quantity
             }).join('\n');
-            record.pickup = [record.pickup_line1, record.pickup_ward, record.pickup_district, record.pickup_province].join(', ');
-            record.drop_point = [record.drop_point_line1, record.drop_point_ward, record.drop_point_district, record.drop_point_province].join(', ');
+            record.pickup_address = [record.pickup_line1, record.pickup_ward, record.pickup_district, record.pickup_province].join(', ');
+            record.drop_point_address = [record.drop_point_line1, record.drop_point_ward, record.drop_point_district, record.drop_point_province].join(', ');
         }
         return records;
     }

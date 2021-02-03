@@ -14,6 +14,11 @@ const arr = {
     CREATE_ORDER: {text: "Tạo vận đơn", id: "tp_create_torder"},
     DELETE: {text: "Xóa vận đơn", id: "tp_delete"},
     STATUS_READY: {text: "Chuẩn bị đơn hàng", id: "tp_status_20"},
+    TRIP: {text: "Quản lý chuyến", id: "tp_trip"},
+    TRIP_VIEW: {text: "Xem chuyến", id: "tp_trip_view"},
+    TRIP_PICK: {text: "Chuyến - Lấy hàng", id: "tp_trip_pick"},
+    TRIP_DROP: {text: "Chuyến - Giao hàng", id: "tp_trip_drop"},
+    TRIP_COMPLETE: {text: "Chuyến - Hoàn thành", id: "tp_trip_co"},
 };
 
 module.exports = arr;
