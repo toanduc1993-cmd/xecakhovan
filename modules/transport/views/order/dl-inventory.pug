@@ -1,0 +1,93 @@
+script(type="text/x-template", id="dlinventory")
+  .modal(data-backdrop='static', aria-hidden='false', ref="modal")
+    .modal-dialog.modal-xl
+      .modal-content
+        .modal-header
+          h5.modal-title Chọn phiếu xuất/nhập
+          button.close(type='button', @click="close()")
+        .modal-body
+          search-box(model="wh.inventory", v-model="domains", :search-fields="['wh_inventory.code', 'wh_inventory.reference']", :favourite="false")
+          .my-datatable
+            datasource(model='wh.inventory', ref="datasource", :domains="domains", :options="options", :onread="onread")
+              template(v-slot:default="data")
+                table.table.table-striped.table-hover
+                  thead.my-datatable__head
+                    tr.heading(role='row')
+                      th(is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
+                      th(is="sorting-cell", title="Tham chiếu", field="reference", @sorting="data.sort")
+                      th(is="sorting-cell", title="Loại", field="type", @sorting="data.sort")
+                      th(is="sorting-cell", title="Chủ hàng", field="storer", @sorting="data.sort")
+                      th(is="sorting-cell", title="Ngày thực tế", field="effective_date", @sorting="data.sort")
+                      th(is="sorting-cell", title="Ngày dự kiến", field="planned_date", @sorting="data.sort")
+                      th(is="sorting-cell", title="Từ", field="source", @sorting="data.sort")
+                      th(is="sorting-cell", title="Đến", field="destination", @sorting="data.sort")
+                      th(is="sorting-cell", title="Trạng thái", field="status", @sorting="data.sort")
+                      th(is="sorting-cell", title="Ngày cập nhật", field="updated_at", @sorting="data.sort")
+                  tbody
+                    tr(v-for="item in data.items", 
+                    @click="select(item)"
+                    :class="{'table-primary': item.selected}")
+                      td.cursor-pointer {{item.code}}
+                      td.cursor-pointer {{item.reference}}
+                      td.cursor-pointer {{str_type(item.type)}}
+                      td.cursor-pointer {{item.owner_name}}
+                      td.cursor-pointer {{item.effective_date | date}}
+                      td.cursor-pointer {{item.planned_date | date}}
+                      td.cursor-pointer {{item.source_name}}
+                      td.cursor-pointer {{item.destination_name}}
+                      td.cursor-pointer {{item.status_text}}
+                        
+                      td(@click="edit(item)").cursor-pointer {{item.updated_at | datetime}}
+        .modal-footer
+          button.btn.btn-default(type='button', @click="close()") Đóng
+script.
+  Vue.component('dl-inventory', {
+    template: '#dlinventory',
+    props: {
+      visible: {type: Boolean, default: false}
+    },
+    data: function(){
+      return {
+        options: {
+          includes: ['source', 'destination', 'owner'],
+          fields: ['wh_inventory.*', 'source.name', 'destination.name', 'owner.name', 'source.address', 'destination.address']
+        },
+        domains: [['status', '>', 10], ['status', '<', 31]],
+        selected: {},
+      }
+    },
+    watch: {
+      visible: function(val){
+        $(this.$refs.modal).modal(val == true ? 'show' : 'hide');
+      }
+    },
+    mounted: function(){
+    },
+    methods: {
+      select(item){
+        this.$refs.datasource.get(item.id).then(res => {
+          let data = res.body.data;
+          data.source_address = item.source_address;
+          data.destination_address = item.destination_address;
+          this.$emit('selected', data);
+          this.close();
+        })
+      },
+      str_type(t){
+        const types = [{id: 10, text: 'Nhập tồn kho'},
+                  {id: 11, text: 'Nhập điều chỉnh'},
+                  {id: 12, text: 'Nhập trả lại'},{id: 20, text: 'Xuất bán'},
+                  {id: 21, text: 'Xuất điều chỉnh'},
+                  {id: 22, text: 'Xuất hủy'},
+                  {id: 23, text: 'Xuất trả lại'},]
+        let tt = types.find(ty => ty.id == t);
+        return tt ? tt.text : t;
+      },
+      onread(items){
+      },
+      close(){
+        this.visible = false;
+        this.$emit('update:visible', this.visible);
+      }
+    }
+  })

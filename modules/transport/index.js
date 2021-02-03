@@ -11,7 +11,8 @@ var root = {
     startpage: 'tp-startpage',
     router: core.Router(),
     models: [
-        'tp.order', 'tp.vehicle', 'tp.driver', 'tp.trip', 'tp.order.history'
+        'tp.order', 'tp.vehicle', 'tp.driver', 'tp.trip', 'tp.order.history',
+        'tp.order.wh'
     ]
 };
 root.install = async function(db){

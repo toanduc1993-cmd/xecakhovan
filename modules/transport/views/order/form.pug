@@ -18,6 +18,9 @@ block subheader
           i.fa.fa-save
         button.btn.btn-icon.btn-primary(@click="add_blank()", title="Thêm dòng", :disabled="!editable")
           i.flaticon2-add-1
+        button.btn.btn-icon.btn-warning(@click="dl_inventory.visible=true", title="Thêm từ phiếu xuất/nhập", :disabled="!editable")
+          i.flaticon2-add
+
         |&nbsp;&nbsp;&nbsp;&nbsp;
         button.btn.btn-icon.btn-success(@click="set_ready()", title="Chuẩn bị xong", :disabled="!editable")
           i.fa.fa-check
@@ -145,7 +148,7 @@ block main
                     td.text-right {{item.size_d | number}}
                   
   include ./dl-history
-
+  dl-inventory(:visible.sync="dl_inventory.visible", @selected="inv_selected")
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   link(rel='stylesheet', href='/vendors/perfect-scrollbar/perfect-scrollbar.css')
@@ -156,6 +159,8 @@ block script
   include /components/productInput
   include /components/partyInput
   include /components/addressInput
+  include /components/searchBox
+  include ./dl-inventory
   script(src="/vendors/vue-element/element.min.js")
   script(src="/vendors/perfect-scrollbar/perfect-scrollbar.min.js")
   script(src="/themes/metronic/app/components.js")
@@ -192,6 +197,7 @@ block script
           is_cod: false,
           lines: [],
         },
+        dl_inventory: {visible: false},
         showAddLine: false,
         dl_history: {
           visible: false,
@@ -213,6 +219,34 @@ block script
         //this.check();
       },
       methods: {
+        inv_selected(inventory){
+          this.model.lines = this.model.lines.filter(l => l.product);
+          this.model.reference = inventory.code;
+          //neu la xuat ban thi lay dia chi o ben khach hang
+          if (inventory.type == 20){
+            this.model.drop_point = inventory.buyer.shipto;
+            this.model.receiver_name = inventory.buyer.party_name || inventory.buyer.name;
+            this.model.receiver_phone = inventory.buyer.phone;
+            this.model.pickup = inventory.source_address;
+          }
+
+          for(let line of inventory.lines){
+            if (line.status == 2){
+              //neu cung ma va cung don vi tinh
+              let name = `${line.product_name} (${line.unit_display_name})`
+              let exist = this.model.lines.find(l => l.product == name);
+              if (exist){
+                exist.quantity += line.qty_approved_unit;
+              }else{
+                this.model.lines.push({
+                  selected: false, status: 1, product: name,
+                  product_code: line.product_code,
+                  quantity: line.qty_approved_unit,
+                });
+              }
+            }
+          }
+        },
         dl_history_show(){
           this.$refs.history.read();
           $('#dl_history').modal('show');
