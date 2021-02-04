@@ -570,7 +570,9 @@ block script
             line._allocated = l._allocated;
             line.loc_from = l.loc_from;
             line._approved = l._approved;
+            line.quantity -= lines.reduce((s, l) => { return s + l._approved; }, 0)
             for(let l of lines){
+              l.quantity = l._approved;
               this.model.lines.push(l);
             }
           }
