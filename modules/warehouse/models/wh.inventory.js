@@ -1037,7 +1037,8 @@ class WhInventory extends Model {
         }
         //check permission
         if (operation_id == this.operations.RECEIVE.id){
-            if (!data.supplier){
+            //bo trong ncc trong truong hop la nhap tra lai.
+            if (data.type != 12 && !data.supplier){
                 throw new Error('Chưa chọn nhà cung cấp');
             }
             if (! await this._check_permission(destination)){
