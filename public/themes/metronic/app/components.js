@@ -1230,6 +1230,11 @@ Vue.component("print-dialog", {
       template: 0
     }
   },
+  watch: {
+    category: function(val){
+      this.read();
+    }
+  },
   mounted: function(){
     this.read();
   },

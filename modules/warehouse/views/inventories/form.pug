@@ -16,7 +16,7 @@ block subheader
           i.fa.fa-history
         print-dialog(title="In " + operation.text, 
           :onprint="onprint",
-          model="wh.inventory", recordid=record, category="wh.printable." + operation.key)
+          model="wh.inventory", recordid=record, :category="print_category")
         button.btn.btn-icon.btn-success(@click="_save", title="Lưu", v-if="editable")
           i.fa.fa-save
         button.btn.btn-icon.btn-success(@click="dl_upload_open", title="Upload file", v-if="editable")
@@ -383,6 +383,14 @@ block script
         },
         editable(){
           return this.model.status == 1;
+        },
+        print_category(){
+          let start = 'wh.printable.' + this.operation.key;
+          if (this.model.owner){
+            start += '.' + this.model.owner;
+          }
+          console.log('cate', start);
+          return start;
         }
       },
       created: function(){
