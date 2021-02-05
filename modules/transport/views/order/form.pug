@@ -108,6 +108,7 @@ block main
                     th(style="min-width: 230px;") Mã
                     th(style="min-width: 230px;") Sản phẩm
                     th Số lượng
+                    th Giá 
                     th Trọng lượng (kg)
                     th Cao (m)
                     th Dài (m)
@@ -126,6 +127,8 @@ block main
                     td.editable
                       input(v-model.number="item.quantity")
                     td.editable
+                      input(v-model.number="item.price")
+                    td.editable
                       input(v-model.number="item.weight")
                     td.editable
                       input(v-model.number="item.size_h")
@@ -141,6 +144,7 @@ block main
                     td {{item.product_code}}
                     td {{item.product}}
                     td.text-right {{item.quantity | number}}
+                    td.text-right {{item.price | number}}
                     td.text-right {{item.weight | number}}
                     td.text-right {{item.size_h | number}}
                     td.text-right {{item.size_w | number}}
@@ -233,7 +237,7 @@ block script
             if (line.status == 2){
               //neu cung ma va cung don vi tinh
               let name = `${line.product_name} (${line.unit_display_name})`
-              let exist = this.model.lines.find(l => l.product == name);
+              let exist = this.model.lines.find(l => l.product == name && l.price == line.price);
               if (exist){
                 exist.quantity += line.qty_approved_unit;
                 exist.wh_sources.push({id: line.id, quantity: line.qty_approved_unit});
@@ -242,6 +246,7 @@ block script
                   selected: false, status: 1, product: name,
                   product_code: line.product_code,
                   quantity: line.qty_approved_unit,
+                  price: line.price,
                   wh_sources: [{id: line.id, quantity: line.qty_approved_unit}]
                 });
               }

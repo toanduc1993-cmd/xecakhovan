@@ -9,6 +9,7 @@ class TpLine extends Model {
             id: {pk: true, datatype: "serial", label: 'ID'},
             tporder: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: order || 'tp.order', ondelete: "CASCADE"}, label: 'Vận đơn'},
             quantity: {datatype: DATATYPES.FLOAT, required: true, label: 'Số lượng'},
+            price: {datatype: DATATYPES.INTEGER, label: 'Giá'},
             product: {datatype: DATATYPES.STRING_LONG, required: true, label: 'Sản phẩm'},
             product_code: {datatype: DATATYPES.SHORT_STRING, label: 'Mã Sản phẩm'},
             weight: {datatype: DATATYPES.FLOAT, label: 'Trọng lượng'},
