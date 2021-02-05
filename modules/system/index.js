@@ -141,6 +141,7 @@ nav.register([
     {parent: 'system-settings', id: 'system-sequence', url: 'sys-sequence', text: 'Sequence', p: p.MANAGE_SEQUENCE},
     {parent: 'system-settings', id: 'system-print-template', url: 'res-printable', text: 'Mẫu In', p: p.MANAGE_PRINT_TEMPLATE},
     {parent: 'system-settings', id: 'system-setting-tech', url: 'admin-settings-tech', text: 'Technical', p: p.MANAGER},
+    {parent: 'system-settings', id: 'system-setting-enum', url: 'sys-get', params: {folder: 'settings', file: 'enum'}, text: 'Technical - Enum', p: p.MANAGER},
     {parent: 'root', id: 'system-logs', url: 'sys-log', text: 'Logs', p: p.MANAGER},
 ])
 
