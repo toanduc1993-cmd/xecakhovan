@@ -278,20 +278,20 @@ Vue.component('model-select', {
       },
       remoteSearch: function(query){
           //todo: share and cache item list.
-          var key = $fn.hash(this.domains);
-          if (__select_cached[key] && __select_cached[key].time + 15 > moment().unix()){
-            // this.items = __select_cached[key].value;
-            // return;
-          }
           var vm = this;
           if (this.busy) return;
-          this.busy = true;
           let method = this.method || 'search';
           let payload = {
               model: vm.model,
               method,
               args: [this.domains],
           }
+          var key = $fn.hash(payload);
+          if (__select_cached[key] && __select_cached[key].time + 60 > moment().unix()){
+            this.items = __select_cached[key].value;
+            return;
+          }
+          this.busy = true;
           this.$http.post(resources.EXECUTE, payload).then(function (res) {
               vm.busy = false;
               if (res.body.ok){
