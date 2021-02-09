@@ -248,7 +248,7 @@ block script
         },
         deliver(line){
           //Tam thoi mac dinh la giao 1 tram. se lam giao nhieu tram sau.
-          this.execute(this.modelId, 'deliver', [line.id, line.order.drop_point_id]).then(res => {
+          this.execute(this.modelId, 'deliver', [line.id, line.order.drop_point]).then(res => {
             if (res.body.ok){
               toastr.success('Thành công');
               this._read();
