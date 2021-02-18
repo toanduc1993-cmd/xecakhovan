@@ -241,7 +241,10 @@ class Model {
             if (options.joins) {
                 for(let join of options.joins){
                     for(let f of options.fields){
-                        if (f.indexOf(join.by + '.') == 0){
+                        if (!join.as){
+                            join.as = join.by;
+                        }
+                        if (f.indexOf(join.as + '.') == 0){
                             select_fields.push(`${f} AS ${f.replace('.', '_')}`);
                         }
                     }    
@@ -284,7 +287,10 @@ class Model {
                 if (_col) {
                     let other = this.db.getModel(join.to);
                     let field = join.column || 'id';
-                    sql.text += ` LEFT JOIN ${other.tableName} as ${join.by} ON ${this.tableName}.${join.by} = ${join.by}.${field}`
+                    if (!join.as){
+                        join.as = join.by;
+                    }
+                    sql.text += ` LEFT JOIN ${other.tableName} as ${join.as} ON ${this.tableName}.${join.by} = ${join.as}.${field}`
                 }
             }
         }

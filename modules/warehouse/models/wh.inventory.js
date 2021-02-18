@@ -39,6 +39,11 @@ class WhInventoryLine extends Model {
             price: {datatype: DATATYPES.INTEGER, required: true, label: 'Giá'} //gia 1 don vi co ban
         }, db);
     }
+    permissions(){
+        return {
+            read: auth.VIEW.id
+        }
+    }
     async _import(args, options){
         //convert product_code to product id
         const Product = this.db.getModel('product');

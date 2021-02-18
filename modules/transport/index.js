@@ -12,7 +12,8 @@ var root = {
     router: core.Router(),
     models: [
         'tp.order', 'tp.vehicle', 'tp.driver', 'tp.trip', 'tp.order.history',
-        'tp.order.wh'
+        'tp.order.wh',
+        'tp.inventory'
     ]
 };
 root.install = async function(db){

@@ -6,39 +6,64 @@ script(type="text/x-template", id="dlinventory")
           h5.modal-title Chọn phiếu xuất/nhập
           button.close(type='button', @click="close()")
         .modal-body
-          search-box(model="wh.inventory", v-model="domains", :search-fields="['wh_inventory.code', 'wh_inventory.reference']", :favourite="false")
-          .my-datatable
-            datasource(model='wh.inventory', ref="datasource", :domains="domains", :options="options", :onread="onread")
-              template(v-slot:default="data")
-                table.table.table-striped.table-hover
-                  thead.my-datatable__head
-                    tr.heading(role='row')
-                      th(is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
-                      th(is="sorting-cell", title="Tham chiếu", field="reference", @sorting="data.sort")
-                      th(is="sorting-cell", title="Loại", field="type", @sorting="data.sort")
-                      th(is="sorting-cell", title="Chủ hàng", field="storer", @sorting="data.sort")
-                      th(is="sorting-cell", title="Ngày thực tế", field="effective_date", @sorting="data.sort")
-                      th(is="sorting-cell", title="Ngày dự kiến", field="planned_date", @sorting="data.sort")
-                      th(is="sorting-cell", title="Từ", field="source", @sorting="data.sort")
-                      th(is="sorting-cell", title="Đến", field="destination", @sorting="data.sort")
-                      th(is="sorting-cell", title="Trạng thái", field="status", @sorting="data.sort")
-                      th(is="sorting-cell", title="Ngày cập nhật", field="updated_at", @sorting="data.sort")
-                  tbody
-                    tr(v-for="item in data.items", 
-                    @click="select(item)"
-                    :class="{'table-primary': item.selected}")
-                      td.cursor-pointer {{item.code}}
-                      td.cursor-pointer {{item.reference}}
-                      td.cursor-pointer {{str_type(item.type)}}
-                      td.cursor-pointer {{item.owner_name}}
-                      td.cursor-pointer {{item.effective_date | date}}
-                      td.cursor-pointer {{item.planned_date | date}}
-                      td.cursor-pointer {{item.source_name}}
-                      td.cursor-pointer {{item.destination_name}}
-                      td.cursor-pointer {{item.status_text}}
-                        
-                      td(@click="edit(item)").cursor-pointer {{item.updated_at | datetime}}
+          div(v-show="step==1")
+            search-box(model="wh.inventory", v-model="domains", :search-fields="['wh_inventory.code', 'wh_inventory.reference']", :favourite="false")
+            .my-datatable
+              datasource(model='wh.inventory', ref="datasource", :domains="domains", :options="options", :onread="onread")
+                template(v-slot:default="data")
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th(is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
+                        th(is="sorting-cell", title="Tham chiếu", field="reference", @sorting="data.sort")
+                        th(is="sorting-cell", title="Loại", field="type", @sorting="data.sort")
+                        th(is="sorting-cell", title="Chủ hàng", field="storer", @sorting="data.sort")
+                        th(is="sorting-cell", title="Ngày thực tế", field="effective_date", @sorting="data.sort")
+                        th(is="sorting-cell", title="Ngày dự kiến", field="planned_date", @sorting="data.sort")
+                        th(is="sorting-cell", title="Từ", field="source", @sorting="data.sort")
+                        th(is="sorting-cell", title="Đến", field="destination", @sorting="data.sort")
+                        th(is="sorting-cell", title="Trạng thái", field="status", @sorting="data.sort")
+                        th(is="sorting-cell", title="Ngày cập nhật", field="updated_at", @sorting="data.sort")
+                    tbody
+                      tr(v-for="item in data.items", 
+                      @click="load_detail(item)"
+                      :class="{'table-primary': item.selected}")
+                        td.cursor-pointer {{item.code}}
+                        td.cursor-pointer {{item.reference}}
+                        td.cursor-pointer {{str_type(item.type)}}
+                        td.cursor-pointer {{item.owner_name}}
+                        td.cursor-pointer {{item.effective_date | date}}
+                        td.cursor-pointer {{item.planned_date | date}}
+                        td.cursor-pointer {{item.source_name}}
+                        td.cursor-pointer {{item.destination_name}}
+                        td.cursor-pointer {{item.status_text}}
+                          
+                        td(@click="edit(item)").cursor-pointer {{item.updated_at | datetime}}
+          div.my-datatable(v-show="step==2")
+            table.table.table-striped.table-hover
+              thead.my-datatable__head
+                tr.heading(role='row')
+                  th Mã SP 
+                  th Tên sản phẩm
+                  th Số lượng
+                  th Đơn vị tính
+                  th Số lượng vận
+                  th
+              tbody
+                tr(v-for="item in lines", :class="{'table-primary': item.selected}")
+                  td {{item.product_code}}
+                  td {{item.product_name}}
+                  td {{item.qty_max}}
+                  td {{item.unit_display_name}}
+                  td.editable
+                    input(v-model.number="item.qty_approved_unit")
+                  td
+                    label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                      input(type="checkbox", v-model="item.selected")
+                      span
         .modal-footer
+          button.btn.btn-secondary(type='button', @click="step=1", v-show="step==2") Quay lại
+          button.btn.btn-primary(type='button', @click="select(current)") Chọn 
           button.btn.btn-default(type='button', @click="close()") Đóng
 script.
   Vue.component('dl-inventory', {
@@ -50,10 +75,14 @@ script.
       return {
         options: {
           includes: ['source', 'destination', 'owner'],
-          fields: ['wh_inventory.*', 'source.name', 'destination.name', 'owner.name', 'source.address', 'destination.address']
+          joins: [{to: 'tp.inventory', by: 'id'}],
+          fields: ['wh_inventory.*', 'source.name', 'destination.name', 'owner.name', 'source.address', 'destination.address', 'id.status']
         },
         domains: [['status', '>', 10], ['status', '<', 30]],
         selected: {},
+        lines: [],
+        step: 1,
+        current: null,
       }
     },
     watch: {
@@ -64,11 +93,51 @@ script.
     mounted: function(){
     },
     methods: {
+      load_detail(item){
+        var vm = this;
+        this.current = item;
+        //read all items of the selected inventory.
+        this.$http.post(resources.EXECUTE, {
+          model: 'wh.inventory.line', method: 'search', args: [
+            [['inventory', '=', item.id]],
+            {
+              includes: ['product', 'unit'],
+              fields: ['wh_inventory_line.*', 'product.name', 'product.code', 'id.quantity', 'unit.display_name'],
+              joins: [
+                {to: 'tp.order.wh', by: 'id', column: 'inventory_line'}
+              ]
+            }
+          ]
+        }).then(res => {
+          if (res.body.ok){
+            this.lines = res.body.result.filter(l => {
+              return l.status ==2 && (l.id_quantity === null || l.id_quantity < l.qty_base);
+            }).map(l => {
+              l.qty_approved_unit = l.quantity * l.qty_approved / l.qty_base;
+              l.qty_max = l.qty_approved_unit;
+              l.selected = true;
+              return l;
+            });
+            vm.step = 2;
+          }else{
+            toastr.error(res.body.message);
+          }
+        }, res => {
+          toastr.error(res.body.message || 'Error');
+        })
+      },
       select(item){
         this.$refs.datasource.get(item.id).then(res => {
           let data = res.body.data;
           data.source_address = item.source_address;
           data.destination_address = item.destination_address;
+          let invalid = this.lines.find(l => l.qty_approved_unit > l.qty_max);
+          if (invalid){
+            toastr.error('Không thể chọn số lượng lớn hơn số lượng thực xuất');
+            return;
+          }
+          data.lines = this.lines.filter(l => l.selected && l.qty_approved_unit > 0);
+          
           this.$emit('selected', data);
           this.close();
         })

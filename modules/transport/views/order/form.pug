@@ -227,15 +227,24 @@ block script
           this.model.reference = inventory.code;
           //neu la xuat ban thi lay dia chi o ben khach hang
           if (inventory.type == 20){
-            this.model.drop_point = inventory.buyer.shipto;
-            this.model.receiver_name = inventory.buyer.party_name || inventory.buyer.name;
-            this.model.receiver_phone = inventory.buyer.phone;
-            this.model.pickup = inventory.source_address;
+            if (inventory.buyer.shipto){
+              this.model.drop_point = inventory.buyer.shipto;
+            }
+            if (inventory.buyer.party_name || inventory.buyer.name){
+              this.model.receiver_name = inventory.buyer.party_name || inventory.buyer.name;
+            }
+            if (inventory.buyer.phone){
+              this.model.receiver_phone = inventory.buyer.phone;
+            }
+            if (inventory.source_address){
+              this.model.pickup = inventory.source_address;
+            }
           }
 
           for(let line of inventory.lines){
             if (line.status == 2){
               //neu cung ma va cung don vi tinh
+              //bo qua dupplicate, khong cong 2 lan tu cung mot phieu xuat?
               let name = `${line.product_name} (${line.unit_display_name})`
               let exist = this.model.lines.find(l => l.product == name && l.price == line.price);
               if (exist){
