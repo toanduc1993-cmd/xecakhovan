@@ -224,7 +224,9 @@ class Model {
     async search(domains, options) {
         let field = this.tableName + '.*';
         options = options || {};
-        if (options.fields) {
+        if (options._select){
+            field = options._select;
+        }else if (options.fields) {
             let select_fields = this.selectable.filter(c => options.fields.includes(c) && (!options.includes || !options.includes.includes(c)))
                 .map(c => {
                     if (c == `${this.tableName}.*`) {
@@ -271,9 +273,7 @@ class Model {
         }
         let sql = utils.evalPrefix(domains);
         let where = sql.text;
-        if (options._select){
-            field = options._select;
-        }
+        
         sql.text = `SELECT ${field} FROM ${this.tableName}`;
         if (options.includes) {
             for (let column of options.includes) {
@@ -327,28 +327,13 @@ class Model {
         return result.rows;
     }
     async count(domains, options) {
-        let opts = options || {};
-        let sql = utils.evalPrefix(domains);
-        let where = sql.text;
-        sql.text = `SELECT COUNT(*) as total FROM ${this.tableName}`;
-        if (opts.includes) {
-            for (let column of opts.includes) {
-                let _col = this.fields[column];
-                if (_col && _col.relationship) {
-                    let field = _col.relationship.field || 'id';
-                    sql.text += ` LEFT JOIN ${_col.relationship.to} AS ${column} ON ${this.tableName}.${column} = ${column}.${field}`
-                }
-            }
-        }
-        sql.text += ` WHERE ${where}`;
-        this.log.debug(sql, "sql");
-        let result;
-        if (options && options._client) {
-            result = await options._client.query(sql);
-        } else {
-            result = await this.pool.query(sql);
-        }
-        return result.rows[0].total;
+        options._select = "COUNT(*) AS total";
+        delete options.orderBy;
+        delete options.limit;
+        delete options.offset;
+        delete options.lock_update;
+        let result = await this.search(domains, options);
+        return result[0].total;
     }
     beforeUpdate(args, model) {
         let _last_updated = new Date(args.updated_at);
