@@ -271,6 +271,9 @@ class Model {
         }
         let sql = utils.evalPrefix(domains);
         let where = sql.text;
+        if (options._select){
+            field = options._select;
+        }
         sql.text = `SELECT ${field} FROM ${this.tableName}`;
         if (options.includes) {
             for (let column of options.includes) {
@@ -299,7 +302,7 @@ class Model {
         if (options.orderBy) {
             let s = options.orderBy.split(' ');
             if (this.columns.includes(s[0])) {
-                let d = s[1].toLowerCase() == 'asc' ? 'ASC' : 'DESC';
+                let d = (s[1] || 'ASC').toLowerCase() == 'asc' ? 'ASC' : 'DESC';
                 sql.text += ` ORDER BY ${s[0]} ${d}`;
             }
         } else {
@@ -432,11 +435,12 @@ class Model {
         }
 
         if (options.write_only === true && _update) {
+            args.meta = {row_count: 0};
             return args;
         }
 
         this.validate(args, !_update);
-
+        let changed_fields = [];
         if (_update) {
             //update current record
             let _domains = [];
@@ -466,7 +470,9 @@ class Model {
                 }
                 if (updated_fields.length > 0) {
                     fields = updated_fields;
+                    changed_fields = updated_fields.slice();
                 } else {
+                    dbrecord.meta = {row_count: 0};
                     return dbrecord;
                 }
             }
@@ -517,7 +523,12 @@ class Model {
         //at this point, we successfully update or create model.
         let channel = _update ? `${this.name}:update` : `${this.name}:create`;
         let r = {
-            id: returning ? result.rows[0][returning] : false
+            id: returning ? result.rows[0][returning] : false,
+            meta: {
+                row_count:  result.rowCount,
+                is_update: _update,
+                changed: changed_fields
+            }
         }
         this.db.publish(channel, JSON.stringify(r));
         return r;

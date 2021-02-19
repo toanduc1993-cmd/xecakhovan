@@ -150,9 +150,11 @@ class TpOrder extends Model {
             return l;
         });
         const TpOrderWh = this.db.getModel('tp.order.wh');
+        const InvLine = this.db.getModel('wh.inventory.line');
         let _client = await this.pool.connect();
         try{
             //start transaction
+            let inv_lines = [];
             await _client.query("BEGIN");
             let order = await super.write(data, {_client});
             for(let line of should_removed){
@@ -171,23 +173,80 @@ class TpOrder extends Model {
                         if (c > 0){
                             throw new Error(`Dòng "${line.product}" đã được thêm vào vận đơn khác.`)
                         }
+                        let invline = await InvLine.findById(sl.id);
+                        let quantity = line.quantity * invline.qty_base / invline.quantity;
                         await TpOrderWh.write({
                             inventory_line: sl.id,
                             torder_line: rs.id,
-                            quantity: sl.quantity
-                        }, {_client})
+                            quantity,
+                        }, {_client});
+                        inv_lines.push(sl.id);
                     }    
+                }else if (rs && rs.meta.row_count > 0){
+                    //if something changed
+                    //neu mot dong nay la cong tu nhieu don xuat, khong co cach nao
+                    //de cap nhat so luong
+                    let ref = await TpOrderWh.search([['torder_line', '=', rs.id]]);
+                    if (ref.length == 1){
+                        ref = ref[0];
+                        let invline = await InvLine.findById(ref.inventory_line);
+                        ref.quantity = line.quantity * invline.qty_base / invline.quantity;
+                        ref._update = true;
+                        await TpOrderWh.write(ref, {_client});
+                        inv_lines.push(ref.inventory_line);
+                    }
                 }
             }
             await _client.query("COMMIT");
+            _client.release();
+            //TODO: sometime, we can safely skip this, if there is no changes in lines, or quantity
+            this._update_status(inv_lines);
             return order;
         }catch(e){
             await _client.query("ROLLBACK");
+            _client.release();
             throw e;
         } finally {
-            _client.release();
         }
     }
+
+    async _update_status(lines){
+        if (!lines || lines.length < 1){
+            return;
+        }
+        const InvLine = this.db.getModel('wh.inventory.line');
+        const TpInventory = this.db.getModel('tp.inventory');
+
+        let invlines = await InvLine.search([['id', 'IN', lines]], {_select: 'DISTINCT inventory', orderBy: 'inventory'});
+        for(let line of invlines){
+            let _lines = await InvLine.search([['inventory', '=', line.inventory]], {
+                fields: ['wh_inventory_line.*', 'id.quantity'],
+                joins: [
+                    {to: 'tp.order.wh', by: 'id', column: 'inventory_line'}
+                ]
+            })
+            //to change the status to "Transport order created":
+            // + all items must be exported
+            // + all exported must be in tp order
+            if (_lines.find(l => l.status == 1)){
+                continue;
+            }
+            let pending = _lines.reduce((total, line) => {
+                if (line.status != 2) {
+                    return total;
+                }
+                let t = total + line.qty_approved - line.id_quantity;
+                return t;
+            }, 0);
+            if (pending == 0){
+                //update status
+                await TpInventory.write({id: line.inventory, status: TpInventory.status.TP_CREATED.id});
+            }else{
+                await TpInventory.write({id: line.inventory, status: TpInventory.status.TP_SEMI_CREATED.id});
+            }
+        }
+    }
+
     async search(domains, options){
         if (options && options.read){
             return this.read(domains, options);

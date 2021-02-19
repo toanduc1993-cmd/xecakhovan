@@ -10,6 +10,10 @@ class TpInventory extends Model {
             status: {datatype: DATATYPES.SMALLINT, required, label: 'Trạng thái'},
         }, db);
         this.inventory = db.getModel('wh.inventory');
+        this.status = {
+            TP_CREATED: {id: 10, text: 'Đã tạo đơn vận'},
+            TP_SEMI_CREATED: {id: 9, text: 'Tạo đơn vận cho một phần'},
+        }
     }
     permissions(){
         return {

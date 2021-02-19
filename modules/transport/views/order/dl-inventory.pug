@@ -64,6 +64,7 @@ script(type="text/x-template", id="dlinventory")
         .modal-footer
           button.btn.btn-secondary(type='button', @click="step=1", v-show="step==2") Quay lại
           button.btn.btn-primary(type='button', @click="select(current)") Chọn 
+          button.btn.btn-default(type='button', @click="refresh()") Làm mới
           button.btn.btn-default(type='button', @click="close()") Đóng
 script.
   Vue.component('dl-inventory', {
@@ -78,7 +79,7 @@ script.
           joins: [{to: 'tp.inventory', by: 'id'}],
           fields: ['wh_inventory.*', 'source.name', 'destination.name', 'owner.name', 'source.address', 'destination.address', 'id.status']
         },
-        domains: [['status', '>', 10], ['status', '<', 30]],
+        domains: [['status', '>', 10], ['status', '<', 30], '|', ['id.status', '=', 'NULL'], ['id.status', '<>', 10]],
         selected: {},
         lines: [],
         step: 1,
@@ -153,6 +154,9 @@ script.
         return tt ? tt.text : t;
       },
       onread(items){
+      },
+      refresh(){
+        this.$refs.datasource.read();
       },
       close(){
         this.visible = false;
