@@ -213,8 +213,11 @@ block script
           })
         },
         order_selected(orders){
-          console.log('selected', orders);
           for(let order of orders){
+            if (this.model.lines.find(l => l.tporder == order.id)){
+              toastr.error('Vận đơn ' + order.code + ' đã có trong danh sách.');
+              return;
+            }
             this.model.lines.push({
               selected: false,
               tporder: order.id,
