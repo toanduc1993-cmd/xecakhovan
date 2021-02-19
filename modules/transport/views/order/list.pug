@@ -10,6 +10,8 @@ block subheader
       search-box(model="tp.order", v-model="domains", :search-fields="['tp_order.code', 'tp_order.reference']" daterange='tp_order.created_at')
     .kt-subheader__toolbar
       .kt-subheader__wrapper
+        button.btn.btn-icon.btn-primary(@click="dlcomplete_open()", title="Hoàn thành")
+          i.fa.fa-check
         .dropdown.dropdown-inline()
           a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
             | Actions
@@ -75,7 +77,7 @@ block main
                         td(@click="edit(item)").cursor-pointer 
                           span(:class='{"kt-font-success": item.status==3}') {{status_text(item)}}
                         td(@click="edit(item)").cursor-pointer {{item.updated_at | datetime}}
-
+  dl-complete(:visible.sync="dlcomplete.visible", :order="dlcomplete.order", @confirmed="search")
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   link(rel='stylesheet', href='/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.css')
@@ -85,6 +87,7 @@ block script
   script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
   script(src="/themes/metronic/vendors/custom/vue/common.js")
+  include ./dl-complete
   script.
     var templateModel = { };
     var app = new Vue({
@@ -104,13 +107,26 @@ block script
           _origin: null,
           form: Object.assign({}, templateModel)
         },
-        meta: {total: 0, page: 1, display_from: 0, display_to: 0}
+        meta: {total: 0, page: 1, display_from: 0, display_to: 0},
+        dlcomplete: {
+          visible: false,
+          order: null,
+        },
       },
       computed: {
       },
       mounted: function(){
       },
       methods: {
+        dlcomplete_open(){
+          var selected = this.$refs.datasource.selected();
+          if (selected.length != 1){
+            toastr.error('Vui lòng chọn 1 vận đơn để thao tác');
+            return;
+          }
+          this.dlcomplete.order = selected[0];
+          this.dlcomplete.visible = true;
+        },
         data_read(data){
           this.meta = data.meta;
           this.meta.display_from = (data.meta.page - 1) * data.meta.perpage + 1;

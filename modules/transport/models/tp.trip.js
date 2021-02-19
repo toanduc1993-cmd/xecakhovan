@@ -93,7 +93,6 @@ class TpTrip extends Model {
 
     async pick(id){
         let line = await this.lines.findById(id);
-        console.log(line.status, this.lines.statuses.DRAFT);
         if (line.status != this.lines.statuses.DRAFT.id){
             throw new Error("Trạng thái không được phép thực hiện");
         }
@@ -115,7 +114,7 @@ class TpTrip extends Model {
                 category: 'pick',
                 action: 'Đã lấy hàng',
                 who: this.user.username,
-                info: {}
+                info: {trip: line.trip}
             }, {_client});
             
             await _client.query("COMMIT");
@@ -152,7 +151,7 @@ class TpTrip extends Model {
                 category: 'drop',
                 action: 'Đã giao hàng',
                 who: this.user.username,
-                info: {}
+                info: {trip: line.trip}
             }, {_client});
             
             await _client.query("COMMIT");

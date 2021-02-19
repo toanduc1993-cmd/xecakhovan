@@ -1,0 +1,99 @@
+script(type="text/x-template", id="dlcomplete")
+  .modal(data-backdrop='static', aria-hidden='false', ref="modal")
+    .modal-dialog
+      .modal-content
+        .modal-header
+          h5.modal-title(v-if="order") Hoàn thành vận đơn {{order.code}}
+          button.close(type='button', @click="close()")
+        .modal-body(v-if="order")
+          .form-group(v-if="trip")
+            label Lái xe
+            model-view.form-control(modelid='tp.driver', label='name', :value="trip.driver")
+          .form-group(v-if="trip")
+            label Phụ xe
+            model-view.form-control(modelid='res.party', label='name', :value="trip.assistant")
+          
+          .form-group
+            label Thời gian yêu cầu
+            input.form-control(type='text', :value='planned_time', readonly)
+          .form-group
+            label Thời gian giao thực tế
+            input.form-control(type='text', :value='order.deliver_time', readonly)
+          .form-group
+            label.kt-checkbox.kt-checkbox--brand()
+              input(type="checkbox", v-model="order.is_paper")
+              | Biên bản giao hàng
+              span
+          .form-group
+            label Số tiền 
+            input.form-control(type='text', v-model="order.cod_amount", readonly)
+          .form-group
+            label Phí phát sinh
+            input.form-control(type='text', v-model="order.unplanned_fee")
+        .modal-footer
+          button.btn.btn-default(type='button', @click="do_confirm()") Xác nhận
+          button.btn.btn-default(type='button', @click="close()") Đóng
+script.
+  Vue.component('dl-complete', {
+    template: '#dlcomplete',
+    props: {
+      visible: {type: Boolean, default: false},
+      order: {type: Object, default: null}
+    },
+    data: function(){
+      return {
+        trip: null,
+      }
+    },
+    watch: {
+      visible: function(val){
+        $(this.$refs.modal).modal(val == true ? 'show' : 'hide');
+        if (val == true){
+          this.load_data();
+        }
+      }
+    },
+    computed: {
+      planned_time: function(){
+        if (this.order){
+          return this.order.planned_time + ', ngày ' + moment(this.order.planned_date).format('DD/MM/YYYY');
+        }
+        return '';
+      }
+    },
+    methods: {
+      execute(model, method, args){
+        return this.$http.post(resources.EXECUTE, {model, method, args});
+      },
+      do_confirm(){
+        var vm = this;
+        this.execute('tp.order', 'complete', [this.order.id]).then(res => {
+          if (res.body.ok){
+            toastr.success('Thành công');
+            vm.$emit('confirmed', vm.order.id);
+          }else{
+            toastr.error(res.body.message);
+          }
+        })
+      },
+      load_data(){
+        if (!this.order) return;
+        //load trip infomation of this order
+        var vm = this;
+        this.$http.post(resources.EXECUTE, {
+          model: 'tp.order', method: 'fetch', args: [this.order.id]
+        }).then(res => {
+          if (res.body.ok){
+            vm.trip = res.body.result.trip;
+            vm.order.deliver_time = moment(res.body.result.hist_drop.created_at).format('DD/MM/YYYY HH:mm');
+          }else{
+            toastr.error(res.body.message);
+          }
+        }, res => {})
+      },
+      close(){
+        this.visible = false;
+        this.$emit('update:visible', this.visible);
+      }
+    }
+  })

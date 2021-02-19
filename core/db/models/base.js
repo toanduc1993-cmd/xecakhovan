@@ -327,6 +327,7 @@ class Model {
         return result.rows;
     }
     async count(domains, options) {
+        options = options || {};
         options._select = "COUNT(*) AS total";
         options.orderBy = 'none';
         delete options.limit;

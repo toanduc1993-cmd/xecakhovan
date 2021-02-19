@@ -422,7 +422,7 @@ Vue.component('model-view', {
         }
         $fn.model.search(payload).then(function (res) {
             vm.busy = false;
-            if (res.data && resdata.length){
+            if (res.data && res.data.length){
               vm.displaytext = res.data[0][vm.label];
             }else{
               vm.displaytext = "";
@@ -1100,6 +1100,9 @@ Vue.component("datasource", {
       for(var i=0; i<this.items.length; i++){
         this.items[i].selected = this.all_checked
       }
+    },
+    selected(){
+      return this.items.filter(item => item.selected);
     },
     toggle_all: function(){
       this.all_checked = !this.all_checked;

@@ -58,9 +58,11 @@ class TpOrder extends Model {
     permissions(){
         return {
             read: auth.VIEW.id,
+            fetch: auth.VIEW.id,
             delete: auth.DELETE.id,
             write: auth.MANAGE.id,
-            ready: auth.STATUS_READY.id
+            ready: auth.STATUS_READY.id,
+            complete: auth.STATUS_COMPLETED.id,
         }
     }
     async init(){
@@ -112,6 +114,9 @@ class TpOrder extends Model {
     }
     async ready(id){
         return this._update_status(id, this.statuses.DRAFT.id, this.statuses.READY.id);
+    }
+    async complete(id){
+        return this._update_status(id, this.statuses.DELIVERED.id, this.statuses.COMPLETED.id);
     }
     async write(data, options){
         let lines = data.lines;
@@ -200,7 +205,7 @@ class TpOrder extends Model {
             await _client.query("COMMIT");
             _client.release();
             //TODO: sometime, we can safely skip this, if there is no changes in lines, or quantity
-            this._update_status(inv_lines);
+            this._update_inv_status(inv_lines);
             return order;
         }catch(e){
             await _client.query("ROLLBACK");
@@ -210,7 +215,7 @@ class TpOrder extends Model {
         }
     }
 
-    async _update_status(lines){
+    async _update_inv_status(lines){
         if (!lines || lines.length < 1){
             return;
         }
@@ -266,6 +271,27 @@ class TpOrder extends Model {
             record.drop_point_address = [record.drop_point_line1, record.drop_point_ward, record.drop_point_district, record.drop_point_province].join(', ');
         }
         return records;
+    }
+    async history(id){
+        const History = this.db.getModel('tp.order.history');
+        return History.search([['tporder', '=', id]]);
+    }
+    async fetch(id, options){
+        let record = await this.findById(id);
+        let items = await this.lines.search([['tporder', '=', record.id]]);
+        record.lines = items;
+        // record.pickup_address = [record.pickup_line1, record.pickup_ward, record.pickup_district, record.pickup_province].join(', ');
+        // record.drop_point_address = [record.drop_point_line1, record.drop_point_ward, record.drop_point_district, record.drop_point_province].join(', ');
+        record.history = await this.history(id);
+        let hist_drop = record.history.filter(h => h.category == 'drop');
+        record.trip = null;
+        if (hist_drop.length > 0){
+            hist_drop = hist_drop.pop();//get the last one
+            const Trip = this.db.getModel('tp.trip');
+            record.trip = await Trip.findById(hist_drop.info.trip);
+            record.hist_drop = hist_drop;
+        }
+        return record;
     }
     async remove(domains, options){
         if (domains){
