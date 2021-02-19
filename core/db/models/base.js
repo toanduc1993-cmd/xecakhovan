@@ -328,7 +328,7 @@ class Model {
     }
     async count(domains, options) {
         options._select = "COUNT(*) AS total";
-        delete options.orderBy;
+        options.orderBy = 'none';
         delete options.limit;
         delete options.offset;
         delete options.lock_update;
