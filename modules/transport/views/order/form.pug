@@ -121,13 +121,13 @@ block main
                         input(type="checkbox", v-model="item.selected")
                         span
                     td.editable
-                      input(v-model="item.product_code")
+                      input(v-model="item.product_code", :readonly="!!item.wh_sources")
                     td.editable
-                      input(v-model="item.product")
+                      input(v-model="item.product", :readonly="!!item.wh_sources")
                     td.editable
-                      input(v-model.number="item.quantity")
+                      input(v-model.number="item.quantity", :readonly="!!item.wh_sources")
                     td.editable
-                      input(v-model.number="item.price")
+                      input(v-model.number="item.price", :readonly="!!item.wh_sources")
                     td.editable
                       input(v-model.number="item.weight")
                     td.editable
