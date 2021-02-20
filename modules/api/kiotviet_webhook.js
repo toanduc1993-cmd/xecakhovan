@@ -34,6 +34,8 @@ ctrl.order = async function(req, res, next){
                         lines.push({
                             quantity: line.Quantity,
                             price: line.Price,
+                            discount: line.Discount,
+                            discount_ratio: line.DiscountRatio,
                             product: map.product,
                             unit: unit.id
                         });

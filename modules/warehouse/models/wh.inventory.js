@@ -36,7 +36,9 @@ class WhInventoryLine extends Model {
             container_box: {datatype: DATATYPES.SHORT_STRING, label: 'Mã Thùng'}, //don vi chua cap 1
             container_pallet: {datatype: DATATYPES.SHORT_STRING, label: 'Mã Pallet'},
             owner: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'wh.storer'}, label: 'Chủ hàng'},
-            price: {datatype: DATATYPES.INTEGER, required: true, label: 'Giá'} //gia 1 don vi co ban
+            price: {datatype: DATATYPES.INTEGER, required: true, label: 'Giá'}, //gia 1 don vi co ban
+            discount: {datatype: DATATYPES.FLOAT, label: 'Chiết khẩu'},
+            discount_ratio: {datatype: DATATYPES.INTEGER, label: 'Chiết khấu (%)'},
         }, db);
     }
     permissions(){
