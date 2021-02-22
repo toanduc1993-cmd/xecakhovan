@@ -1193,6 +1193,7 @@ class WhInventory extends Model {
         const Product = this.db.getModel("product");
         const Unit = this.db.getModel('res.unit');
         const Supplier = this.db.getModel('product.supplier');
+        const Address = this.db.getModel('res.address');
         for(let i=0; i<records.length; i++){
             let record = records[i];
             let items = await this.lines.search([['inventory', '=', records[i].id]], {
@@ -1202,6 +1203,14 @@ class WhInventory extends Model {
                 'location.name', 'loc_from.name', 'product.code', 'unit.factor', 'unit.rate'
             ]
             });
+            if (record.destination_address){
+                let address = await Address.findById(record.destination_address);
+                record.destination_address = address.fulltext;
+            }
+            if (record.source_address){
+                let address2 = await Address.findById(record.source_address);
+                record.source_address = address2.fulltext;
+            }
             if (req.query && req.query.lines){
                 let lines = req.query.lines.split('-').map(l => parseInt(l));
                 items = items.filter(i => lines.includes(i.id));

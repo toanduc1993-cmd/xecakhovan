@@ -50,7 +50,11 @@ class Address extends Model {
         }
         return results;
     }
-
+    async findById(id, options){
+        let address = await super.findById(id, options);
+        address.fulltext = [address.line1, address.ward, address.district, address.province].filter(a => a).join(', ');
+        return address;
+    }
     async search(domains, options){
         if (options.q){
             domains = domains || [];
