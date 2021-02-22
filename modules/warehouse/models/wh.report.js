@@ -56,7 +56,6 @@ class WhReport extends Model {
         return rs.rows;
     }
     async _read_for_print(domains, opts, req){
-        console.log(opts);
         if (opts.xnt){
             let {warehouse, start, end} = req.query;
             if (!warehouse || !start || !end){
