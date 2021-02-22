@@ -56,6 +56,7 @@ class WhReport extends Model {
         return rs.rows;
     }
     async _read_for_print(domains, opts, req){
+        const Product = this.db.getModel('product');
         if (opts.xnt){
             let {warehouse, start, end} = req.query;
             if (!warehouse || !start || !end){
@@ -86,7 +87,7 @@ class WhReport extends Model {
             }
             let items = Object.values(result);
             //lay ten, ma va don vi tinh
-            const Product = this.db.getModel('product');
+            
             for(let item of items){
                 let product = await Product.findById(item.product);
                 item.product = product;
@@ -127,6 +128,14 @@ class WhReport extends Model {
             r.warehouse = wh.name;
             return r;
         })
+        let cached = {};
+        for(let row of rows){
+            row.warehouse = wh.name;
+            if (!cached[row.product]){
+                cached[row.product] = await Product.get_base_unit(row.product);    
+            }
+            row.unit = cached[row.product];
+        }
         return [{
             items: rows,
             warehouse: wh
@@ -293,6 +302,32 @@ class WhReport extends Model {
                 total: items.length
             }
         } 
+    }
+
+    async get_fields(opts){
+        let fields = super.get_fields(opts);
+        if (opts && opts.to_print === true) {
+            fields.push({
+                name: 'warehouse',
+                fullname: 'warehouse',
+                label: 'Kho',
+            });
+            fields.push({
+                name: 'items',
+                fullname: 'items',
+                label: 'Dòng',
+            });
+            let items = [{name: 'items.product', fullname: 'items.product', label: 'Sản phẩm'},
+            {name: 'items.name', fullname: 'items.name', label: 'Tên Sản phẩm'},
+            {name: 'items.code', fullname: 'items.code', label: 'Mã Sản phẩm'},
+            {name: 'items.qty_instock', fullname: 'items.qty_instock', label: 'Tồn kho'},
+            {name: 'items.expired_date', fullname: 'items.expired_date', label: 'Ngày hết hạn'},
+            {name: 'items.location', fullname: 'items.location', label: 'Vị trí'},
+            {name: 'items.unit', fullname: 'items.unit', label: 'Đơn vị'},
+        ]
+            fields = fields.concat(items);
+        }
+        return fields;
     }
 }
 
