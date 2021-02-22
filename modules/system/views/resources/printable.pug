@@ -157,12 +157,13 @@ block main
                             input(v-model="row.value")
                           td.editable
                             input(v-model="row.format")
-                          td
+                          td.buttons
                             a(href="javascript:;", @click="remove_definition(i)")
                               i.flaticon2-trash
-                            | &nbsp;
                             a(href="javascript:;", @click="dl_open(row)", title="Chỉnh sửa các cột đối với mảng")
                               i.flaticon2-add
+                            a(href="javascript:;", @click="dl_move_up(i)", title="Cho lên")
+                              i.flaticon2-up
                 .col-3
                   p Có thể định dạng giá trị trước khi cho vào ô excel bằng cách nhập vào ô định dạng như ví dụ sau:
                     | "Tên: {}". Khi đó {} sẽ được thay bằng giá trị thật.
@@ -175,6 +176,8 @@ block main
 
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  style.
+    td.buttons a {margin-left: 5px;}
 block script
   script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
@@ -211,6 +214,13 @@ block script
         },
         remove_definition(i){
           this.modal.form.definition.splice(i, 1)
+        },
+        dl_move_up(i){
+          if (i>0){
+            let swap = this.modal.form.definition[i-1];
+            this.$set(this.modal.form.definition, i-1, this.modal.form.definition[i]);
+            this.$set(this.modal.form.definition, i, swap);
+          }
         },
         dl_open(row){
           if (!row.cols) {row.cols = []}

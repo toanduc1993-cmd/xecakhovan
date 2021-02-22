@@ -1205,11 +1205,11 @@ class WhInventory extends Model {
             });
             if (record.destination_address){
                 let address = await Address.findById(record.destination_address, {});
-                record.destination_address = address.fulltext;
+                record.destination_address = address.display_text;
             }
             if (record.source_address){
                 let address2 = await Address.findById(record.source_address);
-                record.source_address = address2.fulltext;
+                record.source_address = address2.display_text;
             }
             if (req.query && req.query.lines){
                 let lines = req.query.lines.split('-').map(l => parseInt(l));
