@@ -56,6 +56,9 @@ class Address extends Model {
         return address;
     }
     async search(domains, options){
+        if (!options){
+            options = {};
+        }
         if (options.q){
             domains = domains || [];
             domains.push("|")

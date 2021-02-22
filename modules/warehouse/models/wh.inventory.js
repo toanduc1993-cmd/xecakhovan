@@ -1204,7 +1204,7 @@ class WhInventory extends Model {
             ]
             });
             if (record.destination_address){
-                let address = await Address.findById(record.destination_address);
+                let address = await Address.findById(record.destination_address, {});
                 record.destination_address = address.fulltext;
             }
             if (record.source_address){
