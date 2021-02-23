@@ -121,10 +121,14 @@ block script
         dlcomplete_open(){
           var selected = this.$refs.datasource.selected();
           if (selected.length != 1){
-            toastr.error('Vui lòng chọn 1 vận đơn để thao tác');
+            toastr.error('Vui lòng chọn 1 vận đơn ở trạng thái  "Đã giao" để thao tác');
             return;
           }
           this.dlcomplete.order = selected[0];
+          if (this.dlcomplete.order.status != 35){
+            toastr.error('Vui lòng chọn vận đơn ở trạng thái "Đã giao"');
+            return;
+          }
           this.dlcomplete.visible = true;
         },
         data_read(data){
