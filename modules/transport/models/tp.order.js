@@ -147,7 +147,7 @@ class TpOrder extends Model {
         //prepare lines
         let unchanged_ids = lines.filter(l => l.id).map(l => l.id);
         let should_removed = new Set(current_lines.map(l => l.id).filter(l => {
-            return !unchanged_ids.includes(l.id);
+            return !unchanged_ids.includes(l);
         }));
         should_removed = Array.from(should_removed);
         let new_lines = lines.filter(l => l.quantity > 0);
