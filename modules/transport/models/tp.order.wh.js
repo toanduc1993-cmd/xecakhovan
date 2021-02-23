@@ -9,8 +9,8 @@ const auth = require('../auth');
 class TpOrderWh extends Model {
     constructor(db){
         super("tp_order_wh", {
-            torder_line: {pk: true, datatype: DATATYPES.INTEGER, relationship: {model: 'tp.order.line'}, label: 'Line Vận đơn'},
-            inventory_line: {pk: true, datatype: DATATYPES.INTEGER, relationship: {model: 'wh.inventory.line'}, label: 'Line xuất nhập kho'},
+            torder_line: {pk: true, datatype: DATATYPES.INTEGER, relationship: {model: 'tp.order.line', ondelete: "CASCADE"}, label: 'Line Vận đơn'},
+            inventory_line: {pk: true, datatype: DATATYPES.INTEGER, relationship: {model: 'wh.inventory.line', ondelete: "CASCADE"}, label: 'Line xuất nhập kho'},
             quantity: {datatype: DATATYPES.FLOAT, label: 'Số lượng'},
         }, db);
     }

@@ -128,7 +128,10 @@ class TpOrder extends Model {
             if (inv.status != this.statuses.DRAFT.id){
                 throw new Error('Không thể cập nhật ở trạng thái này');
             }
-            current_lines = await this.lines.search([['tporder', '=', data.id]]);
+            current_lines = await this.lines.search([['tporder', '=', data.id]], {
+                joins: [{to: 'tp.order.wh', by: 'id', column: 'torder_line'}],
+                fields: ['tp_order_line.*', 'id.inventory_line']
+            });
             delete data.code;
             delete data.status;
             //effective_date?
@@ -143,27 +146,21 @@ class TpOrder extends Model {
         }
         //prepare lines
         let unchanged_ids = lines.filter(l => l.id).map(l => l.id);
-        let should_removed = current_lines.filter(l => {
+        let should_removed = new Set(current_lines.map(l => l.id).filter(l => {
             return !unchanged_ids.includes(l.id);
-        });
-        //re-use line id. be carefull when map line with order.
-        let new_lines = lines.filter(l => l.quantity > 0).map(l => {
-            if (!l.id && should_removed.length > 0){
-                let line = should_removed.pop();
-                l.id = line.id;
-            }
-            return l;
-        });
+        }));
+        should_removed = Array.from(should_removed);
+        let new_lines = lines.filter(l => l.quantity > 0);
         const TpOrderWh = this.db.getModel('tp.order.wh');
         const InvLine = this.db.getModel('wh.inventory.line');
         let _client = await this.pool.connect();
         try{
             //start transaction
-            let inv_lines = [];
+            let inv_lines = new Set(current_lines.map(l => l.id_inventory_line));
             await _client.query("BEGIN");
             let order = await super.write(data, {_client});
             for(let line of should_removed){
-                await this.lines.remove([['id', '=', line.id]], {_client});
+                await this.lines.remove([['id', '=', line]], {_client});
             }
             for(let line of new_lines){
                 line.tporder = order.id;
@@ -179,13 +176,13 @@ class TpOrder extends Model {
                             throw new Error(`Dòng "${line.product}" đã được thêm vào vận đơn khác.`)
                         }
                         let invline = await InvLine.findById(sl.id);
-                        let quantity = line.quantity * invline.qty_base / invline.quantity;
+                        let quantity = sl.quantity * invline.qty_base / invline.quantity;
                         await TpOrderWh.write({
                             inventory_line: sl.id,
                             torder_line: rs.id,
                             quantity,
                         }, {_client});
-                        inv_lines.push(sl.id);
+                        inv_lines.add(sl.id);
                     }    
                 }else if (rs && rs.meta.row_count > 0){
                     //if something changed
@@ -198,14 +195,14 @@ class TpOrder extends Model {
                         ref.quantity = line.quantity * invline.qty_base / invline.quantity;
                         ref._update = true;
                         await TpOrderWh.write(ref, {_client});
-                        inv_lines.push(ref.inventory_line);
+                        inv_lines.add(ref.inventory_line);
                     }
                 }
             }
             await _client.query("COMMIT");
             _client.release();
             //TODO: sometime, we can safely skip this, if there is no changes in lines, or quantity
-            this._update_inv_status(inv_lines);
+            this._update_inv_status(Array.from(inv_lines));
             return order;
         }catch(e){
             await _client.query("ROLLBACK");
@@ -224,7 +221,8 @@ class TpOrder extends Model {
 
         let invlines = await InvLine.search([['id', 'IN', lines]], {_select: 'DISTINCT inventory', orderBy: 'inventory'});
         for(let line of invlines){
-            let _lines = await InvLine.search([['inventory', '=', line.inventory]], {
+            //khong lay dong da bi huy (status = 8)
+            let _lines = await InvLine.search([['inventory', '=', line.inventory], ['status', '<>', 8]], {
                 fields: ['wh_inventory_line.*', 'id.quantity'],
                 joins: [
                     {to: 'tp.order.wh', by: 'id', column: 'inventory_line'}
@@ -243,7 +241,7 @@ class TpOrder extends Model {
                 let t = total + line.qty_approved - line.id_quantity;
                 return t;
             }, 0);
-            if (pending == 0){
+            if (pending <= 0){
                 //update status
                 await TpInventory.write({id: line.inventory, status: TpInventory.status.TP_CREATED.id});
             }else{

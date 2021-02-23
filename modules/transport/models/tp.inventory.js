@@ -6,7 +6,7 @@ const required = true;
 class TpInventory extends Model {
     constructor(db){
         super("tp_inventory", {
-            id: {pk: true, datatype: DATATYPES.INTEGER, relationship: {model: 'wh.inventory'}, label: 'ID'},
+            id: {pk: true, datatype: DATATYPES.INTEGER, relationship: {model: 'wh.inventory', ondelete: 'CASCADE'}, label: 'ID'},
             status: {datatype: DATATYPES.SMALLINT, required, label: 'Trạng thái'},
         }, db);
         this.inventory = db.getModel('wh.inventory');
@@ -25,9 +25,9 @@ class TpInventory extends Model {
     async search(domains, opts){
         let options = opts || {};
         options.joins = [
-            {to: 'tp.inventory', by: 'id'}
+            {to: 'tp.inventory', by: 'id', as: 'tp_inventory'}
         ]
-        return this.inventory.search(domains, opts);
+        return this.inventory.search(domains, options);
     }
 }
 

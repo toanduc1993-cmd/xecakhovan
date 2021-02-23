@@ -223,7 +223,9 @@ block script
       },
       methods: {
         inv_selected(inventory){
-          this.model.lines = this.model.lines.filter(l => l.product);
+          //this.model.lines = this.model.lines.filter(l => l.product);
+          //clear lines
+          this.model.lines = [];
           this.model.reference = inventory.code;
           //neu la xuat ban thi lay dia chi o ben khach hang
           if (inventory.type == 20){
@@ -240,7 +242,6 @@ block script
               this.model.pickup = inventory.source_address;
             }
           }
-
           for(let line of inventory.lines){
             if (line.status == 2){
               //neu cung ma va cung don vi tinh
