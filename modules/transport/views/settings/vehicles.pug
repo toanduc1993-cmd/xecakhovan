@@ -7,7 +7,7 @@ block subheader
     .kt-subheader__main
       a.btn.btn-label-success.btn-bold(@click="create")
         | Thêm
-      search-box(model=modelId, v-model="domains", :search-fields="['tp_vehicle.code', 'tp_vehicle.reference']" daterange='tp_vehicle.created_at')
+      search-box(model=modelId, v-model="domains", :search-fields="['tp_vehicle.code', 'tp_vehicle.reference']")
     .kt-subheader__toolbar
       .kt-subheader__wrapper
         .dropdown.dropdown-inline()
