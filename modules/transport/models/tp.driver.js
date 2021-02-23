@@ -4,7 +4,7 @@ const auth = require('../auth');
 class TpDriver extends Model {
     constructor(db){
         super("tp_driver", {
-            id: {pk: true, datatype: DATATYPES.INTEGER, relationship: {model: 'res.party'}, label: 'ID'},
+            id: {pk: true, datatype: DATATYPES.INTEGER, relationship: {model: 'res.party', ondelete: 'CASCADE'}, label: 'ID'},
         }, db);
     }
 

@@ -61,8 +61,8 @@ block main
                             input(type="checkbox", v-model="item.selected")
                             span
                         td(@click="edit(item)").cursor-pointer {{item.id}}
-                        td(@click="edit(item)").cursor-pointer {{item.id_name}}
-                        td(@click="edit(item)").cursor-pointer {{item.id_mobile}}
+                        td(@click="edit(item)").cursor-pointer {{item.name}}
+                        td(@click="edit(item)").cursor-pointer {{item.mobile}}
     
     #form_modal.modal(data-backdrop='static', aria-hidden='false')
       .modal-dialog.modal-lg
@@ -93,8 +93,6 @@ block script
       data: {
         busy: false,
         options: {
-          includes: ['id'],
-          fields: ['tp_driver.*','id.name', 'id.mobile']
         },
         domains: [],
         modelId: '#{modelId}',
