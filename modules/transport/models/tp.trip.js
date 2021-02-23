@@ -7,7 +7,7 @@ class TpTripLine extends Model {
     constructor(db, trip){
         super("tp_trip_line", {
             id: {pk: true, datatype: "serial", label: 'ID'},
-            trip: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: trip || 'tp.trip'}, label: 'Chuyến'},
+            trip: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: trip || 'tp.trip', ondelete: 'CASCADE'}, label: 'Chuyến'},
             tporder: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'tp.order'}, label: 'Vận đơn'},
             status: {datatype: DATATYPES.SMALLINT, required: true, label: 'Trạng thái'},
             delivered_point: {datatype: DATATYPES.INTEGER, label: 'Điểm giao hàng'},
