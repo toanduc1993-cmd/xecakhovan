@@ -61,6 +61,7 @@ block main
                   .form-group
                     label Địa chỉ nhận hàng
                     address-input(v-model="model.drop_point")
+                    span.form-text.text-muted {{model.tmp_droppoint}}
                   .form-group
                     label Ngày dự kiến
                     date-picker(v-model="model.planned_date")
@@ -73,6 +74,7 @@ block main
                   .form-group
                     label Tên người nhận
                     input.form-control(v-model="model.receiver_name")
+                    span.form-text.text-muted {{model.tmp_name}}
                   .form-group
                     label Điện thoại người nhận
                     input.form-control(v-model="model.receiver_phone")
@@ -231,6 +233,10 @@ block script
           if (inventory.type == 20){
             if (inventory.buyer.shipto){
               this.model.drop_point = inventory.buyer.shipto;
+            }
+            if (inventory.buyer){
+              this.model.tmp_droppoint = inventory.buyer.address;
+              this.model.tmp_name = inventory.buyer.name;
             }
             if (inventory.buyer.party_name || inventory.buyer.name){
               this.model.receiver_name = inventory.buyer.party_name || inventory.buyer.name;
