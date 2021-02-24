@@ -1255,8 +1255,15 @@ class WhInventory extends Model {
             }
             if (buyer.length > 0){
                 record.buyer = buyer[0];
+                if (record.buyer.shipto > 1){
+                    let shipto = await Address.findById(record.buyer.shipto);
+                    record.address = shipto.display_text;
+                }
+                if (record.buyer.party == 1){
+                    record.buyer.party_name = record.buyer.name;
+                }
             }else{
-                record.buyer = {party: '', shipto: '', phone: ''}
+                record.buyer = {party: '', shipto: '', phone: '', party_name: '', address: ''}
             }
             record.supplier = await Supplier.findById(record.supplier).catch(e => {});
             if (!record.supplier){
