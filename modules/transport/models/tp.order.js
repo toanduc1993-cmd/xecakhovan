@@ -254,7 +254,12 @@ class TpOrder extends Model {
         if (options && options.read){
             return this.read(domains, options);
         }
-        return super.search(domains, options);
+        let rows = await super.search(domains, options);
+        const TripLine = this.db.getModel('tp.trip.line');
+        for(let row of rows){
+            row.trips = await TripLine.search([['tporder', '=', row.id]]);
+        }
+        return rows;
     }
     async read(domains, options){
         let records = await super.search(domains, options);

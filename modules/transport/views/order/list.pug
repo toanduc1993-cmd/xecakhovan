@@ -59,6 +59,7 @@ block main
                         th(is="sorting-cell", title="Từ", field="pickup", @sorting="data.sort")
                         th(is="sorting-cell", title="Đến", field="drop_point", @sorting="data.sort")
                         th(is="sorting-cell", title="Trạng thái", field="status", @sorting="data.sort")
+                        th Chuyến
                         th(is="sorting-cell", title="Ngày cập nhật", field="updated_at", @sorting="data.sort")
                     tbody
                       tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
@@ -77,6 +78,8 @@ block main
                           | {{item.drop_point_line1}}, {{item.drop_point_ward}}, {{item.drop_point_district}}, {{item.drop_point_province}}
                         td(@click="edit(item)").cursor-pointer 
                           span(:class='{"kt-font-success": item.status==3}') {{status_text(item)}}
+                        td
+                          a(v-for="trip in item.trips", :href="trip_url(trip)", style="margin-left: 5px;") \#{{trip.trip}} 
                         td(@click="edit(item)").cursor-pointer {{item.updated_at | datetime}}
   dl-complete(:visible.sync="dlcomplete.visible", :order="dlcomplete.order", @confirmed="search")
 block css
@@ -97,8 +100,9 @@ block script
         busy: false,
         options: {
           includes: ['pickup', 'drop_point'],
-          fields: ['tp_order.*', 'pickup.line1', 'pickup.province', 'pickup.district', 'pickup.ward'
-          , 'drop_point.line1', 'drop_point.province', 'drop_point.district', 'drop_point.ward']
+          fields: ['tp_order.*', 'pickup.line1', 'pickup.province', 'pickup.district', 'pickup.ward',
+            'drop_point.line1', 'drop_point.province', 'drop_point.district', 'drop_point.ward',
+          ]
         },
         domains: [],
         status: !{JSON.stringify(status)},
@@ -154,6 +158,9 @@ block script
         },
         url(item){
           return '#{url("tp-orders-form")}?id=' + item.id;
+        },
+        trip_url(item){
+          return '#{url("tp-trip-form")}?id=' + item.trip;
         },
         edit: function(item){
           location.href = '#{url("tp-orders-form")}?id=' + item.id;
