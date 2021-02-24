@@ -81,7 +81,9 @@ class Printable extends Model {
                 cell.putValue(moment().format(def.format))
             }else {
                 let value = parseValue(data, def.value);
-                if (Array.isArray(value)){
+                if (value instanceof Date){
+                    cell.putValue(moment(value).format(def.format || 'DD/MM/YYYY'))
+                }else if (Array.isArray(value)){
                     let index = 0;
                     if (value.length > 1){
                         cells.insertRows(row + offset + 1, value.length - 1);
