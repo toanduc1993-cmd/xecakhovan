@@ -172,6 +172,7 @@ block main
                     span(v-for="f in modal.fields") {{f.name}} - {{f.label}} <br/>
           .modal-footer
             button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+            button.btn.btn-default(type='button', @click="clone") Clone
             button.btn.btn-primary(type='button', @click="_save") Lưu lại
 
 block css
@@ -271,7 +272,6 @@ block script
           vm.$refs.form.reset();
           this.$http.post('#{url("common-model-read")}', {model: this.modelId, id: item.id}).then(function(res){
             this.modal.form = res.body.data;
-            this.modal.is_new = false;
             this.modal.title = "Cập nhật: " + this.modal.form.name;
             this.modal.form.read_options = JSON.stringify(res.body.data.read_options, null, 1);
             vm.load_fields();
@@ -302,7 +302,6 @@ block script
         },
         create: function(){
           this.modal.title = "Tạo mới";
-          this.modal.is_new = true;
           this.modal.form = Object.assign({}, templateModel);
           $('#form_modal').modal('show');
         },
@@ -311,6 +310,10 @@ block script
         },
         remove: function(){
           this.$refs.units.remove();
+        },
+        clone(){
+          this.modal.title = "Nhân đôi";
+          this.modal.form.id = undefined;
         },
         //end method
       }
