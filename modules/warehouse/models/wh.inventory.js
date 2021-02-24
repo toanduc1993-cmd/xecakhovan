@@ -1194,8 +1194,10 @@ class WhInventory extends Model {
         const Unit = this.db.getModel('res.unit');
         const Supplier = this.db.getModel('product.supplier');
         const Address = this.db.getModel('res.address');
+        const statuses = Object.values(this.statuses);
         for(let i=0; i<records.length; i++){
             let record = records[i];
+            record.status = statuses.find(s => s.id == record.status) || {text: record.status, id: record.status};
             let items = await this.lines.search([['inventory', '=', records[i].id]], {
                 orderBy: 'id ASC',
                 includes: ['product', 'unit', 'location', 'loc_from'],
