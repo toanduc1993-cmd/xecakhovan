@@ -63,7 +63,8 @@ block main
                           label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                             input(type="checkbox", v-model="item.selected")
                             span
-                        td(@click="edit(item)").cursor-pointer {{item.id}}
+                        td
+                          a(:href="url(item)") {{item.id}}
                         td(@click="edit(item)").cursor-pointer {{item.vehicle_name}}
                         td(@click="edit(item)").cursor-pointer {{item.driver_name}}
                         td(@click="edit(item)").cursor-pointer {{item.planned_date | date}}
@@ -124,6 +125,9 @@ block script
         },
         edit: function(item){
           location.href = '#{url("tp-trip-form")}?id=' + item.id;
+        },
+        url: function(item){
+          return '#{url("tp-trip-form")}?id=' + item.id;
         },
       }
     });

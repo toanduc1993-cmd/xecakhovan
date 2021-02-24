@@ -66,7 +66,8 @@ block main
                           label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                             input(type="checkbox", v-model="item.selected")
                             span
-                        td(@click="edit(item)").cursor-pointer {{item.code}}
+                        td
+                          a(:href="url(item)") {{item.code}}
                         td(@click="edit(item)").cursor-pointer {{item.reference}}
                         td(@click="edit(item)").cursor-pointer {{item.effective_date | date}}
                         td(@click="edit(item)").cursor-pointer {{item.planned_date | date}}
@@ -150,6 +151,9 @@ block script
         },
         remove: function(){
           this.$refs.datasource.remove();
+        },
+        url(item){
+          return '#{url("tp-orders-form")}?id=' + item.id;
         },
         edit: function(item){
           location.href = '#{url("tp-orders-form")}?id=' + item.id;

@@ -73,7 +73,8 @@ block main
                           label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                             input(type="checkbox", v-model="item.selected")
                             span
-                        td(@click="edit(item)").cursor-pointer {{item.code}}
+                        td
+                          a(:href="url(item)") {{item.code}}
                         td(@click="edit(item)").cursor-pointer {{item.reference}}
                         td(@click="edit(item)").cursor-pointer {{str_type(item.type)}}
                         td(@click="edit(item)").cursor-pointer {{item.owner_name}}
@@ -151,6 +152,9 @@ block script
         },
         edit: function(item){
           location.href = '#{url("wh-inv-form", {operation: operation.key})}?id=' + item.id;
+        },
+        url: function(item){
+          return '#{url("wh-inv-form", {operation: operation.key})}?id=' + item.id;
         },
       }
     });
