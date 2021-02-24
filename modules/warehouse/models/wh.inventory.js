@@ -1221,6 +1221,9 @@ class WhInventory extends Model {
                 item.base_unit = await Product.get_base_unit(item.product);
                 item.total = item.qty_approved * item.price;
                 total_amount += item.qty_approved * item.price;
+                item.unit = {
+                    name: item.unit_display_name
+                }
             }
             if (options.group_product == true){
                 let _group = {};
