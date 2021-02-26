@@ -184,7 +184,7 @@ class WhInventory extends Model {
             read: auth.VIEW.id,
             delete: auth.DELETE.id,
             stats: auth.VIEW.id,
-            write: auth.MANAGE.id,
+            write: auth.INV_CREATE.id,
             receive: auth.INV_RECEIVE.id,
             ship: auth.INV_SHIP.id,
             cancel: auth.INV_RECEIVE.id,
