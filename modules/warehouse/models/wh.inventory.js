@@ -1218,11 +1218,14 @@ class WhInventory extends Model {
                 items = items.filter(i => lines.includes(i.id));
             }
             let total_amount = 0;
+            let total_after_discount = 0;
             for(let item of items){
                 item.qty_approved_unit = Unit.to_unit_quantity({factor: item.unit_factor, rate: item.unit_rate}, item.qty_approved);
                 item.base_unit = await Product.get_base_unit(item.product);
                 item.total = item.qty_approved * item.price;
+                item.total_after_discount = item.qty_approved * (item.price-discount);
                 total_amount += item.qty_approved * item.price;
+                total_after_discount += item.qty_approved * (item.price - item.discount);
                 item.unit = {
                     name: item.unit_display_name
                 }
@@ -1243,7 +1246,9 @@ class WhInventory extends Model {
                 items = Object.values(_group);
             }
             record.total_amount = total_amount;
+            record.total_after_discount = total_after_discount;
             record.total_text = moneyToText(total_amount || 0);
+            record.total_after_discount_text = moneyToText(total_after_discount || 0);
             record.lines = items;
             let carrier = await this.carrier.search([['wh_inventory_carrier.id', '=', record.id]], {includes: ['driver'], fields: ['wh_inventory_carrier.*', 'driver.mobile']});
             let buyer = await this.buyer.search([['wh_inventory_buyer.id', '=', record.id]], {
@@ -1273,6 +1278,19 @@ class WhInventory extends Model {
             }
         }
         return records;
+    }
+    async get_fields(opts){
+        let fields = super.get_fields(opts);
+        if (opts && opts.to_print === true) {
+            let items = [
+                {name: 'total_amount', fullname: 'total_amount', label: 'Tổng'},
+                {name: 'total_text', fullname: 'total_text', label: 'Tổng bằng chữ'},
+                {name: 'total_after_discount', fullname: 'total_after_discount', label: 'Tổng sau CK'},
+                {name: 'total_after_discount_text', fullname: 'total_after_discount_text', label: 'Tổng sau CK'},
+            ]
+            fields = fields.concat(items);
+        }
+        return fields;
     }
 }
 
