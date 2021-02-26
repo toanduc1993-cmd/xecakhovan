@@ -1223,7 +1223,7 @@ class WhInventory extends Model {
                 item.qty_approved_unit = Unit.to_unit_quantity({factor: item.unit_factor, rate: item.unit_rate}, item.qty_approved);
                 item.base_unit = await Product.get_base_unit(item.product);
                 item.total = item.qty_approved * item.price;
-                item.total_after_discount = item.qty_approved * (item.price-discount);
+                item.total_after_discount = item.qty_approved * (item.price-item.discount);
                 total_amount += item.qty_approved * item.price;
                 total_after_discount += item.qty_approved * (item.price - item.discount);
                 item.unit = {
