@@ -119,6 +119,7 @@ class Printable extends Model {
                 }
             }
         }
+        wb.calculateFormula();
         return wb;
     }
 
