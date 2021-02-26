@@ -4,7 +4,7 @@ const _actions = require('./auth');
 ctrl.list = async function (req, res, next){
     try{
         req.required(_actions.VIEW);
-        const Inventory = req.db.getModel("wh.inventory");
+        const Inventory = req.db.getModel("wh.inventory", {user: req.user});
         let operation_key = req.params.operation.toUpperCase();
         const operation = Inventory.operations[operation_key];
         if (!operation){
@@ -34,7 +34,7 @@ ctrl.list = async function (req, res, next){
 
 ctrl.form = async function (req, res, next){
     try{
-        const Inventory = req.db.getModel("wh.inventory");
+        const Inventory = req.db.getModel("wh.inventory", {user: req.user});
         let inventory = null;
         if (req.query.id){
             inventory = await Inventory.findById(req.query.id);
