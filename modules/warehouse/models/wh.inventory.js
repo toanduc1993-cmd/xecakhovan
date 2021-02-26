@@ -1006,19 +1006,32 @@ class WhInventory extends Model {
         //TODO: save history
         let operation_id, source, destination;
         let current_lines = [];
+        let owner = data.owner;
         if (data.id){
             //TODO: check trang thai.
             let inv = await this.findById(data.id);
             operation_id = inv.operation;
             source = inv.source;
             destination = inv.destination;
-            if (inv.status != this.statuses.DRAFT.id && inv.status != this.statuses.IN_RECEIVING.id){
+            if (inv.status != this.statuses.DRAFT.id && 
+                inv.status != this.statuses.IN_RECEIVING.id &&
+                inv.status != this.statuses.PARTLY_SHIPPED.id){
                 throw new Error('Không thể cập nhật ở trạng thái này');
             }
             current_lines = await this.lines.search([['inventory', '=', data.id]]);
             delete data.code;
             delete data.status;
             delete data.state;
+            //da xuat kho mot phan van co the edit han che.
+            if (inv.status == this.statuses.PARTLY_SHIPPED.id){
+                delete data.source;
+                delete data.owner;
+                delete data.type;
+                data.lines = data.lines.map(l => {
+                    return current_lines.find(cl => cl.id == l.id && cl.status == this.line_status.NEW.id);
+                });
+                owner = inv.owner;
+            }
             //effective_date?
             //can be update if status is draft
             //delete data.source;
@@ -1070,8 +1083,8 @@ class WhInventory extends Model {
         }
         //check user and owner.
         const StorerUser = this.db.getModel('wh.storer.user', this.context);
-        if (!(await StorerUser.has_access(data.owner))){
-            throw new Error('E001: Bạn không có quyền thực hiện');
+        if (!(await StorerUser.has_access(owner))){
+            throw new Error('E001: Bạn không có quyền thực hiện với chủ hàng này');
         }
         //prepare lines
         let unchanged_ids = lines.filter(l => l.id).map(l => l.id);

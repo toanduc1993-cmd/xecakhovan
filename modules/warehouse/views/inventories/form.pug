@@ -17,7 +17,7 @@ block subheader
         print-dialog(title="In " + operation.text, 
           :onprint="onprint",
           model="wh.inventory", recordid=record, :category="print_category")
-        button.btn.btn-icon.btn-success(@click="_save", title="Lưu", v-if="editable")
+        button.btn.btn-icon.btn-success(@click="_save", title="Lưu", :disabled="!editable")
           i.fa.fa-save
         button.btn.btn-icon.btn-success(@click="dl_upload_open", title="Upload file", v-if="editable")
           i.fa.fa-file-upload
@@ -382,7 +382,7 @@ block script
           return [];
         },
         editable(){
-          return this.model.status == 1;
+          return this.model.status == 1 || this.model.status == 21;
         },
         print_category(){
           let start = 'wh.printable.' + this.operation.key;
