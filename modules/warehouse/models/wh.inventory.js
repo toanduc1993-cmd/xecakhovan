@@ -1141,6 +1141,11 @@ class WhInventory extends Model {
     }
 
     async search(domains, options){
+        if (!this._user_can(auth.ALL_STORER)){
+            const StorerUser = this.db.getModel('wh.storer.user', this.context);
+            let my_storer = await StorerUser.search([['party', '=', this.user.party_id]]);
+            domains.push(['owner', 'IN', my_storer.map(s => s.storer)]);
+        }
         let rows = await super.search(domains, options);
         let map = {};
         for(let s of Object.values(this.statuses)){
