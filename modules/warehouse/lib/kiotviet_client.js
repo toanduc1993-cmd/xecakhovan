@@ -62,6 +62,15 @@ class KiotVietClient{
     async products(qs){
         return this.get('/products', qs)
     }
+    async order_suppliers(qs){
+        return this.get('/ordersuppliers', qs);
+    }
+    async order_supplier(id){
+        return this.get('/ordersuppliers/'+id);
+    }
+    async customers(qs){
+        return this.get('/customers', qs);
+    }
 }
 
 module.exports = KiotVietClient;

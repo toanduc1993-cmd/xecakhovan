@@ -60,5 +60,12 @@ ctrl.import = async function(req, res, next){
         next(e);
     }
 }
-
+ctrl.customers = async function(req, res, next){
+    try{
+        return res.render('warehouse:customers', {
+        })
+    }catch(e){
+        next(e);
+    }
+}
 module.exports = ctrl;

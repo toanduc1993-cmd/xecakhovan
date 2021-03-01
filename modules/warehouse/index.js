@@ -15,7 +15,8 @@ var root = {
         'wh.invt.history',
         'wh.report',
         'wh.storer.user',
-        'wh.3rd_product'
+        'wh.3rd_product',
+        'wh.customer',
     ]
 };
 root.install = async function(db){
@@ -49,6 +50,7 @@ rt.get('wh-warehouse', '/warehouse', controller.warehouse);
 rt.get('wh-location', '/location', controller.location);
 rt.get('wh-storer', '/storer', controller.storer);
 rt.get('wh-setting', '/settings', controller.setting);
+rt.get('wh-customers', '/customers', controller.customers);
 rt.get('wh-import', '/import', controller.import);
 
 const inventory = require('./inventory');
@@ -76,11 +78,7 @@ nav.register([
         {text: 'Lô date', id: 'wh-report-expires', url: 'wh-report-expires', p: p.REPORT_CARD},
         {text: 'Vị trí', id: 'wh-report-location', url: 'wh-report-location', p: p.REPORT_CARD},
     ]},
-    // {parent: 'wh-inventories', id: 'wh-inventories-in', url: "wh-inventories", params: {operation: 1}, text: 'Nhập kho từ NCC', p: p.VIEW},
-    // {parent: 'wh-inventories', id: 'wh-inventories-to-supplier', url: "wh-inventories", params: {operation: 2}, text: 'Xuất trả NCC', p: p.VIEW},
-    // {parent: 'wh-inventories', id: 'wh-inventories-int', url: "wh-inventories", params: {operation: 5}, text: 'Điều chuyển', p: p.VIEW},
-    // {parent: 'wh-inventories', id: 'wh-inventories-to-customer', url: "wh-inventories", params: {operation: 3}, text: 'Xuất bán hàng', p: p.VIEW},
-    
+    {parent: 'root', id: 'wh-customers', url: 'wh-customers', text: 'Khách hàng', p: p.MANAGE},
     {parent: 'root', id: 'wh-settings', url: '#', text: 'Cấu hình', p: p.MANAGE, children: [
         {text: 'Kho', url:'wh-warehouse', id: 'wh-setting-warehouse'},
         {text: 'Vị trí kho', url:'wh-location', id: 'wh-setting-location'},

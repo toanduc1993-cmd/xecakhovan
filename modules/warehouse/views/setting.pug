@@ -17,6 +17,7 @@ block main
           .kt-portlet__head-toolbar
             .kt-portlet__head-actions
               button.btn.btn-secondary(@click="kv_sync_product") Đồng bộ sản phẩm
+              button.btn.btn-secondary(@click="kv_sync_customer") Đồng bộ khách hàng 
         .kt-portlet__body
           .kt-form
             setting-item(skey='kiotviet.api.retailer', type='string')
@@ -124,6 +125,15 @@ block script
           this.$http.post(resources.EXECUTE, {
             model: 'wh.3rd_product', 
             method: 'sync_kiotviet_products',
+            args: []
+          }).then(res => {
+          }, res => {
+          })
+        },
+        kv_sync_customer(){
+          this.$http.post(resources.EXECUTE, {
+            model: 'wh.customer', 
+            method: 'sync_kiotviet',
             args: []
           }).then(res => {
           }, res => {
