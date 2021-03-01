@@ -8,7 +8,7 @@ block subheader
       a.btn.btn-secondary(href=url("wh-inv", {operation: operation.key}))
         i.flaticon2-back
         | Quay lại
-      h3.kt-subheader__title #{title}: {{model.code}}
+      h3.kt-subheader__title #{title}: {{model.code}} - {{model._status.text}}
       
     .kt-subheader__toolbar
       .kt-subheader__wrapper
@@ -81,10 +81,10 @@ block main
                       option(value="") - Chọn một -
                       option(v-for="opt in operation.types", :value="opt.id") {{opt.text}}
                   .form-group(v-if="!(cols.source && cols.source.hide)")
-                    label Từ 
+                    label Kho xuất 
                     model-select(v-model="model.source", model="wh.warehouse", label="name", :domains="sourceDomains")
                   .form-group(v-if="!(cols.destination && cols.destination.hide)")
-                    label Tới
+                    label Kho nhập
                     model-select(v-model="model.destination", model="wh.warehouse", label="name", :domains="destinationDomains")
                   .form-group
                     label Ngày dự kiến
@@ -331,8 +331,9 @@ block script
         recordId: #{record  || 0},
         view: {items: [], selected: {}},
         model: {
-          status: 'Draft',
-          code: 'Mới',
+          status: 1,
+          _status: {text: 'Mới'},
+          code: 'Chưa có',
           lines: [],
           lines_readonly: [],
           type: '',

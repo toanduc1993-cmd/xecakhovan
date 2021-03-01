@@ -1161,6 +1161,7 @@ class WhInventory extends Model {
         let records = await super.search(domains, options);
         const Product = this.db.getModel("product");
         const Unit = this.db.getModel('res.unit');
+        const statuses = Object.values(this.statuses);
         for(let i=0; i<records.length; i++){
             let record = records[i];
             let items = await this.lines.search([['inventory', '=', records[i].id]], {
@@ -1180,6 +1181,7 @@ class WhInventory extends Model {
             record.total_amount = total_amount;
             record.total_text = moneyToText(total_amount || 0);
             record.lines = items;
+            record._status = statuses.find(s => s.id == record.status) || {text: record.status, id: record.status};
             let carrier = await this.carrier.search([['wh_inventory_carrier.id', '=', record.id]], {includes: ['driver'], fields: ['wh_inventory_carrier.*', 'driver.mobile']});
             let buyer = await this.buyer.search([['wh_inventory_buyer.id', '=', record.id]], {
                 includes: ['customer'], fields: ['wh_inventory_buyer.*', 'customer.name']
