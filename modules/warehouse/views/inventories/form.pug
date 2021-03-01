@@ -116,7 +116,7 @@ block main
                 #kt_tabs_3.tab-pane(role='tabpanel', v-if="model.operation==2 || model.type==12")
                   .form-group
                     label Khách hàng
-                    party-input(@change="buyer_party_change", v-model="model.buyer.party") 
+                    model-search(model="wh.customer", label="name", @change="buyer_party_change", v-model="model.buyer.customer") 
                     br
                     input.form-control(v-model="model.buyer.name")
                   .form-group
@@ -647,8 +647,12 @@ block script
           }
         },
         buyer_party_change(p){
+          console.log('change',  p)
           if (!this.model.buyer.phone){
-            this.model.buyer.phone = p.mobile;
+            this.model.buyer.phone = p.contact_number;
+          }
+          if (!this.model.buyer.shipto && p.address){
+            this.model.buyer.shipto = p.address;
           }
         },
         toggle(v){

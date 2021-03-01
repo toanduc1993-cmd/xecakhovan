@@ -238,8 +238,8 @@ block script
               this.model.tmp_droppoint = inventory.buyer.address;
               this.model.tmp_name = inventory.buyer.name;
             }
-            if (inventory.buyer.party_name || inventory.buyer.name){
-              this.model.receiver_name = inventory.buyer.party_name || inventory.buyer.name;
+            if (inventory.buyer.customer_name || inventory.buyer.name){
+              this.model.receiver_name = inventory.buyer.customer_name || inventory.buyer.name;
             }
             if (inventory.buyer.phone){
               this.model.receiver_phone = inventory.buyer.phone;

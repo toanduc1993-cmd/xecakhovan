@@ -130,4 +130,45 @@ ctrl.product = async function(req, res, next){
         res.status(500).json({ok: false, message: 'Lỗi'});
     }
 }
+
+ctrl.customer = async function(req, res, next){
+    try {
+        let data = req.body;
+        const Customer = req.db.getModel('wh.customer');
+        for(let noti of data.Notifications){
+            try {
+                for(let item of noti.Data){
+                    let customer = await Customer.search([['code', '=', item.Code]]);
+                    customer = customer[0];
+                    if (customer){
+                        customer.name = item.Name;
+                        customer.contact_number = item.ContactNumber;
+                        customer.email = item.Email;
+                        customer.address_raw = item.Address;
+                        customer.tax_code = item.TaxCode;
+                    }else{
+                        customer = {
+                            code: item.Code,
+                            name: item.Name,
+                            contact_number: item.ContactNumber,
+                            address_raw: item.Address,
+                            email: item.Email,
+                            tax_code: item.TaxCode,
+                        }
+                    }
+                    let rs = await Customer.write(customer);
+                    req.db.log('system', 'KiotViet - Sync customer', 'warehouse.kiotviet.api', rs, rs.id);
+                }
+            } catch (error) {
+                req.core.logger.error(error, "kiotviet error");
+                req.db.log('system', 'KiotViet - Sync customer error', 'warehouse.kiotviet.error', {msg: error.message});
+            }
+        }
+        res.json({ok: true, message: "Thành công!"});
+    } catch (error) {
+        console.log(error);
+        res.status(500).json({ok: false, message: 'Lỗi'});
+    }
+}
+
 module.exports = ctrl;

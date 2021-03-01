@@ -101,7 +101,7 @@ class WhInventory extends Model {
 
         this.buyer = new Model('wh_inventory_buyer', {
             id: {pk: true, datatype: DATATYPES.INTEGER, relationship: {model: this, ondelete: 'CASCADE'}, label: 'ID'},
-            party: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'res.party'}, label: 'Khách'},
+            customer: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'wh.customer'}, label: 'Khách'},
             shipto: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'res.address'}, label: 'Ship đến'},
             address: {datatype: DATATYPES.STRING_LONG, label: 'Địa chỉ'}, //fallback for not having an address
             phone: {datatype: DATATYPES.SHORT_STRING, required: true, label: 'Số điện thoại'},
@@ -988,13 +988,13 @@ class WhInventory extends Model {
             if (!data.buyer.shipto){
                 data.buyer.shipto = 1;
             }
-            if (!data.buyer.party){
-                const Party = this.db.getModel('res.party');
-                let party = await Party.search([['mobile', '=', data.buyer.phone]]);
+            if (!data.buyer.customer){
+                const Customer = this.db.getModel('wh.customer');
+                let party = await Customer.search([['contact_number', '=', data.buyer.phone]]);
                 if (party && party[0]){
-                    data.buyer.party = party[0].id;
+                    data.buyer.customer = party[0].id;
                 }else{
-                    data.buyer.party = 1;
+                    data.buyer.customer = 1;
                 }
             }
         }
@@ -1125,7 +1125,7 @@ class WhInventory extends Model {
                 data.carrier.id = inventories.id;
                 await this.carrier.write(data.carrier, {_client});
             }
-            if (data.buyer && data.buyer.party){
+            if (data.buyer && data.buyer.customer){
                 data.buyer.id = inventories.id;
                 await this.buyer.write(data.buyer, {_client});
             }
@@ -1182,7 +1182,7 @@ class WhInventory extends Model {
             record.lines = items;
             let carrier = await this.carrier.search([['wh_inventory_carrier.id', '=', record.id]], {includes: ['driver'], fields: ['wh_inventory_carrier.*', 'driver.mobile']});
             let buyer = await this.buyer.search([['wh_inventory_buyer.id', '=', record.id]], {
-                includes: ['party'], fields: ['wh_inventory_buyer.*', 'party.name']
+                includes: ['customer'], fields: ['wh_inventory_buyer.*', 'customer.name']
             });
             if (carrier.length > 0){
                 record.carrier = carrier[0];
@@ -1270,7 +1270,7 @@ class WhInventory extends Model {
             record.lines = items;
             let carrier = await this.carrier.search([['wh_inventory_carrier.id', '=', record.id]], {includes: ['driver'], fields: ['wh_inventory_carrier.*', 'driver.mobile']});
             let buyer = await this.buyer.search([['wh_inventory_buyer.id', '=', record.id]], {
-                includes: ['party'], fields: ['wh_inventory_buyer.*', 'party.name']
+                includes: ['customer'], fields: ['wh_inventory_buyer.*', 'customer.name']
             });
             if (carrier.length > 0){
                 record.carrier = carrier[0];
@@ -1284,11 +1284,11 @@ class WhInventory extends Model {
                     let shipto = await Address.findById(record.buyer.shipto);
                     record.address = shipto.display_text;
                 }
-                if (record.buyer.party == 1){
-                    record.buyer.party_name = record.buyer.name;
+                if (record.buyer.customer == 1){
+                    record.buyer.customer_name = record.buyer.name;
                 }
             }else{
-                record.buyer = {party: '', shipto: '', phone: '', party_name: '', address: ''}
+                record.buyer = {party: '', shipto: '', phone: '', customer_name: '', address: ''}
             }
             record.supplier = await Supplier.findById(record.supplier).catch(e => {});
             if (!record.supplier){

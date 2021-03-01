@@ -10,13 +10,14 @@ var root = {
     permissions: p,
     startpage: 'wh-startpage',
     router: core.Router(),
-    models: ['wh.warehouse', 'wh.storer', 'wh.location', 'wh.inventory',
+    models: ['wh.warehouse', 'wh.storer', 'wh.location', 
+        'wh.customer',
+        'wh.inventory',
         'wh.warehouse.user',
         'wh.invt.history',
         'wh.report',
         'wh.storer.user',
         'wh.3rd_product',
-        'wh.customer',
     ]
 };
 root.install = async function(db){

@@ -13,6 +13,7 @@ class WhCustomer extends Model {
             address_raw: {datatype: DATATYPES.STRING_LONG, label: 'Địa chỉ thô'},
             tax_code: {datatype: DATATYPES.SHORT_STRING, label: 'Mã số thuế'},
         }, db);
+        this._query_search_fields = ['code', 'name']
     }
 
     permissions(){
@@ -22,7 +23,14 @@ class WhCustomer extends Model {
             sync_kiotviet: auth.MANAGE.id,
         }
     }
-    
+    async init(){
+        await super.init();
+        await this.write({
+            code: 'KHACH_VANG_LAI',
+            name: 'Khách vãng lai',
+            contact_number: '0',
+        })
+    }
     async write(args, options){
         return super.write(args, options);
     }
