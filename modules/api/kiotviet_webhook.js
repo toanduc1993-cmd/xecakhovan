@@ -9,6 +9,7 @@ ctrl.order = async function(req, res, next){
         const Settings = req.db.getModel('res.setting', {user: req.user});
         const Warehouse = req.db.getModel('wh.warehouse', {user: req.user});
         const StorerUser = req.db.getModel('wh.storer.user', {user: req.user});
+        const Customer = req.db.getModel('wh.customer');
         for(let noti of data.Notifications){
             if (noti.Action.indexOf('order.update' == 0)){
                 for(let item of noti.Data){
@@ -55,6 +56,9 @@ ctrl.order = async function(req, res, next){
                         if (storers.length < 1){
                             continue;
                         }
+                        //tim khach hang
+                        let customer = await Customer.first([['code', '=', item.CustomerCode]]);
+
                         let owner = storers[0].storer;
                         let invt = {
                             source, //configuration,
@@ -68,7 +72,7 @@ ctrl.order = async function(req, res, next){
                             buyer: {
                                 phone: item.OrderDelivery.ContactNumber || '0',
                                 shipto: 1,//nowhere
-                                party: 1, //nobody
+                                customer: customer ? customer.id : 1, //nobody
                                 name: item.CustomerName, 
                                 address: item.OrderDelivery.Address + ' ' + item.OrderDelivery.LocationName,
                             },
