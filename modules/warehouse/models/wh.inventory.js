@@ -1081,7 +1081,7 @@ class WhInventory extends Model {
             }
             //dest must be a blackhole
         }else {
-            if (! await this._check_permission(source) || ! await this._check_permission(destination)){
+            if (! await this._check_permission(source) && ! await this._check_permission(destination)){
                 throw new Error('E002: Bạn không có quyền thực hiện');
             }
         }
