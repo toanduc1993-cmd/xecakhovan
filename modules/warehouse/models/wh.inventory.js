@@ -46,6 +46,9 @@ class WhInventoryLine extends Model {
             read: auth.VIEW.id
         }
     }
+    async split(line, quantity, status, options){
+
+    }
     async _import(args, options){
         //convert product_code to product id
         const Product = this.db.getModel('product');
@@ -120,12 +123,13 @@ class WhInventory extends Model {
         }
         this.line_status = {
             NEW: {id: 1, text: 'Mới'},
+            SHIPPABLE: {id: 11, text: 'Có thể xuất kho'},
             SHIPPED: {id: 2, text: 'Đã xuất kho'},
             RECEIVED: {id: 3, text: 'Đã nhận'},
             PROPOSAL: {id: 9, text: '_PROPOSAL'},
             CANCELED: {id: 8, text: 'Hủy'},
         }
-
+        this.lines.statuses = this.line_status;
         this.operations = {
             RECEIVE: {
                 id: 1, text: "Nhập kho", key: 'receive', permission: auth.INV_INBOUND.id,
@@ -437,8 +441,8 @@ class WhInventory extends Model {
             if (_line.inventory != id){
                 throw new Error('Invalid operation data');
             }
-            if (_line.status != this.line_status.NEW.id){
-                throw new Error('Không thể cập nhật dòng trạng thái không phải: ' + this.line_status.NEW.text);
+            if (_line.status != this.line_status.SHIPPABLE.id){
+                throw new Error('Không thể xuất kho dòng ở trạng thái không phải: ' + this.line_status.SHIPPABLE.text);
             }
             if (!line._approved){
                 line._approved = line.quantity;

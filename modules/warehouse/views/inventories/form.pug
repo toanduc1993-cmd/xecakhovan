@@ -199,7 +199,7 @@ block main
                         input(type="checkbox", v-model="item.selected")
                         span
                     td 
-                      span(:class='{"kt-font-success": item.status==3, "kt-font-warning": item.status==2}') {{_line_status(item)}}
+                      span(:class='{"kt-font-success": item.status==3, "kt-font-warning": item.status==2, "kt-font-info": item.status==11}') {{_line_status(item)}}
                     td {{item.product_code}} - {{item.product_name}}
                     td.text-right {{ $fn.format.number(item.quantity, '0,0.00')}}
                     td {{item.unit_display_name}}
@@ -390,7 +390,6 @@ block script
           if (this.model.owner){
             start += '.' + this.model.owner;
           }
-          console.log('cate', start);
           return start;
         }
       },
@@ -648,7 +647,6 @@ block script
           }
         },
         buyer_party_change(p){
-          console.log('change',  p)
           if (!this.model.buyer.phone){
             this.model.buyer.phone = p.contact_number;
           }
@@ -699,7 +697,7 @@ block script
           }
         },
         async ship(){
-          var lines = this.model.lines.filter(l => l.selected);
+          var lines = this.model.lines.filter(l => l.selected && l.status == 11);
           if (lines.length == 0) return;
           if (this.busy) return;
           this.busy = true;
@@ -763,8 +761,8 @@ block script
                 l._approved = l.qty_approved_unit || '';
                 return l;
               })
-              res.data.lines_readonly = res.data.lines.filter(l => l.status != 1);
-              res.data.lines = res.data.lines.filter(l => l.status == 1);
+              res.data.lines_readonly = res.data.lines.filter(l => l.status != 1 && l.status != 11);
+              res.data.lines = res.data.lines.filter(l => l.status == 1 || l.status == 11);
               if (res.data.lines.length > 100){
                 //postpone to avoid crash.
                 let lines = res.data.lines;

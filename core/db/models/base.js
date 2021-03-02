@@ -552,7 +552,10 @@ class Model {
         }
         return records[0];
     }
-
+    async first(domains, options) {
+        let records = await this.search(domains, options);
+        return records[0];
+    }
     _read_for_print(domains, options) {
         return this.read(domains, options);
     }

@@ -99,6 +99,37 @@ class TpOrder extends Model {
                     id,
                     status: target
                 }, {_client});
+                if (target == this.statuses.READY.id){
+                    const TpOrderWh = this.db.getModel('tp.order.wh');
+                    const InvLine = this.db.getModel('wh.inventory.line');
+                    let lines = await TpOrderWh.search([['torder_line.tporder', '=', id]], {
+                        includes: ['torder_line'],
+                        fields: ['inventory_line', 'tp_order_wh.quantity']
+                    }, {_client});
+                    for(let line of lines){
+                        //update status
+                        let invline = await InvLine.findById(line.inventory_line, {_client});
+                        if (invline.status == InvLine.statuses.NEW.id){
+                            if (invline.qty_base == line.quantity){
+                                await InvLine.write({id: invline.id, status: InvLine.statuses.SHIPPABLE.id}, {_client});
+                            }else if (invline.qty_base > line.quantity){
+                                //split line
+                                let new_quantity = invline.base_quantity - line.quantity;
+                                invline.quantity = invline.quantity * line.quantity / invline.qty_base;
+                                invline.qty_base = line.quantity;
+                                invline.status = InvLine.statuses.SHIPPABLE.id;
+                                await InvLine.write(invline, {_client});
+                                invline.status = InvLine.statuses.NEW.id;
+                                invline.quantity = invline.quantity * new_quantity / invline.qty_base;
+                                invline.qty_base = new_quantity;
+                                delete invline.id;
+                                await InvLine.write(invline, {_client});
+                            }else{
+                                throw new Error('Số lượng vận chuyển lớn hơn số dự kiến xuất kho');
+                            }
+                        }
+                    }
+                }
                 _client.query("COMMIT");
                 await this.db.log(this.user.username, 'Cập nhật trạng thái vận đơn', 'tp.order.update', {id, from: order.status, to: target}, id);
                 return rs;
