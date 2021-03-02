@@ -32,6 +32,9 @@ class WhCustomer extends Model {
         })
     }
     async write(args, options){
+        if (args.address == 0){
+            args.address = null;
+        }
         return super.write(args, options);
     }
 
