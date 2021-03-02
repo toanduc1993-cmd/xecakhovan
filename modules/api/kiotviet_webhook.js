@@ -157,7 +157,9 @@ ctrl.customer = async function(req, res, next){
                         }
                     }
                     let rs = await Customer.write(customer);
-                    req.db.log('system', 'KiotViet - Sync customer', 'warehouse.kiotviet.api', rs, rs.id);
+                    if (rs.meta.row_count > 0){
+                        req.db.log('system', 'KiotViet - Sync customer', 'warehouse.kiotviet.api', rs, rs.id);
+                    }
                 }
             } catch (error) {
                 req.core.logger.error(error, "kiotviet error");
