@@ -55,6 +55,10 @@ class TpOrder extends Model {
         db.register_instance("tp.order.line", this.lines);
     }
 
+    status(id){
+        return Object.values(this.statuses).find(s => s.id == id);
+    }
+
     permissions(){
         return {
             read: auth.VIEW.id,
@@ -89,16 +93,20 @@ class TpOrder extends Model {
             let _client = await this.pool.connect();
             try{
                 _client.query("BEGIN");
-                // this.history.write({
-                //     order_id: order.id,
-                //     status: target,
-                //     action: note || "Thay đổi trạng thái",
-                //     actor: this.user.username
-                // }, {_client});
                 let rs = await super.write({
                     id,
                     status: target
                 }, {_client});
+                const History = this.db.getModel('tp.order.history');
+                let status = this.status(target);
+                await History.write({
+                    tporder: id,
+                    category: 'update-status',
+                    action: 'Xác nhận: ' + status.text,
+                    who: this.user.username,
+                    info: {}
+                }, {_client});
+
                 if (target == this.statuses.READY.id){
                     const TpOrderWh = this.db.getModel('tp.order.wh');
                     const InvLine = this.db.getModel('wh.inventory.line');
