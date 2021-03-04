@@ -142,7 +142,7 @@ class WhReport extends Model {
         }];
     }
     async by_expires(args, opts){
-        let {warehouse, product} = args;
+        let {warehouse, product, location} = args;
         if (!warehouse){
             return {
                 items: [], meta: {total: 0}
@@ -159,6 +159,9 @@ class WhReport extends Model {
             params.push(product);
         }
         if (args.by_location == true){
+            if (location){
+                params.push(location + "%")
+            }
             sql = `
             WITH l AS (
                 SELECT l.owner, l.product, l.location, l.expired_date, SUM(l.qty_instock) as qty_instock 
@@ -172,7 +175,7 @@ class WhReport extends Model {
             JOIN wh_location w ON l.location = w.id
             LEFT JOIN product p ON l.product=p.id
             LEFT JOIN wh_storer s ON s.id = l.owner
-            WHERE w.warehouse=$4
+            WHERE w.warehouse=$4 ${location ? "AND w.code ILIKE $" + params.length : ''}
             ORDER BY l.product, l.expired_date
             OFFSET $2 LIMIT $3`
         }else{

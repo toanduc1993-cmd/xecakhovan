@@ -5,10 +5,12 @@ block vars
 block subheader
   #kt_subheader.kt-subheader.kt-grid__item
     .kt-subheader__main
-      model-select(model="wh.warehouse.user", method="mine", label="name", v-model="domains.warehouse")
+      model-select(model="wh.warehouse.user", method="mine", label="name", v-model="domains.warehouse", placeholder="Kho")
       |  &nbsp;
-      model-search(model="product", label="name", v-model="domains.product")
+      model-search(model="product", label="name", v-model="domains.product", placeholder="Sản phẩm")
       |  &nbsp;
+      .col-md-3
+        input.form-control(v-model="domains.location", placeholder="Vị trí")
       button.btn.btn-primary(@click="search") Xem
       //-search-box(:model='modelId')
     .kt-subheader__toolbar
@@ -78,7 +80,7 @@ block script
         options: {
         },
         products: {},
-        domains: { warehouse: '', product: '', start: moment().startOf('month').toDate(), end: new Date(), by_location: true},
+        domains: { warehouse: '', product: '', location: '', start: moment().startOf('month').toDate(), end: new Date(), by_location: true},
         modelId: '#{modelId}',
       },
       mounted: function(){
