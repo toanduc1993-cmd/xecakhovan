@@ -115,10 +115,12 @@ class TpOrder extends Model {
                         includes: ['torder_line'],
                         fields: ['inventory_line', 'tp_order_wh.quantity']
                     }, {_client});
+                    let inventories = new Set();
                     for(let line of lines){
                         //update status
                         let invline = await InvLine.findById(line.inventory_line, {_client});
                         if (invline.status == InvLine.statuses.NEW.id){
+                            inventories.add(invline.inventory);
                             if (invline.qty_base == line.quantity){
                                 await InvLine.write({id: invline.id, status: InvLine.statuses.SHIPPABLE.id}, {_client});
                             }else if (invline.qty_base > line.quantity){
@@ -138,6 +140,13 @@ class TpOrder extends Model {
                             }else{
                                 throw new Error('Số lượng vận chuyển lớn hơn số dự kiến xuất kho');
                             }
+                        }
+                    }
+                    const Inventory = this.db.getModel('wh.inventory', {user: this.user});
+                    for(let id of inventories){
+                        let inv = await Inventory.findById(id, {_client});
+                        if (inv.status == Inventory.statuses.DRAFT.id){
+                            await Inventory._force_status(id, Inventory.statuses.SHIPPABLE.id, {_client});
                         }
                     }
                 }

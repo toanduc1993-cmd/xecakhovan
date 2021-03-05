@@ -115,6 +115,7 @@ class WhInventory extends Model {
         this.statuses = {
             DRAFT: {id: 1, text: "Mới"},
             PROPOSAL: {id: 10, text: "_Proposal"},
+            SHIPPABLE: {id: 11, text: 'Chờ xuất kho'},
             IN_RECEIVING: {id: 20, text: "Nhập một phần"},
             PARTLY_SHIPPED: {id: 21, text: "Xuất một phần"},
             SHIPPED: {id: 22, text: "Đã xuất kho"},
@@ -123,7 +124,7 @@ class WhInventory extends Model {
         }
         this.line_status = {
             NEW: {id: 1, text: 'Mới'},
-            SHIPPABLE: {id: 11, text: 'Có thể xuất kho'},
+            SHIPPABLE: {id: 11, text: 'Chờ xuất kho'},
             SHIPPED: {id: 2, text: 'Đã xuất kho'},
             RECEIVED: {id: 3, text: 'Đã nhận'},
             PROPOSAL: {id: 9, text: '_PROPOSAL'},
@@ -568,6 +569,9 @@ class WhInventory extends Model {
             }
         };
         return History.write(history);
+    }
+    async _force_status(id, status, options){
+        return super.write({id, status}, options);
     }
     async _update_status(inv, options){
         let query = {
