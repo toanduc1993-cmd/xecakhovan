@@ -122,14 +122,16 @@ class TpOrder extends Model {
                                 await InvLine.write({id: invline.id, status: InvLine.statuses.SHIPPABLE.id}, {_client});
                             }else if (invline.qty_base > line.quantity){
                                 //split line
-                                let new_quantity = invline.base_quantity - line.quantity;
-                                invline.quantity = invline.quantity * line.quantity / invline.qty_base;
+                                let qty_change = invline.quantity * line.quantity / invline.qty_base;
+                                let qty_new = invline.quantity - qty_change;
+                                let qty_new_base = invline.qty_base - line.quantity ;
+                                invline.quantity = qty_change;
                                 invline.qty_base = line.quantity;
                                 invline.status = InvLine.statuses.SHIPPABLE.id;
                                 await InvLine.write(invline, {_client});
                                 invline.status = InvLine.statuses.NEW.id;
-                                invline.quantity = invline.quantity * new_quantity / invline.qty_base;
-                                invline.qty_base = new_quantity;
+                                invline.quantity = qty_new;
+                                invline.qty_base = qty_new_base;
                                 delete invline.id;
                                 await InvLine.write(invline, {_client});
                             }else{
