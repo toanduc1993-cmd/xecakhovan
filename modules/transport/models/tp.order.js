@@ -35,6 +35,7 @@ class TpOrder extends Model {
             notes: {datatype: DATATYPES.STRING, label: 'Ghi chú'},
             is_cod: {datatype: DATATYPES.BOOLEAN, label: 'COD', required: true, default: false},
             cod_amount: {datatype: DATATYPES.INTEGER, label: 'Thu hộ', default: 0},
+            cod_collected: {datatype: DATATYPES.INTEGER, label: 'Đã thu', default: 0},
             deliver_time: {datatype: DATATYPES.STRING, label: 'Thời gian giao'},
             receiver_name: {datatype: DATATYPES.STRING, label: 'Tên người nhận', required: true},
             receiver_phone: {datatype: DATATYPES.SHORT_STRING, label: 'SĐT người nhận', required: true},
@@ -156,8 +157,15 @@ class TpOrder extends Model {
     async ready(id){
         return this._update_status(id, this.statuses.DRAFT.id, this.statuses.READY.id);
     }
-    async complete(id){
-        return this._update_status(id, this.statuses.DELIVERED.id, this.statuses.COMPLETED.id);
+    async complete(id, extra){
+        let res = await this._update_status(id, this.statuses.DELIVERED.id, this.statuses.COMPLETED.id);
+        if (extra && extra.amount){
+            await super.write({
+                id,
+                cod_collected: parseInt(extra.amount)
+            });
+        }
+        return res;
     }
     async write(data, options){
         let lines = data.lines;

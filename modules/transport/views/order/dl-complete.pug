@@ -26,7 +26,7 @@ script(type="text/x-template", id="dlcomplete")
               span
           .form-group
             label Số tiền 
-            input.form-control(type='text', v-model="order.cod_amount", readonly)
+            input.form-control(type='text', v-model="extra.amount")
           .form-group
             label Phí phát sinh
             input.form-control(type='text', v-model="order.unplanned_fee")
@@ -43,6 +43,7 @@ script.
     data: function(){
       return {
         trip: null,
+        extra: {amount: 0}
       }
     },
     watch: {
@@ -67,7 +68,7 @@ script.
       },
       do_confirm(){
         var vm = this;
-        this.execute('tp.order', 'complete', [this.order.id]).then(res => {
+        this.execute('tp.order', 'complete', [this.order.id, this.extra]).then(res => {
           if (res.body.ok){
             toastr.success('Thành công');
             vm.$emit('confirmed', vm.order.id);
@@ -86,6 +87,7 @@ script.
           if (res.body.ok){
             vm.trip = res.body.result.trip;
             vm.order.deliver_time = moment(res.body.result.hist_drop.created_at).format('DD/MM/YYYY HH:mm');
+            vm.extra.amount = vm.order.cod_amount;
           }else{
             toastr.error(res.body.message);
           }
