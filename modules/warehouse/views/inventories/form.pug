@@ -698,7 +698,13 @@ block script
         },
         async ship(){
           var lines = this.model.lines.filter(l => l.selected && l.status == 11);
-          if (lines.length == 0) return;
+          if (this.model.operation == 5){
+            lines = this.model.lines.filter(l => l.selected && l.status == 1);
+          }
+          if (lines.length == 0) 
+          {
+            return toastr.error('Hãy chọn dòng để thực hiện');
+          }
           if (this.busy) return;
           this.busy = true;
           var res = await $fn.model.execute(this.modelId, 'ship', [this.model.id, lines]);

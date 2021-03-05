@@ -442,9 +442,15 @@ class WhInventory extends Model {
             if (_line.inventory != id){
                 throw new Error('Invalid operation data');
             }
-            if (_line.status != this.line_status.SHIPPABLE.id){
+
+            if (inv.operation == this.operations.INTERNAL.id){
+                if (_line.status != this.line_status.NEW.id){
+                    throw new Error('Không thể xuất kho dòng ở trạng thái không phải: ' + this.line_status.NEW.text);
+                }
+            }else if (_line.status != this.line_status.SHIPPABLE.id){
                 throw new Error('Không thể xuất kho dòng ở trạng thái không phải: ' + this.line_status.SHIPPABLE.text);
             }
+
             if (!line._approved){
                 line._approved = line.quantity;
             }
