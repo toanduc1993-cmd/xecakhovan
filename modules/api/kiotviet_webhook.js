@@ -71,7 +71,7 @@ ctrl.order = async function(req, res, next){
                             //don xuat k co supplier
                             buyer: {
                                 phone: item.OrderDelivery.ContactNumber || '0',
-                                shipto: 1,//nowhere
+                                shipto: (customer && customer.address) ? customer.address : 1,//nowhere
                                 customer: customer ? customer.id : 1, //nobody
                                 name: item.CustomerName, 
                                 address: item.OrderDelivery.Address + ' ' + item.OrderDelivery.LocationName,
