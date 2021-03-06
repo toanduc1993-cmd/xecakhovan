@@ -67,7 +67,7 @@ block main
                         td(@click="edit(item)").cursor-pointer {{item.email}}
                         td(@click="edit(item)").cursor-pointer 
                           span(v-if="item.address") {{[item.address_line1, item.address_ward, item.address_district,item.address_province].join(', ')}}
-                          span(v-if="!item.address") {{item.address_raw}}
+                          span(v-if="!item.address") [{{item.address_raw}}]
                         td
     //- 
     #form_modal.modal(data-backdrop='static', aria-hidden='false')
