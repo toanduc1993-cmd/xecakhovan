@@ -1,6 +1,7 @@
 const core = require('template-core');
 var ctrl = {};
 const _actions = require('./auth');
+const GooglePlacesAPI = require('./lib/google_places');
 
 ctrl.startpage = async function (req, res, next) {
     try {
@@ -68,4 +69,23 @@ ctrl.customers = async function(req, res, next){
         next(e);
     }
 }
+
+ctrl.find_place = async function(req, res, next){
+    try{
+        const Setting = req.db.getModel('res.setting');
+        const Client = new GooglePlacesAPI();
+        let API_KEY = await Setting.readStr('sys.google.api_key');
+        if (API_KEY){
+            let places = await Client.find_place(API_KEY, req.query.text);
+            if (places.candidates[0]){
+                let place = await Client.place_detail(API_KEY, places.candidates[0].place_id);
+                return res.json(place);
+            }
+        }
+        res.json(false);
+    }catch(e){
+        next(e);
+    }
+}
+
 module.exports = ctrl;

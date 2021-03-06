@@ -90,7 +90,10 @@ block main
               input.form-control(type='text', v-model="modal.form.contact_number")
             .form-group
               label Địa chỉ thô
-              input.form-control(type='text', v-model="modal.form.address_raw")
+              .input-group
+                input.form-control(type='text', v-model="modal.form.address_raw")
+                .input-group-append 
+                  button.btn.btn-primary(@click="dl_address_show") Tạo địa chỉ
             .form-group
               label Mã số thuế 
               input.form-control(type='text', v-model="modal.form.tax_code")
@@ -100,7 +103,41 @@ block main
           .modal-footer
             button.btn.btn-default(type='button', data-dismiss='modal') Đóng
             button.btn.btn-primary(type='button', @click="_save") Lưu lại
+    //- form tạo mơi địa chỉ
+    el-dialog(width="60%", title="Thêm địa chỉ mới", :visible.sync="dl_address.visible", append-to-body)
+      .form-group.row 
+        label.col-2 
+        .col-10 
+          p {{modal.form.address_raw}}
+          div(v-if="dl_address.place")
+            span Kết quả tìm kiếm trên google.
+            br
+            a(:href="dl_address.place.url") {{dl_address.place.name}}
+            br
+            a(:href="dl_address.place.url") {{dl_address.place.formatted_address}}
+      .form-group.row
+        label.col-2 Tỉnh/Thành phố
+        .col-10
+          model-select(v-model="dl_address.form.province_id", model="res.address.entity", label="name", :domains="dl_address.provinceDomains", @change="onProvinceChanged")
+      .form-group.row
+        label.col-2 Quận/Huyện
+        .col-10
+          model-select(v-model="dl_address.form.district_id", model="res.address.entity", label="name", :domains="dl_address.districtDomains", @change="onDistrictChanged")
+      .form-group.row
+        label.col-2 Xã/Phường
+        .col-10
+          model-select(v-model="dl_address.form.ward_id", model="res.address.entity", label="name", :domains="dl_address.wardDomains", @change="onWardChanged")
+      .form-group.row
+        label.col-2 Số nhà
+        .col-10
+          input.form-control(type='text', required='required', autocomplete='off', v-model="dl_address.form.line1", placeholder="Tòa nhà, Tầng, vv")
+      .form-group.row
+        label.col-2 Ghi chú
+        .col-10
+          input.form-control(type='text', required='required', autocomplete='off', v-model="dl_address.form.line2")
 
+      span.dialog-footer(slot="footer")
+        button.btn.btn-primary(@click="dl_address_save") Thêm
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
 block script
@@ -125,6 +162,14 @@ block script
           _origin: null,
           form: Object.assign({}, templateModel)
         },
+        dl_address: {
+          visible: false,
+          place: null,
+          provinceDomains: [['country', '=', 'vnm'], ['parent', '=', 'NULL']],
+          districtDomains: [['country', '=', 'vnm'], ['parent', '=', 0]],
+          wardDomains: [['country', '=', 'vnm'], ['parent', '=', 0]],
+          form: {province_id: 0, district_id: 0, ward_id: 0}
+        },
         dl_user: {
           title: 'Danh sách người dùng',
           user: '',
@@ -140,7 +185,6 @@ block script
       },
       methods: {
         search: function(){
-          console.log('hie');
           this.$refs.datasource.read();
         },
         _export: function(){
@@ -170,6 +214,57 @@ block script
           this.modal.title = "Tạo mới";
           this.modal.form = Object.assign({}, templateModel);
           $('#form_modal').modal('show');
+        },
+        //address form
+        //load suggest from google places
+        dl_address_suggest(text){
+          if (!text) return;
+          var vm = this;
+          this.$http.get('#{url("wh-find-place")}' + '?text=' + text).then(res => {
+            if (res.body.status == 'OK'){
+              vm.dl_address.place = res.body.result;
+            }
+          })
+        },
+
+        dl_address_show(){
+          this.dl_address_suggest(this.modal.form.address_raw);
+          let parts = this.modal.form.address_raw.split(',').map(p => p.trim());
+          this.dl_address.form = {
+            province_id: 0, district_id: 0, ward_id: 0,
+            line1: parts[0]
+          }
+          this.dl_address.visible=true;
+        },
+        dl_address_save(){
+          if (this.busy) return;
+          this.busy = true;
+          var vm = this;
+          vm.dl_address.form.ward_id = vm.dl_address.form.ward_id || 1;
+          $fn.model.write('res.address', vm.dl_address.form).then((res) => {
+            vm.busy = false;
+            if (res.ok){
+              vm.dl_address.visible = false;
+              vm.modal.form.address = res.result.id;
+            }else{
+              toastr.error(res.message);
+            }
+          }).catch(res => {
+            vm.busy = false;
+            toastr.error(res.message || "failed");
+          })
+        },
+        onProvinceChanged: function(province){
+          this.dl_address.districtDomains = [['parent', '=', province.id]];
+          this.dl_address.form.province = province.name;
+          this.dl_address.form.country = province.country;
+        },
+        onDistrictChanged: function(district){
+          this.dl_address.wardDomains = [['parent', '=', district.id]];
+          this.dl_address.form.district = district.name;
+        },
+        onWardChanged: function(e){
+          this.dl_address.form.ward = e.name;
         },
       }
     });

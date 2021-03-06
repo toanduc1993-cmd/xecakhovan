@@ -53,6 +53,7 @@ rt.get('wh-storer', '/storer', controller.storer);
 rt.get('wh-setting', '/settings', controller.setting);
 rt.get('wh-customers', '/customers', controller.customers);
 rt.get('wh-import', '/import', controller.import);
+rt.get('wh-find-place', '/place/find', controller.find_place);
 
 const inventory = require('./inventory');
 rt.get('wh-inv', '/inventory/:operation', inventory.list);
