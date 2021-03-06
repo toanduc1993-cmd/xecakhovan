@@ -51,8 +51,12 @@ class ResourceSetting extends Model {
         return parseInt(item._value);
     }
     async readStr(id){
-        let item = await this.findById(id);
-        return item._value;
+        try{
+            let item = await this.findById(id);
+            return item._value;
+        }catch(e){
+            return null;
+        }
     }
 
     /**
