@@ -112,9 +112,9 @@ block main
           div(v-if="dl_address.place")
             span Kết quả tìm kiếm trên google.
             br
-            a(:href="dl_address.place.url") {{dl_address.place.name}}
+            a(:href="dl_address.place.url", target="_blank") {{dl_address.place.name}}
             br
-            a(:href="dl_address.place.url") {{dl_address.place.formatted_address}}
+            a(:href="dl_address.place.url", target="_blank") {{dl_address.place.formatted_address}}
       .form-group.row
         label.col-2 Tỉnh/Thành phố
         .col-10
