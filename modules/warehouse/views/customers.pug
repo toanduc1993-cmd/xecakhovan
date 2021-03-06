@@ -118,15 +118,21 @@ block main
       .form-group.row
         label.col-2 Tỉnh/Thành phố
         .col-10
-          model-select(v-model="dl_address.form.province_id", model="res.address.entity", label="name", :domains="dl_address.provinceDomains", @change="onProvinceChanged")
+          model-select(v-model="dl_address.form.province_id", model="res.address.entity", label="name", 
+            :options="dl_address.provinceOpts", 
+            :domains="dl_address.provinceDomains", @change="onProvinceChanged")
       .form-group.row
         label.col-2 Quận/Huyện
         .col-10
-          model-select(v-model="dl_address.form.district_id", model="res.address.entity", label="name", :domains="dl_address.districtDomains", @change="onDistrictChanged")
+          model-select(v-model="dl_address.form.district_id", model="res.address.entity", label="name", 
+            :options="dl_address.provinceOpts", 
+            :domains="dl_address.districtDomains", @change="onDistrictChanged")
       .form-group.row
         label.col-2 Xã/Phường
         .col-10
-          model-select(v-model="dl_address.form.ward_id", model="res.address.entity", label="name", :domains="dl_address.wardDomains", @change="onWardChanged")
+          model-select(v-model="dl_address.form.ward_id", model="res.address.entity", label="name", 
+            :options="dl_address.provinceOpts", 
+            :domains="dl_address.wardDomains", @change="onWardChanged")
       .form-group.row
         label.col-2 Số nhà
         .col-10
@@ -165,6 +171,7 @@ block script
         dl_address: {
           visible: false,
           place: null,
+          provinceOpts: {orderBy: 'name'},
           provinceDomains: [['country', '=', 'vnm'], ['parent', '=', 'NULL']],
           districtDomains: [['country', '=', 'vnm'], ['parent', '=', 0]],
           wardDomains: [['country', '=', 'vnm'], ['parent', '=', 0]],
@@ -228,6 +235,7 @@ block script
         },
 
         dl_address_show(){
+          this.dl_address.place = null;
           this.dl_address_suggest(this.modal.form.address_raw);
           let parts = this.modal.form.address_raw.split(',').map(p => p.trim());
           this.dl_address.form = {

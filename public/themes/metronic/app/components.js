@@ -241,7 +241,8 @@ Vue.component('model-select', {
     method: {default: 'search'},
     readonly: {default: false},
     valueKey: {default: 'id'},
-    domains: {default: []}
+    domains: {default: []},
+    options: {default: {}},
   },
   data: function () {
       var val = {};
@@ -284,7 +285,7 @@ Vue.component('model-select', {
           let payload = {
               model: vm.model,
               method,
-              args: [this.domains],
+              args: [this.domains, this.options],
           }
           var key = $fn.hash(payload);
           if (__select_cached[key] && __select_cached[key].time + 60 > moment().unix()){
