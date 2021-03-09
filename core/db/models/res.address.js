@@ -16,7 +16,7 @@ class Address extends Model {
             district_id: {datatype: DATATYPES.INTEGER, relationship: {model: entity, ondelete: "CASCADE"}, required},
             ward: {datatype: DATATYPES.SHORT_STRING},
             ward_id: {datatype: DATATYPES.INTEGER, relationship: {model: entity, ondelete: "CASCADE"}, required},
-            line1: {datatype: DATATYPES.SHORT_STRING},
+            line1: {datatype: DATATYPES.STRING},
             line2: {datatype: DATATYPES.SHORT_STRING},
             party: {datatype: DATATYPES.INTEGER, relationship: {model: party, ondelete: "CASCADE"}}
         }, db)
