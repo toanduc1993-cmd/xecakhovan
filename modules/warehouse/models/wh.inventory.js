@@ -819,6 +819,7 @@ class WhInventory extends Model {
             if (!line._approved){
                 line._approved = line.quantity;
             }
+            console.log(line._approved, line.quantity);
             if (line._approved <= 0){
                 throw new Error('Không thể chọn số lượng âm');
             }
