@@ -163,17 +163,20 @@ Vue.component('search-box', {
         ops_type: this.ops_type,
         relationship: f.relationship,
         options: f.options,
-        hidden: !!args.hidden
+        hidden: !!args.hidden,
+        display_field: f.display_field
       });
       this.dialog.field = '';
       this.dialog.operator = '=';
       this.dialog.value = '';
+      this.dialog.display_field = 'name';
     },
     col_change: function(){
       var f = this.cols.find(f => f.name == this.dialog.field);
       if (f){
         this.dialog.relationship = f.relationship;
         this.dialog.col = f;
+        this.dialog.display_field = f.display_field;
         this.dialog.value='';
       }
     },
@@ -183,6 +186,9 @@ Vue.component('search-box', {
     search: function(){
       let domains = this.domains.map(d => {
         if (d.field == '|' || d.field == '&') return d.field;
+        if (d.relationship && !d.value){
+          d.value = 'NULL';
+        }
         return [d.field, d.operator, d.value]
       });
       if (this.daterange){
@@ -220,6 +226,7 @@ Vue.component('search-box', {
       }).then(function (res) {
         vm.cols = res.body.result.map(c => {
           c.name = c.fullname;
+          c.display_field = c.relationship == 'res.address' ? 'display_text' : 'name';
           return c;
         });
         cb && cb();

@@ -36,8 +36,8 @@ script(type="text/x-template", id="tplSearchbox")
             option(v-for="op in domain.ops", :value="op") {{op}}
         .col
           input.form-control(v-if="domain.ops_type == 'number'", v-model.number="domain.value")
-          model-select.form-control(v-if="domain.ops_type == 'model-select'", :model="domain.relationship", v-model="domain.value", label="name")
-          model-search.form-control(v-if="domain.ops_type == 'model-search'", :model="domain.relationship", v-model="domain.value", label="name")
+          model-select.form-control(v-if="domain.ops_type == 'model-select'", :model="domain.relationship", v-model="domain.value", :label="domain.display_field")
+          model-search.form-control(v-if="domain.ops_type == 'model-search'", :model="domain.relationship", v-model="domain.value", :label="domain.display_field")
           input(v-if='domain.ops_type == "boolean"', type='checkbox', v-model='domain.value', )
           date-picker(v-if='domain.ops_type == "date"', v-model='domain.value')
           input.form-control(v-if="domain.ops_type == 'other'", v-model='domain.value')
@@ -55,8 +55,8 @@ script(type="text/x-template", id="tplSearchbox")
             option(v-for="op in ops", :value="op") {{op}}
         .col
           input.form-control(v-if="ops_type == 'number'", v-model.number="dialog.value")
-          model-select.form-control(v-if="ops_type == 'model-select'", :model="dialog.relationship", v-model="dialog.value", label="name")
-          model-search.form-control(v-if="ops_type == 'model-search'", :model="dialog.relationship", v-model="dialog.value", label="name")
+          model-select.form-control(v-if="ops_type == 'model-select'", :model="dialog.relationship", v-model="dialog.value", :label="dialog.display_field")
+          model-search.form-control(v-if="ops_type == 'model-search'", :model="dialog.relationship", v-model="dialog.value", :label="dialog.display_field")
           input(type='checkbox', v-model='dialog.value', v-if='ops_type == "boolean"')
           date-picker(v-if='ops_type == "date"', v-model='dialog.value')
           select.form-control(v-if='ops_type=="select"', v-model='dialog.value')
