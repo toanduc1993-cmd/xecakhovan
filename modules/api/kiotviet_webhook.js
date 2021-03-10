@@ -52,14 +52,12 @@ ctrl.order = async function(req, res, next){
                             item.OrderDelivery = {};
                         }
                         let blh = await Warehouse.search([['type', '=', 'blackhole']]);
-                        let storers = await StorerUser.search([['party', '=', req.user.party_id]]);
-                        if (storers.length < 1){
+                        let owner = await Settings.readInt('wh.kiotviet-branch.owner.' + item.BranchId).catch(e => {});
+                        if (!owner){
                             continue;
                         }
                         //tim khach hang
                         let customer = await Customer.first([['code', '=', item.CustomerCode]]);
-
-                        let owner = storers[0].storer;
                         let invt = {
                             source, //configuration,
                             destination: blh[0].id,
