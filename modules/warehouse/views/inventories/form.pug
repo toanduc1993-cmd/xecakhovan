@@ -535,7 +535,7 @@ block script
         history_print_url(item){
           if (item.info.lines){
             let lines = item.info.lines.map(l => l.id).join('-');
-            return '/system/model/print?model=wh.inventory&id='+item.inventory+'&pcat=wh.printable.'+this.operation.key+'&format=print&lines=' + lines;
+            return '/system/model/print?model=wh.inventory&id='+item.inventory+'&pcat='+this.print_category+'&format=print&lines=' + lines;
           }else{
             return '#'
           }
