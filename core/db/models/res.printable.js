@@ -96,6 +96,9 @@ class Printable extends Model {
                             if (col.length < 2) continue;
                             item['$index'] = index + 1;
                             let col_val = parseValue(item, col[1]);
+                            if (col_val instanceof Date){
+                                col_val = moment(col_val).format('DD/MM/YYYY');
+                            }
                             if (col_val !== undefined && col_val != null){
                                 if (typeof col[0] === 'number'){
                                     cells.get(row+offset+index, col[0]).putValue(col_val);
