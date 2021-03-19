@@ -58,7 +58,7 @@ class WhInventoryLine extends Model {
                 if (!cached[line.inventory]){
                     cached[line.inventory] = (await Inv.findById(line.inventory)).source;
                 }
-                line.instock = await Inv.get_instock_sum(cached[line.inventory], line.product);
+                line.instock = await Inv.get_instock_sum(cached[line.inventory], line.product, line.owner);
             }
         }
         return lines;
@@ -358,11 +358,18 @@ class WhInventory extends Model {
         };
     }
 
-    async get_instock_sum(warehouse, product){
+    async get_instock_sum(warehouse, product, owner){
         let query = {
             text: `SELECT SUM(i.quantity) as quantity FROM vw_inventory_instock i JOIN wh_location l ON i.location = l.id
             WHERE l.warehouse=$1 AND i.product=$2`,
             values: [warehouse, product]
+        }
+        if (owner){
+            query = {
+                text: `SELECT SUM(i.qty_instock) as quantity FROM wh_inventory_line i JOIN wh_location l ON i.location = l.id
+                WHERE i.qty_instock > 0 AND l.warehouse=$1 AND i.product=$2 AND i.owner=$3`,
+                values: [warehouse, product, owner]
+            }
         }
         let rs = await this.pool.query(query);
         return (rs.rows[0].quantity || 0);
