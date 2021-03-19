@@ -34,6 +34,7 @@
     "jsonwebtoken": "^8.5.1",
     "jwt-decode": "^2.2.0",
     "lzutf8": "^0.5.5",
+    "marked": "^2.0.1",
     "mcrypt": "^0.1.17",
     "mime-types": "^2.1.18",
     "moment": "^2.18.1",

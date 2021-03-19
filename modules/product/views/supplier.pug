@@ -76,48 +76,49 @@ block main
                           a(:href="product_url(item)") Sản phẩm
   
   el-dialog(:visible.sync="fdialog.visible", :title="fdialog.title")
-    .kt-form
-      .form-group.row
-        label.col-2.col-form-label Mã
-        .col-10
-          input.form-control(type='text', v-model="fdialog.form.code")
-      .form-group.row
-        label.col-2.col-form-label Tên
-        .col-10
-          input.form-control(type='text', v-model="fdialog.form.name")
-      .form-group.row
-        label.col-2.col-form-label Tên đầy đủ
-        .col-10
-          input.form-control(type='text', v-model="fdialog.form.fullname")
-      .form-group.row
-        label.col-2.col-form-label Website
-        .col-10
-          input.form-control(type='text', v-model="fdialog.form.website")
-      .form-group.row
-        label.col-2.col-form-label Email
-        .col-10
-          input.form-control(type='text', v-model="fdialog.form.email")
-      .form-group.row
-        label.col-2.col-form-label Mã số thuể
-        .col-10
-          input.form-control(type='text', v-model="fdialog.form.tax_id")
-      .form-group.row
-        label.col-2.col-form-label Số điện thoại 
-        .col-10
-          input.form-control(type='text', v-model="fdialog.form.phone")
-      .form-group.row
-        label.col-2.col-form-label Địa chỉ 
-        .col-10
-          address-input(v-model="fdialog.form.address")
-      
-      .form-group.row
-        label.col-2
-        .col-10
-          label.kt-checkbox.kt-checkbox--brand()
-            input(type="checkbox", v-model="fdialog.form.active")
-            | Hoạt động
-            span
+    div
+      .kt-form
+        .form-group.row
+          label.col-2.col-form-label Mã
+          .col-10
+            input.form-control(type='text', v-model="fdialog.form.code")
+        .form-group.row
+          label.col-2.col-form-label Tên
+          .col-10
+            input.form-control(type='text', v-model="fdialog.form.name")
+        .form-group.row
+          label.col-2.col-form-label Tên đầy đủ
+          .col-10
+            input.form-control(type='text', v-model="fdialog.form.fullname")
+        .form-group.row
+          label.col-2.col-form-label Website
+          .col-10
+            input.form-control(type='text', v-model="fdialog.form.website")
+        .form-group.row
+          label.col-2.col-form-label Email
+          .col-10
+            input.form-control(type='text', v-model="fdialog.form.email")
+        .form-group.row
+          label.col-2.col-form-label Mã số thuể
+          .col-10
+            input.form-control(type='text', v-model="fdialog.form.tax_id")
+        .form-group.row
+          label.col-2.col-form-label Số điện thoại 
+          .col-10
+            input.form-control(type='text', v-model="fdialog.form.phone")
+        .form-group.row
+          label.col-2.col-form-label Địa chỉ 
+          .col-10
+            address-input(v-model="fdialog.form.address")
         
+        .form-group.row
+          label.col-2
+          .col-10
+            label.kt-checkbox.kt-checkbox--brand()
+              input(type="checkbox", v-model="fdialog.form.active")
+              | Hoạt động
+              span
+      notes(:oid="'product.supplier:'+fdialog.form.id")
     span(slot="footer")
       button.btn.btn-secondary(@click="fdialog.visible=false") Đóng
       |  
@@ -128,6 +129,7 @@ block css
 block script
   include /components/searchBox
   include /components/addressInput
+  include /components/notes
   script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
   script(src="/themes/metronic/vendors/custom/vue/common.js")
