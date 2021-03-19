@@ -31,6 +31,7 @@ class WhInventoryLine extends Model {
             receive_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày nhận'},
             best_before_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Best before'},
             expired_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Hạn sử dụng'},
+            mfg_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày sản xuất'},
             location: {datatype: DATATYPES.INTEGER, relationship: {model: 'wh.location'}, label: 'Vị trí'}, //vi tri den
             loc_from: {datatype: DATATYPES.INTEGER, relationship: {model: 'wh.location'}, label: 'Vị trí (đi)'}, //vi tri di
             container_box: {datatype: DATATYPES.SHORT_STRING, label: 'Mã Thùng'}, //don vi chua cap 1
