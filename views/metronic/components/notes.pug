@@ -1,0 +1,119 @@
+script(type="text/x-template", id="tpl_notes")
+  div
+    h3 Ghi chú
+    br
+    .kt-widget3
+      .kt-widget3__item(v-for="item in items")
+        .kt-widget3__header
+          .kt-widget3__user-img
+            img.kt-widget3__img(src='/themes/metronic/media/users/default.jpg' alt='User')
+          .kt-widget3__info
+            a.kt-widget3__username(href='#') {{item.who_name}}
+            br
+            span.kt-widget3__time {{item.updated_at | datetime}}
+          span.kt-widget3__status.kt-font-info
+            a(href="javascript:;", @click="edit(item)")
+              i.flaticon-edit
+        .kt-widget3__body
+          div.kt-widget3__text(v-html="item.html")
+      .kt-form
+        textarea.form-control(rows="3", v-model="model.content", ref="textbox")
+        .kt-form__actions.kt-form__actions--right(style="margin-top: 5px")
+          button.btn.btn-primary(@click="save") Lưu
+script.
+  Vue.component('notes', {
+    template: '#tpl_notes',
+    props: {
+      oid: {type: String, required: true}
+    },
+    data: function(){
+      return {
+        busy: false,
+        model: {content: '', oid: this.oid},
+        items: [],
+      }
+    },
+    watch: {
+    },
+    mounted: function(){
+      this.refresh()
+    },
+    methods: {
+      edit(item){
+        this.model = item;
+        this.$refs.textbox.focus()
+      },
+      save(){
+        if (this.busy) return;
+        this.busy = true;
+        var vm = this;
+        this.$http.post(resources.WRITE, {
+          model: 'res.notes',
+          args: this.model
+        }).then(res => {
+          if (res.body.ok){
+            vm.model.content = '';  
+            vm.model.id = 0;
+            vm.refresh();
+          }else{
+            toastr.error(res.body.message);
+          }
+          vm.busy = false;
+          
+        }, res => {
+          toastr.error(res.body.message || 'Error');
+          vm.busy = false;
+        })
+      },
+      refresh(){
+        this.$http.post(resources.SEARCH, {
+          model: 'res.notes',
+          domains: [['oid', '=', this.oid]],
+          options: {
+            includes: ['who'],
+            fields: ['res_notes.*', 'who.name']
+          }
+        }).then(res => {
+          this.items = res.body.data;
+        }, res => {
+
+        })
+      },
+      load_detail(item){
+        var vm = this;
+        this.current = item;
+        //read all items of the selected inventory.
+        this.$http.post(resources.EXECUTE, {
+          model: 'wh.inventory.line', method: 'search', args: [
+            [['inventory', '=', item.id]],
+            {
+              includes: ['product', 'unit'],
+              fields: ['wh_inventory_line.*', 'product.name', 'product.code', 'id.quantity', 'unit.display_name'],
+              joins: [
+                {to: 'tp.order.wh', by: 'id', column: 'inventory_line'}
+              ],
+              instock: true,
+            }
+          ]
+        }).then(res => {
+          if (res.body.ok){
+            this.lines = res.body.result.filter(l => {
+              return l.status == 1 && (l.id_quantity === null || l.id_quantity < l.qty_base);
+            }).map(l => {
+              l.qty_approved_unit = l.quantity;// * l.qty_approved / l.qty_base;
+              l.qty_max = l.qty_approved_unit;
+              //convert instock to current unit
+              l.instock_unit = l.instock * l.quantity / l.qty_base;
+              l.selected = true;
+              return l;
+            });
+            vm.step = 2;
+          }else{
+            toastr.error(res.body.message);
+          }
+        }, res => {
+          toastr.error(res.body.message || 'Error');
+        })
+      },
+    }
+  })
