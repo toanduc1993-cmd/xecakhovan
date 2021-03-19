@@ -193,6 +193,7 @@ class WhInventory extends Model {
             receive: auth.INV_RECEIVE.id,
             ship: auth.INV_SHIP.id,
             cancel: auth.INV_RECEIVE.id,
+            shippable: auth.INV_SHIPPABLE.id,
             get_instock: auth.INV_INSTOCK.id,
             get_instock_details: auth.INV_INSTOCK.id,
             o_ship: auth.INV_SHIP.id,
@@ -934,6 +935,51 @@ class WhInventory extends Model {
         return true;
     }
 
+    async shippable(id, lines){
+        //receive one or more lines.
+        let inv = await this.findById(id);
+        //validate each line
+        let new_lines = [];
+        for(let line of lines){
+            let _line = await this.lines.findById(line.id);
+            if (_line.inventory != id){
+                throw new Error('Invalid operation data');
+            }
+            if (_line.status != this.line_status.NEW.id){
+                throw new Error('Không thể cập nhật dòng trạng thái không phải: ' + this.line_status.NEW.text);
+            }
+            new_lines.push({
+                id: _line.id,
+                status: this.line_status.SHIPPABLE.id
+            });
+        }
+        //hay kho di?
+        if (inv.operation == this.operations.SHIP.id){
+            if (! await this._check_permission(inv.source)){
+                throw new Error('Bạn không có quyền thực hiện');
+            }
+        }else{
+            if (! await this._check_permission(inv.destination)){
+                throw new Error('Bạn không có quyền thực hiện');
+            }
+        }
+        let _client = await this.pool.connect();
+        try{
+            //update all or none
+            await _client.query("BEGIN");
+            for(let line of new_lines){
+                await this.lines.write(line, {_client});
+            }
+            await this._update_status(inv, {_client});
+            await _client.query("COMMIT");
+            return true;
+        }catch(e){
+            await _client.query("ROLLBACK");
+            throw e;
+        } finally {
+            _client.release();
+        }
+    }
     async cancel(id, lines){
         //receive one or more lines.
         let inv = await this.findById(id);
@@ -1030,7 +1076,17 @@ class WhInventory extends Model {
             if (inv.status != this.statuses.DRAFT.id && 
                 inv.status != this.statuses.IN_RECEIVING.id &&
                 inv.status != this.statuses.PARTLY_SHIPPED.id){
-                throw new Error('Không thể cập nhật ở trạng thái này');
+                
+                if (inv.status == this.statuses.CANCELLED.id){
+                    throw new Error('Không thể cập nhật ở trạng thái này');
+                }else{
+                    //in this case, only notes and references are allowed to change.
+                    data = {
+                        id: data.id,
+                        notes: data.notes,
+                        reference: data.reference
+                    }
+                }
             }
             current_lines = await this.lines.search([['inventory', '=', data.id]]);
             delete data.code;

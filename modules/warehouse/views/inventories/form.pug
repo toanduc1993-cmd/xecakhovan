@@ -17,7 +17,7 @@ block subheader
         print-dialog(title="In " + operation.text, 
           :onprint="onprint",
           model="wh.inventory", recordid=record, :category="print_category")
-        button.btn.btn-icon.btn-success(@click="_save", title="Lưu", :disabled="!editable")
+        button.btn.btn-icon.btn-success(@click="_save", title="Lưu")
           i.fa.fa-save
         button.btn.btn-icon.btn-success(@click="dl_upload_open", title="Upload file", v-if="editable")
           i.fa.fa-file-upload
@@ -44,6 +44,10 @@ block subheader
             | Actions
           .dropdown-menu.dropdown-menu-right
             ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="shippable")
+                  i.kt-nav__link-icon.flaticon2-checkmark
+                  span.kt-nav__link-text Chờ xuất kho
               li.kt-nav__item
                 a.kt-nav__link(href='#', @click="remove")
                   i.kt-nav__link-icon.flaticon2-trash
@@ -703,6 +707,30 @@ block script
           if (this.busy) return;
           this.busy = true;
           var res = await $fn.model.execute(this.modelId, 'receive', [this.model.id, lines]);
+          this.busy = false;
+          if (res.ok){
+            toastr.success(res.message);
+            this._read(this.model.id);
+          }else{
+            toastr.error(res.message);
+          }
+        },
+        async shippable(){
+          var lines = this.model.lines.filter(l => l.selected);
+          var shipped = this.model.lines_readonly.filter(l => l.selected && (l.status ==1  || l.status == 2))
+                                                 .map(l => {
+                                                   return {
+                                                     id: l.id,
+                                                     inventory: l.inventory
+                                                   }
+                                                 });
+          lines = lines.concat(shipped);
+          if (lines.length == 0){
+            return;
+          }
+          if (this.busy) return;
+          this.busy = true;
+          var res = await $fn.model.execute(this.modelId, 'shippable', [this.model.id, lines]);
           this.busy = false;
           if (res.ok){
             toastr.success(res.message);
