@@ -118,7 +118,7 @@ block main
                           i.fa.fa-check
                         button.btn.btn-warning.btn-sm.btn-icon(v-if="item.status==20", title="Hẹn giao lại", @click="dl_reappoint(item)")
                           i.flaticon2-time
-  
+            notes(oid=modelId + ':' + record)
   dl-order(:visible.sync="dl_order.visible", @selected="order_selected")
   include ./dl-reappoint
 block css
@@ -131,6 +131,7 @@ block script
   include /components/partyInput
   include /components/addressInput
   include /components/searchBox
+  include /components/notes
   script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
   script(src="/themes/metronic/vendors/custom/vue/common.js")
