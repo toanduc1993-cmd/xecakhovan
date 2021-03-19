@@ -52,6 +52,10 @@ block main
                         th(is="sorting-cell", title="ID", field="id", @sorting="data.sort")
                         th(is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
                         th(is="sorting-cell", title="Tên", field="name", @sorting="data.sort")
+                        th(is="sorting-cell", title="Tên đầy đủ", field="fullname", @sorting="data.sort")
+                        th(is="sorting-cell", title="Email", field="email", @sorting="data.sort")
+                        th(is="sorting-cell", title="SĐT", field="phone", @sorting="data.sort")
+                        th(is="sorting-cell", title="MST", field="tax_id", @sorting="data.sort")
                         th(is="sorting-cell", title="Active", field="active", @sorting="data.sort")
                         th 
                     tbody
@@ -63,6 +67,10 @@ block main
                         td(@click="edit(item)").cursor-pointer {{item.id}}
                         td(@click="edit(item)").cursor-pointer {{item.code}}
                         td(@click="edit(item)").cursor-pointer {{item.name}}
+                        td(@click="edit(item)").cursor-pointer {{item.fullname}}
+                        td(@click="edit(item)").cursor-pointer {{item.email}}
+                        td(@click="edit(item)").cursor-pointer {{item.phone}}
+                        td(@click="edit(item)").cursor-pointer {{item.tax_id}}
                         td(@click="edit(item)").cursor-pointer {{item.active}}
                         td
                           a(:href="product_url(item)") Sản phẩm
@@ -77,6 +85,31 @@ block main
         label.col-2.col-form-label Tên
         .col-10
           input.form-control(type='text', v-model="fdialog.form.name")
+      .form-group.row
+        label.col-2.col-form-label Tên đầy đủ
+        .col-10
+          input.form-control(type='text', v-model="fdialog.form.fullname")
+      .form-group.row
+        label.col-2.col-form-label Website
+        .col-10
+          input.form-control(type='text', v-model="fdialog.form.website")
+      .form-group.row
+        label.col-2.col-form-label Email
+        .col-10
+          input.form-control(type='text', v-model="fdialog.form.email")
+      .form-group.row
+        label.col-2.col-form-label Mã số thuể
+        .col-10
+          input.form-control(type='text', v-model="fdialog.form.tax_id")
+      .form-group.row
+        label.col-2.col-form-label Số điện thoại 
+        .col-10
+          input.form-control(type='text', v-model="fdialog.form.phone")
+      .form-group.row
+        label.col-2.col-form-label Địa chỉ 
+        .col-10
+          address-input(v-model="fdialog.form.address")
+      
       .form-group.row
         label.col-2
         .col-10
@@ -94,6 +127,7 @@ block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
 block script
   include /components/searchBox
+  include /components/addressInput
   script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
   script(src="/themes/metronic/vendors/custom/vue/common.js")

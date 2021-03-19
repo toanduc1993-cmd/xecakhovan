@@ -11,7 +11,7 @@ var root = {
     permissions: p,
     startpage: 'admin-dashboard',
     router: core.Router(),
-    models: ['role', 'user', 'sys.schedule']
+    models: ['role', 'user', 'sys.schedule', 'res.notes']
 };
 
 /**

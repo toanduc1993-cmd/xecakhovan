@@ -47,6 +47,12 @@ class Supplier extends Model {
             name: {datatype: "VARCHAR(100)", required: true, label: 'Tên'},
             code: {datatype: DATATYPES.SHORT_STRING, unique: true, required: true, label: 'Mã'},
             active: {datatype: DATATYPES.BOOLEAN, required: true, label: 'Hoạt động'},
+            fullname: {datatype: DATATYPES.STRING, label: 'Tên đầy đủ'},
+            website: {datatype: DATATYPES.STRING, label: 'Website'},
+            email: {datatype: DATATYPES.STRING, label: 'Email'},
+            phone: {datatype: DATATYPES.SHORT_STRING, label: 'Số điện thoại'},
+            tax_id: {datatype: DATATYPES.STRING, label: 'Mã số thuế'},
+            address: {datatype: DATATYPES.INTEGER, relationship: {model: 'res.address'}, label: 'Địa chỉ'},
         }, db);
         this.products = new SupplierProduct(db, this);
         db.register_instance('supplier.product', this.products);
