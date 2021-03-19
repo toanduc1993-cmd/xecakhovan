@@ -228,7 +228,7 @@ block script
           //this.model.lines = this.model.lines.filter(l => l.product);
           //clear lines
           this.model.lines = [];
-          this.model.reference = inventory.code;
+          this.model.reference = inventory.reference || inventory.code;
           //neu la xuat ban thi lay dia chi o ben khach hang
           if (inventory.type == 20){
             if (inventory.buyer.shipto){

@@ -49,6 +49,20 @@ class WhInventoryLine extends Model {
     async split(line, quantity, status, options){
 
     }
+    async search(domains, opts){
+        let lines = await super.search(domains, opts);
+        let cached = {}
+        if (opts && opts.instock){
+            const Inv = this.db.getModel('wh.inventory', this.context);
+            for(let line of lines){
+                if (!cached[line.inventory]){
+                    cached[line.inventory] = (await Inv.findById(line.inventory)).source;
+                }
+                line.instock = await Inv.get_instock_sum(cached[line.inventory], line.product);
+            }
+        }
+        return lines;
+    }
     async _import(args, options){
         //convert product_code to product id
         const Product = this.db.getModel('product');
@@ -1081,11 +1095,11 @@ class WhInventory extends Model {
                     throw new Error('Không thể cập nhật ở trạng thái này');
                 }else{
                     //in this case, only notes and references are allowed to change.
-                    data = {
+                    return super.write({
                         id: data.id,
                         notes: data.notes,
                         reference: data.reference
-                    }
+                    }, options);
                 }
             }
             current_lines = await this.lines.search([['inventory', '=', data.id]]);

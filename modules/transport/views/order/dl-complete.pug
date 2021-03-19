@@ -3,7 +3,7 @@ script(type="text/x-template", id="dlcomplete")
     .modal-dialog
       .modal-content
         .modal-header
-          h5.modal-title(v-if="order") Hoàn thành vận đơn {{order.code}}
+          h5.modal-title(v-if="order") Hoàn thành vận đơn {{order.code}} - {{order.reference}}
           button.close(type='button', @click="close()")
         .modal-body(v-if="order")
           .form-group(v-if="trip")
@@ -26,10 +26,13 @@ script(type="text/x-template", id="dlcomplete")
               span
           .form-group
             label Số tiền 
-            input.form-control(type='text', v-model="extra.amount")
+            input.form-control(type='text', v-model.number="extra.amount")
           .form-group
             label Phí phát sinh
-            input.form-control(type='text', v-model="order.unplanned_fee")
+            input.form-control(type='text', v-model.number="extra.unplanned_fee")
+          .form-group
+            label Ghi chú
+            input.form-control(type='text', v-model="extra.notes")
         .modal-footer
           button.btn.btn-default(type='button', @click="do_confirm()") Xác nhận
           button.btn.btn-default(type='button', @click="close()") Đóng

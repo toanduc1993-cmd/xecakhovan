@@ -86,7 +86,7 @@ class TpOrder extends Model {
             status: target
         }, options);
     }
-    async _update_status(id, pre, target){
+    async _update_status(id, pre, target, info){
         let order = await this.findById(id);
         //this status checking is not 100% guaranted
         if ((Array.isArray(pre) && pre.includes(order.status)) ||
@@ -105,7 +105,7 @@ class TpOrder extends Model {
                     category: 'update-status',
                     action: 'Xác nhận: ' + status.text,
                     who: this.user.username,
-                    info: {}
+                    info: info || {}
                 }, {_client});
 
                 if (target == this.statuses.READY.id){
@@ -167,7 +167,11 @@ class TpOrder extends Model {
         return this._update_status(id, this.statuses.DRAFT.id, this.statuses.READY.id);
     }
     async complete(id, extra){
-        let res = await this._update_status(id, this.statuses.DELIVERED.id, this.statuses.COMPLETED.id);
+        let info = {
+            unplanned_fee: extra.unplanned_fee,
+            notes: extra.notes
+        }
+        let res = await this._update_status(id, this.statuses.DELIVERED.id, this.statuses.COMPLETED.id, info);
         if (extra && extra.amount){
             await super.write({
                 id,

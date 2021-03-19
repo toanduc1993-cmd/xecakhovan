@@ -47,6 +47,7 @@ script(type="text/x-template", id="dlinventory")
                   th Tên sản phẩm
                   th Số lượng
                   th Đơn vị tính
+                  th Tồn kho
                   th Số lượng vận
                   th
               tbody
@@ -55,8 +56,10 @@ script(type="text/x-template", id="dlinventory")
                   td {{item.product_name}}
                   td {{item.qty_max}}
                   td {{item.unit_display_name}}
+                  td {{item.instock_unit | number}}
                   td.editable
                     input(v-model.number="item.qty_approved_unit")
+                  
                   td
                     label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                       input(type="checkbox", v-model="item.selected")
@@ -106,7 +109,8 @@ script.
               fields: ['wh_inventory_line.*', 'product.name', 'product.code', 'id.quantity', 'unit.display_name'],
               joins: [
                 {to: 'tp.order.wh', by: 'id', column: 'inventory_line'}
-              ]
+              ],
+              instock: true,
             }
           ]
         }).then(res => {
@@ -116,6 +120,8 @@ script.
             }).map(l => {
               l.qty_approved_unit = l.quantity;// * l.qty_approved / l.qty_base;
               l.qty_max = l.qty_approved_unit;
+              //convert instock to current unit
+              l.instock_unit = l.instock * l.quantity / l.qty_base;
               l.selected = true;
               return l;
             });
