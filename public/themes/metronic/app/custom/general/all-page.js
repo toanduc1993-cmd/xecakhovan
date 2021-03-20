@@ -1,0 +1,80 @@
+class EventEmitter {
+    constructor(){
+        this.events = {};
+    }
+
+    on(event, handler){
+        this.events[event] = this.events[event] || {handlers: []};
+        let e = this.events[event];
+        if (!e.handlers.find(h => h === handler)){
+            e.handlers.push(handler);
+        }
+    }
+
+    emit(event, ...data){
+        if (this.events[event]){
+            for(let handler of this.events[event].handlers){
+                handler.apply(this, data);
+            }
+        }
+    }
+}
+var __event = new EventEmitter();
+
+var app = new Vue({
+    el: '#kt_quick_panel',
+    data: {
+        busy: false,
+        notifications: [],
+        new_count: 0,
+    },
+    mounted: function(){
+        this.load();
+    },
+    methods: {
+        mark_read(item){
+            var vm = this;
+            this.$http.post(resources.EXECUTE, {
+                model: 'sys.notification',
+                method: 'mark_read',
+                args: [item.id],
+            }).then(res => {
+                if (res.body.ok){
+                    vm.new_count--;
+                    __event.emit('notification_loaded', {new_count: vm.new_count});
+                }
+            }, res => {
+
+            })
+        },
+        load(){
+            var vm = this;
+            this.$http.post(resources.EXECUTE, {
+                model: 'sys.notification',
+                method: 'mine',
+                args: [],
+            }).then(res => {
+                if (res.body.ok){
+                    vm.notifications = res.body.result.notifications;
+                    vm.new_count = res.body.result.new_count;
+                    __event.emit('notification_loaded', res.body.result);
+                }
+            }, res => {
+
+            })
+        }
+    }
+});
+var app = new Vue({
+    el: '#kt_header',
+    data: {
+        busy: false,
+        new_noti: false,
+    },
+    mounted: function(){
+        var vm = this;
+        __event.on('notification_loaded', function(data){
+            vm.new_noti = data.new_count > 0;
+        })
+    },
+});

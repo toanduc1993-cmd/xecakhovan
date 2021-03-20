@@ -334,7 +334,7 @@ class Model {
         delete options.offset;
         delete options.lock_update;
         let result = await this.search(domains, options);
-        return result[0].total;
+        return parseInt(result[0].total);
     }
     beforeUpdate(args, model) {
         let _last_updated = new Date(args.updated_at);

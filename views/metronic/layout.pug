@@ -41,8 +41,6 @@ html(lang='en')
         a(href=url("admin-dashboard"))
           img(alt='Logo', src=`/themes/${app.theme}/media/logos/logo-light.png`)
       .kt-header-mobile__toolbar
-        button#kt_aside_mobile_toggler.kt-header-mobile__toggler.kt-header-mobile__toggler--left
-          span
         button#kt_header_mobile_toggler.kt-header-mobile__toggler
           span
         button#kt_header_mobile_topbar_toggler.kt-header-mobile__topbar-toggler
@@ -89,6 +87,20 @@ html(lang='en')
       .kt-quick-panel__content
         .tab-content
           #kt_quick_panel_tab_notifications.tab-pane.fade.show.kt-scroll.active(role='tabpanel')
+            div(class="kt-notification kt-margin-t-10 kt-margin-b-10 kt-scroll", data-scroll="true", data-height="300", data-mobile-height="200")
+              a.kt-notification__item(
+                :href='item.target_url', 
+                v-for="item in notifications", 
+                @click="mark_read(item)",
+                :class="{'kt-notification__item--read': item.is_read}")
+                .kt-notification__item-icon
+                  i.flaticon2-notification.kt-font-success
+                .kt-notification__item-details
+                  .kt-notification__item-title
+                    | {{item.message}}
+                  .kt-notification__item-time
+                    | {{item.created_at | datetime}}
+
           #kt_quick_panel_tab_logs.tab-pane.fade.kt-scroll(role='tabpanel')
           #kt_quick_panel_tab_settings.tab-pane.kt-quick-panel__content-padding-x.fade.kt-scroll(role='tabpanel')
             
@@ -144,6 +156,7 @@ html(lang='en')
     script(src=`/themes/${app.theme}/app/bundle/all.min.js`, type='text/javascript')
     //- include in bundle once dev is complete?
     script(src=`/themes/${app.theme}/app/functions.js`, type="text/javascript")
+    script(src=`/themes/${app.theme}/app/custom/general/all-page.js`, type="text/javascript")
     script(src="/vendors/util.js")
     block script
     // end::Page Scripts
