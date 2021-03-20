@@ -118,7 +118,8 @@ block main
                           i.fa.fa-check
                         button.btn.btn-warning.btn-sm.btn-icon(v-if="item.status==20", title="Hẹn giao lại", @click="dl_reappoint(item)")
                           i.flaticon2-time
-            notes(oid=modelId + ':' + record)
+            if record
+              notes(oid=modelId + ':' + record)
   dl-order(:visible.sync="dl_order.visible", @selected="order_selected")
   include ./dl-reappoint
 block css

@@ -151,7 +151,8 @@ block main
                     td.text-right {{item.size_h | number}}
                     td.text-right {{item.size_w | number}}
                     td.text-right {{item.size_d | number}}
-            notes(oid=modelId + ':' + record)      
+            if record
+              notes(oid=modelId + ':' + record)      
   include ./dl-history
   dl-inventory(:visible.sync="dl_inventory.visible", @selected="inv_selected")
 block css
