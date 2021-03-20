@@ -118,7 +118,7 @@ block main
               input(type="checkbox", v-model="fdialog.form.active")
               | Hoạt động
               span
-      notes(:oid="'product.supplier:'+fdialog.form.id")
+      notes(:oid="'product.supplier:'+fdialog.form.id", v-if="fdialog.form.id")
     span(slot="footer")
       button.btn.btn-secondary(@click="fdialog.visible=false") Đóng
       |  
