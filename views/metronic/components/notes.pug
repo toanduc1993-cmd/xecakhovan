@@ -6,7 +6,7 @@ script(type="text/x-template", id="tpl_notes")
       .kt-widget3__item(v-for="item in items")
         .kt-widget3__header
           .kt-widget3__user-img
-            img.kt-widget3__img(src='/themes/metronic/media/users/default.jpg' alt='User')
+            img.kt-widget3__img(:src='_avatar(item)' alt='User')
           .kt-widget3__info
             a.kt-widget3__username(href='#') {{item.who_name}}
             br
@@ -39,6 +39,9 @@ script.
       this.refresh()
     },
     methods: {
+      _avatar(item){
+        return item.who_avatar || "/themes/metronic/media/users/default.jpg";
+      },
       edit(item){
         this.model = item;
         this.$refs.textbox.focus()
@@ -71,7 +74,7 @@ script.
           domains: [['oid', '=', this.oid]],
           options: {
             includes: ['who'],
-            fields: ['res_notes.*', 'who.name']
+            fields: ['res_notes.*', 'who.name', 'who.avatar']
           }
         }).then(res => {
           this.items = res.body.data;

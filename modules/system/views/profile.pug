@@ -38,6 +38,9 @@ block main
             .form-group
               label Tên
               input.form-control(type='text', required='required', autocomplete='off', v-model="model.name")
+            .form-group
+              label Avatar 
+              file-input(v-model="model.avatar")
   
   #form_modal.modal(data-backdrop='static', aria-hidden='false')
     .modal-dialog.modal-lg
@@ -64,6 +67,7 @@ block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
 block script
   script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
   script.
     var app = new Vue({
       el: '#vueapp',

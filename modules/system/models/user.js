@@ -93,6 +93,7 @@ class User extends Model {
                     await this.party.write({
                         name: args.name,
                         mobile: args.mobile,
+                        avatar: args.avatar,
                         id: user.party_id
                     }, {_client});
                 }

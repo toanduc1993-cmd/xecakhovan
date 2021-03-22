@@ -86,7 +86,8 @@ ctrl.updateProfile = async function(req, res, next){
         let args = {
             id: req.user.id,
             name: req.body.name,
-            email: req.body.email
+            email: req.body.email,
+            avatar: req.body.avatar,
         }
         let result = await core.currentApp.db.write("user", args);
         res.json({ok: true, message: "Thành công!"});

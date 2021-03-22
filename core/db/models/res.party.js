@@ -6,6 +6,7 @@ class Party extends Model {
             id: {pk: true, datatype: "serial"},
             name: {datatype: "VARCHAR(250)", required: true},
             mobile: {datatype: DATATYPES.SHORT_STRING},
+            avatar: {datatype: DATATYPES.STRING, label: "Avatar"},
         }, db)
         this.name = "res.party";
         this.NOBODY = 1;
