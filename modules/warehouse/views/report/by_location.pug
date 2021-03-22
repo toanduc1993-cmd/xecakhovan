@@ -7,7 +7,7 @@ block subheader
     .kt-subheader__main
       model-select(model="wh.warehouse.user", method="mine", label="name", v-model="domains.warehouse", placeholder="Kho")
       |  &nbsp;
-      model-search(model="product", label="name", v-model="domains.product", placeholder="Sản phẩm")
+      model-search(model="product", label="display_name", v-model="domains.product", placeholder="Sản phẩm")
       |  &nbsp;
       .col-md-3
         input.form-control(v-model="domains.location", placeholder="Vị trí")

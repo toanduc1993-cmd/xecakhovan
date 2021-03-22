@@ -426,7 +426,7 @@ block script
         },
         auto_select_location(){
           //can only work with line that has base_unit
-          var lines = this.model.lines.filter(l => l.status == 1 && !!l.base_unit);
+          var lines = this.model.lines.filter(l => (l.status == 1 || l.status == 11) && !!l.base_unit);
           for(let line of lines){
             this._check_inventory(this.model.source, line.product).then(res => {
               if (res.body.ok){

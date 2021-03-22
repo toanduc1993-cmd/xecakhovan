@@ -7,7 +7,7 @@ block subheader
     .kt-subheader__main
       model-select(model="wh.warehouse.user", method="mine", label="name", v-model="domains.warehouse")
       |  &nbsp;
-      model-search(model="product", label="name", v-model="domains.product")
+      model-search(model="product", label="display_name", v-model="domains.product")
       |  &nbsp;
       button.btn.btn-primary(@click="search") Xem
       //-search-box(:model='modelId')
