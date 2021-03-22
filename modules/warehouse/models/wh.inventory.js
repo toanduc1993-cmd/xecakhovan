@@ -1075,6 +1075,7 @@ class WhInventory extends Model {
                 let party = await Customer.search([['contact_number', '=', data.buyer.phone]]);
                 if (party && party[0]){
                     data.buyer.customer = party[0].id;
+                    data.buyer.shipto = party[0].address || 1;
                 }else{
                     data.buyer.customer = 1;
                 }
