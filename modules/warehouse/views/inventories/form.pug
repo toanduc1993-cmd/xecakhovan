@@ -215,7 +215,7 @@ block main
                     td.text-right {{item.qty_approved_unit | number}}
                     td(v-if="!(cols.expired_date && cols.expired_date.hide)") {{item.expired_date | date}}
                     td(v-if="!(cols.expired_date && cols.expired_date.hide)") {{item.mfg_date | date}}
-                    td {{item.price | number}}
+                    td.text-right {{item.price | number}}
                     td(v-if="!(cols.loc_from && cols.loc_from.hide)") {{item.loc_from_name}}
                     td(v-if="!(cols.location && cols.location.hide)", :class='{editable: item.status==2}')
                       span(v-if="item.status!=2") {{item.location_name}}
