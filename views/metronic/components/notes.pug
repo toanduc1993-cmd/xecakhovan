@@ -1,6 +1,6 @@
 script(type="text/x-template", id="tpl_notes")
   div
-    h3 Ghi chú
+    h3 Thảo luận
     br
     .kt-widget3
       .kt-widget3__item(v-for="item in items")
@@ -17,7 +17,7 @@ script(type="text/x-template", id="tpl_notes")
         .kt-widget3__body
           div.kt-widget3__text(v-html="item.html")
       .kt-form
-        textarea.form-control(rows="3", v-model="model.content", ref="textbox")
+        textarea.form-control(rows="3", v-model="model.content", ref="textbox", placeholder="Use Markdown syntax.")
         .kt-form__actions.kt-form__actions--right(style="margin-top: 5px")
           button.btn.btn-primary(@click="save") Lưu
 script.
