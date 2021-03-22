@@ -83,10 +83,8 @@ block main
                         span
                     th() Mã vận đơn 
                     th() Ngày dự kiến
-                    th Mô tả
                     th Lấy hàng 
                     th Giao hàng
-                    th Ghi chú
                     th COD
                     th Người nhận 
                     th SĐT
@@ -94,30 +92,32 @@ block main
                     th
                     
                 tbody
-                  tr(v-for="item in model.lines")
-                    td
-                      label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
-                        input(type="checkbox", v-model="item.selected")
-                        span
-                    td {{item.order.code}}
-                    td {{item.order.planned_date | date}}
-                    td 
-                      pre {{item.order.product_desc}}
-                    td {{item.order.pickup_address}}
-                    td {{item.order.drop_point_address}}
-                    td {{item.order.notes}}
-                    td {{item.order.cod_amount}}
-                    td {{item.order.receiver_name}}
-                    td {{item.order.receiver_phone}}
-                    td {{statuses[item.status] || '-'}}
-                    td 
-                      div.btn-group.mr-2
-                        button.btn.btn-primary.btn-sm.btn-icon(@click="pick(item.id)", v-if="item.status==1", title="Đã lấy")
-                          i.fa.fa-check
-                        button.btn.btn-success.btn-sm.btn-icon(v-if="item.status==20", title="Đã giao", @click="deliver(item)")
-                          i.fa.fa-check
-                        button.btn.btn-warning.btn-sm.btn-icon(v-if="item.status==20", title="Hẹn giao lại", @click="dl_reappoint(item)")
-                          i.flaticon2-time
+                  template(v-for="item in model.lines")
+                    tr
+                      td(rowspan="2")
+                        label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                          input(type="checkbox", v-model="item.selected")
+                          span
+                      td {{item.order.code}}
+                      td {{item.order.planned_date | date}}
+                      td {{item.order.pickup_address}}
+                      td {{item.order.drop_point_address}}
+                      td.text-right {{item.order.cod_amount | number}}
+                      td {{item.order.receiver_name}}
+                      td {{item.order.receiver_phone}}
+                      td {{statuses[item.status] || '-'}}
+                      td 
+                        div.btn-group.mr-2
+                          button.btn.btn-primary.btn-sm.btn-icon(@click="pick(item.id)", v-if="item.status==1", title="Đã lấy")
+                            i.fa.fa-check
+                          button.btn.btn-success.btn-sm.btn-icon(v-if="item.status==20", title="Đã giao", @click="deliver(item)")
+                            i.fa.fa-check
+                          button.btn.btn-warning.btn-sm.btn-icon(v-if="item.status==20", title="Hẹn giao lại", @click="dl_reappoint(item)")
+                            i.flaticon2-time
+                    tr
+                      td(colspan="11")
+                        pre {{item.order.product_desc}}
+                        span(v-if="item.order.notes") Ghi chú: {{item.order.notes}}
             if record
               notes(oid=modelId + ':' + record)
   dl-order(:visible.sync="dl_order.visible", @selected="order_selected")
