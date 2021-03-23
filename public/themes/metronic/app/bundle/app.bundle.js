@@ -167,49 +167,6 @@ var KTQuickSearch = function () {
             $(resultDropdownToggle).dropdown('toggle');
         }
     }
-
-    var processSearch = function () {
-        if (hasResult && query === input.value) {
-            hideProgress();
-            KTUtil.addClass(target, resultClass);
-            showDropdown();
-            KTUtil.scrollUpdate(resultWrapper);
-
-            return;
-        }
-
-        query = input.value;
-
-        // KTUtil.removeClass(target, resultClass);
-        // showProgress();
-
-        // setTimeout(function () {
-        //     $.ajax({
-        //         url: 'https://keenthemes.com/metronic/themes/themes/metronic/dist/preview/inc/api/quick_search.php',
-        //         data: {
-        //             query: query
-        //         },
-        //         dataType: 'html',
-        //         success: function (res) {
-        //             hasResult = true;
-        //             hideProgress();
-        //             KTUtil.addClass(target, resultClass);
-        //             KTUtil.setHTML(resultWrapper, res);
-        //             showDropdown();
-        //             KTUtil.scrollUpdate(resultWrapper);
-        //         },
-        //         error: function (res) {
-        //             hasResult = false;
-        //             hideProgress();
-        //             KTUtil.addClass(target, resultClass);
-        //             KTUtil.setHTML(resultWrapper, '<span class="kt-quick-search__message">Connection error. Pleae try again later.</div>');
-        //             showDropdown();
-        //             KTUtil.scrollUpdate(resultWrapper);
-        //         }
-        //     });
-        // }, 1000);
-    }
-
     var handleCancel = function (e) {
         input.value = '';
         query = '';
@@ -217,27 +174,6 @@ var KTQuickSearch = function () {
         KTUtil.hide(closeIcon);
         KTUtil.removeClass(target, resultClass);
         hideDropdown();
-    }
-
-    var handleSearch = function () {
-        if (input.value.length < minLength) {
-            hideProgress();
-            hideDropdown();
-
-            return;
-        }
-
-        if (isProcessing == true) {
-            return;
-        }
-
-        if (timeout) {
-            clearTimeout(timeout);
-        }
-
-        timeout = setTimeout(function () {
-            processSearch();
-        }, requestTimeout);
     }
 
     return {
@@ -251,10 +187,6 @@ var KTQuickSearch = function () {
             resultDropdown = KTUtil.find(target, '.dropdown-menu');
             resultDropdownToggle = KTUtil.find(target, '[data-toggle="dropdown"]');
             inputGroup = KTUtil.find(target, '.input-group');
-
-            // Attach input keyup handler
-            KTUtil.addEvent(input, 'keyup', handleSearch);
-            KTUtil.addEvent(input, 'focus', handleSearch);
 
             // Prevent enter click
             form.onkeypress = function (e) {
@@ -283,7 +215,6 @@ $(document).ready(function () {
     if (KTUtil.get('kt_quick_search_default')) {
         KTQuickSearch().init(KTUtil.get('kt_quick_search_default'));
     }
-
     if (KTUtil.get('kt_quick_search_inline')) {
         KTQuickSearchMobile().init(KTUtil.get('kt_quick_search_inline'));
     }

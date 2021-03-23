@@ -72,13 +72,12 @@ ctrl.quick_search = async function(req, res, next){
         let navigations = [];
         let navs = nav.search(req.query.q);
         for(let nav of navs){
-            if (nav.url != '#' && req.allowTo(nav.p)){
+            if (nav.url != '#' && (!nav.p || req.allowTo(nav.p))){
                 navigations.push({
-                    url: nav.url, text: nav.text
+                    url: req._url(nav.url, nav.params), text: nav.text
                 })
             }
         }
-        
         res.json({
             navigations
         })

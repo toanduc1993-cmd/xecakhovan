@@ -70,6 +70,11 @@ var app = new Vue({
     data: {
         busy: false,
         new_noti: false,
+        _keyup_timeout: null,
+        qs_keyword: '',
+        qs_result: {
+            navigations: []
+        }
     },
     mounted: function(){
         var vm = this;
@@ -77,4 +82,26 @@ var app = new Vue({
             vm.new_noti = data.new_count > 0;
         })
     },
+    computed: {
+        has_result(){
+            return this.qs_result && this.qs_result.navigations.length > 0;
+        }
+    },
+    methods: {
+        quicksearch(evt){
+            let vm = this;
+            clearTimeout(this._keyup_timeout);
+            this._keyup_timeout = setTimeout(function(){
+                vm._search();
+            }, 200);
+        },
+        _search(){
+            this.$http.get('/system/res/quicksearch?q=' + this.qs_keyword).then(res => {
+                this.qs_result = res.body;
+                console.log(res.body);
+            }, res => {
+
+            })
+        }
+    }
 });
