@@ -3,6 +3,7 @@ const fs = require('fs-extra'),
       path = require('path');
 var ctrl = {};
 const _actions = require('./auth');
+const nav = new core.NavigationBuilder();
 ctrl.printable = async function (req, res, next) {
     try {
         req.required(_actions.MANAGE_PRINT_TEMPLATE);
@@ -63,6 +64,26 @@ ctrl.party = async function (req, res, next) {
         res.render('system:resources/party');
     } catch (e) {
         next(e)
+    }
+}
+
+ctrl.quick_search = async function(req, res, next){
+    try {
+        let navigations = [];
+        let navs = nav.search(req.query.q);
+        for(let nav of navs){
+            if (nav.url != '#' && req.allowTo(nav.p)){
+                navigations.push({
+                    url: nav.url, text: nav.text
+                })
+            }
+        }
+        
+        res.json({
+            navigations
+        })
+    } catch (error) {
+        next(error);        
     }
 }
 

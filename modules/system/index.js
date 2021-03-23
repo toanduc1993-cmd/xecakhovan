@@ -72,7 +72,7 @@ const resources = require('./resources');
 rt.register('res-printable', '/res/print-template', rt.GET, resources.printable);
 rt.register('res-printable-save', '/res/print-template', rt.POST, [upload.single('file'), resources.printable_save]);
 rt.register('res-party', '/res/party', rt.GET, resources.party);
-
+rt.get('res-quicksearch', '/res/quicksearch', resources.quick_search);
 
 const elfinder = require('./elfinder');
 rt.get('fileman', '/fileman', elfinder.fm);

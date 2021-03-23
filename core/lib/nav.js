@@ -1,9 +1,30 @@
 var _ = require('lodash');
 
+var all_pages = [];
+
+function search(source, query){
+    let rs = [];
+    for(let page of source){
+        if (page.url.indexOf(query) >= 0 || (page.text.toLowerCase().indexOf(query) >= 0)){
+            rs.push(page);
+        }
+        if (page.children && page.children.length){
+            rs = rs.concat(search(page.children, query));
+        }
+    }
+    return rs;
+}
+
 function NavBuilder() {
     const pages = [];
     this.pages = pages;
 }
+
+NavBuilder.prototype.search = function(query){
+    query = query || '';
+    return search(all_pages, query.toLowerCase());
+}
+
 NavBuilder.prototype.add = function(item){
     if (Array.isArray(item)){
         this.pages = this.pages.concat(item);
@@ -34,8 +55,10 @@ function addAsChild(pages, item){
 NavBuilder.prototype.register = function(menu){
     if (Array.isArray(menu)){
         this.pages = this.pages.concat(menu);
+        all_pages = all_pages.concat(menu);
     }else{
         this.pages.push(menu);
+        all_pages.push(menu);
     }
 }
 
