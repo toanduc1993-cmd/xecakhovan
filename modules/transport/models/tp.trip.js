@@ -153,6 +153,14 @@ class TpTrip extends Model {
                 who: this.user.username,
                 info: {trip: line.trip}
             }, {_client});
+
+            //tu dong chuyen trang thai
+            let c = await this.lines.count([['trip', '=', line.trip], 
+                                    '|', ['status', '=', this.lines.statuses.DRAFT.id], 
+                                         ['status', '=', this.lines.statuses.PICKED.id]], {_client});
+            if (c == 0){
+                await super.write({id: line.trip, status: this.statuses.COMPLETED.id})
+            }
             
             await _client.query("COMMIT");
             await this.db.log(this.user.username, 'Cập nhật trạng thái: đã giao', 'tp.trip.update', {trip: line.trip, tporder: order.code}, id);
