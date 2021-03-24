@@ -12,6 +12,8 @@ ctrl.search = async function (req, res, next) {
             req.required(permission.read, permission.write);
         }
         data.options = data.options || {};
+        delete data.options._client;
+        delete data.options._select;
         if (!data.fetchall) {
             if (data.page && data.page > 0){
                 data.options.offset = (data.page - 1) * data.perpage;
@@ -139,6 +141,13 @@ ctrl.delete = async function(req, res, next){
 ctrl.read = async function(req, res, next){
     try {
         let options = req.body.options || {};
+        let keys = Object.keys(data.options);
+        for(let key of keys){
+            if (key.indexOf("_") == 0){
+                delete data.options[key];
+            }
+        }
+
         let model = req.db.getModel(req.body.model, {user: req.user});
         let permission = model.permissions();
         if (permission.read !== true){
@@ -207,7 +216,12 @@ ctrl.export = async function(req, res, next){
             req.required(permission.read, permission.write);
         }
         data.options = data.options || {};
-        
+        let keys = Object.keys(data.options);
+        for(let key of keys){
+            if (key.indexOf("_") == 0){
+                delete data.options[key];
+            }
+        }
         //TODO: exclude sensitive data
         let items = [];
         if (data.ids && data.ids.length > 0){

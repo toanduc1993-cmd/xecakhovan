@@ -15,7 +15,17 @@ const DATATYPES = {
     FLOAT: "FLOAT",
     JSON: "JSON"
 }
-
+/**
+ * Copy from pg source code
+ * @param {*} str 
+ * @returns 
+ */
+function escapeIdentifier(str) {
+    if (str.indexOf('.')){
+        return str.split('.').map(s => '"' + s.replace(/"/g, '""') + '"').join('.')
+    }
+    return '"' + str.replace(/"/g, '""') + '"'
+}
 class Model {
     constructor(tableName, fields, db) {
         this.pool = db.pool;
@@ -301,10 +311,8 @@ class Model {
 
         if (options.orderBy) {
             let s = options.orderBy.split(' ');
-            if (this.columns.includes(s[0])) {
-                let d = (s[1] || 'ASC').toLowerCase() == 'asc' ? 'ASC' : 'DESC';
-                sql.text += ` ORDER BY ${s[0]} ${d}`;
-            }
+            let d = (s[1] || 'ASC').toLowerCase() == 'asc' ? 'ASC' : 'DESC';
+            sql.text += ` ORDER BY ${escapeIdentifier(s[0])} ${d}`;
         } else {
             if (this.fields.id) {
                 sql.text += ` ORDER BY ${this.tableName}.id DESC`;
