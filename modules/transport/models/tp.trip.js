@@ -140,6 +140,7 @@ class TpTrip extends Model {
             _client.query("BEGIN");
             //
             line.status = this.lines.statuses.DELIVERED.id;
+            line.delivered_time = new Date();
             await this.lines.write(line, {_client});
             //update status of order if it the final destination.
             let order = await Order.findById(line.tporder);
