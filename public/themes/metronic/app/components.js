@@ -11,6 +11,7 @@ Vue.component('search-box', {
     fields: {},
     daterange: {},
     tablename: {},
+    customFields: {default: [], type: Array},
   },
   data: function () {
     var dates = {
@@ -191,6 +192,16 @@ Vue.component('search-box', {
         }
         return [d.field, d.operator, d.value]
       });
+      let custom = this.customFields.filter(d => d.value).map(d => {
+        if (d.field == '|' || d.field == '&') return d.field;
+        if (d.relationship && !d.value){
+          d.value = 'NULL';
+        }
+        return [d.field, d.operator, d.value]
+      });
+      if (custom.length > 0){
+        domains = domains.concat(custom);
+      }
       if (this.daterange){
         let f = ''
         if (typeof this.daterange === 'string'){

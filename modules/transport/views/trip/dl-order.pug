@@ -6,7 +6,9 @@ script(type="text/x-template", id="dlorder")
           h5.modal-title Chọn vận đơn
           button.close(type='button', @click="close()")
         .modal-body
-          search-box(model="tp.order", v-model="domains", :search-fields="['tp_order.code', 'tp_order.reference']", :favourite="false")
+          search-box(model="tp.order", v-model="domains", 
+            :custom-fields="customFields",
+            :search-fields="['tp_order.code', 'tp_order.reference']", :favourite="false")
           .my-datatable
             datasource(model='tp.order', ref="datasource", :domains="domains", :options="options", :onread="onread")
               template(v-slot:default="data")
@@ -19,7 +21,7 @@ script(type="text/x-template", id="dlorder")
                       th(is="sorting-cell", title="Tham chiếu", field="reference", @sorting="data.sort")
                       th(is="sorting-cell", title="Ngày dự kiến", field="planned_date", @sorting="data.sort")
                       th(is="sorting-cell", title="Từ", field="pickup", @sorting="data.sort")
-                      th(is="sorting-cell", title="Đến", field="drop_point", @sorting="data.sort")
+                      th(is="sorting-cell", title="Đến", field="drop_point.district", @sorting="data.sort")
                       th(is="sorting-cell", title="Ngày cập nhật", field="updated_at", @sorting="data.sort")
                   tbody
                     tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
@@ -48,6 +50,13 @@ script.
       return {
         domains: [['status', '=', 20]],
         selected: {},
+        customFields: [
+          {
+            label: 'Quận/Huyện', ops: ['=', '<>'], operator: '=', value: '', ops_type: 'model-search', relationship: 'res.address.entity', display_field: 'name',
+            domains: [],
+            field: 'drop_point.district_id'
+          }
+        ],
         options: {
           read: true,
           includes: ['pickup', 'drop_point'],

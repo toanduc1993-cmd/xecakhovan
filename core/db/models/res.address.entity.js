@@ -10,6 +10,7 @@ class AddressEntity extends Model {
             prefix: {datatype: DATATYPES.SHORT_STRING, required}
         }, db)
         this.PROTECT_ID_BELOW = 0;
+        this._query_search_fields = ['name']
     }
 
     permissions(){
