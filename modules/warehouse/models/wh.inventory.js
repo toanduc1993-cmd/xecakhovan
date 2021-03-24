@@ -1121,7 +1121,9 @@ class WhInventory extends Model {
                 delete data.owner;
                 delete data.type;
                 data.lines = data.lines.map(l => {
-                    return current_lines.find(cl => cl.id == l.id && cl.status == this.line_status.NEW.id);
+                    return current_lines.find(cl => 
+                        cl.id == l.id && 
+                        (cl.status == this.line_status.NEW.id || cl.status == this.line_status.SHIPPABLE.id));
                 });
                 owner = inv.owner;
             }
@@ -1181,7 +1183,7 @@ class WhInventory extends Model {
         }
         //prepare lines
         let unchanged_ids = lines.filter(l => l.id).map(l => l.id);
-        let protected_ids = current_lines.filter(l => l.status != this.line_status.NEW.id).map(l => l.id);
+        let protected_ids = current_lines.filter(l => l.status != this.line_status.NEW.id && l.status != this.line_status.SHIPPABLE.id).map(l => l.id);
         let should_removed = current_lines.filter(l => {
             return l.status == this.line_status.NEW.id && !unchanged_ids.includes(l.id);
         });
@@ -1197,7 +1199,11 @@ class WhInventory extends Model {
         for(let line of new_lines){
             let unit = await Unit.findById(line.unit);
             line.qty_base = Unit.to_base_quantity(unit, line.quantity);
-            line.status = this.line_status.NEW.id;
+            if (line.status == this.line_status.SHIPPABLE.id){
+                delete line.product;
+            }else{
+                line.status = this.line_status.NEW.id;
+            }
             line.qty_approved = 0;
             line.qty_instock = 0;
         }
