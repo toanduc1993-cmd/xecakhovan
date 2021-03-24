@@ -50,27 +50,65 @@ block main
                           label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                             input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
                             span
-                        th(is="sorting-cell", title="ID", field="id", @sorting="data.sort")
-                        th(is="sorting-cell", title="Xe", field="vehicle", @sorting="data.sort")
-                        th(is="sorting-cell", title="Lái xe", field="driver", @sorting="data.sort")
-                        th(is="sorting-cell", title="Ngày dự kiến", field="planned_date", @sorting="data.sort")
-                        th(is="sorting-cell", title="Ghi chú", field="notes", @sorting="data.sort")
-                        th(is="sorting-cell", title="Trạng thái", field="status", @sorting="data.sort")
-                        th(is="sorting-cell", title="Ngày cập nhật", field="updated_at", @sorting="data.sort")
+                        th(is="sorting-cell", title="Mã vận đơn", field="id", @sorting="data.sort")
+                        th Địa chỉ giao 
+                        th Địa chỉ nhận
+                        th Khách hàng
+                        th Thời gian nhận hàng 
+                        th Hàng
+                        th Số lượng
+                        th Số điện thoại 
+                        th Khối lượng 
+                        th Số khối
                     tbody
-                      tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
-                        td 
-                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
-                            input(type="checkbox", v-model="item.selected")
-                            span
-                        td
-                          a(:href="url(item)") {{item.id}}
-                        td(@click="edit(item)").cursor-pointer {{item.vehicle_name}}
-                        td(@click="edit(item)").cursor-pointer {{item.driver_name}}
-                        td(@click="edit(item)").cursor-pointer {{item.planned_date | date}}
-                        td(@click="edit(item)").cursor-pointer {{item.notes}}
-                        td(@click="edit(item)").cursor-pointer {{item.status_text}}
-                        td(@click="edit(item)").cursor-pointer {{item.updated_at | date}}
+                      template(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                        tr 
+                          td
+                            label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                              input(type="checkbox", v-model="item.selected")
+                              span
+                          td(colspan="10") 
+                             a(:href="url(item)") {{item.id}}
+                             | - {{item.driver_name}} - {{item.planned_date | date}}
+                        tr(v-for="line in item.lines")
+                          td 
+                          td {{line.order.code}}
+                          td {{line.order.pickup_line1}}
+                          td {{line.order.drop_point_line1}}
+                          td {{line.order.receiver_name}}
+                          td {{line.delivered_time | datetime}}
+                          td {{line.order.lines.map(l => l.product).join(", ")}}
+                          td {{line.order.lines.reduce((t, l) => t + l.quantity, 0)}}
+                          td {{line.order.receiver_phone}}
+                          td {{line.order.lines.reduce((t, l) => t + l.weight, 0)}}
+                          td -
+                    //- thead.my-datatable__head
+                    //-   tr.heading(role='row')
+                    //-     th(width="50px")
+                    //-       label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                    //-         input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
+                    //-         span
+                    //-     th(is="sorting-cell", title="ID", field="id", @sorting="data.sort")
+                    //-     th(is="sorting-cell", title="Xe", field="vehicle", @sorting="data.sort")
+                    //-     th(is="sorting-cell", title="Lái xe", field="driver", @sorting="data.sort")
+                    //-     th(is="sorting-cell", title="Ngày dự kiến", field="planned_date", @sorting="data.sort")
+                    //-     th(is="sorting-cell", title="Ghi chú", field="notes", @sorting="data.sort")
+                    //-     th(is="sorting-cell", title="Trạng thái", field="status", @sorting="data.sort")
+                    //-     th(is="sorting-cell", title="Ngày cập nhật", field="updated_at", @sorting="data.sort")
+                    //- tbody
+                    //-   tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                    //-     td 
+                    //-       label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                    //-         input(type="checkbox", v-model="item.selected")
+                    //-         span
+                    //-     td
+                    //-       a(:href="url(item)") {{item.id}}
+                    //-     td(@click="edit(item)").cursor-pointer {{item.vehicle_name}}
+                    //-     td(@click="edit(item)").cursor-pointer {{item.driver_name}}
+                    //-     td(@click="edit(item)").cursor-pointer {{item.planned_date | date}}
+                    //-     td(@click="edit(item)").cursor-pointer {{item.notes}}
+                    //-     td(@click="edit(item)").cursor-pointer {{item.status_text}}
+                    //-     td(@click="edit(item)").cursor-pointer {{item.updated_at | date}}
 
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
@@ -88,6 +126,7 @@ block script
       data: {
         busy: false,
         options: {
+          mode: 'detail',
           includes: ['vehicle'],
           joins: [
             {to: 'res.party', by: 'driver'}

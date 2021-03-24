@@ -215,7 +215,12 @@ class TpTrip extends Model {
     }
 
     async search(domains, opts){
-        let results = await super.search(domains, opts);
+        let results = [];
+        if (opts && opts.mode == 'detail'){
+            results = await this.read(domains, opts);
+        }else{
+            results = await super.search(domains, opts);
+        };
         let status_map = {};
         Object.values(this.statuses).map(s => {
             status_map[s.id] = s;
@@ -284,7 +289,8 @@ class TpTrip extends Model {
     }
 
     async read(domains, options){
-        let records = await super.search(domains, options);
+        try {
+            let records = await super.search(domains, options);
         const Order = this.db.getModel('tp.order');
         for(let i=0; i<records.length; i++){
             let record = records[i];
@@ -299,6 +305,10 @@ class TpTrip extends Model {
             }
         }
         return records;
+        } catch (error) {
+            console.log(error);
+        }
+        
     }
 }
 

@@ -141,10 +141,10 @@ ctrl.delete = async function(req, res, next){
 ctrl.read = async function(req, res, next){
     try {
         let options = req.body.options || {};
-        let keys = Object.keys(data.options);
+        let keys = Object.keys(options);
         for(let key of keys){
             if (key.indexOf("_") == 0){
-                delete data.options[key];
+                delete options[key];
             }
         }
 

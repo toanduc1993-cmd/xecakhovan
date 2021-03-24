@@ -310,9 +310,11 @@ class Model {
         sql.text += ` WHERE ${where}`;
 
         if (options.orderBy) {
-            let s = options.orderBy.split(' ');
-            let d = (s[1] || 'ASC').toLowerCase() == 'asc' ? 'ASC' : 'DESC';
-            sql.text += ` ORDER BY ${escapeIdentifier(s[0])} ${d}`;
+            if (options.orderBy != 'none'){
+                let s = options.orderBy.split(' ');
+                let d = (s[1] || 'ASC').toLowerCase() == 'asc' ? 'ASC' : 'DESC';
+                sql.text += ` ORDER BY ${escapeIdentifier(s[0])} ${d}`;
+            }
         } else {
             if (this.fields.id) {
                 sql.text += ` ORDER BY ${this.tableName}.id DESC`;
