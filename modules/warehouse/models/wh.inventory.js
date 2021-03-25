@@ -1097,6 +1097,7 @@ class WhInventory extends Model {
             source = inv.source;
             destination = inv.destination;
             if (inv.status != this.statuses.DRAFT.id && 
+                inv.status != this.statuses.SHIPPABLE.id && 
                 inv.status != this.statuses.IN_RECEIVING.id &&
                 inv.status != this.statuses.PARTLY_SHIPPED.id){
                 
