@@ -52,7 +52,7 @@ block main
                     model-select(model='tp.driver', label='name', v-model="model.driver")
                   .form-group
                     label Shipper
-                    party-input(v-model="model.assistant")
+                    model-select(model='tp.driver', label='name', v-model="model.assistant")
                   .form-group
                     label Ngày xuất phát
                     date-picker(v-model="model.planned_date")
