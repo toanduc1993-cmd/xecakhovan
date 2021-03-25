@@ -6,7 +6,7 @@ class ScheduledTask extends Model {
     constructor(db){
         super("sys_schedule", {
             id: {pk: true, datatype: "serial"},
-            task: {datatype: DATATYPES.SHORT_STRING, required: true},
+            task: {datatype: DATATYPES.STRING_LONG, required: true},
             name: {datatype: DATATYPES.SHORT_STRING, required: true},
             repeat: {datatype: DATATYPES.INTEGER, required: true},
             interval: {datatype: DATATYPES.SHORT_STRING, required: true},
