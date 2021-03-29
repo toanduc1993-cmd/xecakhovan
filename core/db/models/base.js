@@ -235,6 +235,9 @@ class Model {
         let field = this.tableName + '.*';
         options = options || {};
         if (options._select){
+            //be careful with with one. only allow it with direct server call.
+            //all option from client must remove this field.
+            //should change this.
             field = options._select;
         }else if (options.fields) {
             let select_fields = this.selectable.filter(c => options.fields.includes(c) && (!options.includes || !options.includes.includes(c)))
@@ -257,7 +260,7 @@ class Model {
                             join.as = join.by;
                         }
                         if (f.indexOf(join.as + '.') == 0){
-                            select_fields.push(`${f} AS ${f.replace('.', '_')}`);
+                            select_fields.push(`${escapeIdentifier(f)} AS ${escapeIdentifier(f.replace('.', '_'))}`);
                         }
                     }    
                 }
@@ -307,10 +310,11 @@ class Model {
                 }
                 if (_col) {
                     let other = this.db.getModel(join.to);
-                    let field = join.column || 'id';
+                    let field = escapeIdentifier(join.column) || 'id';
                     if (!join.as){
                         join.as = join.by;
                     }
+                    join.by = escapeIdentifier(join.by);
                     sql.text += ` LEFT JOIN ${other.tableName} as ${join.as} ON ${join.bridged ? join.by : this.tableName + '.' + join.by} = ${join.as}.${field}`
                 }
             }
