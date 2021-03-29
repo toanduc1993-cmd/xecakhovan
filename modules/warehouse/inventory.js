@@ -21,7 +21,14 @@ ctrl.list = async function (req, res, next){
         
         let title = operation.text;
         domains = [['operation', '=', operation.id]];
-        res.render('warehouse:inventories/list', {
+        let view = 'warehouse:inventories/list';
+        if (operation.id == Inventory.operations.SHIP.id){
+            view = 'warehouse:inventories/list_ship';
+        }else if (operation.id == Inventory.operations.RECEIVE.id){
+            view = 'warehouse:inventories/list_receive';
+        }
+
+        res.render(view, {
             domains,
             operation,
             title,

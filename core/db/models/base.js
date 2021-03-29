@@ -297,13 +297,21 @@ class Model {
         if (options.joins) {
             for (let join of options.joins) {
                 let _col = this.fields[join.by];
+                if (!_col){
+                    //check if joining by another join
+                    let table = join.by.split('.')[0];
+                    if (options.joins.find(j => j.as == table)){
+                        _col = true;
+                        join.bridged = true;
+                    }
+                }
                 if (_col) {
                     let other = this.db.getModel(join.to);
                     let field = join.column || 'id';
                     if (!join.as){
                         join.as = join.by;
                     }
-                    sql.text += ` LEFT JOIN ${other.tableName} as ${join.as} ON ${this.tableName}.${join.by} = ${join.as}.${field}`
+                    sql.text += ` LEFT JOIN ${other.tableName} as ${join.as} ON ${join.bridged ? join.by : this.tableName + '.' + join.by} = ${join.as}.${field}`
                 }
             }
         }
