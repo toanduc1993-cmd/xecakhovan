@@ -88,10 +88,11 @@ class Printable extends Model {
                     if (value.length > 1){
                         cells.insertRows(row + offset + 1, value.length - 1);
                     }
+                    //need to copy before first data is fill in.
+                    for(let i=1; i<value.length; i++){
+                        cells.copyRows(cells, row + offset, row + offset + index, 1);
+                    }
                     for(let item of value){
-                        if (index > 0){
-                            cells.copyRows(cells, row + offset, row + offset + index, 1);
-                        }
                         for(let col of def.cols){
                             if (col.length < 2) continue;
                             item['$index'] = index + 1;
