@@ -21,6 +21,9 @@ const DATATYPES = {
  * @returns 
  */
 function escapeIdentifier(str) {
+    if (!str){
+        return "";
+    }
     if (str.indexOf('.')){
         return str.split('.').map(s => '"' + s.replace(/"/g, '""') + '"').join('.')
     }

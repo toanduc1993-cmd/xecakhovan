@@ -7,7 +7,7 @@ block subheader
     .kt-subheader__main
       a.btn.btn-label-success.btn-bold(href=url('tp-trip-form'))
         | Thêm
-      search-box(model=modelId, v-model="domains", daterange='tp_trip.created_at')
+      search-box(model=modelId, v-model="domains")
     .kt-subheader__toolbar
       .kt-subheader__wrapper
         .dropdown.dropdown-inline()
@@ -63,14 +63,14 @@ block main
                         th Số khối
                     tbody
                       template(v-for="item in data.items", :class="{'table-primary': item.selected}")
-                        tr 
+                        tr.table-success 
                           td
                             label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                               input(type="checkbox", v-model="item.selected")
                               span
-                          td(colspan="10") 
+                          td(colspan="12") 
                              a(:href="url(item)") {{item.id}}
-                             | - {{item.driver_name}} - {{item.planned_date | date}}
+                             | - {{item.driver_name}} - {{item.planned_date | date}} - {{item.status_text}}
                         tr(v-for="line in item.lines")
                           td 
                           td {{line.order.code}}
@@ -135,7 +135,7 @@ block script
           ],
           fields: ['tp_trip.*', 'vehicle.name', 'driver.name']
         },
-        domains: [],
+        domains: [['status', '<', 80]],
         //status: !{JSON.stringify(status)},
         modelId: '#{modelId}',
         modal: {
