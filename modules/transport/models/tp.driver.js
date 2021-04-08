@@ -20,7 +20,7 @@ class TpDriver extends Model {
     async search(domains, options){
         let opts = Object.assign({
             includes: ['id'],
-            fields: ['tp_dirver.*', 'id.name', 'id.email', 'id.mobile', 'id.id']
+            fields: ['tp_dirver.id', 'tp_driver.telegram_group', 'id.name', 'id.email', 'id.mobile', 'id.id']
         }, options || {});
         let records = await super.search(domains, opts)
         return records.map(record => {
@@ -29,6 +29,7 @@ class TpDriver extends Model {
                 name: record.id_name,
                 mobile: record.id_mobile,
                 email: record.id_email,
+                telegram_group: record.telegram_group,
             }
         })
     }
