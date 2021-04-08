@@ -74,6 +74,9 @@ block main
             .form-group
               label Party
               model-search(model="res.party", v-model="modal.form.id", label="name")
+            .form-group
+              label Telegarm
+              input.form-control(v-model="modal.form.telegram_group")
           .modal-footer
             button.btn.btn-default(type='button', data-dismiss='modal') Đóng
             button.btn.btn-primary(type='button', @click="_save") Lưu lại
