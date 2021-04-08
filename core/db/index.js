@@ -70,7 +70,7 @@ Db.prototype.subscribe = function(name){
         this._subscribe_clients[name] = 0;
     }
     this._subscribe_clients[name]++;
-
+    console.log("subscribe", name);
     return this.sub.subscribe(name);
 }
 Db.prototype.unsubscribe = function(name){

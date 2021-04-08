@@ -542,6 +542,7 @@ class Model {
             }
         }
         this.db.publish(channel, JSON.stringify(r));
+        this.db.publish(`${this.name}:change`, JSON.stringify(r));
         return r;
     }
     async remove(domains, options) {

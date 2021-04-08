@@ -1,13 +1,16 @@
 const core = require('template-core'), 
     RouteBuilder = core.RouteBuilder;
 
+const common = require('./api');
+
 var root = {
     id: 'telegram',
     prefix: "/telegram",
     name: 'Telegram',
     router: core.Router(),
     init(app){
-        
+        app.db.subscribe('tp.trip:change');
+        common.listen(app.db);
     }
 };
 
@@ -15,7 +18,7 @@ var root = {
  * TODO: navigation are currently shared among all instances
  */
 var rt = new RouteBuilder(root.prefix);
-const common = require('./api');
+
 rt.post('tele-handle-message', '/:token', common.callback);
 rt.build(root.router);
 

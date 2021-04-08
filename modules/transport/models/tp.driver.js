@@ -5,6 +5,7 @@ class TpDriver extends Model {
     constructor(db){
         super("tp_driver", {
             id: {pk: true, datatype: DATATYPES.INTEGER, relationship: {model: 'res.party', ondelete: 'CASCADE'}, label: 'ID'},
+            telegram_group: {datatype: DATATYPES.INTEGER, label: 'Telegram group'},
         }, db);
     }
 
