@@ -379,7 +379,10 @@ class Model {
             if (insert && field.required && !field.computed && (raw === undefined || raw === "" || raw === null)) {
                 throw new Error(`Trường "${label}" là bắt buộc`);
             }
-
+            if (raw === undefined || raw === null){
+                delete data[column];
+                continue;
+            }
             switch (field.datatype) {
                 case DATATYPES.SERIAL: continue; break;
                 case DATATYPES.SMALLINT:
@@ -392,6 +395,7 @@ class Model {
                         }
                         continue;
                     }
+                    console.log(field, data[column]);
                     data[column] = parseInt(data[column]); break;
                 case DATATYPES.FLOAT12:
                 case DATATYPES.FLOAT:
