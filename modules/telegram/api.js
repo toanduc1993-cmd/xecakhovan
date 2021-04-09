@@ -90,7 +90,7 @@ const commands = {
             const Driver = db.getModel('tp.driver');
             const User = db.getModel('user')
             let driver = await Driver.findOne([['telegram_group', '=', query.from.id]]);
-            let user = await User.findById(driver.id);
+            let user = await User.findOne([['party_id', '=', driver.id]]);
             const Trip = db.getModel('tp.trip', {user});
             const [id, status] = data;
             console.log(query);
