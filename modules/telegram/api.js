@@ -1,27 +1,23 @@
-const core = require('template-core'), 
-stringify = require('csv-stringify'),
-moment = require('moment');
+const moment = require('moment');
 const got = require('got');
 
-async function send_message(token, message){
+async function send_command(token, command, message){
     try {
-        const resp = await got.post(`https://api.telegram.org/bot${token}/sendMessage`, {
+        const resp = await got.post(`https://api.telegram.org/bot${token}/${command}`, {
             json: message
         }).json();
         return resp;
     } catch (error) {
-        throw error;
+        console.log(error);
+        //throw error;
     }
 }
+
+async function send_message(token, message){
+    return send_command(token, 'sendMessage', message);
+}
 async function answer_callback(token, message){
-    try {
-        const resp = await got.post(`https://api.telegram.org/bot${token}/answerCallbackQuery`, {
-            json: message
-        }).json();
-        return resp;
-    } catch (error) {
-        throw error;
-    }
+    return send_command(token, 'answerCallbackQuery', message);
 }
 async function listen(db){
     try {
@@ -36,7 +32,9 @@ async function listen(db){
                 if (driver && driver.telegram_group){
                     let msg = {
                         chat_id: driver.telegram_group,
-                        text: 'Bạn được thêm vào chuyến #' + trip.id,
+                        text: `Bạn được thêm vào chuyến #${trip.id}
+Thời gian đi: ${moment(trip.planned_date).format('DD/MM/YYYY')} - ${trip.planned_time}
+${trip.notes}`,
                         reply_markup: {
                             inline_keyboard: [[
                                 {text: 'Xem chi tiết', callback_data: `viewtrip|${trip.id}`}
@@ -58,15 +56,16 @@ async function listen(db){
                     if (msg.meta.changed.includes("driver")){
                         notify(trip, trip.driver)
                     }
-                    if (msg.meta.changed.includes("assistant")){
+                    if (msg.meta.changed.includes("assistant") && trip.driver != trip.assistant){
                         notify(trip, trip.assistant)
                     }
                 }else{
                     notify(trip, trip.driver)
-                    notify(trip, trip.assistant)
+                    if (trip.driver != trip.assistant){
+                        notify(trip, trip.assistant)
+                    }
                 }
             }
-            console.log('event changed', channel, data);
         }
         db.on('message', handle_trip_change);
     } catch (error) {
@@ -79,6 +78,99 @@ const commands = {
         send_message(token, {
             chat_id: message.chat.id, text: `Your id is: ${message.chat.id}`
         })
+    },
+    'start': function(token, message){
+        send_message(token, {
+            chat_id: message.chat.id, text: `Your id is: ${message.chat.id}`
+        })
+    },
+    'set_tpline_status': async function(token, db, query, data){
+        try {
+            const TripLine = db.getModel('tp.trip.line');
+            const Driver = db.getModel('tp.driver');
+            const User = db.getModel('user')
+            let driver = await Driver.findOne([['telegram_group', '=', query.from.id]]);
+            let user = await User.findById(driver.id);
+            const Trip = db.getModel('tp.trip', {user});
+            const [id, status] = data;
+            console.log(query);
+            let rs;
+            let button_text = '', callback_data = '';
+            if (parseInt(status) == TripLine.statuses.PICKED.id){
+                rs = await Trip.pick(parseInt(id));
+                button_text = rs.order.reference + " -> Đã giao";
+                callback_data = `set_tpline_status|${id}|${TripLine.statuses.DELIVERED.id}`;
+                //chuyen button text sang trang thai moi
+            }else if (parseInt(status) == TripLine.statuses.DELIVERED.id){
+                rs = await Trip.deliver(parseInt(id));
+                button_text = rs.order.reference + ": Đã giao";
+                callback_data = 'pass';
+            }else{
+                throw new Error('Bad request')
+            }
+
+            const message = query.message;
+            for(let row of message.reply_markup.inline_keyboard){
+                for(let button of row){
+                    if (button.callback_data == query.data){
+                        button.callback_data = callback_data;
+                        button.text = button_text;
+                        break;
+                    }
+                }
+            }
+            //reply
+            answer_callback(token, {callback_query_id: query.id, text: 'Cập nhật trạng thái thành công'});
+            send_command(token, 'editMessageReplyMarkup', {
+                chat_id: message.chat.id,
+                message_id: message.message_id,
+                reply_markup: message.reply_markup
+            })
+        } catch (error) {
+            console.log(error);
+            answer_callback(token, {callback_query_id: query.id, text: error.message});
+        }
+    },
+    'viewtrip': async function(token, db, query, data){
+        try {
+            const TripLine = db.getModel('tp.trip.line');
+            let lines = await TripLine.search([['trip', '=', parseInt(data[0])]], {
+                includes: ['tporder'],
+                fields: ['tp_trip_line.*', 'tporder.code', 'tporder.reference']
+            });
+
+            let buttons = lines.filter(l => l.status == TripLine.statuses.DRAFT.id ||
+                    l.status == TripLine.statuses.PICKED.id
+                ).map(l => {
+                    let status = l.status == TripLine.statuses.DRAFT.id ? TripLine.statuses.PICKED.id : TripLine.statuses.DELIVERED.id;
+                return {
+                    text: l.tporder_reference + ' -> ' + (status == TripLine.statuses.PICKED.id ? 'Đã lấy' : 'Đã giao'),
+                    callback_data: `set_tpline_status|${l.id}|${status}`,
+                }
+            })
+            answer_callback(token, {
+                callback_query_id: query.id,
+                text: 'Chọn đơn hàng để chuyển trạng thái'
+            });
+            let markup = [];
+            for(let i=0; i<buttons.length; i+=2){
+                if (buttons[i] && buttons[i+1]){
+                    markup.push([buttons[i], buttons[i+1]]);
+                }else if (buttons[i]){
+                    markup.push([buttons[i]]);
+                }
+            }
+            send_message(token, {
+                chat_id: query.message.chat.id,
+                text: 'Chọn đơn hàng để chuyển trạng thái',
+                reply_markup: {
+                    inline_keyboard: markup
+                }
+            })
+        } catch (error) {
+            console.log('error', error);
+            answer_callback(token, {callback_query_id: query.id, text: 'Error'})
+        }
     }
 }
 
@@ -93,7 +185,6 @@ var ctrl = {
 
         let token = await Settings.readStr('sys.telegram.token');
         if (req.body.message){
-            console.log(req.body.message);
             let message = req.body.message;
             for(let entity of req.body.message.entities){
                 if (entity.type == 'bot_command'){
@@ -109,8 +200,13 @@ var ctrl = {
         }else if (req.body.callback_query){
             //handle button click.
             let query = req.body.callback_query;
-            console.log(query);
-            answer_callback(token, {callback_query_id: query.id});
+            let data = query.data.split('|');
+            let cmd = data.shift();
+            if (commands[cmd]){
+                commands[cmd](token, req.db, query, data);
+            }else{
+                answer_callback(token, {callback_query_id: query.id});
+            }
         }
         res.send("True");
     }

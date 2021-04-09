@@ -119,7 +119,10 @@ class TpTrip extends Model {
             
             await _client.query("COMMIT");
             await this.db.log(this.user.username, 'Cập nhật trạng thái: lấy hàng', 'tp.trip.update', {tporder: order.code, trip: line.trip}, id);
-            return {};
+            return {
+                line,
+                order
+            };
         }catch (e) {
             await _client.query("ROLLBACK");
             throw e;
@@ -165,7 +168,10 @@ class TpTrip extends Model {
             
             await _client.query("COMMIT");
             await this.db.log(this.user.username, 'Cập nhật trạng thái: đã giao', 'tp.trip.update', {trip: line.trip, tporder: order.code}, id);
-            return {};
+            return {
+                line,
+                order
+            };
         }catch (e) {
             await _client.query("ROLLBACK");
             throw e;
