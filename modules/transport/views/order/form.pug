@@ -56,6 +56,9 @@ block main
                     label Số tham chiếu 
                     input.form-control(type='text', v-model="model.reference")
                   .form-group
+                    label Chủ hàng
+                    model-select(model="wh.storer", v-model="model.owner", label="name")
+                  .form-group
                     label Địa chỉ lấy hàng
                       span.kt-font-danger *
                     address-input(v-model="model.pickup")

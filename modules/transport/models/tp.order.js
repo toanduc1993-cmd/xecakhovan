@@ -39,6 +39,7 @@ class TpOrder extends Model {
             deliver_time: {datatype: DATATYPES.STRING, label: 'Thời gian giao'},
             receiver_name: {datatype: DATATYPES.STRING, label: 'Tên người nhận', required: true},
             receiver_phone: {datatype: DATATYPES.SHORT_STRING, label: 'SĐT người nhận', required: true},
+            owner: {datatype: DATATYPES.INTEGER, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
         }, db)
 
         this.lines = new TpLine(db, this);
