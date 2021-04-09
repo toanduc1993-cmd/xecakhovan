@@ -379,24 +379,28 @@ class Model {
             if (insert && field.required && !field.computed && (raw === undefined || raw === "" || raw === null)) {
                 throw new Error(`Trường "${label}" là bắt buộc`);
             }
-            if (raw === undefined || raw === null) {
-                delete data[column];
-                continue;
-            }
 
             switch (field.datatype) {
                 case DATATYPES.SERIAL: continue; break;
                 case DATATYPES.SMALLINT:
                 case DATATYPES.INTEGER:
                     if (data[column] === "") {
-                        delete data[column];
+                        if (field.required){
+                            delete data[column];
+                        }else{
+                            data[column] = null;
+                        }
                         continue;
                     }
                     data[column] = parseInt(data[column]); break;
                 case DATATYPES.FLOAT12:
                 case DATATYPES.FLOAT:
                     if (data[column] === "") {
-                        delete data[column];
+                        if (field.required){
+                            delete data[column];
+                        }else{
+                            data[column] = null;
+                        }
                         continue;
                     }
                     data[column] = parseFloat(data[column]); break;
@@ -451,6 +455,9 @@ class Model {
         }
 
         this.validate(args, !_update);
+        
+        console.log('after validate', args);
+
         let changed_fields = [];
         if (_update) {
             //update current record
@@ -496,6 +503,9 @@ class Model {
                 _domains = _domains.concat(options.domains);
             }
             let _where = utils.evalPrefix(_domains, sql.values);
+
+            console.log(_where);
+
             sql.text += _where.text;
             sql.values = _where.values;
         } else {
