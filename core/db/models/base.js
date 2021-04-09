@@ -456,8 +456,6 @@ class Model {
 
         this.validate(args, !_update);
         
-        console.log('after validate', args);
-
         let changed_fields = [];
         if (_update) {
             //update current record
