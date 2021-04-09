@@ -503,9 +503,6 @@ class Model {
                 _domains = _domains.concat(options.domains);
             }
             let _where = utils.evalPrefix(_domains, sql.values);
-
-            console.log(_where);
-
             sql.text += _where.text;
             sql.values = _where.values;
         } else {
