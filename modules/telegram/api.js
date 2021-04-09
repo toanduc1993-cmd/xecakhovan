@@ -148,25 +148,32 @@ const commands = {
                     callback_data: `set_tpline_status|${l.id}|${status}`,
                 }
             })
-            answer_callback(token, {
-                callback_query_id: query.id,
-                text: 'Chọn đơn hàng để chuyển trạng thái'
-            });
-            let markup = [];
-            for(let i=0; i<buttons.length; i+=2){
-                if (buttons[i] && buttons[i+1]){
-                    markup.push([buttons[i], buttons[i+1]]);
-                }else if (buttons[i]){
-                    markup.push([buttons[i]]);
+            if (buttons.length > 0){
+                answer_callback(token, {
+                    callback_query_id: query.id,
+                    text: 'Chọn đơn hàng để chuyển trạng thái'
+                });
+                let markup = [];
+                for(let i=0; i<buttons.length; i+=2){
+                    if (buttons[i] && buttons[i+1]){
+                        markup.push([buttons[i], buttons[i+1]]);
+                    }else if (buttons[i]){
+                        markup.push([buttons[i]]);
+                    }
                 }
+                send_message(token, {
+                    chat_id: query.message.chat.id,
+                    text: 'Chọn đơn hàng để chuyển trạng thái',
+                    reply_markup: {
+                        inline_keyboard: markup
+                    }
+                })
+            }else{
+                answer_callback(token, {
+                    callback_query_id: query.id,
+                    text: 'Chuyến này chưa có đơn hàng nào'
+                });
             }
-            send_message(token, {
-                chat_id: query.message.chat.id,
-                text: 'Chọn đơn hàng để chuyển trạng thái',
-                reply_markup: {
-                    inline_keyboard: markup
-                }
-            })
         } catch (error) {
             console.log('error', error);
             answer_callback(token, {callback_query_id: query.id, text: 'Error'})
