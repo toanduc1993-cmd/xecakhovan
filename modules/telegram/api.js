@@ -60,7 +60,10 @@ ${trip.notes}`,
                         }
                         send_message(token, {
                             chat_id: driver.telegram_group,
-                            text: `${line.order.code}\nHàng: ${line.order.product_desc}\nĐịa chỉ: ${line.order.drop_point_address}`,
+                            text: `${line.order.reference}\nHàng: 
+${line.order.product_desc}\nĐịa chỉ: ${line.order.drop_point_address}
+----
+${line.order.notes}`,
                             reply_markup: {
                                 inline_keyboard: [[
                                     {text, callback_data: data}
