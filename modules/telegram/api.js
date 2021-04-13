@@ -8,6 +8,7 @@ async function send_command(token, command, message){
         }).json();
         return resp;
     } catch (error) {
+        console.log(`https://api.telegram.org/bot${token}/${command}`)
         console.log(error);
         //throw error;
     }
@@ -23,6 +24,7 @@ async function listen(db){
     try {
         const Driver = db.getModel('tp.driver');
         const Trip = db.getModel('tp.trip');
+        const TripLine = db.getModel('tp.trip.line');
         const Settings = db.getModel('res.setting');
         const token = await Settings.readStr('sys.telegram.token')
 
@@ -42,6 +44,30 @@ ${trip.notes}`,
                         }
                     }
                     send_message(token, msg);
+
+                    //for each line, send a message
+                    for(let line of trip.lines){
+                        let text = "";
+                        let data = "";
+                        if (line.status == TripLine.statuses.DRAFT.id){
+                            text = "Đã lấy";
+                            data = `set_tpline_status|${line.id}|${TripLine.statuses.PICKED.id}`;
+                        }else if (line.status == TripLine.statuses.PICKED.id){
+                            text = "Đã giao";
+                            data = `set_tpline_status|${line.id}|${TripLine.statuses.DELIVERED.id}`;
+                        }else{
+                            continue;
+                        }
+                        send_message(token, {
+                            chat_id: driver.telegram_group,
+                            text: `${line.order.code}\nHàng: ${line.order.product_desc}\nĐịa chỉ: ${line.order.drop_point_address}`,
+                            reply_markup: {
+                                inline_keyboard: [[
+                                    {text, callback_data: data}
+                                ]]
+                            }
+                        })
+                    }
                 }
             } catch (error) {
                 
@@ -51,18 +77,23 @@ ${trip.notes}`,
         async function handle_trip_change(channel, data){
             if (channel == 'tp.trip:change'){
                 let msg = JSON.parse(data);
-                let trip = await Trip.findById(msg.id);
-                if (msg.meta.is_update){
-                    if (msg.meta.changed.includes("driver")){
+                let trip = await Trip.read([['id', '=', msg.id]], {
+                    includes: ['dr']
+                });
+                if (trip && trip.length == 1){
+                    trip = trip[0];
+                    if (msg.meta.is_update){
+                        if (msg.meta.changed.includes("driver")){
+                            notify(trip, trip.driver)
+                        }
+                        if (msg.meta.changed.includes("assistant") && trip.driver != trip.assistant){
+                            notify(trip, trip.assistant)
+                        }
+                    }else{
                         notify(trip, trip.driver)
-                    }
-                    if (msg.meta.changed.includes("assistant") && trip.driver != trip.assistant){
-                        notify(trip, trip.assistant)
-                    }
-                }else{
-                    notify(trip, trip.driver)
-                    if (trip.driver != trip.assistant){
-                        notify(trip, trip.assistant)
+                        if (trip.driver != trip.assistant){
+                            notify(trip, trip.assistant)
+                        }
                     }
                 }
             }
@@ -93,7 +124,6 @@ const commands = {
             let user = await User.findOne([['party_id', '=', driver.id]]);
             const Trip = db.getModel('tp.trip', {user});
             const [id, status] = data;
-            console.log(query);
             let rs;
             let button_text = '', callback_data = '';
             if (parseInt(status) == TripLine.statuses.PICKED.id){

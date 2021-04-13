@@ -395,7 +395,6 @@ class Model {
                         }
                         continue;
                     }
-                    console.log(field, data[column]);
                     data[column] = parseInt(data[column]); break;
                 case DATATYPES.FLOAT12:
                 case DATATYPES.FLOAT:
