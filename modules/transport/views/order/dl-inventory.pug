@@ -79,7 +79,7 @@ script.
       return {
         options: {
           includes: ['source', 'destination', 'owner'],
-          joins: [{to: 'tp.inventory', by: 'id'}],
+          joins: [{to: 'tp.inventory', by: 'id', as: 'id'}],
           fields: ['wh_inventory.*', 'source.name', 'destination.name', 'owner.name', 'source.address', 'destination.address', 'id.status']
         },
         domains: [['status', '<', 22], '|', ['id.status', '=', 'NULL'], ['id.status', '<>', 10]],

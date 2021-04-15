@@ -313,12 +313,12 @@ class Model {
                 }
                 if (_col) {
                     let other = this.db.getModel(join.to);
-                    let field = escapeIdentifier(join.column) || 'id';
+                    let field = escapeIdentifier(join.column || 'id');
                     if (!join.as){
                         join.as = join.by;
                     }
-                    join.by = escapeIdentifier(join.by);
-                    sql.text += ` LEFT JOIN ${other.tableName} as ${join.as} ON ${join.bridged ? join.by : this.tableName + '.' + join.by} = ${join.as}.${field}`
+                    let by = escapeIdentifier(join.by);
+                    sql.text += ` LEFT JOIN ${other.tableName} as ${join.as} ON ${join.bridged ? by : this.tableName + '.' + by} = ${join.as}.${field}`
                 }
             }
         }
