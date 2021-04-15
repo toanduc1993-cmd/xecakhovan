@@ -26,10 +26,12 @@ async function listen(db){
         const Trip = db.getModel('tp.trip');
         const TripLine = db.getModel('tp.trip.line');
         const Settings = db.getModel('res.setting');
-        const token = await Settings.readStr('sys.telegram.token')
+        const token = await Settings.readStr('sys.telegram.token');
+        const log = db.app.logger;
 
         async function notify(trip, id){
             try {
+                log.debug('notify', {trip, id});
                 let driver = await Driver.findById(id);
                 if (driver && driver.telegram_group){
                     let msg = {
@@ -73,13 +75,14 @@ ${line.order.notes}`,
                     }
                 }
             } catch (error) {
-                
+                console.log(error);
             }
         }
 
         async function handle_trip_change(channel, data){
             if (channel == 'tp.trip:change'){
                 let msg = JSON.parse(data);
+                log.debug('New message', msg);
                 let trip = await Trip.read([['id', '=', msg.id]], {
                     includes: ['dr']
                 });
@@ -129,14 +132,15 @@ const commands = {
             const [id, status] = data;
             let rs;
             let button_text = '', callback_data = '';
-            let code = rs.order.reference || rs.order.code;
             if (parseInt(status) == TripLine.statuses.PICKED.id){
                 rs = await Trip.pick(parseInt(id));
+                let code = rs.order.reference || rs.order.code;
                 button_text = code + " -> Đã giao";
                 callback_data = `set_tpline_status|${id}|${TripLine.statuses.DELIVERED.id}`;
                 //chuyen button text sang trang thai moi
             }else if (parseInt(status) == TripLine.statuses.DELIVERED.id){
                 rs = await Trip.deliver(parseInt(id));
+                let code = rs.order.reference || rs.order.code;
                 button_text = code + ": Đã giao";
                 callback_data = 'pass';
             }else{
