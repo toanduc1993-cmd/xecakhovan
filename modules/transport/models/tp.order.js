@@ -329,8 +329,10 @@ class TpOrder extends Model {
     }
     async read(domains, options){
         let records = await super.search(domains, options);
+        const TripLine = this.db.getModel('tp.trip.line');
         for(let i=0; i<records.length; i++){
             let record = records[i];
+            record.trips = await TripLine.search([['tporder', '=', record.id]]);
             let items = await this.lines.search([['tporder', '=', record.id]]);
             record.lines = items;
             record.product_desc = items.map(item => {

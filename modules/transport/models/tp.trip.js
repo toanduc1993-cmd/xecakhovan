@@ -268,7 +268,11 @@ class TpTrip extends Model {
             return l;
         });
         for(let line of new_lines){
-            let exist = await this.lines.count([['tporder', '=', line.tporder], ['status', '=', this.lines.statuses.DRAFT.id], ['id', '<>', line.id]]);
+            let cond = [['tporder', '=', line.tporder], ['status', '=', this.lines.statuses.DRAFT.id]];
+            if (line.id){
+                cond.push(['id', '<>', line.id]);
+            }
+            let exist = await this.lines.count(cond);
             if (exist > 0){
                 throw new Error(`Vận đơn ${line.order.code} đã được thêm vào chuyến khác`);
             }

@@ -129,14 +129,15 @@ const commands = {
             const [id, status] = data;
             let rs;
             let button_text = '', callback_data = '';
+            let code = rs.order.reference || rs.order.code;
             if (parseInt(status) == TripLine.statuses.PICKED.id){
                 rs = await Trip.pick(parseInt(id));
-                button_text = rs.order.reference + " -> Đã giao";
+                button_text = code + " -> Đã giao";
                 callback_data = `set_tpline_status|${id}|${TripLine.statuses.DELIVERED.id}`;
                 //chuyen button text sang trang thai moi
             }else if (parseInt(status) == TripLine.statuses.DELIVERED.id){
                 rs = await Trip.deliver(parseInt(id));
-                button_text = rs.order.reference + ": Đã giao";
+                button_text = code + ": Đã giao";
                 callback_data = 'pass';
             }else{
                 throw new Error('Bad request')
