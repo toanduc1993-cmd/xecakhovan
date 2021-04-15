@@ -44,6 +44,7 @@ class TpTrip extends Model {
         }
 
         this.lines = new TpTripLine(db, this);
+        this.fields.status.options = Object.values(this.statuses);
         db.register_instance('tp.trip.line', this.lines);
     }
 
