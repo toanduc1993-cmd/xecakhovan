@@ -66,7 +66,7 @@ class TpOrder extends Model {
             read: auth.VIEW.id,
             fetch: auth.VIEW.id,
             delete: auth.DELETE.id,
-            write: auth.MANAGE.id,
+            write: auth.CREATE_ORDER.id,
             ready: auth.STATUS_READY.id,
             complete: auth.STATUS_COMPLETED.id,
         }
