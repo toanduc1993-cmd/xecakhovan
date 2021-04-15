@@ -6,7 +6,7 @@ const p = require('./auth');
 var root = {
     id: 'transport',
     prefix: "/admin/transport",
-    name: 'Transport',
+    name: 'Vận chuyển',
     permissions: p,
     startpage: 'tp-orders',
     router: core.Router(),
@@ -20,7 +20,7 @@ root.install = async function(db){
     const Setting = db.getModel('res.setting');
     const Enum = db.getModel('res.enum');
     const enums = [
-        {id: 'tp.order.seq',name: 'Transport Order',module: 'transport',category: Enum.categories.SEQUENCE,evalue: 'tp.order.seq',description: ""},
+        {id: 'tp.order.seq',name: 'Vận đơn',module: 'transport',category: Enum.categories.SEQUENCE,evalue: 'tp.order.seq',description: ""},
         {id: 'tp.vehicle.truck',name: 'Xe tải', module: 'transport', category: 'tp.vehicle', evalue: 'tp.vehicle.truck', description: ""},
         {id: 'tp.vehicle.bike',name: 'Xe máy', module: 'transport', category: 'tp.vehicle', evalue: 'tp.vehicle.bike', description: ""},
     ]
