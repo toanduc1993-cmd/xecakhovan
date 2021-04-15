@@ -7,7 +7,7 @@ block subheader
     .kt-subheader__main
       a.btn.btn-label-success.btn-bold(href=url('tp-trip-form'))
         | Thêm
-      search-box(model=modelId, v-model="domains")
+      search-box(model=modelId, v-model="domains", :daterange="daterange")
     .kt-subheader__toolbar
       .kt-subheader__wrapper
         .dropdown.dropdown-inline()
@@ -135,7 +135,8 @@ block script
           ],
           fields: ['tp_trip.*', 'vehicle.name', 'driver.name']
         },
-        domains: [['status', '<', 80]],
+        daterange: {default: -60, col: 'created_at'},
+        domains: [],
         //status: !{JSON.stringify(status)},
         modelId: '#{modelId}',
         modal: {
