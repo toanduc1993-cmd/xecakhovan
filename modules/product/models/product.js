@@ -137,7 +137,7 @@ class Product extends Model {
             }
         }else{
             return {
-                id: 0, name: 'Unit', factor: 1, rate: 1
+                id: 1, name: 'Unit', factor: 1, rate: 1
             }
         }
     }
