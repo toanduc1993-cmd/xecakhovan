@@ -31,6 +31,9 @@ class ResNotes extends Model {
         }
         return results;
     }
+    beforeUpdate(model, args){
+        throw new Error('Không được chỉnh sửa');
+    }
     write(args, opts){
         args.who = this.user.party_id;
         return super.write(args, opts);

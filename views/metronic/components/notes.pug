@@ -11,9 +11,6 @@ script(type="text/x-template", id="tpl_notes")
             a.kt-widget3__username(href='#') {{item.who_name}}
             br
             span.kt-widget3__time {{item.updated_at | datetime}}
-          span.kt-widget3__status.kt-font-info
-            a(href="javascript:;", @click="edit(item)")
-              i.flaticon-edit
         .kt-widget3__body
           div.kt-widget3__text(v-html="item.html")
       .kt-form
