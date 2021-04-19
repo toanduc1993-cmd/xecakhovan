@@ -217,6 +217,10 @@ class WhInventory extends Model {
     }
     async init(){
         await super.init();
+        await this.lines.init();
+        await this.lines_out.init();
+        await this.carrier.init();
+        await this.buyer.init();
         await this._create_view();
     }
     async sync(){

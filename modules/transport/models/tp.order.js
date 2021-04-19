@@ -73,6 +73,7 @@ class TpOrder extends Model {
     }
     async init(){
         await super.init();
+        await this.lines.init();
     }
     async sync(){
         await super.sync();
