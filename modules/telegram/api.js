@@ -34,7 +34,7 @@ async function listen(db){
 
         async function notify(trip, id){
             try {
-                log.debug('notify', {trip, id});
+                log.info('notify', {trip, id});
                 let driver = await Driver.findById(id);
                 if (driver && driver.telegram_group){
                     let msg = {
@@ -85,7 +85,7 @@ ${line.order.notes}`,
         async function handle_trip_change(channel, data){
             if (channel == 'tp.trip:change'){
                 let msg = JSON.parse(data);
-                log.debug('New message', msg);
+                log.info('New message', msg);
                 let trip = await Trip.read([['id', '=', msg.id]], {
                     includes: ['dr']
                 });
