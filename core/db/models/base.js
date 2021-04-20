@@ -413,7 +413,10 @@ class Model {
                     }
                     break;
                 case DATATYPES.BOOLEAN:
-                    data[column] = !!data[column]; break;
+                    if (typeof data[column] === 'string'){
+                        data[column] = data[column] === 'true'; break;
+                    }
+                    break;
             }
             if (data[column] === NaN) {
                 throw new Error(`"${label}" không phải là số.`);

@@ -56,6 +56,7 @@ block main
                         th(is="sorting-cell", title="Tham chiếu", field="reference", @sorting="data.sort")
                         th Chủ hàng 
                         th Tên khách hàng
+                        th Ghi chú
                         th(is="sorting-cell", title="Ngày thực tế", field="effective_date", @sorting="data.sort")
                         th(is="sorting-cell", title="Ngày dự kiến", field="planned_date", @sorting="data.sort")
                         th(is="sorting-cell", title="Từ", field="pickup", @sorting="data.sort")
@@ -74,6 +75,7 @@ block main
                         td(@click="edit(item)").cursor-pointer {{item.reference}}
                         td {{item.owner_name}}
                         td {{item.receiver_name}}
+                        td {{item.notes}}
                         td(@click="edit(item)").cursor-pointer {{item.effective_date | date}}
                         td(@click="edit(item)").cursor-pointer {{item.planned_date | date}}
                         td(@click="edit(item)").cursor-pointer 
