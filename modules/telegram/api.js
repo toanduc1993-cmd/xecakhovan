@@ -10,6 +10,7 @@ async function send_command(token, command, message){
     } catch (error) {
         console.log(`https://api.telegram.org/bot${token}/${command}`)
         console.log(error);
+        console.log(message);
         //throw error;
     }
 }
@@ -18,10 +19,7 @@ async function send_message(token, message){
     return send_command(token, 'sendMessage', message);
 }
 async function answer_callback(token, message){
-    return send_command(token, 'answerCallbackQuery', message).catch((err) => {
-        console.log(err);
-        console.log('error sending command', message);
-    });
+    return send_command(token, 'answerCallbackQuery', message);
 }
 async function listen(db){
     try {
@@ -35,7 +33,7 @@ async function listen(db){
         async function notify(trip, id){
             if (!id || !trip) return;
             try {
-                log.info({trip, id}, 'notify user');
+                log.info({trip: trip.id, id}, 'notify user');
                 let driver = await Driver.findById(id);
                 if (driver && driver.telegram_group){
                     let msg = {
