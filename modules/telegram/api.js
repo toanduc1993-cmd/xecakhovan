@@ -18,7 +18,7 @@ async function send_message(token, message){
     return send_command(token, 'sendMessage', message);
 }
 async function answer_callback(token, message){
-    return send_command(token, 'answerCallbackQuery', message).then((err) => {
+    return send_command(token, 'answerCallbackQuery', message).catch((err) => {
         console.log(err);
         console.log('error sending command', message);
     });
@@ -33,8 +33,9 @@ async function listen(db){
         const log = db.app.logger;
 
         async function notify(trip, id){
+            if (!id || !trip) return;
             try {
-                log.info('notify', {trip, id});
+                log.info({trip, id}, 'notify user');
                 let driver = await Driver.findById(id);
                 if (driver && driver.telegram_group){
                     let msg = {
@@ -85,7 +86,7 @@ ${line.order.notes}`,
         async function handle_trip_change(channel, data){
             if (channel == 'tp.trip:change'){
                 let msg = JSON.parse(data);
-                log.info('New message', msg);
+                log.info(msg, 'New message');
                 let trip = await Trip.read([['id', '=', msg.id]], {
                     includes: ['dr']
                 });
@@ -247,7 +248,7 @@ var ctrl = {
                     }
                 }
             }else{
-                console.log('message', message);
+                console.log('message', message.text);
             }
         }else if (req.body.callback_query){
             //handle button click.
