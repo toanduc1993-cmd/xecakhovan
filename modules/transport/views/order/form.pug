@@ -86,13 +86,13 @@ block main
                       span.kt-font-danger *
                     input.form-control(v-model="model.receiver_phone")
                   .form-group
+                    label Ghi chú 
+                    textarea.form-control(type='text', v-model="model.notes", row="5")
+                  .form-group
                     label Trạng thái
                     select.form-control(type='text', v-model="model.status", disabled)
                       each t in statuses
                         option(value=t.id) #{t.text}
-                  .form-group
-                    label Ghi chú 
-                    textarea.form-control(type='text', v-model="model.notes", row="5")
                 #kt_tabs_2.tab-pane(role='tabpanel')
                   .form-group
                     label
