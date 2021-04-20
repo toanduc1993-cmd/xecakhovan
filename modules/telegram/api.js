@@ -18,7 +18,10 @@ async function send_message(token, message){
     return send_command(token, 'sendMessage', message);
 }
 async function answer_callback(token, message){
-    return send_command(token, 'answerCallbackQuery', message);
+    return send_command(token, 'answerCallbackQuery', message).then((err) => {
+        console.log(err);
+        console.log('error sending command', message);
+    });
 }
 async function listen(db){
     try {
