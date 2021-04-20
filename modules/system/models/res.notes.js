@@ -27,9 +27,16 @@ class ResNotes extends Model {
     async search(domains, opts){
         let results = await super.search(domains, opts);
         for(let result of results){
-            result.html = marked(result.content);
+            if (result.content){
+                result.html = marked(result.content);
+            }else{
+                result.html = '';
+            }
         }
         return results;
+    }
+    beforeUpdate(model, args){
+        throw new Error('Không được chỉnh sửa');
     }
     write(args, opts){
         args.who = this.user.party_id;

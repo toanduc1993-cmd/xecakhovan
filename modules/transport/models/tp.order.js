@@ -223,6 +223,8 @@ class TpOrder extends Model {
         let _client = await this.pool.connect();
         try{
             //start transaction
+            let lines_changes = '';
+
             let inv_lines = new Set(current_lines.map(l => l.id_inventory_line));
             await _client.query("BEGIN");
             let order = await super.write(data, {_client});
@@ -232,6 +234,16 @@ class TpOrder extends Model {
             for(let line of new_lines){
                 line.tporder = order.id;
                 let rs = await this.lines.write(line, {_client});
+                if (rs.meta.row_count == 1){
+                    if (rs.meta.is_update){
+                        lines_changes += 'Cập nhật dòng #' + rs.id + ': ';
+                        lines_changes += rs.meta.changed.map(c => this.lines.fields[c].label + ': ' + line[c]).join(', ');
+                        lines_changes += '  \n';
+                    }else{
+                        lines_changes += 'Thêm dòng #' + rs.id + '  \n';
+                    }
+                }
+
                 if (line.wh_sources){
                     for(let sl of line.wh_sources){
                         //check if it dupplicate
@@ -266,6 +278,39 @@ class TpOrder extends Model {
                     }
                 }
             }
+
+            //write changes to notes
+            let changes = '';
+            if (order.meta.is_update && order.meta.row_count == 1){
+                changes = 'Cập nhật:  \n';
+                for(let c of order.meta.changed){
+                    let field = this.fields[c];
+                    let value = data[c];
+                    if (field.datatype == DATATYPES.TIMESTAMPTZ){
+                        value = moment(value).format('DD/MM/YYYY HH:mm')
+                    }
+                    if (field.relationship){
+                        changes += `- ${field.label}\n`
+                    }else{
+                        changes += `- ${field.label}: ${value}\n`
+                    }
+                }
+                changes += '\n\n';
+            }else if (order.meta.row_count == 1){
+                changes = 'Khởi tạo  \n';
+            }
+            if (should_removed.length > 0){
+                changes += 'Xóa dòng: #' + should_removed.join(", #") + '  \n';
+            }
+            changes += lines_changes;
+            if (changes){
+                let Notes = this.db.getModel('res.notes', {user: this.user});
+                await Notes.write({
+                    oid: 'tp.order:' + order.id,
+                    content: changes,
+                }, {_client});
+            }
+
             await _client.query("COMMIT");
             _client.release();
             //TODO: sometime, we can safely skip this, if there is no changes in lines, or quantity
