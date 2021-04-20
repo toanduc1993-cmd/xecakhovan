@@ -231,16 +231,20 @@ var ctrl = {
         let token = await Settings.readStr('sys.telegram.token');
         if (req.body.message){
             let message = req.body.message;
-            for(let entity of req.body.message.entities){
-                if (entity.type == 'bot_command'){
-                    let matches = message.text.substr(entity.offset, entity.length).match(/\/([a-z0-9_A-Z]{1,32})/);
-                    if (Array.isArray(matches) && matches[1]){
-                        let cmd = matches[1];
-                        if (commands[cmd]){
-                            commands[cmd](token, message);
+            if (message.entities && Array.isArray(message.entities)){
+                for(let entity of req.body.message.entities){
+                    if (entity.type == 'bot_command'){
+                        let matches = message.text.substr(entity.offset, entity.length).match(/\/([a-z0-9_A-Z]{1,32})/);
+                        if (Array.isArray(matches) && matches[1]){
+                            let cmd = matches[1];
+                            if (commands[cmd]){
+                                commands[cmd](token, message);
+                            }
                         }
                     }
                 }
+            }else{
+                console.log('message', message);
             }
         }else if (req.body.callback_query){
             //handle button click.
