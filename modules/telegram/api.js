@@ -247,7 +247,7 @@ var ctrl = {
                     }
                 }
             }else{
-                console.log('message', message);
+                console.log('message', message.text);
             }
         }else if (req.body.callback_query){
             //handle button click.
