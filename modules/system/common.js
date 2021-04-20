@@ -56,7 +56,6 @@ ctrl.write = async function(req, res, next){
     try {
         let data = req.body;
         let model = req.db.getModel(req.body.model, {user: req.user});
-        console.log(model.user)
         //TODO: do we need seperate create and update?
         let permission = model.permissions();
         if (permission.write !== true){
