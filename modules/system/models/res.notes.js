@@ -27,7 +27,11 @@ class ResNotes extends Model {
     async search(domains, opts){
         let results = await super.search(domains, opts);
         for(let result of results){
-            result.html = marked(result.content);
+            if (result.content){
+                result.html = marked(result.content);
+            }else{
+                result.html = '';
+            }
         }
         return results;
     }

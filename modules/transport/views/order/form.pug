@@ -159,7 +159,7 @@ block main
                     td.text-right {{item.size_w | number}}
                     td.text-right {{item.size_d | number}}
             if record
-              notes(oid=modelId + ':' + record)      
+              notes(oid=modelId + ':' + record, ref='notes')      
   include ./dl-history
   dl-inventory(:visible.sync="dl_inventory.visible", @selected="inv_selected")
 block css
@@ -393,6 +393,8 @@ block script
             toastr.success(res.message);
               if (this.recordId){
               this._read();
+              console.log('update notes');
+              this.$refs.notes.refresh();
             }else{
               location.href = "?id=" + res.result.id; 
             }
