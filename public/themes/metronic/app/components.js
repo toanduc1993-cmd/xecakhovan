@@ -139,7 +139,7 @@ Vue.component('search-box', {
       return JSON.parse(items);
     },
     fav_set(item){
-      this.domains = item.domains;
+      this.domains = item.domains.slice();
       this.search();
     },
     fav_rm(item, event){
