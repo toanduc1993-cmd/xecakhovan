@@ -13,12 +13,13 @@ script(type="text/x-template", id="tpl_notes")
                 a.kt-widget3__username(href='#') {{item.who_name}}
                 br
                 span.kt-widget3__time {{item.updated_at | datetime}}
+              span.kt-widget3__status.kt-font-info
             .kt-widget3__body
               div.kt-widget3__text(v-html="item.html")
-      .kt-form
-        textarea.form-control(rows="3", v-model="model.content", ref="textbox", placeholder="Use Markdown syntax.")
-        .kt-form__actions.kt-form__actions--right(style="margin-top: 5px")
-          button.btn.btn-primary(@click="save") Lưu
+    .kt-form
+      textarea.form-control(rows="3", v-model="model.content", ref="textbox", placeholder="Use Markdown syntax.")
+      .kt-form__actions.kt-form__actions--right(style="margin-top: 5px")
+        button.btn.btn-primary(@click="save") Lưu
 script.
   Vue.component('notes', {
     template: '#tpl_notes',
