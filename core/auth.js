@@ -41,6 +41,7 @@ Auth.prototype.authenticated = function (req, res, next) {
 Auth.prototype.user_can = function(user, action){
     if (!user) return false;
     if (user.admin === true) return true;
+    if (!user.permissions) return false;
     if (typeof action === "string"){
         let _act = this.permissionKey[action];
         return user.permissions.get(_act);
