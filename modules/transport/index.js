@@ -66,14 +66,14 @@ rt.get('tp-get', '/:folder/:file', function(req, res, next){
         }
         res.render(`transport:${req.params.folder}/${req.params.file}`);
     } catch (error) {
-        next(e);
+        next(error);
     }
 });
 
 rt.build(root.router);
 nav.register([
     {parent: 'root', id: 'tp-orders', url: "tp-orders", text: 'Vận đơn', p: p.CREATE_ORDER},
-    {parent: 'root', id: 'tp-trips', url: "tp-get", params: {folder: 'trip', file: 'list'}, text: 'Chuyến', p: p.CREATE_ORDER},
+    {parent: 'root', id: 'tp-trips', url: "tp-get", params: {folder: 'trip', file: 'list'}, text: 'Chuyến', p: p.TRIP_VIEW},
     {parent: 'root', id: 'tp-setting', url: "#", text: 'Cài đặt', p: p.INV_INBOUND, children: [
             {text: 'Xe', id: 'tp-setting-vehicle', url: 'tp-get', params: {folder: 'settings', file: 'vehicles'}},
             {text: 'Lái Xe', id: 'tp-setting-driver', url: 'tp-get', params: {folder: 'settings', file: 'drivers'}},
