@@ -85,9 +85,7 @@ ${line.order.notes}`,
             if (channel == 'tp.trip:change'){
                 let msg = JSON.parse(data);
                 log.info(msg, 'New message');
-                let trip = await Trip.read([['id', '=', msg.id]], {
-                    includes: ['dr']
-                });
+                let trip = await Trip.read([['id', '=', msg.id]]);
                 if (trip && trip.length == 1){
                     trip = trip[0];
                     if (msg.meta.is_update){

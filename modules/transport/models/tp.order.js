@@ -69,6 +69,7 @@ class TpOrder extends Model {
             write: auth.CREATE_ORDER.id,
             ready: auth.STATUS_READY.id,
             complete: auth.STATUS_COMPLETED.id,
+            cancel: auth.STATUS_CANCEL.id,
         }
     }
     async init(){
@@ -185,6 +186,10 @@ class TpOrder extends Model {
         }
         return res;
     }
+    async cancel(id){
+        console.log('cancel', id);
+        return this._update_status(id, this.statuses.DRAFT.id, this.statuses.CANCELLED.id);
+    }
     async write(data, options){
         let lines = data.lines;
         //TODO: save history
@@ -211,6 +216,12 @@ class TpOrder extends Model {
             data.status = this.statuses.DRAFT.id;
             delete data.effective_date;
         }
+
+        const StorerUser = this.db.getModel('wh.storer.user', this.context);
+        if (!(await StorerUser.has_access(data.owner))){
+            throw new Error('E001: Bạn không có quyền thực hiện với chủ hàng này');
+        }
+
         //prepare lines
         let unchanged_ids = lines.filter(l => l.id).map(l => l.id);
         let should_removed = new Set(current_lines.map(l => l.id).filter(l => {
@@ -363,6 +374,15 @@ class TpOrder extends Model {
     }
 
     async search(domains, options){
+        if (!this._user_can(auth.ALL_STORER)){
+            if (!domains){
+                domains = [];
+            }
+            //dung chung config owner voi module warehouse.
+            const StorerUser = this.db.getModel('wh.storer.user', this.context);
+            let my_storer = await StorerUser.search([['party', '=', this.user.party_id]]);
+            domains.push(['owner', 'IN', my_storer.map(s => s.storer)]);
+        }
         if (options && options.read){
             return this.read(domains, options);
         }
