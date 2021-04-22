@@ -534,7 +534,14 @@ class Model {
         }
         let result;
         this.log.debug(sql, "sql");
+
+        let r = {};
+
         if (options._client) {
+            let that = this;
+            options._client.once('committed', function(){
+                that._publish_change(r);
+            })
             result = await options._client.query(sql);
         } else {
             result = await this.pool.query(sql);
@@ -543,8 +550,7 @@ class Model {
             return false;
         }
         //at this point, we successfully update or create model.
-        let channel = _update ? `${this.name}:update` : `${this.name}:create`;
-        let r = {
+        r = {
             id: returning ? result.rows[0][returning] : false,
             meta: {
                 row_count:  result.rowCount,
@@ -552,10 +558,20 @@ class Model {
                 changed: changed_fields
             }
         }
-        this.db.publish(channel, JSON.stringify(r));
-        this.db.publish(`${this.name}:change`, JSON.stringify(r));
+        if (!options._client){
+            this._publish_change(r);
+        }
         return r;
     }
+
+    _publish_change(result){
+        if (result.meta.row_count > 0){
+            let channel = result.meta.is_update ? `${this.name}:update` : `${this.name}:create`;
+            this.db.publish(channel, JSON.stringify(result));
+            this.db.publish(`${this.name}:change`, JSON.stringify(result));
+        }
+    }
+
     async remove(domains, options) {
         let sql = utils.evalPrefix(domains);
         let _protected = '';
