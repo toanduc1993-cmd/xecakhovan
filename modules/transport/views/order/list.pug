@@ -7,7 +7,7 @@ block subheader
     .kt-subheader__main
       a.btn.btn-label-success.btn-bold(href=url('tp-orders-form'))
         | Thêm
-      search-box(model="tp.order", v-model="domains", :search-fields="['tp_order.code', 'tp_order.reference']" daterange='tp_order.created_at')
+      search-box(model="tp.order", v-model="domains", :search-fields="search_fields" daterange='tp_order.created_at')
     .kt-subheader__toolbar
       .kt-subheader__wrapper
         button.btn.btn-icon.btn-primary(@click="dlcomplete_open()", title="Hoàn thành")
@@ -55,15 +55,13 @@ block main
                         th(is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
                         th(is="sorting-cell", title="Tham chiếu", field="reference", @sorting="data.sort")
                         th Chủ hàng 
-                        th Tên khách hàng
+                        th Khách hàng/NCC
                         th Ghi chú
-                        th(is="sorting-cell", title="Ngày thực tế", field="effective_date", @sorting="data.sort")
                         th(is="sorting-cell", title="Ngày dự kiến", field="planned_date", @sorting="data.sort")
                         th(is="sorting-cell", title="Từ", field="pickup", @sorting="data.sort")
                         th(is="sorting-cell", title="Đến", field="drop_point", @sorting="data.sort")
                         th(is="sorting-cell", title="Trạng thái", field="status", @sorting="data.sort")
                         th Chuyến
-                        th(is="sorting-cell", title="Ngày cập nhật", field="updated_at", @sorting="data.sort")
                     tbody
                       tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
                         td 
@@ -76,8 +74,10 @@ block main
                         td {{item.owner_name}}
                         td {{item.receiver_name}}
                         td {{item.notes}}
-                        td(@click="edit(item)").cursor-pointer {{item.effective_date | date}}
-                        td(@click="edit(item)").cursor-pointer {{item.planned_date | date}}
+                        td(@click="edit(item)").cursor-pointer 
+                          | {{item.planned_date | date}}
+                          br
+                          | {{item.planned_time}}
                         td(@click="edit(item)").cursor-pointer 
                           | {{item.pickup_line1}}, {{item.pickup_ward}}, {{item.pickup_district}}, {{item.pickup_province}}
                         td(@click="edit(item)").cursor-pointer 
@@ -86,7 +86,6 @@ block main
                           span(:class='{"kt-font-success": item.status==3}') {{status_text(item)}}
                         td
                           a(v-for="trip in item.trips", :href="trip_url(trip)", style="margin-left: 5px;") \#{{trip.trip}} 
-                        td(@click="edit(item)").cursor-pointer {{item.updated_at | datetime}}
   dl-complete(:visible.sync="dlcomplete.visible", :order="dlcomplete.order", @confirmed="search")
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
@@ -112,6 +111,7 @@ block script
           ]
         },
         domains: [],
+        search_fields: ['tp_order.code', 'tp_order.reference', 'tp_order.receiver_name'],
         status: !{JSON.stringify(status)},
         modelId: '#{modelId}',
         modal: {
