@@ -23,6 +23,19 @@ class WhStorer extends Model {
     async write(args, options){
         return super.write(args, options);
     }
+
+    async search(domains, options){
+        if (!this._user_can(auth.ALL_STORER)){
+            if (!domains){
+                domains = [];
+            }
+            //dung chung config owner voi module warehouse.
+            const StorerUser = this.db.getModel('wh.storer.user', this.context);
+            let my_storer = await StorerUser.search([['party', '=', this.user.party_id]]);
+            domains.push(['id', 'IN', my_storer.map(s => s.storer)]);
+        }
+        return super.search(domains, options);
+    }
 }
 
 module.exports = WhStorer;

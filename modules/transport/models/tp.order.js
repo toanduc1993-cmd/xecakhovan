@@ -211,6 +211,12 @@ class TpOrder extends Model {
             data.status = this.statuses.DRAFT.id;
             delete data.effective_date;
         }
+
+        const StorerUser = this.db.getModel('wh.storer.user', this.context);
+        if (!(await StorerUser.has_access(data.owner))){
+            throw new Error('E001: Bạn không có quyền thực hiện với chủ hàng này');
+        }
+
         //prepare lines
         let unchanged_ids = lines.filter(l => l.id).map(l => l.id);
         let should_removed = new Set(current_lines.map(l => l.id).filter(l => {
@@ -363,6 +369,15 @@ class TpOrder extends Model {
     }
 
     async search(domains, options){
+        if (!this._user_can(auth.ALL_STORER)){
+            if (!domains){
+                domains = [];
+            }
+            //dung chung config owner voi module warehouse.
+            const StorerUser = this.db.getModel('wh.storer.user', this.context);
+            let my_storer = await StorerUser.search([['party', '=', this.user.party_id]]);
+            domains.push(['owner', 'IN', my_storer.map(s => s.storer)]);
+        }
         if (options && options.read){
             return this.read(domains, options);
         }

@@ -31,7 +31,7 @@ ctrl.orders = async function (req, res, next) {
 ctrl.order_form = async function (req, res, next){
     try{
         req.required(_actions.CREATE_ORDER);
-        const Order = req.db.getModel("tp.order");
+        const Order = req.db.getModel("tp.order", {user: req.user});
         let order = null;
         if (req.query.id){
             order = await Order.findById(req.query.id);

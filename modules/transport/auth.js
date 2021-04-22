@@ -20,6 +20,7 @@ const arr = {
     TRIP_PICK: {text: "Chuyến - Lấy hàng", id: "tp_trip_pick"},
     TRIP_DROP: {text: "Chuyến - Giao hàng", id: "tp_trip_drop"},
     TRIP_COMPLETE: {text: "Chuyến - Hoàn thành", id: "tp_trip_co"},
+    ALL_STORER: {text: "Gắn toàn bộ chủ hàng", id: 'wh_all_storer'},
 };
 
 module.exports = arr;
