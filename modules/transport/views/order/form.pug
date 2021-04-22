@@ -34,6 +34,10 @@ block subheader
           .dropdown-menu.dropdown-menu-right
             ul.kt-nav
               li.kt-nav__item
+                a.kt-nav__link(href='#', @click="cancel")
+                  i.kt-nav__link-icon.fa.fa-ban
+                  span.kt-nav__link-text Hủy
+              li.kt-nav__item
                 a.kt-nav__link(href='#', @click="remove")
                   i.kt-nav__link-icon.flaticon2-trash
                   span.kt-nav__link-text Delete
@@ -340,8 +344,8 @@ block script
           //remove selected
           var vm = this;
           Swal.fire({
-            title: 'Are you sure?',
-            text: 'This record will be removed',
+            title: 'Bạn có chắc chắn muốn xóa?',
+            text: 'Hành động sẽ này không thể bị đảo ngược.',
             type: 'warning',
             showCancelButton: true,
             confirmButtonText: 'Xóa!',
@@ -350,13 +354,44 @@ block script
             if (result.value) {
               if (vm.busy) return;
               vm.busy = true;
-              vm.$http.post('#{url("common-model-delete")}', {model: vm.modelId, ids: [#{recordId}]}).then(function(res){
-                toastr.success("Record deleted");
+              vm.$http.post('#{url("common-model-delete")}', {model: vm.modelId, ids: [vm.recordId]}).then(function(res){
+                toastr.success("Đã xóa");
                 vm.busy = false;
                 location.href="?";
               }, function(res){
                 vm.busy = false;
                 toastr.error("Cannot delete selected records!");
+              });
+            }
+          })
+        },
+        cancel: function(){
+          //remove selected
+          var vm = this;
+          Swal.fire({
+            title: 'Bạn có chắc chắn muốn hủy?',
+            text: 'Hành động sẽ này không thể bị đảo ngược.',
+            type: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Đồng ý!',
+            cancelButtonText: 'Hủy'
+          }).then((result) => {
+            if (result.value) {
+              if (vm.busy) return;
+              vm.busy = true;
+              vm.$http.post(resources.EXECUTE, {
+                model: vm.modelId, method: 'cancel', args: [vm.recordId]
+                }).then(function(res){
+                  if (res.body.ok){
+                    toastr.success("Vận đơn đã bị hủy");
+                  }else{
+                    toastr.error(res.body.message);
+                  }
+                vm.busy = false;
+                //location.href="?";
+              }, function(res){
+                vm.busy = false;
+                toastr.error("Lỗi khi hủy");
               });
             }
           })

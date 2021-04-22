@@ -15,6 +15,7 @@ const arr = {
     DELETE: {text: "Xóa vận đơn", id: "tp_delete"},
     STATUS_READY: {text: "Chuẩn bị đơn hàng", id: "tp_status_20"},
     STATUS_COMPLETED: {text: "Hoàn thành vận đơn", id: "tp_status_80"},
+    STATUS_CANCEL: {text: "Hủy vận đơn", id: "tp_status_99"},
     TRIP: {text: "Quản lý chuyến", id: "tp_trip"},
     TRIP_VIEW: {text: "Xem chuyến", id: "tp_trip_view"},
     TRIP_PICK: {text: "Chuyến - Lấy hàng", id: "tp_trip_pick"},

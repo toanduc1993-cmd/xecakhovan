@@ -69,6 +69,7 @@ class TpOrder extends Model {
             write: auth.CREATE_ORDER.id,
             ready: auth.STATUS_READY.id,
             complete: auth.STATUS_COMPLETED.id,
+            cancel: auth.STATUS_CANCEL.id,
         }
     }
     async init(){
@@ -184,6 +185,10 @@ class TpOrder extends Model {
             });
         }
         return res;
+    }
+    async cancel(id){
+        console.log('cancel', id);
+        return this._update_status(id, this.statuses.DRAFT.id, this.statuses.CANCELLED.id);
     }
     async write(data, options){
         let lines = data.lines;
