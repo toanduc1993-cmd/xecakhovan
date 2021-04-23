@@ -65,9 +65,12 @@ ${trip.notes}`,
                         send_message(token, {
                             chat_id: driver.telegram_group,
                             text: `${line.order.reference}\nHàng: 
-${line.order.product_desc}\nĐịa chỉ: ${line.order.drop_point_address}
+${line.order.product_desc}
+Địa chỉ lấy: ${line.order.pickup_address}
+
+Địa chỉ giao: ${line.order.drop_point_address}
 ----
-${line.order.notes}`,
+${line.order.notes || ''}`,
                             reply_markup: {
                                 inline_keyboard: [[
                                     {text, callback_data: data}
@@ -128,6 +131,8 @@ const commands = {
             const User = db.getModel('user')
             let driver = await Driver.findOne([['telegram_group', '=', query.from.id]]);
             let user = await User.findOne([['party_id', '=', driver.id]]);
+            //allow access to all storer
+            db.app.auth.grant(user, 'wh_all_storer');
             const Trip = db.getModel('tp.trip', {user});
             const [id, status] = data;
             let rs;

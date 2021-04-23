@@ -38,6 +38,23 @@ Auth.prototype.authenticated = function (req, res, next) {
         next();
     }
 }
+Auth.prototype._get_action_id = function(action){
+    switch(typeof action){
+        case "string": return this.permissionKey[action];
+        case "number": return action;
+        case "object": return this.permissionKey[action.id];
+        default: return -1;
+    }
+}
+Auth.prototype.grant = function(user, action){
+    if (!user.permissions) {
+        user.permissions = new BitArray(this.permissionSize);
+    }
+    let id = this._get_action_id(action);
+    if (id >= 0){
+        user.permissions.set(id, true);
+    }
+}
 Auth.prototype.user_can = function(user, action){
     if (!user) return false;
     if (user.admin === true) return true;
