@@ -191,6 +191,65 @@ class TpOrder extends Model {
         console.log('cancel', id);
         return this._update_status(id, this.statuses.DRAFT.id, this.statuses.CANCELLED.id);
     }
+
+    /**
+     * Cho phep chinh sua mot so thong tin nhat dinh o tat ca cac trang thai
+     * @param {*} org 
+     * @param {*} options 
+     * @returns 
+     */
+    async _write_after_draft(org, options){
+        let data = {
+            id: org.id,
+            notes: org.notes,
+        }
+        if (!data.id){
+            throw new Error('Invalid call')
+        }
+        const StorerUser = this.db.getModel('wh.storer.user', this.context);
+        if (!(await StorerUser.has_access(data.owner))){
+            throw new Error('E001: Bạn không có quyền thực hiện với chủ hàng này');
+        }
+
+        let _client = await this.pool.connect();
+        try{
+            //start transaction
+            await _client.query("BEGIN");
+            let order = await super.write(data, {_client});
+            //write changes to notes
+            let changes = '';
+            if (order.meta.is_update && order.meta.row_count == 1){
+                changes = 'Cập nhật:  \n';
+                for(let c of order.meta.changed){
+                    let field = this.fields[c];
+                    let value = data[c];
+                    if (field.datatype == DATATYPES.TIMESTAMPTZ){
+                        value = moment(value).format('DD/MM/YYYY HH:mm')
+                    }
+                    if (field.relationship){
+                        changes += `- ${field.label}\n`
+                    }else{
+                        changes += `- ${field.label}: ${value}\n`
+                    }
+                }
+                changes += '\n\n';
+                let Notes = this.db.getModel('res.notes', {user: this.user});
+                await Notes.write({
+                    oid: 'tp.order:' + order.id,
+                    content: changes,
+                }, {_client});
+            }
+            await _client.query("COMMIT");
+            _client.release();
+            return order;
+        }catch(e){
+            await _client.query("ROLLBACK");
+            _client.release();
+            throw e;
+        } finally {
+        }
+    }
+
     async write(data, options){
         let lines = data.lines;
         //TODO: save history
@@ -199,7 +258,7 @@ class TpOrder extends Model {
             //TODO: check trang thai.
             let inv = await this.findById(data.id);
             if (inv.status != this.statuses.DRAFT.id){
-                throw new Error('Không thể cập nhật ở trạng thái này');
+                return this._write_after_draft(data, options);
             }
             current_lines = await this.lines.search([['tporder', '=', data.id]], {
                 joins: [{to: 'tp.order.wh', by: 'id', column: 'torder_line'}],
