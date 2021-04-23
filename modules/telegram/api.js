@@ -30,7 +30,7 @@ async function listen(db){
         const token = await Settings.readStr('sys.telegram.token');
         const log = db.app.logger;
 
-        async function notify(trip, id){
+        async function notify(trip, id, is_update){
             if (!id || !trip) return;
             try {
                 log.info({trip: trip.id, id}, 'notify user');
@@ -40,12 +40,19 @@ async function listen(db){
                         chat_id: driver.telegram_group,
                         text: `Bạn được thêm vào chuyến #${trip.id}
 Thời gian đi: ${moment(trip.planned_date).format('DD/MM/YYYY')} - ${trip.planned_time}
+----
 ${trip.notes}`,
                         reply_markup: {
                             inline_keyboard: [[
                                 {text: 'Xem chi tiết', callback_data: `viewtrip|${trip.id}`}
                             ]]
                         }
+                    }
+                    if (is_update){
+                        msg.text = `Chuyến #${trip.id} đã được cập nhật thông tin.
+Thời gian đi: ${moment(trip.planned_date).format('DD/MM/YYYY')} - ${trip.planned_time}
+----
+${trip.notes}`
                     }
                     send_message(token, msg);
 
@@ -92,11 +99,12 @@ ${line.order.notes || ''}`,
                 if (trip && trip.length == 1){
                     trip = trip[0];
                     if (msg.meta.is_update){
-                        if (msg.meta.changed.includes("driver")){
-                            notify(trip, trip.driver)
+                        if (msg.meta.changed.includes("driver") || msg.meta.changed.includes("lines")){
+                            notify(trip, trip.driver, msg.meta.changed.includes("lines"))
                         }
-                        if (msg.meta.changed.includes("assistant") && trip.driver != trip.assistant){
-                            notify(trip, trip.assistant)
+                        if ((msg.meta.changed.includes("assistant")  || msg.meta.changed.includes("lines")) && 
+                            trip.driver != trip.assistant){
+                            notify(trip, trip.assistant, msg.meta.changed.includes("lines"))
                         }
                     }else{
                         notify(trip, trip.driver)
