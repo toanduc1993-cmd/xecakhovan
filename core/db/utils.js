@@ -86,6 +86,22 @@ function evalPrefix(domains, values){
     }
 }
 
+/**
+ * Copy from pg source code
+ * @param {*} str 
+ * @returns 
+ */
+ function escapeIdentifier(str) {
+    if (!str){
+        return "";
+    }
+    if (str.indexOf('.')){
+        return str.split('.').map(s => '"' + s.replace(/"/g, '""') + '"').join('.')
+    }
+    return '"' + str.replace(/"/g, '""') + '"'
+}
+
 module.exports = {
-    evalPrefix
+    evalPrefix,
+    escapeIdentifier,
 }

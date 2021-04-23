@@ -1171,7 +1171,7 @@ Vue.component("datasource", {
         return this.$http.post(resources.EXECUTE, {
           model: vm.model, 
           method: this.method, 
-          args: [domains, {page: vm.paging.page, perpage: vm.paging.perpage}]
+          args: [domains, Object.assign(vm.options, {page: vm.paging.page, perpage: vm.paging.perpage})]
         }).then(function(res){
           vm.allChecked = false;
           vm.busy = false;
@@ -1185,6 +1185,7 @@ Vue.component("datasource", {
               return i;
             })
             vm.paging.total = res.body.result.meta.total;
+            console.log('new data', vm.items);
           }
           vm._unblock();
         }, function(res){

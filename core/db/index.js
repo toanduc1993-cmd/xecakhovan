@@ -12,6 +12,7 @@ function Db(app){
         'sys.log',
     ];
     this.app = app;
+    this.utils = require('./utils');
     this._subscribe_clients = {};
 }
 

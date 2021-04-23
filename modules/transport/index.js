@@ -13,7 +13,8 @@ var root = {
     models: [
         'tp.order', 'tp.vehicle', 'tp.driver', 'tp.trip', 'tp.order.history',
         'tp.order.wh',
-        'tp.inventory'
+        'tp.inventory',
+        'tp.report',
     ]
 };
 root.install = async function(db){
@@ -74,6 +75,10 @@ rt.build(root.router);
 nav.register([
     {parent: 'root', id: 'tp-orders', url: "tp-orders", text: 'Vận đơn', p: p.CREATE_ORDER},
     {parent: 'root', id: 'tp-trips', url: "tp-get", params: {folder: 'trip', file: 'list'}, text: 'Chuyến', p: p.TRIP_VIEW},
+    {parent: 'root', id: 'tp-report', url: "#", text: 'Báo cáo', p: p.VIEW, children: [
+            {text: 'Nhân viên vận chuyển', id: 'tp-report-shipper', url: 'tp-get', params: {folder: 'report', file: 'shipper'}, p: p.REPORT_SHIPPER},
+        ]
+    },
     {parent: 'root', id: 'tp-setting', url: "#", text: 'Cài đặt', p: p.INV_INBOUND, children: [
             {text: 'Xe', id: 'tp-setting-vehicle', url: 'tp-get', params: {folder: 'settings', file: 'vehicles'}},
             {text: 'Lái Xe', id: 'tp-setting-driver', url: 'tp-get', params: {folder: 'settings', file: 'drivers'}},

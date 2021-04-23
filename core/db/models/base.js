@@ -21,13 +21,7 @@ const DATATYPES = {
  * @returns 
  */
 function escapeIdentifier(str) {
-    if (!str){
-        return "";
-    }
-    if (str.indexOf('.')){
-        return str.split('.').map(s => '"' + s.replace(/"/g, '""') + '"').join('.')
-    }
-    return '"' + str.replace(/"/g, '""') + '"'
+    return utils.escapeIdentifier(str);
 }
 class Model {
     constructor(tableName, fields, db) {

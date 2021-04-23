@@ -40,6 +40,7 @@ class TpOrder extends Model {
             receiver_name: {datatype: DATATYPES.STRING, label: 'Tên người nhận', required: true},
             receiver_phone: {datatype: DATATYPES.SHORT_STRING, label: 'SĐT người nhận', required: true},
             owner: {datatype: DATATYPES.INTEGER, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
+            product_value: {datatype: DATATYPES.INTEGER, label: "Giá trị hàng hóa", default: 0},
         }, db)
 
         this.lines = new TpLine(db, this);
@@ -216,6 +217,7 @@ class TpOrder extends Model {
             data.status = this.statuses.DRAFT.id;
             delete data.effective_date;
         }
+        data.product_value = lines.reduce((prev, item) => { return prev + (item.quantity * item.price) }, 0);
 
         const StorerUser = this.db.getModel('wh.storer.user', this.context);
         if (!(await StorerUser.has_access(data.owner))){
