@@ -81,7 +81,7 @@ block main
                       label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                         input(type="checkbox", @change="toggle")
                         span
-                    th() Mã vận đơn 
+                    th() Mã vận đơn / Tham chiếu
                     th() Ngày dự kiến
                     th Lấy hàng 
                     th Giao hàng
@@ -98,7 +98,10 @@ block main
                         label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                           input(type="checkbox", v-model="item.selected")
                           span
-                      td {{item.order.code}}
+                      td 
+                        | {{item.order.code}} /
+                        br
+                        | {{item.order.reference}}
                       td {{item.order.planned_date | date}}
                       td {{item.order.pickup_address}}
                       td {{item.order.drop_point_address}}

@@ -282,17 +282,28 @@ class TpTrip extends Model {
         try {
             //start transaction
             await _client.query("BEGIN");
-            let order = await super.write(data, { _client });
+            let rs = await super.write(data, { _client });
+            let line_changes = false;
             for (let line of should_removed) {
                 await this.lines.remove([['id', '=', line.id]], { _client });
+                line_changes = true;
             }
             for (let line of new_lines) {
-                line.trip = order.id;
-                await this.lines.write(line, { _client });
+                line.trip = rs.id;
+                let lr = await this.lines.write(line, { _client });
+                if (lr.meta.row_count > 0) {
+                    line_changes = true;
+                }
             }
             await _client.query("COMMIT");
-            _client.emit('committed')
-            return order;
+            _client.emit('committed');
+
+            //the order itself does not changes but its' lines
+            if (rs.meta.row_count == 0 && line_changes){
+                this._publish_change({id: rs.id, meta: { is_update: true, row_count: 1, changed: ['lines']}});
+            }
+
+            return rs;
         } catch (e) {
             await _client.query("ROLLBACK");
             throw e;

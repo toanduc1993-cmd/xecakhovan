@@ -384,12 +384,6 @@ class TpOrder extends Model {
             }
 
             await _client.query("COMMIT");
-
-            //the order itself does not changes but its' lines
-            if (order.meta.row_count == 0 && lines_changes){
-                this._publish_change({id: order.id, meta: { is_update: true, row_count: 1, changed: ['lines']}});
-            }
-
             _client.release();
             //TODO: sometime, we can safely skip this, if there is no changes in lines, or quantity
             this._update_inv_status(Array.from(inv_lines));
