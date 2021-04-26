@@ -13,7 +13,7 @@ ctrl.startpage = async function (req, res, next) {
 
 ctrl.orders = async function (req, res, next) {
     try {
-        req.required(_actions.CREATE_ORDER);
+        req.required(_actions.VIEW);
         const Order = req.db.getModel("tp.order");
         let status = {};
         for(let s of Object.values(Order.statuses)){
@@ -30,7 +30,7 @@ ctrl.orders = async function (req, res, next) {
 
 ctrl.order_form = async function (req, res, next){
     try{
-        req.required(_actions.CREATE_ORDER);
+        req.required(_actions.VIEW);
         const Order = req.db.getModel("tp.order", {user: req.user});
         let order = null;
         if (req.query.id){
