@@ -39,6 +39,7 @@ ctrl.order_form = async function (req, res, next){
         res.render('transport:order/form', {
             statuses: Object.values(Order.statuses),
             record: req.query.id,
+            copy: req.query.copy,
         })
     }catch(e){
         next(e)

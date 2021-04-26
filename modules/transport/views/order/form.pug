@@ -34,6 +34,10 @@ block subheader
           .dropdown-menu.dropdown-menu-right
             ul.kt-nav
               li.kt-nav__item
+                a.kt-nav__link(href='?copy=' + record)
+                  i.kt-nav__link-icon.fa.fa-copy
+                  span.kt-nav__link-text Nhân đôi
+              li.kt-nav__item
                 a.kt-nav__link(href='#', @click="cancel")
                   i.kt-nav__link-icon.fa.fa-ban
                   span.kt-nav__link-text Hủy
@@ -111,7 +115,7 @@ block main
                           span
                   .form-group
                     label Thu hộ
-                    input.form-control(type="text", v-model="model.cod_amount")
+                    cleave.form-control(:options="{numeral: true}", v-model="model.cod_amount")
             
           .col-md-9
             .my-datatable#lines
@@ -212,6 +216,7 @@ block script
         domains: [],
         modelId: '#{modelId}',
         recordId: #{record  || 0},
+        copyId: #{copy || 0},
         view: {items: [], selected: {}},
         model: {
           status: 'Draft',
@@ -236,7 +241,11 @@ block script
         this.model.status = 1;
       },
       mounted: function(){
-        this._read();
+        if (this.copyId){
+          this._copy(this.copyId)
+        }else{
+          this._read();
+        }
         new PerfectScrollbar('.scrollbar');
         //this.check();
       },
@@ -418,6 +427,22 @@ block script
           }else{
             this.add_blank();
           }
+        },
+        _copy: function(id){
+          var self = this;
+          $fn.model.read(this.modelId, id).then(res => {
+            res.data.lines = res.data.lines.map(l => {
+              l.selected = false;
+              return l;
+            })
+            res.data.lines = res.data.lines;
+            res.data.id = 0;
+            res.data.code = 'Mới';
+            self.model = res.data;
+            self.recordId = 0;
+          }).catch(res => {
+            
+          })
         },
         _save: async function(){
           //remove empty line
