@@ -73,8 +73,8 @@ rt.get('tp-get', '/:folder/:file', function(req, res, next){
 
 rt.build(root.router);
 nav.register([
-    {parent: 'root', id: 'tp-orders', url: "tp-orders", text: 'Vận đơn', p: p.CREATE_ORDER},
-    {parent: 'root', id: 'tp-trips', url: "tp-get", params: {folder: 'trip', file: 'list'}, text: 'Chuyến', p: p.TRIP_VIEW},
+    {parent: 'root', id: 'tp-orders', url: "tp-orders", text: 'Vận đơn', p: p.VIEW},
+    {parent: 'root', id: 'tp-trips', url: "tp-get", params: {folder: 'trip', file: 'view'}, text: 'Chuyến', p: p.TRIP_VIEW},
     {parent: 'root', id: 'tp-report', url: "#", text: 'Báo cáo', p: p.VIEW, children: [
             {text: 'Nhân viên vận chuyển', id: 'tp-report-shipper', url: 'tp-get', params: {folder: 'report', file: 'shipper'}, p: p.REPORT_SHIPPER},
         ]
