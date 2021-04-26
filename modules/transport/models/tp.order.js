@@ -59,7 +59,7 @@ class TpOrder extends Model {
     }
 
     status(id){
-        return Object.values(this.statuses).find(s => s.id == id);
+        return Object.values(this.statuses).find(s => s.id == id) || {text: id};
     }
 
     permissions(){
