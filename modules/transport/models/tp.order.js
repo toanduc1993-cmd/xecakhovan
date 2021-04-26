@@ -455,6 +455,7 @@ class TpOrder extends Model {
         let rows = await super.search(domains, options);
         const TripLine = this.db.getModel('tp.trip.line');
         for(let row of rows){
+            row.status_text = this.status(row.status).text;
             row.trips = await TripLine.search([['tporder', '=', row.id]]);
         }
         return rows;
@@ -464,6 +465,7 @@ class TpOrder extends Model {
         const TripLine = this.db.getModel('tp.trip.line');
         for(let i=0; i<records.length; i++){
             let record = records[i];
+            record.status_text = this.status(record.status).text;
             record.trips = await TripLine.search([['tporder', '=', record.id]]);
             let items = await this.lines.search([['tporder', '=', record.id]]);
             record.lines = items;
