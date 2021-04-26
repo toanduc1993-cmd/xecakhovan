@@ -51,8 +51,8 @@ class TpTrip extends Model {
     permissions() {
         return {
             read: auth.VIEW.id,
-            write: auth.MANAGE.id,
-            delete: auth.DELETE.id,
+            write: auth.TRIP.id,
+            delete: auth.TRIP.id,
             pick: auth.TRIP_PICK.id,
             deliver: auth.TRIP_DROP.id,
             reappoint: auth.TRIP_DROP.id,
