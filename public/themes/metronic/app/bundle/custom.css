@@ -26,3 +26,23 @@ td.editable .el-input{height: 100%;}
 td.editable .input-group{height: 100%;}
 td.editable .input-group-text{border: none;}
 .dropdown-item a.dropdown-item{padding: 0;}
+
+.table-color-1, .table-color-1>td, .table-color-1>th {
+    background-color: #7dc4c5;
+}
+.table-hover .table-color-1:hover, .table-hover .table-color-1:hover > td, .table-hover .table-color-1:hover > th {
+    background-color: #72d0d2;
+}
+.table-color-1 tbody+tbody, .table-color-1 td, .table-color-1 th, .table-color-1 thead th {
+    border-color: #009598;
+}
+
+.table-color-2, .table-color-2>td, .table-color-2>th {
+    background-color: #cac474;
+}
+.table-hover .table-color-2:hover, .table-hover .table-color-2:hover > td, .table-hover .table-color-2:hover > th {
+    background-color: #ccc351;
+}
+.table-color-2 tbody+tbody, .table-color-2 td, .table-color-2 th, .table-color-2 thead th {
+    border-color: #ccbe00;
+}
