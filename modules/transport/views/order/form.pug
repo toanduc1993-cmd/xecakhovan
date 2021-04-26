@@ -38,6 +38,10 @@ block subheader
                   i.kt-nav__link-icon.fa.fa-ban
                   span.kt-nav__link-text Hủy
               li.kt-nav__item
+                a.kt-nav__link(href='#', @click="reset_status")
+                  i.kt-nav__link-icon.fa.fa-reply
+                  span.kt-nav__link-text Reset về mới
+              li.kt-nav__item
                 a.kt-nav__link(href='#', @click="remove")
                   i.kt-nav__link-icon.flaticon2-trash
                   span.kt-nav__link-text Delete
@@ -337,9 +341,6 @@ block script
           }
         },
         //common methods
-        cancel: function(){
-          
-        },
         remove: function(){
           //remove selected
           var vm = this;
@@ -366,11 +367,16 @@ block script
           })
         },
         cancel: function(){
+          this._method('cancel', 'hủy');
+        },
+        reset_status(){
+          this._method('reset_status', 'đặt lại trạng thái');
+        },
+        _method: function(method, action){
           //remove selected
           var vm = this;
           Swal.fire({
-            title: 'Bạn có chắc chắn muốn hủy?',
-            text: 'Hành động sẽ này không thể bị đảo ngược.',
+            title: 'Bạn có chắc chắn muốn ' + action + '?',
             type: 'warning',
             showCancelButton: true,
             confirmButtonText: 'Đồng ý!',
@@ -380,18 +386,18 @@ block script
               if (vm.busy) return;
               vm.busy = true;
               vm.$http.post(resources.EXECUTE, {
-                model: vm.modelId, method: 'cancel', args: [vm.recordId]
+                model: vm.modelId, method, args: [vm.recordId]
                 }).then(function(res){
                   if (res.body.ok){
-                    toastr.success("Vận đơn đã bị hủy");
+                    toastr.success("Thành công!");
                   }else{
                     toastr.error(res.body.message);
                   }
                 vm.busy = false;
-                //location.href="?";
+                vm._read();
               }, function(res){
                 vm.busy = false;
-                toastr.error("Lỗi khi hủy");
+                toastr.error("Lỗi khi thực hiện");
               });
             }
           })

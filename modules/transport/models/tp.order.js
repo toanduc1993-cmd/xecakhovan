@@ -71,6 +71,7 @@ class TpOrder extends Model {
             ready: auth.STATUS_READY.id,
             complete: auth.STATUS_COMPLETED.id,
             cancel: auth.STATUS_CANCEL.id,
+            reset_status: auth.MANAGE.id,
         }
     }
     async init(){
@@ -188,10 +189,14 @@ class TpOrder extends Model {
         return res;
     }
     async cancel(id){
-        console.log('cancel', id);
         return this._update_status(id, this.statuses.DRAFT.id, this.statuses.CANCELLED.id);
     }
-
+    async reset_status(id){
+        return this._update_status(id, [
+            this.statuses.READY.id,
+            this.statuses.PICKED.id,
+        ], this.statuses.DRAFT.id);
+    }
     /**
      * Cho phep chinh sua mot so thong tin nhat dinh o tat ca cac trang thai
      * @param {*} org 
