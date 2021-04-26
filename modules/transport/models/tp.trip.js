@@ -186,7 +186,7 @@ class TpTrip extends Model {
         if (line.status != this.lines.statuses.PICKED.id) {
             throw new Error("Trạng thái không được phép thực hiện");
         }
-        const Order = this.db.getModel("tp.order");
+        const Order = this.db.getModel("tp.order", this.context);
         const History = this.db.getModel('tp.order.history');
         let _client = await this.pool.connect();
         try {
