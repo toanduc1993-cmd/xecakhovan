@@ -268,16 +268,12 @@ ctrl.subscribe = async function(req, res, next){
         res.writeHead(200, headers);
         res.write('data: hello\n\n');
         let _channel = `${req.query.model}:${req.query.event}`;
-        const listener = (channel, message) => {
-            if (channel == _channel){
-                res.write(`data: ${message}\n\n`);
-            }
+        const listener = (message) => {
+            res.write(`data: ${JSON.stringify(message)}\n\n`);
         }
-        req.db.on('message', listener);
-        req.db.subscribe(_channel);
+        req.db.on(_channel, listener);
         req.on('close', () => {
-           req.db.off('message', listener);
-           req.db.unsubscribe(_channel); 
+           req.db.off(_channel, listener);
         });
     }catch(e){
         next(e);

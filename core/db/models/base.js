@@ -560,9 +560,9 @@ class Model {
 
     _publish_change(result){
         if (result.meta.row_count > 0){
-            let channel = result.meta.is_update ? `${this.name}:update` : `${this.name}:create`;
-            this.db.publish(channel, JSON.stringify(result));
-            this.db.publish(`${this.name}:change`, JSON.stringify(result));
+            result.model = this.name;
+            console.log("fire event")
+            this.db.publish('model:change', JSON.stringify(result))
         }
     }
 

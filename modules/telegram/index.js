@@ -11,7 +11,6 @@ var root = {
     init(app){
         //khi chay bang pm2, chi co 1 process hung event.
         if (process.env.NODE_APP_INSTANCE === undefined || process.env.NODE_APP_INSTANCE == '0'){
-            app.db.subscribe('tp.trip:change');
             common.listen(app.db);
         }
     }

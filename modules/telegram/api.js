@@ -91,31 +91,28 @@ ${line.order.notes || ''}`,
             }
         }
 
-        async function handle_trip_change(channel, data){
-            if (channel == 'tp.trip:change'){
-                let msg = JSON.parse(data);
-                log.info(msg, 'New message');
-                let trip = await Trip.read([['id', '=', msg.id]]);
-                if (trip && trip.length == 1){
-                    trip = trip[0];
-                    if (msg.meta.is_update){
-                        if (msg.meta.changed.includes("driver") || msg.meta.changed.includes("lines")){
-                            notify(trip, trip.driver, msg.meta.changed.includes("lines"))
-                        }
-                        if ((msg.meta.changed.includes("assistant")  || msg.meta.changed.includes("lines")) && 
-                            trip.driver != trip.assistant){
-                            notify(trip, trip.assistant, msg.meta.changed.includes("lines"))
-                        }
-                    }else{
-                        notify(trip, trip.driver)
-                        if (trip.driver != trip.assistant){
-                            notify(trip, trip.assistant)
-                        }
+        async function handle_trip_change(msg){
+            log.info(msg, 'New message');
+            let trip = await Trip.read([['id', '=', msg.id]]);
+            if (trip && trip.length == 1){
+                trip = trip[0];
+                if (msg.meta.is_update){
+                    if (msg.meta.changed.includes("driver") || msg.meta.changed.includes("lines")){
+                        notify(trip, trip.driver, msg.meta.changed.includes("lines"))
+                    }
+                    if ((msg.meta.changed.includes("assistant")  || msg.meta.changed.includes("lines")) && 
+                        trip.driver != trip.assistant){
+                        notify(trip, trip.assistant, msg.meta.changed.includes("lines"))
+                    }
+                }else{
+                    notify(trip, trip.driver)
+                    if (trip.driver != trip.assistant){
+                        notify(trip, trip.assistant)
                     }
                 }
             }
         }
-        db.on('message', handle_trip_change);
+        db.on('tp.trip:change', handle_trip_change);
     } catch (error) {
         console.log(error);
     }
