@@ -97,9 +97,7 @@ block main
                     label Điện thoại người nhận
                       span.kt-font-danger *
                     input.form-control(v-model="model.receiver_phone")
-                  .form-group
-                    label Ghi chú 
-                    textarea.form-control(type='text', v-model="model.notes", row="5")
+                  
                   .form-group
                     label Trạng thái
                     select.form-control(type='text', v-model="model.status", disabled)
@@ -170,8 +168,14 @@ block main
                     td.text-right {{item.size_h | number}}
                     td.text-right {{item.size_w | number}}
                     td.text-right {{item.size_d | number}}
-            if record
-              notes(oid=modelId + ':' + record, ref='notes')      
+            .row
+              .col-6 
+                .form-group
+                  h3 Ghi chú 
+                  textarea.form-control(type='text', v-model="model.notes", rows="5")
+              .col-6
+                if record
+                  notes(oid=modelId + ':' + record, ref='notes')      
   include ./dl-history
   dl-inventory(:visible.sync="dl_inventory.visible", @selected="inv_selected")
 block css
