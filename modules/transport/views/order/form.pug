@@ -24,8 +24,6 @@ block subheader
         button.btn.btn-icon.btn-success(@click="set_ready()", title="Chuẩn bị xong", :disabled="!editable")
           i.fa.fa-check
         |&nbsp;&nbsp;&nbsp;&nbsp;
-        button.btn.btn-icon.btn-danger(@click="line_cancel", title="Hủy")
-          i.fa.fa-ban
         button.btn.btn-icon.btn-danger(@click="line_delete()", title="Xóa dòng", :disabled="!editable")
           i.flaticon2-trash
         .dropdown.dropdown-inline()
@@ -335,22 +333,6 @@ block script
           }
           for(var l of this.model.lines_readonly){
             l.selected = v.target.checked;
-          }
-        },
-        async line_cancel(){
-          var lines = this.model.lines.filter(l => l.selected);
-          if (lines.length == 0){
-            return;
-          }
-          if (this.busy) return;
-          this.busy = true;
-          var res = await $fn.model.execute(this.modelId, 'cancel', [this.model.id, lines]);
-          this.busy = false;
-          if (res.ok){
-            toastr.success(res.message);
-            this._read(this.model.id);
-          }else{
-            toastr.error(res.message);
           }
         },
         //common methods
