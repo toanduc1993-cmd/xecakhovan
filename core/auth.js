@@ -207,9 +207,15 @@ Auth.prototype.serializeUser = function (user, done) {
     done(null, user.id);
 }
 Auth.prototype.deserializeUser = function (id, done) {
-    this.app.db.get('user', id, {}).then(function (user) {
+    const User = this.app.db.getModel('user');
+    User.read([['id', '=', id]], {
+        includes: ['party_id'],
+        fields: ['account.*', 'party_id.avatar']
+    }).then(function (users) {
+        let user = users[0];
         if (user){
             delete user.password;
+            user.avatar = user.party_id_avatar || '/themes/metronic/media/users/default.jpg';
             done(null, user);
         }else{
             done(new Error("User not found"));
