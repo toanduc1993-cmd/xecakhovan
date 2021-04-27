@@ -18,6 +18,14 @@ class SysLog extends Model {
             read: 'sys_view_log'
         }
     }
+
+    /**
+     * Just empty function. We do not want to hear from this table.
+     * @param {*} args 
+     */
+    _publish_change(args){
+
+    }
 }
 
 module.exports = SysLog;
