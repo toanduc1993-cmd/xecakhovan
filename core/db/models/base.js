@@ -31,8 +31,8 @@ class Model {
         this.log = db.app.logger;
         this.tableName = tableName;
         this.fields = fields;
-        this.fields.updated_at = { datatype: DATATYPES.TIMESTAMPTZ, required: true, importable: false, label: "Ngày tạo" }
-        this.fields.created_at = { datatype: DATATYPES.TIMESTAMPTZ, required: true, importable: false, label: "Ngày cập nhật" }
+        this.fields.updated_at = { datatype: DATATYPES.TIMESTAMPTZ, required: true, importable: false, label: "Ngày cập nhật" }
+        this.fields.created_at = { datatype: DATATYPES.TIMESTAMPTZ, required: true, importable: false, label: "Ngày tạo" }
         this.columns = Object.keys(fields);
         this.selectable = Object.keys(fields);
         this.primaryKeys = [];

@@ -7,7 +7,7 @@ block subheader
     .kt-subheader__main
       a.btn.btn-label-success.btn-bold(href=url('tp-orders-form'))
         | Thêm
-      search-box(model="tp.order", v-model="domains", :search-fields="search_fields" daterange='tp_order.created_at')
+      search-box(model="tp.order", v-model="domains", :search-fields="search_fields" daterange='tp_order.created_at', ref="searchbox")
     .kt-subheader__toolbar
       .kt-subheader__wrapper
         button.btn.btn-icon.btn-primary(@click="dlcomplete_open()", title="Hoàn thành")
@@ -39,7 +39,10 @@ block main
           .kt-portlet__head-label
             h3.kt-portlet__head-title #{title}
               small Hiện thị {{meta.display_from}}-{{meta.display_to}} trong tổng số {{meta.total}} phiếu
-          
+          .kt-portlet__head-toolbar 
+            .kt-portlet__head-actions
+              a.btn.btn-clean.btn-sm.btn-icon.btn-icon-md(href="javascript:;", @click="open_setting") 
+                i.flaticon-more-1
         .kt-portlet__body.kt-portlet__body--fit
           .kt-section
             .kt-section__content.my-datatable
@@ -52,41 +55,61 @@ block main
                           label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                             input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
                             span
-                        th(is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
-                        th(is="sorting-cell", title="Tham chiếu", field="reference", @sorting="data.sort")
-                        th Chủ hàng 
-                        th Khách hàng/NCC
-                        th Ghi chú
-                        th(is="sorting-cell", title="Ngày dự kiến", field="planned_date", @sorting="data.sort")
-                        th(is="sorting-cell", title="Từ", field="pickup", @sorting="data.sort")
-                        th(is="sorting-cell", title="Đến", field="drop_point", @sorting="data.sort")
-                        th(is="sorting-cell", title="Trạng thái", field="status", @sorting="data.sort")
+                        th(v-show="setting.columns.code !== false", is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
+                        th(v-show="setting.columns.reference !== false", is="sorting-cell", title="Tham chiếu", field="reference", @sorting="data.sort")
+                        th(v-show="setting.columns.owner !== false", ) Chủ hàng 
+                        th(v-show="setting.columns.receiver_name !== false", ) Khách hàng/NCC
+                        th(v-show="setting.columns.notes !== false", ) Ghi chú
+                        th(v-show="setting.columns.planned_date !== false", is="sorting-cell", title="Ngày dự kiến", field="planned_date", @sorting="data.sort")
+                        th(v-show="setting.columns.pickup !== false", is="sorting-cell", title="Từ", field="pickup", @sorting="data.sort")
+                        th(v-show="setting.columns.drop_point !== false", is="sorting-cell", title="Đến", field="drop_point", @sorting="data.sort")
+                        th(v-show="setting.columns.status !== false", is="sorting-cell", title="Trạng thái", field="status", @sorting="data.sort")
+                        th(v-show="setting.columns.cod_collected !== false", is="sorting-cell", title="Đã thu", field="cod_collected", @sorting="data.sort")
                         th Chuyến
+                        th(v-show="setting.columns.created_at !== false", is="sorting-cell", title="Ngày tạo", field="created_at", @sorting="data.sort")
+                        th(v-show="setting.columns.updated_at !== false", is="sorting-cell", title="Ngày cập nhật", field="updated_at", @sorting="data.sort")
                     tbody
                       tr(v-for="item in data.items", :class="row_color(item)")
                         td 
                           label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                             input(type="checkbox", v-model="item.selected")
                             span
-                        td
+                        td(v-show="setting.columns.code !== false")
                           a(:href="url(item)") {{item.code}}
-                        td(@click="edit(item)").cursor-pointer {{item.reference}}
-                        td {{item.owner_name}}
-                        td {{item.receiver_name}}
-                        td {{item.notes}}
-                        td(@click="edit(item)").cursor-pointer 
+                        td(v-show="setting.columns.reference !== false", @click="edit(item)").cursor-pointer {{item.reference}}
+                        td(v-show="setting.columns.owner !== false") {{item.owner_name}}
+                        td(v-show="setting.columns.receiver_name !== false") {{item.receiver_name}}
+                        td(v-show="setting.columns.notes !== false") {{item.notes}}
+                        td(v-show="setting.columns.planned_date !== false", @click="edit(item)").cursor-pointer 
                           | {{item.planned_date | date}}
                           br
                           | {{item.planned_time}}
-                        td(@click="edit(item)").cursor-pointer 
+                        td(v-show="setting.columns.pickup !== false", @click="edit(item)").cursor-pointer 
                           | {{item.pickup_line1}}, {{item.pickup_ward}}, {{item.pickup_district}}, {{item.pickup_province}}
-                        td(@click="edit(item)").cursor-pointer 
+                        td(v-show="setting.columns.drop_point !== false", @click="edit(item)").cursor-pointer 
                           | {{item.drop_point_line1}}, {{item.drop_point_ward}}, {{item.drop_point_district}}, {{item.drop_point_province}}
-                        td(@click="edit(item)").cursor-pointer 
+                        td(v-show="setting.columns.status !== false", @click="edit(item)").cursor-pointer 
                           span(:class='{"kt-font-success": item.status==3}') {{status_text(item)}}
+                        td(v-show="setting.columns.cod_collected !== false").text-right
+                          | {{item.cod_collected | number}}
                         td
-                          a(v-for="trip in item.trips", :href="trip_url(trip)", style="margin-left: 5px;") \#{{trip.trip}} 
+                          a(v-for="trip in item.trips", :href="trip_url(trip)", style="margin-left: 5px;") \#{{trip.trip}}
+                        td(v-show="setting.columns.created_at !== false")
+                          | {{item.created_at | datetime}}
+                        td(v-show="setting.columns.updated_at !== false")
+                          | {{item.updated_at | datetime}} 
   dl-complete(:visible.sync="dlcomplete.visible", :order="dlcomplete.order", @confirmed="search")
+  el-dialog(title="Cài đặt", :visible.sync="setting.visible")
+    .form-group 
+      label Cột hiện thị
+      .kt-checkbox-inline 
+        label.kt-checkbox.kt-checkbox--brand(v-for="col in setting.columns.list") 
+          input(type="checkbox", v-model="setting.columns[col.key]") 
+          | {{col.label}}
+          span
+    span.dialog-footer(slot="footer")
+      button.btn.btn-primary(@click="save_setting") Lưu 
+
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   link(rel='stylesheet', href='/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.css')
@@ -124,12 +147,39 @@ block script
           visible: false,
           order: null,
         },
+        setting: {
+          visible: false,
+          columns: {
+            list: [],
+            status: true, cod_collected: true, reference: true, owner: true,
+            receiver_name: true, notes: true, planned_date: true, pickup: true,
+            drop_point: true, updated_at: false, created_at: false, code: true, id: false
+          },
+        }
       },
       computed: {
       },
       mounted: function(){
+        var settings = localStorage.getItem("__settings_tporder");
+        settings = JSON.parse(settings)
+        if (settings && settings.columns){
+          this.setting.columns = Object.assign(this.setting.columns, settings.columns);
+        }
       },
       methods: {
+        save_setting(){
+          let o = Object.assign({}, this.setting.columns);
+          delete o.list;
+          localStorage.setItem("__settings_tporder", JSON.stringify({columns: o}));
+          this.setting.visible = false;
+        },
+        open_setting(){
+          if (this.$refs.searchbox){
+            this.setting.columns.list = this.$refs.searchbox.cols.map(col => { return {label: col.label, key: col.name.replace('tp_order.', '')}});
+          }
+          //load setting from local storage or set all = true
+          this.setting.visible = true;
+        },
         dlcomplete_open(){
           var selected = this.$refs.datasource.selected();
           if (selected.length != 1){

@@ -30,7 +30,7 @@ class TpOrder extends Model {
             reference: {datatype: DATATYPES.SHORT_STRING, label: 'Tham chiếu'},
             effective_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày thực hiện'},
             planned_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày dự kiến'},
-            planned_time: {datatype: DATATYPES.STRING, label: 'Thời gian'},
+            planned_time: {datatype: DATATYPES.STRING, label: 'Thời gian dự kiến'},
             status: {datatype: DATATYPES.INTEGER, required: true, label: 'Trạng thái'},
             notes: {datatype: DATATYPES.STRING, label: 'Ghi chú'},
             is_cod: {datatype: DATATYPES.BOOLEAN, label: 'COD', required: true, default: false},
