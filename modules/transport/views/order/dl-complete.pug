@@ -21,7 +21,7 @@ script(type="text/x-template", id="dlcomplete")
             input.form-control(type='text', :value='order.deliver_time', readonly)
           .form-group
             label.kt-checkbox.kt-checkbox--brand()
-              input(type="checkbox", v-model="order.is_paper")
+              input(type="checkbox", v-model="extra.has_doc")
               | Biên bản giao hàng
               span
           .form-group
@@ -46,7 +46,7 @@ script.
     data: function(){
       return {
         trip: null,
-        extra: {amount: 0}
+        extra: {amount: 0, has_doc: false, unplanned_fee: '', notes: ''}
       }
     },
     watch: {
@@ -91,6 +91,9 @@ script.
             vm.trip = res.body.result.trip;
             vm.order.deliver_time = moment(res.body.result.hist_drop.created_at).format('DD/MM/YYYY HH:mm');
             vm.extra.amount = vm.order.cod_amount;
+            vm.extra.has_doc = false;
+            vm.extra.notes = '';
+            vm.extra.unplanned_fee = '';
           }else{
             toastr.error(res.body.message);
           }

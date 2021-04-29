@@ -21,6 +21,9 @@
                     td {{item.who}}
                     td {{item.created_at | datetime}}
                     td
+                      span(v-if="item.info.unplanned_fee") Phí phát sinh: {{item.info.unplanned_fee}} <br>
+                      span(v-if="item.info.has_doc === true") Có biên bản <br>
+                      span(v-if="item.info.notes") {{item.info.notes}}
                       
       .modal-footer
         button.btn.btn-default(type='button', data-dismiss='modal') Đóng

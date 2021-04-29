@@ -184,7 +184,8 @@ class TpOrder extends Model {
     async complete(id, extra){
         let info = {
             unplanned_fee: extra.unplanned_fee,
-            notes: extra.notes
+            notes: extra.notes,
+            has_doc: extra.has_doc,
         }
         let res = await this._update_status(id, this.statuses.DELIVERED.id, this.statuses.COMPLETED.id, info);
         if (extra && extra.amount){

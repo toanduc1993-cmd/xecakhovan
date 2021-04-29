@@ -112,7 +112,10 @@ block main
                   .form-group
                     label Thu hộ
                     cleave.form-control(:options="{numeral: true}", v-model="model.cod_amount")
-            
+                  .form-group 
+                    label Đã thu: 
+                      strong {{model.cod_collected | number}}
+
           .col-md-9
             .my-datatable#lines
               table.table.table-striped.table-hover.table-bordered
