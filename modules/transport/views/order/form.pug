@@ -305,6 +305,9 @@ block script
           return this.$http.post(resources.EXECUTE, {model, method, args});
         },
         set_ready(){
+          if (this.model.lines.length == 0){
+            return toastr.error('Vận đơn phải có ít nhất một sản phẩm');
+          }
           this.execute(this.modelId, 'ready', [this.recordId]).then(res => {
             if (res.body.ok){
               toastr.success('Thành công');

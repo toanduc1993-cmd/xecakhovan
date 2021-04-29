@@ -119,6 +119,13 @@ class TpOrder extends Model {
                 if (target == this.statuses.READY.id){
                     const TpOrderWh = this.db.getModel('tp.order.wh');
                     const InvLine = this.db.getModel('wh.inventory.line');
+
+                    //bat buoc phai nhap sp.
+                    let line_count = await InvLine.count([['tporder', '=', id]]);
+                    if (line_count == 0){
+                        throw new Error('Vận đơn phải có ít nhất một sản phẩm');
+                    }
+
                     let lines = await TpOrderWh.search([['torder_line.tporder', '=', id]], {
                         includes: ['torder_line'],
                         fields: ['inventory_line', 'tp_order_wh.quantity']
