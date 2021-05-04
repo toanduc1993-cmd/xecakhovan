@@ -38,27 +38,29 @@ class ResourceSequence extends Model {
         let dict = {};
 
         let matches = definition.key.match(regex);
-        for (let match of matches) {
-            if (dict[match]) {
-                prefix = prefix.replace(match, dict[match]);
-            } else {
-                let str = match.substr(1, match.length - 2);
-                let value = ""
-                if (data[str]) {
-                    value = data[str];
+        if (matches){
+            for (let match of matches) {
+                if (dict[match]) {
+                    prefix = prefix.replace(match, dict[match]);
                 } else {
-                    let parts = str.split(':');
-                    switch (parts[0]) {
-                        case 'date':
-                            value = moment().format(parts[1] || "YYMM");
-                            break;
-                        default:
-                            value = "";
-                            break;
+                    let str = match.substr(1, match.length - 2);
+                    let value = ""
+                    if (data[str]) {
+                        value = data[str];
+                    } else {
+                        let parts = str.split(':');
+                        switch (parts[0]) {
+                            case 'date':
+                                value = moment().format(parts[1] || "YYMM");
+                                break;
+                            default:
+                                value = "";
+                                break;
+                        }
                     }
+                    dict[match] = value;
+                    prefix = prefix.replace(match, value);
                 }
-                dict[match] = value;
-                prefix = prefix.replace(match, value);
             }
         }
 
