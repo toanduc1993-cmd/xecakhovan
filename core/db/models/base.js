@@ -562,7 +562,6 @@ class Model {
     _publish_change(result){
         if (result.meta.row_count > 0){
             result.model = this.name;
-            console.log("fire event")
             this.db.publish('model:change', JSON.stringify(result))
         }
     }
