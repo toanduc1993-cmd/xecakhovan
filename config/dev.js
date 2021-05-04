@@ -40,6 +40,8 @@ const config = {
     },
     views: 'metronic',
     theme: 'metronic',
-    modules: ['system', 'portal', 'product', 'warehouse', 'transport', 'api', 'telegram', 'nofrontend'] //frontend module must alway be loaded last
+    modules: ['system', 'portal', 'product', 'warehouse', 'transport', 'api', 'telegram',
+        'sale',
+        'nofrontend'] //frontend module must alway be loaded last
 }
 module.exports = config;

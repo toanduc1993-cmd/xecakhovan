@@ -1,0 +1,302 @@
+const core = require('template-core');
+const {DATATYPES, Model} = core.models;
+
+const auth = require('../auth');
+const required = true;
+
+const status = {
+    DRAFT: 1,
+    NEED_PURCHASE: 10,
+    CONFIRMED: 20,
+    APPROVED: 30,
+    ISSUED: 50,
+    SHIP_STARTED: 60,
+    SHIP_COMPLETED: 61,
+    SHIP_RETURNED: 62,
+    COMPLETED: 80,
+    CANCELED: 90,
+    _properties: {
+        1:  { text: 'Mới', update: true},
+        10: { text: 'Cần gom hàng'},
+        20: { text: 'Đã xác nhận'},
+        30: { text: 'Đã duyệt'},
+        50: { text: 'Đã xuất kho'},
+        60: { text: 'Đang giao'},
+        61: { text: 'Đã giao'},
+        62: { text: 'Bị trả lại'},
+        80: { text: 'Hoàn thành'},
+        90: { text: 'Hủy'},
+    }
+}
+const status_flow = [
+    {from: status.DRAFT, to: status.APPROVED, perm: auth.ORDER_APPROVE},
+    {from: status.DRAFT, to: status.CANCELED, perm: auth.ORDER_CANCEL},
+    {from: status.NEED_PURCHASE, to: status.ISSUED, perm: auth.ORDER_COMPLETE},
+    {from: status.NEED_PURCHASE, to: status.CANCELED, perm: auth.ORDER_CANCEL},
+    {from: status.NEED_PURCHASE, to: status.APPROVED, perm: auth.ORDER_APPROVE},
+    {from: status.CONFIRMED, to: status.NEED_PURCHASE, perm: auth.ORDER_COMPLETE},
+    {from: status.CONFIRMED, to: status.CANCELED, perm: auth.ORDER_CANCEL},
+    {from: status.CONFIRMED, to: status.APPROVED, perm: auth.ORDER_APPROVE},
+    {from: status.APPROVED, to: status.ISSUED, perm: auth.ORDER_COMPLETE},
+    {from: status.ISSUED, to: status.SHIP_STARTED, perm: auth.ORDER_COMPLETE},
+    {from: status.SHIP_STARTED, to: status.SHIP_COMPLETED, perm: auth.ORDER_COMPLETE},
+    {from: status.SHIP_STARTED, to: status.SHIP_RETURNED, perm: auth.ORDER_COMPLETE},
+    {from: status.SHIP_COMPLETED, to: status.COMPLETED, perm: auth.ORDER_COMPLETE},
+    {from: status.SHIP_RETURNED, to: status.COMPLETED, perm: auth.ORDER_COMPLETE},
+]
+const payment_status = {
+    AWAIT: 1,
+    COMPLETED: 80,
+    _properties: {
+        1: {text: 'Chưa thanh toán'},
+        80: {text: 'Đã thanh toán'},
+    }
+}
+const payment_method = {
+    COD: 1,
+    TRANSFER: 2,
+    DEBT: 3,
+    _properties: {
+        1: {text: 'COD - Thu tiền khi giao hàng'},
+        2: {text: 'Chuyển khoản trước'},
+        3: {text: 'Công nợ'},
+    }
+}
+
+class SaleOrder extends Model {
+    constructor(db){
+        super("sale_order", {
+            id: {pk: true, datatype: 'serial', label: 'ID'},
+            customer: {datatype: DATATYPES.INTEGER, required, label: 'Khách hàng', relationship: {model: 'wh.customer'}},
+            status: {datatype: DATATYPES.SMALLINT, required, label: 'Trạng thái', default: 1},
+            payment_method: {datatype: DATATYPES.SMALLINT, required, label: 'Phương thức thanh toán'},
+            payment_status: {datatype: DATATYPES.SMALLINT, required, label: 'Trạng thái thanh toán', default: 1},
+            discount: {datatype: DATATYPES.FLOAT, label: 'Khuyến mãi', default: 0},
+            
+            billing_name: {datatype: DATATYPES.STRING, label: 'Tên xuất hóa đơn'},
+            billing_address: {datatype: DATATYPES.INTEGER, label: 'Địa chỉ hóa đơn', relationship: {model: 'res.address'}},
+            billing_notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú hóa đơn'},
+            
+            shipping_name: {datatype: DATATYPES.STRING, label: 'Tên người nhận'},
+            shipping_address: {datatype: DATATYPES.INTEGER, label: 'Địa chỉ nhận', relationship: {model: 'res.address'}},
+            shipping_notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú'},
+            shipping_mobile: {datatype: DATATYPES.STRING, label: 'SĐT người nhận'},
+
+            code: {datatype: DATATYPES.SHORT_STRING, required, label: 'Mã đơn hàng'},
+            created_by: {datatype: DATATYPES.STRING, required, label: 'Người tạo'},
+            expected_delivery: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Giao hàng dự kiến'},
+            support: {datatype: DATATYPES.INTEGER, label: 'Support', relationship: {model: 'res.party'}},
+            owner: {datatype: DATATYPES.INTEGER, required, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
+            notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú'},
+        }, db);
+    }
+
+    permissions(){
+        return {
+            read: auth.VIEW_ORDER.id,
+            write: auth.CREATE_ORDER.id,
+            delete: auth.DELETE_ORDER.id,
+            set_status: true, //trang thai se duoc check cu the sau
+            payment_complete: auth.ORDER_CONFIRM_PAYMENT,
+        }
+    }
+
+    statuses(){
+        return Object.keys(status._properties).map(s => {
+            return {
+                id: s, text: status._properties[s].text
+            }
+        })
+    }
+
+    payment_methods(){
+        return Object.keys(payment_method._properties).map(s => {
+            return {
+                id: s, text: payment_method._properties[s].text
+            }
+        })
+    }
+
+    payment_statuses(){
+        return Object.keys(payment_status._properties).map(s => {
+            return {
+                id: s, text: payment_status._properties[s].text
+            }
+        })
+    }
+
+    async payment_complete(id){
+        let _client = await this.pool.connect();
+        try{
+            _client.query("BEGIN");
+            let rs = super.write({id, payment_status: payment_status.COMPLETED}, {_client});
+            const History = this.db.getModel('sale.order.history');
+            await History.write({
+                tporder: id,
+                category: 'update-status',
+                action: 'Xác nhận thanh toán',
+                who: this.user.username,
+                info: {}
+            }, {_client});
+            _client.query("COMMIT");
+            await this.db.log(this.user.username, 'Xác nhận thanh toán', 'sale.order.update', {}, id);
+            return rs;
+        }catch (e) {
+            await _client.query("ROLLBACK");
+            throw e;
+        } finally {
+            _client.release();
+        }
+    }
+
+    async set_status(id, target){
+        let order = await this.findById(id);
+        //this status checking is not 100% guaranted correct because of race condition.
+        let flow = status_flow.find(s => s.from == order.status && s.to == target);
+        if (flow) {
+            if (!this._user_can(flow.perm)){
+                throw new Error('Bạn không được phép thực hiện');
+            }
+            let _client = await this.pool.connect();
+            try{
+                _client.query("BEGIN");
+                let rs = await super.write({
+                    id,
+                    status: target
+                }, {_client});
+                const History = this.db.getModel('sale.order.history');
+                await History.write({
+                    tporder: id,
+                    category: 'update-status',
+                    action: 'Chuyển trạng thái: ' + status._properties[target].text,
+                    who: this.user.username,
+                    info: {from: order.status}
+                }, {_client});
+                _client.query("COMMIT");
+                await this.db.log(this.user.username, 'Cập nhật trạng thái', 'sale.order.update', {id, from: order.status, to: target}, id);
+                return rs;
+            }catch (e) {
+                await _client.query("ROLLBACK");
+                throw e;
+            } finally {
+                _client.release();
+            }
+        } else {
+            throw new Error("Không thể thay đổi trạng thái.")
+        }
+    }
+
+    _write_after_draft(data, options){
+        let allow_changes = {
+            id: data.id,
+            notes: data.notes,
+            billing_notes: data.billing_notes,
+            shipping_notes: data.shipping_notes
+        }
+        return super.write(allow_changes, options);
+    }
+
+    async write(data, options){
+        const Line = this.db.getModel('sale.order.line', this.context);
+        const Sequence = this.db.getModel('res.sequence', this.context);
+        const StorerUser = this.db.getModel('wh.storer.user', this.context);
+
+        let lines = data.lines;
+        let current_lines = [];
+        
+        if (data.id){
+            let order = await this.findById(data.id);
+            if (status._properties[order.status].update !== true){
+                return this._write_after_draft(data, options);
+            }
+            current_lines = await Line.search([['order_id', '=', data.id]], {});
+            delete data.code;
+            delete data.status;
+        }else{
+            let sequence = await Sequence.findById('sale.order.seq');
+            data.code = await Sequence.generate(sequence, data);
+            data.status = status.DRAFT;
+            data.created_by = this.user.username;
+        }
+        //
+        if (!(await StorerUser.has_access(data.owner))){
+            throw new Error('E001: Bạn không có quyền thực hiện với chủ hàng này');
+        }
+        
+        //prepare lines
+        let unchanged_ids = lines.filter(l => l.id).map(l => l.id);
+        let should_removed = new Set(current_lines.map(l => l.id).filter(l => {
+            return !unchanged_ids.includes(l);
+        }));
+        should_removed = Array.from(should_removed);
+        let new_lines = lines.filter(l => l.quantity > 0);
+        
+        let _client = await this.pool.connect();
+        try{
+            let lines_changed = false;
+            //start transaction
+            await _client.query("BEGIN");
+            let order = await super.write(data, {_client});
+            for(let line of should_removed){
+                await Line.remove([['id', '=', line]], {_client});
+            }
+            for(let line of new_lines){
+                line.order_id = order.id;
+                line.owner = data.owner;
+                let rs = await Line.write(line, {_client});
+                if (rs.meta.row_count > 0){
+                    lines_changed = true;
+                }
+            }
+            await _client.query("COMMIT");
+            _client.release();
+            if (order.meta.row_count > 0 || lines_changed){
+                //username, action, category, info, objectid
+                this.db.log(this.user.username, order.meta.is_update ? 'cập nhật' : 'tạo đơn', 'sale.order', data, order.id);
+            }
+            return order;
+        }catch(e){
+            await _client.query("ROLLBACK");
+            _client.release();
+            throw e;
+        } finally {
+        }
+    }
+    async search(domains, options){
+        let records = await super.search(domains, options);
+        for(let record of records){
+            if (record.status){
+                record.status_text = status._properties[record.status].text;
+            }
+            if (record.payment_method){
+                record.payment_method_text = payment_method._properties[record.payment_method].text;
+            }
+            if (record.payment_status){
+                record.payment_status_text = payment_status._properties[record.payment_status].text;
+            }
+        }
+        return records;
+    }
+    async read(domains, options){
+        let records = await this.search(domains, options);
+        const Line = this.db.getModel('sale.order.line');
+        for(let i=0; i<records.length; i++){
+            let record = records[i];
+            record._editable = status._properties[record.status].update;
+            let items = await Line.search([['order_id', '=', record.id]], {
+                includes: ['product'],
+                fields: ['sale_order_line.*', 'product.code', 'product.name']
+            });
+            record.lines = items;
+            record.next_status = status_flow.filter(s => s.from == record.status).map(s => {
+                return {
+                    id: s.to,
+                    text: status._properties[s.to].text
+                }
+            })
+        }
+        return records;
+    }
+}
+
+module.exports = SaleOrder;
