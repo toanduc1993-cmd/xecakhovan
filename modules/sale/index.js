@@ -17,6 +17,7 @@ var root = {
         'sale.quotation',
         'sale.quotation.line',
         'sale.order.quotation',
+        'sale.order.inventory',
     ]
 };
 root.install = async function(db){

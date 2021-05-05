@@ -1238,6 +1238,13 @@ class WhInventory extends Model {
                 data.buyer.id = inventories.id;
                 await this.buyer.write(data.buyer, {_client});
             }
+            if (data.sale_order){
+                const OrderInv = this.db.getModel('sale.order.inventory');
+                await OrderInv.write({
+                    id: data.sale_order,
+                    inventory: inventories.id
+                }, {_client});
+            }
             await _client.query("COMMIT");
             //TODO: add more information to return
             return inventories;

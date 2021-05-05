@@ -148,7 +148,7 @@ block main
                     th {{cols.qty_approve.text}}
                     th(style="min-width: 140px;", v-if="!(cols.expired_date && cols.expired_date.hide)") HSD
                     th(style="min-width: 140px;", v-if="!(cols.expired_date && cols.expired_date.hide)") NSX
-                    th(style="min-width: 80px;") Giá
+                    th(style="min-width: 80px;") Đơn giá (chưa VAT)
                     th(style="min-width: 120px;", v-if="!(cols.loc_from && cols.loc_from.hide)") Từ Vị trí
                     th(style="min-width: 100px;", v-if="!(cols.location && cols.location.hide)") Vị trí 
                     th(style="min-width: 140px;", v-if="!(cols.ship_date && cols.ship_date.hide)") Ngày xuất thực tế
@@ -416,7 +416,13 @@ block script
         }
       },
       mounted: function(){
-        this._read();
+        const urlParams = new URLSearchParams(window.location.search);
+        const oid = urlParams.get('from-order');
+        if (oid){
+          this.from_order(oid);
+        }else{
+          this._read();
+        }
         new PerfectScrollbar('.scrollbar');
         //this.check();
       },
@@ -805,6 +811,34 @@ block script
             }
           })
         },
+        execute(model, method, args){
+          return this.$http.post(resources.EXECUTE, {model, method, args});
+        },
+        from_order(id){
+          let vm = this;
+          this.execute('sale.order', 'read', [[['id', '=', id]]]).then(res => {
+            if (res.body.ok){
+              let order = res.body.result[0];
+              this.recordId = 0;
+              this.model = {
+                status:1,
+                owner: order.owner,
+                _status: {text: 'Mới', id: 1},
+                reference: order.code,
+                notes: order.notes,
+                sale_order: id,
+                destination: #{blackhole},
+                "lines": order.lines.map(l => {
+                  return {status: 1, selected: false, product: l.product, product_code: l.product_code, product_name: l.product_name, unit: l.unit, quantity: l.quantity, price: l.price}
+                }),
+                "type": 20,
+                "carrier":{"driver":"","phone":""},
+                "buyer":{"party":"","shipto": order.shipping_address,"phone": order.shipping_mobile, customer: order.customer},
+                "operation":2,
+              }
+            }
+          })
+        },
         _read: function(id){
           var self = this;
           if (this.recordId){
@@ -819,21 +853,6 @@ block script
               if (res.data.lines.length > 100){
                 res.data.lines_readonly = res.data.lines;
                 res.data.lines = [];
-                //no more postpone. all to readonly
-                //postpone to avoid crash.
-                //- let lines = res.data.lines;
-                //- res.data.lines = [];
-                //- KTApp.block('#lines');
-                //- let max = lines.length - 1;
-                //- for(let i=0; i<lines.length; i++){
-                //-   let line = lines[i];
-                //-   setTimeout(() => {
-                //-     self.model.lines.push(line);
-                //-     if (i >= max){
-                //-       KTApp.unblock('#lines');
-                //-     }
-                //-   }, i*100)
-                //- }
               }
               self.model = res.data;
             }).catch(res => {
