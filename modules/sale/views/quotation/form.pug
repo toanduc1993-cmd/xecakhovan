@@ -21,6 +21,7 @@ block subheader
         |&nbsp;&nbsp;&nbsp;&nbsp;
         button.btn.btn-success(v-for="s in model.next_status", @click="set_status(s)", v-if="s.id != 90") {{s.text}}
         |&nbsp;&nbsp;&nbsp;&nbsp;
+        a.btn.btn-primary(href=url('sale-orders-form', {"from-quotation": record}), target="_blank") Tạo đơn hàng
         button.btn.btn-icon.btn-danger(@click="line_delete()", title="Xóa dòng", :disabled="!editable")
           i.flaticon2-trash
         .dropdown.dropdown-inline()
@@ -254,6 +255,17 @@ block script
         product_change(product){
           //dont know what line changed :(
           this.check_availability([product.id]);
+          console.log(product);
+          for(var l of this.model.lines){
+            if (l.product == product.id){
+              if (!l.unit){
+                l.unit = product.default_uom;
+              }
+              if (!l.price){
+                l.price = product.list_price;
+              }
+            }
+          }
         },
         //common methods
         remove: function(){
@@ -341,7 +353,6 @@ block script
             if (res.body.ok){
               if (product){
                 for(p of products){
-                  console.log('setting', p,  res.body.result[p])
                   vm.$set(vm.availability, p, res.body.result[p]);
                 }
               }else{

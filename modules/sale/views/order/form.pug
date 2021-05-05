@@ -261,7 +261,11 @@ block script
         this.model.status = 1;
       },
       mounted: function(){
-        if (this.copyId){
+        const urlParams = new URLSearchParams(window.location.search);
+        const qid = urlParams.get('from-quotation');
+        if (qid){
+          this.from_quotation(qid)
+        }else if (this.copyId){
           this._copy(this.copyId)
         }else{
           this._read();
@@ -311,6 +315,16 @@ block script
         product_change(product){
           //dont know what line changed :(
           this.check_availability([product.id]);
+          for(var l of this.model.lines){
+            if (l.product == product.id){
+              if (!l.unit){
+                l.unit = product.default_uom;
+              }
+              if (!l.price){
+                l.price = product.list_price;
+              }
+            }
+          }
         },
         //common methods
         remove: function(){
@@ -401,7 +415,6 @@ block script
             if (res.body.ok){
               if (product){
                 for(p of products){
-                  console.log('setting', p,  res.body.result[p])
                   vm.$set(vm.availability, p, res.body.result[p]);
                 }
               }else{
@@ -410,6 +423,40 @@ block script
               console.log(vm.availability);
             }
           });
+        },
+        from_quotation(id){
+          let vm = this;
+          this.execute('sale.quotation', 'read', [[['id', '=', id]]]).then(res => {
+            if (res.body.ok){
+              //set everything.
+              let quote = res.body.result[0];
+              vm.recordId = 0;
+              vm.model = {
+                "customer": quote.customer,
+                "status":1,
+                "billing_name":quote.customer_name,
+                "billing_address": 1,
+                "billing_notes":null,
+                "shipping_name":quote.customer_name,
+                "shipping_address":1,
+                "shipping_notes":null,
+                "shipping_mobile":"",
+                "owner":quote.owner,
+                "notes":quote.notes,
+                "lines":quote.lines.map(l => {
+                  return {
+                    product_code: l.product_code,
+                    product_name: l.product_name,
+                    discount: 0,
+                    product: l.product, price: l.price, quantity: l.quantity, vat: l.vat, unit: l.unit, selected: false, edit: false}
+                }),
+                next_status: [],
+                quotation: id,
+                payment_status: 1,
+              }
+              this.check_availability();
+            }
+          })
         },
         _read: function(id){
           var self = this;

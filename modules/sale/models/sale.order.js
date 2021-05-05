@@ -272,6 +272,13 @@ class SaleOrder extends Model {
                     lines_changed = true;
                 }
             }
+            if (data.quotation){
+                const Quote = this.db.getModel('sale.order.quotation');
+                await Quote.write({
+                    id: order.id,
+                    quotation: data.quotation
+                }, {_client});
+            }
             await _client.query("COMMIT");
             _client.release();
             if (order.meta.row_count > 0 || lines_changed){
