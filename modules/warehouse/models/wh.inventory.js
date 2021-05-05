@@ -364,19 +364,24 @@ class WhInventory extends Model {
     }
 
     async get_instock_sum(warehouse, product, owner){
-        let query = {
-            text: `SELECT SUM(i.quantity) as quantity FROM vw_inventory_instock i JOIN wh_location l ON i.location = l.id
-            WHERE l.warehouse=$1 AND i.product=$2`,
-            values: [warehouse, product]
-        }
+        return this.count_instock(product, owner, warehouse);
+    }
+
+    async count_instock(product, owner, warehouse){
+        let sql =  `SELECT SUM(i.qty_instock) as quantity FROM wh_inventory_line i JOIN wh_location l ON i.location = l.id
+        WHERE i.qty_instock > 0 AND i.product=$1`;
+        let params = [product];
         if (owner){
-            query = {
-                text: `SELECT SUM(i.qty_instock) as quantity FROM wh_inventory_line i JOIN wh_location l ON i.location = l.id
-                WHERE i.qty_instock > 0 AND l.warehouse=$1 AND i.product=$2 AND i.owner=$3`,
-                values: [warehouse, product, owner]
-            }
+            params.push(owner);
+            sql += ` AND i.owner=$${params.length}`;
         }
-        let rs = await this.pool.query(query);
+        if (warehouse){
+            params.push(warehouse);
+            sql += ` AND l.warehouse=$${params.length}`;
+        }
+        let rs = await this.pool.query({
+            text: sql, values: params
+        });
         return (rs.rows[0].quantity || 0);
     }
 
