@@ -119,20 +119,24 @@ block main
               table.table.table-striped.table-hover.table-bordered
                 thead.my-datatable__head
                   tr.heading(role='row')
-                    th
+                    th(rowspan="2")
                       label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                         input(type="checkbox", @change="toggle")
                         span
-                    th(style="min-width: 230px;") Sản phẩm
-                    th Số lượng
-                    th ĐVT 
-                    th Đơn giá (chưa VAT)
-                    th Khuyến mãi
-                    th Khuyễn mãi (%)
-                    th Thuế VAT (%)
-                    th Thành tiền 
-                    th
-                    
+                    th(rowspan="2", style="min-width: 230px;") Sản phẩm
+                    th(colspan="3") Số lượng
+                    th(rowspan="2") ĐVT 
+                    th(rowspan="2") Đơn giá (chưa VAT)
+                    th(colspan="2") Khuyến mãi
+                    th(rowspan="2") Thuế VAT (%)
+                    th(rowspan="2", data-toggle="kt-tooltip", title="= [Số lượng] * ([Đơn giá] - [Khuyến mãi]) * VAT") Thành tiền 
+                    th(rowspan="2")
+                  tr.heading(role='row')
+                    th Đặt
+                    th TK
+                    th(data-toggle="kt-tooltip", title="Số lượng trong đơn hàng khác") Chờ
+                    th Giá trị
+                    th %
                 tbody
                   template(v-for="item in model.lines")
                     tr(v-if="item.edit===true")
@@ -141,9 +145,11 @@ block main
                           input(type="checkbox", v-model="item.selected")
                           span
                       td.editable
-                        model-search(model="product", v-model="item.product", label="display_name")
+                        model-search(model="product", v-model="item.product", label="display_name", @change="product_change")
                       td.editable
                         input(v-model.number="item.quantity")
+                      td.text-right {{avail(item, 'instock') | number}}
+                      td.text-right {{avail(item, 'pending') | number}}
                       td.editable
                         model-select(model="product", v-model="item.unit", :domains="item.product", 
                           method="get_units", label="name")
@@ -165,7 +171,9 @@ block main
                           span
                       td {{item.product_code}}.{{item.product_name}}
                       td.text-right {{item.quantity | number}}
-                      td {{item.unit_name}}
+                      td.text-right {{avail(item, 'instock') | number}}
+                      td.text-right {{avail(item, 'pending') | number}}
+                      td {{item.unit_display_name}}
                       td.text-right {{item.price | number}}
                       td.text-right {{item.discount | number}}
                       td.text-right {{item.discount_rate | number}}
@@ -237,6 +245,7 @@ block script
           lines: [],
           next_status: [],
         },
+        availability: {},
         showAddLine: false,
         dl_history: {
           visible: false,
@@ -245,7 +254,7 @@ block script
       },
       computed: {
         editable(){
-          return this.model._editable;
+          return this.model._editable !== false;
         }
       },
       created: function(){
@@ -265,7 +274,11 @@ block script
           if (item.discount_rate){
             item.discount = item.quantity * item.price * item.discount_rate / 100;
           }
-          return item.quantity * item.price * (1+item.vat/100) - item.discount;
+          return item.quantity * (item.price - item.discount) * (1+item.vat/100) ;
+        },
+        avail(item, what){
+          let d = this.availability[item.product] || {pending: '', instock: ''};
+          return d[what];
         },
         dl_history_show(){
           this.$refs.history.read();
@@ -297,6 +310,7 @@ block script
         },
         product_change(product){
           //dont know what line changed :(
+          this.check_availability([product.id]);
         },
         //common methods
         remove: function(){
@@ -380,12 +394,27 @@ block script
             }
           })
         },
+        check_availability(product){
+          let vm = this;
+          let products = product || res.data.lines.map(p => p.product);
+          vm.execute(vm.modelId, 'check_availability', [vm.recordId, vm.model.owner, products]).then(res => {
+            if (res.body.ok){
+              if (product){
+                for(p of products){
+                  console.log('setting', p,  res.body.result[p])
+                  vm.$set(vm.availability, p, res.body.result[p]);
+                }
+              }else{
+                vm.availability = res.body.result;
+              }
+              console.log(vm.availability);
+            }
+          });
+        },
         _read: function(id){
           var self = this;
           if (this.recordId){
-            console.log('hid', this.recordId);
             $fn.model.read(this.modelId, this.recordId).then(res => {
-              console.log(res.data);
               res.data.lines = res.data.lines.map(l => {
                 l.selected = false;
                 l.edit = false;
@@ -393,8 +422,9 @@ block script
               })
               res.data.lines = res.data.lines;
               self.model = res.data;
+              self.check_availability();
             }).catch(res => {
-              
+              console.log(res);
             })
           }else{
             this.add_blank();

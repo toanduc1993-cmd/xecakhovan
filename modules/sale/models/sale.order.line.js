@@ -10,6 +10,7 @@ class SaleOrderLine extends Model {
             order_id: {datatype: DATATYPES.INTEGER, required, label: 'Đơn hàng', relationship: {model: 'sale.order', ondelete: "CASCADE"}},
             product: {datatype: DATATYPES.INTEGER, required, label: 'Sản phẩm', relationship: {model: 'product'}},
             quantity: {datatype: DATATYPES.FLOAT, required, label: 'Số lượng'},
+            qty_base: {datatype: DATATYPES.FLOAT, required, label: 'Số lượng cơ bản'},
             price: {datatype: DATATYPES.FLOAT, required, label: 'Giá'},
             discount: {datatype: DATATYPES.FLOAT, label: 'Khuyến mãi', default: 0},
             discount_rate: {datatype: DATATYPES.SMALLINT, label: 'Khuyến mãi (%)', default: 0}, //from 0 - 10000
@@ -26,6 +27,30 @@ class SaleOrderLine extends Model {
             write: auth.CREATE_ORDER.id,
             delete: auth.DELETE_ORDER.id,
         }
+    }
+
+    async write(data, options){
+        const Unit = this.db.getModel('res.unit');
+        if (data.discount_rate){
+            data.discount_rate = parseInt(data.discount_rate * 10000);
+        }
+        if (data.vat){
+            data.vat = parseInt(data.vat * 10000);
+        }
+        if (data.quantity){
+            let unit = await Unit.findById(data.unit);
+            data.qty_base = Unit.to_base_quantity(unit, data.quantity);
+        }
+        return super.write(data, options);
+    }
+
+    async search(domains, opts){
+        let results = await super.search(domains, opts);
+        for(let r of results){
+            r.discount_rate = r.discount_rate / 10000;
+            r.vat = r.vat / 10000;
+        }
+        return results;
     }
 }
 

@@ -98,6 +98,7 @@ class SaleOrder extends Model {
             delete: auth.DELETE_ORDER.id,
             set_status: true, //trang thai se duoc check cu the sau
             payment_complete: auth.ORDER_CONFIRM_PAYMENT,
+            check_availability: auth.VIEW_ORDER.id,
         }
     }
 
@@ -123,6 +124,30 @@ class SaleOrder extends Model {
                 id: s, text: payment_status._properties[s].text
             }
         })
+    }
+
+    async check_availability(order_id, owner, product_ids){
+        let rs = {};
+        const Line = this.db.getModel('sale.order.line');
+        const Inventory = this.db.getModel('wh.inventory');
+        for(let product of product_ids){
+            let pending = await Line.search([
+                ['order_id', '<>', order_id], 
+                ['product', '=', product],
+                ['o.status', '>', 1],
+                ['o.status', '<=', 30],
+            ], {
+                joins: [{to: 'sale.order', by: 'order_id', as: 'o'}]
+            }, {select: 'SUM(qty_base-issued) AS quantity'});
+            pending = pending[0];
+            let instock = await Inventory.count_instock(product, owner);
+            rs[product] = {
+                pending: pending ? parseInt(pending.quantity) : 0,
+                instock,
+            }
+        }
+        console.log(rs);
+        return rs;
     }
 
     async payment_complete(id){
@@ -284,9 +309,10 @@ class SaleOrder extends Model {
             let record = records[i];
             record._editable = status._properties[record.status].update;
             let items = await Line.search([['order_id', '=', record.id]], {
-                includes: ['product'],
-                fields: ['sale_order_line.*', 'product.code', 'product.name']
+                includes: ['product', 'unit'],
+                fields: ['sale_order_line.*', 'product.code', 'product.name', 'unit.display_name']
             });
+            console.log(items);
             record.lines = items;
             record.next_status = status_flow.filter(s => s.from == record.status).map(s => {
                 return {
