@@ -552,7 +552,7 @@ class WhInventory extends Model {
                     //update old row quantity
                     await this.lines.write({
                         id: line.id, 
-                        status: this.line_status.NEW.id, 
+                        //status: line.status, do not change.
                         qty_approved: 0,
                         qty_base: remain, 
                         quantity: Unit.to_unit_quantity(planned_unit, remain)}, {_client});
