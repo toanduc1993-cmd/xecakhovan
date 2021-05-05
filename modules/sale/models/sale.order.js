@@ -146,7 +146,6 @@ class SaleOrder extends Model {
                 instock,
             }
         }
-        console.log(rs);
         return rs;
     }
 
@@ -312,7 +311,6 @@ class SaleOrder extends Model {
                 includes: ['product', 'unit'],
                 fields: ['sale_order_line.*', 'product.code', 'product.name', 'unit.display_name']
             });
-            console.log(items);
             record.lines = items;
             record.next_status = status_flow.filter(s => s.from == record.status).map(s => {
                 return {

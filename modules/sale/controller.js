@@ -41,4 +41,33 @@ ctrl.order_form = async function (req, res, next){
     }
 }
 
+ctrl.quotations = async function (req, res, next) {
+    try {
+        req.required(_actions.QUOTE_VIEW);
+        res.render('sale:quotation/list', {
+        });
+    } catch (e) {
+        next(e)
+    }
+}
+
+
+ctrl.quotation_form = async function (req, res, next){
+    try{
+        req.required(_actions.QUOTE_VIEW);
+        const Order = req.db.getModel("sale.quotation", {user: req.user});
+        let order = null;
+        if (req.query.id){
+            order = await Order.findById(req.query.id);
+        }
+        res.render('sale:quotation/form', {
+            statuses: Order.status(),
+            record: req.query.id,
+            copy: req.query.copy,
+        })
+    }catch(e){
+        next(e)
+    }
+}
+
 module.exports = ctrl;

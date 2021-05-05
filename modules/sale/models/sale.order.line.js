@@ -32,10 +32,16 @@ class SaleOrderLine extends Model {
     async write(data, options){
         const Unit = this.db.getModel('res.unit');
         if (data.discount_rate){
-            data.discount_rate = parseInt(data.discount_rate * 10000);
+            if (data.discount_rate > 100 || data.discount_rate < 0) {
+                throw new Error('Tỉ lệ chiết khẩu không hợp lệ')
+            }
+            data.discount_rate = parseInt(data.discount_rate * 100);
         }
         if (data.vat){
-            data.vat = parseInt(data.vat * 10000);
+            if (data.vat > 100 || data.vat < 0) {
+                throw new Error('Invalid VAT')
+            }
+            data.vat = parseInt(data.vat * 100);
         }
         if (data.quantity){
             let unit = await Unit.findById(data.unit);
@@ -47,8 +53,8 @@ class SaleOrderLine extends Model {
     async search(domains, opts){
         let results = await super.search(domains, opts);
         for(let r of results){
-            r.discount_rate = r.discount_rate / 10000;
-            r.vat = r.vat / 10000;
+            r.discount_rate = r.discount_rate / 100;
+            r.vat = r.vat / 100;
         }
         return results;
     }

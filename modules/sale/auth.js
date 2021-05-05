@@ -20,6 +20,10 @@ const arr = {
     ORDER_CONFIRM_PAYMENT: {text: "Xác nhận thanh toán", id: "sale_order_confirm_payment"},
     ORDER_APPROVE: {text: "Duyệt đơn", id: "sale_order_approve"},
 
+    QUOTE_CREATE: {text: "Tạo báo giá", id: "sale_quote_c"},
+    QUOTE_VIEW: {text: "Xem báo giá", id: "sale_quote_r"},
+    QUOTE_APPROVE: {text: "Duyệt báo giá", id: "sale_quote_approve"},
+    QUOTE_DELETE: {text: "Xóa báo giá", id: "sale_quote_d"},
 };
 
 module.exports = arr;

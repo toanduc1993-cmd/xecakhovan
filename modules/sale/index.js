@@ -14,6 +14,8 @@ var root = {
         'sale.order',
         'sale.order.line',
         'sale.order.history',
+        'sale.quotation',
+        'sale.quotation.line',
     ]
 };
 root.install = async function(db){
@@ -21,6 +23,8 @@ root.install = async function(db){
     const Enum = db.getModel('res.enum');
     const enums = [
         {id: 'sale.order.seq',name: 'Đơn hàng',module: 'sale',category: Enum.categories.SEQUENCE,evalue: 'sale.order.seq',description: ""},
+        {id: 'sale.quotation.seq',name: 'Báo giá',module: 'sale',category: Enum.categories.SEQUENCE,evalue: 'sale.quotation.seq',description: ""},
+        {id: 'sale.quotation.print',name: 'Báo giá',module: 'sale',category: Enum.categories.PRINTABLE,evalue: 'sale.quotation',description: ""},
     ]
     const settings = [
         //{id: 'kiotviet.api.retailer', name: 'Retailer', description: '', category: 'kiotviet.api', module: 'wh',datatype:'string', _value: ' '},
@@ -49,6 +53,8 @@ rt.get('sale-startpage', '/', controller.startpage);
 rt.get('sale-orders', '/orders', controller.orders);
 rt.get('sale-orders-form', '/order', controller.order_form);
 
+rt.get('sale-quotations', '/quotations', controller.quotations);
+rt.get('sale-quotations-form', '/quotation', controller.quotation_form);
 
 const fs = require('fs');
 rt.get('tp-get', '/:folder/:file', function(req, res, next){
@@ -68,12 +74,13 @@ rt.get('tp-get', '/:folder/:file', function(req, res, next){
 
 rt.build(root.router);
 nav.register([
-    {parent: 'root', id: 'sale-orders', url: "sale-orders", text: 'Đơn hàng', p: p.VIEW},
-    {parent: 'root', id: 'sale-report', url: "#", text: 'Báo cáo', p: p.VIEW, children: [
+    {parent: 'root', id: 'sale-orders', url: "sale-orders", text: 'Đơn hàng', p: p.VIEW_ORDER},
+    {parent: 'root', id: 'sale-quotations', url: "sale-quotations", text: 'Báo giá', p: p.QUOTE_VIEW},
+    {parent: 'root', id: 'sale-report', url: "#", text: 'Báo cáo', p: p.VIEW_ORDER, children: [
             // {text: 'Nhân viên vận chuyển', id: 'tp-report-shipper', url: 'tp-get', params: {folder: 'report', file: 'shipper'}, p: p.REPORT_SHIPPER},
         ]
     },
-    {parent: 'root', id: 'sale-setting', url: "#", text: 'Cài đặt', p: p.INV_INBOUND, children: [
+    {parent: 'root', id: 'sale-setting', url: "#", text: 'Cài đặt', p: p.MANAGE, children: [
             // {text: 'Xe', id: 'tp-setting-vehicle', url: 'tp-get', params: {folder: 'settings', file: 'vehicles'}},
             // {text: 'Lái Xe', id: 'tp-setting-driver', url: 'tp-get', params: {folder: 'settings', file: 'drivers'}},
         ]
