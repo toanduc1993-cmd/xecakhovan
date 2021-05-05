@@ -396,7 +396,7 @@ block script
         },
         check_availability(product){
           let vm = this;
-          let products = product || res.data.lines.map(p => p.product);
+          let products = product || this.model.lines.map(p => p.product);
           vm.execute(vm.modelId, 'check_availability', [vm.recordId, vm.model.owner, products]).then(res => {
             if (res.body.ok){
               if (product){
