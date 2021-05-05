@@ -51,6 +51,7 @@
     "pino": "^5.15.0",
     "pug": "^3.0.0",
     "querystring": "^0.2.0",
+    "redlock": "^4.2.0",
     "sjcl": "^1.0.7",
     "template-core": "file:core",
     "underscore": "^1.11.0"

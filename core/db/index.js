@@ -1,6 +1,7 @@
 const {Pool, Client} = require('pg');
 const EventEmitter = require('events');
 const Redis = require("ioredis");
+const RedLock = require("redlock");
 
 class Db extends EventEmitter {
     constructor(app){
@@ -42,6 +43,11 @@ class Db extends EventEmitter {
             this.sub = new Redis(opts.redis);
             this.subscribe('model:change');
             this.sub.on('message', (c, d) => { self._subcribe_handler(c, d) });
+
+            //lock
+            this.locker = new RedLock([this.redis], {
+                driftFactor: 0.01, retryDelay: 200, retryCount: 5, retryJitter: 200
+            });
         }else{
             this.models.push('session');
         }
@@ -232,6 +238,10 @@ class Db extends EventEmitter {
     publish (channel, message){
         if (!this.redis) return;
         return this.redis.publish(channel, message);
+    }
+
+    lock(resource, ttl){
+        return this.locker.lock(resource, ttl);
     }
 }
 
