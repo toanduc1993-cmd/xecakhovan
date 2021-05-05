@@ -89,6 +89,7 @@ class SaleOrder extends Model {
             owner: {datatype: DATATYPES.INTEGER, required, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
             notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú'},
         }, db);
+        this.STATUS = status;
     }
 
     permissions(){
@@ -173,6 +174,49 @@ class SaleOrder extends Model {
         }
     }
 
+    flow(order, target){
+        return status_flow.find(s => s.from == order.status && s.to == target);
+    }
+
+    /**
+     * Tự động cập nhật trạng thái đơn hàng
+     * @param {int} id 
+     * @param {int} target 
+     * @returns 
+     */
+    async _might_set_status(id, target, reason){
+        let order = await this.findById(id);
+        //this status checking is not 100% guaranted correct because of race condition.
+        let flow = status_flow.find(s => s.from == order.status && s.to == target);
+        if (flow) {
+            let _client = await this.pool.connect();
+            try{
+                _client.query("BEGIN");
+                let rs = await super.write({
+                    id,
+                    status: target
+                }, {_client});
+                const History = this.db.getModel('sale.order.history');
+                await History.write({
+                    tporder: id,
+                    category: 'update-status',
+                    action: 'Tự động chuyển trạng thái: ' + status._properties[target].text,
+                    who: 'system',
+                    info: {from: order.status}
+                }, {_client});
+                _client.query("COMMIT");
+                await this.db.log('system', reason, 'sale.order.update', {id, from: order.status, to: target}, id);
+                return rs;
+            }catch (e) {
+                await _client.query("ROLLBACK");
+                throw e;
+            } finally {
+                _client.release();
+            }
+        }else{
+            return false;
+        }
+    }
     async set_status(id, target){
         let order = await this.findById(id);
         //this status checking is not 100% guaranted correct because of race condition.

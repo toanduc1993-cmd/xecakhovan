@@ -38,6 +38,10 @@ root.install = async function(db){
         await Enum.write(e, {write_only: true});
     }
 }
+const worker = require('./worker');
+root.init = function(app){
+    worker.listen(app.db);
+}
 /**
  * TODO: navigation are currently shared among all instances
  */
