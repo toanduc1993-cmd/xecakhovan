@@ -229,14 +229,19 @@ class Model {
         return this.pool.query(sql);
     }
 
-    async search(domains, options) {
+    /**
+     * 
+     * @param {*} domains 
+     * @param {*} options 
+     * @param {*} extra for internal server call.
+     * @returns 
+     */
+     async search(domains, options, extra) {
         let field = this.tableName + '.*';
         options = options || {};
-        if (options._select){
-            //be careful with with one. only allow it with direct server call.
-            //all option from client must remove this field.
-            //should change this.
-            field = options._select;
+        extra = extra || {}
+        if (extra.select){
+            field = extra.select;
         }else if (options.fields) {
             let select_fields = this.selectable.filter(c => options.fields.includes(c) && (!options.includes || !options.includes.includes(c)))
                 .map(c => {
@@ -348,12 +353,11 @@ class Model {
     }
     async count(domains, options) {
         options = options || {};
-        options._select = "COUNT(*) AS total";
         options.orderBy = 'none';
         delete options.limit;
         delete options.offset;
         delete options.lock_update;
-        let result = await this.search(domains, options);
+        let result = await this.search(domains, options, {select: "COUNT(*) AS total"});
         return parseInt(result[0].total);
     }
     beforeUpdate(args, model) {
