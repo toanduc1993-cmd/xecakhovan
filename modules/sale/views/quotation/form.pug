@@ -61,6 +61,9 @@ block main
                     label Khách hàng
                     model-search(model="wh.customer", v-model="model.customer", label="name")
                   .form-group
+                    label Hiệu lực trong vòng (ngày)
+                    input.form-control(type="text", v-model.number="model.effective_days")
+                  .form-group
                     label Trạng thái
                     select.form-control(type='text', v-model="model.status", disabled)
                       each t in statuses

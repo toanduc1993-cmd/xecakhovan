@@ -40,6 +40,7 @@ class SaleQuotation extends Model {
             created_by: {datatype: DATATYPES.STRING, required, label: 'Người tạo'},
             owner: {datatype: DATATYPES.INTEGER, required, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
             notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú'},
+            effective_days: {datatype: DATATYPES.SMALLINT, label: 'Hiệu lực'},
         }, db);
     }
 
