@@ -25,6 +25,7 @@ root.install = async function(db){
     const Enum = db.getModel('res.enum');
     const enums = [
         {id: 'sale.order.seq',name: 'Đơn hàng',module: 'sale',category: Enum.categories.SEQUENCE,evalue: 'sale.order.seq',description: ""},
+        {id: 'sale.order.print',name: 'Đơn hàng',module: 'sale',category: Enum.categories.PRINTABLE,evalue: 'sale.order',description: ""},
         {id: 'sale.quotation.seq',name: 'Báo giá',module: 'sale',category: Enum.categories.SEQUENCE,evalue: 'sale.quotation.seq',description: ""},
         {id: 'sale.quotation.print',name: 'Báo giá',module: 'sale',category: Enum.categories.PRINTABLE,evalue: 'sale.quotation',description: ""},
     ]

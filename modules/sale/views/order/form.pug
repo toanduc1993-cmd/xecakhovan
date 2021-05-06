@@ -19,6 +19,8 @@ block subheader
           i.fa.fa-save
         button.btn.btn-icon.btn-primary(@click="add_blank()", title="Thêm dòng", :disabled="!editable")
           i.flaticon2-add-1
+        print-dialog(title="In đơn hàng", 
+          model="sale.order", recordid=record, :category="print_category")
         |&nbsp;&nbsp;&nbsp;&nbsp;
         button.btn.btn-success(v-for="s in model.next_status", @click="set_status(s)", v-if="s.id != 90") {{s.text}}
         |&nbsp;&nbsp;&nbsp;&nbsp;
@@ -255,6 +257,13 @@ block script
       computed: {
         editable(){
           return this.model._editable !== false;
+        },
+        print_category(){
+          let start = 'sale.order';
+          if (this.model.owner){
+            start += '.' + this.model.owner;
+          }
+          return start;
         }
       },
       created: function(){
