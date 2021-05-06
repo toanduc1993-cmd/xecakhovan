@@ -21,7 +21,7 @@ block subheader
         |&nbsp;&nbsp;&nbsp;&nbsp;
         button.btn.btn-success(v-for="s in model.next_status", @click="set_status(s)", v-if="s.id != 90") {{s.text}}
         |&nbsp;&nbsp;&nbsp;&nbsp;
-        a.btn.btn-primary(href=url('sale-orders-form', {"from-quotation": record}), target="_blank") Tạo đơn hàng
+        a.btn.btn-primary(href=url('sale-orders-form', {"from-quotation": record}), target="_blank", v-show="!editable") Tạo đơn hàng
         button.btn.btn-icon.btn-danger(@click="line_delete()", title="Xóa dòng", :disabled="!editable")
           i.flaticon2-trash
         .dropdown.dropdown-inline()
@@ -302,6 +302,7 @@ block script
             if (res.body.ok){
               toastr.success('Thành công');
               vm._read();
+              vm.$refs.notes.refresh();
             }else{
               toastr.error(res.body.message);
             }
@@ -358,7 +359,6 @@ block script
               }else{
                 vm.availability = res.body.result;
               }
-              console.log(vm.availability);
             }
           });
         },
@@ -391,6 +391,7 @@ block script
             })
             res.data.lines = res.data.lines;
             res.data.id = 0;
+            res.data.status = 1;
             res.data._editable = true;
             res.data.code = 'Mới';
             self.model = res.data;

@@ -71,6 +71,7 @@ class SaleQuotation extends Model {
             if (!this._user_can(flow.perm)){
                 throw new Error('Bạn không được phép thực hiện');
             }
+            const Notes = this.db.getModel('res.notes', this.context);
             let _client = await this.pool.connect();
             try{
                 _client.query("BEGIN");
@@ -79,6 +80,11 @@ class SaleQuotation extends Model {
                     status: target
                 }, {_client});
                 //save history in discussion
+                console.log('setting status, write notes');
+                await Notes.write({
+                    oid: 'sale.quotation:' + order.id,
+                    content: 'Cập nhật: ' + status._properties[target].text,
+                }, {_client});
                 _client.query("COMMIT");
                 await this.db.log(this.user.username, 'Cập nhật trạng thái', 'sale.quotation.update', {id, from: order.status, to: target}, id);
                 return rs;

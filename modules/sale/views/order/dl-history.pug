@@ -1,0 +1,26 @@
+#dl_history.modal(data-backdrop='static', aria-hidden='false')
+  .modal-dialog.modal-lg
+    .modal-content
+      .modal-header
+        h5.modal-title Lịch sử thay đổi
+        button.close(type='button', data-dismiss='modal', aria-hidden='true')
+      .modal-body
+        .my-datatable
+          datasource(model="sale.order.history", :domains="dl_history.domains", ref="history")
+            template(v-slot:default="data")
+              table.table.table-striped.table-hover    
+                thead.my-datatable__head
+                  tr.heading(role='row')
+                    th Hành động
+                    th Bởi
+                    th Thời gian
+                    th
+                tbody
+                  tr(v-for="item in data.items")
+                    td {{item.action}}
+                    td {{item.who}}
+                    td {{item.created_at | datetime}}
+                    td
+                      
+      .modal-footer
+        button.btn.btn-default(type='button', data-dismiss='modal') Đóng

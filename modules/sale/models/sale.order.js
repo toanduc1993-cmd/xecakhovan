@@ -157,7 +157,7 @@ class SaleOrder extends Model {
             let rs = super.write({id, payment_status: payment_status.COMPLETED}, {_client});
             const History = this.db.getModel('sale.order.history');
             await History.write({
-                tporder: id,
+                order_id: id,
                 category: 'update-status',
                 action: 'Xác nhận thanh toán',
                 who: this.user.username,
@@ -198,7 +198,7 @@ class SaleOrder extends Model {
                 }, {_client});
                 const History = this.db.getModel('sale.order.history');
                 await History.write({
-                    tporder: id,
+                    order_id: id,
                     category: 'update-status',
                     action: 'Tự động chuyển trạng thái: ' + status._properties[target].text,
                     who: 'system',
@@ -234,7 +234,7 @@ class SaleOrder extends Model {
                 }, {_client});
                 const History = this.db.getModel('sale.order.history');
                 await History.write({
-                    tporder: id,
+                    order_id: id,
                     category: 'update-status',
                     action: 'Chuyển trạng thái: ' + status._properties[target].text,
                     who: this.user.username,

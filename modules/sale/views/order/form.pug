@@ -193,7 +193,7 @@ block main
               .col-8
                 if record
                   notes(oid=modelId + ':' + record, ref='notes')      
-  //- include ./dl-history
+  include ./dl-history
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   link(rel='stylesheet', href='/vendors/perfect-scrollbar/perfect-scrollbar.css')
@@ -249,7 +249,7 @@ block script
         showAddLine: false,
         dl_history: {
           visible: false,
-          domains: [['tporder', '=', #{record || 0}]],
+          domains: [['order_id', '=', #{record || 0}]],
         },
       },
       computed: {
@@ -420,7 +420,6 @@ block script
               }else{
                 vm.availability = res.body.result;
               }
-              console.log(vm.availability);
             }
           });
         },
