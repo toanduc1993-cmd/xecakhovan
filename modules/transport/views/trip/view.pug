@@ -52,6 +52,7 @@ block main
                             span
                         th(is="sorting-cell", title="Mã vận đơn", field="id", @sorting="data.sort")
                         th Tham chiếu
+                        th Chủ hàng
                         th Địa chỉ giao 
                         th Địa chỉ nhận
                         th Khách hàng
@@ -75,8 +76,9 @@ block main
                           td 
                           td {{line.order.code}}
                           td {{line.order.reference}}
+                          td {{line.order.owner_name}}
                           td {{line.order.pickup_line1}}
-                          td {{line.order.drop_point_line1}}
+                          td {{line.order.drop_point_address}}
                           td {{line.order.receiver_name}}
                           td {{line.delivered_time | datetime}}
                           td {{line.order.lines.map(l => l.product).join(", ")}}

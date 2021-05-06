@@ -322,9 +322,11 @@ class TpTrip extends Model {
                 record.lines = items;
                 for (let line of items) {
                     line.order = (await Order.read([['id', '=', line.tporder]], {
-                        includes: ['pickup', 'drop_point'],
+                        includes: ['pickup', 'drop_point', 'owner'],
                         fields: ['tp_order.*', 'pickup.line1', 'pickup.province', 'pickup.district', 'pickup.ward'
-                            , 'drop_point.line1', 'drop_point.province', 'drop_point.district', 'drop_point.ward']
+                            , 'drop_point.line1', 'drop_point.province', 'drop_point.district', 'drop_point.ward',
+                            'owner.name',
+                        ]
                     }))[0];
                 }
             }

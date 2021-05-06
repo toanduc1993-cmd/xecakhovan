@@ -19,7 +19,7 @@ script(type="text/x-template", id="tpl_notes")
     .kt-form
       textarea.form-control(rows="3", v-model="model.content", ref="textbox", placeholder="Use Markdown syntax.")
       .kt-form__actions.kt-form__actions--right(style="margin-top: 5px")
-        button.btn.btn-primary(@click="save") Lưu
+        button.btn.btn-primary(@click="save") Gửi
 script.
   Vue.component('notes', {
     template: '#tpl_notes',
