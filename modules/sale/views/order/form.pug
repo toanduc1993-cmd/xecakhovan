@@ -27,6 +27,8 @@ block subheader
         button.btn.btn-primary(@click="payment_complete()", title="Xác nhận thanh toán", :disabled="model.payment_status == 80")
           | Đã thanh toán
         |&nbsp;&nbsp;&nbsp;&nbsp;
+        a.btn.btn-success(href=url("wh-inv-form", {"from-order": record, operation: 'ship'}), target="_blank", v-if="model.status==30")
+          | Yêu cầu xuất kho
         button.btn.btn-icon.btn-danger(@click="line_delete()", title="Xóa dòng", :disabled="!editable")
           i.flaticon2-trash
         .dropdown.dropdown-inline()
@@ -246,6 +248,7 @@ block script
           code: 'Mới',
           lines: [],
           next_status: [],
+          _editable: true,
         },
         availability: {},
         showAddLine: false,
@@ -256,7 +259,7 @@ block script
       },
       computed: {
         editable(){
-          return this.model._editable !== false;
+          return this.model._editable === true;
         },
         print_category(){
           let start = 'sale.order';

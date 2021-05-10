@@ -285,6 +285,7 @@ class SaleOrder extends Model {
             data.code = await Sequence.generate(sequence, data);
             data.status = status.DRAFT;
             data.created_by = this.user.username;
+            data.payment_status = payment_status.AWAIT;
         }
         //
         if (!(await StorerUser.has_access(data.owner))){
