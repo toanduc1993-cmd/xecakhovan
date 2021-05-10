@@ -83,7 +83,7 @@ ctrl.execute = async function(req, res, next){
         }
         
         if (permission[data.method] !== true){
-            req.required({id: permission[data.method] || `${data.model}_${data.method}`});
+            req.required(permission[data.method]);
         }
         if (data.options){
             let keys = Object.keys(data.options);
