@@ -74,7 +74,7 @@ block main
                     model-select(model="wh.storer", v-model="model.owner", label="name")
                   .form-group
                     label Khách hàng
-                    model-search(model="wh.customer", v-model="model.customer", label="name")
+                    model-search(model="wh.customer", v-model="model.customer", label="display_label")
                   .form-group
                     label Ngày dự kiến
                     date-picker(v-model="model.expected_delivery")

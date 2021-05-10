@@ -38,6 +38,14 @@ class WhCustomer extends Model {
         return super.write(args, options);
     }
 
+    async search(domains, options){
+        let rs = await super.search(domains, options);
+        for(let r of rs){
+            r.display_label = '['+r.code + '] ' + r.name + ( r.contact_number ? ' / ' + r.contact_number : '');
+        }
+        return rs;
+    }
+
     async sync_kiotviet(){
         const Client = require('../lib/kiotviet_client');
         const client = new Client(this.db);
