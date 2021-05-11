@@ -335,7 +335,6 @@ block script
       },
       methods: {
         dl_req_show(){
-          console.log('should show')
           $('#dl_req').modal('show');
         },
         dl_req_create(){
@@ -346,6 +345,7 @@ block script
             vm.busy = false;
             if (res.body.ok){
               toastr.success('Thành công');
+              $('#dl_req').modal('hide');
             }else{
               toastr.error(res.body.message);
             }
