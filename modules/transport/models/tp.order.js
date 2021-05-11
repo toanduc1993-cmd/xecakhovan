@@ -265,6 +265,7 @@ class TpOrder extends Model {
 
     async write(data, options){
         let lines = data.lines;
+        options = options || {};
         //TODO: save history
         let current_lines = [];
         if (data.id){
@@ -305,14 +306,23 @@ class TpOrder extends Model {
         let new_lines = lines.filter(l => l.quantity > 0);
         const TpOrderWh = this.db.getModel('tp.order.wh');
         const InvLine = this.db.getModel('wh.inventory.line');
-        let _client = await this.pool.connect();
+        let _client = options._client;
+        let should_commit = true;
+        if (options._client){
+            should_commit = false;
+        }else{
+            _client = await this.pool.connect();
+        }
+        let order;
         try{
             //start transaction
             let lines_changes = '';
 
             let inv_lines = new Set(current_lines.map(l => l.id_inventory_line));
-            await _client.query("BEGIN");
-            let order = await super.write(data, {_client});
+            if (should_commit){
+                await _client.query("BEGIN");
+            }
+            order = await super.write(data, {_client});
             for(let line of should_removed){
                 await this.lines.remove([['id', '=', line]], {_client});
             }
@@ -395,17 +405,23 @@ class TpOrder extends Model {
                     content: changes,
                 }, {_client});
             }
-
-            await _client.query("COMMIT");
-            _client.release();
+            if (should_commit){
+                await _client.query("COMMIT");
+            }
+            
             //TODO: sometime, we can safely skip this, if there is no changes in lines, or quantity
             this._update_inv_status(Array.from(inv_lines));
-            return order;
         }catch(e){
-            await _client.query("ROLLBACK");
-            _client.release();
+            if (should_commit){
+                await _client.query("ROLLBACK");
+            }
             throw e;
         } finally {
+            //if the client is from options, do not release.
+            if (should_commit){
+                _client.release();
+            }
+            return order;
         }
     }
 

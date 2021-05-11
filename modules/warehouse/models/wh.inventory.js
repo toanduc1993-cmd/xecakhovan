@@ -92,6 +92,7 @@ class WhInventory extends Model {
             reference: {datatype: DATATYPES.SHORT_STRING, label: 'Tham chiếu'},
             effective_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày thực hiện'},
             planned_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày dự kiến'},
+            delivery_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày nhận hàng mong muốn'},
             status: {datatype: DATATYPES.INTEGER, required: true, label: 'Trạng thái'},
             notes: {datatype: DATATYPES.STRING, label: 'Ghi chú'},
             operation: {datatype: DATATYPES.INTEGER, required: true, label: 'Hành động'},
@@ -1095,6 +1096,7 @@ class WhInventory extends Model {
 
     async write(data, options){
         let lines = data.lines;
+        options = options || {};
         //TODO: save history
         let operation_id, source, destination;
         let current_lines = [];
@@ -1217,11 +1219,20 @@ class WhInventory extends Model {
             line.qty_approved = 0;
             line.qty_instock = 0;
         }
-        let _client = await this.pool.connect();
+        let _client = options._client;
+        let should_commit = true;
+        if (options._client){
+            should_commit = false;
+        }else{
+            _client = await this.pool.connect();
+        }
+        let inventories;
         try{
             //start transaction
-            await _client.query("BEGIN");
-            let inventories = await super.write(data, {_client});
+            if (should_commit){
+                await _client.query("BEGIN");
+            }
+            inventories = await super.write(data, {_client});
             for(let line of should_removed){
                 await this.lines.remove([['id', '=', line.id]], {_client});
             }
@@ -1245,14 +1256,21 @@ class WhInventory extends Model {
                     inventory: inventories.id
                 }, {_client});
             }
-            await _client.query("COMMIT");
-            //TODO: add more information to return
-            return inventories;
+            if (should_commit){
+                await _client.query("COMMIT");
+            }
         }catch(e){
-            await _client.query("ROLLBACK");
+            if (should_commit){
+                await _client.query("ROLLBACK");
+            }
             throw e;
         } finally {
-            _client.release();
+            //if the client is from options, do not release.
+            if (should_commit){
+                _client.release();
+            }
+            //TODO: add more information to return
+            return inventories;
         }
     }
 

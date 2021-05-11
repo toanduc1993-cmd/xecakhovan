@@ -1,3 +1,4 @@
+const { ControlScrollOrientation } = require('aspose.cells');
 const core = require('template-core');
 const {DATATYPES, Model} = core.models;
 
@@ -98,8 +99,9 @@ class SaleOrder extends Model {
             write: auth.CREATE_ORDER.id,
             delete: auth.DELETE_ORDER.id,
             set_status: true, //trang thai se duoc check cu the sau
-            payment_complete: auth.ORDER_CONFIRM_PAYMENT,
+            payment_complete: auth.ORDER_CONFIRM_PAYMENT.id,
             check_availability: auth.VIEW_ORDER.id,
+            create_request: auth.CREATE_REQUEST.id,
         }
     }
 
@@ -259,7 +261,8 @@ class SaleOrder extends Model {
             id: data.id,
             notes: data.notes,
             billing_notes: data.billing_notes,
-            shipping_notes: data.shipping_notes
+            shipping_notes: data.shipping_notes,
+            shipping_mobile: data.shipping_mobile,
         }
         return super.write(allow_changes, options);
     }
@@ -372,6 +375,121 @@ class SaleOrder extends Model {
             })
         }
         return records;
+    }
+
+    /** Tao yeu cau xuat kho */
+    async create_request(id, opts){
+        opts = opts || {};
+        const Inventory = this.db.getModel('wh.inventory', this.context);
+        const TpOrder = this.db.getModel("tp.order", this.context);
+        const Warehouse = this.db.getModel("wh.warehouse");
+        const OrderInv = this.db.getModel("sale.order.inventory", this.context);
+        const StorerUser = this.db.getModel('wh.storer.user', this.context);
+
+        let blackhole = await Warehouse.search([['type', '=', 'blackhole']]);
+        if (blackhole.length){
+            blackhole = blackhole[0].id;
+        }else{
+            blackhole = 0;
+        }
+
+        const order = (await this.read([['id', '=', id]]))[0];
+
+        if (!order.shipping_mobile){
+            throw new Error('Chưa có số điện thoại nhận hàng');
+        }
+
+        if (!(await StorerUser.has_access(order.owner))){
+            throw new Error('E001: Bạn không có quyền thực hiện với chủ hàng này');
+        }
+
+        let exist = await OrderInv.count([['id', '=', id]]);
+        if (exist > 0){
+            throw new Error('Đơn hàng đã tạo yêu cầu xuất kho');
+        }
+
+        let _client = opts._client || (await this.pool.connect());
+        try{
+            await _client.query("BEGIN");
+            let inv = await Inventory.write({
+                owner: order.owner,
+                reference: order.code,
+                notes: order.notes,
+                destination: blackhole,
+                source: opts.source,
+                lines: order.lines.map(l => {
+                  return {status: 1, product: l.product, unit: l.unit, quantity: l.quantity, price: l.price}
+                }),
+                type: 20,
+                carrier:{"driver":"","phone":""},
+                buyer:{
+                    "party":"",
+                    "shipto": order.shipping_address,
+                    "phone": order.shipping_mobile, 
+                    customer: order.customer},
+                operation: Inventory.operations.SHIP.id,
+                delivery_date: order.expected_delivery,
+            }, {_client});
+            await OrderInv.write({id, inventory: inv.id}, {_client});
+            if (opts.create_tporder){
+                const InvLine = this.db.getModel('wh.inventory.line', this.context);
+                const SaleTpOrder = this.db.getModel('sale.tp.order');
+                const inv_lines = await InvLine.search([['inventory', '=', inv.id]],
+                {
+                  includes: ['product', 'unit'],
+                  fields: ['wh_inventory_line.*', 'product.name', 'product.code', 'id.quantity', 'unit.display_name'],
+                  joins: [
+                    {to: 'tp.order.wh', by: 'id', column: 'inventory_line'}
+                  ],
+                  instock: true,
+                  _client,
+                });
+                const source = await Warehouse.findById(opts.source);
+                //neu la xuat ban thi lay dia chi o ben khach hang
+                let lines = inv_lines.filter(l => l.status == 1).map(l => {
+                    //TODO: có lẽ nên để option ở đây.
+                    l.instock_unit = l.instock * l.quantity / l.qty_base;
+                    l.qty_approved_unit = Math.min(l.quantity, l.instock_unit);
+                    return {
+                        quantity: l.qty_approved_unit,
+                        price: l.price,
+                        product: l.product_name + ` (${l.unit_display_name})`,
+                        product_code: l.product_code,
+                        wh_sources: [{id: l.id, quantity: l.qty_approved_unit}],
+                        weight: 0,
+                        size_h: 0,
+                        size_w: 0,
+                        size_d: 0,
+                    }
+                })
+                let tpo = await TpOrder.write({
+                    pickup: source.address,
+                    drop_point: order.shipping_address,
+                    reference: order.code,
+                    planned_date: order.expected_delivery,
+                    notes: order.notes,
+                    is_cod: opts.is_cod,
+                    cod_amount: opts.cod_amount,
+                    receiver_name: order.shipping_name || order.shipping_mobile,
+                    receiver_phone: order.shipping_mobile,
+                    owner: order.owner,
+                    lines
+                }, {_client});
+                //map
+                await SaleTpOrder.write({id: tpo.id, sale_order: order.id}, {_client});
+            }
+            await _client.query("COMMIT");
+        }catch(e){
+            console.log("should rollback")
+            await _client.query("ROLLBACK");
+            throw e;
+        } finally {
+            //if the client is from options, do not release.
+            if (!opts._client){
+                _client.release();
+            }
+            return order;
+        }
     }
 }
 

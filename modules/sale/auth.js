@@ -10,6 +10,9 @@
  */
 const arr = {
     MANAGE: {text: "Quản trị", id: "sale_manage"},
+
+    CREATE_REQUEST: {text: "Tạo yêu cầu xuất kho", id: "sale_create_request"},
+
     VIEW_ORDER: {text: "Xem đơn hàng", id: "sale_order_list"},
     CREATE_ORDER: {text: "Tạo đơn", id: "sale_create_order"},
     DELETE_ORDER: {text: "Xóa đơn", id: "sale_delete"},

@@ -27,7 +27,7 @@ block subheader
         button.btn.btn-primary(@click="payment_complete()", title="Xác nhận thanh toán", :disabled="model.payment_status == 80")
           | Đã thanh toán
         |&nbsp;&nbsp;&nbsp;&nbsp;
-        a.btn.btn-success(href=url("wh-inv-form", {"from-order": record, operation: 'ship'}), target="_blank", v-if="model.status==30")
+        button.btn.btn-success(@click="dl_req_show", target="_blank", :disabled="model.status!=30")
           | Yêu cầu xuất kho
         button.btn.btn-icon.btn-danger(@click="line_delete()", title="Xóa dòng", :disabled="!editable")
           i.flaticon2-trash
@@ -74,7 +74,10 @@ block main
                     model-select(model="wh.storer", v-model="model.owner", label="name")
                   .form-group
                     label Khách hàng
-                    model-search(model="wh.customer", v-model="model.customer", label="display_label")
+                    model-search(model="wh.customer", v-model="model.customer", label="display_label", @change="customer_change", :disabled="!editable")
+                  .form-group 
+                    label Địa chỉ
+                    address-input(v-model="model.shipping_address")
                   .form-group
                     label Ngày dự kiến
                     date-picker(v-model="model.expected_delivery")
@@ -198,6 +201,45 @@ block main
                 if record
                   notes(oid=modelId + ':' + record, ref='notes')      
   include ./dl-history
+  #dl_req.modal(data-backdrop='static', aria-hidden='false')
+    .modal-dialog.modal-lg
+      .modal-content
+        .modal-header
+          h5.modal-title Tạo yêu cầu xuất kho/vận đơn
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+          h3.kt-section__title Xuất kho
+          .form-group.row
+            label.col-lg-3.col-form-label Kho xuất 
+            .col-lg-6
+              model-select(model="wh.warehouse", label="name", v-model="dl_req.form.source", :domains="dl_req.source_domains")
+          h3.kt-section__title Vận đơn 
+          .form-group.row
+            label.col-lg-3.col-form-label
+            .col-lg-6
+              label
+                div
+                  label.kt-checkbox.kt-checkbox--brand
+                    input.form-control(type="checkbox", v-model="dl_req.form.create_tporder")
+                    | Tạo vận đơn
+                    span
+          .form-group.row
+            label.col-lg-3.col-form-label
+            .col-lg-6
+              label
+                div
+                  label.kt-checkbox.kt-checkbox--brand
+                    input.form-control(type="checkbox", v-model="dl_req.form.is_cod")
+                    | COD?
+                    span
+          .form-group.row
+            label.col-lg-3.col-form-label Thu hộ
+            .col-lg-6
+              cleave.form-control(:options="{numeral: true}", v-model="dl_req.form.cod_amount")
+                        
+        .modal-footer
+          button.btn.btn-primary(type='button', @click="dl_req_create") Tạo 
+          button.btn.btn-default(type='button', data-dismiss='modal') Hủy
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   link(rel='stylesheet', href='/vendors/perfect-scrollbar/perfect-scrollbar.css')
@@ -256,6 +298,12 @@ block script
           visible: false,
           domains: [['order_id', '=', #{record || 0}]],
         },
+        dl_req: {
+          form: {
+            source: 0, create_tporder: true, is_cod: false, cod_amount: 0
+          },
+          source_domains: [['type', '=', 'warehouse']],
+        }
       },
       computed: {
         editable(){
@@ -286,6 +334,33 @@ block script
         //this.check();
       },
       methods: {
+        dl_req_show(){
+          console.log('should show')
+          $('#dl_req').modal('show');
+        },
+        dl_req_create(){
+          if (this.busy) return;
+          this.busy = true;
+          let vm = this;
+          this.execute(this.modelId, 'create_request', [this.recordId, this.dl_req.form]).then(res => {
+            vm.busy = false;
+            if (res.body.ok){
+              toastr.success('Thành công');
+            }else{
+              toastr.error(res.body.message);
+            }
+          }, res => {
+            toastr.error('Error');
+            vm.busy = false;
+          })
+        },
+        customer_change(customer){
+          this.model.billing_name = customer.name;
+          this.model.billing_address = customer.address;
+          this.model.shipping_name = customer.name;
+          this.model.shipping_address = customer.address;
+          this.model.shipping_mobile = customer.contact_number;
+        },
         cost(item){
           if (item.discount_rate){
             item.discount = item.quantity * item.price * item.discount_rate / 100;
