@@ -480,7 +480,7 @@ class SaleOrder extends Model {
             }
             await _client.query("COMMIT");
         }catch(e){
-            console.log("should rollback")
+            console.log(e);
             await _client.query("ROLLBACK");
             throw e;
         } finally {

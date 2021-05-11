@@ -57,7 +57,7 @@ class WhInventoryLine extends Model {
             const Inv = this.db.getModel('wh.inventory', this.context);
             for(let line of lines){
                 if (!cached[line.inventory]){
-                    cached[line.inventory] = (await Inv.findById(line.inventory)).source;
+                    cached[line.inventory] = (await Inv.findById(line.inventory, opts)).source;
                 }
                 line.instock = await Inv.get_instock_sum(cached[line.inventory], line.product, line.owner);
             }
