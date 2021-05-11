@@ -65,7 +65,7 @@ rt.get('sale-quotations', '/quotations', controller.quotations);
 rt.get('sale-quotations-form', '/quotation', controller.quotation_form);
 
 const fs = require('fs');
-rt.get('tp-get', '/:folder/:file', function(req, res, next){
+rt.get('sale-get', '/:folder/:file', function(req, res, next){
     try {
         req.required('sale_manage', 'sale_' + req.params.folder, `sale_${req.params.folder}_${req.params.file}`);
         let file = path.join(__dirname, 'views', req.params.folder, req.params.file + '.pug');
