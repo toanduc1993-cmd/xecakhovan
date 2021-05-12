@@ -1,0 +1,139 @@
+const core = require('template-core');
+const {DATATYPES, Model} = core.models;
+
+const auth = require('../auth');
+const required = true;
+
+class PUSource extends Model {
+    constructor(db){
+        super("", {
+        }, db);
+    }
+    init(){}
+    sync(){}
+    permissions(){
+        return {
+            read: auth.VIEW_ORDER.id,
+            from_sale: true,
+        }
+    }
+
+    async count_instock(owner, products, warehouse){
+        let sql =  `SELECT i.product, SUM(i.qty_instock) as quantity FROM wh_inventory_line i JOIN wh_location l ON i.location = l.id
+        WHERE i.qty_instock > 0`;
+        let params = [];
+        if (owner){
+            params.push(owner);
+            sql += ` AND i.owner=$${params.length}`;
+        }
+        if (products){
+            params.push(products);
+            sql += ` AND i.product = ANY($${params.length})`;
+        }
+        if (warehouse){
+            params.push(warehouse);
+            sql += ` AND l.warehouse=$${params.length}`;
+        }
+        sql += ' GROUP BY i.product';
+        let rs = await this.pool.query({
+            text: sql, values: params
+        });
+        return rs.rows;
+    }
+    async count_purchasing(products){
+        let sql =  `SELECT l.product, l.qty_base, o.code as po_code, l.order_id 
+        FROM pu_order_line AS l
+        JOIN pu_order AS o ON o.id = l.order_id
+        JOIN pu_status AS s ON o.status = s.id`;
+        let domains = [['s.purchasing', '=', true]];
+        if (products){
+            domains.push(['l.product', 'IN', products])
+        }
+        let where = this.db.utils.evalPrefix(domains);
+        sql += ' WHERE ' + where.text;
+        let rs = await this.pool.query({
+            text: sql,
+            values: where.values
+        })
+
+        let map = {};
+        for(let row of rs.rows){
+            if (!map[row.product]){
+                map[row.product] = {
+                    qty_base: 0, orders: []
+                }
+            }
+            let item = map[row.product];
+            item.qty_base += row.qty_base;
+            item.orders.push({code: row.po_code, quantity: row.qty_base});
+        }
+        return map;
+    }
+    async from_sale(domains){
+        const {owner, supplier} = domains;
+        let _where = [['s.purchase', '=', true]];
+
+        //load all product
+        let sql = `SELECT 
+            l.product, l.quantity, l.unit, l.qty_base, l.order_id, o.code, product.code as product_code, product.name as product_name,
+            u.display_name as unit_name, u.id as unit 
+        FROM sale_order_line AS l 
+        JOIN sale_order AS o ON l.order_id = o.id
+        JOIN pu_so_status AS s on o.status = s.id
+        JOIN product ON l.product = product.id
+        LEFT JOIN res_unit u ON product.default_uom = u.id AND u.rate = 1`;
+        if (supplier){
+            sql += ` JOIN product_supplier_product AS ps ON product.id = ps.product`;
+            _where.push(['ps.supplier', '=', supplier]);
+        }
+        let where = this.db.utils.evalPrefix(_where);
+        sql += ' WHERE ' + where.text;
+        
+        let rs = await this.pool.query({
+            text: sql,
+            values: where.values
+        })
+        let products = {};
+        for(let r of rs.rows){
+            if (!products[r.product]){
+                products[r.product] = {
+                    product: r.product,
+                    code: r.product_code,
+                    name: r.product_name,
+                    unit: r.unit,
+                    unit_name: r.unit_name,
+                    qty_base: 0,
+                    orders: []
+                }
+            }
+            let item = products[r.product];
+            item.qty_base += r.qty_base;
+            item.orders.push({id: r.order_id, code: r.code, quantity: r.qty_base});
+        }
+        let items = Object.values(products);
+        let instocks = [];
+        let purchasing = {};
+        if (items.length > 50){
+            instocks = await this.count_instock(owner);
+            purchasing = await this.count_purchasing();
+        }else{
+            instocks = await this.count_instock(owner, items.map(l => l.product));
+            purchasing = await this.count_purchasing(items.map(l => l.product));
+        }
+
+        for(let l of items){
+            let ins = instocks.find(i => i.product == l.product);
+            l.instock = ins ? ins.quantity : 0;
+            l.purchasing = purchasing[l.product] || {qty_base: 0, orders: []};
+        }
+        items = items.filter(l => l.qty_base > l.instock);
+        return {
+            items,
+            meta: {
+                total: items.length,
+            }
+        }
+    }
+}
+
+module.exports = PUSource;

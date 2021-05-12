@@ -1,0 +1,23 @@
+/**
+ * Định nghĩa dánh sách các phân quyền có thể được sử dụng trong module.
+ * ID của mỗi mục phải là duy nhất trong toàn bộ hệ thống, do vậy id cần được 
+ * prefix bởi trên module để đảm bảo tính duy nhất.
+ * 
+ * Text sẽ được dùng để hiện thị trong bảng phân quyền.
+ * 
+ * Constant permissions được định nghĩa để tiện cho việc lấy id của mỗi quyền khi
+ * cần truy vấn.
+ */
+const arr = {
+    MANAGE: {text: "Quản trị", id: "pu_manage"},
+
+    VIEW_ORDER: {text: "Xem đơn hàng", id: "pu_order_list"},
+    CREATE_ORDER: {text: "Tạo đơn", id: "pu_create_order"},
+    DELETE_ORDER: {text: "Xóa đơn", id: "pu_delete"},
+    ORDER_CONFIRM: {text: "Xác nhận đơn", id: "pu_order_confirm"},
+    ORDER_CANCEL: {text: "Hủy đơn", id: "pu_order_cancel"},
+    ORDER_COMPLETE: {text: "Đóng đơn", id: "pu_order_complete"},
+    ORDER_APPROVE: {text: "Duyệt đơn", id: "pu_order_approve"},
+};
+
+module.exports = arr;

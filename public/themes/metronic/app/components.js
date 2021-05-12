@@ -1166,6 +1166,9 @@ Vue.component("datasource", {
       this.busy = true;
       this._block();
       var vm = this;
+      if (!this.options) {
+        this.options = {};
+      }
       domains = domains || this.domains;
       if (this.method){
         return this.$http.post(resources.EXECUTE, {
@@ -1185,7 +1188,6 @@ Vue.component("datasource", {
               return i;
             })
             vm.paging.total = res.body.result.meta.total;
-            console.log('new data', vm.items);
           }
           vm._unblock();
         }, function(res){
