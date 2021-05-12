@@ -479,6 +479,7 @@ class SaleOrder extends Model {
                 await SaleTpOrder.write({id: tpo.id, sale_order: order.id}, {_client});
             }
             await _client.query("COMMIT");
+            return order;
         }catch(e){
             console.log(e);
             await _client.query("ROLLBACK");
@@ -488,7 +489,6 @@ class SaleOrder extends Model {
             if (!opts._client){
                 _client.release();
             }
-            return order;
         }
     }
 }

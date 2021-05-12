@@ -349,7 +349,7 @@ class TpOrder extends Model {
                         if (c > 0){
                             throw new Error(`Dòng "${line.product}" đã được thêm vào vận đơn khác.`)
                         }
-                        let invline = await InvLine.findById(sl.id);
+                        let invline = await InvLine.findById(sl.id, {_client});
                         let quantity = sl.quantity * invline.qty_base / invline.quantity;
                         await TpOrderWh.write({
                             inventory_line: sl.id,
@@ -411,6 +411,7 @@ class TpOrder extends Model {
             
             //TODO: sometime, we can safely skip this, if there is no changes in lines, or quantity
             this._update_inv_status(Array.from(inv_lines));
+            return order;
         }catch(e){
             if (should_commit){
                 await _client.query("ROLLBACK");
@@ -421,7 +422,6 @@ class TpOrder extends Model {
             if (should_commit){
                 _client.release();
             }
-            return order;
         }
     }
 

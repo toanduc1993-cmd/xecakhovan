@@ -1259,6 +1259,8 @@ class WhInventory extends Model {
             if (should_commit){
                 await _client.query("COMMIT");
             }
+            //TODO: add more information to return
+            return inventories;
         }catch(e){
             if (should_commit){
                 await _client.query("ROLLBACK");
@@ -1269,8 +1271,6 @@ class WhInventory extends Model {
             if (should_commit){
                 _client.release();
             }
-            //TODO: add more information to return
-            return inventories;
         }
     }
 
