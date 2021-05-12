@@ -257,8 +257,9 @@ class TpTrip extends Model {
         }
         //prepare lines
         let unchanged_ids = lines.filter(l => l.id).map(l => l.id);
+        //chi co the xoa don chua lay.
         let should_removed = current_lines.filter(l => {
-            return !unchanged_ids.includes(l.id);
+            return l.status == 1 && !unchanged_ids.includes(l.id);
         });
         //re-use line id. be carefull when map line with order.
         let new_lines = lines.map(l => {
