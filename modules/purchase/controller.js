@@ -46,4 +46,14 @@ ctrl.source_sale = async function (req, res, next) {
     }
 }
 
+ctrl.product = async function (req, res, next) {
+    try {
+        req.required(_actions.VIEW_ORDER);
+        res.render('purchase:product', {
+        });
+    } catch (e) {
+        next(e)
+    }
+}
+
 module.exports = ctrl;

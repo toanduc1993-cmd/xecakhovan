@@ -76,6 +76,7 @@ rt.get('pu-orders', '/orders', controller.orders);
 rt.get('pu-orders-form', '/order', controller.order_form);
 
 rt.get('pu-from-sale', '/source/sale', controller.source_sale);
+rt.get('pu-product', '/product', controller.product);
 
 const fs = require('fs');
 rt.get('pu-get', '/:folder/:file', function(req, res, next){
@@ -97,6 +98,7 @@ rt.build(root.router);
 nav.register([
     {parent: 'root', id: 'pu-orders', url: "pu-orders", text: 'Đơn mua', p: p.VIEW_ORDER},
     {parent: 'root', id: 'pu-product-fo', url: "pu-from-sale", text: 'Hàng cần gom', p: p.VIEW_ORDER},
+    {parent: 'root', id: 'pu-product-info', url: "pu-product", text: 'Tra cứu SP', p: p.VIEW_ORDER},
     {parent: 'root', id: 'pu-report', url: "#", text: 'Báo cáo', p: p.VIEW_ORDER, children: [
             // {text: 'Nhân viên vận chuyển', id: 'tp-report-shipper', url: 'tp-get', params: {folder: 'report', file: 'shipper'}, p: p.REPORT_SHIPPER},
         ]
