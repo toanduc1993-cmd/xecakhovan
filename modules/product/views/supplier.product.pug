@@ -4,11 +4,7 @@ block subheader
     .kt-subheader__main
       button.btn.btn-label-success.btn-bold(@click="create")
         | Thêm
-      .kt-input-icon.kt-input-icon--right.kt-subheader__search
-        input.form-control(type='text', placeholder='Search...', @keyup.enter="search", v-model="filters.q")
-        span.kt-input-icon__icon.kt-input-icon__icon--right(@click="search")
-          span
-            i.flaticon2-search-1
+      search-box(model="supplier.product", v-model="domains", :search-fields="search_fields", ref="searchbox")
     .kt-subheader__toolbar
       .kt-subheader__wrapper
         .dropdown.dropdown-inline()
@@ -41,7 +37,7 @@ block main
         .kt-portlet__body.kt-portlet__body--fit
           .kt-section
             .kt-section__content.my-datatable
-              datasource(:model="modelId", ref="vehicles", :options="options")
+              datasource(:model="modelId", ref="vehicles", :domains="domains", :options="options")
                 template(v-slot:default="data")
                   table.table.table-striped.table-hover
                     thead.my-datatable__head
@@ -52,7 +48,7 @@ block main
                             span
                         th(is="sorting-cell", title="Mã SP", field="product.code", @sorting="data.sort")
                         th(is="sorting-cell", title="Tên SP", field="product.name", @sorting="data.sort")
-                        th(is="sorting-cell", title="Giá", field="price", @sorting="data.sort")
+                        th.text-right(is="sorting-cell", title="Giá", field="price", @sorting="data.sort")
                         
                     tbody
                       tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
@@ -62,7 +58,7 @@ block main
                             span
                         td(@click="edit(item)").cursor-pointer {{item.product_code}}
                         td(@click="edit(item)").cursor-pointer {{item.product_name}}
-                        td(@click="edit(item)").cursor-pointer {{item.price}}
+                        td(@click="edit(item)").cursor-pointer.text-right {{item.price | number}}
   
   el-dialog(:visible.sync="fdialog.visible", :title="fdialog.title")
     .kt-form
@@ -83,6 +79,7 @@ block main
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
 block script
+  include /components/searchBox
   script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
   script(src="/themes/metronic/vendors/custom/vue/common.js")
@@ -97,6 +94,7 @@ block script
           fields: ['product.id', 'product.code', 'product.name', 'price']
         },
         domains: [['supplier', '=', #{supplier}]],
+        search_fields: ['product.code', 'product.name'],
         supplier_id: #{supplier},
         modelId: 'supplier.product',
         filters: {q: ""},
@@ -115,6 +113,7 @@ block script
             this.busy = false;
             if (!err){
               vm.fdialog.visible = false;
+              vm.search();
             }
           })
         },
@@ -130,12 +129,7 @@ block script
           this.$refs.vehicles.remove();
         },
         search: function(){
-          if (this.filters.q && this.filters.q != ""){
-            this.domains = [['supplier', '=', #{supplier}], '|', ['product.name',  'ilike', this.filters.q], ['product.code',  'ilike', this.filters.q]];
-          }else{
-            this.domains = [['supplier', '=', #{supplier}]];
-          }
-          this.$refs.vehicles.read(this.domains);
+          this.$refs.datasource.read();
         },
       }
     });
