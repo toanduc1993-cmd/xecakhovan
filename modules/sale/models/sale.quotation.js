@@ -72,6 +72,13 @@ class SaleQuotation extends Model {
             if (!this._user_can(flow.perm)){
                 throw new Error('Bạn không được phép thực hiện');
             }
+            if (target == status.APPROVED){
+                const Line = this.db.getModel('sale.quotation.line');
+                let line_count = await Line.count([['quotation', '=', id]]);
+                if (line_count <= 0){
+                    throw new Error("Báo giá phải có ít nhất 1 sản phẩm");
+                }
+            }
             const Notes = this.db.getModel('res.notes', this.context);
             let _client = await this.pool.connect();
             try{
@@ -81,7 +88,6 @@ class SaleQuotation extends Model {
                     status: target
                 }, {_client});
                 //save history in discussion
-                console.log('setting status, write notes');
                 await Notes.write({
                     oid: 'sale.quotation:' + order.id,
                     content: 'Cập nhật: ' + status._properties[target].text,
@@ -202,6 +208,13 @@ class SaleQuotation extends Model {
             })
         }
         return records;
+    }
+    remove(domains, options){
+        let d = [['status', '=', status.DRAFT]];
+        if (domains){
+            d = d.concat(domains);
+        }
+        return super.remove(d, options);
     }
 }
 

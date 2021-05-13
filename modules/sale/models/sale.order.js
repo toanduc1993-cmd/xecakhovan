@@ -227,6 +227,13 @@ class SaleOrder extends Model {
             if (!this._user_can(flow.perm)){
                 throw new Error('Bạn không được phép thực hiện');
             }
+            if (target == status.APPROVED){
+                let Line = this.db.getModel('sale.order.line');
+                let line_count = await Line.count([['order_id', '=', id]]);
+                if (line_count <= 0){
+                    throw new Error('Đơn phải có ít nhất 1 sản phẩm');
+                }
+            }
             let _client = await this.pool.connect();
             try{
                 _client.query("BEGIN");
@@ -395,8 +402,8 @@ class SaleOrder extends Model {
 
         const order = (await this.read([['id', '=', id]]))[0];
 
-        if (!order.shipping_mobile){
-            throw new Error('Chưa có số điện thoại nhận hàng');
+        if (!order.shipping_mobile || !order.shipping_name || !order.shipping_address){
+            throw new Error('Chưa đủ thông tin người nhận hàng');
         }
 
         if (!(await StorerUser.has_access(order.owner))){
@@ -444,6 +451,9 @@ class SaleOrder extends Model {
                   instock: true,
                   _client,
                 });
+                if (!inv_lines.find(l => l.instock > 0)){
+                    throw new Error('Không có hàng để giao');
+                }
                 const source = await Warehouse.findById(opts.source);
                 //neu la xuat ban thi lay dia chi o ben khach hang
                 let lines = inv_lines.filter(l => l.status == 1).map(l => {
@@ -490,6 +500,14 @@ class SaleOrder extends Model {
                 _client.release();
             }
         }
+    }
+
+    remove(domains, options){
+        let d = [['status', '=', status.DRAFT]];
+        if (domains){
+            d = d.concat(domains);
+        }
+        return super.remove(d, options);
     }
 }
 
