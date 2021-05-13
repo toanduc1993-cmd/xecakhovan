@@ -118,7 +118,7 @@ block script
           fields: ['sale_order.*', 'owner.name', 'customer.name', 'support.name'],
         },
         domains: [],
-        search_fields: ['sale_order.code', 'sale_order.customer_name'],
+        search_fields: ['sale_order.code', 'customer.name'],
         modelId: '#{modelId}',
         modal: {
           title: "",
