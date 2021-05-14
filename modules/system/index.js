@@ -6,6 +6,7 @@ const core = require('template-core'),
 const p = require('./auth');
 var root = {
     id: 'system',
+    icon: 'fa fa-chess-king',
     prefix: "/system",
     name: 'Hệ thống',
     permissions: p,
