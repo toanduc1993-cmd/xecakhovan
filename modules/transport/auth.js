@@ -23,6 +23,8 @@ const arr = {
     TRIP_COMPLETE: {text: "Chuyến - Hoàn thành", id: "tp_trip_co"},
     ALL_STORER: {text: "Gắn toàn bộ chủ hàng", id: 'wh_all_storer'},
     REPORT_SHIPPER: {text: "Báo cáo - Lái xe & Phụ xe", id: 'tp_report_shipper'},
+    TRIP_VIEW_ALL: {text: "Xem tất cả các chuyến", id: 'tp_trip_view_all'},
+    TRIP_DRIVER_VIEW: {text: "Xem theo lái xe", id: 'tp_trip_driver-view'},
 };
 
 module.exports = arr;
