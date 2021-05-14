@@ -24,7 +24,7 @@ block subheader
         |&nbsp;&nbsp;&nbsp;&nbsp;
         button.btn.btn-success(v-for="s in model.next_status", @click="set_status(s)", v-if="s.id != 90") {{s.text}}
         |&nbsp;&nbsp;&nbsp;&nbsp;
-        button.btn.btn-primary(@click="payment_complete()", title="Xác nhận thanh toán", :disabled="model.payment_status == 80")
+        button.btn.btn-primary(@click="payment_complete()", title="Xác nhận thanh toán", :disabled="editable || model.payment_status == 80")
           | Đã thanh toán
         |&nbsp;&nbsp;&nbsp;&nbsp;
         button.btn.btn-success(@click="dl_req_show", target="_blank", :disabled="model.status!=30")
@@ -512,7 +512,9 @@ block script
         },
         from_quotation(id){
           let vm = this;
-          this.execute('sale.quotation', 'read', [[['id', '=', id]]]).then(res => {
+          this.execute('sale.quotation', 'read', [
+            [['id', '=', id]], 
+            {includes: ['customer'], fields: ['sale_quotation.*', 'customer.name', 'customer.address']}]).then(res => {
             if (res.body.ok){
               //set everything.
               let quote = res.body.result[0];
@@ -521,10 +523,10 @@ block script
                 "customer": quote.customer,
                 "status":1,
                 "billing_name":quote.customer_name,
-                "billing_address": 1,
+                "billing_address": quote.customer_address,
                 "billing_notes":null,
                 "shipping_name":quote.customer_name,
-                "shipping_address":1,
+                "shipping_address":quote.customer_address,
                 "shipping_notes":null,
                 "shipping_mobile":"",
                 "owner":quote.owner,
@@ -537,6 +539,7 @@ block script
                     product: l.product, price: l.price, quantity: l.quantity, vat: l.vat, unit: l.unit, selected: false, edit: false}
                 }),
                 next_status: [],
+                _editable: true,
                 quotation: id,
                 payment_status: 1,
               }

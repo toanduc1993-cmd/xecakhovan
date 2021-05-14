@@ -477,7 +477,7 @@ class SaleOrder extends Model {
                     drop_point: order.shipping_address,
                     reference: order.code,
                     planned_date: order.expected_delivery,
-                    notes: order.notes,
+                    notes: order.shipping_notes,
                     is_cod: opts.is_cod,
                     cod_amount: opts.cod_amount,
                     receiver_name: order.shipping_name || order.shipping_mobile,
