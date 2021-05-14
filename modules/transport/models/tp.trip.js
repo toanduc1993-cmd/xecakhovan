@@ -101,7 +101,7 @@ class TpTrip extends Model {
         const History = this.db.getModel('tp.order.history');
         if (!this._user_can(auth.TRIP_VIEW_ALL.id)){
             let trip = await this.findById(line.trip);
-            if (trip.driver != this.user.party_id || trip.assistant != this.user.party_id){
+            if (trip.driver != this.user.party_id && trip.assistant != this.user.party_id){
                 throw new Error('Bạn không phải là lái hoặc phụ xe');
             }
         }
@@ -147,7 +147,7 @@ class TpTrip extends Model {
         const History = this.db.getModel('tp.order.history');
         if (!this._user_can(auth.TRIP_VIEW_ALL.id)){
             let trip = await this.findById(line.trip);
-            if (trip.driver != this.user.party_id || trip.assistant != this.user.party_id){
+            if (trip.driver != this.user.party_id && trip.assistant != this.user.party_id){
                 throw new Error('Bạn không phải là lái hoặc phụ xe');
             }
         }
@@ -202,7 +202,7 @@ class TpTrip extends Model {
         const History = this.db.getModel('tp.order.history');
         if (!this._user_can(auth.TRIP_VIEW_ALL.id)){
             let trip = await this.findById(line.trip);
-            if (trip.driver != this.user.party_id || trip.assistant != this.user.party_id){
+            if (trip.driver != this.user.party_id && trip.assistant != this.user.party_id){
                 throw new Error('Bạn không phải là lái hoặc phụ xe');
             }
         }
