@@ -20,11 +20,16 @@ block subheader
 
         print-dialog(title="In đơn hàng", 
           model="pu.order", recordid=record, :category="print_category")
-        |&nbsp;&nbsp;&nbsp;&nbsp;
+        |&nbsp;&nbsp;
         button.btn.btn-success(v-for="s in model.next_status", @click="set_status(s)", v-if="s.id != 90") {{s.text}}
-        |&nbsp;&nbsp;&nbsp;&nbsp;
+        |&nbsp;&nbsp;
         button.btn.btn-icon.btn-danger(@click="line_delete()", title="Xóa dòng", :disabled="!editable")
           i.flaticon2-trash
+        
+        |&nbsp;&nbsp;
+        button.btn.btn-success(@click="dl_req_show", target="_blank",)
+          | Yêu cầu nhập kho
+        
         .dropdown.dropdown-inline()
           a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
             | Actions
@@ -64,7 +69,7 @@ block main
                     model-select(model="wh.storer", v-model="model.owner", label="name")
                   .form-group
                     label Nhà cung cấp
-                    model-select(model="product.supplier", v-model="model.supplier", label="name", :disabled="!editable")
+                    model-select(model="product.supplier", v-model="model.supplier", label="name", @change="supplier_change", :disabled="!editable")
                   .form-group
                     label Ngày dự kiến
                     date-picker(v-model="model.expected_delivery")
@@ -134,7 +139,36 @@ block main
                 if record
                   notes(oid=modelId + ':' + record, ref='notes')      
   include ./dl-sale
- 
+  #dl_req.modal(data-backdrop='static', aria-hidden='false')
+    .modal-dialog.modal-lg
+      .modal-content
+        .modal-header
+          h5.modal-title Tạo yêu cầu nhập kho/vận đơn
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+          h3.kt-section__title Nhập kho
+          .form-group.row
+            label.col-lg-3.col-form-label Kho nhập
+            .col-lg-6
+              model-select(model="wh.warehouse", label="name", v-model="dl_req.form.destination", :domains="dl_req.source_domains")
+          h3.kt-section__title Vận đơn 
+          .form-group.row
+            label.col-lg-3.col-form-label
+            .col-lg-6
+              label
+                div
+                  label.kt-checkbox.kt-checkbox--brand
+                    input.form-control(type="checkbox", v-model="dl_req.form.create_tporder")
+                    | Tạo vận đơn
+                    span
+          .form-group.row
+            label.col-lg-3.col-form-label Địa chỉ lấy hàng
+            .col-lg-6
+              address-input(v-model="dl_req.form.address")
+                        
+        .modal-footer
+          button.btn.btn-primary(type='button', @click="dl_req_create") Tạo 
+          button.btn.btn-default(type='button', data-dismiss='modal') Hủy
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   link(rel='stylesheet', href='/vendors/perfect-scrollbar/perfect-scrollbar.css')
@@ -198,6 +232,12 @@ block script
           options: {
             client_paging: true,
           },
+        },
+        dl_req: {
+          form: {
+            destination: 0, create_tporder: true, address: 0,
+          },
+          source_domains: [['type', '=', 'warehouse']],
         }
       },
       computed: {
@@ -223,6 +263,36 @@ block script
       methods: {
         cost(item){
           return item.quantity * item.price ;
+        },
+        supplier_change(sup){
+          this.dl_req.form.address = sup.address;
+        },
+        dl_req_show(){
+          $('#dl_req').modal('show');
+        },
+        dl_req_create(){
+          if (!this.dl_req.form.destination){
+            return toastr.error('Chưa chọn kho')
+          }
+          if (!this.dl_req.form.address){
+            return toastr.error('Chưa chọn địa chỉ')
+          }
+
+          if (this.busy) return;
+          this.busy = true;
+          let vm = this;
+          this.execute(this.modelId, 'create_request', [this.recordId, this.dl_req.form]).then(res => {
+            vm.busy = false;
+            if (res.body.ok){
+              toastr.success('Thành công');
+              $('#dl_req').modal('hide');
+            }else{
+              toastr.error(res.body.message);
+            }
+          }, res => {
+            toastr.error('Error');
+            vm.busy = false;
+          })
         },
         dlsale_show(){
           this.dlsale.domains.supplier = this.model.supplier;
@@ -360,17 +430,38 @@ block script
         _read: function(id){
           var self = this;
           if (this.recordId){
-            $fn.model.read(this.modelId, this.recordId).then(res => {
-              res.data.lines = res.data.lines.map(l => {
-                l.selected = false;
-                l.edit = false;
-                return l;
-              })
-              res.data.lines = res.data.lines;
-              self.model = res.data;
-            }).catch(res => {
-              console.log(res);
+            this.execute(this.modelId, 'read', [[['id', '=', this.recordId]], 
+              {
+                includes: ['supplier'],
+                fields: ['pu_order.*', 'supplier.address']
+              }]).then(res => {
+              if (res.body.ok){
+                let record = res.body.result[0];
+                if (record){
+                  record.lines = record.lines.map(l => {
+                    l.selected = false;
+                    l.edit = false;
+                    return l;
+                  })
+                  self.model = record;
+                  self.dl_req.form.address = record.supplier_address;
+                }
+              }else{
+              }
+            }, res => {
+              toastr.error('Lỗi khi thực hiện');
             })
+            //- $fn.model.read(this.modelId, this.recordId).then(res => {
+            //-   res.data.lines = res.data.lines.map(l => {
+            //-     l.selected = false;
+            //-     l.edit = false;
+            //-     return l;
+            //-   })
+            //-   res.data.lines = res.data.lines;
+            //-   self.model = res.data;
+            //- }).catch(res => {
+            //-   console.log(res);
+            //- })
           }else{
             this.add_blank();
           }

@@ -16,6 +16,8 @@ var root = {
         'pu.so.status',
         'pu.source',
         'pu.status',
+        'pu.order.inventory',
+        'pu.tp.order',
     ]
 };
 root.install = async function(db){
