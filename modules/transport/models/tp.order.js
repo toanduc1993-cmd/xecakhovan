@@ -130,39 +130,46 @@ class TpOrder extends Model {
                         includes: ['torder_line'],
                         fields: ['inventory_line', 'tp_order_wh.quantity']
                     }, {_client});
-                    let inventories = new Set();
-                    for(let line of lines){
-                        //update status
-                        let invline = await InvLine.findById(line.inventory_line, {_client});
-                        if (invline.status == InvLine.statuses.NEW.id){
-                            inventories.add(invline.inventory);
-                            if (invline.qty_base == line.quantity){
-                                await InvLine.write({id: invline.id, status: InvLine.statuses.SHIPPABLE.id}, {_client});
-                            }else if (invline.qty_base > line.quantity){
-                                //split line
-                                let qty_change = invline.quantity * line.quantity / invline.qty_base;
-                                let qty_new = invline.quantity - qty_change;
-                                let qty_new_base = invline.qty_base - line.quantity ;
-                                invline.quantity = qty_change;
-                                invline.qty_base = line.quantity;
-                                invline.status = InvLine.statuses.SHIPPABLE.id;
-                                await InvLine.write(invline, {_client});
-                                invline.status = InvLine.statuses.NEW.id;
-                                invline.quantity = qty_new;
-                                invline.qty_base = qty_new_base;
-                                delete invline.id;
-                                await InvLine.write(invline, {_client});
-                            }else{
-                                throw new Error('Số lượng vận chuyển lớn hơn số dự kiến xuất kho');
+                    if (lines.length > 0){
+                        let inventories = new Set();
+                        const Inventory = this.db.getModel('wh.inventory', {user: this.user});
+                        let firstline = await InvLine.findById(lines[0].inventory_line, {_client});
+                        let inv = await Inventory.findById(firstline.inventory);
+                        if (inv.operation == Inventory.operations.SHIP.id){
+                            for(let line of lines){
+                                //update status
+                                let invline = await InvLine.findById(line.inventory_line, {_client});
+                                if (invline.status == InvLine.statuses.NEW.id){
+                                    inventories.add(invline.inventory);
+                                    if (invline.qty_base == line.quantity){
+                                        await InvLine.write({id: invline.id, status: InvLine.statuses.SHIPPABLE.id}, {_client});
+                                    }else if (invline.qty_base > line.quantity){
+                                        //split line
+                                        let qty_change = invline.quantity * line.quantity / invline.qty_base;
+                                        let qty_new = invline.quantity - qty_change;
+                                        let qty_new_base = invline.qty_base - line.quantity ;
+                                        invline.quantity = qty_change;
+                                        invline.qty_base = line.quantity;
+                                        invline.status = InvLine.statuses.SHIPPABLE.id;
+                                        await InvLine.write(invline, {_client});
+                                        invline.status = InvLine.statuses.NEW.id;
+                                        invline.quantity = qty_new;
+                                        invline.qty_base = qty_new_base;
+                                        delete invline.id;
+                                        await InvLine.write(invline, {_client});
+                                    }else{
+                                        throw new Error('Số lượng vận chuyển lớn hơn số dự kiến xuất kho');
+                                    }
+                                }
                             }
-                        }
-                    }
-                    const Inventory = this.db.getModel('wh.inventory', {user: this.user});
-                    for(let id of inventories){
-                        let inv = await Inventory.findById(id, {_client});
-                        if (inv.status == Inventory.statuses.DRAFT.id){
-                            await Inventory._force_status(id, Inventory.statuses.SHIPPABLE.id, {_client});
-                        }
+        
+                            for(let id of inventories){
+                                let inv = await Inventory.findById(id, {_client});
+                                if (inv.status == Inventory.statuses.DRAFT.id){
+                                    await Inventory._force_status(id, Inventory.statuses.SHIPPABLE.id, {_client});
+                                }
+                            }
+                        } 
                     }
                 }
                 _client.query("COMMIT");
