@@ -191,7 +191,17 @@ block main
                         v-if="editable"
                         @click="item.edit = true", title="Cập nhật")
                           i.la.la-edit
-                 
+                  tr
+                    td
+                    td(colspan="6")
+                      strong Tổng
+                    td.text-right 
+                      strong {{total_discount | number}}
+                    td
+                    td
+                    td.text-right
+                      strong {{total_cost | number}}
+                    td
             .row
               .col-4 
                 .form-group
@@ -315,6 +325,12 @@ block script
             start += '.' + this.model.owner;
           }
           return start;
+        },
+        total_discount(){
+          return this.model.lines.reduce((prev, curr) => { return prev + curr.discount}, 0);
+        },
+        total_cost(){
+          return this.model.lines.reduce((prev, item) => { return prev + item.quantity * (item.price - item.discount) * (1+item.vat/100)}, 0);
         }
       },
       created: function(){

@@ -89,6 +89,7 @@ class SaleOrder extends Model {
             support: {datatype: DATATYPES.INTEGER, label: 'Support', relationship: {model: 'res.party'}},
             owner: {datatype: DATATYPES.INTEGER, required, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
             notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú'},
+            total_cost: {datatype: DATATYPES.FLOAT, label: 'Giá trị', default: 0},
         }, db);
         this.STATUS = status;
     }
@@ -302,6 +303,15 @@ class SaleOrder extends Model {
             throw new Error('E001: Bạn không có quyền thực hiện với chủ hàng này');
         }
         
+        //before discount
+        data.total_cost = lines.reduce((prev, cur) => {
+            cur.vat = Math.floor(cur.vat * 100) / 100;
+            if (cur.discount_rate){
+                cur.discount = Math.floor(cur.discount_rate * 100) * cur.price / 10000
+            }
+            return prev + (cur.price - cur.discount) * cur.quantity * (1 + cur.vat / 100);
+        }, 0);
+
         //prepare lines
         let unchanged_ids = lines.filter(l => l.id).map(l => l.id);
         let should_removed = new Set(current_lines.map(l => l.id).filter(l => {
