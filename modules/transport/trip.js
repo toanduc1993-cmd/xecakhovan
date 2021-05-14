@@ -3,7 +3,7 @@ const _actions = require('./auth');
 
 ctrl.form = async function (req, res, next){
     try{
-        const Trip = req.db.getModel("tp.trip");
+        const Trip = req.db.getModel("tp.trip", {user: req.user});
         let trip = null;
         if (req.query.id){
             trip = await Trip.findById(req.query.id);
