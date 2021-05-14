@@ -33,6 +33,9 @@ Auth.prototype.register = function (m, permissions) {
 
 Auth.prototype.authenticated = function (req, res, next) {
     if (!req.user) {
+        if (!req.session.return_url){
+            req.session.return_url = req.originalUrl;
+        }
         return res.redirect("/system/login");
     } else {
         next();
