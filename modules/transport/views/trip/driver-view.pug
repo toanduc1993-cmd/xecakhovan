@@ -117,7 +117,7 @@ block script
           fields: ['tp_trip.*', 'vehicle.name', 'driver.name']
         },
         daterange: {default: -60, col: 'created_at'},
-        domains: [],
+        domains: [['status', '<', 80]],
         view: {
           visible: false,
           model: {},
