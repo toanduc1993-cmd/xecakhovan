@@ -300,7 +300,8 @@ block script
         },
         dlsale_select(item){
           this.model.lines.push({
-            price: 0, selected: false, product: item.product, quantity: item.qty_base,
+            price: 0, selected: false, product: item.product, 
+            quantity: item.qty_base - item.instock,
             product_name: item.name, product_code: item.code,
             unit: item.unit,
             unit_display_name: item.unit_name,
