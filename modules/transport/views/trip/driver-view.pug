@@ -36,7 +36,7 @@ block main
               .kt-widget4
                 .kt-widget4__item(v-for="line in view.model.lines")
                   .kt-widget4__info
-                    a.kt-widget4__username(href='#')
+                    a.kt-widget4__username(:href='"tel:"+line.order.receiver_phone')
                       | {{line.order.reference || line.order.code}} - {{line.order.receiver_phone}} / {{line.order.receiver_name}}
                     
                     p
