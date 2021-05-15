@@ -5,6 +5,7 @@ const core = require('template-core'),
 const p = require('./auth');
 var root = {
     id: 'transport',
+    icon: 'fa fa-truck',
     prefix: "/admin/transport",
     name: 'Vận chuyển',
     permissions: p,

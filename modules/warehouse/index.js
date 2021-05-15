@@ -5,6 +5,7 @@ const core = require('template-core'),
 const p = require('./auth');
 var root = {
     id: 'warehouse',
+    icon: 'fa fa-warehouse',
     prefix: "/admin/warehouse",
     name: 'Warehouse',
     permissions: p,

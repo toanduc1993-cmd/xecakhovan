@@ -5,6 +5,7 @@ const core = require('template-core'),
 const p = require('./auth');
 var root = {
     id: 'purchase',
+    icon: 'fa fa-shopping-cart',
     prefix: "/admin/purchase",
     name: 'Mua hàng',
     permissions: p,
