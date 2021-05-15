@@ -379,7 +379,7 @@ block script
         },
         cost(item){
           if (item.discount_rate){
-            item.discount = item.quantity * item.price * item.discount_rate / 100;
+            item.discount = Math.floor(item.price * item.discount_rate * 100) / 10000;
           }
           return item.quantity * (item.price - item.discount) * (1+item.vat/100) ;
         },
