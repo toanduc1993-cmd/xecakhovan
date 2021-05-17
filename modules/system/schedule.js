@@ -95,6 +95,7 @@ ctrl.run = function (app) {
                     }
                 }
                 await _client.query("COMMIT");
+                _client.emit('committed');
             } catch (e) {
                 _client.query("ROLLBACK");
             }

@@ -40,6 +40,7 @@ const status_flow = [
     {from: status.CONFIRMED, to: status.APPROVED, perm: auth.ORDER_APPROVE},
     {from: status.APPROVED, to: status.ISSUED, perm: auth.ORDER_COMPLETE},
     {from: status.ISSUED, to: status.SHIP_STARTED, perm: auth.ORDER_COMPLETE},
+    {from: status.ISSUED, to: status.SHIP_COMPLETED, perm: auth.ORDER_COMPLETE},
     {from: status.SHIP_STARTED, to: status.SHIP_COMPLETED, perm: auth.ORDER_COMPLETE},
     {from: status.SHIP_STARTED, to: status.SHIP_RETURNED, perm: auth.ORDER_COMPLETE},
     {from: status.SHIP_COMPLETED, to: status.COMPLETED, perm: auth.ORDER_COMPLETE},
@@ -156,7 +157,7 @@ class SaleOrder extends Model {
     async payment_complete(id){
         let _client = await this.pool.connect();
         try{
-            _client.query("BEGIN");
+            await _client.query("BEGIN");
             let rs = super.write({id, payment_status: payment_status.COMPLETED}, {_client});
             const History = this.db.getModel('sale.order.history');
             await History.write({
@@ -166,7 +167,8 @@ class SaleOrder extends Model {
                 who: this.user.username,
                 info: {}
             }, {_client});
-            _client.query("COMMIT");
+            await _client.query("COMMIT");
+            _client.emit('committed');
             await this.db.log(this.user.username, 'Xác nhận thanh toán', 'sale.order.update', {}, id);
             return rs;
         }catch (e) {
@@ -194,7 +196,7 @@ class SaleOrder extends Model {
         if (flow) {
             let _client = await this.pool.connect();
             try{
-                _client.query("BEGIN");
+                await _client.query("BEGIN");
                 let rs = await super.write({
                     id,
                     status: target
@@ -207,7 +209,8 @@ class SaleOrder extends Model {
                     who: 'system',
                     info: {from: order.status}
                 }, {_client});
-                _client.query("COMMIT");
+                await _client.query("COMMIT");
+                _client.emit('committed');
                 await this.db.log('system', reason, 'sale.order.update', {id, from: order.status, to: target}, id);
                 return rs;
             }catch (e) {
@@ -237,7 +240,7 @@ class SaleOrder extends Model {
             }
             let _client = await this.pool.connect();
             try{
-                _client.query("BEGIN");
+                await _client.query("BEGIN");
                 let rs = await super.write({
                     id,
                     status: target
@@ -250,7 +253,8 @@ class SaleOrder extends Model {
                     who: this.user.username,
                     info: {from: order.status}
                 }, {_client});
-                _client.query("COMMIT");
+                await _client.query("COMMIT");
+                _client.emit('committed');
                 await this.db.log(this.user.username, 'Cập nhật trạng thái', 'sale.order.update', {id, from: order.status, to: target}, id);
                 return rs;
             }catch (e) {
@@ -345,6 +349,7 @@ class SaleOrder extends Model {
                 }, {_client});
             }
             await _client.query("COMMIT");
+            _client.emit('committed');
             _client.release();
             if (order.meta.row_count > 0 || lines_changed){
                 //username, action, category, info, objectid
@@ -495,6 +500,7 @@ class SaleOrder extends Model {
                 await SaleTpOrder.write({id: tpo.id, sale_order: order.id}, {_client});
             }
             await _client.query("COMMIT");
+            _client.emit('committed');
             return order;
         }catch(e){
             console.log(e);

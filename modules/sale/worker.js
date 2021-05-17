@@ -22,7 +22,35 @@ const root = {
                 }
             }
         }
+        async function on_tporder_status_changed(data){
+            if (data.meta.changed.includes('status')){
+                let lock = null;
+                try {
+                    let context = {user: {username: 'system', admin: true}}
+                    lock = await db.lock('update-sale-order-status:' + data.id, 30 * 1000);
+                    const Order = db.getModel('sale.order');
+                    const OrderTO = db.getModel('sale.tp.order');
+                    const TOrder = db.getModel('tp.order', context);
+                    let torder = await TOrder.findById(data.id);
+                    let map = await OrderTO.findOne([['id', '=', data.id]]);
+                    if (torder.status == TOrder.statuses.PICKED.id){
+                        await Order._might_set_status(map.sale_order, Order.STATUS.SHIP_STARTED, 'Tự động theo vận đơn');
+                    }else if (torder.status == TOrder.statuses.DELIVERED.id){
+                        await Order._might_set_status(map.sale_order, Order.STATUS.SHIP_COMPLETED, 'Tự động theo vận đơn');
+                    }else if (torder.status == TOrder.statuses.COMPLETED.id){
+                        await Order._might_set_status(map.sale_order, Order.STATUS.SHIP_COMPLETED, 'Tự động theo vận đơn');
+                    }
+                    lock.unlock();
+                } catch (error) {
+                    if (lock){
+                        lock.unlock();
+                    }
+                    console.log(error);
+                }
+            }
+        }
         db.on('wh.inventory:update', on_inventory_status_changed);
+        db.on('tp.order:update', on_tporder_status_changed);
     }
 }
 

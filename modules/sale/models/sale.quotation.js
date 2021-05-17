@@ -82,7 +82,7 @@ class SaleQuotation extends Model {
             const Notes = this.db.getModel('res.notes', this.context);
             let _client = await this.pool.connect();
             try{
-                _client.query("BEGIN");
+                await _client.query("BEGIN");
                 let rs = await super.write({
                     id,
                     status: target
@@ -92,7 +92,8 @@ class SaleQuotation extends Model {
                     oid: 'sale.quotation:' + order.id,
                     content: 'Cập nhật: ' + status._properties[target].text,
                 }, {_client});
-                _client.query("COMMIT");
+                await _client.query("COMMIT");
+                _client.emit('committed');
                 await this.db.log(this.user.username, 'Cập nhật trạng thái', 'sale.quotation.update', {id, from: order.status, to: target}, id);
                 return rs;
             }catch (e) {
@@ -167,6 +168,7 @@ class SaleQuotation extends Model {
                 }
             }
             await _client.query("COMMIT");
+            _client.emit('committed');
             _client.release();
             if (order.meta.row_count > 0 || lines_changed){
                 //username, action, category, info, objectid

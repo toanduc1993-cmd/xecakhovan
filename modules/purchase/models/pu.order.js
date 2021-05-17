@@ -80,12 +80,13 @@ class PurchaseOrder extends Model {
         if (flow) {
             let _client = await this.pool.connect();
             try{
-                _client.query("BEGIN");
+                await _client.query("BEGIN");
                 let rs = await super.write({
                     id,
                     status: target
                 }, {_client});
-                _client.query("COMMIT");
+                await _client.query("COMMIT");
+                _client.emit('committed');
                 await this.db.log('system', reason, 'pu.order.update', {id, from: order.status, to: target}, id);
                 return rs;
             }catch (e) {
@@ -108,12 +109,13 @@ class PurchaseOrder extends Model {
             }
             let _client = await this.pool.connect();
             try{
-                _client.query("BEGIN");
+                await _client.query("BEGIN");
                 let rs = await super.write({
                     id,
                     status: target
                 }, {_client});
-                _client.query("COMMIT");
+                await _client.query("COMMIT");
+                _client.emit('committed');
                 await this.db.log(this.user.username, 'Cập nhật trạng thái', 'pu.order.update', {id, from: order.status, to: target}, id);
                 return rs;
             }catch (e) {
@@ -307,6 +309,7 @@ class PurchaseOrder extends Model {
                 await SaleTpOrder.write({id: tpo.id, purchase_order: order.id}, {_client});
             }
             await _client.query("COMMIT");
+            _client.emit('committed');
             return order;
         }catch(e){
             console.log(e);

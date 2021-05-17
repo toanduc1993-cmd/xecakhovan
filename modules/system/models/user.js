@@ -116,6 +116,7 @@ class User extends Model {
                 }
             }
             await _client.query("COMMIT");
+            _client.emit('committed');
             return user;
         }catch(e){
             await _client.query("ROLLBACK");

@@ -67,12 +67,13 @@ class TpTrip extends Model {
             order.status == pre) {
             let _client = await this.pool.connect();
             try {
-                _client.query("BEGIN");
+                await _client.query("BEGIN");
                 let rs = await super.write({
                     id,
                     status: target
                 }, { _client });
-                _client.query("COMMIT");
+                await _client.query("COMMIT");
+                _client.emit('committed');
                 await this.db.log(this.user.username, 'Cập nhật trạng thái chuyến', 'tp.trip.update', { id, from: order.status, to: target }, id);
                 return rs;
             } catch (e) {
@@ -119,6 +120,7 @@ class TpTrip extends Model {
             }, { _client });
 
             await _client.query("COMMIT");
+            _client.emit('committed');
             await this.db.log(this.user.username, 'Cập nhật trạng thái: lấy hàng', 'tp.trip.update', { tporder: order.code, trip: line.trip }, id);
             return {
                 line,
@@ -168,6 +170,7 @@ class TpTrip extends Model {
             }
 
             await _client.query("COMMIT");
+            _client.emit('committed');
             await this.db.log(this.user.username, 'Cập nhật trạng thái: đã giao', 'tp.trip.update', { trip: line.trip, tporder: order.code }, id);
             return {
                 line,
@@ -213,6 +216,7 @@ class TpTrip extends Model {
                 info: data
             }, { _client });
             await _client.query("COMMIT");
+            _client.emit('committed');
             return {};
         } catch (e) {
             await _client.query("ROLLBACK");

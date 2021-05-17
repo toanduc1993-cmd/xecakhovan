@@ -111,6 +111,7 @@ const pull = {
                         }, {_client})
 
                         await _client.query("COMMIT");
+                        _client.emit('committed');
                         console.log("Add product", p.name, p.url, ": ok");
                     }catch (e) {
                         console.log("rollback", e);

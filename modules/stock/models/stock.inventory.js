@@ -238,6 +238,7 @@ class Inventory extends Model {
                             values: [original_id]
                         });
                         await _client.query("COMMIT");
+                        _client.emit('committed');
                         //trigger report update
                         that._update_report(original_id);
 
@@ -318,6 +319,7 @@ class Inventory extends Model {
                                 await that.lines.write(line, {_client});
                             }
                             await _client.query("COMMIT");
+                            _client.emit('committed');
                         }catch(e){
                             await _client.query("ROLLBACK");
                             throw new Error("Cannot create sub transaction");
@@ -351,6 +353,7 @@ class Inventory extends Model {
                                 });
                             }
                             await _client.query("COMMIT");
+                            _client.emit('committed');
                         }catch(e){
                             await _client.query("ROLLBACK");
                         }
@@ -471,6 +474,7 @@ class Inventory extends Model {
                 await this.lines.write(line, {_client});
             }
             await _client.query("COMMIT");
+            _client.emit('committed');
             //TODO: add more information to return
             return inventories;
         }catch(e){
@@ -577,6 +581,7 @@ class Inventory extends Model {
                     }
                 }
                 await _client.query("COMMIT");
+                _client.emit('committed');
             }catch(e){
                 await _client.query("ROLLBACK");
             }

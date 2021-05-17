@@ -582,6 +582,7 @@ class WhInventory extends Model {
                 }
                 history.info.lines.push({id: _line.id, quantity: _line.qty_approved});
                 await _client.query("COMMIT");
+                _client.emit('committed');
             }catch(e){
                 await _client.query("ROLLBACK");
                 //save history in case some lines are shipped.
@@ -952,6 +953,7 @@ class WhInventory extends Model {
             await this._update_status(inv, {_client});
             await History.write(history, {_client});
             await _client.query("COMMIT");
+            _client.emit('committed');
         }catch(e){
             await _client.query("ROLLBACK");
             throw e;
@@ -1004,6 +1006,7 @@ class WhInventory extends Model {
             }
             await this._update_status(inv, {_client});
             await _client.query("COMMIT");
+            _client.emit('committed');
             return true;
         }catch(e){
             await _client.query("ROLLBACK");
@@ -1050,6 +1053,7 @@ class WhInventory extends Model {
             }
             await this._update_status(inv, {_client});
             await _client.query("COMMIT");
+            _client.emit('committed');
             return true;
         }catch(e){
             await _client.query("ROLLBACK");
@@ -1258,6 +1262,7 @@ class WhInventory extends Model {
             }
             if (should_commit){
                 await _client.query("COMMIT");
+                _client.emit('committed');
             }
             //TODO: add more information to return
             return inventories;

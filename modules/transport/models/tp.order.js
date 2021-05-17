@@ -101,7 +101,7 @@ class TpOrder extends Model {
             order.status == pre) {
             let _client = await this.pool.connect();
             try{
-                _client.query("BEGIN");
+                await _client.query("BEGIN");
                 let rs = await super.write({
                     id,
                     status: target
@@ -172,7 +172,8 @@ class TpOrder extends Model {
                         } 
                     }
                 }
-                _client.query("COMMIT");
+                await _client.query("COMMIT");
+                _client.emit('committed');
                 await this.db.log(this.user.username, 'Cập nhật trạng thái vận đơn', 'tp.order.update', {id, from: order.status, to: target}, id);
                 return rs;
             }catch (e) {
@@ -260,6 +261,7 @@ class TpOrder extends Model {
                 }, {_client});
             }
             await _client.query("COMMIT");
+            _client.emit('committed');
             _client.release();
             return order;
         }catch(e){
@@ -414,6 +416,7 @@ class TpOrder extends Model {
             }
             if (should_commit){
                 await _client.query("COMMIT");
+                _client.emit('committed');
             }
             
             //TODO: sometime, we can safely skip this, if there is no changes in lines, or quantity
