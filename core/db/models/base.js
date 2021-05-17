@@ -236,7 +236,7 @@ class Model {
      * @param {*} extra for internal server call.
      * @returns 
      */
-     async search(domains, options, extra) {
+     async _search(domains, options, extra) {
         let field = this.tableName + '.*';
         options = options || {};
         extra = extra || {}
@@ -351,13 +351,16 @@ class Model {
         let result = await pool.query(sql);
         return result.rows;
     }
+    search(domains, opts){
+        return this._search(domains, opts)
+    }
     async count(domains, options) {
         options = options || {};
         options.orderBy = 'none';
         delete options.limit;
         delete options.offset;
         delete options.lock_update;
-        let result = await this.search(domains, options, {select: "COUNT(*) AS total"});
+        let result = await this._search(domains, options, {select: "COUNT(*) AS total"});
         return parseInt(result[0].total);
     }
     beforeUpdate(args, model) {

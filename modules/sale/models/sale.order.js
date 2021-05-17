@@ -136,7 +136,7 @@ class SaleOrder extends Model {
         const Line = this.db.getModel('sale.order.line');
         const Inventory = this.db.getModel('wh.inventory');
         for(let product of product_ids){
-            let pending = await Line.search([
+            let pending = await Line._search([
                 ['order_id', '<>', order_id], 
                 ['product', '=', product],
                 ['o.status', '>', 1],
