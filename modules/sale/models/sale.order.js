@@ -142,7 +142,8 @@ class SaleOrder extends Model {
                 ['o.status', '>', 1],
                 ['o.status', '<=', 30],
             ], {
-                joins: [{to: 'sale.order', by: 'order_id', as: 'o'}]
+                joins: [{to: 'sale.order', by: 'order_id', as: 'o'}],
+                orderBy: 'none',
             }, {select: 'SUM(qty_base-issued) AS quantity'});
             pending = pending[0];
             let instock = await Inventory.count_instock(product, owner);
