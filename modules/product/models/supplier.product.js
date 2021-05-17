@@ -19,9 +19,11 @@ class SupplierProduct extends Model {
         }
     }
 
-    write(args, options){
+    async write(args, options){
         options = options || {};
         options.return = false;
+        let count = await this.count([['product', '=', args.product], ['supplier', '=', args.supplier]]);
+        args._update = count > 0;
         return super.write(args, options);
     }
 
