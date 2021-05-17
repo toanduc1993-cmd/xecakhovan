@@ -463,6 +463,7 @@ class SaleOrder extends Model {
                   joins: [
                     {to: 'tp.order.wh', by: 'id', column: 'inventory_line'}
                   ],
+                  instock: true,
                   _client,
                 });
                 if (!inv_lines.find(l => l.instock > 0)){
