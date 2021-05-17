@@ -20,6 +20,7 @@ const arr = {
     ORDER_APPROVE: {text: "Duyệt đơn", id: "pu_order_approve"},
 
     CREATE_REQUEST: {text: "Yêu cầu nhập kho", id: "pu_request"},
+    SOURCE_LIMIT: {text: "Xem hàng tồn kho thấp", id: "pu_source_limit"},
 };
 
 module.exports = arr;

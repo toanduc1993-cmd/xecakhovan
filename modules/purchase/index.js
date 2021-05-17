@@ -19,6 +19,7 @@ var root = {
         'pu.status',
         'pu.order.inventory',
         'pu.tp.order',
+        'pu.inventory.limit',
     ]
 };
 root.install = async function(db){
@@ -107,7 +108,7 @@ nav.register([
         ]
     },
     {parent: 'root', id: 'pu-setting', url: "#", text: 'Cài đặt', p: p.MANAGE, children: [
-            // {text: 'Xe', id: 'tp-setting-vehicle', url: 'tp-get', params: {folder: 'settings', file: 'vehicles'}},
+            {text: 'Định mức tồn kho', id: 'pu-setting-limit', url: 'pu-get', params: {folder: 'settings', file: 'limit'}},
             // {text: 'Lái Xe', id: 'tp-setting-driver', url: 'tp-get', params: {folder: 'settings', file: 'drivers'}},
         ]
     },

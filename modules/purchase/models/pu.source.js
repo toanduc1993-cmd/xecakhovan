@@ -15,6 +15,7 @@ class PUSource extends Model {
         return {
             read: auth.VIEW_ORDER.id,
             from_sale: true,
+            from_limit: true,
         }
     }
 
@@ -69,6 +70,47 @@ class PUSource extends Model {
         }
         return map;
     }
+    async from_limit(domains){
+        const {owner, supplier, warehouse} = domains;
+        let params = [];
+        let sql = `WITH instock AS (
+            SELECT i.product, SUM(i.qty_instock) as quantity, l.warehouse 
+            FROM wh_inventory_line i JOIN wh_location l ON i.location = l.id
+            WHERE i.qty_instock > 0 ${owner && params.push(owner) ? 'AND i.owner=$' + params.length : ''}
+            GROUP BY i.product, l.warehouse)
+        SELECT 
+            lim.product,
+            lim.warehouse,
+            u.id as unit,
+            product.code as code, product.name as name, u.display_name as unit_name, lim.lower_limit,
+            COALESCE(instock.quantity, 0) as instock
+        FROM pu_inventory_limit lim
+        JOIN product ON product.id = lim.product
+        LEFT JOIN res_unit u ON product.default_uom = u.id AND u.rate = 1
+        LEFT JOIN instock ON lim.product = instock.product AND lim.warehouse = instock.warehouse
+        WHERE lim.lower_limit > COALESCE(instock.quantity, 0) 
+        ${warehouse && params.push(warehouse) ? 'AND lim.warehouse=$' + params.length : ''}`;
+        let rs = await this.pool.query({
+            text: sql, values: params
+        });
+        let items = rs.rows;
+        let purchasing = {};
+        if (items.length > 50){
+            purchasing = await this.count_purchasing();
+        }else{
+            purchasing = await this.count_purchasing(items.map(l => l.product));
+        }
+        for(let l of items){
+            l.purchasing = purchasing[l.product] || {qty_base: 0, orders: []};
+        }
+        return {
+            items,
+            meta: {
+                total: items.length,
+            }
+        }
+    }
+
     async from_sale(domains){
         const {owner, supplier} = domains;
         let _where = [['s.purchase', '=', true]];
