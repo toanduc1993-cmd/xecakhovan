@@ -205,7 +205,7 @@ class SaleOrder extends Model {
                 await History.write({
                     order_id: id,
                     category: 'update-status',
-                    action: 'Tự động chuyển trạng thái: ' + status._properties[target].text,
+                    action: '[Tự động]' + status._properties[target].text,
                     who: 'system',
                     info: {from: order.status}
                 }, {_client});
