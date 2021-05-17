@@ -458,7 +458,6 @@ class SaleOrder extends Model {
                   joins: [
                     {to: 'tp.order.wh', by: 'id', column: 'inventory_line'}
                   ],
-                  instock: true,
                   _client,
                 });
                 if (!inv_lines.find(l => l.instock > 0)){
@@ -467,15 +466,12 @@ class SaleOrder extends Model {
                 const source = await Warehouse.findById(opts.source);
                 //neu la xuat ban thi lay dia chi o ben khach hang
                 let lines = inv_lines.filter(l => l.status == 1).map(l => {
-                    //TODO: có lẽ nên để option ở đây.
-                    l.instock_unit = l.instock * l.quantity / l.qty_base;
-                    l.qty_approved_unit = Math.min(l.quantity, l.instock_unit);
                     return {
-                        quantity: l.qty_approved_unit,
+                        quantity: l.quantity,
                         price: l.price,
                         product: l.product_name + ` (${l.unit_display_name})`,
                         product_code: l.product_code,
-                        wh_sources: [{id: l.id, quantity: l.qty_approved_unit}],
+                        wh_sources: [{id: l.id, quantity: l.quantity}],
                         weight: 0,
                         size_h: 0,
                         size_w: 0,
