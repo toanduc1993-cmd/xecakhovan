@@ -86,10 +86,12 @@ class PUSource extends Model {
             COALESCE(instock.quantity, 0) as instock
         FROM pu_inventory_limit lim
         JOIN product ON product.id = lim.product
+        ${ supplier ? 'JOIN product_supplier_product AS ps ON product.id = ps.product' : ''}
         LEFT JOIN res_unit u ON product.default_uom = u.id AND u.rate = 1
         LEFT JOIN instock ON lim.product = instock.product AND lim.warehouse = instock.warehouse
         WHERE lim.lower_limit > COALESCE(instock.quantity, 0) 
-        ${warehouse && params.push(warehouse) ? 'AND lim.warehouse=$' + params.length : ''}`;
+        ${warehouse && params.push(warehouse) ? 'AND lim.warehouse=$' + params.length : ''}
+        ${supplier && params.push(supplier) ? 'AND ps.supplier=$' + params.length : ''}`;
         let rs = await this.pool.query({
             text: sql, values: params
         });
