@@ -14,9 +14,9 @@ const status = {
     CANCELED: 90,
     _properties: {
         1:  { text: 'Mới', update: true},
-        20: { text: 'Đã duyệt'},
-        30: { text: 'Đã đặt mua'},
-        40: { text: 'Hàng đã về'},
+        20: { text: 'Đã duyệt', can_request: true},
+        30: { text: 'Đã đặt mua', can_request: true},
+        40: { text: 'Hàng đã về', can_request: true},
         80: { text: 'Hoàn thành'},
         90: { text: 'Hủy'},
     }
@@ -240,6 +240,10 @@ class PurchaseOrder extends Model {
             blackhole = 0;
         }
         const order = (await this.read([['id', '=', id]]))[0];
+        let s = status._properties[order.status];
+        if (s.can_request !== true){
+            throw new Error('Không thể tạo yêu cầu nhập kho ở trạng thái ' + s.text);
+        }
         let exist = await OrderInv.count([['id', '=', id]]);
         if (exist > 0){
             throw new Error('Đơn hàng đã tạo yêu cầu nhập kho');

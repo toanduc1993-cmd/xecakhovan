@@ -27,7 +27,7 @@ block subheader
           i.flaticon2-trash
         
         |&nbsp;&nbsp;
-        button.btn.btn-success(@click="dl_req_show", target="_blank",)
+        button.btn.btn-success(@click="dl_req_show", target="_blank", :disabled='editable')
           | Yêu cầu nhập kho
         
         .dropdown.dropdown-inline()
