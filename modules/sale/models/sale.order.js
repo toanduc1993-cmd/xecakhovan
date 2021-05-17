@@ -285,7 +285,7 @@ class SaleOrder extends Model {
         const Sequence = this.db.getModel('res.sequence', this.context);
         const StorerUser = this.db.getModel('wh.storer.user', this.context);
 
-        let lines = data.lines;
+        let lines = data.lines.filter(l => l.quantity > 0);
         let current_lines = [];
         
         if (data.id){

@@ -140,7 +140,7 @@ class PurchaseOrder extends Model {
     async write(data, options){
         const Line = this.db.getModel('pu.order.line', this.context);
         const Sequence = this.db.getModel('res.sequence', this.context);
-        let lines = data.lines;
+        let lines = data.lines.filter(l => l.quantity > 0);
         let current_lines = [];
         
         if (data.id){
