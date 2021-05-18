@@ -146,31 +146,7 @@ block main
                     th %
                 tbody
                   template(v-for="item in model.lines")
-                    tr(v-if="item.edit===true")
-                      td
-                        label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
-                          input(type="checkbox", v-model="item.selected")
-                          span
-                      td.editable
-                        model-search(model="product", v-model="item.product", label="display_name", @change="product_change")
-                      td.editable
-                        input(v-model.number="item.quantity")
-                      td.text-right {{avail(item, 'instock') | number}}
-                      td.text-right {{avail(item, 'pending') | number}}
-                      td.editable
-                        model-select(model="product", v-model="item.unit", :domains="item.product", 
-                          method="get_units", label="name")
-                      td.editable
-                        cleave(v-model.number="item.price", :options="{numeral: true}")
-                      td.editable
-                        input(v-model.number="item.discount")
-                      td.editable
-                        input(v-model.number="item.discount_rate")
-                      td.editable
-                        input(v-model.number="item.vat")
-                      td.text-right {{cost(item) | number}}
-                      td
-                        
+                    tr(is="row-edit", :item="item", :availability="availability[item.product]", :onproductchange="product_change")
                     tr(v-if="item.edit !== true")
                       td
                         label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
@@ -178,7 +154,8 @@ block main
                           span
                       td {{item.product_code}}.{{item.product_name}}
                       td.text-right {{item.quantity | number}}
-                      td.text-right {{avail(item, 'instock') | number}}
+                      td.text-right 
+                        instock(:source="availability[item.product]", :ordered="item.quantity", :unit="item.unit_obj")
                       td.text-right {{avail(item, 'pending') | number}}
                       td {{item.unit_display_name}}
                       td.text-right {{item.price | number}}
@@ -268,8 +245,43 @@ block script
   script(src="/vendors/perfect-scrollbar/perfect-scrollbar.min.js")
   script(src="/themes/metronic/app/components.js")
   script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script(type="text/x-template", id="tpl-row")
+    tr(v-if="item.edit === true")
+      td
+        label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+          input(type="checkbox", v-model="item.selected")
+          span
+      td.editable
+        model-search(model="product", v-model="item.product", label="display_name", @change="product_change")
+      td.editable
+        input(v-model.number="item.quantity").text-right
+      td.text-right
+        span(:class="cls") {{instock | number}}
+      td.text-right {{pending | number}}
+      td.editable
+        model-select(model="product", v-model="item.unit", :domains="item.product", 
+          @change="unit_change",
+          method="get_units", label="name")
+      td.editable
+        cleave(v-model.number="item.price", :options="{numeral: true}").text-right
+      td.editable
+        input(v-model.number="item.discount").text-right
+      td.editable
+        input(v-model.number="item.discount_rate").text-right
+      td.editable
+        input(v-model.number="item.vat").text-right
+      td.text-right {{cost | number}}
+      td
+     
   script.
     var cols = {
+    }
+    function to_unit_quantity(unit, base_quantity){
+        if (unit.rate > 1){
+            return Math.floor(base_quantity * unit.rate * 100) / 100;
+        }else{
+            return Math.floor(base_quantity * 100 / unit.factor) / 100;
+        }
     }
     var units = {};
     function blockTable(text){
@@ -284,6 +296,96 @@ block script
     function unblock(){
       KTApp.unblock("#table_main");
     }
+    let com_edit_row = Vue.component('row-edit', {
+      template: '#tpl-row',
+      props: {
+        item: {type: Object, required: true},
+        availability: {type: Object, default: {}},
+        onproductchange: {},
+      },
+      data: function(){
+        var unit = this.item.unit_obj || {rate: 1, factor: 1}
+        return {
+          unit,
+        }
+      },
+      computed: {
+        cost(){
+          var item = this.item;
+          if (item.discount_rate){
+            item.discount = Math.floor(item.price * item.discount_rate * 100) / 10000;
+          }
+          return item.quantity * (item.price - item.discount) * (1+item.vat/100) ;
+        },
+        pending(){
+          return to_unit_quantity(this.unit, this.availability.pending || 0);
+        },
+        instock(){
+          return to_unit_quantity(this.unit, this.availability.instock || 0);
+        },
+        cls(){
+          let q = this.item.quantity || 0;
+          return {
+            'kt-badge': true,
+            'kt-badge--danger': (this.instock < q),
+            'kt-badge--success': (this.instock >= (this.pending + q)),
+            'kt-badge--warning': (this.instock > q && this.instock < (this.pending + q)),
+            'kt-badge--inline': true,
+            'kt-badge--md': true,
+          }
+        }
+      },
+      methods: {
+        product_change(p){
+          if (this.onproductchange){
+            this.onproductchange(p);
+          }
+        },
+        unit_change: function(unit){
+          let q = this.item.quantity;
+          if (this.unit.factor > 1){
+              q = q * this.unit.factor;
+          }else{
+              q = q / this.unit.rate;
+          }
+          this.unit = unit;
+          this.item.quantity = to_unit_quantity(unit, q);
+        }
+      }
+    })
+    var com_instock = Vue.component('instock', {
+      template: '<span :class="cls">{{instock | number}}</span>',
+      props: {
+        source: {type: Object, default: {}},
+        ordered: {type: Number, default: 0},
+        unit: {type: Object, default: {rate: 1, factor: 1}},
+      },
+      data: function(){
+        return {
+        }
+      },
+      computed: {
+        instock(){
+          return to_unit_quantity(this.unit, this.source.instock || 0);
+        },
+        pending(){
+          return to_unit_quantity(this.unit, this.source.pending || 0);
+        },
+        cls(){
+          let q = this.ordered || 0;
+          return {
+            'kt-badge': true,
+            'kt-badge--danger': (this.instock < q),
+            'kt-badge--success': (this.instock >= (this.pending + q)),
+            'kt-badge--warning': (this.instock > q && this.instock < (this.pending + q)),
+            'kt-badge--inline': true,
+            'kt-badge--md': true,
+          }
+        }
+      },
+      methods: {
+      }
+    })
     var app = new Vue({
       el: '#vueapp',
       data: {
@@ -516,6 +618,7 @@ block script
           let products = product || this.model.lines.map(p => p.product);
           vm.execute(vm.modelId, 'check_availability', [vm.recordId, vm.model.owner, products]).then(res => {
             if (res.body.ok){
+              //convert avai quantity to display unit
               if (product){
                 for(p of products){
                   vm.$set(vm.availability, p, res.body.result[p]);

@@ -117,12 +117,13 @@ class Product extends Model {
         }
         let units = await this.units.search([['product', '=', product]], {
             includes: ['unit'],
-            fields: ['unit.id', 'unit.display_name', 'unit.factor']
+            fields: ['unit.id', 'unit.display_name', 'unit.factor', 'unit.rate']
         });
         return units.map(u => {
             u.id = u.unit_id;
             u.name = u.unit_display_name;
             u.factor = u.unit_factor;
+            u.rate = u.unit_rate;
             return u;
         })
     }

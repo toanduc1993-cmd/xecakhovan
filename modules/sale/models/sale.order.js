@@ -393,9 +393,12 @@ class SaleOrder extends Model {
             record._editable = status._properties[record.status].update;
             let items = await Line.search([['order_id', '=', record.id]], {
                 includes: ['product', 'unit'],
-                fields: ['sale_order_line.*', 'product.code', 'product.name', 'unit.display_name']
+                fields: ['sale_order_line.*', 'product.code', 'product.name', 'unit.display_name', 'unit.rate', 'unit.factor']
             });
-            record.lines = items;
+            record.lines = items.map(l => {
+                l.unit_obj = {rate: l.unit_rate, factor: l.unit_factor}
+                return l;
+            });
             record.next_status = status_flow.filter(s => s.from == record.status).map(s => {
                 return {
                     id: s.to,
