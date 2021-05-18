@@ -103,6 +103,7 @@ class PUSource extends Model {
             purchasing = await this.count_purchasing(items.map(l => l.product));
         }
         for(let l of items){
+            l.qty_base = l.lower_limit;
             l.purchasing = purchasing[l.product] || {qty_base: 0, orders: []};
         }
         return {

@@ -17,6 +17,7 @@ block subheader
         button.btn.btn-icon.btn-primary(@click="add_blank()", title="Thêm dòng", :disabled="!editable")
           i.flaticon2-add-1
         button.btn.btn-primary(@click="dlsale_show", title="Thêm từ hàng cần gom", :disabled="!editable") Gom
+        button.btn.btn-warning(@click="dllimit_show", title="Thêm từ hàng tồn kho thấp", :disabled="!editable") TK thấp
 
         print-dialog(title="In đơn hàng", 
           model="pu.order", recordid=record, :category="print_category")
@@ -139,6 +140,7 @@ block main
                 if record
                   notes(oid=modelId + ':' + record, ref='notes')      
   include ./dl-sale
+  include ./dl-limit
   #dl_req.modal(data-backdrop='static', aria-hidden='false')
     .modal-dialog.modal-lg
       .modal-content
@@ -233,6 +235,12 @@ block script
             client_paging: true,
           },
         },
+        dllimit: {
+          domains: {supplier: 0},
+          options: {
+            client_paging: true,
+          },
+        },
         dl_req: {
           form: {
             destination: 0, create_tporder: true, address: 0,
@@ -293,6 +301,10 @@ block script
             toastr.error('Error');
             vm.busy = false;
           })
+        },
+        dllimit_show(){
+          this.dllimit.domains.supplier = this.model.supplier;
+          $('#dl_limit').modal('show');
         },
         dlsale_show(){
           this.dlsale.domains.supplier = this.model.supplier;
