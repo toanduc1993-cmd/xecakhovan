@@ -19,6 +19,9 @@ block subheader
           i.fa.fa-save
         button.btn.btn-icon.btn-primary(@click="add_blank()", title="Thêm dòng", :disabled="!editable")
           i.flaticon2-add-1
+        button.btn.btn-success(@click="dlsplit_show()")
+          | Tách
+        
         print-dialog(title="In đơn hàng", 
           model="sale.order", recordid=record, :category="print_category")
         |&nbsp;&nbsp;&nbsp;&nbsp;
@@ -144,7 +147,33 @@ block main
                     th(data-toggle="kt-tooltip", title="Số lượng trong đơn hàng khác") Chờ
                     th Giá trị
                     th %
-                tbody
+                tbody(v-for="child in model.children")
+                  tr 
+                    td(colspan="12") 
+                      strong 
+                        a(:href="url(child)") {{child.code}} 
+                      | - {{child.status_text}}
+                      .pull-right.actions 
+                        button.btn.btn-sm.btn-success(@click="dlsplit_show(child)") Tách
+                  tr(v-for="item in child.lines")
+                    td
+                      label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                        input(type="checkbox", v-model="item.selected")
+                        span
+                    td {{item.product_code}}.{{item.product_name}}
+                    td.text-right {{item.quantity | number}}
+                    td.text-right 
+                      instock(:source="availability[item.product]", :ordered="item.quantity", :unit="item.unit_obj")
+                    td.text-right {{avail(item, 'pending') | number}}
+                    td {{item.unit_display_name}}
+                    td.text-right {{item.price | number}}
+                    td.text-right {{item.discount | number}}
+                    td.text-right {{item.discount_rate | number}}
+                    td.text-right {{item.vat}}
+                    td.text-right {{cost(item) | number}}
+                    td
+                      
+                tbody(v-if="!model.children")
                   template(v-for="item in model.lines")
                     tr(is="row-edit", :item="item", :availability="availability[item.product]", :onproductchange="product_change")
                     tr(v-if="item.edit !== true")
@@ -168,6 +197,7 @@ block main
                         v-if="editable"
                         @click="item.edit = true", title="Cập nhật")
                           i.la.la-edit
+                tbody
                   tr
                     td
                     td(colspan="6")
@@ -188,6 +218,7 @@ block main
                 if record
                   notes(oid=modelId + ':' + record, ref='notes')      
   include ./dl-history
+  include ./dl-split
   #dl_req.modal(data-backdrop='static', aria-hidden='false')
     .modal-dialog.modal-lg
       .modal-content
@@ -234,6 +265,7 @@ block css
     .sidebar { max-height: 660px; position: relative; padding-right: 10px;}
     .form-group {margin-bottom: 0.5rem;}
     #lines .heading th {vertical-align: top;}
+    td .actions .btn {padding: 0.2rem 1rem;}
 block script
   include /components/productInput
   include /components/partyInput
@@ -415,6 +447,10 @@ block script
             source: 0, create_tporder: true, is_cod: false, cod_amount: 0
           },
           source_domains: [['type', '=', 'warehouse']],
+        },
+        dlsplit: {
+          lines: [],
+          order: 0,
         }
       },
       computed: {
@@ -452,6 +488,35 @@ block script
         //this.check();
       },
       methods: {
+        dlsplit_show(order){
+          console.log(order);
+          if (!order){
+            this.dlsplit.lines = this.model.lines.map(l => { l.qty_split = 0; return l;});
+            this.dlsplit.order = this.model.id;
+          }else{
+            this.dlsplit.lines = order.lines.map(l => { l.qty_split = 0; return l;});;
+            this.dlsplit.order = order.id;
+          }
+          $('#dl_split').modal('show');
+        },
+        dlsplit_create(){
+          if (this.busy) return;
+          this.busy = true;
+          let vm = this;
+          this.execute(this.modelId, 'split', [this.dlsplit.order, this.dlsplit.lines]).then(res => {
+            vm.busy = false;
+            if (res.body.ok){
+              toastr.success('Thành công');
+              vm._read();
+              $('#dl_split').modal('hide');
+            }else{
+              toastr.error(res.body.message);
+            }
+          }, res => {
+            toastr.error('Error');
+            vm.busy = false;
+          })
+        },
         dl_req_show(){
           $('#dl_req').modal('show');
         },
@@ -725,6 +790,9 @@ block script
             }
           }
         },
+        url(order){
+          return "?id=" + order.id;
+        }
         //end methods
       }
     });

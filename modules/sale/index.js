@@ -20,6 +20,7 @@ var root = {
         'sale.order.quotation',
         'sale.order.inventory',
         'sale.tp.order',
+        'sale.order.parent',
     ]
 };
 root.install = async function(db){

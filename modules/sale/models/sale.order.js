@@ -10,6 +10,7 @@ const status = {
     NEED_PURCHASE: 10,
     CONFIRMED: 20,
     APPROVED: 30,
+    SPLITTED: 31,
     ISSUED: 50,
     SHIP_STARTED: 60,
     SHIP_COMPLETED: 61,
@@ -21,6 +22,7 @@ const status = {
         10: { text: 'Cần gom hàng'},
         20: { text: 'Đã xác nhận'},
         30: { text: 'Đã duyệt'},
+        31: { text: 'Đã tách'},
         50: { text: 'Đã xuất kho'},
         60: { text: 'Đang giao'},
         61: { text: 'Đã giao'},
@@ -104,6 +106,7 @@ class SaleOrder extends Model {
             payment_complete: auth.ORDER_CONFIRM_PAYMENT.id,
             check_availability: auth.VIEW_ORDER.id,
             create_request: auth.CREATE_REQUEST.id,
+            split: auth.SPLIT.id,
         }
     }
 
@@ -297,8 +300,12 @@ class SaleOrder extends Model {
             delete data.code;
             delete data.status;
         }else{
-            let sequence = await Sequence.findById('sale.order.seq');
-            data.code = await Sequence.generate(sequence, data);
+            if (data._code){
+                data.code = data._code;
+            }else{
+                let sequence = await Sequence.findById('sale.order.seq');
+                data.code = await Sequence.generate(sequence, data);
+            }
             data.status = status.DRAFT;
             data.created_by = this.user.username;
             data.payment_status = payment_status.AWAIT;
@@ -388,17 +395,44 @@ class SaleOrder extends Model {
     async read(domains, options){
         let records = await this.search(domains, options);
         const Line = this.db.getModel('sale.order.line');
+        const Parent = this.db.getModel('sale.order.parent');
         for(let i=0; i<records.length; i++){
             let record = records[i];
             record._editable = status._properties[record.status].update;
-            let items = await Line.search([['order_id', '=', record.id]], {
-                includes: ['product', 'unit'],
-                fields: ['sale_order_line.*', 'product.code', 'product.name', 'unit.display_name', 'unit.rate', 'unit.factor']
+           
+            let children = await Parent.search([['parent', '=', record.id]], {
+                joins: [{to: 'sale.order', by: 'id', as: 'o'}],
+                fields: ['o.code', 'o.status', 'sale_order_parent.id']
             });
-            record.lines = items.map(l => {
-                l.unit_obj = {rate: l.unit_rate, factor: l.unit_factor}
-                return l;
-            });
+            if (children.length > 0){
+                record.children = [];
+                record.lines = [];
+                for(let child of children){
+                    let child_lines = await Line.search([['order_id', '=', child.id]], {
+                        includes: ['product', 'unit'],
+                        fields: ['sale_order_line.*', 'product.code', 'product.name', 'unit.display_name', 'unit.rate', 'unit.factor']
+                    });
+                    record.children.push({
+                        id: child.id,
+                        code: child.o_code,
+                        status: child.o_status,
+                        status_text: status._properties[child.o_status].text,
+                        lines: child_lines.map(l => {
+                        l.unit_obj = {rate: l.unit_rate, factor: l.unit_factor}
+                        return l;
+                    })});
+                    record.lines = record.lines.concat(child_lines);
+                }
+            }else{
+                let items = await Line.search([['order_id', '=', record.id]], {
+                    includes: ['product', 'unit'],
+                    fields: ['sale_order_line.*', 'product.code', 'product.name', 'unit.display_name', 'unit.rate', 'unit.factor']
+                });
+                record.lines = items.map(l => {
+                    l.unit_obj = {rate: l.unit_rate, factor: l.unit_factor}
+                    return l;
+                });
+            }
             record.next_status = status_flow.filter(s => s.from == record.status).map(s => {
                 return {
                     id: s.to,
@@ -408,7 +442,75 @@ class SaleOrder extends Model {
         }
         return records;
     }
-
+    async split(id, lines){
+        let order = await this.findById(id);
+        let order1_lines = lines.filter(l => l.qty_split > 0).map(l => {
+            return {
+                order_id: l.order_id,
+                product: l.product,
+                quantity: l.qty_split,
+                price: l.price,
+                discount: l.discount,
+                discount_rate: l.discount_rate, //from 0 - 10000
+                vat: l.vat, //from 0 - 10000
+                issued: l.issued,
+                owner: l.owner,
+                unit: l.unit,
+            }
+        });
+        let order0_lines = lines.map(l => {
+            l.quantity = l.quantity - l.qty_split
+            return l;
+        }).filter(l => l.quantity > 0);
+        if (order1_lines.length < 1 || order0_lines.length < 1){
+            throw new Error('Đơn được tách phải chứa sản phẩm');
+        }
+        const OrderParent = this.db.getModel('sale.order.parent');
+        let parent = await OrderParent.first([['id', '=', id]], {
+            joins: [{to: 'sale.order', by: 'parent', as: 'o'}],
+            fields: ['sale_order_parent.*', 'o.code'],
+            orderBy: 'seq DESC'
+        });
+        let parent_code = order.code;
+        let _client = await this.pool.connect();
+        try {
+            await _client.query("BEGIN");
+            if (parent){
+                parent_code = parent.o_code;
+                order.lines = order0_lines;
+                await this.write(order, {_client});
+                delete order.id;
+                order.status = status.DRAFT;
+                order.lines = order1_lines;
+                order._code = parent_code + "-" + (parent.seq + 1);
+                let rs = await this.write(order, {_client});
+                await OrderParent.write({id: rs.id, parent: parent.parent, seq: parent.seq + 1}, {_client});
+            }else{
+                delete order.id;
+                order.status = status.DRAFT;
+                order.lines = order1_lines;
+                order._code = parent_code + "-1";
+                let rs = await this.write(order, {_client});
+                await OrderParent.write({id: rs.id, parent: id, seq: 1}, {_client});
+                order.lines = order0_lines;
+                order._code = parent_code + "-2";
+                rs = await this.write(order, {_client});
+                await OrderParent.write({id: rs.id, parent: id, seq: 2}, {_client});
+                await super.write({
+                    id, status: status.SPLITTED
+                },  {_client});
+            }
+            //history?
+            await _client.query("COMMIT");
+            _client.emit('committed');
+            return;
+        } catch(e){
+            await _client.query("ROLLBACK");
+            throw e;
+        } finally {
+            _client.release();
+        }
+    }
     /** Tao yeu cau xuat kho */
     async create_request(id, opts){
         opts = opts || {};

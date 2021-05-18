@@ -59,7 +59,7 @@ block main
                     model-select(model="wh.storer", v-model="model.owner", label="name")
                   .form-group
                     label Khách hàng
-                    model-search(model="wh.customer", v-model="model.customer", label="name")
+                    model-search(model="wh.customer", v-model="model.customer", label="display_label")
                   .form-group
                     label Hiệu lực trong vòng (ngày)
                     input.form-control(type="text", v-model.number="model.effective_days")

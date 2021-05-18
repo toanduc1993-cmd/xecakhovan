@@ -1,0 +1,33 @@
+#dl_split.modal(data-backdrop='static', aria-hidden='false')
+  .modal-dialog.modal-lg
+    .modal-content
+      .modal-header
+        h5.modal-title Tách đơn hàng
+        button.close(type='button', data-dismiss='modal', aria-hidden='true')
+      .modal-body
+        table.table.table-striped.table-hover.table-bordered
+          thead.my-datatable__head
+            tr.heading(role='row')
+              th(rowspan="2", style="min-width: 230px;") Sản phẩm
+              th(colspan="4") Số lượng
+              th(rowspan="2") ĐVT 
+            tr.heading(role='row')
+              th.text-right Tách
+              th.text-right Đặt
+              th.text-right TK
+              th(data-toggle="kt-tooltip", title="Số lượng trong đơn hàng khác") Chờ
+          tbody
+            tr(v-for="item in dlsplit.lines")
+              td {{item.product_code}}.{{item.product_name}}
+              td.editable 
+                input(v-model.number="item.qty_split", type="text").text-right
+              td.text-right {{item.quantity | number}}
+              td.text-right 
+                instock(:source="availability[item.product]", :ordered="item.quantity", :unit="item.unit_obj")
+              td.text-right {{avail(item, 'pending') | number}}
+              td {{item.unit_display_name}}
+              
+              
+      .modal-footer
+        button.btn.btn-primary(type='button', @click="dlsplit_create") Tách 
+        button.btn.btn-default(type='button', data-dismiss='modal') Hủy

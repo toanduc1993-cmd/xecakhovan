@@ -28,6 +28,7 @@ const arr = {
     QUOTE_APPROVE: {text: "Duyệt báo giá", id: "sale_quote_approve"},
     QUOTE_DELETE: {text: "Xóa báo giá", id: "sale_quote_d"},
     ALL_STORER: {text: "Gắn toàn bộ chủ hàng", id: 'sale_all_storer'},
+    SPLIT: {text: "Tách đơn hàng", id: 'sale_split'},
 };
 
 module.exports = arr;
