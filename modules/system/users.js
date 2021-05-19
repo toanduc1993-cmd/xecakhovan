@@ -74,7 +74,12 @@ ctrl.aclChanged = async function(req, res, next){
 
 ctrl.profile = async function (req, res, next) {
     try {
-        let user = await core.currentApp.db.get('user', req.user.id);
+        const User = req.db.getModel('user');
+        let user = await User.findById(req.user.id, {
+            includes: ['party_id'],
+            fields: ['account.*', 'party_id.avatar']
+        });
+        user.avatar = user.party_id_avatar;
         res.render('system:profile', {user});
     } catch (e) {
         next(e)
