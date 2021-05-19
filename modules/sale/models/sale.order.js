@@ -472,6 +472,9 @@ class SaleOrder extends Model {
     }
     async split(id, lines){
         let order = await this.findById(id);
+        if (order.status == status.SPLITTED){
+            throw new Error('Đơn hàng đã được tách');
+        }
         let order1_lines = lines.filter(l => l.qty_split > 0).map(l => {
             return {
                 order_id: l.order_id,
