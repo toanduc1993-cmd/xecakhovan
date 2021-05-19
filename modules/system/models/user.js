@@ -22,6 +22,7 @@ class User extends Model {
         }, db)
         this.auth = db.app.auth;
         this.party = party;
+        this._query_search_fields = ['name', 'username', 'email'];
     }
 
     permissions(){
