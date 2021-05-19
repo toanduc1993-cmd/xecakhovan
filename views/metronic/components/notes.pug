@@ -56,11 +56,14 @@ script.
     },
     mounted: function(){
       this.refresh();
-      new Mentionify(this.$refs.textbox, this.$refs.mentionbox, this.search_user, replaceFn, menuItemFn)
+      new Mentionify(this.$refs.textbox, this.$refs.mentionbox, this.search_user, replaceFn, menuItemFn, this.update_content)
     },
     methods: {
       execute(model, method, args){
         return this.$http.post(resources.EXECUTE, {model, method, args});
+      },
+      update_content(c){
+        this.model.content = c;
       },
       async search_user(prefix){
         let res = await this.execute('user', 'search', [[], {q: prefix, limit: 15}]);

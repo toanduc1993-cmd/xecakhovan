@@ -86,12 +86,13 @@ function getCaretCoordinates(element, position) {
 }
 
 class Mentionify {
-  constructor(ref, menuRef, resolveFn, replaceFn, menuItemFn) {
+  constructor(ref, menuRef, resolveFn, replaceFn, menuItemFn, setFn) {
     this.ref = ref
     this.menuRef = menuRef
     this.resolveFn = resolveFn
     this.replaceFn = replaceFn
     this.menuItemFn = menuItemFn
+    this.setFn = setFn
     this.options = []
     
     this.makeOptions = this.makeOptions.bind(this)
@@ -132,7 +133,11 @@ class Mentionify {
       const mention = this.replaceFn(option, this.ref.value[this.triggerIdx])
       const postMention = this.ref.value.substr(this.ref.selectionStart)
       const newValue = `${preMention}${mention}${postMention}`
-      this.ref.value = newValue
+      if (this.setFn){
+        this.setFn(newValue)
+      }else{
+        this.ref.value = newValue
+      }
       const caretPosition = this.ref.value.length - postMention.length
       this.ref.setSelectionRange(caretPosition, caretPosition)
       this.closeMenu()
