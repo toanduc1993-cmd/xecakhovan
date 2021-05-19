@@ -5,7 +5,7 @@ script(type="text/x-template", id="tpl_notes")
     .kt-widget3
       datasource(model="res.notes", :domains="domains", :options="options", ref='datasource')
         template(v-slot:default="data")
-          .kt-widget3__item(v-for="item in data.items")
+          .kt-widget3__item(v-for="item in data.items", :id="'discus-'+item.id")
             .kt-widget3__header
               .kt-widget3__user-img
                 img.kt-widget3__img(:src='_avatar(item)' alt='User')
@@ -16,11 +16,25 @@ script(type="text/x-template", id="tpl_notes")
               span.kt-widget3__status.kt-font-info
             .kt-widget3__body
               div.kt-widget3__text(v-html="item.html")
-    .kt-form
+    .kt-form(style="position: relative")
       textarea.form-control(rows="3", v-model="model.content", ref="textbox", placeholder="Use Markdown syntax.")
+      div(class="dropdown-menu" id="menu", ref="mentionbox")
       .kt-form__actions.kt-form__actions--right(style="margin-top: 5px")
         button.btn.btn-primary(@click="save") Gửi
 script.
+  const replaceFn = (user, trigger) => `[@${user.name}](/profile/${user.id}?r=mention) `
+  const menuItemFn = (user, setItem, selected) => {
+    const div = document.createElement('a')
+    div.setAttribute('role', 'option')
+    div.className = 'dropdown-item'
+    if (selected) {
+      div.classList.add('active')
+      div.setAttribute('aria-selected', '')
+    }
+    div.textContent = `${user.name} (${user.email})`
+    div.onclick = setItem
+    return div
+  }
   Vue.component('notes', {
     template: '#tpl_notes',
     props: {
@@ -41,9 +55,20 @@ script.
     watch: {
     },
     mounted: function(){
-      this.refresh()
+      this.refresh();
+      new Mentionify(this.$refs.textbox, this.$refs.mentionbox, this.search_user, replaceFn, menuItemFn)
     },
     methods: {
+      execute(model, method, args){
+        return this.$http.post(resources.EXECUTE, {model, method, args});
+      },
+      async search_user(prefix){
+        let res = await this.execute('user', 'search', [[], {q: prefix, limit: 15}]);
+        if (res.body.ok){
+          return res.body.result;
+        }
+        return [];
+      },
       _avatar(item){
         return item.who_avatar || "/themes/metronic/media/users/default.jpg";
       },
@@ -55,6 +80,7 @@ script.
         if (this.busy) return;
         this.busy = true;
         var vm = this;
+        this.model.ref_url = location.origin + location.pathname + location.search;
         this.$http.post(resources.WRITE, {
           model: 'res.notes',
           args: this.model

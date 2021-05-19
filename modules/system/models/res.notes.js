@@ -38,9 +38,42 @@ class ResNotes extends Model {
     beforeUpdate(model, args){
         throw new Error('Không được chỉnh sửa');
     }
-    write(args, opts){
+    async write(args, opts){
         args.who = this.user.party_id;
-        return super.write(args, opts);
+        let rs = await super.write(args, opts);
+        
+        //lets find mentions
+        const reg = /\(\/profile\/(\d+)\?r=mention\)/gm
+        let users = new Set();
+        let match;
+        while((match = reg.exec(args.content)) !== null){
+            users.add(parseInt(match[1]));
+        }
+        if (users.size > 0){
+            const User = this.db.getModel('user');
+            const Noti = this.db.getModel('sys.notification');
+            const message = `${this.user.name} nhắc đến bạn trong một trao đổi.`;
+            async function noti(id){
+                try {
+                    let user = await User.findById(id);
+                    let r = await Noti.write({
+                        message,
+                        receiver: user.id,
+                        is_read: false,
+                        target_url: args.ref_url,
+                        meta: {
+                            model: 'res.note',
+                            from_oid: rs.id
+                        }
+                    })
+                } catch (error) {
+                }
+            }
+            for(let userid of users.values()){
+                noti(userid);
+            }
+        }
+        return rs;
     }
 }
 
