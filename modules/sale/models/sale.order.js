@@ -332,11 +332,9 @@ class SaleOrder extends Model {
         should_removed = Array.from(should_removed);
         let new_lines = lines.filter(l => l.quantity > 0);
         
-        let _client = await this.pool.connect();
-        try{
+        if (options && options._client){
             let lines_changed = false;
-            //start transaction
-            await _client.query("BEGIN");
+            let _client = options._client;
             let order = await super.write(data, {_client});
             for(let line of should_removed){
                 await Line.remove([['id', '=', line]], {_client});
@@ -356,19 +354,49 @@ class SaleOrder extends Model {
                     quotation: data.quotation
                 }, {_client});
             }
-            await _client.query("COMMIT");
-            _client.emit('committed');
-            _client.release();
             if (order.meta.row_count > 0 || lines_changed){
                 //username, action, category, info, objectid
                 this.db.log(this.user.username, order.meta.is_update ? 'cập nhật' : 'tạo đơn', 'sale.order', data, order.id);
             }
             return order;
-        }catch(e){
-            await _client.query("ROLLBACK");
-            _client.release();
-            throw e;
-        } finally {
+        }else{
+            let _client = await this.pool.connect();
+            try{
+                let lines_changed = false;
+                //start transaction
+                await _client.query("BEGIN");
+                let order = await super.write(data, {_client});
+                for(let line of should_removed){
+                    await Line.remove([['id', '=', line]], {_client});
+                }
+                for(let line of new_lines){
+                    line.order_id = order.id;
+                    line.owner = data.owner;
+                    let rs = await Line.write(line, {_client});
+                    if (rs.meta.row_count > 0){
+                        lines_changed = true;
+                    }
+                }
+                if (data.quotation){
+                    const Quote = this.db.getModel('sale.order.quotation');
+                    await Quote.write({
+                        id: order.id,
+                        quotation: data.quotation
+                    }, {_client});
+                }
+                await _client.query("COMMIT");
+                _client.emit('committed');
+                if (order.meta.row_count > 0 || lines_changed){
+                    //username, action, category, info, objectid
+                    this.db.log(this.user.username, order.meta.is_update ? 'cập nhật' : 'tạo đơn', 'sale.order', data, order.id);
+                }
+                return order;
+            }catch(e){
+                await _client.query("ROLLBACK");
+                throw e;
+            } finally {
+                _client.release();
+            }
         }
     }
     async search(domains, options, extra){
