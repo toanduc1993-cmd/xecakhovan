@@ -72,8 +72,7 @@ ctrl.quotation_form = async function (req, res, next){
 
 ctrl.customers = async function(req, res, next){
     try{
-        return res.render('warehouse:customers', {
-        })
+        return res.render('warehouse:customers', {});
     }catch(e){
         next(e);
     }

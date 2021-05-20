@@ -21,7 +21,6 @@ var root = {
         'sale.order.inventory',
         'sale.tp.order',
         'sale.order.parent',
-        'wh.customer',
     ]
 };
 root.install = async function(db){
@@ -66,6 +65,7 @@ rt.get('sale-orders-form', '/order', controller.order_form);
 
 rt.get('sale-quotations', '/quotations', controller.quotations);
 rt.get('sale-quotations-form', '/quotation', controller.quotation_form);
+rt.get('sale-customers', '/customers', controller.customers);
 
 const fs = require('fs');
 rt.get('sale-get', '/:folder/:file', function(req, res, next){
@@ -83,8 +83,6 @@ rt.get('sale-get', '/:folder/:file', function(req, res, next){
     }
 });
 
-rt.get('wh-customers', '/customers', controller.customers);
-
 rt.build(root.router);
 nav.register([
     {parent: 'root', id: 'sale-orders', url: "sale-orders", text: 'Đơn hàng', p: p.VIEW_ORDER},
@@ -93,7 +91,7 @@ nav.register([
             // {text: 'Nhân viên vận chuyển', id: 'tp-report-shipper', url: 'tp-get', params: {folder: 'report', file: 'shipper'}, p: p.REPORT_SHIPPER},
         ]
     },
-    {parent: 'root', id: 'wh-customers', url: 'wh-customers', text: 'Khách hàng', p: p.MANAGE},
+    {parent: 'root', id: 'sale-customers', url: 'wh-customers', text: 'Khách hàng', p: p.MANAGE_CUSTOMER},
     {parent: 'root', id: 'sale-setting', url: "#", text: 'Cài đặt', p: p.MANAGE, children: [
             // {text: 'Xe', id: 'tp-setting-vehicle', url: 'tp-get', params: {folder: 'settings', file: 'vehicles'}},
             // {text: 'Lái Xe', id: 'tp-setting-driver', url: 'tp-get', params: {folder: 'settings', file: 'drivers'}},
