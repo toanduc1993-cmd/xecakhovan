@@ -113,6 +113,9 @@ const database = {
                         await app.db.sync();
                     }
                     break;
+                case "init-all":
+                    await app.db.initialize();
+                    break;
                 case "init":
                     models = models.concat(remains);
                     if (models.length){
@@ -123,8 +126,6 @@ const database = {
                         for(let m of models){
                             await app.db.getModel(m).init();
                         }
-                    }else{
-                        await app.db.initialize();
                     }
                     break;
                 case "drop":
