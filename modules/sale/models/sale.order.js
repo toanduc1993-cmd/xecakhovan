@@ -475,6 +475,9 @@ class SaleOrder extends Model {
         if (order.status == status.SPLITTED){
             throw new Error('Đơn hàng đã được tách');
         }
+        if (status._properties[order.status].update !== true){
+            throw new Error('Không được chỉnh sửa đơn ' + order.code);
+        }
         let order1_lines = lines.filter(l => l.qty_split > 0).map(l => {
             return {
                 order_id: l.order_id,
@@ -507,15 +510,17 @@ class SaleOrder extends Model {
         try {
             await _client.query("BEGIN");
             if (parent){
+                //find max
+                let max = await OrderParent.first([['parent', '=', parent.parent]], {orderBy: 'seq DESC'});
                 parent_code = parent.o_code;
                 order.lines = order0_lines;
                 await this.write(order, {_client});
                 delete order.id;
                 order.status = status.DRAFT;
                 order.lines = order1_lines;
-                order._code = parent_code + "-" + (parent.seq + 1);
+                order._code = parent_code + "-" + (max.seq + 1);
                 let rs = await this.write(order, {_client});
-                await OrderParent.write({id: rs.id, parent: parent.parent, seq: parent.seq + 1}, {_client});
+                await OrderParent.write({id: rs.id, parent: parent.parent, seq: max.seq + 1}, {_client});
             }else{
                 delete order.id;
                 order.status = status.DRAFT;
