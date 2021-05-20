@@ -91,6 +91,7 @@ ctrl.profile = async function (req, res, next) {
         for(let p of pref){
             preference[p.pkey] = p.pvalue;
         }
+        preference.notify_telegram = preference.notify_telegram == 'true';
         res.render('system:profile', {user, preference});
     } catch (e) {
         next(e)

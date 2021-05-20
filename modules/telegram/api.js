@@ -3,6 +3,9 @@ const got = require('got');
 
 async function send_command(token, command, message){
     try {
+        if (!token){
+            return;
+        }
         const resp = await got.post(`https://api.telegram.org/bot${token}/${command}`, {
             json: message
         }).json();
@@ -27,7 +30,7 @@ async function listen(db){
         const Trip = db.getModel('tp.trip');
         const TripLine = db.getModel('tp.trip.line');
         const Settings = db.getModel('res.setting');
-        const token = await Settings.readStr('sys.telegram.token');
+        let token = await Settings.readStr('sys.telegram.token');
         const log = db.app.logger;
 
         async function notify(trip, id, is_update){
@@ -112,7 +115,26 @@ ${line.order.notes || ''}`,
                 }
             }
         }
+
+        const Noti = db.getModel('sys.notification');
+        const Pref = db.getModel('user.preference');
+        async function handle_notification(msg){
+            let noti = await Noti.findById(msg.id);
+            let use_tele = await Pref.first([['userid', '=', noti.receiver], ['pkey', '=', 'notify_telegram']]);
+            if (use_tele && use_tele.pvalue == 'true'){
+                let telegram_id = await Pref.first([['userid', '=', noti.receiver], ['pkey', '=', 'telegram_id']]);
+                if (telegram_id){
+                    send_message(token, {chat_id: telegram_id.pvalue, text: `${noti.message}\n${noti.target_url}`});
+                }
+            }
+        }
         db.on('tp.trip:change', handle_trip_change);
+        db.on('sys.notification:create', handle_notification);
+        db.on('res.setting:change', async (msg) => {
+            if (msg.id == 'sys.telegram.token'){
+                token = await Settings.readStr('sys.telegram.token');
+            }
+        });
     } catch (error) {
         console.log(error);
     }
