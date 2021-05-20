@@ -36,25 +36,19 @@ class UserPreference extends Model {
             throw new Error('No request found');
         }
     }
+    async write(args, opts){
+        let pref = await this.first([['userid', '=', args.userid], ['pkey', '=', args.pkey]]);
+        if (pref){
+            args.id = pref.id;
+        }else{
+            delete args.id;
+        }
+        return super.write(args, opts);
+    }
     async update(prefs){
         for(let pref of prefs){
-            let _pref;
-            if (pref.id){
-                _pref = await this.findById(pref.id);
-                if (_pref.userid != this.user.id){
-                    throw new Error('Access denied');
-                }
-                _pref.pvalue = pref.pvalue;
-            }else{
-                _pref = await this.first([['userid', '=', this.user.id], ['pkey', '=', pref.pkey]]);
-                if (!_pref){
-                    _pref = pref;
-                }else{
-                    _pref.pvalue = pref.pvalue;
-                }
-            }
-            _pref.userid = this.user.id;
-            await this.write(_pref);
+            pref.userid = this.user.id;
+            await this.write(pref);
         }
         return true;
     }
