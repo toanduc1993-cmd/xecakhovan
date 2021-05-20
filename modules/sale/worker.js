@@ -6,8 +6,8 @@ const root = {
                 try {
                     lock = await db.lock('update-sale-order-status:' + data.id, 30 * 1000);
                     const Inv = db.getModel('wh.inventory', {user: {username: 'system', admin: true}});
-                    const Order = db.getModel('sale.order');
-                    const OrderInv = db.getModel('sale.order.inventory');
+                    const Order = db.getModel('sale.order', {user: {username: 'system', admin: true}});
+                    const OrderInv = db.getModel('sale.order.inventory', {user: {username: 'system', admin: true}});
                     let inv = await Inv.findById(data.id);
                     if (inv.status == Inv.statuses.SHIPPED.id){
                         let map = await OrderInv.findOne([['inventory', '=', data.id]]);
