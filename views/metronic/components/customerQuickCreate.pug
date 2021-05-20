@@ -1,0 +1,93 @@
+script(type="text/x-template" id="tplCustomerQuickCreate")
+  div
+    .input-group(v-if="!readonly")
+      model-search.form-control(v-model="selected" model="wh.customer" label="display_label", @change="onSelectedChange" placeholder="Tìm kiếm")
+      .input-group-append(v-if="!readonly")
+        button.btn.btn-secondary(@click="showTable")
+          i.flaticon2-add-1
+
+    #form_modal.modal(data-backdrop='static' aria-hidden='false')
+      .modal-dialog.modal-lg
+        .modal-content
+          .modal-header
+            h5.modal-title Tạo khách hàng nhanh
+            button.close(type='button' data-dismiss='modal' aria-hidden='true')
+          .modal-body
+            .form-group
+              label Mã 
+              input.form-control(type='text' required='required' autocomplete='off' v-model="modal.form.code")
+            .form-group
+              label Tên
+              input.form-control(type='text' v-model="modal.form.name")
+            .form-group
+              label Email
+              input.form-control(type='text' v-model="modal.form.email")
+            .form-group
+              label SĐT 
+              input.form-control(type='text' v-model="modal.form.contact_number")
+            .form-group
+              label Mã số thuế 
+              input.form-control(type='text' v-model="modal.form.tax_code")
+            .form-group
+              label Địa chỉ 
+              address-input(v-model="modal.form.address")
+          .modal-footer
+            button.btn.btn-default(type='button' data-dismiss='modal') Đóng
+            button.btn.btn-primary(type='button', @click="_save") Lưu lại
+script.
+  var templateModel = { name: '', code: '', email: '', address: 0, contact_number: '' };
+  Vue.component('customer-quick-create', {
+    template: '#tplCustomerQuickCreate',
+    props: ['value', 'readonly'],
+    data: function(){
+      var val = {};
+      if (this.value) {
+        val.id = this.value;
+      }
+      return {
+        modalVisible: false,
+        readonly: this.readonly,
+        selected: this.value,
+        modal: {
+          form: Object.assign({}, templateModel),
+          visible: false
+        }
+      }
+    },
+    watch: {
+      value: function(val) {
+        this.selected = val;
+      }
+    },
+    methods: {
+      _save: function() {
+        if (this.busy) return;
+        this.busy = true;
+        var vm = this;
+        this.$http.post(resources.WRITE, {
+          model: 'wh.customer',
+          args: vm.modal.form
+        }).then(res => {
+          if (res.body.ok){
+            vm.onSelectedChange(res.body.result);
+            vm.modal.form = templateModel;
+          }else{
+            toastr.error(res.body.message);
+          }
+          vm.busy = false;
+          $('#form_modal').modal('hide');
+        }, res => {
+          toastr.error(res.body.message || 'Error');
+          vm.busy = false;
+        })
+      },
+      showTable: function() {
+        $('#form_modal').modal('show');
+      },
+      onSelectedChange: function(e) {
+        if (e.id){
+          this.$emit("input", e.id);
+        }
+      },
+    }
+  })
