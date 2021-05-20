@@ -38,10 +38,42 @@ class ResNotes extends Model {
     beforeUpdate(model, args){
         throw new Error('Không được chỉnh sửa');
     }
+
+    async notify_thread_follower(note, user){
+        const id = note.oid;
+        const Follower = this.db.getModel('sys.follow');
+        let followers = await Follower.search([['oid', '=', 'notes:' + id], ['follow', '=', true], ['userid', '<>', user.id]]);
+        const Noti = this.db.getModel('sys.notification');
+        for(let follower of followers){
+            let content = note.content.length > 60 ? note.content.substr(0, 60) : note.content;
+            Noti.write({
+                message: `${user.name}: ${content}`,
+                receiver: follower.userid,
+                is_read: false,
+                target_url: note.ref_url,
+                meta: { model: 'res.note', from_oid: id}
+            }).catch(e => {
+                console.log(e);
+            });
+        }
+    }
+    async might_follow(note, user){
+        const Follower = this.db.getModel('sys.follow');
+        let follow = await Follower.first([['oid', '=', 'notes:' + note.oid], ['userid', '=', user.id]]);
+        if (!follow){
+            await Follower.write({
+                userid: user.id,
+                oid: 'notes:' + note.oid,
+                follow: true
+            })
+        }
+    }
     async write(args, opts){
         args.who = this.user.party_id;
         let rs = await super.write(args, opts);
-        
+
+        this.might_follow(args, this.user);
+        this.notify_thread_follower(args, this.user)
         //lets find mentions
         const reg = /\(\/profile\/(\d+)\?r=mention\)/gm
         let users = new Set();
