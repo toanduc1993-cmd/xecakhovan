@@ -539,6 +539,7 @@ block script
           })
         },
         customer_change(customer){
+          console.log('thangnm', customer);
           this.model.billing_name = customer.name;
           this.model.billing_address = customer.address;
           this.model.shipping_name = customer.name;

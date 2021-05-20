@@ -69,7 +69,9 @@ script.
           args: vm.modal.form
         }).then(res => {
           if (res.body.ok){
-            vm.onSelectedChange(res.body.result);
+            let _rs = res.body.result;
+            vm.modal.form.id = _rs.id;
+            vm.onSelectedChange(vm.modal.form);
             vm.modal.form = templateModel;
           }else{
             toastr.error(res.body.message);
@@ -87,6 +89,7 @@ script.
       onSelectedChange: function(e) {
         if (e.id){
           this.$emit("input", e.id);
+          this.$emit("change", e);
         }
       },
     }
