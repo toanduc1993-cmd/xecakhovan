@@ -80,7 +80,18 @@ ctrl.profile = async function (req, res, next) {
             fields: ['account.*', 'party_id.avatar']
         });
         user.avatar = user.party_id_avatar;
-        res.render('system:profile', {user});
+
+        const Preference = req.db.getModel('user.preference');
+        let pref = await Preference.search([['userid', '=', req.user.id]]);
+        let preference = {
+            'telegram_id': 0,
+            'notify_telegram': false,
+            'telegram_registering': '0',
+        };
+        for(let p of pref){
+            preference[p.pkey] = p.pvalue;
+        }
+        res.render('system:profile', {user, preference});
     } catch (e) {
         next(e)
     }

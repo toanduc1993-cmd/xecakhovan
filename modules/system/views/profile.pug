@@ -5,8 +5,6 @@ block vars
 block subheader
   #kt_subheader.kt-subheader.kt-grid__item
     .kt-subheader__main
-      button.btn.btn-success.btn-bold(@click="_save")
-        | Lưu 
       
     .kt-subheader__toolbar
       .kt-subheader__wrapper
@@ -26,7 +24,7 @@ block main
         .kt-portlet__head
           .kt-portlet__head-label
             h3.kt-portlet__head-title #{title}
-          
+
         .kt-portlet__body
           .kt-form.kt-form--label-right
             .form-group
@@ -41,7 +39,36 @@ block main
             .form-group
               label Avatar 
               file-input(v-model="model.avatar")
-  
+        .kt-portlet__foot
+          .kt-form__actions
+            button.btn.btn-success.btn-bold(@click="_save")
+              | Lưu
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Thông báo
+        .kt-portlet__body
+          .kt-form
+            .alert.alert-outline-primary(v-if="preference.telegram_registering != '0'")
+              .alert-text Yêu cầu liên kết tài khoản Telegram: {{preference.telegram_registering}}
+              button.btn.btn-success(@click="accept_telegram(true)") Chấp nhận
+              | &nbsp;
+              button.btn.btn-secondary(@click="accept_telegram(false)") Từ chối
+            .form-group.row
+              label.form-group-label.col-8 Nhận thông báo qua Telegram
+              div.col-4
+                label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                  input(type="checkbox", v-model="preference.notify_telegram")
+                  span
+            .form-group.row
+              label.form-group-label.col-8 Telegram id
+              .col-4
+                input.form-control(type='text', v-model="preference.telegram_id")
+        .kt-portlet__foot
+          .kt-form__actions
+            button.btn.btn-success.btn-bold(@click="update_pref")
+              | Lưu
+           
   #form_modal.modal(data-backdrop='static', aria-hidden='false')
     .modal-dialog.modal-lg
       .modal-content
@@ -75,7 +102,8 @@ block script
         busy: false,
         modelId: '#{modelId}',
         changePassModel: {password: "", passwordRepeat: "", currentPassword: ""},
-        model: !{JSON.stringify(user)}
+        model: !{JSON.stringify(user)},
+        preference: !{JSON.stringify(preference)},
       },
       computed: {
       },
@@ -103,6 +131,43 @@ block script
           }, function(res){
             vm.busy = false;
             toastr.error(res.body.message || "failed");
+          })
+        },
+        accept_telegram(accept){
+          let vm = this;
+          this.$http.post(resources.EXECUTE, {
+            model: 'user.preference', 
+            method: 'accept_telegram',
+            args: [accept]
+          }).then(res => {
+            if (res.body.ok){
+              toastr.success('thành công')
+              vm.preference.telegram_registering = false;
+            }else{
+              toastr.error(res.body.message);
+            }
+          }, res => {
+            toastr.error(res.body.message);
+          })
+        },
+        update_pref(){
+          let pref = this.preference;
+          let keys = Object.keys(pref);
+          let payload = keys.map(key => {
+            return {pkey: key, pvalue: pref[key]}
+          });
+          this.$http.post(resources.EXECUTE, {
+            model: 'user.preference', 
+            method: 'update',
+            args: [payload]
+          }).then(res => {
+            if (res.body.ok){
+              toastr.success('thành công')
+            }else{
+              toastr.error(res.body.message);
+            }
+          }, res => {
+            toastr.error(res.body.message);
           })
         },
         _save: function(){

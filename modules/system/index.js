@@ -16,6 +16,7 @@ var root = {
         'role', 'user', 'sys.schedule', 'res.notes', 
         'sys.notification',
         'sys.follow',
+        'user.preference',
     ]
 };
 
