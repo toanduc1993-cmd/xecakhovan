@@ -118,6 +118,34 @@ ${line.order.notes || ''}`,
     }
 }
 
+async function handle_message(req, token, message){
+    try {
+        //message.text is the username.
+        let command = await req.db.redis.get(`telegram:${message.chat.id}:command`);
+        if (command == 'register'){
+            let username = message.text.trim();
+            const User = req.db.getModel('user');
+            const Preference = req.db.getModel('user.preference');
+            let user = await User.first([['username', '=', username]]);
+            if (user){
+                await Preference.write({
+                    userid: user.id,
+                    pkey: 'telegram_registering',
+                    pvalue: `${message.from.id}:${message.from.first_name} ${message.from.last_name}`
+                })
+                await req.db.redis.set(`telegram:${message.chat.id}:command`, '');
+                send_message(token, {chat_id: message.chat.id, text: 'Đã tạo yêu cầu thành công. Hãy đăng nhập trên lilog, vào trang profile, bấm chấp nhận yêu cầu.'})
+            }else{
+                send_message(token, {chat_id: message.chat.id, text: 'Không tim thấy tên đăng nhập'});
+            }
+        }else{
+            send_message(token, {chat_id: message.chat.id, text: 'Xin lỗi, Tôi không hiểu'});
+        }
+    } catch (error) {
+        send_message(token, {chat_id: message.chat.id, text: 'Không thể xử lý yêu cầu bây giờ'});
+    }
+}
+
 const commands = {
     'chatid': function(token, message){
         send_message(token, {
@@ -127,6 +155,12 @@ const commands = {
     'start': function(token, message){
         send_message(token, {
             chat_id: message.chat.id, text: `Your id is: ${message.chat.id}`
+        })
+    },
+    'register': function(token, message, req){
+        req.db.redis.set(`telegram:${message.chat.id}:command`, 'register').then(e => {console.log(e)});
+        send_message(token, {
+            chat_id: message.chat.id, text: `Send me your Lilog username`
         })
     },
     'set_tpline_status': async function(token, db, query, data){
@@ -248,13 +282,14 @@ var ctrl = {
                         if (Array.isArray(matches) && matches[1]){
                             let cmd = matches[1];
                             if (commands[cmd]){
-                                commands[cmd](token, message);
+                                commands[cmd](token, message, req);
                             }
                         }
                     }
                 }
             }else{
                 console.log('message', message.text);
+                handle_message(req, token, message);
             }
         }else if (req.body.callback_query){
             //handle button click.
