@@ -33,12 +33,13 @@ class Product extends Model {
             purchasable: {datatype: DATATYPES.BOOLEAN, required: true, label: "Có thể mua hàng"},
             salable: {datatype: DATATYPES.BOOLEAN, required: true, label: "Có thể bán"},
             list_price: {datatype: DATATYPES.INTEGER, required: true, label: "Giá niêm yết"},
+            cogs: {datatype: DATATYPES.FLOAT, label: 'Giá vốn', default: 0}, //cost of goods sold
             barcode: {datatype: DATATYPES.STRING, label: "Mã vạch"},
             item_per_pallet: {datatype: DATATYPES.INTEGER, label: "Số lượng trên một pallet"},
             life_time: {datatype: DATATYPES.INTEGER, label: "Thời hạn sử dụng"}, //in months
             weight: {datatype: DATATYPES.FLOAT, label: "Trọng lượng"},
             default_uom: {datatype: DATATYPES.INTEGER, relationship: {model: unitModel}, label: "Đơn vị tính mặc định"},
-            description: {datatype: DATATYPES.TEXT, label: "Mô tả"}
+            description: {datatype: DATATYPES.TEXT, label: "Mô tả"},
         }, db)
         let attributeModel = db.getModel('product.attribute');
         this.attributes = new Model("product_attribute_values", {

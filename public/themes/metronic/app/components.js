@@ -1454,6 +1454,7 @@ Vue.component('cleave', {
       type: Object,
       default: () => ({})
     },
+    numeral: {type: Boolean, default: false},
     raw: {
       type: Boolean,
       default: true
@@ -1467,6 +1468,9 @@ Vue.component('cleave', {
   },
   mounted() {
     if (this.cleave) return;
+    if (this.numeral){
+      this.options.numeral = true;
+    }
     this.cleave = new Cleave(this.$el, this.getOptions(this.options));
   },
   methods: {
