@@ -92,6 +92,7 @@ block main
                     th(style="min-width: 230px;") Sản phẩm
                     th() Số lượng
                     th() ĐVT 
+                    th Giá vốn
                     th() Đơn giá 
                     th() Thành tiền 
                     th()
@@ -110,6 +111,7 @@ block main
                       td.editable
                         model-select(model="product", v-model="item.unit", :domains="item.product", 
                           method="get_units", label="name")
+                      td.text-right {{item.product_cogs | number}}
                       td.editable
                         cleave(v-model.number="item.price", :options="{numeral: true}")
                       td.text-right {{cost(item) | number}}
@@ -123,6 +125,7 @@ block main
                       td {{item.product_code}}.{{item.product_name}}
                       td.text-right {{item.quantity | number}}
                       td {{item.unit_display_name}}
+                      td.text-right {{item.product_cogs | number}}
                       td.text-right {{item.price | number}}
                       td.text-right {{cost(item) | number}}
                       td.editable(style="vertical-align: middle")
@@ -328,7 +331,7 @@ block script
           return this.$http.post(resources.EXECUTE, {model, method, args});
         },
         add_blank(){
-          this.model.lines.push({price: 0, selected: false, status: 1, vat: 0, edit: true});
+          this.model.lines.push({price: 0, product_cogs: 0, selected: false, status: 1, vat: 0, edit: true});
         },
         line_delete(){
           this.model.lines = this.model.lines.filter(l => !l.selected);
@@ -352,6 +355,7 @@ block script
           //dont know what line changed :(
           for(var l of this.model.lines){
             if (l.product == product.id){
+              l.product_cogs = product.cogs;
               if (!l.unit){
                 l.unit = product.default_uom;
               }

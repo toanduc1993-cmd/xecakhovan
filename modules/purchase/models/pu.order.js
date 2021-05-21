@@ -213,7 +213,7 @@ class PurchaseOrder extends Model {
             record._editable = status._properties[record.status].update;
             let items = await Line.search([['order_id', '=', record.id]], {
                 includes: ['product', 'unit'],
-                fields: ['pu_order_line.*', 'product.code', 'product.name', 'unit.display_name']
+                fields: ['pu_order_line.*', 'product.code', 'product.name', 'unit.display_name', 'product.cogs']
             });
             record.lines = items;
             record.next_status = status_flow.filter(s => s.from == record.status).map(s => {
