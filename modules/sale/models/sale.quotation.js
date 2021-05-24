@@ -214,6 +214,7 @@ class SaleQuotation extends Model {
 
     async _read_for_print(domains, opts){
         let records = await this.read(domains, opts);
+        const Address = this.db.getModel('res.address');
         for(let r of records){
             if (r.customer_address){
                 let address1 = await Address.findById(r.customer_address, {});
