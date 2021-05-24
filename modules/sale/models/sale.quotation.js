@@ -211,6 +211,18 @@ class SaleQuotation extends Model {
         }
         return records;
     }
+
+    async _read_for_print(domains, opts){
+        let records = await this.read(domains, opts);
+        for(let r of records){
+            if (r.customer_address){
+                let address1 = await Address.findById(r.customer_address, {});
+                r.customer_address = address1.display_text;
+            }
+        }
+        return records;
+    }
+
     remove(domains, options){
         let d = [['status', '=', status.DRAFT]];
         if (domains){
