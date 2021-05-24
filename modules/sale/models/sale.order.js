@@ -547,6 +547,22 @@ class SaleOrder extends Model {
             _client.release();
         }
     }
+
+    async _read_for_print(domains, options){
+        let records = await this.read(domains, options);
+        const Address = this.db.getModel('res.address');
+        for(let record of records){
+            if (record.billing_address){
+                let address = await Address.findById(record.billing_address, {});
+                record.billing_address = address.display_text;
+            }
+            if (record.shipping_address){
+                let address1 = await Address.findById(record.shipping_address, {});
+                record.shipping_address = address1.display_text;
+            }
+        }
+        return records;
+    }
     /** Tao yeu cau xuat kho */
     async create_request(id, opts){
         opts = opts || {};
