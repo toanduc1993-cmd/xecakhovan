@@ -64,6 +64,10 @@ class Printable extends Model {
             prepare(wb);
         }
 
+        if (this.user){
+            data['$user'] = {username: this.user.username, name: this.user.name, email: this.user.email};
+        }
+
         let offset = 0;
         for(let def of definitions){
             let cell;
