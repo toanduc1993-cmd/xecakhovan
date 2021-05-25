@@ -352,6 +352,21 @@ block script
           }
         },
         product_change(product){
+          this.execute('supplier.product', 'search', [[['product', '=', product.id], ['supplier', '=', this.model.supplier]]]).then(res => {
+            if (res.body.ok){
+              let ps = res.body.result[0];
+              if (ps){
+                //set the price
+                for(var l of this.model.lines){
+                  if (l.product == product.id){
+                    if (!l.price){
+                      l.price = ps.price;
+                    }
+                  }
+                }
+              }
+            }
+          })
           //dont know what line changed :(
           for(var l of this.model.lines){
             if (l.product == product.id){
@@ -360,7 +375,7 @@ block script
                 l.unit = product.default_uom;
               }
               if (!l.price){
-                l.price = product.list_price;
+                l.price = 0;//temperory
               }
             }
           }
