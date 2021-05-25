@@ -7,7 +7,7 @@ class SupplierProduct extends Model {
         super("product_supplier_product", {
             product: {pk: true, datatype: DATATYPES.INTEGER, relationship: {model: product, ondelete: "CASCADE"}, label: 'ID sản phẩm'},
             supplier: {pk: true, datatype: DATATYPES.INTEGER, relationship: {model: 'product.supplier', ondelete: "CASCADE"}, label: 'ID nhà cung cấp'},
-            price: {datatype: DATATYPES.INTEGER, required: true}  
+            price: {datatype: DATATYPES.INTEGER, required: true, label: 'Giá'},  
         }, db);
         this.product = product;
     }
