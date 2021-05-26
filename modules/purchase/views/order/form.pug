@@ -504,6 +504,7 @@ block script
             res.data.lines = res.data.lines.map(l => {
               l.selected = false;
               l.edit = false;
+              delete l.id;
               return l;
             })
             res.data.lines = res.data.lines;
