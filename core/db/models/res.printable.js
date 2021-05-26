@@ -94,7 +94,7 @@ class Printable extends Model {
                     }
                     //need to copy before first data is fill in.
                     for(let i=1; i<value.length; i++){
-                        cells.copyRows(cells, row + offset, row + offset + index, 1);
+                        cells.copyRows(cells, row + offset, row + offset + i, 1);
                     }
                     for(let item of value){
                         for(let col of def.cols){
