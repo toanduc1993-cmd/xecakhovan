@@ -43,6 +43,7 @@ class PurchaseOrder extends Model {
             notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú'},
         }, db);
         this.STATUS = status;
+        this.fields.status.options = this.statuses();
     }
 
     permissions(){

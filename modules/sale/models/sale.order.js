@@ -34,6 +34,7 @@ const status = {
 const status_flow = [
     {from: status.DRAFT, to: status.APPROVED, perm: auth.ORDER_APPROVE},
     {from: status.DRAFT, to: status.CANCELED, perm: auth.ORDER_CANCEL},
+    {from: status.DRAFT, to: status.CONFIRMED, perm: auth.ORDER_CONFIRM},
     {from: status.NEED_PURCHASE, to: status.ISSUED, perm: auth.ORDER_COMPLETE},
     {from: status.NEED_PURCHASE, to: status.CANCELED, perm: auth.ORDER_CANCEL},
     {from: status.NEED_PURCHASE, to: status.APPROVED, perm: auth.ORDER_APPROVE},
@@ -95,6 +96,7 @@ class SaleOrder extends Model {
             total_cost: {datatype: DATATYPES.FLOAT, label: 'Giá trị', default: 0},
         }, db);
         this.STATUS = status;
+        this.fields.status.options = this.statuses();
     }
 
     permissions(){
