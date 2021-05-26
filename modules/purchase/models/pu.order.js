@@ -226,6 +226,18 @@ class PurchaseOrder extends Model {
         return records;
     }
 
+    async _read_for_print(domains, options){
+        let records = await this.read(domains, options);
+        const Address = this.db.getModel('res.address');
+        for(let record of records){
+            if (record.supplier_address){
+                let address = await Address.findById(record.supplier_address, {});
+                record.supplier_address = address.display_text;
+            }
+        }
+        return records;
+    }
+
     /** Tao yeu cau nhap kho */
     async create_request(id, opts){
         opts = opts || {};
