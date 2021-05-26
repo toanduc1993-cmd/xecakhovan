@@ -425,6 +425,7 @@ block script
           $fn.model.read(this.modelId, id).then(res => {
             res.data.lines = res.data.lines.map(l => {
               l.selected = false;
+              delete l.id;
               return l;
             })
             res.data.lines = res.data.lines;
