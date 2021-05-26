@@ -69,6 +69,9 @@ class ResNotes extends Model {
         }
     }
     async write(args, opts){
+        if (!args.content){
+            throw new Error('Empty content');
+        }
         args.who = this.user.party_id;
         let rs = await super.write(args, opts);
 
