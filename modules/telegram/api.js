@@ -76,11 +76,15 @@ ${trip.notes}`
                             chat_id: driver.telegram_group,
                             text: `${line.order.reference}\nHàng: 
 ${line.order.product_desc}
+----
+${line.order.receiver_phone} - ${line.order.receiver_name}
+
 Địa chỉ lấy: ${line.order.pickup_address}
 
 Địa chỉ giao: ${line.order.drop_point_address}
 ----
-${line.order.notes || ''}`,
+${line.order.notes || ''}
+http://app.liberico.vn/admin/transport/trip/driver-view`,
                             reply_markup: {
                                 inline_keyboard: [[
                                     {text, callback_data: data}

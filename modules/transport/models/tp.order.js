@@ -526,7 +526,7 @@ class TpOrder extends Model {
         record.trip = null;
         if (hist_drop.length > 0){
             hist_drop = hist_drop.pop();//get the last one
-            const Trip = this.db.getModel('tp.trip');
+            const Trip = this.db.getModel('tp.trip', this.context);
             record.trip = await Trip.findById(hist_drop.info.trip);
             record.hist_drop = hist_drop;
         }

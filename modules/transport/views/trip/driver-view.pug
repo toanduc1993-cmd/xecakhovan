@@ -1,0 +1,219 @@
+extends /layout 
+block vars
+  - var title  = "Chuyến"
+  - var modelId = "tp.trip"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="_export")
+                  i.kt-nav__link-icon.flaticon2-download-symbol
+                  span.kt-nav__link-text Export
+
+block main
+  .row
+    .col-md-12
+      .kt-portlet#detail-view(v-show="view.visible")
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title #{title} \#{{view.model.id}}
+          .kt-portlet__head-toolbar
+            ul.nav.nav-pills.nav-pills-sm.nav-pills-label.nav-pills-bold(role='tablist')
+              li.nav-item
+                a.nav-link.active(href='javascript:;', @click="view.visible = false")
+                  | Quay lại
+              
+        .kt-portlet__body
+          .kt-section
+            .kt-section__content
+              .kt-widget4
+                .kt-widget4__item(v-for="line in view.model.lines")
+                  .kt-widget4__info
+                    a.kt-widget4__username(:href='"tel:"+line.order.receiver_phone')
+                      | {{line.order.reference || line.order.code}} - {{line.order.receiver_phone}} / {{line.order.receiver_name}}
+                    
+                    p
+                      | {{statuses[line.status] || '-'}}
+                      br
+                      | SP: {{line.order.product_desc}}
+                      br
+                      br
+                      | Địa chỉ lấy: {{line.order.pickup_address}}
+                      br
+                      br
+                      | Địa chỉ giao: {{line.order.drop_point_address}}
+                      br
+                      | ----
+                      br
+                      | {{line.order.notes}}
+                  div.btn-group.mr-2
+                    button.btn.btn-primary.btn-sm.btn-icon(@click="pick(line.id)", v-if="line.status==1", title="Đã lấy")
+                      i.fa.fa-check
+                    button.btn.btn-success.btn-sm.btn-icon(v-if="line.status==20", title="Đã giao", @click="deliver(line)")
+                      i.fa.fa-check
+                    button.btn.btn-warning.btn-sm.btn-icon(v-if="line.status==20", title="Hẹn giao lại", @click="dl_reappoint(line)")
+                      i.flaticon2-time
+ 
+    .col-md-12(v-show="!view.visible")
+      datasource(model=modelId, ref="datasource", :domains="domains", :options="options")
+        template(v-slot:default="data")
+          .kt-portlet#table_main
+            .kt-portlet__head
+              .kt-portlet__head-label
+                h3.kt-portlet__head-title #{title}
+                  small Hiện thị {{data.meta.display_from}}-{{data.meta.display_to}} trong tổng số {{data.meta.total}}
+              
+            .kt-portlet__body.kt-portlet__body--fit
+              .kt-section
+                .kt-section__content
+                  .kt-notification
+                    a.kt-notification__item(href='javascript:;' @click="view_trip(item)", v-for="item in data.items")
+                      .kt-notification__item-details
+                        .kt-notification__item-title
+                          | {{item.planned_time}} {{item.planned_date | date}} - {{item.status_text}}
+                          br
+                          | {{item.vehicle_name}}
+                          br
+                          | {{item.notes}}
+                        .kt-notification__item-time
+                          | \#{{item.id}}
+  include ./dl-reappoint
+block css
+  link(rel='manifest', href='/driver.webmanifest')
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  link(rel='stylesheet', href='/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.css')
+  style.
+    .slide-enter-active, .slide-leave-active{
+      transition: all 0.5s ease;
+    }
+    .slide-enter, .slide-leave-to {
+      position: relative;
+      left: 100%;
+    }
+block script
+  include /components/searchBox
+  script(src="/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.js")
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script.
+    var templateModel = { };
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        options: {
+          includes: ['vehicle'],
+          joins: [
+            {to: 'res.party', by: 'driver'}
+          ],
+          fields: ['tp_trip.*', 'vehicle.name', 'driver.name']
+        },
+        daterange: {default: -60, col: 'created_at'},
+        domains: [['status', '<', 80]],
+        view: {
+          visible: false,
+          model: {},
+        },
+        reappoint: {
+          date: null, time: '', notes: '', line: null,
+        },
+        statuses: {
+          1: 'Chờ', 20: 'Đã lấy hàng', 30: 'Hẹn giao lại', 80: 'Đã giao hàng'
+        },
+        modelId: '#{modelId}',
+      },
+      computed: {
+      },
+      mounted: function(){
+        this.search();
+      },
+      methods: {
+        dl_reappoint(line){
+          //reset
+          this.reappoint.date = null;
+          this.reappoint.time = null;
+          this.reappoint.notes = null;
+          this.reappoint.id = line.id;
+          $('#reappoint').modal('show');
+        },
+        dl_reappoint_submit(){
+          let id = this.view.model.id;
+          this.execute(this.modelId, 'reappoint', [this.reappoint.id, this.reappoint]).then(res => {
+            if (res.body.ok){
+              toastr.success('Thành công');
+              this._read(id);
+              $('#reappoint').modal('hide');
+            }else{
+              toastr.error(res.body.message);
+            }
+          })
+        },
+        execute(model, method, args){
+          return this.$http.post(resources.EXECUTE, {model, method, args});
+        },
+        pick(id){
+          var trip = this.view.model.id;
+          this.execute(this.modelId, 'pick', [id]).then(res => {
+            if (res.body.ok){
+              toastr.success('Thành công');
+              this._read(trip);
+            }else{
+              toastr.error(res.body.message);
+            }
+          })
+        },
+        deliver(line){
+          let id = this.view.model.id;
+          //Tam thoi mac dinh la giao 1 tram. se lam giao nhieu tram sau.
+          this.execute(this.modelId, 'deliver', [line.id, line.order.drop_point]).then(res => {
+            if (res.body.ok){
+              toastr.success('Thành công');
+              this._read(id);
+            }else{
+              toastr.error(res.body.message);
+            }
+          })
+        },
+        status_text(item){
+          if (this.status[item.status]){
+            return this.status[item.status].text
+          }
+          return '-';
+        },
+        search: function(){
+          this.$refs.datasource.read();
+        },
+        _export: function(){
+          this.$refs.datasource.export();
+        },
+        view_trip(item){
+          this._read(item.id);
+        },
+        _read: function(id){
+          var self = this;
+          $fn.model.read(this.modelId, id).then(res => {
+            self.view.model = res.data;
+            self.view.visible = true;
+          }).catch(res => {
+            console.log(res);
+          })
+        },
+        remove: function(){
+          this.$refs.datasource.remove();
+        },
+        edit: function(item){
+          location.href = '#{url("tp-trip-form")}?id=' + item.id;
+        },
+        url: function(item){
+          return '#{url("tp-trip-form")}?id=' + item.id;
+        },
+      }
+    });
