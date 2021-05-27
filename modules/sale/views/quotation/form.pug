@@ -258,7 +258,6 @@ block script
         product_change(product){
           //dont know what line changed :(
           this.check_availability([product.id]);
-          console.log(product);
           for(var l of this.model.lines){
             if (l.product == product.id){
               if (!l.unit){
@@ -268,6 +267,10 @@ block script
                 l.price = product.list_price;
               }
             }
+          }
+          let empty = this.model.lines.filter(l => !l.product);
+          if (empty.length == 0){
+            this.add_blank();
           }
         },
         //common methods

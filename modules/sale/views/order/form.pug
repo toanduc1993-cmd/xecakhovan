@@ -596,6 +596,10 @@ block script
               }
             }
           }
+          let empty = this.model.lines.filter(l => !l.product);
+          if (empty.length == 0){
+            this.add_blank();
+          }
         },
         //common methods
         remove: function(){
