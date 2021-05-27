@@ -246,6 +246,8 @@ class PurchaseOrder extends Model {
         const TpOrder = this.db.getModel("tp.order", this.context);
         const Warehouse = this.db.getModel("wh.warehouse");
         const OrderInv = this.db.getModel("pu.order.inventory", this.context);
+        const Supplier = this.db.getModel('product.supplier');
+
         let blackhole = await Warehouse.search([['type', '=', 'blackhole']]);
         if (blackhole.length){
             blackhole = blackhole[0].id;
@@ -261,6 +263,7 @@ class PurchaseOrder extends Model {
         if (exist > 0){
             throw new Error('Đơn hàng đã tạo yêu cầu nhập kho');
         }
+        let supplier = await Supplier.findById(order.supplier);
 
         let _client = opts._client || (await this.pool.connect());
         try{
@@ -315,8 +318,8 @@ class PurchaseOrder extends Model {
                     reference: order.code,
                     planned_date: order.expected_delivery,
                     notes: order.notes,
-                    receiver_name: destination.name,
-                    receiver_phone: destination.name,
+                    receiver_name: supplier.name,
+                    receiver_phone: supplier.phone, //so dien thoai lay hang.
                     owner: order.owner,
                     is_cod: false,
                     cod_amount: 0,
