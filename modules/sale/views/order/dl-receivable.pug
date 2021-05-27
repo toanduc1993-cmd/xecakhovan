@@ -1,0 +1,36 @@
+#dl_receivable.modal(data-backdrop='static', aria-hidden='false')
+  .modal-dialog.modal-lg
+    .modal-content
+      .modal-header
+        h5.modal-title Thu khác
+        button.close(type='button', data-dismiss='modal', aria-hidden='true')
+      .modal-body
+
+        .my-datatable
+          table.table.table-striped.table-hover    
+            thead.my-datatable__head
+              tr.heading(role='row')
+                th Mã
+                th Loại thu
+                th Mức thu
+                th
+            tbody
+              tr(v-if="editable")
+                td 
+                  select.form-control(v-model="dlreceivable.form.category")
+                    option(v-for="cat in dlreceivable.categories", :value="cat.evalue") {{cat.name}}
+                td
+                  input.form-control(type="text", v-model="dlreceivable.form.reason")
+                td 
+                  cleave.form-control(numeral="true", v-model="dlreceivable.form.amount")
+                td
+                  button.btn.btn-primary(@click="dlreceivable_add") Thêm
+              tr(v-for="item,i in model.receivables")
+                td {{item.category}}
+                td {{item.reason}}
+                td.text-right {{item.amount | number}}
+                td
+                  a(href="javascript:;", @click="dlreceivable_rem(i)") Xóa
+                      
+      .modal-footer
+        button.btn.btn-default(type='button', data-dismiss='modal') Đóng

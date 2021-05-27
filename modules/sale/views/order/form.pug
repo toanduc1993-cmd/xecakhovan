@@ -19,6 +19,8 @@ block subheader
           i.fa.fa-save
         button.btn.btn-icon.btn-primary(@click="add_blank()", title="Thêm dòng", :disabled="!editable")
           i.flaticon2-add-1
+        button.btn.btn-secondary(@click="dlreceivable_show", :disabled="!editable")
+          | Thu khác
         button.btn.btn-success(@click="dlsplit_show()", v-if="model.status != 31")
           | Tách
         
@@ -219,6 +221,7 @@ block main
                   notes(oid=modelId + ':' + record, ref='notes')      
   include ./dl-history
   include ./dl-split
+  include ./dl-receivable
   #dl_req.modal(data-backdrop='static', aria-hidden='false')
     .modal-dialog.modal-lg
       .modal-content
@@ -435,6 +438,7 @@ block script
           code: 'Mới',
           lines: [],
           next_status: [],
+          receivables: [],
           _editable: true,
         },
         availability: {},
@@ -452,7 +456,11 @@ block script
         dlsplit: {
           lines: [],
           order: 0,
-        }
+        },
+        dlreceivable: {
+          form: {category: '', amount: 0, reason: ''},
+          categories: !{JSON.stringify(receivable_categories)}
+        },
       },
       computed: {
         editable(){
@@ -489,6 +497,27 @@ block script
         //this.check();
       },
       methods: {
+        dlreceivable_show(){
+          $('#dl_receivable').modal('show');
+        },
+        dlreceivable_rem(i){
+          this.model.receivables.splice(i, 1);
+        },
+        dlreceivable_add(){
+          if (this.dlreceivable.form.amount > 0){
+            if (!this.dlreceivable.form.reason){
+              let cat = this.dlreceivable.categories.find(c => c.evalue == this.dlreceivable.form.category);
+              this.dlreceivable.form.reason = cat.name;
+            }
+            this.model.receivables.push({
+              category: this.dlreceivable.form.category, 
+              reason: this.dlreceivable.form.reason, 
+              amount: parseFloat(this.dlreceivable.form.amount),
+            });
+            this.dlreceivable.form.amount = 0;
+            this.dlreceivable.form.reason = '';
+          }
+        },
         dlsplit_show(order){
           console.log(order);
           if (!order){

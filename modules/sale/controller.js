@@ -26,6 +26,7 @@ ctrl.order_form = async function (req, res, next){
     try{
         req.required(_actions.VIEW_ORDER);
         const Order = req.db.getModel("sale.order", {user: req.user});
+        const Receivables = req.db.getModel('sale.receivable');
         let order = null;
         if (req.query.id){
             order = await Order.findById(req.query.id);
@@ -35,6 +36,7 @@ ctrl.order_form = async function (req, res, next){
             payment_methods: Order.payment_methods(),
             record: req.query.id,
             copy: req.query.copy,
+            receivable_categories: await Receivables.categories(),
         })
     }catch(e){
         next(e)

@@ -356,6 +356,19 @@ class SaleOrder extends Model {
                     quotation: data.quotation
                 }, {_client});
             }
+            if (data.receivables){
+                const Receivable = this.db.getModel('sale.receivable');
+                let db_receivables = await Receivable.search([['order_id', '=', order.id]]);
+                for(let r of db_receivables){
+                    if (!data.receivables.find(re => re.id == r.id)){
+                        await Receivable.remove([['id', '=', r.id]], {_client});
+                    }
+                }
+                for(let r of data.receivables){
+                    r.order_id = order.id;
+                    await Receivable.write(r, {_client});
+                }
+            }
             if (order.meta.row_count > 0 || lines_changed){
                 //username, action, category, info, objectid
                 this.db.log(this.user.username, order.meta.is_update ? 'cập nhật' : 'tạo đơn', 'sale.order', data, order.id);
@@ -385,6 +398,19 @@ class SaleOrder extends Model {
                         id: order.id,
                         quotation: data.quotation
                     }, {_client});
+                }
+                if (data.receivables){
+                    const Receivable = this.db.getModel('sale.receivable');
+                    let db_receivables = await Receivable.search([['order_id', '=', order.id]]);
+                    for(let r of db_receivables){
+                        if (!data.receivables.find(re => re.id == r.id)){
+                            await Receivable.remove([['id', '=', r.id]], {_client});
+                        }
+                    }
+                    for(let r of data.receivables){
+                        r.order_id = order.id;
+                        await Receivable.write(r, {_client});
+                    }
                 }
                 await _client.query("COMMIT");
                 _client.emit('committed');
@@ -426,6 +452,7 @@ class SaleOrder extends Model {
         let records = await this.search(domains, options);
         const Line = this.db.getModel('sale.order.line');
         const Parent = this.db.getModel('sale.order.parent');
+        const Receivable = this.db.getModel('sale.receivable');
         for(let i=0; i<records.length; i++){
             let record = records[i];
             record._editable = status._properties[record.status].update;
@@ -463,6 +490,7 @@ class SaleOrder extends Model {
                     return l;
                 });
             }
+            record.receivables = await Receivable.search([['order_id', '=', record.id]]);
             record.next_status = status_flow.filter(s => s.from == record.status).map(s => {
                 return {
                     id: s.to,
