@@ -1,6 +1,8 @@
 const core = require('template-core'), 
 stringify = require('csv-stringify'),
 moment = require('moment');
+const fs = require('fs-extra');
+
 var ctrl = {};
 ctrl.search = async function (req, res, next) {
     try {
@@ -474,16 +476,19 @@ ctrl.upload = async function(req, res, next){
             switch(req.query.type){
                 case "doc": 
                     if (!MIME_DOCS.includes(req.file.mimetype)){
+                        fs.remove(req.file.path, e => {});
                         throw new Error("Invalid document type")
                     }
                     break;
                 case "image": 
                     if (req.file.mimetype.indexOf("image/") != 0){
+                        fs.remove(req.file.path, e => {});
                         throw new Error("Invalid image file type")
                     }
                     break;
                 default:
                     if (!MIME_DOCS.includes(req.file.mimetype) && req.file.mimetype.indexOf("image/") != 0){
+                        fs.remove(req.file.path, e => {});
                         throw new Error("Invalid file type")
                     }
                     break;
