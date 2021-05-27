@@ -455,4 +455,55 @@ ctrl.import = async function(req, res, next){
     }
 }
 
+/**
+ * General file upload handler
+ * @param {*} req 
+ * @param {*} res 
+ * @param {*} next 
+ */
+
+const MIME_DOCS = [
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.ms-excel',
+    'application/pdf',
+]
+ctrl.upload = async function(req, res, next){
+    try{
+        if (req.file){
+            switch(req.query.type){
+                case "doc": 
+                    if (!MIME_DOCS.includes(req.file.mimetype)){
+                        throw new Error("Invalid document type")
+                    }
+                    break;
+                case "image": 
+                    if (req.file.mimetype.indexOf("image/") != 0){
+                        throw new Error("Invalid image file type")
+                    }
+                    break;
+                default:
+                    if (!MIME_DOCS.includes(req.file.mimetype) && req.file.mimetype.indexOf("image/") != 0){
+                        throw new Error("Invalid file type")
+                    }
+                    break;
+            }
+            let url = `/attachments/${req.file.filename.substr(0,2)}/${req.file.filename.substr(2, 2)}/${req.file.originalname}`
+            res.json({
+                originalname: req.file.originalname,
+                encoding: req.file.encoding,
+                mimetype: req.file.mimetype,
+                filename: req.file.filename,
+                url,
+                size: req.file.size
+            });
+        }else{
+            throw new Error('No file provided');
+        }
+    }catch(e){
+        console.log(e);
+        res.status(500).json({message: e.message});
+    }
+}
+
 module.exports = ctrl;

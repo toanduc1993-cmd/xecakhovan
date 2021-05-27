@@ -46,7 +46,10 @@ root.router.use(function(req, res, next){
 })
 
 const multer = require('multer');
-const upload = multer({ dest: '/tmp/multer' });
+const storage = multer.diskStorage({
+    destination: "/tmp/multer",
+})
+const upload = multer({ storage });
 
 const common = require('./common');
 rt.post('common-model-search', '/model/search', common.search);
@@ -60,6 +63,7 @@ rt.get('common-event-subscribe', '/event/subscribe', common.subscribe);
 rt.post('common-import-preview', '/import/preview', [upload.single('file'), common.import_preview]);
 rt.post('common-import', '/import', common.import);
 rt.post('common-read-file', '/import/read', [upload.single('file'), common.read_file]);
+rt.post('common-upload', '/upload', [upload.single('file'), common.upload]);
 
 const user = require('./users');
 rt.register('admin-users', '/users', rt.GET, user.list);

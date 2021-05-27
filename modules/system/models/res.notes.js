@@ -1,5 +1,6 @@
 const { Model, DATATYPES } = require('template-core').models;
 const marked = require('marked');
+const fs = require('fs-extra'), path = require('path');
 
 class ResNotes extends Model {
     constructor(db) {
@@ -74,7 +75,17 @@ class ResNotes extends Model {
         }
         args.who = this.user.party_id;
         let rs = await super.write(args, opts);
-
+        if (args.attachments){
+            for(let attach of args.attachments){
+                let dest = path.join(this.db.app.app_dir, 'public/attachments', attach.filename.substr(0, 2), attach.filename.substr(2, 2));
+                if (!fs.existsSync(dest)){
+                    fs.mkdirSync(dest, {recursive: true});
+                }
+                fs.move(path.join('/tmp/multer', attach.filename), path.join(dest, attach.originalname), e => {
+                    console.log(e);
+                });
+            }
+        }
         this.might_follow(args, this.user);
         this.notify_thread_follower(args, this.user)
         //lets find mentions

@@ -46,3 +46,6 @@ td.editable .input-group-text{border: none;}
 .table-color-2 tbody+tbody, .table-color-2 td, .table-color-2 th, .table-color-2 thead th {
     border-color: #ccbe00;
 }
+.discussion img{
+    max-width: 100%; max-height: 400px;
+}

@@ -1,5 +1,5 @@
 script(type="text/x-template", id="tpl_notes")
-  div
+  div.discussion
     h3 Thảo luận
     br
     .kt-widget3
@@ -18,9 +18,18 @@ script(type="text/x-template", id="tpl_notes")
               div.kt-widget3__text(v-html="item.html")
     .kt-form(style="position: relative")
       textarea.form-control(rows="3", v-model="model.content", ref="textbox", placeholder="Use Markdown syntax.")
+      div 
+        span(v-for="a in model.attachments")
+          a(href="javascript:;", @click="insert_attachment(a)") {{a.originalname}}
+          | &nbsp;
       div(class="dropdown-menu" id="menu", ref="mentionbox")
-      .kt-form__actions.kt-form__actions--right(style="margin-top: 5px")
-        button.btn.btn-primary(@click="save") Gửi
+      .kt-form__actions.kt-form__actions--right(style="margin-top: 5px",)
+        form(ref="form", style="display: inline-block; margin-right: 3px;")
+          label.btn.btn-success.btn-icon(style="margin-bottom: 0")
+            i.la.la-paperclip
+            input(type="file", name="file", @change="file_change", style="display:none")
+        button.btn.btn-primary.btn-icon(@click="save", title="Gửi")
+          i.la.la-send
 script.
   const replaceFn = (user, trigger) => `[@${user.name}](/profile/${user.id}?r=mention) `
   const menuItemFn = (user, setItem, selected) => {
@@ -43,7 +52,7 @@ script.
     data: function(){
       return {
         busy: false,
-        model: {content: '', oid: this.oid},
+        model: {content: '', oid: this.oid, attachments: []},
         domains: [['oid', '=', this.oid]],
         options: {
           includes: ['who'],
@@ -59,6 +68,26 @@ script.
       new Mentionify(this.$refs.textbox, this.$refs.mentionbox, this.search_user, replaceFn, menuItemFn, this.update_content)
     },
     methods: {
+      file_change(){
+        var vm = this;
+        var formData = new FormData(this.$refs.form);
+        this.$http.post('#{url("common-upload")}', formData, {headers: {
+            'Content-Type': 'multipart/form-data'
+        }}).then(res => {
+          vm.model.attachments.push(res.body);
+          vm.$refs.form.reset();
+          vm.insert_attachment(res.body);
+        }, res => {
+          toastr.error(res.body.message);
+        });
+      },
+      insert_attachment(attachment){
+        if (attachment.mimetype.indexOf('image/') == 0){
+          this.model.content += `\n![${attachment.originalname}](${attachment.url})\n`
+        }else{
+          this.model.content += `\n[${attachment.originalname}](${attachment.url})\n`
+        }
+      },
       execute(model, method, args){
         return this.$http.post(resources.EXECUTE, {model, method, args});
       },
@@ -104,18 +133,6 @@ script.
       },
       refresh(){
         this.$refs.datasource.read();
-        //- this.$http.post(resources.SEARCH, {
-        //-   model: 'res.notes',
-        //-   domains: [['oid', '=', this.oid]],
-        //-   options: {
-        //-     includes: ['who'],
-        //-     fields: ['res_notes.*', 'who.name', 'who.avatar']
-        //-   }
-        //- }).then(res => {
-        //-   this.items = res.body.data;
-        //- }, res => {
-
-        //- })
       },
     }
   })
