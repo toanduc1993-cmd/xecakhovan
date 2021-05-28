@@ -35,11 +35,18 @@ class SaleOrderLine extends Model {
             if (data.discount_rate > 100 || data.discount_rate < 0) {
                 throw new Error('Tỉ lệ chiết khẩu không hợp lệ')
             }
+        }else{
+            data.discount_rate = 0;
         }
         if (data.vat){
             if (data.vat > 100 || data.vat < 0) {
                 throw new Error('Invalid VAT')
             }
+        }else{
+            data.vat = 0;
+        }
+        if (!data.discount){
+            data.discount = 0;
         }
         if (data.quantity){
             let unit = await Unit.findById(data.unit);

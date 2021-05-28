@@ -33,6 +33,8 @@ class PurchaseOrderLine extends Model {
             let unit = await Unit.findById(data.unit);
             data.qty_base = Unit.to_base_quantity(unit, data.quantity);
         }
+        if (!data.discount) {data.discount = 0;}
+        if (!data.vat) {data.vat = 0;}
         return super.write(data, options);
     }
 
