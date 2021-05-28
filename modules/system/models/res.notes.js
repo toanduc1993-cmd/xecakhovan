@@ -81,7 +81,7 @@ class ResNotes extends Model {
                 if (!fs.existsSync(dest)){
                     fs.mkdirSync(dest, {recursive: true});
                 }
-                fs.move(path.join('/tmp/multer', attach.filename), path.join(dest, attach.originalname), e => {
+                fs.move(path.join('/tmp/multer', attach.filename), path.join(dest, attach.safename), e => {
                     console.log(e);
                 });
             }

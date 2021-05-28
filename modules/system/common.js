@@ -493,9 +493,11 @@ ctrl.upload = async function(req, res, next){
                     }
                     break;
             }
-            let url = `/attachments/${req.file.filename.substr(0,2)}/${req.file.filename.substr(2, 2)}/${req.file.originalname}`
+            let safename = req.file.originalname.replace(/[^a-z0-9]/gi, '_').toLowerCase();
+            let url = `/attachments/${req.file.filename.substr(0,2)}/${req.file.filename.substr(2, 2)}/${safename}`;
             res.json({
                 originalname: req.file.originalname,
+                safename,
                 encoding: req.file.encoding,
                 mimetype: req.file.mimetype,
                 filename: req.file.filename,

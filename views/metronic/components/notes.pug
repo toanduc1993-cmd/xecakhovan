@@ -119,6 +119,7 @@ script.
         }).then(res => {
           if (res.body.ok){
             vm.model.content = '';  
+            vm.model.attachments = [];
             vm.model.id = 0;
             vm.refresh();
           }else{
