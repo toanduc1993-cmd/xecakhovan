@@ -288,6 +288,7 @@ block script
   script(src="/vendors/perfect-scrollbar/perfect-scrollbar.min.js")
   script(src="/themes/metronic/app/components.js")
   script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script(src="/vendors/onscan/onscan.min.js")
   script.
     var cols = {
       receive: {
@@ -424,9 +425,50 @@ block script
           this._read();
         }
         new PerfectScrollbar('.scrollbar');
+        var vm = this;
+        onScan.attachTo(document, {
+          onScanError: function(e){
+          },
+          onScan: function(code, q){
+            vm._might_add_product(code, q);
+          }
+        });
         //this.check();
       },
       methods: {
+        _might_add_product(code, qty){
+          var vm = this;
+          this.execute('product', 'search', [[['barcode', '=', code]], {limit: 1}]).then(res => {
+            if (res.body.ok && res.body.result[0]){
+              var product = res.body.result[0];
+              var added = false;
+              for(var i=0; i<vm.model.lines.length; i++){
+                var line = vm.model.lines[i];
+                if (line.product == product.id && line.status == 1){
+                  line.quantity += qty;
+                  added = true;
+                  break;
+                }
+              }
+              if (!added){
+                vm.model.lines.push({
+                  product: product.id, 
+                  product_name: product.name, 
+                  product_code: product.code, 
+                  price: product.list_price, 
+                  unit: product.default_uom,
+                  quantity: qty,
+                  selected: false, 
+                  status: 1
+                });
+              }
+            }else{
+              toastr.error('Không tìm thấy sản phẩm');
+            }
+          }).catch(res => {
+            toastr.error('Không tìm thấy sản phẩm');
+          })
+        },
         _check_inventory(warehouse, product){
           return this.$http.post(resources.EXECUTE, {model: 'wh.inventory', method: 'get_instock', args: [warehouse, product, true]})
         },
