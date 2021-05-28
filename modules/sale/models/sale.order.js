@@ -515,8 +515,8 @@ class SaleOrder extends Model {
                 quantity: l.qty_split,
                 price: l.price,
                 discount: l.discount,
-                discount_rate: l.discount_rate, //from 0 - 10000
-                vat: l.vat, //from 0 - 10000
+                discount_rate: l.discount_rate,
+                vat: l.vat,
                 issued: l.issued,
                 owner: l.owner,
                 unit: l.unit,

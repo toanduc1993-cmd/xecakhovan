@@ -13,8 +13,8 @@ class SaleOrderLine extends Model {
             qty_base: {datatype: DATATYPES.FLOAT, required, label: 'Số lượng cơ bản'},
             price: {datatype: DATATYPES.FLOAT, required, label: 'Giá'},
             discount: {datatype: DATATYPES.FLOAT, label: 'Khuyến mãi', default: 0},
-            discount_rate: {datatype: DATATYPES.SMALLINT, label: 'Khuyến mãi (%)', default: 0}, //from 0 - 10000
-            vat: {datatype: DATATYPES.SMALLINT, label: 'VAT', default: 0}, //from 0 - 10000
+            discount_rate: {datatype: DATATYPES.PERCENT, label: 'Khuyến mãi (%)', default: 0},
+            vat: {datatype: DATATYPES.PERCENT, label: 'VAT', default: 0},
             issued: {datatype: DATATYPES.FLOAT, label: 'Đã xuất', default: 0},
             owner: {datatype: DATATYPES.INTEGER, required, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
             unit: {datatype: DATATYPES.INTEGER, required, label: "Đơn vị tính", relationship: {model: 'res.unit'}},
@@ -35,13 +35,11 @@ class SaleOrderLine extends Model {
             if (data.discount_rate > 100 || data.discount_rate < 0) {
                 throw new Error('Tỉ lệ chiết khẩu không hợp lệ')
             }
-            data.discount_rate = parseInt(data.discount_rate * 100);
         }
         if (data.vat){
             if (data.vat > 100 || data.vat < 0) {
                 throw new Error('Invalid VAT')
             }
-            data.vat = parseInt(data.vat * 100);
         }
         if (data.quantity){
             let unit = await Unit.findById(data.unit);
@@ -52,10 +50,6 @@ class SaleOrderLine extends Model {
 
     async search(domains, opts){
         let results = await super.search(domains, opts);
-        for(let r of results){
-            r.discount_rate = r.discount_rate / 100;
-            r.vat = r.vat / 100;
-        }
         return results;
     }
 }
