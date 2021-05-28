@@ -28,7 +28,7 @@ const root = {
                 try {
                     let context = {user: {username: 'system', admin: true}}
                     lock = await db.lock('update-sale-order-status:' + data.id, 30 * 1000);
-                    const Order = db.getModel('sale.order');
+                    const Order = db.getModel('sale.order', context);
                     const OrderTO = db.getModel('sale.tp.order');
                     const TOrder = db.getModel('tp.order', context);
                     let torder = await TOrder.findById(data.id);
