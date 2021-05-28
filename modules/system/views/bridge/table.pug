@@ -37,9 +37,14 @@ block main
               .row 
                 .col-2 
                   .form-group 
-                    input.form-control(v-model="model_id")
-                  .form-group 
-                    textarea.form-control(v-model="domains_text")
+                    input.form-control(v-model="model_id", @keyup.enter="search")
+                  .form-group.row(v-for="d in domains")
+                    .col
+                      input.form-control(v-model="d[0]") 
+                    .col 
+                      input.form-control(v-model="d[1]")
+                    .col
+                      input.form-control(v-model="d[2]")  
                   .form-group.row
                     .col
                       input.form-control(v-model="d_col") 
@@ -120,12 +125,13 @@ block script
         },
         add_condition(){
           this.domains.push([this.d_col, this.d_op, this.d_val]);
-          this.domains_text = JSON.stringify(this.domains, null, 2);
+          //this.domains_text = JSON.stringify(this.domains, null, 2);
           this.d_col = '';
           this.d_val = '';
         },
         search: function(){
-          this.domains = JSON.parse(this.domains_text);
+          //this.domains = JSON.parse(this.domains_text);
+          this.$refs.units.read();
         },
         _export: function(){
           this.$refs.units.export();
