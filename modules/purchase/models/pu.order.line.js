@@ -14,6 +14,8 @@ class PurchaseOrderLine extends Model {
             price: {datatype: DATATYPES.FLOAT, required, label: 'Giá'},
             owner: {datatype: DATATYPES.INTEGER, required, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
             unit: {datatype: DATATYPES.INTEGER, required, label: "Đơn vị tính", relationship: {model: 'res.unit'}},
+            discount: {datatype: DATATYPES.FLOAT, label: 'Khuyến mãi', default: 0},
+            vat: {datatype: DATATYPES.PERCENT, label: 'VAT', default: 0}, //00.00
         }, db);
     }
 

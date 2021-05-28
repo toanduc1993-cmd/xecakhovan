@@ -94,6 +94,8 @@ block main
                     th() ĐVT 
                     th Giá vốn
                     th() Đơn giá 
+                    th() Giảm giá 
+                    th() VAT (%)
                     th() Thành tiền 
                     th()
                  
@@ -113,7 +115,11 @@ block main
                           method="get_units", label="name")
                       td.text-right {{item.product_cogs | number}}
                       td.editable
-                        cleave(v-model.number="item.price", :options="{numeral: true}")
+                        cleave(v-model.number="item.price", numeral="true").text-right
+                      td.editable
+                        cleave(v-model.number="item.discount", numeral="true").text-right
+                      td.editable
+                        cleave(v-model.number="item.vat", numeral="true").text-right
                       td.text-right {{cost(item) | number}}
                       td
                         
@@ -127,6 +133,8 @@ block main
                       td {{item.unit_display_name}}
                       td.text-right {{item.product_cogs | number}}
                       td.text-right {{item.price | number}}
+                      td.text-right {{item.discount | number}}
+                      td.text-right {{item.vat | number}}
                       td.text-right {{cost(item) | number}}
                       td.editable(style="vertical-align: middle")
                         button(class="btn btn-sm btn-clean btn-icon btn-icon-md", 
@@ -273,7 +281,7 @@ block script
       },
       methods: {
         cost(item){
-          return item.quantity * item.price ;
+          return item.quantity * (item.price -item.discount) * ( 1 + item.vat / 100);
         },
         supplier_change(sup){
           this.dl_req.form.address = sup.address;
@@ -483,17 +491,6 @@ block script
             }, res => {
               toastr.error('Lỗi khi thực hiện');
             })
-            //- $fn.model.read(this.modelId, this.recordId).then(res => {
-            //-   res.data.lines = res.data.lines.map(l => {
-            //-     l.selected = false;
-            //-     l.edit = false;
-            //-     return l;
-            //-   })
-            //-   res.data.lines = res.data.lines;
-            //-   self.model = res.data;
-            //- }).catch(res => {
-            //-   console.log(res);
-            //- })
           }else{
             this.add_blank();
           }
