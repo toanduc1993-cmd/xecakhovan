@@ -14,7 +14,8 @@ const DATATYPES = {
     BOOLEAN: "BOOLEAN",
     FLOAT12: "FLOAT(12)",
     FLOAT: "FLOAT",
-    JSON: "JSON"
+    JSON: "JSON",
+    PERCENT: "NUMERIC(4,2)",
 }
 /**
  * Copy from pg source code
@@ -153,7 +154,8 @@ class Model {
         //TODO: remove column, constraints, etc...
         //This function can only add or modify column.
         this.log.info(`Synchronize table ${this.tableName}`);
-        let current = await this.pool.query(`select column_name, udt_name, character_maximum_length, is_nullable
+        let current = await this.pool.query(`select column_name, udt_name, character_maximum_length, is_nullable,
+        numeric_precision, numeric_scale
         from INFORMATION_SCHEMA.COLUMNS where table_name = '${this.tableName}';`);
         let sql = "";
         let dtmap = {
@@ -184,8 +186,15 @@ class Model {
                     dt = field.datatype;
                 }
                 let dt2 = dbColumn.udt_name;
-                if (dbColumn.character_maximum_length > 0) {
-                    dt2 += `(${dbColumn.character_maximum_length})`;
+                switch(dbColumn.udt_name){
+                    case 'numeric':
+                        dt2 += `(${dbColumn.numeric_precision},${dbColumn.numeric_scale})`;
+                    break;
+                    default:
+                        if (dbColumn.character_maximum_length > 0) {
+                            dt2 += `(${dbColumn.character_maximum_length})`;
+                        }
+                        break;
                 }
                 if (dt.toLowerCase() != dt2.toLowerCase()) {
                     sql += `ALTER TABLE ${this.tableName} ALTER COLUMN ${column} TYPE ${dt};\n`
