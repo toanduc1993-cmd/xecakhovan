@@ -19,7 +19,7 @@ block subheader
           i.fa.fa-save
         button.btn.btn-icon.btn-primary(@click="add_blank()", title="Thêm dòng", :disabled="!editable")
           i.flaticon2-add-1
-        button.btn.btn-secondary(@click="dlreceivable_show", :disabled="!editable")
+        button.btn.btn-secondary(@click="dlreceivable_show")
           | Thu khác
         button.btn.btn-success(@click="dlsplit_show()", v-if="model.status != 31")
           | Tách
