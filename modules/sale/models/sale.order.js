@@ -21,7 +21,7 @@ const status = {
         1:  { text: 'Mới', update: true},
         10: { text: 'Cần gom hàng'},
         20: { text: 'Đã xác nhận'},
-        30: { text: 'Đã duyệt'},
+        30: { text: 'Đã duyệt', split: true},
         31: { text: 'Đã tách'},
         50: { text: 'Đã xuất kho'},
         60: { text: 'Đang giao'},
@@ -500,14 +500,70 @@ class SaleOrder extends Model {
         }
         return records;
     }
+
+    async _split_write(data, options){
+        const Line = this.db.getModel('sale.order.line', this.context);
+
+        let lines = data.lines.filter(l => l.quantity > 0);
+        let current_lines = [];
+        if (data.id){
+            current_lines = await Line.search([['order_id', '=', data.id]], {});
+            delete data.code;
+            delete data.status;
+        }else{
+            data.created_by = this.user.username;
+        }
+        //before discount
+        data.total_cost = lines.reduce((prev, cur) => {
+            cur.vat = Math.floor(cur.vat * 100) / 100;
+            if (cur.discount_rate){
+                cur.discount = Math.floor(cur.discount_rate * 100) * cur.price / 10000
+            }
+            return prev + (cur.price - cur.discount) * cur.quantity * (1 + cur.vat / 100);
+        }, 0);
+        //prepare lines
+        let unchanged_ids = lines.filter(l => l.id).map(l => l.id);
+        let should_removed = new Set(current_lines.map(l => l.id).filter(l => {
+            return !unchanged_ids.includes(l);
+        }));
+        should_removed = Array.from(should_removed);
+        let new_lines = lines.filter(l => l.quantity > 0);
+        
+        let lines_changed = false;
+        let _client = options._client;
+        let order = await super.write(data, {_client});
+        for(let line of should_removed){
+            await Line.remove([['id', '=', line]], {_client});
+        }
+        for(let line of new_lines){
+            line.order_id = order.id;
+            line.owner = data.owner;
+            let rs = await Line.write(line, {_client});
+            if (rs.meta.row_count > 0){
+                lines_changed = true;
+            }
+        }
+        if (order.meta.row_count > 0 || lines_changed){
+            //username, action, category, info, objectid
+            this.db.log(this.user.username, order.meta.is_update ? 'cập nhật' : 'tạo đơn', 'sale.order', data, order.id);
+        }
+        return order;
+    }
+
     async split(id, lines){
         let order = await this.findById(id);
         if (order.status == status.SPLITTED){
             throw new Error('Đơn hàng đã được tách');
         }
-        if (status._properties[order.status].update !== true){
-            throw new Error('Không được chỉnh sửa đơn ' + order.code);
+        if (status._properties[order.status].split !== true){
+            throw new Error('Không được tách đơn ở trạng thái hiện tại');
         }
+        //check owner access
+        const StorerUser = this.db.getModel('wh.storer.user', this.context);
+        if (!(await StorerUser.has_access(order.owner))){
+            throw new Error('E001: Bạn không có quyền thực hiện với chủ hàng này');
+        }
+
         let order1_lines = lines.filter(l => l.qty_split > 0).map(l => {
             return {
                 order_id: l.order_id,
@@ -544,23 +600,23 @@ class SaleOrder extends Model {
                 let max = await OrderParent.first([['parent', '=', parent.parent]], {orderBy: 'seq DESC'});
                 parent_code = parent.o_code;
                 order.lines = order0_lines;
-                await this.write(order, {_client});
+                let status = order.status;
+                await this._split_write(order, {_client});
                 delete order.id;
-                order.status = status.DRAFT;
                 order.lines = order1_lines;
-                order._code = parent_code + "-" + (max.seq + 1);
-                let rs = await this.write(order, {_client});
+                order.code = parent_code + "-" + (max.seq + 1);
+                order.status = status;
+                let rs = await this._split_write(order, {_client});
                 await OrderParent.write({id: rs.id, parent: parent.parent, seq: max.seq + 1}, {_client});
             }else{
                 delete order.id;
-                order.status = status.DRAFT;
                 order.lines = order1_lines;
-                order._code = parent_code + "-1";
-                let rs = await this.write(order, {_client});
+                order.code = parent_code + "-1";
+                let rs = await this._split_write(order, {_client});
                 await OrderParent.write({id: rs.id, parent: id, seq: 1}, {_client});
                 order.lines = order0_lines;
-                order._code = parent_code + "-2";
-                rs = await this.write(order, {_client});
+                order.code = parent_code + "-2";
+                rs = await this._split_write(order, {_client});
                 await OrderParent.write({id: rs.id, parent: id, seq: 2}, {_client});
                 await super.write({
                     id, status: status.SPLITTED
