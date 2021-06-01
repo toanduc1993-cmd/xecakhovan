@@ -1,6 +1,6 @@
 const core = require('template-core');
 const { DATATYPES, Model } = core.models;
-
+const numeral = require('numeral');
 const auth = require('../auth');
 const required = true;
 class WhBarcode extends Model {
@@ -44,6 +44,14 @@ class WhBarcode extends Model {
         for (let code of codes) {
             let r = await this.write({ id: code.id, line: code.line, issued: false });
             rs.push(r);
+        }
+        return rs;
+    }
+
+    async search(domains, opts){
+        let rs = await super.search(domains, opts);
+        for(let r of rs){
+            r.barcode = numeral(r.id).format('0000000');
         }
         return rs;
     }
