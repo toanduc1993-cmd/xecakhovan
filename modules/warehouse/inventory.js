@@ -77,8 +77,11 @@ ctrl.form = async function (req, res, next){
         }else{
             blackhole = 0;
         }
-        
-        res.render('warehouse:inventories/form', {
+        let view = 'warehouse:inventories/form';
+        if (operation_key == 'SHIP'){
+            view = 'warehouse:inventories/form_ship';
+        }
+        res.render(view, {
             operation,
             statuses: Object.values(Inventory.statuses),
             line_status,

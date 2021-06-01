@@ -49,6 +49,10 @@ block subheader
                   i.kt-nav__link-icon.flaticon2-checkmark
                   span.kt-nav__link-text Chờ xuất kho
               li.kt-nav__item
+                a.kt-nav__link(href='#', @click="dl_genbarcode_show")
+                  i.kt-nav__link-icon.fa.fa-barcode
+                  span.kt-nav__link-text Barcode
+              li.kt-nav__item
                 a.kt-nav__link(href='#', @click="remove")
                   i.kt-nav__link-icon.flaticon2-trash
                   span.kt-nav__link-text Delete
@@ -270,7 +274,7 @@ block main
         .modal-footer
           button.btn.btn-primary(type='button', @click="dl_upload_submit") Upload
           button.btn.btn-default(type='button', data-dismiss='modal') Đóng
-
+  include ./dl_gen_barcode
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   link(rel='stylesheet', href='/vendors/perfect-scrollbar/perfect-scrollbar.css')
@@ -358,6 +362,7 @@ block script
           visible: false,
           domains: #{record || 0},
         },
+        dl_genbarcode: {lines: []},
         sourceDomains: [],
         destinationDomains: [],
         operation: !{JSON.stringify(operation)},
@@ -436,7 +441,57 @@ block script
         //this.check();
       },
       methods: {
-        _might_add_product(code, qty){
+        dl_genbarcode_show(){
+          this.dl_genbarcode.lines = this.model.lines.map(l => {
+            return {id: l.id, 
+              qty_max: l.quantity,
+              quantity: l.quantity, product_code: l.product_code, product_name: l.product_name}
+          });
+          $('#dl_genbarcode').modal('show');
+        },
+        dl_genbarcode_export(){
+          if (this.busy) return;
+          var params = {model: 'wh.barcode', domains: [
+            ['line.inventory', '=', this.model.id]
+          ], options: {
+              joins: [
+                  {to: 'wh.inventory.line', by: 'line', as: 'line'},
+                  {to: 'product', by: 'line.product', as: 'product'},
+              ],
+              fields: ['wh_barcode.id', 'line.id', 'product.code', 'product.name']
+          }}
+          this.busy = true;
+          var filename = "Barcode-" + moment().format("YYYYMMDD-HHmmss") + ".csv";
+          var vm = this;
+          this.$http.post(resources.EXPORT, params).then(function(res){
+              var blob = new Blob([res.body], {type: 'text/csv'});
+              var link = document.createElement('a');
+              link.href = window.URL.createObjectURL(blob);
+              link.download = filename;
+              link.click();
+              vm.busy = false;
+              return true;
+          }).catch(function(res){
+              toastr.error(res.message || "failed");
+              vm.busy = false;
+              return false;
+          });
+        },
+        dl_genbarcode_gen(){
+          if (this.dl_genbarcode.lines.find(l => l.quantity > l.qty_max)){
+            return toastr.error('Số lượng barcode không thể nhiều hơn số lượng sp');
+          }
+          this.execute('wh.barcode', 'generate', [this.dl_genbarcode.lines]).then(res => {
+            if (res.body.ok){
+              toastr.success('Thành công')
+            }else{
+              toastr.error(res.body.message);
+            }
+          }).catch(res => {
+            toastr.error(res.body.message);
+          })
+        },
+        async _might_add_product(code, qty){
           var vm = this;
           this.execute('product', 'search', [[['barcode', '=', code]], {limit: 1}]).then(res => {
             if (res.body.ok && res.body.result[0]){

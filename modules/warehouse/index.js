@@ -19,6 +19,7 @@ var root = {
         'wh.report',
         'wh.storer.user',
         'wh.3rd_product',
+        'wh.barcode',
     ]
 };
 root.install = async function(db){

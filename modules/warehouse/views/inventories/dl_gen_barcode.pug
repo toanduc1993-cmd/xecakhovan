@@ -1,0 +1,25 @@
+#dl_genbarcode.modal(data-backdrop='static', aria-hidden='false')
+  .modal-dialog.modal-lg
+    .modal-content
+      .modal-header
+        h5.modal-title Sinh mã Barcode
+        button.close(type='button', data-dismiss='modal', aria-hidden='true')
+      .modal-body
+        table.table.table-striped.table-hover.table-bordered
+          thead.my-datatable__head
+            tr.heading(role='row')
+              th Dòng
+              th Sản phẩm
+              th Số lượng
+              th
+          tbody
+            tr(v-for="item in dl_genbarcode.lines")
+              td {{item.id}}
+              td {{item.product_code}} {{item.product_name}}
+              td.editable 
+                input.form-control(v-model="item.quantity")
+              td {{item.qty_max}}
+              
+      .modal-footer
+        button.btn.btn-primary(type='button', @click="dl_genbarcode_gen") Sinh mã
+        button.btn.btn-primary(type='button', @click="dl_genbarcode_export") Tải về

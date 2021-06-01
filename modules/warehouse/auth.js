@@ -25,6 +25,7 @@ const arr = {
     REPORT_XNT: {text: "Báo cáo xuất nhập tồn", id: 'wh_report_xnt'},
     REPORT_CARD: {text: "Báo cáo thẻ kho", id: 'wh_report_card'},
     ALL_STORER: {text: "Gắn tất cả chủ hàng", id: "wh_all_storer"},
+    GEN_BARCODE: {text: "Sinh mã barcode", id: "wh_gen_barcode"},
 };
 
 module.exports = arr;

@@ -1,0 +1,1038 @@
+extends /layout 
+block vars
+  - var title = operation.text
+  - var modelId = "wh.inventory"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      a.btn.btn-secondary(href=url("wh-inv", {operation: operation.key}))
+        i.flaticon2-back
+        | Quay lại
+      h3.kt-subheader__title #{title}: {{model.code}} - {{model._status.text}}
+      
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        button.btn.btn-icon.btn-secondary(@click="dl_history_show", title="Lịch sử")
+          i.fa.fa-history
+        print-dialog(title="In " + operation.text, 
+          :onprint="onprint",
+          model="wh.inventory", recordid=record, :category="print_category")
+        button.btn.btn-icon.btn-success(@click="_save", title="Lưu")
+          i.fa.fa-save
+        button.btn.btn-icon.btn-success(@click="dl_upload_open", title="Upload file", v-if="editable")
+          i.fa.fa-file-upload
+        button.btn.btn-icon.btn-success(@click="auto_select_location()", title="Assigin Location", v-if="!(cols.ship_button && cols.ship_button.hide)")
+          i.fa.fa-hand-lizard
+        |  |
+        button.btn.btn-icon.btn-primary(@click="add_blank()", title="Thêm dòng", :disabled="!editable")
+          i.flaticon2-add-1
+        button.btn.btn-icon.btn-primary(@click="line_copy()", title="Nhân đôi", :disabled="!editable")
+          i.flaticon2-copy
+        button.btn.btn-bold.btn-sm.btn-success(@click="receive", v-if="!(cols.btn_receive && cols.btn_receive.hide)")
+          i.flaticon2-download-1
+          | Nhận 
+        button.btn.btn-bold.btn-sm.btn-primary(@click="ship", v-if="!(cols.ship_button && cols.ship_button.hide)")
+          i.flaticon2-lorry
+          | Xuất kho
+        |&nbsp;&nbsp;&nbsp;&nbsp;
+        button.btn.btn-icon.btn-danger(@click="line_cancel", title="Hủy")
+          i.fa.fa-ban
+        button.btn.btn-icon.btn-danger(@click="line_delete()", title="Xóa dòng", :disabled="!editable")
+          i.flaticon2-trash
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="shippable")
+                  i.kt-nav__link-icon.flaticon2-checkmark
+                  span.kt-nav__link-text Chờ xuất kho
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="remove")
+                  i.kt-nav__link-icon.flaticon2-trash
+                  span.kt-nav__link-text Delete
+
+block main
+  
+  .kt-portlet.kt-portlet--height-fluid
+    .kt-portlet__body
+      .kt-form
+        .row
+          .col-md-3
+            ul.nav.nav-tabs.nav-tabs-line(role='tablist')
+              li.nav-item
+                a.nav-link.active(data-toggle='tab', href='#kt_tabs_1', role='tab') Chung
+              li.nav-item
+                a.nav-link(data-toggle='tab', href='#kt_tabs_2', role='tab') Vận chuyển
+              li.nav-item(v-if="model.operation==2 || model.type==12")
+                a.nav-link(data-toggle='tab', href='#kt_tabs_3', role='tab') Người mua
+            .sidebar.scrollbar
+              .tab-content
+                #kt_tabs_1.tab-pane.active(role='tabpanel')
+                  .form-group
+                    label Số tham chiếu 
+                    input.form-control(type='text', v-model="model.reference")
+                  .form-group
+                    label Chủ hàng 
+                    model-select(v-model="model.owner", model="wh.storer", label="name")
+                  .form-group(v-if="model.type != 12 && (!(cols.supplier && cols.supplier.hide) || model.type==23)")
+                    label Nhà cung cấp 
+                    model-select(v-model="model.supplier", model="product.supplier", label="name")
+                  .form-group
+                    label Loại
+                    select.form-control(v-model="model.type")
+                      option(value="") - Chọn một -
+                      option(v-for="opt in operation.types", :value="opt.id") {{opt.text}}
+                  .form-group(v-if="!(cols.source && cols.source.hide)")
+                    label Kho xuất 
+                    model-select(v-model="model.source", model="wh.warehouse", label="name", :domains="sourceDomains")
+                  .form-group(v-if="!(cols.destination && cols.destination.hide)")
+                    label Kho nhập
+                    model-select(v-model="model.destination", model="wh.warehouse", label="name", :domains="destinationDomains")
+                  .form-group
+                    label Ngày dự kiến
+                    date-picker(v-model="model.planned_date")
+                  .form-group
+                    label Trạng thái
+                    select.form-control(type='text', v-model="model.status", disabled)
+                      each t in statuses
+                        option(value=t.id) #{t.text}
+                  .form-group
+                    label Người tạo đề nghị
+                    input.form-control(type="text", :value="model.createdby", disabled)
+                  .form-group
+                    label Ghi chú 
+                    textarea.form-control(type='text', v-model="model.notes", row="5")
+                #kt_tabs_2.tab-pane(role='tabpanel')
+                  .form-group
+                    label Người vận chuyển
+                    party-input(@change="carrier_driver_change", v-model="model.carrier.driver")    
+                    br
+                    label SDT
+                    input.form-control(type="text", readonly, :value="model.carrier.phone")
+                    br
+                    label Phụ xe 
+                    party-input(v-model="model.carrier.driver2")
+                    br
+                    label Biển số xe
+                    input.form-control(type="text", v-model="model.carrier.vehicle_licplate")
+                #kt_tabs_3.tab-pane(role='tabpanel', v-if="model.operation==2 || model.type==12")
+                  .form-group
+                    label Khách hàng
+                    model-search(model="wh.customer", label="name", @change="buyer_party_change", v-model="model.buyer.customer") 
+                    br
+                    input.form-control(v-model="model.buyer.name")
+                  .form-group
+                    label Địa chỉ giao hàng
+                    address-input(v-model="model.buyer.shipto")
+                    br
+                    input.form-control(v-model="model.buyer.address")
+                  .form-group
+                    label SĐT 
+                    input.form-control(type="text", v-model="model.buyer.phone")
+            
+          .col-md-9
+            .my-datatable#lines
+              table.table.table-striped.table-hover.table-bordered
+                thead.my-datatable__head
+                  tr.heading(role='row')
+                    th
+                      label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                        input(type="checkbox", @change="toggle")
+                        span
+                    th(style="min-width: 100px;") Trạng thái
+                    th(style="min-width: 230px;") Sản phẩm
+                    th(colspan=2, style="min-width: 120px;") Dự kiến 
+                    th Xác nhận
+                    th {{cols.qty_approve.text}}
+                    th(style="min-width: 140px;", v-if="!(cols.expired_date && cols.expired_date.hide)") HSD
+                    th(style="min-width: 140px;", v-if="!(cols.expired_date && cols.expired_date.hide)") NSX
+                    th(style="min-width: 80px;") Đơn giá (chưa VAT)
+                    th(style="min-width: 120px;", v-if="!(cols.loc_from && cols.loc_from.hide)") Từ Vị trí
+                    th(style="min-width: 100px;", v-if="!(cols.location && cols.location.hide)") Vị trí 
+                    th(style="min-width: 140px;", v-if="!(cols.ship_date && cols.ship_date.hide)") Ngày xuất thực tế
+                    th(style="min-width: 140px;") Ngày nhận thực tế
+                    th Mã Thùng
+                    th Mã Pallet
+                    th(style="min-width: 140px;", v-if="!(cols.best_before_date && cols.best_before_date.hide)") Best before
+                tbody
+                  tr(v-for="item in model.lines")
+                    td
+                      label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                        input(type="checkbox", v-model="item.selected")
+                        span
+                    td 
+                      span(:class='{"kt-font-success": item.status==3, "kt-font-warning": item.status==2}') {{_line_status(item)}}
+                    td.editable(v-if="editable")
+                      model-search(model="product", v-model="item.product", label="display_name", @change="product_change")
+                    td.editable(v-if="editable")
+                      input(v-model.number="item.quantity", :readonly="!editable")
+                    td(v-if="!editable") {{item.product_code}} - {{item.product_name}}
+                    td(v-if="!editable").text-right {{convert_quantity(item.unit, item.qty_base, item.quantity) | number}}
+                    td.editable
+                      model-select(model="product", v-model="item.unit", :domains="item.product", 
+                        @change="unit_change",
+                        method="get_units", label="name")
+                    td.editable
+                      input(v-model.number="item._approved")
+                    td
+                    td.editable(v-if="!(cols.expired_date && cols.expired_date.hide)")
+                      date-picker(v-model="item.expired_date")
+                    td.editable(v-if="!(cols.expired_date && cols.expired_date.hide)")
+                      date-picker(v-model="item.mfg_date")
+                    td.editable
+                      input(v-model.number="item.price")
+                    td.editable(v-if="!(cols.loc_from && cols.loc_from.hide)")
+                      location-picker(:warehouse="model.source", :product="item.product", 
+                        @allocated="on_allocated($event, item)",
+                        :base-unit="item.base_unit",
+                        v-model="item.loc_from", style="height: 100%")
+                    td.editable(v-if="!(cols.location && cols.location.hide)")
+                      model-select(model="wh.location", v-model="item.location", label="name", :domains="locationDomains")
+                    td.editable(v-if="!(cols.ship_date && cols.ship_date.hide)")
+                      date-picker(v-model="item.ship_date")
+                    td.editable
+                      date-picker(v-model="item.receive_date")
+                    td.editable
+                      input(v-model="item.container_box")
+                    td.editable
+                      input(v-model="item.container_pallet")
+                    td.editable(v-if="!(cols.best_before_date && cols.best_before_date.hide)")
+                      date-picker(v-model="item.best_before_date")
+                  tr(v-for="item in model.lines_readonly")
+                    td
+                      label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                        input(type="checkbox", v-model="item.selected")
+                        span
+                    td 
+                      span(:class='{"kt-font-success": item.status==3, "kt-font-warning": item.status==2, "kt-font-info": item.status==11}') {{_line_status(item)}}
+                    td {{item.product_code}} - {{item.product_name}}
+                    td.text-right {{ $fn.format.number(item.quantity, '0,0.00')}}
+                    td {{item.unit_display_name}}
+                    td(:class='{editable: item.status==2 && cols.qty_approve.editable==true}')
+                      input.form-control(v-model="item._approved", v-if="item.status==2 && cols.qty_approve.editable==true")
+                    td.text-right {{item.qty_approved_unit | number}}
+                    td(v-if="!(cols.expired_date && cols.expired_date.hide)") {{item.expired_date | date}}
+                    td(v-if="!(cols.expired_date && cols.expired_date.hide)") {{item.mfg_date | date}}
+                    td.text-right {{item.price | number}}
+                    td(v-if="!(cols.loc_from && cols.loc_from.hide)") {{item.loc_from_name}}
+                    td(v-if="!(cols.location && cols.location.hide)", :class='{editable: item.status==2}')
+                      span(v-if="item.status!=2") {{item.location_name}}
+                      model-select(model="wh.location", v-model="item.location", label="name", :domains="locationDomains", v-if="item.status==2")
+                    td(v-if="!(cols.ship_date && cols.ship_date.hide)") {{item.ship_date | date}}
+                    td {{item.receive_date | date}}
+                    td {{item.container_box}}
+                    td {{item.container_pallet}}
+                    td(v-if="!(cols.best_before_date && cols.best_before_date.hide)") {{item.best_before_date | date}}
+  
+  #dl_history.modal(data-backdrop='static', aria-hidden='false')
+    .modal-dialog.modal-lg
+      .modal-content
+        .modal-header
+          h5.modal-title Lịch sử thay đổi
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+          .my-datatable
+            datasource(model="wh.invt.history", :domains="dl_history.domains", ref="history", method="view")
+              template(v-slot:default="data")
+                table.table.table-striped.table-hover    
+                  thead.my-datatable__head
+                    tr.heading(role='row')
+                      th Hành động
+                      th Bởi
+                      th Thời gian
+                      th
+                  tbody
+                    tr(v-for="item in data.items")
+                      td {{item.action}}
+                      td {{item.who}}
+                      td {{item.created_at | datetime}}
+                      td
+                        a(:href='history_print_url(item)', title="In", target="_blank", v-if="item.category!='inventory.return'")
+                          i.fa.fa-print
+                        | &nbsp;&nbsp;
+                        a(href='javascript:;', @click="hl_return(item)", title="Trả hàng", v-if="(model.operation==1||model.operation==2) && item.category!='inventory.return'")
+                          i.flaticon-reply
+        .modal-footer
+          button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+  #dl_upload.modal(data-backdrop='static', aria-hidden='false')
+    .modal-dialog.modal-lg
+      .modal-content
+        .modal-header
+          h5.modal-title Import
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+          form#importline(ref="form_import")
+            .form-group
+              label File
+              input.form-control(type="file", name="file")
+        .modal-footer
+          button.btn.btn-primary(type='button', @click="dl_upload_submit") Upload
+          button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  link(rel='stylesheet', href='/vendors/perfect-scrollbar/perfect-scrollbar.css')
+  style.
+    #lines { overflow-x: auto; position: relative;}
+    #lines > .table {width: auto;}
+    .sidebar { max-height: 660px; position: relative; padding-right: 10px;}
+    .form-group {margin-bottom: 0.5rem;}
+block script
+  include /components/productInput
+  include /components/partyInput
+  include /components/addressInput
+  include ./dl_location
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/vendors/perfect-scrollbar/perfect-scrollbar.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script(src="/vendors/onscan/onscan.min.js")
+  script.
+    var cols = {
+      receive: {
+        loc_from: {hide: true},
+        ship_date: {hide: true},
+        ship_button: {hide: true},
+        source: {hide: true, default: #{blackhole}},
+        qty_approve: {text: 'Thực nhập'}
+      },
+      ship: {
+        destination: {hide: true, default: #{blackhole}},
+        location: {hide: true},
+        qty_approve: {text: 'Thực xuất', editable: false},
+        btn_receive: {hide: true},
+        best_before_date: {hide: true},
+        expired_date: {hide: true},
+        supplier: {hide: true}
+      },
+      internal: {
+        qty_approve: {text: 'Thực tế', editable: true},
+        best_before_date: {hide: true},
+        supplier: {hide: true},
+        expired_date: {hide: true}
+      }
+    }
+    var units = {};
+    function blockTable(text){
+      text = text || "Please wait..."
+      KTApp.block("#table_main", {
+          overlayColor: "#000000",
+          type: "v2",
+          state: "success",
+          message: text
+      })
+    }
+    function unblock(){
+      KTApp.unblock("#table_main");
+    }
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        dummy: {},
+        busy: false,
+        options: {},
+        domains: [],
+        uom_domains: [['category_id', '=', 1]],
+        allChecked: false,
+        modelId: '#{modelId}',
+        recordId: #{record  || 0},
+        view: {items: [], selected: {}},
+        model: {
+          status: 1,
+          _status: {text: 'Mới'},
+          code: 'Chưa có',
+          lines: [],
+          lines_readonly: [],
+          type: '',
+          carrier: {
+            driver: '', phone: ''
+          },
+          buyer: {
+            party: '', shipto: '', phone: ''
+          }
+        },
+        showAddLine: false,
+        dl_history: {
+          visible: false,
+          domains: #{record || 0},
+        },
+        dl_genbarcode: {lines: []},
+        sourceDomains: [],
+        destinationDomains: [],
+        operation: !{JSON.stringify(operation)},
+        line_status: !{JSON.stringify(line_status)},
+        statuses: {},
+        nextDestinations: [],
+        dialogDestination: false,
+        cols: {},
+        nextPayload: {
+          id: #{recordId  || 0},
+          destination: '',
+          target: 1
+        },
+        used_barcode: {},
+      },
+      computed: {
+        buttonNextVisible: function(){
+          return this.model.id && this.model.state < #{operation.states.length-1};
+        },
+        state: function(){
+          return this.operation.states[this.model.state || 0];
+        },
+        locationDomains: function(){
+          if (this.model.destination){
+            return [['warehouse', '=', this.model.destination]]
+          }
+          return [];
+        },
+        locFromDomains: function(){
+          if (this.model.source){
+            return [['warehouse', '=', this.model.source]]
+          }
+          return [];
+        },
+        editable(){
+          return this.model.status == 1 || this.model.status == 21;
+        },
+        print_category(){
+          let start = 'wh.printable.' + this.operation.key;
+          if (this.model.owner){
+            start += '.' + this.model.owner;
+          }
+          return start;
+        }
+      },
+      created: function(){
+        this.cols = cols[this.operation.key];
+        this.sourceDomains = this.operation.states[0].source;
+        this.destinationDomains = this.operation.states[this.operation.states.length - 1].destination;
+        this.model.operation = this.operation.id;
+        this.model.status = 1;
+        this.nextPayload.target = this.state.id + 1;
+        if (this.cols.source && this.cols.source.default){
+          this.model.source = this.cols.source.default;
+        }
+        if (this.cols.destination && this.cols.destination.default){
+          this.model.destination = this.cols.destination.default;
+        }
+      },
+      mounted: function(){
+        const urlParams = new URLSearchParams(window.location.search);
+        const oid = urlParams.get('from-order');
+        if (oid){
+          this.from_order(oid);
+        }else{
+          this._read();
+        }
+        new PerfectScrollbar('.scrollbar');
+        var vm = this;
+        onScan.attachTo(document, {
+          onScanError: function(e){
+          },
+          onScan: function(code, q){
+            vm._might_add_product(code, q);
+          }
+        });
+        //this.check();
+      },
+      methods: {
+        dl_genbarcode_show(){
+          this.dl_genbarcode.lines = this.model.lines.map(l => {
+            return {id: l.id, 
+              qty_max: l.quantity,
+              quantity: l.quantity, product_code: l.product_code, product_name: l.product_name}
+          });
+          $('#dl_genbarcode').modal('show');
+        },
+        dl_genbarcode_export(){
+          if (this.busy) return;
+          var params = {model: 'wh.barcode', domains: [
+            ['line.inventory', '=', this.model.id]
+          ], options: {
+              joins: [
+                  {to: 'wh.inventory.line', by: 'line', as: 'line'},
+                  {to: 'product', by: 'line.product', as: 'product'},
+              ],
+              fields: ['wh_barcode.id', 'line.id', 'product.code', 'product.name']
+          }}
+          this.busy = true;
+          var filename = "Barcode-" + moment().format("YYYYMMDD-HHmmss") + ".csv";
+          var vm = this;
+          this.$http.post(resources.EXPORT, params).then(function(res){
+              var blob = new Blob([res.body], {type: 'text/csv'});
+              var link = document.createElement('a');
+              link.href = window.URL.createObjectURL(blob);
+              link.download = filename;
+              link.click();
+              vm.busy = false;
+              return true;
+          }).catch(function(res){
+              toastr.error(res.message || "failed");
+              vm.busy = false;
+              return false;
+          });
+        },
+        dl_genbarcode_gen(){
+          if (this.dl_genbarcode.lines.find(l => l.quantity > l.qty_max)){
+            return toastr.error('Số lượng barcode không thể nhiều hơn số lượng sp');
+          }
+          this.execute('wh.barcode', 'generate', [this.dl_genbarcode.lines]).then(res => {
+            if (res.body.ok){
+              toastr.success('Thành công')
+            }else{
+              toastr.error(res.body.message);
+            }
+          }).catch(res => {
+            toastr.error(res.body.message);
+          })
+        },
+        async _might_add_product(code, qty){
+          var vm = this;
+          if (this.used_barcode[code]) {
+            return toastr.error('Barcode scanned');
+          }
+          let res = await this.execute('wh.barcode', 'get_code', [code]).catch(res => {});
+          if (res.body.ok && res.body.result[0]){
+            var barcode = res.body.result[0];
+            var added = false;
+            for(var i=0; i<vm.model.lines.length; i++){
+              var line = vm.model.lines[i];
+              if (line.product == barcode.product_id && (line.loc_from == barcode.line_location || !line.loc_from) && line.status == 1){
+                line.quantity += qty;
+                line.loc_from = barcode.line_location;
+                added = true;
+                this.used_barcode[code] = true;
+                break;
+              }
+              //cho xuat kho
+              if (line.product == barcode.product_id && (line.loc_from == barcode.line_location || !line.loc_from) && line.status == 11){
+                line.loc_from = barcode.line_location;
+                if (line._allocated){
+                  let a = line._allocated.find(al => al.id == barcode.line_id);
+                  if (a){
+                    a.qty_select += qty
+                  }else{
+                    line._allocated.push({id: barcode.line_id, qty_select: qty})
+                  }
+                }else{
+                  line._allocated = [{id: barcode.line_id, qty_select: qty}];
+                }
+                line._approved = (parseFloat(line._approved) || 0) + qty;
+                added = true;
+                this.used_barcode[code] = true;
+                break;
+              }
+            }
+            if (this.editable && !added){
+              vm.model.lines.push({
+                product: barcode.product_id, 
+                product_name: barcode.product_name, 
+                product_code: barcode.produc_code, 
+                price: barcode.product_list_price, 
+                unit: barcode.line_unit,
+                loc_from: barcode.line_location,
+                quantity: qty,
+                _allocated: [{id: barcode.line_id, qty_select: qty}],
+                _approved: qty,
+                selected: false, 
+                status: 1
+              });
+              this.used_barcode[code] = true;
+            }
+            return;
+          }
+          this.execute('product', 'search', [[['barcode', '=', code]], {limit: 1}]).then(res => {
+            if (res.body.ok && res.body.result[0]){
+              var product = res.body.result[0];
+              var added = false;
+              for(var i=0; i<vm.model.lines.length; i++){
+                var line = vm.model.lines[i];
+                if (line.product == product.id && line.status == 1){
+                  line.quantity += qty;
+                  added = true;
+                  break;
+                }
+              }
+              if (!added){
+                vm.model.lines.push({
+                  product: product.id, 
+                  product_name: product.name, 
+                  product_code: product.code, 
+                  price: product.list_price, 
+                  unit: product.default_uom,
+                  quantity: qty,
+                  selected: false, 
+                  status: 1
+                });
+              }
+            }else{
+              toastr.error('Không tìm thấy sản phẩm');
+            }
+          }).catch(res => {
+            toastr.error('Không tìm thấy sản phẩm');
+          })
+        },
+        _check_inventory(warehouse, product){
+          return this.$http.post(resources.EXECUTE, {model: 'wh.inventory', method: 'get_instock', args: [warehouse, product, true]})
+        },
+        auto_select_location(){
+          //can only work with line that has base_unit
+          var lines = this.model.lines.filter(l => (l.status == 1 || l.status == 11) && !!l.base_unit);
+          for(let line of lines){
+            this._check_inventory(this.model.source, line.product).then(res => {
+              if (res.body.ok){
+                let total = this.convert_quantity(line.base_unit, line.quantity);
+                let suggest = 0;
+                let qty = 0;
+                let rows = res.body.result.rows.filter(r => r.owner == this.model.owner);
+                for(let inv of rows){
+                  if (suggest == 0) suggest = inv.location;
+                  if (suggest != inv.location) break;
+                  qty += inv.quantity;
+                  if (qty >= total) break;
+                }
+                if (suggest == 0 || qty == 0){
+                  toastr.error(line.product_name + ': Không đủ tồn kho');
+                }else{
+                  line.loc_from = suggest;
+                  if (qty < total){
+                    line._approved = this.convert_quantity({factor: line.unit_factor, rate: line.unit_rate}, qty)
+                  }
+                }
+              }
+            })
+          }
+        },
+        //tao phieu tra hang tu lich su.
+        hl_return(history){
+          //tao phieu xuat hoac nhap tuy phieu tuong ung.
+          let order = {
+            destination: this.model.source,
+            source: this.model.destination,
+            notes: null,
+            owner: this.model.owner,
+            planned_date: new Date(),
+            reference: this.model.code,
+            supplier: this.model.supplier,
+            buyer: this.model.buyer,
+            state: 0,
+            status: 1,
+          }
+          //don nhap
+          if (this.model.operation == 1){
+            order.operation = 2;
+            order.type = 23;
+            order.lines = history.info.lines.map(line => {
+              var l = this.model.lines_readonly.find(li => li.id == line.id);
+              return {
+                product: l.product,
+                price: l.price,
+                container_box: l.container_box, container_pallet: l.container_pallet,
+                loc_from: l.location,
+                quantity: this.convert_quantity(l.unit, line.quantity, line.quantity),
+                unit: l.unit
+              }
+            });
+          }else if (this.model.operation == 2){
+            order.operation = 1;
+            order.type = 12;
+            order.lines = history.info.lines.map(line => {
+              var l = this.model.lines_readonly.find(li => li.id == line.id);
+              return {
+                product: l.product,
+                price: l.price,
+                container_box: l.container_box, container_pallet: l.container_pallet,
+                quantity: this.convert_quantity(l.unit, line.quantity, line.quantity),
+                unit: l.unit
+              }
+            });
+          }
+          if (this.busy) return;
+          this.busy = true;
+          var vm = this;
+          $fn.model.write(this.modelId, order)
+          .then(res => {
+            vm.busy = false;
+            if (res.ok){
+              toastr.success(res.message);
+              //save history
+              vm.$http.post(resources.EXECUTE, {model: 'wh.inventory', method: 'history_return', args: [{
+                id: vm.model.id, return_id: res.result.id
+              }]}).then(r => {
+                location.href = "/admin/warehouse/inventory/auto/form?id=" + res.result.id;
+              }).catch(e => {
+                toastr.error('Cannot save history');
+                location.href = "/admin/warehouse/inventory/auto/form?id=" + res.result.id;
+              })
+            }
+          })
+          .catch(function(body, text, res){
+            vm.busy = false;
+            var r = body.responseJSON;
+            toastr.error(r.message || "failed");
+          });
+        },
+        //Upload file
+        dl_upload_open(){
+          document.getElementById("importline").reset();
+          $('#dl_upload').modal('show');
+        },
+        dl_upload_submit(){
+          var vm = this;
+          var formData = new FormData(this.$refs.form_import);
+          this.$http.post('#{url("common-read-file")}', formData, {headers: {
+              'Content-Type': 'multipart/form-data'
+          }}).then(res => {
+            for(let row of res.body.rows){
+              row.selected = false;
+              vm.model.lines.push(row);
+            }
+          }).catch(res => {
+            toastr.error('Error');
+          });
+        },
+        history_print_url(item){
+          if (item.info.lines){
+            let lines = item.info.lines.map(l => l.id).join('-');
+            return '/system/model/print?model=wh.inventory&id='+item.inventory+'&pcat='+this.print_category+'&format=print&lines=' + lines;
+          }else{
+            return '#'
+          }
+        },
+        on_allocated(allocated, line){
+          var lines = [];
+          let total = 0;
+          if (!units[line.unit]){
+            units[line.unit] = {
+              factor: line.unit_factor,
+              rate: line.unit_rate
+            }
+          }
+          for(var a of allocated){
+            let l = lines.find(i => i.loc_from == a.location);
+            let q = this.convert_quantity(line.unit, a.qty_select, a.qty_select);
+            total += a.qty_select;
+            if (l){
+              l._allocated.push(a);
+              l._approved += q;
+            }else{
+              l = Object.assign({}, line);
+              l.loc_from = a.location;
+              l._allocated = [a];
+              l._approved = q;
+              lines.push(l);
+            }
+          }
+          if (total > line.qty_base){
+            toastr.error('Chỉ định vượt số lượng dự kiến');
+            return;
+          }
+          if (lines.length == 1){
+            line._allocated = allocated;
+            line.loc_from = lines[0].loc_from;
+            line._approved = lines[0]._approved;
+          }else if (lines.length > 1){
+            let l = lines.pop();
+            line._allocated = l._allocated;
+            line.loc_from = l.loc_from;
+            line._approved = l._approved;
+            line.quantity -= lines.reduce((s, l) => { return s + l._approved; }, 0)
+            for(let l of lines){
+              l.quantity = l._approved;
+              this.model.lines.push(l);
+            }
+          }
+        },
+        convert_quantity(unit_id, base, quantity){
+          var unit = typeof unit_id == 'object' ? unit_id : units[unit_id];
+          if (unit){
+            if (unit.rate > 1){
+                return base * unit.rate;
+            }else{
+                return base / unit.factor;
+            }
+          }
+          return quantity;
+        },
+        unit_change(unit){
+          units[unit.id] = unit;//update unit map.
+        },
+        onprint(link){
+          let selected = this.model.lines.filter(l => l.selected).map(l => l.id);
+          let selected2 = this.model.lines_readonly.filter(l => l.selected).map(l => l.id);
+          selected = selected.concat(selected2);
+          if (selected.length){
+            link.href += '&lines=' + selected.join('-');
+          }
+        },
+        dl_history_show(){
+          this.$refs.history.read();
+          $('#dl_history').modal('show');
+        },
+        add_blank(){
+          this.model.lines.push({price: 0, selected: false, status: 1});
+        },
+        line_delete(){
+          this.model.lines = this.model.lines.filter(l => !l.selected);
+        },
+        line_copy(){
+          var l = this.model.lines.find(l => l.selected);
+          var copy = Object.assign({}, l);
+          delete copy.id;
+          copy.selected = false;
+          this.model.lines.push(copy);
+        },
+        product_change(product){
+          //dont know what line changed :(
+          for(var l of this.model.lines){
+            if (l.product == product.id && !l.unit){
+              l.unit = product.default_uom;
+            }
+            if (l.product == product.id){
+              l.product_code = product.code;
+              //l.base_unit = product.base_unit;
+            }
+          }
+        },
+        _line_status(l){
+          if (this.line_status[l.status]){
+            return this.line_status[l.status].text;
+          }
+          return '';
+        },
+        carrier_driver_change(p){
+          if (!this.model.carrier.phone){
+            this.model.carrier.phone = p.mobile;
+          }
+        },
+        buyer_party_change(p){
+          if (!this.model.buyer.phone){
+            this.model.buyer.phone = p.contact_number;
+          }
+          if (!this.model.buyer.shipto && p.address){
+            this.model.buyer.shipto = p.address;
+          }
+        },
+        toggle(v){
+          for(var l of this.model.lines){
+            l.selected = v.target.checked;
+          }
+          for(var l of this.model.lines_readonly){
+            l.selected = v.target.checked;
+          }
+        },
+        async line_cancel(){
+          var lines = this.model.lines.filter(l => l.selected);
+          if (lines.length == 0){
+            return;
+          }
+          if (this.busy) return;
+          this.busy = true;
+          var res = await $fn.model.execute(this.modelId, 'cancel', [this.model.id, lines]);
+          this.busy = false;
+          if (res.ok){
+            toastr.success(res.message);
+            this._read(this.model.id);
+          }else{
+            toastr.error(res.message);
+          }
+        },
+        async receive(){
+          var lines = this.model.lines.filter(l => l.selected);
+          var shipped = this.model.lines_readonly.filter(l => l.selected && (l.status ==1  || l.status == 2))
+                                                 .map(l => {
+                                                   return {
+                                                     id: l.id,
+                                                     inventory: l.inventory,
+                                                     owner: l.onwer,
+                                                     qty_approved: l.qty_approved,
+                                                     quantity: l.quantity,
+                                                     receive_date: l.receive_date,
+                                                     unit: l.unit,
+                                                     _approved: l._approved,
+                                                     location: l.location,
+                                                     expired_date: l.expired_date,
+                                                     best_before_date: l.best_before_date,
+                                                   }
+                                                 });
+          lines = lines.concat(shipped);
+          if (lines.length == 0){
+            return;
+          }
+          if (this.busy) return;
+          this.busy = true;
+          var res = await $fn.model.execute(this.modelId, 'receive', [this.model.id, lines]);
+          this.busy = false;
+          if (res.ok){
+            toastr.success(res.message);
+            this._read(this.model.id);
+          }else{
+            toastr.error(res.message);
+          }
+        },
+        async shippable(){
+          var lines = this.model.lines.filter(l => l.selected);
+          var shipped = this.model.lines_readonly.filter(l => l.selected && (l.status ==1  || l.status == 2))
+                                                 .map(l => {
+                                                   return {
+                                                     id: l.id,
+                                                     inventory: l.inventory
+                                                   }
+                                                 });
+          lines = lines.concat(shipped);
+          if (lines.length == 0){
+            return;
+          }
+          if (this.busy) return;
+          this.busy = true;
+          var res = await $fn.model.execute(this.modelId, 'shippable', [this.model.id, lines]);
+          this.busy = false;
+          if (res.ok){
+            toastr.success(res.message);
+            this._read(this.model.id);
+          }else{
+            toastr.error(res.message);
+          }
+        },
+        async ship(){
+          var lines = this.model.lines.filter(l => l.selected && l.status == 11);
+          if (this.model.operation == 5){
+            lines = this.model.lines.filter(l => l.selected && l.status == 1);
+          }
+          if (lines.length == 0) 
+          {
+            return toastr.error('Hãy chọn dòng để thực hiện');
+          }
+          if (this.busy) return;
+          this.busy = true;
+          var res = await $fn.model.execute(this.modelId, 'ship', [this.model.id, lines]);
+          this.busy = false;
+          if (res.ok){
+            toastr.success(res.message);
+            this._read(this.model.id);
+          }else{
+            toastr.error(res.message);
+          }
+        },
+        check: function(){
+          var self = this;
+          this.$http.post('#{url("stock-pre-execute")}', {
+            operation: this.model.operation,
+            inventory_id: this.recordId,
+            target: this.state.id + 1
+          })
+          .then(function(res){
+            self.nextDestinations = res.body.locations;
+          }, function(res){
+            toastr.error(res.body.message);
+          });
+        },
+        //common methods
+        cancel: function(){
+          
+        },
+        remove: function(){
+          //remove selected
+          var vm = this;
+          Swal.fire({
+            title: 'Are you sure?',
+            text: 'This record will be removed',
+            type: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Xóa!',
+            cancelButtonText: 'Hủy'
+          }).then((result) => {
+            if (result.value) {
+              if (vm.busy) return;
+              vm.busy = true;
+              vm.$http.post('#{url("common-model-delete")}', {model: vm.modelId, ids: [#{recordId}]}).then(function(res){
+                toastr.success("Record deleted");
+                vm.busy = false;
+                location.href="?";
+              }, function(res){
+                vm.busy = false;
+                toastr.error("Cannot delete selected records!");
+              });
+            }
+          })
+        },
+        execute(model, method, args){
+          return this.$http.post(resources.EXECUTE, {model, method, args});
+        },
+        from_order(id){
+          let vm = this;
+          this.execute('sale.order', 'read', [[['id', '=', id]]]).then(res => {
+            if (res.body.ok){
+              let order = res.body.result[0];
+              this.recordId = 0;
+              this.model = {
+                status:1,
+                owner: order.owner,
+                _status: {text: 'Mới', id: 1},
+                reference: order.code,
+                notes: order.notes,
+                sale_order: id,
+                destination: #{blackhole},
+                "lines": order.lines.map(l => {
+                  return {status: 1, selected: false, product: l.product, product_code: l.product_code, product_name: l.product_name, unit: l.unit, quantity: l.quantity, price: l.price}
+                }),
+                "type": 20,
+                "carrier":{"driver":"","phone":""},
+                "buyer":{"party":"","shipto": order.shipping_address,"phone": order.shipping_mobile, customer: order.customer},
+                "operation":2,
+              }
+            }
+          })
+        },
+        _read: function(id){
+          var self = this;
+          if (this.recordId){
+            $fn.model.read(this.modelId, this.recordId).then(res => {
+              res.data.lines = res.data.lines.map(l => {
+                l.selected = false;
+                l._approved = l.qty_approved_unit || '';
+                return l;
+              })
+              res.data.lines_readonly = res.data.lines.filter(l => l.status != 1 && l.status != 11);
+              res.data.lines = res.data.lines.filter(l => l.status == 1 || l.status == 11);
+              if (res.data.lines.length > 100){
+                res.data.lines_readonly = res.data.lines;
+                res.data.lines = [];
+              }
+              self.model = res.data;
+            }).catch(res => {
+              
+            })
+          }else{
+            this.add_blank();
+          }
+        },
+        _save: async function(){
+          //remove empty line
+          this.model.lines = this.model.lines.filter(l => l.product && l.quantity);
+          for(var line of this.model.lines){
+            if (!line.unit){
+              return toastr.error('Chưa chọn đơn vị tính');
+            }
+          }
+          if (this.busy) return;
+          this.busy = true;
+          var vm = this;
+          var res = await $fn.model.write(this.modelId, this.model).catch(function(body, text, res){
+            var r = body.responseJSON;
+            toastr.error(r.message || "failed");
+          });
+          vm.busy = false;
+          if (res && res.ok){
+            toastr.success(res.message);
+              if (this.recordId){
+              this._read();
+            }else{
+              location.href = "?id=" + res.result.id; 
+            }
+          }
+        },
+        //end methods
+      }
+    });

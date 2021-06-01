@@ -32,8 +32,8 @@ class Model {
         this.log = db.app.logger;
         this.tableName = tableName;
         this.fields = fields;
-        this.fields.updated_at = { datatype: DATATYPES.TIMESTAMPTZ, required: true, importable: false, label: "Ngày cập nhật" }
-        this.fields.created_at = { datatype: DATATYPES.TIMESTAMPTZ, required: true, importable: false, label: "Ngày tạo" }
+        this.fields.updated_at = { datatype: DATATYPES.TIMESTAMPTZ, required: true, importable: false, label: "Ngày cập nhật", default: 'NOW()' }
+        this.fields.created_at = { datatype: DATATYPES.TIMESTAMPTZ, required: true, importable: false, label: "Ngày tạo", default: 'NOW()' }
         this.columns = Object.keys(fields);
         this.selectable = Object.keys(fields);
         this.primaryKeys = [];
@@ -449,7 +449,7 @@ class Model {
         let _update = false;
         if (args._insert === true) {
 
-        } else if (this.fields.id && this.fields.id.datatype != "serial") {
+        } else if (this.fields.id && this.fields.id.datatype != "serial" && this.fields.id.datatype != "bigserial") {
             //id is not auto generate. need to decice whether to update
             //or insert based on whether it exists in db
             if (!args.id) {
