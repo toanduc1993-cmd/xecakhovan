@@ -447,6 +447,11 @@ block script
               qty_max: l.quantity,
               quantity: l.quantity, product_code: l.product_code, product_name: l.product_name}
           });
+          this.dl_genbarcode.lines = this.dl_genbarcode.lines.concat(this.model.lines_readonly.map(l => {
+            return {id: l.id, 
+              qty_max: l.quantity,
+              quantity: l.quantity, product_code: l.product_code, product_name: l.product_name}
+          }));
           $('#dl_genbarcode').modal('show');
         },
         dl_genbarcode_export(){
