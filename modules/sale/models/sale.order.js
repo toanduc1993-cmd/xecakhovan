@@ -20,7 +20,7 @@ const status = {
     _properties: {
         1:  { text: 'Mới', update: true},
         10: { text: 'Cần gom hàng'},
-        20: { text: 'Đã xác nhận'},
+        20: { text: 'Đã xác nhận', update: true},
         30: { text: 'Đã duyệt', split: true},
         31: { text: 'Đã tách'},
         50: { text: 'Đã xuất kho'},
@@ -41,6 +41,7 @@ const status_flow = [
     {from: status.CONFIRMED, to: status.NEED_PURCHASE, perm: auth.ORDER_COMPLETE},
     {from: status.CONFIRMED, to: status.CANCELED, perm: auth.ORDER_CANCEL},
     {from: status.CONFIRMED, to: status.APPROVED, perm: auth.ORDER_APPROVE},
+    {from: status.CONFIRMED, to: status.DRAFT, perm: auth.ORDER_CONFIRM},
     {from: status.APPROVED, to: status.ISSUED, perm: auth.ORDER_COMPLETE},
     {from: status.ISSUED, to: status.SHIP_STARTED, perm: auth.ORDER_COMPLETE},
     {from: status.ISSUED, to: status.SHIP_COMPLETED, perm: auth.ORDER_COMPLETE},
