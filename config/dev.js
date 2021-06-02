@@ -12,10 +12,9 @@ const config = {
     media_dir: path.resolve('./media'),
     database: {
         pg: {
-            user: 'pg',
-            host: 'localhost',
-            database: 'webt01',
-            password: 'pg'
+            user: 'quantv',
+            host: '/var/run/postgresql',
+            database: 'lilog',
         },
         redis: {host: '127.0.0.1', port: 6379}
     },
