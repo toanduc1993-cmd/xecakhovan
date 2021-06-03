@@ -21,6 +21,16 @@ ctrl.printable = async function (req, res, next) {
     }
 }
 
+ctrl.get_print_template = async function(req, res, next){
+    try {
+        const Printable = req.db.getModel("res.printable");
+        let m = await Printable.findById(req.query.id);
+        res.download(path.resolve(m.template), `${m.name.toLowerCase()}-template-${m.id}.${path.extname(m.template)}`);
+    } catch (error) {
+        next(error);
+    }
+}
+
 ctrl.printable_save = async function(req, res, next){
     try{
         req.required(_actions.MANAGE_PRINT_TEMPLATE)

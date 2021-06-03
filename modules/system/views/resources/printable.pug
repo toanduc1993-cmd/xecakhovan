@@ -169,9 +169,11 @@ block main
                     | "Tên: {}". Khi đó {} sẽ được thay bằng giá trị thật.
                   p
                     span $date - Ngày hiện tại, format theo momentjs <br/>
+                    span $user - Người dùng đang thao tác <br/>
                     span(v-for="f in modal.fields") {{f.name}} - {{f.label}} <br/>
           .modal-footer
             button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+            a.btn.btn-default(:href="'/system/res/printable/template?id=' + modal.form.id", download) Template
             button.btn.btn-default(type='button', @click="clone") Clone
             button.btn.btn-primary(type='button', @click="_save") Lưu lại
 

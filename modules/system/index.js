@@ -81,6 +81,7 @@ rt.register('admin-settings-tech', '/settings/tech', rt.GET, settings.settings_t
 const resources = require('./resources');
 rt.register('res-printable', '/res/print-template', rt.GET, resources.printable);
 rt.register('res-printable-save', '/res/print-template', rt.POST, [upload.single('file'), resources.printable_save]);
+rt.get('res-printable-template', '/res/printable/template', resources.get_print_template);
 rt.register('res-party', '/res/party', rt.GET, resources.party);
 rt.get('res-quicksearch', '/res/quicksearch', resources.quick_search);
 
