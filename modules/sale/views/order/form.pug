@@ -610,6 +610,7 @@ block script
             if (res.body.ok){
               toastr.success('Thành công');
               $('#dl_req').modal('hide');
+              vm._read();
             }else{
               toastr.error(res.body.message);
             }
