@@ -34,8 +34,8 @@ block subheader
         button.btn.btn-primary(@click="payment_complete()", title="Xác nhận thanh toán", :disabled="editable || model.payment_status == 80")
           | Đã thanh toán
         |&nbsp;&nbsp;&nbsp;&nbsp;
-        button.btn.btn-success(@click="dl_req_show", target="_blank", :disabled="model.status!=30")
-          | Yêu cầu xuất kho
+        button.btn.btn-success(@click="dl_req_show", target="_blank", :disabled="model.status!=30", title="Tạo yêu cầu xuất kho")
+          | Y/c xuất kho
         button.btn.btn-icon.btn-danger(@click="line_delete()", title="Xóa dòng", :disabled="!editable")
           i.flaticon2-trash
         .dropdown.dropdown-inline()

@@ -28,8 +28,8 @@ block subheader
           i.flaticon2-trash
         
         |&nbsp;&nbsp;
-        button.btn.btn-success(@click="dl_req_show", target="_blank", :disabled='editable')
-          | Yêu cầu nhập kho
+        button.btn.btn-success(@click="dl_req_show", :disabled='editable', title="Tạo yêu cầu nhập kho")
+          | Y/c nhập kho
         
         .dropdown.dropdown-inline()
           a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
