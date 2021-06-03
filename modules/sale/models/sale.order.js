@@ -11,6 +11,7 @@ const status = {
     CONFIRMED: 20,
     APPROVED: 30,
     SPLITTED: 31,
+    REQUESTED: 32,
     ISSUED: 50,
     SHIP_STARTED: 60,
     SHIP_COMPLETED: 61,
@@ -23,6 +24,7 @@ const status = {
         20: { text: 'Đã xác nhận', update: true},
         30: { text: 'Đã duyệt', split: true},
         31: { text: 'Đã tách'},
+        32: { text: 'Đã yêu cầu XK'},
         50: { text: 'Đã xuất kho'},
         60: { text: 'Đang giao'},
         61: { text: 'Đã giao'},
@@ -42,7 +44,8 @@ const status_flow = [
     {from: status.CONFIRMED, to: status.CANCELED, perm: auth.ORDER_CANCEL},
     {from: status.CONFIRMED, to: status.APPROVED, perm: auth.ORDER_APPROVE},
     {from: status.CONFIRMED, to: status.DRAFT, perm: auth.ORDER_CONFIRM},
-    {from: status.APPROVED, to: status.ISSUED, perm: auth.ORDER_COMPLETE},
+    {from: status.APPROVED, to: status.REQUESTED, perm: auth.ORDER_COMPLETE},
+    {from: status.REQUESTED, to: status.ISSUED, perm: auth.ORDER_COMPLETE},
     {from: status.ISSUED, to: status.SHIP_STARTED, perm: auth.ORDER_COMPLETE},
     {from: status.ISSUED, to: status.SHIP_COMPLETED, perm: auth.ORDER_COMPLETE},
     {from: status.SHIP_STARTED, to: status.SHIP_COMPLETED, perm: auth.ORDER_COMPLETE},
@@ -667,6 +670,7 @@ class SaleOrder extends Model {
         const Warehouse = this.db.getModel("wh.warehouse");
         const OrderInv = this.db.getModel("sale.order.inventory", this.context);
         const StorerUser = this.db.getModel('wh.storer.user', this.context);
+        const History = this.db.getModel('sale.order.history');
 
         let blackhole = await Warehouse.search([['type', '=', 'blackhole']]);
         if (blackhole.length){
@@ -760,6 +764,14 @@ class SaleOrder extends Model {
                 //map
                 await SaleTpOrder.write({id: tpo.id, sale_order: order.id}, {_client});
             }
+            await super.write({id: id, status: status.REQUESTED}, {_client});
+            await History.write({
+                order_id: id,
+                category: 'update-status',
+                action: 'Lập yêu cầu xuất kho',
+                who: this.user.username,
+                info: {}
+            }, {_client});
             await _client.query("COMMIT");
             _client.emit('committed');
             return order;
