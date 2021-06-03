@@ -299,6 +299,11 @@ class TpOrder extends Model {
             data.status = this.statuses.DRAFT.id;
             delete data.effective_date;
         }
+        //round
+        for(let line of lines){
+            line.quantity = Math.floor(line.quantity * 100) / 100;
+            line.price = Math.floor(line.price * 100) / 100;
+        }
         data.product_value = lines.reduce((prev, item) => { return prev + (item.quantity * item.price) }, 0);
 
         const StorerUser = this.db.getModel('wh.storer.user', this.context);
