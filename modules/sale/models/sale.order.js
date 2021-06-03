@@ -32,7 +32,7 @@ const status = {
     }
 }
 const status_flow = [
-    {from: status.DRAFT, to: status.APPROVED, perm: auth.ORDER_APPROVE},
+    //{from: status.DRAFT, to: status.APPROVED, perm: auth.ORDER_APPROVE},
     {from: status.DRAFT, to: status.CANCELED, perm: auth.ORDER_CANCEL},
     {from: status.DRAFT, to: status.CONFIRMED, perm: auth.ORDER_CONFIRM},
     {from: status.NEED_PURCHASE, to: status.ISSUED, perm: auth.ORDER_COMPLETE},
@@ -284,6 +284,13 @@ class SaleOrder extends Model {
             shipping_mobile: data.shipping_mobile,
         }
         return super.write(allow_changes, options);
+    }
+
+    validate(data, is_insert){
+        super.validate(data, is_insert);
+        if (data.discount < 0 || data.discount_rate < 0){
+            throw new Error('Khuyến mãi không thể nhỏ hơn 0');
+        }
     }
 
     async write(data, options){
@@ -564,7 +571,9 @@ class SaleOrder extends Model {
         if (!(await StorerUser.has_access(order.owner))){
             throw new Error('E001: Bạn không có quyền thực hiện với chủ hàng này');
         }
-
+        if (lines.find(l => l.qty_split > l.quantity)){
+            throw new Error('Số lượng vượt quá số lượng gốc');
+        }
         let order1_lines = lines.filter(l => l.qty_split > 0).map(l => {
             return {
                 order_id: l.order_id,
