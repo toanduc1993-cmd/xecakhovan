@@ -9,7 +9,7 @@ class TpLine extends Model {
             id: {pk: true, datatype: "serial", label: 'ID'},
             tporder: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: order || 'tp.order', ondelete: "CASCADE"}, label: 'Vận đơn'},
             quantity: {datatype: DATATYPES.FLOAT, required: true, label: 'Số lượng'},
-            price: {datatype: DATATYPES.INTEGER, label: 'Giá'},
+            price: {datatype: DATATYPES.FLOAT, label: 'Giá'},
             product: {datatype: DATATYPES.STRING_LONG, required: true, label: 'Sản phẩm'},
             product_code: {datatype: DATATYPES.SHORT_STRING, label: 'Mã Sản phẩm'},
             weight: {datatype: DATATYPES.FLOAT, label: 'Trọng lượng'},
@@ -40,7 +40,7 @@ class TpOrder extends Model {
             receiver_name: {datatype: DATATYPES.STRING, label: 'Tên người nhận', required: true},
             receiver_phone: {datatype: DATATYPES.SHORT_STRING, label: 'SĐT người nhận', required: true},
             owner: {datatype: DATATYPES.INTEGER, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
-            product_value: {datatype: DATATYPES.INTEGER, label: "Giá trị hàng hóa", default: 0},
+            product_value: {datatype: DATATYPES.FLOAT, label: "Giá trị hàng hóa", default: 0},
         }, db)
 
         this.lines = new TpLine(db, this);
