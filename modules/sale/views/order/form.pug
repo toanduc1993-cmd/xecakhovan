@@ -19,6 +19,8 @@ block subheader
           i.fa.fa-save
         button.btn.btn-icon.btn-primary(@click="add_blank()", title="Thêm dòng", :disabled="!editable")
           i.flaticon2-add-1
+        button.btn.btn-icon.btn-success(@click="dl_upload_open", title="Upload file", v-if="editable")
+          i.fa.fa-file-upload
         button.btn.btn-secondary(@click="dlreceivable_show")
           | Thu khác
         button.btn.btn-success(@click="dlsplit_show()", v-if="model.status != 31")
@@ -248,6 +250,22 @@ block main
   include ./dl-history
   include ./dl-split
   include ./dl-receivable
+  #dl_upload.modal(data-backdrop='static', aria-hidden='false')
+    .modal-dialog.modal-lg
+      .modal-content
+        .modal-header
+          h5.modal-title Import
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+          form#importline(ref="form_import")
+            .form-group
+              label File
+              input.form-control(type="file", name="file")
+            .alert.alert-secondary(role="alert")
+              .alert-text Upload file excel với các cột: product, price, vat, discount, quantity, discount_rate
+        .modal-footer
+          button.btn.btn-primary(type='button', @click="dl_upload_submit") Upload
+          button.btn.btn-default(type='button', data-dismiss='modal') Đóng
   #dl_req.modal(data-backdrop='static', aria-hidden='false')
     .modal-dialog.modal-lg
       .modal-content
@@ -861,7 +879,44 @@ block script
         },
         url(order){
           return "?id=" + order.id;
-        }
+        },
+        dl_upload_open(){
+          document.getElementById("importline").reset();
+          $('#dl_upload').modal('show');
+        },
+        dl_upload_submit(){
+          var vm = this;
+          var formData = new FormData(this.$refs.form_import);
+          this.$http.post('#{url("common-read-file")}', formData, {headers: {
+              'Content-Type': 'multipart/form-data'
+          }}).then(res => {
+            for(let row of res.body.rows){
+              vm.execute('product', 'search', [[['code', '=', row.product]], {
+                includes: ['default_uom'], 
+                fields: ['product.*', 'default_uom.display_name']}]).then(res => {
+                if (res.body.ok){
+                  let product = res.body.result[0];
+                  vm.model.lines.push({
+                    product_code: product.code,
+                    product_name: product.name,
+                    discount: row.discount || 0,
+                    discount_rate: row.discount_rate || 0,
+                    product: product.id, 
+                    price: product.list_price, 
+                    quantity: row.quantity, 
+                    vat: row.vat, 
+                    unit: product.default_uom, 
+                    unit_display_name: product.default_uom_display_name,
+                    selected: false, 
+                    edit: false});
+                }
+              })
+            }
+             $('#dl_upload').modal('hide');
+          }).catch(res => {
+            toastr.error('Error');
+          });
+        },
         //end methods
       }
     });
