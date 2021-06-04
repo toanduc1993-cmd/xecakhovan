@@ -163,7 +163,8 @@ class Model {
             'integer': 'int4',
             'smallint': 'int2',
             'boolean': 'bool',
-            'float': 'float8'
+            'float': 'float8',
+            'bigserial': 'int8',
         }
         let dbColumns = current.rows;
         //drop column
