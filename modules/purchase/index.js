@@ -20,6 +20,7 @@ var root = {
         'pu.order.inventory',
         'pu.tp.order',
         'pu.inventory.limit',
+        'pu.spendable',
     ]
 };
 root.install = async function(db){
