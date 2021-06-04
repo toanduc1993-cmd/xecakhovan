@@ -548,8 +548,10 @@ block script
         },
         sum_receivable(){
           let total = 0;
-          for(let child of this.model.children){
-            total += child.receivables.reduce((prev, item) => { return prev + item.amount; }, 0);
+          if(Array.isArray(this.model.children)){
+            for(let child of this.model.children){
+              total += child.receivables.reduce((prev, item) => { return prev + item.amount; }, 0);
+            }
           }
           total += this.model.receivables.reduce((prev, item) => { return prev + item.amount; }, 0);
           return total;
