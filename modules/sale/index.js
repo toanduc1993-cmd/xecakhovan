@@ -33,7 +33,7 @@ root.install = async function(db){
         {id: 'sale.quotation.seq',name: 'Báo giá',module: 'sale',category: Enum.categories.SEQUENCE,evalue: 'sale.quotation.seq',description: ""},
         {id: 'sale.quotation.print',name: 'Báo giá',module: 'sale',category: Enum.categories.PRINTABLE,evalue: 'sale.quotation',description: ""},
         {id: 'sale.receivables.01',name: 'Phí vận chuyển',module: 'sale',category: 'sale.receivables',evalue: 'THK00001',description: ""},
-        {id: 'sale.receivables.02',name: 'Khác',module: 'sale',category: 'sale.receivables',evalue: 'THK00002',description: ""},
+        {id: 'sale.receivables.02',name: 'Thu Khác',module: 'sale',category: 'sale.receivables',evalue: 'THK00002',description: ""},
     ]
     const settings = [
         //{id: 'kiotviet.api.retailer', name: 'Retailer', description: '', category: 'kiotviet.api', module: 'wh',datatype:'string', _value: ' '},

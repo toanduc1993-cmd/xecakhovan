@@ -19,10 +19,10 @@ const status = {
     COMPLETED: 80,
     CANCELED: 90,
     _properties: {
-        1:  { text: 'Mới', update: true},
+        1:  { text: 'Mới', update: true, split: true},
         10: { text: 'Cần gom hàng'},
-        20: { text: 'Đã xác nhận', update: true},
-        30: { text: 'Đã duyệt', split: true},
+        20: { text: 'Đã xác nhận', update: true, split: true},
+        30: { text: 'Đã duyệt'},
         31: { text: 'Đã tách'},
         32: { text: 'Đã yêu cầu XK'},
         50: { text: 'Đã xuất kho'},
@@ -44,7 +44,8 @@ const status_flow = [
     {from: status.CONFIRMED, to: status.CANCELED, perm: auth.ORDER_CANCEL},
     {from: status.CONFIRMED, to: status.APPROVED, perm: auth.ORDER_APPROVE},
     {from: status.CONFIRMED, to: status.DRAFT, perm: auth.ORDER_CONFIRM},
-    {from: status.APPROVED, to: status.REQUESTED, perm: auth.ORDER_COMPLETE},
+    //{from: status.APPROVED, to: status.REQUESTED, perm: auth.ORDER_COMPLETE},
+    {from: status.SPLITTED, to: status.APPROVED, perm: auth.ORDER_APPROVE},
     {from: status.REQUESTED, to: status.ISSUED, perm: auth.ORDER_COMPLETE},
     {from: status.ISSUED, to: status.SHIP_STARTED, perm: auth.ORDER_COMPLETE},
     {from: status.ISSUED, to: status.SHIP_COMPLETED, perm: auth.ORDER_COMPLETE},
@@ -113,6 +114,7 @@ class SaleOrder extends Model {
             check_availability: auth.VIEW_ORDER.id,
             create_request: auth.CREATE_REQUEST.id,
             split: auth.SPLIT.id,
+            update_receivables: auth.CREATE_ORDER.id,
         }
     }
 
@@ -233,6 +235,19 @@ class SaleOrder extends Model {
             return false;
         }
     }
+
+    async _set_child_status(id){
+        const Parent = this.db.getModel('sale.order.parent');
+        let children = await Parent.search([['parent', '=', id]]);
+        for(let child of children){
+            let rs = await this._might_set_status(child.id, status.APPROVED, 'duyet theo don goc')
+            if (!rs){
+                throw new Error('Duyệt không thành công');
+            }
+        }
+        return true;
+    }
+
     async set_status(id, target){
         let order = await this.findById(id);
         //this status checking is not 100% guaranted correct because of race condition.
@@ -242,6 +257,9 @@ class SaleOrder extends Model {
                 throw new Error('Bạn không được phép thực hiện');
             }
             if (target == status.APPROVED){
+                if (order.status == status.SPLITTED){
+                    return this._set_child_status(order.id);
+                }
                 let Line = this.db.getModel('sale.order.line');
                 let line_count = await Line.count([['order_id', '=', id]]);
                 if (line_count <= 0){
@@ -295,7 +313,49 @@ class SaleOrder extends Model {
             throw new Error('Khuyến mãi không thể nhỏ hơn 0');
         }
     }
-
+    _calc_cost(lines){
+        return lines.reduce((prev, cur) => {
+            cur.vat = Math.floor(cur.vat * 100) / 100;
+            if (cur.discount_rate){
+                cur.discount = Math.floor(cur.discount_rate * 100) * cur.price / 10000
+            }
+            return prev + (cur.price - cur.discount) * cur.quantity * (1 + cur.vat / 100);
+        }, 0);
+    }
+    async update_receivables(data){
+        const StorerUser = this.db.getModel('wh.storer.user', this.context);
+        let order = await this.findById(data.id);
+        if (!(await StorerUser.has_access(order.owner))){
+            throw new Error('E001: Bạn không có quyền thực hiện với chủ hàng này');
+        }
+        //prepare lines
+        let _client = await this.pool.connect();
+        try{
+            //start transaction
+            await _client.query("BEGIN");
+            if (data.receivables){
+                const Receivable = this.db.getModel('sale.receivable');
+                let db_receivables = await Receivable.search([['order_id', '=', order.id]]);
+                for(let r of db_receivables){
+                    if (!data.receivables.find(re => re.id == r.id)){
+                        await Receivable.remove([['id', '=', r.id]], {_client});
+                    }
+                }
+                for(let r of data.receivables){
+                    r.order_id = order.id;
+                    await Receivable.write(r, {_client});
+                }
+            }
+            await _client.query("COMMIT");
+            _client.emit('committed');
+            return order;
+        }catch(e){
+            await _client.query("ROLLBACK");
+            throw e;
+        } finally {
+            _client.release();
+        }
+    }
     async write(data, options){
         const Line = this.db.getModel('sale.order.line', this.context);
         const Sequence = this.db.getModel('res.sequence', this.context);
@@ -329,13 +389,7 @@ class SaleOrder extends Model {
         }
         
         //before discount
-        data.total_cost = lines.reduce((prev, cur) => {
-            cur.vat = Math.floor(cur.vat * 100) / 100;
-            if (cur.discount_rate){
-                cur.discount = Math.floor(cur.discount_rate * 100) * cur.price / 10000
-            }
-            return prev + (cur.price - cur.discount) * cur.quantity * (1 + cur.vat / 100);
-        }, 0);
+        data.total_cost = this._calc_cost(lines);
 
         //prepare lines
         let unchanged_ids = lines.filter(l => l.id).map(l => l.id);
@@ -470,7 +524,7 @@ class SaleOrder extends Model {
            
             let children = await Parent.search([['parent', '=', record.id]], {
                 joins: [{to: 'sale.order', by: 'id', as: 'o'}],
-                fields: ['o.code', 'o.status', 'sale_order_parent.id']
+                fields: ['o.code', 'o.status', 'o.discount', 'sale_order_parent.id']
             });
             if (children.length > 0){
                 record.children = [];
@@ -483,8 +537,11 @@ class SaleOrder extends Model {
                     record.children.push({
                         id: child.id,
                         code: child.o_code,
+                        receivables: await Receivable.search([['order_id', '=', child.id]]),
                         status: child.o_status,
                         status_text: status._properties[child.o_status].text,
+                        discount: child.o_discount,
+                        _status: status._properties[child.o_status],
                         lines: child_lines.map(l => {
                         l.unit_obj = {rate: l.unit_rate, factor: l.unit_factor}
                         return l;
@@ -525,13 +582,7 @@ class SaleOrder extends Model {
             data.created_by = this.user.username;
         }
         //before discount
-        data.total_cost = lines.reduce((prev, cur) => {
-            cur.vat = Math.floor(cur.vat * 100) / 100;
-            if (cur.discount_rate){
-                cur.discount = Math.floor(cur.discount_rate * 100) * cur.price / 10000
-            }
-            return prev + (cur.price - cur.discount) * cur.quantity * (1 + cur.vat / 100);
-        }, 0);
+        data.total_cost = this._calc_cost(lines);
         //prepare lines
         let unchanged_ids = lines.filter(l => l.id).map(l => l.id);
         let should_removed = new Set(current_lines.map(l => l.id).filter(l => {
@@ -599,6 +650,8 @@ class SaleOrder extends Model {
             throw new Error('Đơn được tách phải chứa sản phẩm');
         }
         const OrderParent = this.db.getModel('sale.order.parent');
+        const Receivable = this.db.getModel('sale.receivable');
+
         let parent = await OrderParent.first([['id', '=', id]], {
             joins: [{to: 'sale.order', by: 'parent', as: 'o'}],
             fields: ['sale_order_parent.*', 'o.code'],
@@ -619,17 +672,34 @@ class SaleOrder extends Model {
                 order.lines = order1_lines;
                 order.code = parent_code + "-" + (max.seq + 1);
                 order.status = status;
+                order.discount = 0;
                 let rs = await this._split_write(order, {_client});
                 await OrderParent.write({id: rs.id, parent: parent.parent, seq: max.seq + 1}, {_client});
             }else{
                 delete order.id;
                 order.lines = order1_lines;
                 order.code = parent_code + "-1";
+                let discount = order.discount;
+                if (discount > 0){
+                    let cost = this._calc_cost(order1_lines);
+                    if (cost > discount){
+                        order.discount = discount;
+                        discount = 0;
+                    }else{
+                        order.discount = cost;
+                        discount = discount - cost;
+                    }
+                }else{
+                    discount = 0;
+                    order.discount = 0;
+                }
                 let rs = await this._split_write(order, {_client});
                 await OrderParent.write({id: rs.id, parent: id, seq: 1}, {_client});
                 order.lines = order0_lines;
                 order.code = parent_code + "-2";
+                order.discount = discount;
                 rs = await this._split_write(order, {_client});
+                await Receivable.remove([['order_id', '=', id]]);
                 await OrderParent.write({id: rs.id, parent: id, seq: 2}, {_client});
                 await super.write({
                     id, status: status.SPLITTED

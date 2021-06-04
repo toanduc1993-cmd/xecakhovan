@@ -151,7 +151,7 @@ class Model {
 
     async sync() {
         await this._create_table();
-        //TODO: remove column, constraints, etc...
+        //TODO: constraints, etc...
         //This function can only add or modify column.
         this.log.info(`Synchronize table ${this.tableName}`);
         let current = await this.pool.query(`select column_name, udt_name, character_maximum_length, is_nullable,

@@ -158,7 +158,10 @@ block main
                         a(:href="url(child)") {{child.code}} 
                       | - {{child.status_text}}
                       .pull-right.actions 
-                        button.btn.btn-sm.btn-success(@click="dlsplit_show(child)") Tách
+                        receivable(:categories="dlreceivable.categories",
+                          :order_id="child.id",
+                          :rows="child.receivables")
+                        button.btn.btn-sm.btn-success(@click="dlsplit_show(child)", v-show="child._status.split") Tách
                   tr(v-for="item in child.lines")
                     td
                       label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
@@ -176,7 +179,22 @@ block main
                     td.text-right {{item.vat}}
                     td.text-right {{cost(item) | number}}
                     td
-                      
+                  tr(v-for="item,i in child.receivables")
+                    td
+                    td(colspan="6") {{item.reason}}
+                    td
+                    td
+                    td 
+                    td.text-right {{item.amount | number}}
+                    td
+                  tr
+                    td
+                    td(colspan="6") Khuyến mãi
+                    td
+                    td
+                    td
+                    td.text-right {{-child.discount | number}}
+                    td
                 tbody(v-if="!model.children")
                   template(v-for="item in model.lines")
                     tr(is="row-edit", :item="item", :availability="availability[item.product]", :onproductchange="product_change")
@@ -223,7 +241,7 @@ block main
                     td
                   tr
                     td
-                    td(colspan="6") Khuyến mãi
+                    td(colspan="6") Tổng Khuyến mãi
                     td
                     td
                     td
@@ -325,6 +343,7 @@ block script
   script(src="/vendors/perfect-scrollbar/perfect-scrollbar.min.js")
   script(src="/themes/metronic/app/components.js")
   script(src="/themes/metronic/vendors/custom/vue/common.js")
+  include ./com-receivable
   script(type="text/x-template", id="tpl-row")
     tr(v-if="item.edit === true")
       td
@@ -528,7 +547,12 @@ block script
             this.model.lines.reduce((prev, item) => { return prev + item.quantity * (item.discount) * (1+item.vat/100)}, 0);
         },
         sum_receivable(){
-          return this.model.receivables.reduce((prev, item) => { return prev + item.amount; }, 0);
+          let total = 0;
+          for(let child of this.model.children){
+            total += child.receivables.reduce((prev, item) => { return prev + item.amount; }, 0);
+          }
+          total += this.model.receivables.reduce((prev, item) => { return prev + item.amount; }, 0);
+          return total;
         }
       },
       created: function(){
