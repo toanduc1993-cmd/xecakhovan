@@ -36,7 +36,6 @@ script(type="text/x-template", id="tpl-receivable")
                       a(href="javascript:;", @click="rem(i)") Xóa
                           
           .modal-footer
-            button.btn.btn-default(type='button', data-dismiss='modal') Đóng
             button.btn.btn-default(type='button', @click="save") Lưu
 script.
   Vue.component('receivable', {
@@ -61,7 +60,8 @@ script.
           args: [{id: this.order_id, receivables: this.rows}]}).then(res => {
             vm.$emit('changed', res.body);
             if (res.body.ok){
-              toastr.success(res.body.message)
+              toastr.success(res.body.message);
+              vm.show(false);
             }else{
               toastr.error(res.body.message)
             }
