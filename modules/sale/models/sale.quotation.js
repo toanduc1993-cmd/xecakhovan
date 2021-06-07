@@ -41,6 +41,7 @@ class SaleQuotation extends Model {
             owner: {datatype: DATATYPES.INTEGER, required, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
             notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú'},
             effective_days: {datatype: DATATYPES.SMALLINT, label: 'Hiệu lực'},
+            sale_price: {datatype: DATATYPES.INTEGER, relationship: {model: 'sale.price'}, required},
         }, db);
     }
 

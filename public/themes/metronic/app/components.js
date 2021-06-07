@@ -342,7 +342,8 @@ Vue.component('model-search', {
     method: {default: 'search'},
     disabled: {default: false},
     valueKey: {default: 'id'},
-    domains: {default: []}
+    domains: {default: []},
+    args: {type: Array, default: []},
   },
   data: function () {
     var val = {};
@@ -371,7 +372,12 @@ Vue.component('model-search', {
       this.domains = val;
       this.model = {id: 0};
       this.remoteSearch();
-    }
+    },
+    args: function(val){
+      if (this.args == val) return;
+      this.model = {id: 0};
+      this.remoteSearch();
+    },
   },
   methods: {
     onChange: function () {
@@ -390,6 +396,11 @@ Vue.component('model-search', {
         model: vm.model,
         method,
         args: [domains || [], {limit: 25, q: query}],
+      }
+      if (this.args.length){
+        payload.args = this.args;
+        if (!payload.args[1]) {payload.args[1] = {limit: 25}}
+        payload.args[1].q = query;
       }
       this.$http.post(resources.EXECUTE, payload).then(function (res) {
         vm.busy = false;

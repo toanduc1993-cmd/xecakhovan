@@ -30,6 +30,7 @@ class SalePrice extends Model {
     permissions() {
         return {
             read: auth.VIEW_ORDER.id,
+            products: auth.VIEW_ORDER.id,
             write: auth.PRICE.id,
             delete: auth.MANAGE.id,
         }
@@ -93,6 +94,28 @@ class SalePrice extends Model {
         } finally {
             _client.release();
         }
+    }
+
+    async products(domains, opts){
+        let sql = `SELECT product.*, p.price as price FROM
+        product
+        LEFT JOIN sale_price_item AS p ON product.id = p.product AND p.sale_price = $1
+        WHERE (product.code ILIKE $2 OR product.name ILIKE $2)
+        ${domains.exclusive ? 'AND p.sale_price IS NOT NULL' : ''}
+        ORDER BY product.id DESC
+        LIMIT $3
+        `
+        if (opts.q){
+            opts.q = `%${opts.q}%`;
+        }
+        let rs = await this.pool.query({
+            text: sql,
+            values: [domains.sale_price, opts.q, opts.limit]
+        })
+        return rs.rows.map(row => {
+            row.display_name = `${row.code}.${row.name}`;
+            return row;
+        });
     }
 
 }

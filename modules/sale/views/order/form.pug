@@ -80,6 +80,9 @@ block main
                     label Chủ hàng
                     model-select(model="wh.storer", v-model="model.owner", label="name")
                   .form-group
+                    label Bảng giá
+                    model-select(model="sale.price", v-model="model.sale_price", label="name", @change="on_saleprice_change")
+                  .form-group
                     label Khách hàng
                     customer-quick-create(model="wh.customer", v-model="model.customer", label="name", @change="customer_change", :disabled="!editable")
                   .form-group 
@@ -195,9 +198,12 @@ block main
                     td
                     td.text-right {{-child.discount | number}}
                     td
+                //- order has no children
                 tbody(v-if="!model.children")
                   template(v-for="item in model.lines")
-                    tr(is="row-edit", :item="item", :availability="availability[item.product]", :onproductchange="product_change")
+                    tr(is="row-edit", :item="item",
+                      :sale_price="sale_price",
+                      :availability="availability[item.product]", :onproductchange="product_change")
                     tr(v-if="item.edit !== true")
                       td
                         label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
@@ -219,6 +225,7 @@ block main
                         v-if="editable"
                         @click="item.edit = true", title="Cập nhật")
                           i.la.la-edit
+                //- total
                 tbody
                   tr
                     td
@@ -351,7 +358,8 @@ block script
           input(type="checkbox", v-model="item.selected")
           span
       td.editable
-        model-search(model="product", v-model="item.product", label="display_name", @change="product_change")
+        model-search(model="sale.price", method="products", :args="product_args", 
+          v-model="item.product", label="display_name", @change="product_change")
       td.editable
         input(v-model.number="item.quantity").text-right
       td.text-right
@@ -400,6 +408,7 @@ block script
       props: {
         item: {type: Object, required: true},
         availability: {type: Object, default: {}},
+        sale_price: {},
         onproductchange: {},
       },
       data: function(){
@@ -409,6 +418,17 @@ block script
         }
       },
       computed: {
+        product_args(){
+          let args = [[], {limit: 25}];
+          if (this.sale_price){
+            let domains = {sale_price: this.sale_price.id}
+            if (this.sale_price.opt_exclusive == 0){
+              domains.exclusive = true;
+            }
+            return [domains, {limit: 25}]
+          }
+          return args;
+        },
         cost(){
           var item = this.item;
           if (item.discount_rate){
@@ -524,6 +544,7 @@ block script
           form: {category: '', amount: 0, reason: ''},
           categories: !{JSON.stringify(receivable_categories)}
         },
+        sale_price: {},
       },
       computed: {
         editable(){
@@ -574,6 +595,9 @@ block script
         //this.check();
       },
       methods: {
+        on_saleprice_change(sp, m){
+          this.sale_price = sp;
+        },
         dlreceivable_show(){
           $('#dl_receivable').modal('show');
         },
@@ -693,13 +717,16 @@ block script
         product_change(product){
           //dont know what line changed :(
           this.check_availability([product.id]);
+          if (!product.price && this.sale_price.opt_exclusive == 2){
+            toastr.error('Bạn đang thêm sản phẩm không có trong bảng giá');
+          }
           for(var l of this.model.lines){
             if (l.product == product.id){
               if (!l.unit){
                 l.unit = product.default_uom;
               }
               if (!l.price){
-                l.price = product.list_price;
+                l.price = product.price || product.list_price;
               }
             }
           }
@@ -827,6 +854,7 @@ block script
                 "shipping_mobile":"",
                 "owner":quote.owner,
                 "notes":quote.notes,
+                sale_price: quote.sale_price,
                 "lines":quote.lines.map(l => {
                   return {
                     product_code: l.product_code,

@@ -58,6 +58,9 @@ block main
                     label Chủ hàng
                     model-select(model="wh.storer", v-model="model.owner", label="name")
                   .form-group
+                    label Bảng giá
+                    model-select(model="sale.price", v-model="model.sale_price", label="name", @change="on_saleprice_change")
+                  .form-group
                     label Khách hàng
                     model-search(model="wh.customer", v-model="model.customer", label="display_label")
                   .form-group
@@ -99,7 +102,7 @@ block main
                           input(type="checkbox", v-model="item.selected")
                           span
                       td.editable
-                        model-search(model="product", v-model="item.product", label="display_name", @change="product_change")
+                        model-search(model="sale.price", method="products", :args="product_args", v-model="item.product", label="display_name", @change="product_change")
                       td.editable
                         input(v-model.number="item.quantity")
                       td.text-right {{avail(item, 'instock') | number}}
@@ -198,6 +201,7 @@ block script
           _editable: true,
         },
         availability: {},
+        sale_price: {},
         showAddLine: false,
       },
       computed: {
@@ -210,7 +214,18 @@ block script
             start += '.' + this.model.owner;
           }
           return start;
-        }
+        },
+        product_args(){
+          let args = [[], {limit: 25}];
+          if (this.sale_price){
+            let domains = {sale_price: this.sale_price.id}
+            if (this.sale_price.opt_exclusive == 0){
+              domains.exclusive = true;
+            }
+            return [domains, {limit: 25}]
+          }
+          return args;
+        },
       },
       created: function(){
       },
@@ -224,6 +239,9 @@ block script
         //this.check();
       },
       methods: {
+        on_saleprice_change(sp, m){
+          this.sale_price = sp;
+        },
         cost(item){
           return item.quantity * (item.price) * (1+item.vat/100) ;
         },
@@ -258,13 +276,16 @@ block script
         product_change(product){
           //dont know what line changed :(
           this.check_availability([product.id]);
+          if (!product.price && this.sale_price.opt_exclusive == 2){
+            toastr.error('Bạn đang thêm sản phẩm không có trong bảng giá');
+          }
           for(var l of this.model.lines){
             if (l.product == product.id){
               if (!l.unit){
                 l.unit = product.default_uom;
               }
               if (!l.price){
-                l.price = product.list_price;
+                l.price = product.price || product.list_price;
               }
             }
           }
