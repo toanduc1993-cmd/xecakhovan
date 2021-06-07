@@ -18,7 +18,8 @@ block subheader
           i.flaticon2-add-1
         button.btn.btn-primary(@click="dlsale_show", title="Thêm từ hàng cần gom", :disabled="!editable") Gom
         button.btn.btn-warning(@click="dllimit_show", title="Thêm từ hàng tồn kho thấp", :disabled="!editable") TK thấp
-
+        button.btn.btn-secondary(@click="dlspendable_show")
+          | Chi khác
         print-dialog(title="In đơn hàng", 
           model="pu.order", recordid=record, :category="print_category")
         |&nbsp;&nbsp;
@@ -141,7 +142,33 @@ block main
                         v-if="editable"
                         @click="item.edit = true", title="Cập nhật")
                           i.la.la-edit
-                 
+                tbody
+                  tr
+                    td
+                    td(colspan="5")
+                      strong Tổng giá trị hàng hóa
+                    td.text-right 
+                      strong {{total_discount | number}}
+                    td
+                    td.text-right
+                      strong {{total_cost | number}}
+                    td
+                  tr(v-for="item,i in model.spendables")
+                    td
+                    td(colspan="5") {{item.reason}}
+                    td
+                    td 
+                    td.text-right {{item.amount | number}}
+                    td
+                  tr
+                    td
+                    td(colspan="5")
+                      strong Tổng thu
+                    td
+                    td
+                    td.text-right
+                      strong {{total_cost + sum_spendables - total_discount | number}}
+                    td
             .row
               .col-4 
                 .form-group
@@ -152,6 +179,7 @@ block main
                   notes(oid=modelId + ':' + record, ref='notes')      
   include ./dl-sale
   include ./dl-limit
+  include ./dl-spendables
   #dl_req.modal(data-backdrop='static', aria-hidden='false')
     .modal-dialog.modal-lg
       .modal-content
@@ -232,8 +260,10 @@ block script
           code: 'Mới',
           lines: [],
           next_status: [],
+          spendables: [],
           _editable: true,
         },
+        spendable: [],
         availability: {},
         showAddLine: false,
         dl_history: {
@@ -257,6 +287,10 @@ block script
             destination: 0, create_tporder: true, address: 0,
           },
           source_domains: [['type', '=', 'warehouse']],
+        },
+        dlspendable: {
+          form: {category: '', amount: 0, reason: ''},
+          categories: !{JSON.stringify(spendable_categories)}
         }
       },
       computed: {
@@ -265,7 +299,16 @@ block script
         },
         print_category(){
           return 'pu.order';
-        }
+        },
+        total_discount(){
+          return this.model.lines.reduce((prev, curr) => { return prev + curr.discount}, 0);
+        },
+        total_cost(){
+          return this.model.lines.reduce((prev, item) => { return prev + item.quantity * (item.price -item.discount) * ( 1 + item.vat / 100) }, 0);
+        },
+        sum_spendables(){
+          return this.model.spendables.reduce((prev, item) => { return prev + item.amount }, 0);
+        },
       },
       created: function(){
       },
@@ -280,6 +323,28 @@ block script
         //this.check();
       },
       methods: {
+        dlspendable_show(){
+          $('#dl_spendable').modal('show');
+        },
+        dlspendable_rem(i){
+          this.spendable.splice(i, 1);
+        },
+        dlspendable_add() {
+          if (this.dlspendable.form.amount > 0){
+            if (!this.dlspendable.form.reason){
+              let cat = this.dlspendable.categories.find(c => c.evalue == this.dlspendable.form.category);
+              this.dlspendable.form.reason = cat.name;
+            }
+            this.spendable.push({
+              category: this.dlspendable.form.category, 
+              reason: this.dlspendable.form.reason, 
+              amount: parseFloat(this.dlspendable.form.amount),
+            });
+            this.dlspendable.form.amount = 0;
+            this.dlspendable.form.reason = '';
+            this.model.spendables = this.spendable;
+          }
+        },
         cost(item){
           return item.quantity * (item.price -item.discount) * ( 1 + item.vat / 100);
         },
@@ -486,6 +551,7 @@ block script
                   })
                   self.model = record;
                   self.dl_req.form.address = record.supplier_address;
+                  self.spendable = self.model.spendables;
                 }
               }else{
               }
