@@ -139,6 +139,9 @@ class Model {
         }
         constaints.unshift(`PRIMARY KEY (${primaryKeys.join(',')})`);
         sql += defs.join(',\n');
+        if (this._unique && Array.isArray(this._unique)){
+            sql += `,\nUNIQUE(${this._unique.join(', ')})`
+        }
         sql += ",\n" + constaints.join(',\n');
         sql += ")";
         await this.pool.query(sql);

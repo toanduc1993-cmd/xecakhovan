@@ -11,6 +11,7 @@ class SalePriceItem extends Model {
             sale_price: {datatype: DATATYPES.INTEGER, required, label: 'Bảng giá', relationship: {model: 'sale.price'}},
             price: {datatype: DATATYPES.FLOAT, required, label: 'Giá'},
         }, db);
+        this._unique = ['product', 'sale_price'];
     }
 
     permissions(){
