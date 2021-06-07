@@ -78,7 +78,9 @@ class SalePrice extends Model {
                     }
                 }
                 for (let r of data.storers) {
-                    await Storer.write({sale_price: saleprice.id, storer: r}, { _client });
+                    if (!db_storers.find(s => s.storer == r)){
+                        await Storer.write({sale_price: saleprice.id, storer: r}, { _client });
+                    }
                 }
             }
             await _client.query("COMMIT");

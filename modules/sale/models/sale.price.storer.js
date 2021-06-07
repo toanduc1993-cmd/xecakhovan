@@ -10,6 +10,7 @@ class SalePriceStorer extends Model {
             storer: {datatype: DATATYPES.INTEGER, required, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
             sale_price: {datatype: DATATYPES.INTEGER, required, label: 'Bảng giá', relationship: {model: 'sale.price'}},
         }, db);
+        this._unique = ['storer', 'sale_price'];
     }
 
     permissions(){
