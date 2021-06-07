@@ -93,7 +93,7 @@ class SaleOrder extends Model {
             shipping_mobile: {datatype: DATATYPES.STRING, label: 'SĐT người nhận', required, default: '0'},
 
             code: {datatype: DATATYPES.SHORT_STRING, required, label: 'Mã đơn hàng', unique: true},
-            sale_price: {datatype: DATATYPES.INTEGER, relationship: {model: 'sale.price'}, required},
+            sale_price: {datatype: DATATYPES.INTEGER, relationship: {model: 'sale.price'}, required, label: "Bảng giá"},
             created_by: {datatype: DATATYPES.STRING, required, label: 'Người tạo'},
             expected_delivery: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Giao hàng dự kiến'},
             support: {datatype: DATATYPES.INTEGER, label: 'Support', relationship: {model: 'res.party'}},
