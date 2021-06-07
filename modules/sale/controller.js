@@ -80,4 +80,39 @@ ctrl.customers = async function(req, res, next){
     }
 }
 
+ctrl.price = async function(req, res, next){
+    try {
+        const Price = req.db.getModel('sale.price');
+        res.render('sale:price/list', {
+            opt_exclusive: Price.opt_exclusive()
+        })
+    } catch (error) {
+        next(error);
+    }
+}
+ctrl.price_item = async function(req, res, next){
+    try {
+        const Price = req.db.getModel('sale.price');
+        let list = await Price.findById(req.query.id);
+        res.render('sale:price/form', {
+            sale_price: list,
+        })
+    } catch (error) {
+        next(error);
+    }
+}
+ctrl.import = async function(req, res, next){
+    try{
+        let Model = req.db.getModel(req.query.model);
+        if (!fs.existsSync('/tmp/multer')){
+            fs.mkdir('/tmp/multer', () => {});
+        }
+        return res.render('system:import', {
+            model: req.query.model,
+            columns: Model.importable_fields()
+        })
+    }catch(e){
+        next(e);
+    }
+}
 module.exports = ctrl;

@@ -1,0 +1,22 @@
+#form_modal.modal(data-backdrop='static', aria-hidden='false')
+  .modal-dialog.modal-lg
+    .modal-content
+      .modal-header
+        h5.modal-title {{modal.title}}
+        button.close(type='button', data-dismiss='modal', aria-hidden='true')
+      .modal-body
+        //- .form-group.row
+        //-   label.form-label-col.col-md-3 Bảng giá
+        //-   .col
+        //-     model-select(model="sale.price", v-model="modal.form.sale_price", label="name")
+        .form-group.row
+          label.form-label-col.col-md-3 Sản phẩm 
+          .col
+            model-search(model="product", v-model="modal.form.product", label="display_name")
+        .form-group.row
+          label.form-label-col.col-md-3 Giá
+          .col
+            cleave.form-control(numeral="true", v-model="modal.form.price")
+      .modal-footer
+        button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+        button.btn.btn-primary(type='button', @click="_save") Lưu lại

@@ -1,0 +1,166 @@
+extends /layout 
+block vars
+  - var title  = "Sản phẩm trong bảng giá: " + sale_price.name
+  - var modelId = "sale.price.item"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      a.btn.btn-label-success.btn-bold(href="javascript:;", @click="create")
+        | Thêm
+      search-box(model=modelId, v-model="domains", :search-fields="search_fields", ref="searchbox")
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="_export")
+                  i.kt-nav__link-icon.flaticon2-download-symbol
+                  span.kt-nav__link-text Export
+              li.kt-nav__item
+                a.kt-nav__link(href=url('sale-import', {model: 'sale.price.item'}))
+                  i.kt-nav__link-icon.flaticon2-layers-1
+                  span.kt-nav__link-text Import
+              li.kt-nav__separator
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="remove")
+                  i.kt-nav__link-icon.flaticon2-trash
+                  span.kt-nav__link-text Delete
+
+block main
+  .row
+    .col-md-12
+      datasource(model=modelId, ref="datasource", :domains="domains", :options="options")
+        template(v-slot:default="data")
+          .kt-portlet#table_main
+            .kt-portlet__head
+              .kt-portlet__head-label
+                h3.kt-portlet__head-title #{title}
+                  small Hiện thị {{data.meta.display_from}}-{{data.meta.display_to}} trong tổng số {{data.meta.total}} phiếu
+              .kt-portlet__head-toolbar 
+                .kt-portlet__head-actions
+            .kt-portlet__body.kt-portlet__body--fit
+              .kt-section
+                .kt-section__content.my-datatable
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th(width="50px")
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
+                            span
+                        th(is="sorting-cell", title="ID", field="id", @sorting="data.sort")
+                        th(is="sorting-cell", title="Sản phẩm", field="product", @sorting="data.sort")
+                        th(is="sorting-cell", title="Giá niêm yết", field="product.list_price", @sorting="data.sort")
+                        th(is="sorting-cell", title="Giá vốn", field="product.cogs", @sorting="data.sort")
+                        th(is="sorting-cell", title="Giá", field="price", @sorting="data.sort")
+                    tbody
+                      tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                        td 
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="item.selected")
+                            span
+                        td.pointer(@click="edit(item)") {{item.id}}
+                        td.pointer(@click="edit(item)") {{item.product_code}} {{item.product_name}}
+                        td.pointer(@click="edit(item)") {{item.product_list_price | number}}
+                        td.pointer(@click="edit(item)") {{item.product_cogs | number}}
+                        td.pointer(@click="edit(item)") {{item.price | number}}
+  include ./dl-add-product                        
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  link(rel='stylesheet', href='/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.css')
+block script
+  include /components/searchBox
+  script(src="/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.js")
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script.
+    var templateModel = {sale_price: 0, price: 0, product: 0};
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        options: {
+          includes: ['product'],
+          fields: ['sale_price_item.*', 'product.code', 'product.name', 'product.list_price', 'product.cogs']
+        },
+        domains: [],
+        search_fields: ['product.name', 'product.code'],
+        modelId: '#{modelId}',
+        modal: {
+          title: "",
+          _origin: null,
+          storers: [],
+          form: {}
+        },
+      },
+      computed: {
+      },
+      mounted: function(){
+        const urlParams = new URLSearchParams(window.location.search);
+        const id = urlParams.get('id');
+        if (id){
+          this.domains.push(['sale_price', '=', id]);
+          templateModel.sale_price = id;
+        }
+      },
+      methods: {
+        create(){
+          this.modal.form = Object.assign({}, templateModel);
+          this.modal.title = "Thêm sản phẩm";
+          $('#form_modal').modal('show');
+        },
+        _save(){
+          if (this.busy) return;
+          this.busy = true;
+          var vm = this;
+          //TODO: only update what changes
+          this.$http.post('#{url("common-model-write")}', {
+            model:  vm.modelId,
+            args: vm.modal.form
+          }).then(function(res){
+            vm.busy = false;
+            $('#form_modal').modal('hide');
+            toastr.success(res.body.message);
+            vm.search();
+          }, function(res){
+            vm.busy = false;
+            toastr.error(res.body.message || "failed");
+          })
+        },
+        search: function(){
+          this.$refs.datasource.read();
+        },
+        _export: function(){
+          this.$refs.datasource.export();
+        },
+        remove: function(){
+          this.$refs.datasource.remove();
+        },
+        url(item){
+          return '#{url("sale-quotations-form")}?id=' + item.id;
+        },
+        execute(model, method, args){
+          return this.$http.post(resources.EXECUTE, {model, method, args});
+        },
+        edit: function(item){
+          this.$http.post(resources.READ, {
+            model: 'sale.price.item',
+            id: item.id,
+          }).then(res => {
+            if (res.data){
+              this.modal.form = res.body.data;
+              this.modal.title = "Chỉnh sửa giá sản phẩm #" + item.id;
+              $('#form_modal').modal('show');
+            }else{
+              toastr.error(res.body.message);
+            }
+          }).catch(res => {
+            toastr.error(res.body.message);
+          })
+        },
+      }
+    });

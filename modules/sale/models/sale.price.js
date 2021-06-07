@@ -1,0 +1,100 @@
+const core = require('template-core');
+const { DATATYPES, Model } = core.models;
+
+const auth = require('../auth');
+const required = true;
+
+const OptExclusive = {
+    DISALLOW: 0,
+    ALLOW: 1,
+    ALLOW_WARNING: 2,
+    _properties: {
+        0: { text: 'Không cho phép chọn sản phẩm ngoài bảng giá', id: 0 },
+        1: { text: 'Có thể chọn sản phẩm ngoài bảng giá', id: 1 },
+        2: { text: 'Có thể chọn sản phẩm ngoài bảng giá, kèm cảnh báo', id: 2 },
+    }
+}
+
+class SalePrice extends Model {
+    constructor(db) {
+        super("sale_price", {
+            id: { pk: true, datatype: 'serial', label: 'ID' },
+            name: { datatype: DATATYPES.STRING, required, label: 'Tên' },
+            effective_date: { datatype: DATATYPES.TIMESTAMPTZ, required, label: 'Ngày bắt đầu' },
+            expires_date: { datatype: DATATYPES.TIMESTAMPTZ, required, label: 'Ngày hết hạn' },
+            active: { datatype: DATATYPES.BOOLEAN, required, default: true, label: 'Áp dụng' },
+            opt_exclusive: { datatype: DATATYPES.SMALLINT, required, label: 'SP Ngoài', default: 0 },
+        }, db);
+    }
+
+    permissions() {
+        return {
+            read: auth.VIEW_ORDER.id,
+            write: auth.PRICE.id,
+            delete: auth.MANAGE.id,
+        }
+    }
+
+    opt_exclusive(id) {
+        if (id) {
+            return OptExclusive[id];
+        }
+        return Object.values(OptExclusive._properties);
+    }
+
+    async read(domains, opts) {
+        let rs = await super.read(domains, opts);
+        const Storer = this.db.getModel('sale.price.storer');
+        for (let r of rs) {
+            let storers = await Storer.search([['sale_price', '=', r.id]], { includes: ['storer'], fields: ['storer.name', 'storer.id'] })
+            r.storers = storers.map(s => {
+                return s.storer_id;
+            });
+            r.all_storer = r.storers.length == 0;
+            r._storers = storers.map(s => {
+                return {
+                    id: s.storer_id, name: s.storer_name
+                }
+            }); 
+        }
+        return rs;
+    }
+
+    async write(data, opts) {
+        const Line = this.db.getModel('sale.price.item');
+        const Storer = this.db.getModel('sale.price.storer');
+
+        let _client = await this.pool.connect();
+        try {
+            //start transaction
+            await _client.query("BEGIN");
+            let saleprice = await super.write(data, { _client });
+            if (data.storers) {
+                let db_storers = await Storer.search([['sale_price', '=', saleprice.id]]);
+                for (let r of db_storers) {
+                    if (!data.storers.find(re => re == r.storer)) {
+                        await Storer.remove([['id', '=', r.id]], { _client });
+                    }
+                }
+                for (let r of data.storers) {
+                    await Storer.write({sale_price: saleprice.id, storer: r}, { _client });
+                }
+            }
+            await _client.query("COMMIT");
+            _client.emit('committed');
+            if (saleprice.meta.row_count > 0) {
+                //username, action, category, info, objectid
+                this.db.log(this.user.username, saleprice.meta.is_update ? 'cập nhật' : 'tạo đơn', 'sale.price', data, saleprice.id);
+            }
+            return saleprice;
+        } catch (e) {
+            await _client.query("ROLLBACK");
+            throw e;
+        } finally {
+            _client.release();
+        }
+    }
+
+}
+
+module.exports = SalePrice;

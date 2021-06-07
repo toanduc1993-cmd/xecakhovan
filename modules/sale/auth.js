@@ -30,6 +30,7 @@ const arr = {
     ALL_STORER: {text: "Gắn toàn bộ chủ hàng", id: 'sale_all_storer'},
     SPLIT: {text: "Tách đơn hàng", id: 'sale_split'},
     MANAGE_CUSTOMER: {text: "Quản lý khách hàng", id: "sale_customer"},
+    PRICE: {text: "QL bảng giá", id: "sale_price"},
 };
 
 module.exports = arr;

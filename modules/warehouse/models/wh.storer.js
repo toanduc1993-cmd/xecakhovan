@@ -11,6 +11,7 @@ class WhStorer extends Model {
             address: {datatype: DATATYPES.INTEGER, relationship: {model: 'res.address'}, label: 'Địa chỉ'}
         }, db);
         this.name = 'wh.storer';
+        this._query_search_fields = ['name', 'code'];
     }
 
     permissions(){

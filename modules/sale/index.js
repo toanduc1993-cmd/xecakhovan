@@ -22,6 +22,9 @@ var root = {
         'sale.tp.order',
         'sale.order.parent',
         'sale.receivable',
+        'sale.price',
+        'sale.price.item',
+        'sale.price.storer',
     ]
 };
 root.install = async function(db){
@@ -70,6 +73,11 @@ rt.get('sale-quotations', '/quotations', controller.quotations);
 rt.get('sale-quotations-form', '/quotation', controller.quotation_form);
 rt.get('sale-customers', '/customers', controller.customers);
 
+rt.get('sale-price', '/price', controller.price);
+rt.get('sale-price-products', '/price/products', controller.price_item);
+
+rt.get('sale-import', '/import', controller.import);
+
 const fs = require('fs');
 rt.get('sale-get', '/:folder/:file', function(req, res, next){
     try {
@@ -96,7 +104,7 @@ nav.register([
     },
     {parent: 'root', id: 'sale-customers', url: 'wh-customers', text: 'Khách hàng', p: p.MANAGE_CUSTOMER},
     {parent: 'root', id: 'sale-setting', url: "#", text: 'Cài đặt', p: p.MANAGE, children: [
-            // {text: 'Xe', id: 'tp-setting-vehicle', url: 'tp-get', params: {folder: 'settings', file: 'vehicles'}},
+            {text: 'Bảng giá', id: 'sale-price', url: 'sale-price', p: p.PRICE},
             // {text: 'Lái Xe', id: 'tp-setting-driver', url: 'tp-get', params: {folder: 'settings', file: 'drivers'}},
         ]
     },

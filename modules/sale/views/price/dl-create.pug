@@ -1,0 +1,45 @@
+#form_modal.modal(data-backdrop='static', aria-hidden='false')
+  .modal-dialog.modal-lg
+    .modal-content
+      .modal-header
+        h5.modal-title {{modal.title}}
+        button.close(type='button', data-dismiss='modal', aria-hidden='true')
+      .modal-body
+        .form-group.row
+          label.form-label-col.col-md-3 Tên
+          .col
+            input.form-control(type='text', v-model="modal.form.name")
+        .form-group.row
+          label.form-label-col.col-md-3 Áp dụng từ ngày
+          .col-md-4
+            date-picker(v-model.number="modal.form.effective_date")
+          label.form-label-col.col-1 đến ngày
+          .col
+            date-picker(v-model.number="modal.form.expires_date")
+        .form-group.row
+          label.form-label-col.col-md-3 Áp dụng
+          .col
+            label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+              input(type="checkbox", v-model="modal.form.active")
+              span
+        .form-group.row
+          label.form-label-col.col-md-3 Chủ hàng
+          .col
+            label.kt-checkbox.kt-checkbox--brand()
+              input(type="checkbox", v-model="modal.form.all_storer")
+              | Áp dụng toàn bộ chủ hàng
+              span
+            el-select(v-model="modal.form.storers", multiple, filterable, remote, :remote-method="storers", :disabled="modal.form.all_storer")
+              el-option(v-for="item in modal.storers", :key="item.id", :value="item.id", :label="item.name")
+        .form-group.row
+          label.form-label-col.col-md-3 Nâng cao
+          .col
+            .kt-radio-list
+              each opt in opt_exclusive
+                label.kt-radio.kt-radio--brand
+                  input(type="radio", name="opt_exclusive", value=opt.id, v-model="modal.form.opt_exclusive")         
+                  | #{opt.text}
+                  span
+      .modal-footer
+        button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+        button.btn.btn-primary(type='button', @click="_save") Lưu lại
