@@ -183,6 +183,21 @@ class PurchaseOrder extends Model {
                     lines_changed = true;
                 }
             }
+
+            if (data.spendables){
+                const Spendable = this.db.getModel('pu.spendable');
+                let db_spendable = await Spendable.search([['order_id', '=', order.id]]);
+                for(let r of db_spendable){
+                    if (!data.spendables.find(re => re.id == r.id)){
+                        await Spendable.remove([['id', '=', r.id]], {_client});
+                    }
+                }
+                for(let r of data.spendables){
+                    r.order_id = order.id;
+                    await Spendable.write(r, {_client});
+                }
+            }
+
             await _client.query("COMMIT");
             _client.release();
             if (order.meta.row_count > 0 || lines_changed){
@@ -209,6 +224,7 @@ class PurchaseOrder extends Model {
     async read(domains, options){
         let records = await this.search(domains, options);
         const Line = this.db.getModel('pu.order.line');
+        const Spendable = this.db.getModel('pu.spendable');
         for(let i=0; i<records.length; i++){
             let record = records[i];
             record._editable = status._properties[record.status].update;
@@ -223,6 +239,9 @@ class PurchaseOrder extends Model {
                     text: status._properties[s.to].text
                 }
             })
+            record.spendables = await Spendable.search([['order_id', '=', record.id]], {
+                orderBy: 'id ASC'
+            });
         }
         return records;
     }
