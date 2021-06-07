@@ -59,10 +59,10 @@ block main
                     model-select(model="wh.storer", v-model="model.owner", label="name")
                   .form-group
                     label Bảng giá
-                    model-select(model="sale.price", v-model="model.sale_price", label="name", @change="on_saleprice_change")
+                    model-select(model="sale.price", v-model="model.sale_price", label="name", :domains="sale_price_domains", @change="on_saleprice_change")
                   .form-group
                     label Khách hàng
-                    model-search(model="wh.customer", v-model="model.customer", label="display_label")
+                    customer-quick-create(model="wh.customer", v-model="model.customer", label="display_label")
                   .form-group
                     label Hiệu lực trong vòng (ngày)
                     input.form-control(type="text", v-model.number="model.effective_days")
@@ -161,6 +161,7 @@ block script
   include /components/addressInput
   include /components/searchBox
   include /components/notes
+  include /components/customerQuickCreate
   //- include ./dl-inventory
   script(src="/vendors/vue-element/element.min.js")
   script(src="/vendors/perfect-scrollbar/perfect-scrollbar.min.js")
@@ -202,6 +203,7 @@ block script
         },
         availability: {},
         sale_price: {},
+        sale_price_domains: [['active', '=', true], ['effective_date', '<=', new Date()], ['expires_date', '>', new Date()]],
         showAddLine: false,
       },
       computed: {
