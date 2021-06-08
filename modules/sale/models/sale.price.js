@@ -1,3 +1,4 @@
+const moment = require('moment');
 const core = require('template-core');
 const { DATATYPES, Model } = core.models;
 
@@ -19,7 +20,7 @@ class SalePrice extends Model {
     constructor(db) {
         super("sale_price", {
             id: { pk: true, datatype: 'serial', label: 'ID' },
-            name: { datatype: DATATYPES.STRING, required, label: 'Tên' },
+            name: { datatype: DATATYPES.STRING, required, label: 'Tên', unique: true },
             effective_date: { datatype: DATATYPES.TIMESTAMPTZ, required, label: 'Ngày bắt đầu' },
             expires_date: { datatype: DATATYPES.TIMESTAMPTZ, required, label: 'Ngày hết hạn' },
             active: { datatype: DATATYPES.BOOLEAN, required, default: true, label: 'Áp dụng' },
@@ -65,6 +66,11 @@ class SalePrice extends Model {
         const Line = this.db.getModel('sale.price.item');
         const Storer = this.db.getModel('sale.price.storer');
 
+        if (moment(data.expires_date).isBefore(moment(data.effective_date)) || 
+        moment(data.expires_date).isBefore(moment())){
+            throw new Error('Ngày áp dụng không đúng');
+        }
+        
         let _client = await this.pool.connect();
         try {
             //start transaction
