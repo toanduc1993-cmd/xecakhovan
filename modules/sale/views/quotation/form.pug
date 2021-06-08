@@ -59,7 +59,7 @@ block main
                     model-select(model="wh.storer", v-model="model.owner", label="name")
                   .form-group
                     label Bảng giá
-                    model-select(model="sale.price", v-model="model.sale_price", label="name", :domains="sale_price_domains", @change="on_saleprice_change")
+                    model-select(model="sale.price", method="for_owner", v-model="model.sale_price", label="name", :domains="sale_price_domains", @change="on_saleprice_change")
                   .form-group
                     label Khách hàng
                     customer-quick-create(model="wh.customer", v-model="model.customer", label="display_label")
@@ -203,12 +203,14 @@ block script
         },
         availability: {},
         sale_price: {},
-        sale_price_domains: [['active', '=', true], ['effective_date', '<=', new Date()], ['expires_date', '>', new Date()]],
         showAddLine: false,
       },
       computed: {
         editable(){
           return this.model._editable;
+        },
+        sale_price_domains(){
+          return this.model.owner;
         },
         print_category(){
           let start = 'sale.quotation';

@@ -31,6 +31,7 @@ class SalePrice extends Model {
     permissions() {
         return {
             read: auth.VIEW_ORDER.id,
+            for_owner: auth.VIEW_ORDER.id,
             products: auth.VIEW_ORDER.id,
             write: auth.PRICE.id,
             delete: auth.MANAGE.id,
@@ -70,7 +71,12 @@ class SalePrice extends Model {
         moment(data.expires_date).isBefore(moment())){
             throw new Error('Ngày áp dụng không đúng');
         }
-        
+        if (data.all_storer){
+            data.storers = null;
+        }else if(!data.storers || !data.storers.length){
+            throw new Error("Cần chọn ít nhất một chủ hàng");
+        }
+
         let _client = await this.pool.connect();
         try {
             //start transaction
@@ -126,6 +132,17 @@ class SalePrice extends Model {
         });
     }
 
+    async for_owner(owner){
+        let sql = `SELECT * FROM sale_price p
+        LEFT JOIN sale_price_storer as s ON p.id = s.sale_price 
+        WHERE 
+        p.active = true AND p.effective_date <= $2 AND p.expires_date > $2 AND 
+        (s.storer = $1 OR s.storer IS NULL)`
+        let rs = await this.pool.query({
+            text: sql, values: [owner, new Date()]
+        });
+        return rs.rows;
+    }
 }
 
 module.exports = SalePrice;
