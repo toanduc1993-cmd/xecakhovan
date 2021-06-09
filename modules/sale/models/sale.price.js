@@ -133,6 +133,10 @@ class SalePrice extends Model {
     }
 
     async for_owner(owner){
+        owner = parseInt(owner);
+        if (!owner){
+            return [];
+        }
         let sql = `SELECT * FROM sale_price p
         LEFT JOIN sale_price_storer as s ON p.id = s.sale_price 
         WHERE 
