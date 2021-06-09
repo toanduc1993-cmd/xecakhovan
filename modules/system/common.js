@@ -204,6 +204,61 @@ ctrl.print = async function(req, res, next){
         next(error);
     }
 }
+
+/**
+ * Print with extra options and domains
+ * @param {*} req 
+ * @param {*} res 
+ * @param {*} next 
+ */
+ctrl.print_post = async function(req, res, next){
+    try {
+        let payload = req.body;
+        const Model = req.db.getModel(payload.model, {user: req.user});
+        let method = payload.method || 'read';
+        if (method == "init" || method == "sync" || method.indexOf("_") == 0){
+            throw new Error("method not supported");
+        }
+        let permission = Model.permissions();
+        permission.search = permission.read;
+        if (permission[method] !== true){
+            req.required(permission[method]);
+        }
+        let args = payload.args || [];
+        //sanity
+        for(let arg of args){
+            for(let k of Object.keys(arg)){
+                if (k.indexOf("_") == 0) {
+                    delete arg[k];
+                }
+            }
+        }
+
+        const Print = req.db.getModel("res.printable", {user: req.user});
+        let printTemplate;
+        if (payload.template){
+            printTemplate = await Print.findById(payload.template);
+        }else if (payload.template_category){
+            printTemplate = await Print.first([['category', '=', payload.template_category]]);
+        }
+        if (!printTemplate) {
+            throw new Error('Missing data');
+        }
+        
+        res.setHeader('x-filename', `${printTemplate.name}-${moment().unix()}`);
+        let opts = printTemplate.read_options || {};
+        args.push(opts);
+        let record = await Model[method](...args);// ._read_for_print([['id', '=', req.query.id]], opts, req);
+        printTemplate.template = path.resolve(path.join("./", printTemplate.template));
+        Print.printToRes(res, printTemplate, record, {
+            format: payload.format,
+            filename: `${encodeURIComponent(printTemplate.name)}-${moment().unix()}`
+        })
+    } catch (error) {
+        next(error);
+    }
+}
+
 /**
  * input: model, ids, domains
  */

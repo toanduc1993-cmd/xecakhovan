@@ -59,6 +59,7 @@ rt.post('common-model-export', '/model/export', common.export);
 rt.post('common-model-delete', '/model/delete', common.delete);
 rt.post('common-model-execute', '/model/execute', common.execute);
 rt.get('common-model-print', '/model/print', common.print);
+rt.post('common-model-print-post', '/model/print', common.print_post);
 rt.get('common-event-subscribe', '/event/subscribe', common.subscribe);
 rt.post('common-import-preview', '/import/preview', [upload.single('file'), common.import_preview]);
 rt.post('common-import', '/import', common.import);

@@ -1280,6 +1280,10 @@ Vue.component("print-dialog", {
     },
     _print: function(f){
       this.dialog = false;
+      if (this.onprint && typeof this.onprint == 'function'){
+        return this.onprint(this.template, f == 2 ? 'pdf' : 'excel');
+      }
+
       if (!this.recordid){return}
       var format = "excel";
       const link = document.createElement('a');
@@ -1298,9 +1302,6 @@ Vue.component("print-dialog", {
         if (extra.length > 0){
           link.href += '&' + extra.join('&');
         }
-      }
-      if (this.onprint && typeof this.onprint == 'function'){
-        this.onprint(link);
       }
       document.body.appendChild(link)
       link.click();
