@@ -115,6 +115,7 @@ class SaleOrder extends Model {
             check_availability: auth.VIEW_ORDER.id,
             create_request: auth.CREATE_REQUEST.id,
             split: auth.SPLIT.id,
+            prepare_misa: auth.VIEW_ORDER.id,
             update_receivables: auth.CREATE_ORDER.id,
         }
     }
@@ -715,6 +716,31 @@ class SaleOrder extends Model {
             throw e;
         } finally {
             _client.release();
+        }
+    }
+
+    async prepare_misa(domains){
+        const Line = this.db.getModel('sale.order.line');
+        const Parent = this.db.getModel('sale.order.parent');
+        const Receivable = this.db.getModel('sale.receivable');
+
+        let orders = await this.search(domains, {});
+        let rows = [];
+
+        for(let order of orders){
+            order.receivables = await Receivable.search([['order_id', '=', order.id]]);
+            let lines = await Line.search([['order_id', '=', order.id]], {
+                includes: ['product', 'unit'],
+                fields: ['sale_order_line.*', 'product.code', 'product.name', 'unit.display_name', 'unit.rate', 'unit.factor']
+            });
+            lines.map(l => {
+                l.order = order;
+                return l;
+            });
+            rows = rows.concat(lines);
+        }
+        return {
+            rows
         }
     }
 

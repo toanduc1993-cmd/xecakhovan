@@ -10,6 +10,7 @@ block subheader
       search-box(model=modelId, v-model="domains", :search-fields="search_fields" daterange='sale_order.created_at', ref="searchbox")
     .kt-subheader__toolbar
       .kt-subheader__wrapper
+        print-dialog(category="sale.order.misa", :onprint="onprint")
         //- button.btn.btn-icon.btn-primary(@click="dlcomplete_open()", title="Hoàn thành")
         //-   i.fa.fa-check
         .dropdown.dropdown-inline()
@@ -142,6 +143,36 @@ block script
       mounted: function(){
       },
       methods: {
+        onprint(template, format){
+          if (this.busy) {
+            return;
+          }
+          let vm = this;
+          let domains;
+          let selected = this.$refs.datasource.selected()
+          if (this.$refs.datasource.all_checked){
+            domains = this.domains;
+          }else if (selected.length){
+            domains = [['id', 'IN', selected.map(r => r.id)]];
+          }else{
+            return toastr.error('Hãy chọn ít nhất một dòng');
+          }
+          this.busy = true;
+          this.$http.post(resources.PRINT, {
+            model: 'sale.order', method: 'prepare_misa', args: [domains], template, format
+          }, {responseType: 'blob'}).then(function(res){
+            vm.busy = false;
+            res.blob().then((blob, e) => {
+              var link = document.createElement('a');
+              link.href = window.URL.createObjectURL(blob);
+              link.download = res.headers.get('x-filename');
+              link.click();
+            })
+        }).catch(function(res){
+            toastr.error("failed");
+            vm.busy = false;
+        });
+        },
         save_setting(){
         },
         open_setting(){

@@ -33,6 +33,7 @@ root.install = async function(db){
     const enums = [
         {id: 'sale.order.seq',name: 'Đơn hàng',module: 'sale',category: Enum.categories.SEQUENCE,evalue: 'sale.order.seq',description: ""},
         {id: 'sale.order.print',name: 'Đơn hàng',module: 'sale',category: Enum.categories.PRINTABLE,evalue: 'sale.order',description: ""},
+        {id: 'sale.order.print-misa',name: 'Mẫu MISA',module: 'sale',category: Enum.categories.PRINTABLE,evalue: 'sale.order.misa',description: "Các mẫu in cho misa"},
         {id: 'sale.quotation.seq',name: 'Báo giá',module: 'sale',category: Enum.categories.SEQUENCE,evalue: 'sale.quotation.seq',description: ""},
         {id: 'sale.quotation.print',name: 'Báo giá',module: 'sale',category: Enum.categories.PRINTABLE,evalue: 'sale.quotation',description: ""},
         {id: 'sale.receivables.01',name: 'Phí vận chuyển',module: 'sale',category: 'sale.receivables',evalue: 'THK00001',description: ""},

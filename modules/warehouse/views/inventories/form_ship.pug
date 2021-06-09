@@ -15,7 +15,7 @@ block subheader
         button.btn.btn-icon.btn-secondary(@click="dl_history_show", title="Lịch sử")
           i.fa.fa-history
         print-dialog(title="In " + operation.text, 
-          :onprint="onprint",
+          :args="print_args",
           model="wh.inventory", recordid=record, :category="print_category")
         button.btn.btn-icon.btn-success(@click="_save", title="Lưu")
           i.fa.fa-save
@@ -401,6 +401,15 @@ block script
             start += '.' + this.model.owner;
           }
           return start;
+        },
+        print_args(){
+          let selected = this.model.lines.filter(l => l.selected).map(l => l.id);
+          let selected2 = this.model.lines_readonly.filter(l => l.selected).map(l => l.id);
+          selected = selected.concat(selected2);
+          if (selected.length){
+            return {lines: selected.join('-')}
+          }
+          return false;
         }
       },
       created: function(){
@@ -757,14 +766,6 @@ block script
         },
         unit_change(unit){
           units[unit.id] = unit;//update unit map.
-        },
-        onprint(link){
-          let selected = this.model.lines.filter(l => l.selected).map(l => l.id);
-          let selected2 = this.model.lines_readonly.filter(l => l.selected).map(l => l.id);
-          selected = selected.concat(selected2);
-          if (selected.length){
-            link.href += '&lines=' + selected.join('-');
-          }
         },
         dl_history_show(){
           this.$refs.history.read();
