@@ -68,7 +68,7 @@ class SalePrice extends Model {
         const Storer = this.db.getModel('sale.price.storer');
 
         if (moment(data.expires_date).isBefore(moment(data.effective_date)) || 
-        moment(data.expires_date).isBefore(moment())){
+        moment(data.expires_date).endOf('day').isBefore(moment())){
             throw new Error('Ngày áp dụng không đúng');
         }
         if (data.all_storer){
@@ -140,10 +140,10 @@ class SalePrice extends Model {
         let sql = `SELECT p.* FROM sale_price p
         LEFT JOIN sale_price_storer as s ON p.id = s.sale_price 
         WHERE 
-        p.active = true AND p.effective_date <= $2 AND p.expires_date > $2 AND 
+        p.active = true AND p.effective_date <= $2 AND p.expires_date >= $2 AND 
         (s.storer = $1 OR s.storer IS NULL)`
         let rs = await this.pool.query({
-            text: sql, values: [owner, new Date()]
+            text: sql, values: [owner, moment().startOf('day').toDate()]
         });
         return rs.rows;
     }

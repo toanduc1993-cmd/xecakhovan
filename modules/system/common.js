@@ -66,7 +66,6 @@ ctrl.write = async function(req, res, next){
         let result = await model.write(data.args);
         res.json({ok: true, message: "Thành công!", result});
     } catch (error) {
-        console.log(error);
         res.status(500).json({ok: false, message: error.message});
     }
 }
