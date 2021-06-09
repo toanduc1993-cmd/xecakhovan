@@ -137,7 +137,7 @@ class SalePrice extends Model {
         if (!owner){
             return [];
         }
-        let sql = `SELECT * FROM sale_price p
+        let sql = `SELECT p.* FROM sale_price p
         LEFT JOIN sale_price_storer as s ON p.id = s.sale_price 
         WHERE 
         p.active = true AND p.effective_date <= $2 AND p.expires_date > $2 AND 
