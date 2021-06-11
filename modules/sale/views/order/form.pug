@@ -29,7 +29,8 @@ block subheader
         print-dialog(title="In đơn hàng", 
           model="sale.order", recordid=record, :category="print_category")
         |&nbsp;&nbsp;&nbsp;&nbsp;
-        button.btn.btn-success(v-for="s in model.next_status", @click="set_status(s)", v-if="s.id != 90") {{s.text}}
+        button.btn.btn-success(v-for="s in model.next_status", @click="set_status(s)", v-if="s.id != 90", title="Xác nhận trạng thái") 
+          | {{s.text}}
         |&nbsp;&nbsp;&nbsp;&nbsp;
         button.btn.btn-primary(@click="dlpayment_show(true)", title="Xác nhận thanh toán", :disabled="editable || model.payment_status == 80")
           | Thanh toán
