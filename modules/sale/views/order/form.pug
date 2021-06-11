@@ -31,8 +31,8 @@ block subheader
         |&nbsp;&nbsp;&nbsp;&nbsp;
         button.btn.btn-success(v-for="s in model.next_status", @click="set_status(s)", v-if="s.id != 90") {{s.text}}
         |&nbsp;&nbsp;&nbsp;&nbsp;
-        button.btn.btn-primary(@click="payment_complete()", title="Xác nhận thanh toán", :disabled="editable || model.payment_status == 80")
-          | Đã thanh toán
+        button.btn.btn-primary(@click="dlpayment_show(true)", title="Xác nhận thanh toán", :disabled="editable || model.payment_status == 80")
+          | Thanh toán
         |&nbsp;&nbsp;&nbsp;&nbsp;
         button.btn.btn-success(@click="dl_req_show", target="_blank", :disabled="model.status!=30", title="Tạo yêu cầu xuất kho")
           | Y/c xuất kho
@@ -275,6 +275,7 @@ block main
   include ./dl-history
   include ./dl-split
   include ./dl-receivable
+  include ./dl-payment
   #dl_upload.modal(data-backdrop='static', aria-hidden='false')
     .modal-dialog.modal-lg
       .modal-content
@@ -544,6 +545,7 @@ block script
           form: {category: '', amount: 0, reason: ''},
           categories: !{JSON.stringify(receivable_categories)}
         },
+        dlpayment: {amount: 0, notes: ''},
         sale_price: {},
       },
       computed: {
@@ -598,6 +600,27 @@ block script
         //this.check();
       },
       methods: {
+        dlpayment_show(show){
+          $('#dl_payment').modal(show ? 'show' : 'hide');
+        },
+        dlpayment_submit(){
+          if (this.busy) return;
+          this.busy = true;
+          let vm = this;
+          this.execute('sale.order', 'payment_complete', [this.recordId, this.dlpayment]).then(res => {
+            vm.busy = false;
+            if (res.body.ok){
+              toastr.success('Thành công');
+              vm.dlpayment_show(false);
+              vm._read();
+            }else{
+              toastr.error(res.body.message);
+            }
+          }).catch(res => {
+            this.budy = false;
+            toastr.error(res.body.message);
+          })
+        },
         on_saleprice_change(sp, m){
           this.sale_price = sp;
         },

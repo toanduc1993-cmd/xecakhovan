@@ -1,0 +1,17 @@
+#dl_payment.modal(data-backdrop='static', aria-hidden='false')
+  .modal-dialog.modal-lg
+    .modal-content
+      .modal-header
+        h5.modal-title Xác nhận thanh toán
+        button.close(type='button', data-dismiss='modal', aria-hidden='true')
+      .modal-body
+        .form-group
+          label Số tiền 
+          cleave.form-control(numeral="true", v-model.number="dlpayment.amount")
+        .form-group
+          label Ghi chú
+          input.form-control(type='text', v-model="dlpayment.notes")
+                      
+      .modal-footer
+        button.btn.btn-primary(type='button', @click="dlpayment_submit") Xác nhận
+        button.btn.btn-default(type='button', data-dismiss='modal') Đóng

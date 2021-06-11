@@ -1,5 +1,6 @@
 const { ControlScrollOrientation } = require('aspose.cells');
-const core = require('template-core');
+const core = require('template-core'), 
+      numeral = require('numeral');
 const {DATATYPES, Model} = core.models;
 
 const auth = require('../auth');
@@ -56,9 +57,11 @@ const status_flow = [
 ]
 const payment_status = {
     AWAIT: 1,
+    PARTIALLY_PAID: 20,
     COMPLETED: 80,
     _properties: {
         1: {text: 'Chưa thanh toán'},
+        20: {text: 'Đã thanh toán 1 phần'},
         80: {text: 'Đã thanh toán'},
     }
 }
@@ -100,9 +103,12 @@ class SaleOrder extends Model {
             owner: {datatype: DATATYPES.INTEGER, required, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
             notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú'},
             total_cost: {datatype: DATATYPES.FLOAT, label: 'Giá trị', default: 0},
+            total_receivable: {datatype: DATATYPES.FLOAT, label: 'Phải thu', default: 0},
+            received: {datatype: DATATYPES.FLOAT, label: 'Đã thu', default: 0},
         }, db);
         this.STATUS = status;
         this.fields.status.options = this.statuses();
+        this.fields.payment_status.options = this.payment_statuses();
     }
 
     permissions(){
@@ -168,22 +174,39 @@ class SaleOrder extends Model {
         return rs;
     }
 
-    async payment_complete(id){
+    async _increase_payment(client, id, amount){
+        let rs = await client.query({
+            text: `UPDATE sale_order SET received=received+$2 WHERE id=$1 RETURNING received, total_receivable`,
+            values: [id, amount]
+        })
+        return rs.rows[0];
+    }
+
+    async payment_complete(id, args){
         let _client = await this.pool.connect();
+        const {amount, notes} = args;
         try{
+            let next_status = payment_status.COMPLETED;
             await _client.query("BEGIN");
-            let rs = super.write({id, payment_status: payment_status.COMPLETED}, {_client});
+            if (amount && amount > 0){
+                let r = await this._increase_payment(_client, id, amount);
+                console.log(r);
+                if (r.received < r.total_receivable){
+                    payment_status.PARTIALLY_PAID;
+                }
+            }
+            let rs = await super.write({id, payment_status: next_status}, {_client});
             const History = this.db.getModel('sale.order.history');
             await History.write({
                 order_id: id,
-                category: 'update-status',
-                action: 'Xác nhận thanh toán',
+                category: 'payment.confirm',
+                action: 'Xác nhận thanh toán: ' + numeral(amount).format('0,0.00') + '₫',
                 who: this.user.username,
-                info: {}
+                info: {amount, notes}
             }, {_client});
             await _client.query("COMMIT");
             _client.emit('committed');
-            await this.db.log(this.user.username, 'Xác nhận thanh toán', 'sale.order.update', {}, id);
+            await this.db.log(this.user.username, 'Xác nhận thanh toán', 'sale.order.payment', {id, amount}, id);
             return rs;
         }catch (e) {
             await _client.query("ROLLBACK");
@@ -381,6 +404,8 @@ class SaleOrder extends Model {
                 let sequence = await Sequence.findById('sale.order.seq');
                 data.code = await Sequence.generate(sequence, data);
             }
+            data.received = 0;
+            data.total_receivable = 0;
             data.status = status.DRAFT;
             data.created_by = this.user.username;
             data.payment_status = payment_status.AWAIT;
@@ -392,6 +417,7 @@ class SaleOrder extends Model {
         
         //before discount
         data.total_cost = this._calc_cost(lines);
+        data.total_receivable = data.total_cost + data.receivables.reduce((prev, item) => { return prev + item.amount}, 0);
 
         //prepare lines
         let unchanged_ids = lines.filter(l => l.id).map(l => l.id);
