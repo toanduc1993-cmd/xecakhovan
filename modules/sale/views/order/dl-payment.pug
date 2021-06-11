@@ -6,7 +6,13 @@
         button.close(type='button', data-dismiss='modal', aria-hidden='true')
       .modal-body
         .form-group
-          label Số tiền 
+          label Cần thu
+          input.form-control(type="text", :value="model.total_receivable | number", readonly)
+        .form-group
+          label Đã thu 
+          input.form-control(type="text", :value="model.received | number", readonly)
+        .form-group
+          label Thu 
           cleave.form-control(numeral="true", v-model.number="dlpayment.amount")
         .form-group
           label Ghi chú

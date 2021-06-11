@@ -21,16 +21,16 @@ const status = {
     CANCELED: 90,
     _properties: {
         1:  { text: 'Mới', update: true, split: true},
-        10: { text: 'Cần gom hàng'},
+        10: { text: 'Cần gom hàng', payment: true},
         20: { text: 'Đã xác nhận', update: true, split: true},
-        30: { text: 'Đã duyệt'},
-        31: { text: 'Đã tách'},
-        32: { text: 'Đã yêu cầu XK'},
-        50: { text: 'Đã xuất kho'},
-        60: { text: 'Đang giao'},
-        61: { text: 'Đã giao'},
-        62: { text: 'Bị trả lại'},
-        80: { text: 'Hoàn thành'},
+        30: { text: 'Đã duyệt', payment: true},
+        31: { text: 'Đã tách', payment: true},
+        32: { text: 'Đã yêu cầu XK', payment: true},
+        50: { text: 'Đã xuất kho', payment: true},
+        60: { text: 'Đang giao', payment: true},
+        61: { text: 'Đã giao', payment: true},
+        62: { text: 'Bị trả lại', payment: true},
+        80: { text: 'Hoàn thành', payment: true},
         90: { text: 'Hủy'},
     }
 }
@@ -183,16 +183,23 @@ class SaleOrder extends Model {
     }
 
     async payment_complete(id, args){
-        let _client = await this.pool.connect();
         const {amount, notes} = args;
+        if (amount && amount > 0){
+            let order = await this.findById(id);
+            let s = status._properties[order.status];
+            if (s.payment !== true){
+                throw new Error('Không thể xác nhận thanh toán ở trạng thái này');
+            }
+        }
+
+        let _client = await this.pool.connect();
         try{
             let next_status = payment_status.COMPLETED;
             await _client.query("BEGIN");
             if (amount && amount > 0){
                 let r = await this._increase_payment(_client, id, amount);
-                console.log(r);
                 if (r.received < r.total_receivable){
-                    payment_status.PARTIALLY_PAID;
+                    next_status = payment_status.PARTIALLY_PAID;
                 }
             }
             let rs = await super.write({id, payment_status: next_status}, {_client});
@@ -206,7 +213,7 @@ class SaleOrder extends Model {
             }, {_client});
             await _client.query("COMMIT");
             _client.emit('committed');
-            await this.db.log(this.user.username, 'Xác nhận thanh toán', 'sale.order.payment', {id, amount}, id);
+            await this.db.log(this.user.username, 'Xác nhận thanh toán', 'sale.order.payment', {id, amount, notes}, id);
             return rs;
         }catch (e) {
             await _client.query("ROLLBACK");

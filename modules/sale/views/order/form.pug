@@ -602,9 +602,14 @@ block script
       },
       methods: {
         dlpayment_show(show){
+          this.dlpayment.amount = 0;
+          this.dlpayment.notes = '';
           $('#dl_payment').modal(show ? 'show' : 'hide');
         },
         dlpayment_submit(){
+          if (this.dlpayment.amount > (this.model.total_receivable - this.model.received)){
+            return toastr.error('Tổng thu lớn hơn số cần thu');
+          }
           if (this.busy) return;
           this.busy = true;
           let vm = this;
