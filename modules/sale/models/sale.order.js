@@ -621,6 +621,7 @@ class SaleOrder extends Model {
         }
         //before discount
         data.total_cost = this._calc_cost(lines);
+        data.total_receivable = data.total_receivable - data.discount;
         //prepare lines
         let unchanged_ids = lines.filter(l => l.id).map(l => l.id);
         let should_removed = new Set(current_lines.map(l => l.id).filter(l => {
@@ -711,6 +712,7 @@ class SaleOrder extends Model {
                 order.code = parent_code + "-" + (max.seq + 1);
                 order.status = status;
                 order.discount = 0;
+                order.received = 0;
                 let rs = await this._split_write(order, {_client});
                 await OrderParent.write({id: rs.id, parent: parent.parent, seq: max.seq + 1}, {_client});
             }else{
@@ -731,6 +733,7 @@ class SaleOrder extends Model {
                     discount = 0;
                     order.discount = 0;
                 }
+                order.received = 0;
                 let rs = await this._split_write(order, {_client});
                 await OrderParent.write({id: rs.id, parent: id, seq: 1}, {_client});
                 order.lines = order0_lines;
