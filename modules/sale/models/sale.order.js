@@ -621,7 +621,7 @@ class SaleOrder extends Model {
         }
         //before discount
         data.total_cost = this._calc_cost(lines);
-        data.total_receivable = data.total_receivable - data.discount;
+        data.total_receivable = data.total_cost - data.discount;
         //prepare lines
         let unchanged_ids = lines.filter(l => l.id).map(l => l.id);
         let should_removed = new Set(current_lines.map(l => l.id).filter(l => {
