@@ -610,6 +610,9 @@ block script
           if (this.dlpayment.amount > (this.model.total_receivable - this.model.received)){
             return toastr.error('Tổng thu lớn hơn số cần thu');
           }
+          if (this.dlpayment.amount == 0){
+            return toastr.error('Số thu phải lớn hơn 0');
+          }
           if (this.busy) return;
           this.busy = true;
           let vm = this;
