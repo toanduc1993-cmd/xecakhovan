@@ -207,6 +207,10 @@ block script
       },
       mounted: function(){
         this.search();
+        var vm = this;
+        //dirty hack to quickly copy print template
+        window.print_model = function(){console.log(JSON.stringify(vm.modal.form))}
+        window.set_model = function(data){ vm.modal.form = data; }
       },
       methods: {
         add_definition(){
