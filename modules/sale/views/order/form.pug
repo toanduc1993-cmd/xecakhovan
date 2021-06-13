@@ -203,7 +203,7 @@ block main
                 tbody(v-if="!model.children")
                   template(v-for="item in model.lines")
                     tr(is="row-edit", :item="item",
-                      :sale_price="sale_price",
+                      :sale_price="model.sale_price",
                       :availability="availability[item.product]", :onproductchange="product_change")
                     tr(v-if="item.edit !== true")
                       td
@@ -423,10 +423,7 @@ block script
         product_args(){
           let args = [[], {limit: 25}];
           if (this.sale_price){
-            let domains = {sale_price: this.sale_price.id}
-            if (this.sale_price.opt_exclusive == 0){
-              domains.exclusive = true;
-            }
+            let domains = {sale_price: this.sale_price}
             return [domains, {limit: 25}]
           }
           return args;
