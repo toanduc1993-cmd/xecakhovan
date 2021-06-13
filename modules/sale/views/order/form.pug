@@ -655,7 +655,6 @@ block script
           }
         },
         dlsplit_show(order){
-          console.log(order);
           if (!order){
             this.dlsplit.lines = this.model.lines.map(l => { l.qty_split = 0; return l;});
             this.dlsplit.order = this.model.id;
@@ -752,7 +751,7 @@ block script
         product_change(product){
           //dont know what line changed :(
           this.check_availability([product.id]);
-          if (!product.price && this.sale_price.opt_exclusive == 2){
+          if (!product.price && (product._alert == true || this.sale_price.opt_exclusive == 2)){
             toastr.error('Bạn đang thêm sản phẩm không có trong bảng giá');
           }
           for(var l of this.model.lines){
