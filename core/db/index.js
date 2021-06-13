@@ -19,6 +19,7 @@ class Db extends EventEmitter {
         this.app = app;
         this.utils = require('./utils');
         this._subscribe_clients = {};
+        this.setMaxListeners(200);
     }
 
     _subcribe_handler(channel, data){
