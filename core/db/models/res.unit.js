@@ -47,7 +47,11 @@ class ResourceUnit extends Model {
                 domains.push(['category_id', '=', category_id]);
             }
         }
-        return super.search(domains, options);
+        let rs = await super.search(domains, options);
+        for(let r of rs){
+            r.name = r.display_name;
+        }
+        return rs;
     }
     async list(domains){
         return super.search(domains, {
