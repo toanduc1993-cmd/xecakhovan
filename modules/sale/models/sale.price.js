@@ -112,7 +112,12 @@ class SalePrice extends Model {
 
     async products(domains, opts){
         const {sale_price} = domains;
-        let sp = await this.findById(sale_price);
+        let sp = {};
+        try {
+            sp = await this.findById(sale_price);
+        } catch (error) {
+            return [];            
+        }
         let sql = `SELECT product.*, p.price as price FROM
         product
         LEFT JOIN sale_price_item AS p ON product.id = p.product AND p.sale_price = $1
@@ -130,6 +135,7 @@ class SalePrice extends Model {
         })
         return rs.rows.map(row => {
             row.display_name = `${row.code}.${row.name}`;
+            row._alert = sp.opt_exclusive == OptExclusive.DISALLOW;
             return row;
         });
     }
