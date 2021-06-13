@@ -7,8 +7,8 @@ class SalePriceItem extends Model {
     constructor(db){
         super("sale_price_item", {
             id: {pk: true, datatype: 'serial', label: 'ID'},
-            product: {datatype: DATATYPES.INTEGER, required, label: 'Sản phẩm', relationship: {model: 'product'}},
-            sale_price: {datatype: DATATYPES.INTEGER, required, label: 'Bảng giá', relationship: {model: 'sale.price'}},
+            product: {datatype: DATATYPES.INTEGER, required, label: 'Sản phẩm', relationship: {model: 'product', ondelete: "CASCADE"}},
+            sale_price: {datatype: DATATYPES.INTEGER, required, label: 'Bảng giá', relationship: {model: 'sale.price', ondelete: "CASCADE"}},
             price: {datatype: DATATYPES.FLOAT, required, label: 'Giá'},
         }, db);
         this._unique = ['product', 'sale_price'];
