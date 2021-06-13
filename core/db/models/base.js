@@ -144,6 +144,7 @@ class Model {
         }
         sql += ",\n" + constaints.join(',\n');
         sql += ")";
+        console.log(sql)
         await this.pool.query(sql);
     }
     async init() {
@@ -554,6 +555,9 @@ class Model {
 
         if (options._client) {
             let that = this;
+            if (options._client.getMaxListeners() < 100){
+                options._client.setMaxListeners(100);
+            }
             options._client.once('committed', function(){
                 that._publish_change(r);
             })
