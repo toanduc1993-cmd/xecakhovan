@@ -12,6 +12,9 @@ var root = {
     startpage: 'sale-startpage',
     router: core.Router(),
     models: [
+        'sale.price',
+        'sale.price.item',
+        'sale.price.storer',
         'sale.order',
         'sale.order.line',
         'sale.order.history',
@@ -22,9 +25,6 @@ var root = {
         'sale.tp.order',
         'sale.order.parent',
         'sale.receivable',
-        'sale.price',
-        'sale.price.item',
-        'sale.price.storer',
     ]
 };
 root.install = async function(db){
