@@ -429,7 +429,7 @@ block script
         },
         cost(){
           var item = this.item;
-          if (item.discount_rate){
+          if (item.discount_rate > 0){
             item.discount = Math.floor(item.price * item.discount_rate * 100) / 10000;
           }
           return item.quantity * (item.price - item.discount) * (1+item.vat/100) ;
@@ -707,7 +707,7 @@ block script
           this.model.shipping_mobile = customer.contact_number;
         },
         cost(item){
-          if (item.discount_rate){
+          if (item.discount_rate > 0){
             item.discount = Math.floor(item.price * item.discount_rate * 100) / 10000;
           }
           return item.quantity * (item.price - item.discount) * (1+item.vat/100) ;

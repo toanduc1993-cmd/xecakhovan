@@ -349,7 +349,7 @@ class SaleOrder extends Model {
     _calc_cost(lines){
         return lines.reduce((prev, cur) => {
             cur.vat = Math.floor(cur.vat * 100) / 100;
-            if (cur.discount_rate){
+            if (cur.discount_rate > 0){
                 cur.discount = Math.floor(cur.discount_rate * 100) * cur.price / 10000
             }
             return prev + (cur.price - cur.discount) * cur.quantity * (1 + cur.vat / 100);
