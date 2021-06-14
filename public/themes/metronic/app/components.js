@@ -384,6 +384,22 @@ Vue.component('model-search', {
       this.$emit('input', this.val.id);
       this.$emit('change', this.val, this.model);
     },
+    get(domains){
+      var vm = this;
+      this.$http.post(resources.EXECUTE, {
+        model: this.model, method: 'search', args: [domains, {limit: 1}]
+      }).then(function (res) {
+        if (res.body.ok){
+          vm.items = res.body.result;
+        }else{
+          vm.items = [];
+        }
+        if (vm.default){
+          vm.items.unshift(vm.default);
+        }
+      }, function (res) {
+      })
+    },
     remoteSearch: function(query, domains){
       var vm = this;
       if (this.busy) return;
@@ -401,6 +417,9 @@ Vue.component('model-search', {
         payload.args = this.args;
         if (!payload.args[1]) {payload.args[1] = {limit: 25}}
         payload.args[1].q = query;
+        if (domains){
+          payload.args[0] = domains;
+        }
       }
       this.$http.post(resources.EXECUTE, payload).then(function (res) {
         vm.busy = false;

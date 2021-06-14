@@ -222,11 +222,7 @@ block script
         product_args(){
           let args = [[], {limit: 25}];
           if (this.sale_price){
-            let domains = {sale_price: this.sale_price.id}
-            if (this.sale_price.opt_exclusive == 0){
-              domains.exclusive = true;
-            }
-            return [domains, {limit: 25}]
+            return [[], {sale_price: this.sale_price, limit: 25}]
           }
           return args;
         },

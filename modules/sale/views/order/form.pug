@@ -423,8 +423,7 @@ block script
         product_args(){
           let args = [[], {limit: 25}];
           if (this.sale_price){
-            let domains = {sale_price: this.sale_price}
-            return [domains, {limit: 25}]
+            return [[], {sale_price: this.sale_price, limit: 25}]
           }
           return args;
         },

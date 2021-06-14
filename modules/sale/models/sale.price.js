@@ -111,27 +111,37 @@ class SalePrice extends Model {
     }
 
     async products(domains, opts){
-        const {sale_price} = domains;
+        const {sale_price} = opts;
         let sp = {};
         try {
             sp = await this.findById(sale_price);
         } catch (error) {
             return [];            
         }
+        for(let d of domains){
+            if (Array.isArray(d) && d[0].indexOf('.') < 0){
+                d[0] = 'product.' + d[0];
+            }
+        }
+        if (opts.q){
+            domains.push('|');
+            domains.push(['product.code', 'ILIKE', opts.q]);
+            domains.push(['product.name', 'ILIKE', opts.q]);
+        }
+        let values = [sale_price];
+        let _where = this.db.utils.evalPrefix(domains, values);
+        _where.values.push(opts.limit || 20);
         let sql = `SELECT product.*, p.price as price FROM
         product
         LEFT JOIN sale_price_item AS p ON product.id = p.product AND p.sale_price = $1
-        WHERE (product.code ILIKE $2 OR product.name ILIKE $2)
+        WHERE ${_where.text}
         ${sp.opt_exclusive == OptExclusive.DISALLOW ? 'AND p.sale_price IS NOT NULL' : ''}
         ORDER BY product.id DESC
-        LIMIT $3
+        LIMIT $${_where.values.length}
         `
-        if (opts.q){
-            opts.q = `%${opts.q}%`;
-        }
         let rs = await this.pool.query({
             text: sql,
-            values: [sale_price, opts.q, opts.limit]
+            values: _where.values
         })
         return rs.rows.map(row => {
             row.display_name = `${row.code}.${row.name}`;
