@@ -45,6 +45,7 @@ const status_flow = [
     {from: status.CONFIRMED, to: status.CANCELED, perm: auth.ORDER_CANCEL},
     {from: status.CONFIRMED, to: status.APPROVED, perm: auth.ORDER_APPROVE},
     {from: status.CONFIRMED, to: status.DRAFT, perm: auth.ORDER_CONFIRM},
+    {from: status.APPROVED, to: status.DRAFT, perm: auth.ORDER_APPROVE},
     //{from: status.APPROVED, to: status.REQUESTED, perm: auth.ORDER_COMPLETE},
     {from: status.SPLITTED, to: status.APPROVED, perm: auth.ORDER_APPROVE},
     {from: status.REQUESTED, to: status.ISSUED, perm: auth.ORDER_COMPLETE},
