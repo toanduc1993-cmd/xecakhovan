@@ -19,7 +19,7 @@ class WhCustomer extends Model {
     permissions(){
         return {
             read: auth.VIEW.id,
-            write: auth.MANAGE.id,
+            write: auth.CUST_WRITE.id,
             sync_kiotviet: auth.MANAGE.id,
         }
     }
