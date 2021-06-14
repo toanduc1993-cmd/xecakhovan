@@ -26,6 +26,7 @@ const status_flow = [
     {from: status.DRAFT, to: status.CANCELED, perm: auth.ORDER_CANCEL},
     {from: status.APPROVED, to: status.ORDERED, perm: auth.ORDER_COMPLETE},
     {from: status.APPROVED, to: status.CANCELED, perm: auth.ORDER_CANCEL},
+    {from: status.APPROVED, to: status.DRAFT, perm: auth.ORDER_APPROVE},
     {from: status.ORDERED, to: status.ARRIVED, perm: auth.ORDER_COMPLETE},
     {from: status.ORDERED, to: status.COMPLETED, perm: auth.ORDER_COMPLETE},
     {from: status.ARRIVED, to: status.COMPLETED, perm: auth.ORDER_COMPLETE},
@@ -233,7 +234,7 @@ class PurchaseOrder extends Model {
                 fields: ['pu_order_line.*', 'product.code', 'product.name', 'unit.display_name', 'product.cogs']
             });
             record.lines = items;
-            record.next_status = status_flow.filter(s => s.from == record.status).map(s => {
+            record.next_status = status_flow.filter(s => s.from == record.status && s.to != status.DRAFT).map(s => {
                 return {
                     id: s.to,
                     text: status._properties[s.to].text
