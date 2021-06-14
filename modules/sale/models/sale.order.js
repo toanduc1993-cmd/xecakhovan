@@ -598,7 +598,7 @@ class SaleOrder extends Model {
                 });
             }
             record.receivables = await Receivable.search([['order_id', '=', record.id]]);
-            record.next_status = status_flow.filter(s => s.from == record.status).map(s => {
+            record.next_status = status_flow.filter(s => s.from == record.status && s.to != status.DRAFT).map(s => {
                 return {
                     id: s.to,
                     text: status._properties[s.to].text
