@@ -1435,6 +1435,18 @@ class WhInventory extends Model {
             if (!record.supplier){
                 record.supplier = {};
             }
+            console.log(options)
+            if (options.get_order){
+                const WhOrder = this.db.getModel('sale.order.inventory');
+                let map = await WhOrder.first([['inventory', '=', record.id]]);
+                console.log(map)
+                if (map){
+                    const Order = this.db.getModel('sale.order', this.context);
+                    let order = await Order._read_for_print([['id', '=', map.id]]);
+                    record.order = order[0];
+                    console.log(order);
+                }
+            }
         }
         return records;
     }
