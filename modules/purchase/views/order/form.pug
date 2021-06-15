@@ -115,8 +115,7 @@ block main
                         label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                           input(type="checkbox", v-model="item.selected")
                           span
-                      td.editable
-                        model-search(model="product", v-model="item.product", label="display_name", @change="product_change")
+                      td(is="product", v-model="item.product", @change="product_change", :text="item.product_name")
                       td.editable
                         input(v-model.number="item.quantity")
                       td.editable
@@ -258,6 +257,7 @@ block script
   script(src="/vendors/perfect-scrollbar/perfect-scrollbar.min.js")
   script(src="/themes/metronic/app/components.js")
   script(src="/themes/metronic/vendors/custom/vue/common.js")
+  include ../com-product
   script.
     var cols = {
     }

@@ -343,7 +343,7 @@ Vue.component('model-select', {
   }
 })
 Vue.component('model-search', {
-  template: '<el-select v-model="val" :disabled="disabled" clearable="true" filterable remote :remote-method="remoteSearch" :loading="busy" :placeholder="placeholder" value-key="id" @change="onChange"><el-option v-for="item in items" :key="item.id" :label="item[label]" :value="item"></el-option></el-select>',
+  template: '<el-select v-model="val" ref="el" :disabled="disabled" clearable="true" @blur="onblur" filterable remote :remote-method="remoteSearch" :loading="busy" :placeholder="placeholder" value-key="id" @change="onChange"><el-option v-for="item in items" :key="item.id" :label="item[label]" :value="item"></el-option></el-select>',
   props: {
     value: {},
     model: {},
@@ -391,9 +391,15 @@ Vue.component('model-search', {
     },
   },
   methods: {
+    onblur(ev){
+      this.$emit('blur', ev);
+    },
     onChange: function () {
       this.$emit('input', this.val.id);
       this.$emit('change', this.val, this.model);
+    },
+    focus(){
+      this.$refs.el.focus();
     },
     get(domains){
       var vm = this;

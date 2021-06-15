@@ -369,8 +369,11 @@ block script
         label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
           input(type="checkbox", v-model="item.selected")
           span
-      td.editable
+      td(@click="show_editor()", v-show="!change_product") {{item.product_code}}.{{item.product_name}}
+      td.editable(v-show="change_product")
         model-search(model="sale.price", method="products", :args="product_args", 
+          @blur="product_blur",
+          ref="product",
           v-model="item.product", label="display_name", @change="product_change")
       td.editable
         input(v-model.number="item.quantity").text-right
@@ -427,6 +430,7 @@ block script
         var unit = this.item.unit_obj || {rate: 1, factor: 1}
         return {
           unit,
+          change_product: !this.item.product,
         }
       },
       computed: {
@@ -463,10 +467,22 @@ block script
         }
       },
       methods: {
+        product_blur(){
+          if (this.item.product){
+            this.change_product = false;
+          }
+        },
         product_change(p){
+          this.item.product_code = p.code;
+          this.item.product_name = p.name;
+          this.change_product = false;
           if (this.onproductchange){
             this.onproductchange(p);
           }
+        },
+        show_editor(){
+          this.change_product = true;
+          this.$refs.product.focus();
         },
         unit_change: function(unit){
           let q = this.item.quantity;
