@@ -9,7 +9,9 @@ block subheader
       |  &nbsp;
       model-search(model="product", label="display_name", v-model="domains.product", placeholder="Sản phẩm")
       |  &nbsp;
-      .col-md-3
+      .col 
+        model-select(model="wh.storer", label="name", v-model="domains.storer", placeholder="Chủ hàng")
+      .col
         input.form-control(v-model="domains.location", placeholder="Vị trí")
       button.btn.btn-primary(@click="search") Xem
       //-search-box(:model='modelId')
