@@ -554,6 +554,9 @@ class SaleOrder extends Model {
             if (record.payment_status){
                 record.payment_status_text = payment_status._properties[record.payment_status].text;
             }
+            if (!record.discount){
+                record.discount = 0;
+            }
         }
         return records;
     }
