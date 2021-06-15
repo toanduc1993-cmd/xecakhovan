@@ -106,6 +106,7 @@ nav.register([
     {parent: 'root', id: 'sale-customers', url: 'wh-customers', text: 'Khách hàng', p: p.MANAGE_CUSTOMER},
     {parent: 'root', id: 'sale-setting', url: "#", text: 'Cài đặt', p: p.MANAGE, children: [
             {text: 'Bảng giá', id: 'sale-price', url: 'sale-price', p: p.PRICE},
+            {text: 'Chung', id: 'sale-setting-general', url: 'sale-get', params: {folder: 'settings', file: 'general'}, p: p.MANAGE},
             // {text: 'Lái Xe', id: 'tp-setting-driver', url: 'tp-get', params: {folder: 'settings', file: 'drivers'}},
         ]
     },
