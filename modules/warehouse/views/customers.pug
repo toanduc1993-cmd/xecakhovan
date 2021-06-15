@@ -54,6 +54,7 @@ block main
                         th(is="sorting-cell", title="Tên", field="name", @sorting="data.sort")
                         th(is="sorting-cell", title="Email", field="email", @sorting="data.sort")
                         th(is="sorting-cell", title="Địa chỉ", field="address", @sorting="data.sort")
+                        th(is="sorting-cell", title="Ghi chú", field="notes", @sorting="data.sort")
                         th
                     tbody
                       tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
@@ -68,6 +69,7 @@ block main
                         td(@click="edit(item)").cursor-pointer 
                           span(v-if="item.address") {{[item.address_line1, item.address_ward, item.address_district,item.address_province].join(', ')}}
                           span(v-if="!item.address") [{{item.address_raw}}]
+                        td {{item.notes}}
                         td
     //- 
     #form_modal.modal(data-backdrop='static', aria-hidden='false')
@@ -101,6 +103,9 @@ block main
             .form-group
               label Địa chỉ 
               address-input(v-model="modal.form.address")
+            .form-group 
+              label Ghi chú
+              textarea.form-control(v-model="modal.form.notes", rows="3") 
           .modal-footer
             button.btn.btn-default(type='button', data-dismiss='modal') Đóng
             button.btn.btn-primary(type='button', @click="_save") Lưu lại

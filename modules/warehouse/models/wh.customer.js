@@ -12,6 +12,7 @@ class WhCustomer extends Model {
             address: {datatype: DATATYPES.INTEGER, relationship: {model: 'res.address'}, label: 'Địa chỉ'},
             address_raw: {datatype: DATATYPES.STRING_LONG, label: 'Địa chỉ thô'},
             tax_code: {datatype: DATATYPES.SHORT_STRING, label: 'Mã số thuế'},
+            notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú'},
         }, db);
         this._query_search_fields = ['code', 'name']
     }
