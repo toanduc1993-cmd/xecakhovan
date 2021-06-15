@@ -318,7 +318,18 @@ Vue.component('model-select', {
               }else{
                 vm.items = [];
               }
-              if (vm.default){
+              if (vm.default === 'first'){
+                if (!vm.value && vm.items.length){
+                  vm.val = vm.items[0];
+                  vm.onChange();
+                }
+              }else if (vm.default === 'only'){
+                if (!vm.value && vm.items.length == 1){
+                  vm.val = vm.items[0];
+                  vm.onChange();
+                }
+              }
+              else if (vm.default){
                 vm.items.unshift(vm.default);
               }
               __select_cached[key] = {

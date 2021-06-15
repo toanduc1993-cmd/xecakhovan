@@ -70,7 +70,7 @@ block main
                 #kt_tabs_1.tab-pane.active(role='tabpanel')
                   .form-group
                     label Chủ hàng
-                    model-select(model="wh.storer", v-model="model.owner", label="name")
+                    model-select(model="wh.storer", v-model="model.owner", label="name", default="only")
                   .form-group
                     label Nhà cung cấp
                     model-select(model="product.supplier", v-model="model.supplier", label="name", @change="supplier_change", :disabled="!editable")
