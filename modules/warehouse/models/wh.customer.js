@@ -35,6 +35,16 @@ class WhCustomer extends Model {
         if (args.address == 0){
             args.address = null;
         }
+        if (!args.code){
+            const Sequence = await this.db.getModel('res.sequence');
+            let sequence = await Sequence.findById('wh.customer');
+            let exist = 0
+            do{
+                args.code = await Sequence.generate(sequence, args);
+                exist = await this.count([['code', '=', args.code]]);
+            }while(exist > 0)
+            
+        }
         return super.write(args, options);
     }
 

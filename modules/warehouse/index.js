@@ -34,6 +34,13 @@ root.install = async function(db){
     for(let setting of settings){
         await Setting.write(setting, {write_only: true});
     }
+    const Enum = db.getModel('res.enum');
+    const enums = [
+        {id: 'wh.customer.seq',name: 'Mã khách hàng',module: 'warehouse',category: Enum.categories.SEQUENCE,evalue: 'wh.customer',description: ""},
+    ]
+    for(let e of enums){
+        await Enum.write(e, {write_only: true});
+    }
 }
 /**
  * TODO: navigation are currently shared among all instances
