@@ -15,7 +15,7 @@ script(type="text/x-template", id="tpl_notes")
                 span.kt-widget3__time {{item.updated_at | datetime}}
               span.kt-widget3__status.kt-font-info
             .kt-widget3__body
-              div.kt-widget3__text(v-html="item.html")
+              div(v-html="item.html")
     .kt-form(style="position: relative")
       textarea.form-control(rows="3", v-model="model.content", ref="textbox", placeholder="Use Markdown syntax.")
       div 
