@@ -61,7 +61,8 @@ class Printable extends Model {
     print(model, data, prepare){
         let definitions = model.definition;
         let wb = model.workbook ? model.workbook : new Cell.Workbook(model.template);
-        let cells = wb.getWorksheets().get(model.sheet).getCells();
+        let ws = wb.getWorksheets().get(model.sheet);
+        let cells = ws.getCells();
 
         if (prepare && typeof prepare === 'function'){
             prepare(wb);
@@ -133,6 +134,12 @@ class Printable extends Model {
             }
         }
         wb.calculateFormula();
+        //try to autofit.
+        if (model.read_options._auto_fit !== false){
+            let options = new Cell.AutoFitterOptions();
+            options.setAutoFitMergedCells(true);
+            ws.autoFitRows(options);
+        }
         return wb;
     }
 
