@@ -86,10 +86,17 @@ block script
           client_paging: true
         },
         products: {},
-        domains: { warehouse: '', start: moment().startOf('month').toDate(), end: new Date()},
+        domains: { warehouse: '', product: '', start: moment().startOf('month').toDate(), end: new Date()},
         modelId: '#{modelId}',
       },
       mounted: function(){
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.get("w")){
+          this.domains.warehouse = parseInt(urlParams.get("w"));
+        }
+        if (urlParams.get("p")){
+          this.domains.product = urlParams.get("p");
+        }
         //this.search();
       },
       methods: {
