@@ -58,6 +58,7 @@ block main
                         th(v-show="setting.columns.code !== false", is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
                         th(v-show="setting.columns.owner !== false", ) Chủ hàng 
                         th(v-show="setting.columns.owner !== false", ) Nhà cung cấp
+                        th(is="sorting-cell", title="PTTT", field="payment_method", @sorting="data.sort")
                         th(v-show="setting.columns.notes !== false", ) Ghi chú
                         th(v-show="setting.columns.status !== false", is="sorting-cell", title="Trạng thái", field="status", @sorting="data.sort")
                         th(v-show="setting.columns.expected_delivery !== false", is="sorting-cell", title="Giao hàng dự kiến", field="expected_delivery", @sorting="data.sort")
@@ -72,6 +73,7 @@ block main
                           a(:href="url(item)") {{item.code}}
                         td(v-show="setting.columns.owner !== false") {{item.owner_name}}
                         td(v-show="setting.columns.owner !== false") {{item.supplier_name}}
+                        td() {{item.payment_method_text}}
                         td(v-show="setting.columns.notes !== false") {{item.notes}}
                         td(v-show="setting.columns.status !== false", @click="edit(item)").cursor-pointer 
                           span {{item.status_text}}

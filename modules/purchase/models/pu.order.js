@@ -31,7 +31,26 @@ const status_flow = [
     {from: status.ORDERED, to: status.COMPLETED, perm: auth.ORDER_COMPLETE},
     {from: status.ARRIVED, to: status.COMPLETED, perm: auth.ORDER_COMPLETE},
 ]
-
+const payment_status = {
+    AWAIT: 1,
+    PARTIALLY_PAID: 20,
+    COMPLETED: 80,
+    _properties: {
+        1: {text: 'Chưa thanh toán'},
+        20: {text: 'Đã thanh toán 1 phần'},
+        80: {text: 'Đã thanh toán'},
+    }
+}
+const payment_method = {
+    COD: 1,
+    TRANSFER: 2,
+    DEBT: 3,
+    _properties: {
+        1: {text: 'COD - Thu tiền khi giao hàng'},
+        2: {text: 'Chuyển khoản trước'},
+        3: {text: 'Công nợ'},
+    }
+}
 class PurchaseOrder extends Model {
     constructor(db){
         super("pu_order", {
@@ -42,6 +61,8 @@ class PurchaseOrder extends Model {
             expected_delivery: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Giao hàng dự kiến'},
             owner: {datatype: DATATYPES.INTEGER, required, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
             notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú'},
+            payment_method: {datatype: DATATYPES.SMALLINT, required, label: 'Phương thức thanh toán', default: 0},
+            payment_status: {datatype: DATATYPES.SMALLINT, required, label: 'Trạng thái thanh toán', default: 1},
         }, db);
         this.STATUS = status;
         this.fields.status.options = this.statuses();
@@ -61,6 +82,22 @@ class PurchaseOrder extends Model {
         return Object.keys(status._properties).map(s => {
             return {
                 id: s, text: status._properties[s].text
+            }
+        })
+    }
+
+    payment_methods(){
+        return Object.keys(payment_method._properties).map(s => {
+            return {
+                id: s, text: payment_method._properties[s].text
+            }
+        })
+    }
+
+    payment_statuses(){
+        return Object.keys(payment_status._properties).map(s => {
+            return {
+                id: s, text: payment_status._properties[s].text
             }
         })
     }
@@ -143,6 +180,11 @@ class PurchaseOrder extends Model {
         const Line = this.db.getModel('pu.order.line', this.context);
         const Sequence = this.db.getModel('res.sequence', this.context);
         let lines = data.lines.filter(l => l.quantity > 0);
+        for(let line of lines){
+            if (line.discount_rate > 0){
+                line.discount = Math.floor(line.discount_rate * 100) * line.price / 10000
+            }
+        }
         let current_lines = [];
         
         if (data.id){
@@ -218,6 +260,9 @@ class PurchaseOrder extends Model {
         for(let record of records){
             if (record.status){
                 record.status_text = status._properties[record.status].text;
+            }
+            if (record.payment_method){
+                record.payment_method_text = payment_method._properties[record.payment_method].text;
             }
         }
         return records;

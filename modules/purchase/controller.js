@@ -32,6 +32,7 @@ ctrl.order_form = async function (req, res, next){
             record: req.query.id,
             copy: req.query.copy,
             spendable_categories: await Spendable.categories(),
+            payment_methods: Order.payment_methods(),
         })
     }catch(e){
         next(e)
