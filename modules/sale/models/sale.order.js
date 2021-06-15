@@ -86,6 +86,7 @@ class SaleOrder extends Model {
             payment_method: {datatype: DATATYPES.SMALLINT, required, label: 'Phương thức thanh toán'},
             payment_status: {datatype: DATATYPES.SMALLINT, required, label: 'Trạng thái thanh toán', default: 1},
             discount: {datatype: DATATYPES.FLOAT, label: 'Khuyến mãi', default: 0},
+            discount_rate: {datatype: DATATYPES.PERCENT, label: 'Khuyến mãi (%)', default: 0},
             
             billing_name: {datatype: DATATYPES.STRING, label: 'Tên xuất hóa đơn'},
             billing_address: {datatype: DATATYPES.INTEGER, label: 'Địa chỉ hóa đơn', relationship: {model: 'res.address'}},

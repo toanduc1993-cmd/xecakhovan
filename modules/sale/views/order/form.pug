@@ -99,8 +99,12 @@ block main
                       el-option(value="Chiều")
                       el-option(value="Giờ hành chính")
                   .form-group 
-                    label Khuyến mãi
-                    cleave.form-control(:options="{numeral: true}", v-model="model.discount")
+                    label Chiết khấu
+                    .input-group
+                      cleave.form-control(numeral="true", v-model="model.discount", v-if='!show_discount_percent')
+                      cleave.form-control(numeral="true", v-model="model.discount_rate", v-if='show_discount_percent')
+                      .input-group-append.pointer(@click="show_discount_percent = !show_discount_percent") 
+                        span.input-group-text {{show_discount_percent ? '%': '₫'}}
                   .form-group
                     label Phương thức thanh toán
                     select.form-control(type='text', v-model="model.payment_method")
@@ -529,6 +533,7 @@ block script
           _editable: true,
         },
         availability: {},
+        show_discount_percent: true,
         showAddLine: false,
         dl_history: {
           visible: false,
@@ -572,6 +577,10 @@ block script
           return this.model.lines.reduce((prev, item) => { return prev + item.quantity * (item.price) * (1+item.vat/100)}, 0);
         },
         sum_discount(){
+          if (this.model.discount_rate > 0){
+            let cost = this.model.lines.reduce((prev, item) => { return prev + item.quantity * (item.price - item.discount) * (1+item.vat/100)}, 0);
+            this.model.discount = Math.floor(this.model.discount_rate * 100) * cost / 10000;
+          }
           return (parseFloat(this.model.discount) || 0)+ 
             this.model.lines.reduce((prev, item) => { return prev + item.quantity * (item.discount) * (1+item.vat/100)}, 0);
         },
@@ -919,6 +928,11 @@ block script
               })
               res.data.lines = res.data.lines;
               self.model = res.data;
+              if (self.model.discount_rate > 0){
+
+              }else if (self.model.discount > 0){
+                self.show_discount_percent = false;
+              }
               self.check_availability();
             }).catch(res => {
               console.log(res);
