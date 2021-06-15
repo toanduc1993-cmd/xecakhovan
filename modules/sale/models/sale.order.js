@@ -55,6 +55,9 @@ const status_flow = [
     {from: status.SHIP_STARTED, to: status.SHIP_RETURNED, perm: auth.ORDER_COMPLETE},
     {from: status.SHIP_COMPLETED, to: status.COMPLETED, perm: auth.ORDER_COMPLETE},
     {from: status.SHIP_RETURNED, to: status.COMPLETED, perm: auth.ORDER_COMPLETE},
+    {from: status.REQUESTED, to: status.CANCELED, perm: auth.ORDER_CANCEL},
+    {from: status.SPLITTED, to: status.CANCELED, perm: auth.ORDER_CANCEL},
+    {from: status.APPROVED, to: status.CANCELED, perm: auth.ORDER_CANCEL},
 ]
 const payment_status = {
     AWAIT: 1,
@@ -87,7 +90,7 @@ class SaleOrder extends Model {
             payment_status: {datatype: DATATYPES.SMALLINT, required, label: 'Trạng thái thanh toán', default: 1},
             discount: {datatype: DATATYPES.FLOAT, label: 'Khuyến mãi', default: 0},
             discount_rate: {datatype: DATATYPES.PERCENT, label: 'Khuyến mãi (%)', default: 0},
-            
+
             billing_name: {datatype: DATATYPES.STRING, label: 'Tên xuất hóa đơn'},
             billing_address: {datatype: DATATYPES.INTEGER, label: 'Địa chỉ hóa đơn', relationship: {model: 'res.address'}},
             billing_notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú hóa đơn'},
