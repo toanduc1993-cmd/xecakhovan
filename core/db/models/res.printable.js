@@ -117,7 +117,9 @@ class Printable extends Model {
                         }
                         index++;
                     }
-                    offset += (value.length - 1);
+                    if (value.length > 1){
+                        offset += (value.length - 1);
+                    }
                 }else{
                     if (value == null){
                         value = '';
