@@ -144,7 +144,6 @@ class Model {
         }
         sql += ",\n" + constaints.join(',\n');
         sql += ")";
-        console.log(sql)
         await this.pool.query(sql);
     }
     async init() {

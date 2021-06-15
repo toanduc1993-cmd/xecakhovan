@@ -92,6 +92,12 @@ block main
                   .form-group
                     label Ngày dự kiến
                     date-picker(v-model="model.expected_delivery")
+                  .form-group
+                    label Thời gian giao
+                    el-select(v-model="model.planned_time", filterable, allow-create)
+                      el-option(value="Sáng")
+                      el-option(value="Chiều")
+                      el-option(value="Giờ hành chính")
                   .form-group 
                     label Khuyến mãi
                     cleave.form-control(:options="{numeral: true}", v-model="model.discount")
