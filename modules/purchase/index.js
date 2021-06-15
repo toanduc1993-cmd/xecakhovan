@@ -82,6 +82,7 @@ rt.get('pu-orders-form', '/order', controller.order_form);
 
 rt.get('pu-from-sale', '/source/sale', controller.source_sale);
 rt.get('pu-product', '/product', controller.product);
+rt.get('pu-import', '/import', controller.import);
 
 const fs = require('fs');
 rt.get('pu-get', '/:folder/:file', function(req, res, next){
