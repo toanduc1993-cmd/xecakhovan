@@ -270,6 +270,7 @@ Vue.component('model-select', {
       return {
         busy: false,
         val,
+        req: null,
         items: []
       }
   },
@@ -285,6 +286,7 @@ Vue.component('model-select', {
       domains: function(val){
         //bo check vi neu check thi cho chon dia chi k chay
         this.domains = val;
+        if (this.busy) this.busy = false;
         //why reset?
         //this.val = {id: 0};
         this.remoteSearch();
@@ -292,8 +294,8 @@ Vue.component('model-select', {
   },
   methods: {
       onChange: function () {
-          this.$emit('input', this.val[this.valueKey]);
-          this.$emit('change', this.val, this.model);
+        this.$emit('input', this.val[this.valueKey]);
+        this.$emit('change', this.val, this.model);
       },
       remoteSearch: function(query){
           //todo: share and cache item list.
@@ -311,7 +313,12 @@ Vue.component('model-select', {
             return;
           }
           this.busy = true;
-          this.$http.post(resources.EXECUTE, payload).then(function (res) {
+          this.$http.post(resources.EXECUTE, payload, {before: function(req){
+            if (vm.req){
+              vm.req.abort();
+            }
+            vm.req = req;
+          }}).then(function (res) {
               vm.busy = false;
               if (res.body.ok){
                 vm.items = res.body.result;
@@ -400,22 +407,6 @@ Vue.component('model-search', {
     },
     focus(){
       this.$refs.el.focus();
-    },
-    get(domains){
-      var vm = this;
-      this.$http.post(resources.EXECUTE, {
-        model: this.model, method: 'search', args: [domains, {limit: 1}]
-      }).then(function (res) {
-        if (res.body.ok){
-          vm.items = res.body.result;
-        }else{
-          vm.items = [];
-        }
-        if (vm.default){
-          vm.items.unshift(vm.default);
-        }
-      }, function (res) {
-      })
     },
     remoteSearch: function(query, domains){
       var vm = this;

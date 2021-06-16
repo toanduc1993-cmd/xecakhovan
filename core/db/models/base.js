@@ -228,6 +228,7 @@ class Model {
                             case 'float':
                             case 'smallint':
                             case 'int2':
+                            case 'numeric(4,2)':
                             case 'float(12)': _default = "0"; break;
                             default: _default = "'nil'"; break;
 

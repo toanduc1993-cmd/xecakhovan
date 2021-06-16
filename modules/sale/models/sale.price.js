@@ -24,6 +24,8 @@ class SalePrice extends Model {
             effective_date: { datatype: DATATYPES.TIMESTAMPTZ, required, label: 'Ngày bắt đầu' },
             expires_date: { datatype: DATATYPES.TIMESTAMPTZ, required, label: 'Ngày hết hạn' },
             active: { datatype: DATATYPES.BOOLEAN, required, default: true, label: 'Áp dụng' },
+            vat_included: {datatype: DATATYPES.BOOLEAN, required, default: false, label: 'Giá đã có VAT'},
+            vat_default: {datatype: DATATYPES.PERCENT, required, default: 0, label: 'VAT'},
             opt_exclusive: { datatype: DATATYPES.SMALLINT, required, label: 'SP Ngoài', default: 0 },
         }, db);
     }
@@ -62,7 +64,12 @@ class SalePrice extends Model {
         }
         return rs;
     }
-
+    validate(data, insert){
+        if (!data.vat_default){
+            data.vat_default = 0;
+        }
+        super.validate(data, insert);
+    }
     async write(data, opts) {
         const Line = this.db.getModel('sale.price.item');
         const Storer = this.db.getModel('sale.price.storer');
@@ -145,6 +152,7 @@ class SalePrice extends Model {
         })
         return rs.rows.map(row => {
             row.display_name = `${row.code}.${row.name}`;
+            row.vat = sp.vat_included ? 0 : sp.vat_default;
             row._alert = sp.opt_exclusive == OptExclusive.DISALLOW;
             return row;
         });
