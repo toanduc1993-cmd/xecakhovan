@@ -16,6 +16,8 @@ block subheader
           i.fa.fa-save
         button.btn.btn-icon.btn-primary(@click="add_blank()", title="Thêm dòng", :disabled="!editable")
           i.flaticon2-add-1
+        button.btn.btn-icon.btn-success(@click="dl_upload_open", title="Upload file", v-if="editable")
+          i.fa.fa-file-upload
         print-dialog(title="In báo giá", 
           model="sale.quotation", recordid=record, :category="print_category")
         |&nbsp;&nbsp;&nbsp;&nbsp;
@@ -148,6 +150,22 @@ block main
                 if record
                   notes(oid=modelId + ':' + record, ref='notes')      
   //- include ./dl-history
+  #dl_upload.modal(data-backdrop='static', aria-hidden='false')
+    .modal-dialog.modal-lg
+      .modal-content
+        .modal-header
+          h5.modal-title Import
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+          form#importline(ref="form_import")
+            .form-group
+              label File
+              input.form-control(type="file", name="file")
+            .alert.alert-secondary(role="alert")
+              .alert-text Upload file excel với các cột: product, price, vat, quantity, notes
+        .modal-footer
+          button.btn.btn-primary(type='button', @click="dl_upload_submit") Upload
+          button.btn.btn-default(type='button', data-dismiss='modal') Đóng
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   link(rel='stylesheet', href='/vendors/perfect-scrollbar/perfect-scrollbar.css')
@@ -239,6 +257,48 @@ block script
         //this.check();
       },
       methods: {
+        dl_upload_open(){
+          document.getElementById("importline").reset();
+          $('#dl_upload').modal('show');
+        },
+        dl_upload_submit(){
+          var vm = this;
+          var formData = new FormData(this.$refs.form_import);
+          this.$http.post('#{url("common-read-file")}', formData, {headers: {
+              'Content-Type': 'multipart/form-data'
+          }}).then(res => {
+            let total = res.body.rows.length;
+            for(let row of res.body.rows){
+              vm.execute('product', 'search', [[['code', '=', row.product]], {
+                includes: ['default_uom'], 
+                fields: ['product.*', 'default_uom.display_name']}]).then(res => {
+                if (res.body.ok){
+                  let product = res.body.result[0];
+                  vm.model.lines.push({
+                    product_code: product.code,
+                    product_name: product.name,
+                    product: product.id, 
+                    price: row.price || product.list_price, 
+                    quantity: row.quantity, 
+                    vat: row.vat, 
+                    notes: row.notes,
+                    unit: product.default_uom, 
+                    unit_display_name: product.default_uom_display_name,
+                    selected: false, 
+                    edit: false});
+                }
+                total--;
+                if (total <= 0){
+                  vm.check_availability();
+                }
+              }).catch(r => { total--; })
+            }
+            //check avai when all complete
+            $('#dl_upload').modal('hide');
+          }).catch(res => {
+            toastr.error('Error');
+          });
+        },
         on_saleprice_change(sp, m){
           this.sale_price = sp;
         },

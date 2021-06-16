@@ -1030,6 +1030,7 @@ block script
           this.$http.post('#{url("common-read-file")}', formData, {headers: {
               'Content-Type': 'multipart/form-data'
           }}).then(res => {
+            let total = res.body.rows.length;
             for(let row of res.body.rows){
               vm.execute('product', 'search', [[['code', '=', row.product]], {
                 includes: ['default_uom'], 
@@ -1050,7 +1051,11 @@ block script
                     selected: false, 
                     edit: false});
                 }
-              })
+                total--;
+                if (total <= 0){
+                  vm.check_availability();
+                }
+              }).catch(r => { total--; })
             }
              $('#dl_upload').modal('hide');
           }).catch(res => {
