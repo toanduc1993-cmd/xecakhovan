@@ -370,12 +370,14 @@ block script
           this.$http.post('#{url("common-read-file")}', formData, {headers: {
               'Content-Type': 'multipart/form-data'
           }}).then(res => {
-            for(let row of res.body.rows){
-              vm.execute('product', 'search', [[['code', '=', row.product]], {
-                includes: ['default_uom'], 
-                fields: ['product.*', 'default_uom.display_name']}]).then(res => {
-                if (res.body.ok){
-                  let product = res.body.result[0];
+            let rows = res.body.rows;
+            let codes = res.body.rows.map(r => r.product);
+            vm.execute('product', 'search', [[['code', 'IN', codes]], {
+              includes: ['default_uom'], 
+              fields: ['product.*', 'default_uom.display_name']}]).then(res => {
+              if (res.body.ok){
+                for(let row of rows){
+                  let product = res.body.result.find(p => p.code == row.product);
                   vm.model.lines.push({
                     product_code: product.code,
                     product_name: product.name,
@@ -388,11 +390,12 @@ block script
                     unit: product.default_uom, 
                     unit_display_name: product.default_uom_display_name,
                     selected: false, 
-                    edit: false});
+                    edit: false
+                  });
                 }
-              })
-            }
-             $('#dl_upload').modal('hide');
+              }
+            })
+            $('#dl_upload').modal('hide');
           }).catch(res => {
             toastr.error('Error');
           });
