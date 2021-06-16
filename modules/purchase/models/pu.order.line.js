@@ -40,6 +40,10 @@ class PurchaseOrderLine extends Model {
     }
 
     async search(domains, opts){
+        opts = opts || {};
+        if (!opts.orderBy){
+            opts.orderBy = 'pu_order_line.id ASC';
+        }
         let results = await super.search(domains, opts);
         return results;
     }

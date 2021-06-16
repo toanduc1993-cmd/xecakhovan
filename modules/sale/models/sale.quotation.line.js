@@ -42,6 +42,10 @@ class SaleQuotationLine extends Model {
         return super.write(data, options);
     }
     async search(domains, opts){
+        opts = opts || {};
+        if (!opts.orderBy){
+            opts.orderBy = 'sale_quotation_line.id ASC';
+        }
         let results = await super.search(domains, opts);
         for(let r of results){
             r.vat = r.vat / 100;
