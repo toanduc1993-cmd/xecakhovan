@@ -287,6 +287,7 @@ block script
               if (!l.price){
                 l.price = product.price || product.list_price;
               }
+              l.vat = product.vat;
             }
           }
           let empty = this.model.lines.filter(l => !l.product);
