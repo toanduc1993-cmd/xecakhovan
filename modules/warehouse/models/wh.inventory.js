@@ -385,7 +385,25 @@ class WhInventory extends Model {
         });
         return (rs.rows[0].quantity || 0);
     }
-
+    async instock_by_warehouse(product, owner){
+        let sql =  `SELECT 
+            SUM(i.qty_instock) as quantity, w.id, w.name
+        FROM wh_inventory_line i 
+        JOIN wh_location l ON i.location = l.id
+        LEFT JOIN wh_warehouse w ON l.warehouse = w.id
+        WHERE i.qty_instock > 0 AND i.product = $1
+        `;
+        let params = [product];
+        if (owner){
+            params.push(owner);
+            sql += ` AND i.owner=$${params.length}`;
+        }
+        sql += 'GROUP BY w.id';
+        let rs = await this.pool.query({
+            text: sql, values: params
+        });
+        return rs.rows;
+    }
     async get_location_instock(location, product){
         let query = {
             text: `SELECT SUM(i.quantity) as quantity FROM vw_inventory_instock i

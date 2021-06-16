@@ -184,6 +184,12 @@ class SaleQuotation extends Model {
         }
     }
     async search(domains, options){
+        if (!this._user_can(auth.ALL_STORER)){
+            //dung chung config owner voi module warehouse.
+            const StorerUser = this.db.getModel('wh.storer.user', this.context);
+            let my_storer = await StorerUser.search([['party', '=', this.user.party_id]]);
+            domains = [['owner', 'IN', my_storer.map(s => s.storer)]].concat(domains);
+        }
         let records = await super.search(domains, options);
         for(let record of records){
             if (record.status){

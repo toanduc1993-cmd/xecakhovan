@@ -171,11 +171,13 @@ class SaleOrder extends Model {
                 orderBy: 'none',
             }, {select: 'o.code, o.id, qty_base, COALESCE(issued, 0) as issued'});
             let pending = pending_orders.reduce((prev, item) => { return prev + item.qty_base - item.issued}, 0)
-            let instock = await Inventory.count_instock(product, owner);
+            let instock_data = await Inventory.instock_by_warehouse(product, owner);
+            let instock = instock_data.reduce((prev, item) => {return prev + item.quantity}, 0);
             rs[product] = {
                 pending,
                 instock,
-                pending_detail: pending_orders
+                pending_detail: pending_orders,
+                instock_data,
             }
         }
         return rs;

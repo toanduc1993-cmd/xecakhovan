@@ -107,7 +107,8 @@ block main
                         model-search(model="sale.price", method="products", :args="product_args", v-model="item.product", label="display_name", @change="product_change")
                       td.editable
                         input(v-model.number="item.quantity")
-                      td.text-right {{avail(item, 'instock') | number}}
+                      td.text-right
+                        span.pointer(@click="show_instock_data(availability[item.product])") {{avail(item, 'instock') | number}}
                       td.text-right 
                         a(href="javascript:;", @click="show_pending_detail(availability[item.product])") {{avail(item, 'pending') | number}}
                       td.editable
@@ -129,7 +130,8 @@ block main
                           span
                       td {{item.product_code}}.{{item.product_name}}
                       td.text-right {{item.quantity | number}}
-                      td.text-right {{avail(item, 'instock') | number}}
+                      td.text-right 
+                        span.pointer(@click="show_instock_data(availability[item.product])") {{avail(item, 'instock') | number}}
                       td.text-right 
                         a(href="javascript:;", @click="show_pending_detail(availability[item.product])") {{avail(item, 'pending') | number}}
                       td {{item.unit_display_name}}
@@ -222,7 +224,7 @@ block script
           next_status: [],
           _editable: true,
         },
-        dlpending: {rows: []},
+        dlpending: {rows: [], instocks: []},
         availability: {},
         sale_price: {},
         showAddLine: false,
@@ -264,6 +266,10 @@ block script
         show_pending_detail(data){
           this.dlpending.rows = data.pending_detail;
           $('#dl_pending').modal('show');
+        },
+        show_instock_data(data){
+          this.dlpending.instocks = data.instock_data;
+          $('#dl_instock').modal('show');
         },
         dl_upload_open(){
           document.getElementById("importline").reset();

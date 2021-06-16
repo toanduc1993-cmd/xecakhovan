@@ -213,6 +213,7 @@ block main
                 tbody(v-if="!model.children")
                   template(v-for="item in model.lines")
                     tr(is="row-edit", :item="item",
+                      @instock_click="show_instock_data"
                       :sale_price="model.sale_price",
                       :availability="availability[item.product]", 
                       :onshowdetail="show_pending_detail",
@@ -225,7 +226,7 @@ block main
                       td {{item.product_code}}.{{item.product_name}}
                       td.text-right {{item.quantity | number}}
                       td.text-right 
-                        instock(:source="availability[item.product]", :ordered="item.quantity", :unit="item.unit_obj")
+                        instock(:source="availability[item.product]", :ordered="item.quantity", :unit="item.unit_obj", @click="show_instock_data(availability[item.product])")
                       td.text-right 
                         a(href="javascript:;", @click="show_pending_detail(availability[item.product])") {{avail(item, 'pending') | number}}
                       td {{item.unit_display_name}}
@@ -382,7 +383,7 @@ block script
       td.editable
         input(v-model.number="item.quantity").text-right
       td.text-right
-        span(:class="cls") {{instock | number}}
+        span(:class="cls", @click="instock_click").pointer {{instock | number}}
       td.text-right 
         a(href="javascript:;", @click="show_pending_detail(availability)") {{pending | number}}
       td.editable
@@ -473,6 +474,9 @@ block script
         }
       },
       methods: {
+        instock_click(ev){
+          this.$emit('instock_click', this.availability);
+        },
         show_pending_detail(data){
           this.onshowdetail && this.onshowdetail(data);
         },
@@ -508,7 +512,7 @@ block script
       }
     })
     var com_instock = Vue.component('instock', {
-      template: '<span :class="cls">{{instock | number}}</span>',
+      template: '<span :class="cls" @click="onclick">{{instock | number}}</span>',
       props: {
         source: {type: Object, default: {}},
         ordered: {type: Number, default: 0},
@@ -528,6 +532,7 @@ block script
         cls(){
           let q = this.ordered || 0;
           return {
+            'pointer': true,
             'kt-badge': true,
             'kt-badge--danger': (this.instock < q),
             'kt-badge--success': (this.instock >= (this.pending + q)),
@@ -538,6 +543,9 @@ block script
         }
       },
       methods: {
+        onclick(ev){
+          this.$emit('click', ev);
+        }
       }
     })
     var app = new Vue({
@@ -583,7 +591,7 @@ block script
         },
         dlpayment: {amount: 0, notes: ''},
         sale_price: {},
-        dlpending: {rows: []},
+        dlpending: {rows: [], instocks: []},
       },
       computed: {
         sale_price_domains(){
@@ -659,6 +667,10 @@ block script
         show_pending_detail(data){
           this.dlpending.rows = data.pending_detail;
           $('#dl_pending').modal('show');
+        },
+        show_instock_data(data){
+          this.dlpending.instocks = data.instock_data;
+          $('#dl_instock').modal('show');
         },
         dlpayment_show(show){
           this.dlpayment.amount = 0;
