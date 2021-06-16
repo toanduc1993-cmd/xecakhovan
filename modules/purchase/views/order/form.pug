@@ -524,6 +524,10 @@ block script
               }
             }
           }
+          //add blank lines.
+          if (!this.model.lines.find(l => !l.product)){
+            this.add_blank();
+          }
         },
         //common methods
         remove: function(){
