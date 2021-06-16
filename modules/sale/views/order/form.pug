@@ -1042,7 +1042,7 @@ block script
                     discount: row.discount || 0,
                     discount_rate: row.discount_rate || 0,
                     product: product.id, 
-                    price: product.list_price, 
+                    price: row.price || product.list_price, 
                     quantity: row.quantity, 
                     vat: row.vat, 
                     unit: product.default_uom, 
