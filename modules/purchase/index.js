@@ -59,9 +59,9 @@ root.install = async function(db){
         await POstatus.write(item);
     }
 }
-//const worker = require('./worker');
+const worker = require('./worker');
 root.init = function(app){
-    //worker.listen(app.db);
+    worker.listen(app.db);
 }
 /**
  * TODO: navigation are currently shared among all instances

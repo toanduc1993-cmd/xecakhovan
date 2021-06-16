@@ -10,13 +10,15 @@ const status = {
     APPROVED: 20,
     ORDERED: 30,
     ARRIVED: 40,
+    RECEIVED: 50,
     COMPLETED: 80,
     CANCELED: 90,
     _properties: {
         1:  { text: 'Mới', update: true},
-        20: { text: 'Đã duyệt', can_request: true},
+        20: { text: 'Đã duyệt'},
         30: { text: 'Đã đặt mua', can_request: true},
         40: { text: 'Hàng đã về', can_request: true},
+        50: { text: 'Đã nhập kho'},
         80: { text: 'Hoàn thành'},
         90: { text: 'Hủy'},
     }
@@ -30,6 +32,9 @@ const status_flow = [
     {from: status.ORDERED, to: status.ARRIVED, perm: auth.ORDER_COMPLETE},
     {from: status.ORDERED, to: status.COMPLETED, perm: auth.ORDER_COMPLETE},
     {from: status.ARRIVED, to: status.COMPLETED, perm: auth.ORDER_COMPLETE},
+    {from: status.ORDERED, to: status.RECEIVED, perm: auth.ORDER_COMPLETE},
+    {from: status.ARRIVED, to: status.RECEIVED, perm: auth.ORDER_COMPLETE},
+    {from: status.RECEIVED, to: status.COMPLETED, perm: auth.ORDER_COMPLETE},
 ]
 const payment_status = {
     AWAIT: 1,
