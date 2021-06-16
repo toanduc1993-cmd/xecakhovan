@@ -15,7 +15,7 @@
             tbody
               tr(v-for="item in dlpending.rows")
                 td 
-                  a(href="#") {{item.code}}
+                  a(:href="order_url(item.id)", target="_blank") {{item.code}}
                 td {{item.qty_base - item.issued}}
                 td 
       .modal-footer

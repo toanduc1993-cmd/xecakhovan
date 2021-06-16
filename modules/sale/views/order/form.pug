@@ -1052,6 +1052,9 @@ block script
         url(order){
           return "?id=" + order.id;
         },
+        order_url(id){
+          return this.url({id});
+        },
         dl_upload_open(){
           document.getElementById("importline").reset();
           $('#dl_upload').modal('show');

@@ -526,6 +526,9 @@ block script
             }
           }
         },
+        order_url(id){
+          return `#{url("sale-orders-form")}?id=${id}`;
+        }
         //end methods
       }
     });
