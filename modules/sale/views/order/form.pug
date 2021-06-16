@@ -151,6 +151,7 @@ block main
                       label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                         input(type="checkbox", @change="toggle")
                         span
+                    th(rowspan="2") STT
                     th(rowspan="2", style="min-width: 230px;") Sản phẩm
                     th(colspan="3") Số lượng
                     th(rowspan="2") ĐVT 
@@ -176,11 +177,12 @@ block main
                           :order_id="child.id",
                           :rows="child.receivables")
                         button.btn.btn-sm.btn-success(@click="dlsplit_show(child)", v-show="child._status.split") Tách
-                  tr(v-for="item in child.lines")
+                  tr(v-for="item,index in child.lines")
                     td
                       label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                         input(type="checkbox", v-model="item.selected")
                         span
+                    td {{index+1}}
                     td {{item.product_code}}.{{item.product_name}}
                     td.text-right {{item.quantity | number}}
                     td.text-right 
@@ -211,9 +213,10 @@ block main
                     td
                 //- order has no children
                 tbody(v-if="!model.children")
-                  template(v-for="item in model.lines")
+                  template(v-for="item,index in model.lines")
                     tr(is="row-edit", :item="item",
-                      @instock_click="show_instock_data"
+                      @instock_click="show_instock_data",
+                      :index="index",
                       :sale_price="model.sale_price",
                       :availability="availability[item.product]", 
                       :onshowdetail="show_pending_detail",
@@ -223,6 +226,7 @@ block main
                         label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                           input(type="checkbox", v-model="item.selected")
                           span
+                      td {{index+1}}
                       td {{item.product_code}}.{{item.product_name}}
                       td.text-right {{item.quantity | number}}
                       td.text-right 
@@ -244,7 +248,7 @@ block main
                 tbody
                   tr
                     td
-                    td(colspan="6")
+                    td(colspan="7")
                       strong Tổng giá trị hàng hóa
                     td.text-right 
                       strong {{total_discount | number}}
@@ -255,7 +259,7 @@ block main
                     td
                   tr(v-for="item,i in model.receivables")
                     td
-                    td(colspan="6") {{item.reason}}
+                    td(colspan="7") {{item.reason}}
                     td
                     td
                     td 
@@ -263,7 +267,7 @@ block main
                     td
                   tr
                     td
-                    td(colspan="6") Tổng Khuyến mãi
+                    td(colspan="7") Tổng Khuyến mãi
                     td
                     td
                     td
@@ -271,7 +275,7 @@ block main
                     td
                   tr
                     td
-                    td(colspan="6")
+                    td(colspan="7")
                       strong Tổng thu
                     td
                     td
@@ -374,6 +378,7 @@ block script
         label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
           input(type="checkbox", v-model="item.selected")
           span
+      td {{index+1}}
       td(@click="show_editor()", v-show="!change_product") {{item.product_code}}.{{item.product_name}}
       td.editable(v-show="change_product")
         model-search(model="sale.price", method="products", :args="product_args", 
@@ -430,6 +435,7 @@ block script
         item: {type: Object, required: true},
         availability: {type: Object, default: {}},
         sale_price: {},
+        index: {},
         onproductchange: {},
         onshowdetail: {},
       },

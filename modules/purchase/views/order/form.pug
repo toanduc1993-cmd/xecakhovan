@@ -97,6 +97,7 @@ block main
                       label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                         input(type="checkbox", @change="toggle")
                         span
+                    th STT
                     th(style="min-width: 230px;") Sản phẩm
                     th() Số lượng
                     th() ĐVT 
@@ -109,12 +110,13 @@ block main
                     th()
                  
                 tbody
-                  template(v-for="item in model.lines")
+                  template(v-for="item,index in model.lines")
                     tr(v-if="item.edit===true")
                       td
                         label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                           input(type="checkbox", v-model="item.selected")
                           span
+                      td {{index+1}}
                       td(is="product", v-model="item.product", @change="product_change", :text="item.product_name")
                       td.editable
                         input(v-model.number="item.quantity")
@@ -138,6 +140,7 @@ block main
                         label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                           input(type="checkbox", v-model="item.selected")
                           span
+                      td {{index+1}}
                       td {{item.product_code}}.{{item.product_name}}
                       td.text-right {{item.quantity | number}}
                       td {{item.unit_display_name}}
@@ -155,7 +158,7 @@ block main
                 tbody
                   tr
                     td
-                    td(colspan="5")
+                    td(colspan="6")
                       strong Tổng giá trị hàng hóa
                     td.text-right 
                       strong {{total_discount | number}}
@@ -166,7 +169,7 @@ block main
                     td
                   tr(v-for="item,i in model.spendables")
                     td
-                    td(colspan="5") {{item.reason}}
+                    td(colspan="6") {{item.reason}}
                     td
                     td
                     td 
@@ -174,7 +177,7 @@ block main
                     td
                   tr
                     td
-                    td(colspan="5")
+                    td(colspan="6")
                       strong Tổng chi
                     td
                     td
