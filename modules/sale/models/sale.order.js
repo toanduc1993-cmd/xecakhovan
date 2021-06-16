@@ -161,7 +161,7 @@ class SaleOrder extends Model {
         const Line = this.db.getModel('sale.order.line');
         const Inventory = this.db.getModel('wh.inventory');
         for(let product of product_ids){
-            let pending = await Line._search([
+            let pending_orders = await Line._search([
                 ['order_id', '<>', order_id], 
                 ['product', '=', product],
                 ['o.status', '>', 1],
@@ -169,12 +169,13 @@ class SaleOrder extends Model {
             ], {
                 joins: [{to: 'sale.order', by: 'order_id', as: 'o'}],
                 orderBy: 'none',
-            }, {select: 'SUM(qty_base - COALESCE(issued, 0)) AS quantity'});
-            pending = pending[0];
+            }, {select: 'o.code, o.id, qty_base, COALESCE(issued, 0) as issued'});
+            let pending = pending_orders.reduce((prev, item) => { return prev + item.qty_base - item.issued}, 0)
             let instock = await Inventory.count_instock(product, owner);
             rs[product] = {
-                pending: pending ? parseInt(pending.quantity) : 0,
+                pending,
                 instock,
+                pending_detail: pending_orders
             }
         }
         return rs;

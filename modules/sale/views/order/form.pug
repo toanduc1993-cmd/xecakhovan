@@ -214,7 +214,9 @@ block main
                   template(v-for="item in model.lines")
                     tr(is="row-edit", :item="item",
                       :sale_price="model.sale_price",
-                      :availability="availability[item.product]", :onproductchange="product_change")
+                      :availability="availability[item.product]", 
+                      :onshowdetail="show_pending_detail",
+                      :onproductchange="product_change")
                     tr(v-if="item.edit !== true")
                       td
                         label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
@@ -224,7 +226,8 @@ block main
                       td.text-right {{item.quantity | number}}
                       td.text-right 
                         instock(:source="availability[item.product]", :ordered="item.quantity", :unit="item.unit_obj")
-                      td.text-right {{avail(item, 'pending') | number}}
+                      td.text-right 
+                        a(href="javascript:;", @click="show_pending_detail(availability[item.product])") {{avail(item, 'pending') | number}}
                       td {{item.unit_display_name}}
                       td.text-right {{item.price | number}}
                       td.text-right {{item.discount | number}}
@@ -287,6 +290,7 @@ block main
   include ./dl-split
   include ./dl-receivable
   include ./dl-payment
+  include ./dl-pending
   #dl_upload.modal(data-backdrop='static', aria-hidden='false')
     .modal-dialog.modal-lg
       .modal-content
@@ -379,7 +383,8 @@ block script
         input(v-model.number="item.quantity").text-right
       td.text-right
         span(:class="cls") {{instock | number}}
-      td.text-right {{pending | number}}
+      td.text-right 
+        a(href="javascript:;", @click="show_pending_detail(availability)") {{pending | number}}
       td.editable
         model-select(model="product", v-model="item.unit", :domains="item.product", 
           @change="unit_change",
@@ -425,6 +430,7 @@ block script
         availability: {type: Object, default: {}},
         sale_price: {},
         onproductchange: {},
+        onshowdetail: {},
       },
       data: function(){
         var unit = this.item.unit_obj || {rate: 1, factor: 1}
@@ -467,6 +473,9 @@ block script
         }
       },
       methods: {
+        show_pending_detail(data){
+          this.onshowdetail && this.onshowdetail(data);
+        },
         product_blur(){
           if (this.item.product){
             this.change_product = false;
@@ -574,6 +583,7 @@ block script
         },
         dlpayment: {amount: 0, notes: ''},
         sale_price: {},
+        dlpending: {rows: []},
       },
       computed: {
         sale_price_domains(){
@@ -646,6 +656,10 @@ block script
         //this.check();
       },
       methods: {
+        show_pending_detail(data){
+          this.dlpending.rows = data.pending_detail;
+          $('#dl_pending').modal('show');
+        },
         dlpayment_show(show){
           this.dlpayment.amount = 0;
           this.dlpayment.notes = '';

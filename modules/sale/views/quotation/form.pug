@@ -108,7 +108,8 @@ block main
                       td.editable
                         input(v-model.number="item.quantity")
                       td.text-right {{avail(item, 'instock') | number}}
-                      td.text-right {{avail(item, 'pending') | number}}
+                      td.text-right 
+                        a(href="javascript:;", @click="show_pending_detail(availability[item.product])") {{avail(item, 'pending') | number}}
                       td.editable
                         model-select(model="product", v-model="item.unit", :domains="item.product", 
                           method="get_units", label="name")
@@ -129,7 +130,8 @@ block main
                       td {{item.product_code}}.{{item.product_name}}
                       td.text-right {{item.quantity | number}}
                       td.text-right {{avail(item, 'instock') | number}}
-                      td.text-right {{avail(item, 'pending') | number}}
+                      td.text-right 
+                        a(href="javascript:;", @click="show_pending_detail(availability[item.product])") {{avail(item, 'pending') | number}}
                       td {{item.unit_display_name}}
                       td.text-right {{item.price | number}}
                       td.text-right {{item.vat}}
@@ -150,6 +152,7 @@ block main
                 if record
                   notes(oid=modelId + ':' + record, ref='notes')      
   //- include ./dl-history
+  include ../order/dl-pending
   #dl_upload.modal(data-backdrop='static', aria-hidden='false')
     .modal-dialog.modal-lg
       .modal-content
@@ -219,6 +222,7 @@ block script
           next_status: [],
           _editable: true,
         },
+        dlpending: {rows: []},
         availability: {},
         sale_price: {},
         showAddLine: false,
@@ -257,6 +261,10 @@ block script
         //this.check();
       },
       methods: {
+        show_pending_detail(data){
+          this.dlpending.rows = data.pending_detail;
+          $('#dl_pending').modal('show');
+        },
         dl_upload_open(){
           document.getElementById("importline").reset();
           $('#dl_upload').modal('show');
