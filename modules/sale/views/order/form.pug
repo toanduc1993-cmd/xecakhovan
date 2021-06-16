@@ -475,6 +475,8 @@ block script
         product_change(p){
           this.item.product_code = p.code;
           this.item.product_name = p.name;
+          this.item.vat = p.vat;
+          this.item.quantity = 1;
           this.change_product = false;
           if (this.onproductchange){
             this.onproductchange(p);
@@ -591,15 +593,30 @@ block script
           return this.model.lines.reduce((prev, curr) => { return prev + curr.discount}, 0);
         },
         total_cost(){
-          return this.model.lines.reduce((prev, item) => { return prev + item.quantity * (item.price) * (1+item.vat/100)}, 0);
+          return this.model.lines.reduce((prev, item) => { 
+            let t = item.quantity * (item.price) * (1+item.vat/100);
+            return prev + (isNaN(t) ? 0 : t);
+          }, 0);
         },
         sum_discount(){
           if (this.model.discount_rate > 0){
-            let cost = this.model.lines.reduce((prev, item) => { return prev + item.quantity * (item.price - item.discount) * (1+item.vat/100)}, 0);
+            let cost = this.model.lines.reduce((prev, item) => { 
+              let t = item.quantity * (item.price - item.discount) * (1+item.vat/100);
+              if (isNaN(t)){
+                return prev;
+              }
+              return prev + t;
+            }, 0);
             this.model.discount = Math.floor(this.model.discount_rate * 100) * cost / 10000;
           }
           return (parseFloat(this.model.discount) || 0)+ 
-            this.model.lines.reduce((prev, item) => { return prev + item.quantity * (item.discount) * (1+item.vat/100)}, 0);
+            this.model.lines.reduce((prev, item) => { 
+              let t = item.quantity * (item.discount) * (1+item.vat/100);
+              if (isNaN(t)){
+                return prev;
+              }
+              return prev + t
+            }, 0);
         },
         sum_receivable(){
           let total = 0;
@@ -782,6 +799,7 @@ block script
           if (!product.price && (product._alert == true || this.sale_price.opt_exclusive == 2)){
             toastr.error('Bạn đang thêm sản phẩm không có trong bảng giá');
           }
+          //co nen de doan code nay nua hay khong?
           for(var l of this.model.lines){
             if (l.product == product.id){
               if (!l.unit){
