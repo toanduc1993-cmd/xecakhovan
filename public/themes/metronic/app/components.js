@@ -28,12 +28,13 @@ Vue.component('search-box', {
     }
     return {
       keyword: '',
-      dialog: {visible: false, field: null, operator: '='},
+      dialog: {visible: false, field: null, operator: '=', value: ''},
       operators: {
         'number': ['=', '>', '<', '>=', '<=', '<>'],
         'string': ['=', '<>', 'LIKE', 'iLIKE'],
         'date': ['=', '>', '<', '>=', '<=', '<>'],
         'other': ['=', '<>'],
+        select: ['=', '<>', 'IN'],
       },
       cols: [],
       domains: [],
@@ -60,9 +61,9 @@ Vue.component('search-box', {
     ops: function(){
       var f = this.cols.find(f => f.name == this.dialog.field);
       if (f){
-        if ((f.options && f.options.length > 0) ||
-          f.relationship
-        ){
+        if (f.options && f.options.length > 0){
+          return this.operators.select;
+        }else if (f.relationship){
           return this.operators.other;
         }
         var datatype = f.datatype.toLowerCase();
@@ -180,6 +181,14 @@ Vue.component('search-box', {
         this.dialog.display_field = f.display_field;
         this.dialog.value='';
       }
+    },
+    op_change(domain, ev){
+      if (ev.target.value == 'IN'){
+        domain.value = [domain.value];
+      }else if (Array.isArray(domain.value)){
+        domain.value = domain.value[0] || '';
+      }
+      domain.operator = ev.target.value;
     },
     del: function(i){
       this.domains.splice(i, 1);
