@@ -358,9 +358,7 @@ block script
               if (!l.unit){
                 l.unit = product.default_uom;
               }
-              if (!l.price){
-                l.price = product.price || product.list_price;
-              }
+              l.price = product.price || product.list_price;
               l.vat = product.vat;
             }
           }
