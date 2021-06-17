@@ -60,6 +60,11 @@ class Printable extends Model {
      */
     print(model, data, prepare){
         let definitions = model.definition;
+        definitions.sort((a, b) => {
+            if (a.cols && !b.cols) return 1;
+            if (b.cols && !a.cols) return -1;
+            return 0;
+        })
         let wb = model.workbook ? model.workbook : new Cell.Workbook(model.template);
         let ws = wb.getWorksheets().get(model.sheet);
         let cells = ws.getCells();
