@@ -256,34 +256,43 @@ class Model {
         extra = extra || {}
         if (extra.select){
             field = extra.select;
-        }else if (options.fields) {
-            let select_fields = this.selectable.filter(c => options.fields.includes(c) && (!options.includes || !options.includes.includes(c)))
-                .map(c => {
-                    if (c == `${this.tableName}.*`) {
+        }else{
+            if (options.fields) {
+                let select_fields = this.selectable.filter(c => options.fields.includes(c) && (!options.includes || !options.includes.includes(c)))
+                    .map(c => {
+                        if (c == `${this.tableName}.*`) {
+                            return c;
+                        }
+                        if (c.indexOf(`${this.tableName}.`) == 0) {
+                            c = `${c} as ${c.replace(`${this.tableName}.`, '')}`;
+                        } else if (c.indexOf('.') >= 0) {
+                            c = `${c} as ${c.replace('_id.id', '_id').replace('.', '_')}`;
+                        }
                         return c;
+                    });
+                //should validate fields of join table?
+                if (options.joins) {
+                    for(let join of options.joins){
+                        for(let f of options.fields){
+                            if (!join.as){
+                                join.as = join.by;
+                            }
+                            if (f.indexOf(join.as + '.') == 0){
+                                select_fields.push(`${escapeIdentifier(f)} AS ${escapeIdentifier(f.replace('.', '_'))}`);
+                            }
+                        }    
                     }
-                    if (c.indexOf(`${this.tableName}.`) == 0) {
-                        c = `${c} as ${c.replace(`${this.tableName}.`, '')}`;
-                    } else if (c.indexOf('.') >= 0) {
-                        c = `${c} as ${c.replace('_id.id', '_id').replace('.', '_')}`;
-                    }
-                    return c;
-                });
-            //should validate fields of join table?
-            if (options.joins) {
-                for(let join of options.joins){
-                    for(let f of options.fields){
-                        if (!join.as){
-                            join.as = join.by;
-                        }
-                        if (f.indexOf(join.as + '.') == 0){
-                            select_fields.push(`${escapeIdentifier(f)} AS ${escapeIdentifier(f.replace('.', '_'))}`);
-                        }
-                    }    
                 }
+                field = select_fields.join(',');
             }
-            field = select_fields.join(',');
-        }
+            if (options.distinct === true){
+                field = `DISTINCT ` + field;
+            }else if (options.distinct){
+                field = `DISTINCT ${escapeIdentifier(options.distinct)}, ` + field;
+            }else if (options.distinct_on){
+                field = `DISTINCT ON (${escapeIdentifier(options.distinct_on)}) ${this.tableName}.id,` + field;
+            }
+        } 
         //neu co truong tim kiem trung va model co dinh nghia danh sach cac truong de tim kiem
         if (options.q && this._query_search_fields) {
             for (let i = 0; i < this._query_search_fields.length - 1; i++) {
@@ -303,13 +312,6 @@ class Model {
         }
         let sql = utils.evalPrefix(domains);
         let where = sql.text;
-        if (options.distinct === true){
-            field = `DISTINCT ` + field;
-        }else if (options.distinct){
-            field = `DISTINCT ${escapeIdentifier(options.distinct)}, ` + field;
-        }else if (options.distinct_on){
-            field = `DISTINCT ON (${escapeIdentifier(options.distinct_on)}) ${this.tableName}.id,` + field;
-        }
         sql.text = `SELECT ${field} FROM ${this.tableName}`;
         if (options.includes) {
             for (let column of options.includes) {
@@ -380,7 +382,15 @@ class Model {
         delete options.limit;
         delete options.offset;
         delete options.lock_update;
-        let result = await this._search(domains, options, {select: "COUNT(*) AS total"});
+        let s = 'COUNT(*) AS total';
+        if (options.distinct === true){
+            s = `COUNT(DISTINCT id) AS total`;
+        }else if (options.distinct){
+            s = `COUNT(DISTINCT ${escapeIdentifier(options.distinct)}) AS total`;
+        }else if (options.distinct_on){
+            s = `COUNT(DISTINCT ${escapeIdentifier(options.distinct_on)}) AS total`;
+        }
+        let result = await this._search(domains, options, {select: s});
         return parseInt(result[0].total);
     }
     beforeUpdate(args, model) {

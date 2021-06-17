@@ -273,7 +273,7 @@ class PurchaseOrder extends Model {
             domains.push('|');
             domains.push(['product.code', 'ilike', search_by_product[2]])
             domains.push(['product.name', 'ilike', search_by_product[2]])
-            domains = domains.filter(d => d != search_by_product);
+            domains.splice(domains.indexOf(search_by_product), 1);
         }
         let records = await super.search(domains, options);
         for(let record of records){
