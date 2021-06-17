@@ -69,7 +69,7 @@ block main
                     tbody
                       tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
                         td 
-                          a(:href="url_pu(item)", target="_blank") {{item.o_code}}
+                          a(:href="url_po(item)", target="_blank") {{item.o_code}}
                         td.text-right {{item.quantity | number}}
                         td {{item.unit_display_name}}
                         td.text-right {{item.price | number}}
