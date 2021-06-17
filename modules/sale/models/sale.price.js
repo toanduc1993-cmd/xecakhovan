@@ -147,6 +147,7 @@ class SalePrice extends Model {
         ORDER BY product.id DESC
         LIMIT $${_where.values.length}
         `
+        console.log(sql);
         let rs = await this.pool.query({
             text: sql,
             values: _where.values

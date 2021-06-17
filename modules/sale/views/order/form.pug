@@ -1069,7 +1069,7 @@ block script
             let total = res.body.rows.length;
             let rows = res.body.rows;
             let codes = res.body.rows.map(r => r.product);
-            vm.execute('sale.price', 'products', [[['code', 'IN', codes]], {}]).then(res => {
+            vm.execute('sale.price', 'products', [[['code', 'IN', codes]], {sale_price: this.model.sale_price}]).then(res => {
               if (res.body.ok){
                 for(let row of rows){
                   let product = res.body.result.find(p => p.code == row.product);
