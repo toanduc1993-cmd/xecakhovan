@@ -287,9 +287,7 @@ block script
             let total = res.body.rows.length;
             let rows = res.body.rows;
             let codes = res.body.rows.map(r => r.product);
-            vm.execute('product', 'search', [[['code', 'IN', codes]], {
-              includes: ['default_uom'], 
-              fields: ['product.*', 'default_uom.display_name']}]).then(res => {
+            vm.execute('sale.price', 'products', [[['code', 'IN', codes]], {}]).then(res => {
               if (res.body.ok){
                 for(let row of rows){
                   let product = res.body.result.find(p => p.code == row.product);
@@ -297,12 +295,12 @@ block script
                     product_code: product.code,
                     product_name: product.name,
                     product: product.id, 
-                    price: row.price || product.list_price, 
+                    price: row.price || product.price || product.list_price, 
                     quantity: row.quantity, 
                     vat: row.vat, 
                     notes: row.notes,
                     unit: product.default_uom, 
-                    unit_display_name: product.default_uom_display_name,
+                    unit_display_name: product.unit_name,
                     selected: false, 
                     edit: false});
                 }
