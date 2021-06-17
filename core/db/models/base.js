@@ -303,7 +303,13 @@ class Model {
         }
         let sql = utils.evalPrefix(domains);
         let where = sql.text;
-        
+        if (options.distinct === true){
+            field = `DISTINCT ` + field;
+        }else if (options.distinct){
+            field = `DISTINCT ${escapeIdentifier(options.distinct)}, ` + field;
+        }else if (options.distinct_on){
+            field = `DISTINCT ON (${escapeIdentifier(options.distinct_on)}) _distinct_key,` + field;
+        }
         sql.text = `SELECT ${field} FROM ${this.tableName}`;
         if (options.includes) {
             for (let column of options.includes) {
