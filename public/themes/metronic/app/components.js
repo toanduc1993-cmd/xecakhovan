@@ -431,7 +431,7 @@ Vue.component('model-search', {
         args: [domains || [], {limit: 25, q: query}],
       }
       if (this.args.length){
-        payload.args = this.args;
+        payload.args = JSON.parse(JSON.stringify(this.args));
         if (!payload.args[1]) {payload.args[1] = {limit: 25}}
         payload.args[1].q = query;
         if (domains){

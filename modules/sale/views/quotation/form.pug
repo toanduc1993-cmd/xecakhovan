@@ -105,8 +105,7 @@ block main
                           input(type="checkbox", v-model="item.selected")
                           span
                       td {{index+1}}
-                      td.editable
-                        model-search(model="sale.price", method="products", :args="product_args", v-model="item.product", label="display_name", @change="product_change")
+                      td(is="product", v-model="item.product", @change="product_change", :text="item.product_name", :product_args="product_args")
                       td.editable
                         input(v-model.number="item.quantity")
                       td.text-right
@@ -188,6 +187,7 @@ block script
   include /components/searchBox
   include /components/notes
   include /components/customerQuickCreate
+  include ../com/product
   //- include ./dl-inventory
   script(src="/vendors/vue-element/element.min.js")
   script(src="/vendors/perfect-scrollbar/perfect-scrollbar.min.js")

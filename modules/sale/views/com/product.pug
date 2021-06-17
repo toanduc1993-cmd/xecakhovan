@@ -1,0 +1,44 @@
+script(type="text/x-template", id="tpl-product-selector")
+  td(@click="edit=true", :class="cls") 
+    span(v-show="!edit") {{display_name}}
+    model-search(v-show="edit", model="sale.price", @input="oninput", 
+      method="products", :args="product_args", 
+      v-model="value", 
+      label="display_name", @change="onchange", @blur="onblur")
+script.
+  Vue.component('product', {
+    template: '#tpl-product-selector',
+    props: {
+      value: {},
+      text: {},
+      product_args: {},
+    },
+    data: function(){
+      return {
+        edit: !this.value,
+        display_name: this.text,
+      }
+    },
+    computed: {
+      cls: function(){
+        return {
+          editable: this.edit
+        }
+      },
+    },
+    methods: {
+      onblur(){
+        if (this.value){
+          this.edit = false;
+        }
+      },
+      onchange(p, v){
+        this.display_name = p.display_name;
+        this.edit = false;
+        this.$emit('change', p, v);
+      },
+      oninput(e){
+        this.$emit('input', e);
+      }
+    }
+  })
