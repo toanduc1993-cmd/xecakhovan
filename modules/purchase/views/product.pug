@@ -68,7 +68,8 @@ block main
                         th Trạng thái
                     tbody
                       tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
-                        td {{item.o_code}}
+                        td 
+                          a(:href="url_pu(item)", target="_blank") {{item.o_code}}
                         td.text-right {{item.quantity | number}}
                         td {{item.unit_display_name}}
                         td.text-right {{item.price | number}}
@@ -95,7 +96,8 @@ block main
                         th Trạng thái
                     tbody
                       tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
-                        td {{item.o_code}}
+                        td 
+                          a(:href="url_order(item)", target="_blank") {{item.o_code}}
                         td.text-right {{item.quantity | number}}
                         td {{item.unit_display_name}}
                         td.text-right {{item.price | number}}
@@ -193,8 +195,11 @@ block script
         _export: function(){
           this.$refs.datasource.export();
         },
-        url(item){
-          
+        url_po(item){
+          return `#{url("pu-orders-form")}?id=${item.order_id}`;
+        },
+        url_order(item){
+          return `#{url("sale-orders-form")}?id=${item.order_id}`;
         },
         edit: function(item){
           
