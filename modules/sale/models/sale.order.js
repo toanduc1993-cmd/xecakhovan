@@ -433,6 +433,9 @@ class SaleOrder extends Model {
         
         //before discount
         data.total_cost = this._calc_cost(lines);
+        if (!data.discount){
+            data.discount = 0;
+        }
         if (data.discount > data.total_cost){
             throw new Error('Giá trị khuyến mại lớn hơn đơn hàng');
         }
