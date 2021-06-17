@@ -138,6 +138,7 @@ class Printable extends Model {
         if (model.read_options._auto_fit !== false){
             let options = new Cell.AutoFitterOptions();
             options.setAutoFitMergedCells(true);
+            options.setOnlyAuto(true);
             ws.autoFitRows(options);
         }
         return wb;
