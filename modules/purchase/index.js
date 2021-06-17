@@ -31,7 +31,7 @@ root.install = async function(db){
         {id: 'pu.order.print',name: 'Đơn mua',module: 'pu',category: Enum.categories.PRINTABLE,evalue: 'pu.order',description: ""},
     ]
     const settings = [
-        //{id: 'kiotviet.api.retailer', name: 'Retailer', description: '', category: 'kiotviet.api', module: 'wh',datatype:'string', _value: ' '},
+        {id: 'pu.default_vat', name: 'VAT mặc định (%)', description: '', category: 'pu.default', module: 'pu',datatype:'number', _value: '10'},
     ]
     for(let setting of settings){
         await Setting.write(setting, {write_only: true});

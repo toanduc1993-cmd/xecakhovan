@@ -27,12 +27,15 @@ ctrl.order_form = async function (req, res, next){
         req.required(_actions.VIEW_ORDER);
         const Order = req.db.getModel("pu.order", {user: req.user});
         const Spendable = req.db.getModel('pu.spendable');
+        const Setting = req.db.getModel("res.setting");
+        let settings = await Setting.read_to_object('pu.default');
         res.render('purchase:order/form', {
             statuses: Order.statuses(),
             record: req.query.id,
             copy: req.query.copy,
             spendable_categories: await Spendable.categories(),
             payment_methods: Order.payment_methods(),
+            settings,
         })
     }catch(e){
         next(e)

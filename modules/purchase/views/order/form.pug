@@ -2,6 +2,7 @@ extends /layout
 block vars
   - var title = 'Đơn mua'
   - var modelId = "pu.order"
+  - var default_vat = settings['pu.default_vat'] || 0
 block subheader
   #kt_subheader.kt-subheader.kt-grid__item
     .kt-subheader__main
@@ -488,7 +489,7 @@ block script
           return this.$http.post(resources.EXECUTE, {model, method, args});
         },
         add_blank(){
-          this.model.lines.push({price: 0, product_cogs: 0, selected: false, status: 1, vat: 0, edit: true});
+          this.model.lines.push({price: 0, product_cogs: 0, selected: false, status: 1, vat: #{default_vat}, edit: true});
         },
         line_delete(){
           this.model.lines = this.model.lines.filter(l => !l.selected);
