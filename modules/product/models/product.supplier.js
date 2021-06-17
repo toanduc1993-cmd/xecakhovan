@@ -15,6 +15,7 @@ class Supplier extends Model {
             tax_id: {datatype: DATATYPES.STRING, label: 'Mã số thuế'},
             address: {datatype: DATATYPES.INTEGER, relationship: {model: 'res.address'}, label: 'Địa chỉ'},
         }, db);
+        this._query_search_fields = ['name', 'code', 'fullname'];
     }
 
     permissions(){
