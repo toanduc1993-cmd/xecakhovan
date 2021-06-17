@@ -261,6 +261,20 @@ class PurchaseOrder extends Model {
         }
     }
     async search(domains, options){
+        options = options || {};
+        let search_by_product = domains.find(d => d[0] == 'product');
+        if (search_by_product){
+            if (!options.joins){
+                options.joins = [];
+            }
+            options.distinct_on = 'pu_order.id';
+            options.joins.push({to: 'pu.order.line', by: 'id', column: 'order_id', as: 'line'});
+            options.joins.push({to: 'product', by: 'line.product', column: 'id', as: 'product'});
+            domains.push('|');
+            domains.push(['product.code', 'ilike', search_by_product[2]])
+            domains.push(['product.name', 'ilike', search_by_product[2]])
+            domains = domains.filter(d => d != search_by_product);
+        }
         let records = await super.search(domains, options);
         for(let record of records){
             if (record.status){

@@ -7,7 +7,9 @@ block subheader
     .kt-subheader__main
       a.btn.btn-label-success.btn-bold(href=url('sale-orders-form'))
         | Thêm
-      search-box(model=modelId, v-model="domains", :search-fields="search_fields" daterange='sale_order.created_at', ref="searchbox")
+      search-box(model=modelId, v-model="domains", 
+        :custom-fields="custom_search",
+        :search-fields="search_fields" daterange='sale_order.created_at', ref="searchbox")
     .kt-subheader__toolbar
       .kt-subheader__wrapper
         print-dialog(category="sale.order.misa", :onprint="onprint")
@@ -128,6 +130,7 @@ block script
         },
         domains: [],
         search_fields: ['sale_order.code', 'customer.name'],
+        custom_search: [{label: "Sản phẩm", field: 'product', value: '', operator: 'iLIKE', ops_type: 'other', ops: ['iLIKE']}],
         modelId: '#{modelId}',
         modal: {
           title: "",

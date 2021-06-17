@@ -308,7 +308,7 @@ class Model {
         }else if (options.distinct){
             field = `DISTINCT ${escapeIdentifier(options.distinct)}, ` + field;
         }else if (options.distinct_on){
-            field = `DISTINCT ON (${escapeIdentifier(options.distinct_on)}) _distinct_key,` + field;
+            field = `DISTINCT ON (${escapeIdentifier(options.distinct_on)}) ${this.tableName}.id,` + field;
         }
         sql.text = `SELECT ${field} FROM ${this.tableName}`;
         if (options.includes) {
