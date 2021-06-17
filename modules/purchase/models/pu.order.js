@@ -387,6 +387,7 @@ class PurchaseOrder extends Model {
                     drop_point: destination.address,
                     reference: order.code,
                     planned_date: order.expected_delivery,
+                    planned_time: opts.planned_time,
                     notes: order.notes,
                     receiver_name: supplier.name,
                     receiver_phone: supplier.phone, //so dien thoai lay hang.
