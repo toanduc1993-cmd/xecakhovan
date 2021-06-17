@@ -1396,6 +1396,7 @@ class WhInventory extends Model {
             }
             let total_amount = 0;
             let total_after_discount = 0;
+            let last_ship_date, first_ship_date, last_receive_date, first_receive_date;
             for(let item of items){
                 item.qty_approved_unit = Unit.to_unit_quantity({factor: item.unit_factor, rate: item.unit_rate}, item.qty_approved);
                 item.base_unit = await Product.get_base_unit(item.product);
@@ -1406,7 +1407,29 @@ class WhInventory extends Model {
                 item.unit = {
                     name: item.unit_display_name
                 }
+                if (item.ship_date){
+                    let ship_date = moment(item.ship_date);
+                    if (!last_ship_date || moment(last_ship_date).isBefore(ship_date)){
+                        last_ship_date = item.ship_date;
+                    }
+                    if (!first_ship_date || moment(first_ship_date).isAfter(ship_date)){
+                        first_ship_date = item.ship_date;
+                    }
+                }
+                if (item.receive_date){
+                    let receive_date = moment(item.receive_date);
+                    if (!last_receive_date || moment(last_receive_date).isBefore(receive_date)){
+                        last_receive_date = item.receive_date;
+                    }
+                    if (!first_receive_date || moment(first_receive_date).isAfter(receive_date)){
+                        first_receive_date = item.receive_date;
+                    }
+                }
             }
+            record.last_ship_date = last_ship_date;
+            record.first_ship_date = first_ship_date;
+            record.last_receive_date = last_receive_date;
+            record.first_receive_date = first_receive_date;
             if (options.group_product == true){
                 let _group = {};
                 for(let item of items){
@@ -1453,16 +1476,13 @@ class WhInventory extends Model {
             if (!record.supplier){
                 record.supplier = {};
             }
-            console.log(options)
             if (options.get_order){
                 const WhOrder = this.db.getModel('sale.order.inventory');
                 let map = await WhOrder.first([['inventory', '=', record.id]]);
-                console.log(map)
                 if (map){
                     const Order = this.db.getModel('sale.order', this.context);
                     let order = await Order._read_for_print([['id', '=', map.id]]);
                     record.order = order[0];
-                    console.log(order);
                 }
             }
         }
