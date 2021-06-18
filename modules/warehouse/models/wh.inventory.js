@@ -481,6 +481,7 @@ class WhInventory extends Model {
         //validate each line
         const Unit = this.db.getModel('res.unit');
         const Location = this.db.getModel("wh.location");
+        const effective_date = new Date();
         for(let line of lines){
             if (!line.loc_from){
                 throw new Error('Chưa chọn vị trí trong kho');
@@ -560,7 +561,7 @@ class WhInventory extends Model {
                         status: this.line_status.SHIPPED.id,
                         qty_approved: line.qty_approved,
                         loc_from: line.loc_from,
-                        ship_date: line.ship_date || new Date()
+                        ship_date: line.ship_date || effective_date,
                     }, {_client});
                     _line = _current;
                     _line.loc_from = line.loc_from;
@@ -583,7 +584,7 @@ class WhInventory extends Model {
                     _new_line.quantity = line._approved;
                     _new_line.status = this.line_status.SHIPPED.id;
                     _new_line.loc_from = line.loc_from;
-                    _new_line.ship_date = line.ship_date || new Date();
+                    _new_line.ship_date = line.ship_date || effective_date;
                     let rs = await this.lines.write(_new_line, {_client});
                     _line = _new_line;
                     _line.id = rs.id;
@@ -864,6 +865,7 @@ class WhInventory extends Model {
         let lines_new = [];
         const Unit = this.db.getModel('res.unit');
         const Location = this.db.getModel("wh.location");
+        const effective_date = new Date();
         for(let line of lines){
             if (!line.location){
                 throw new Error('Chưa chọn vị trí trong kho');
@@ -911,7 +913,7 @@ class WhInventory extends Model {
                     location: line.location,
                     expired_date: line.expired_date,
                     best_before_date: line.best_before_date,
-                    receive_date: line.receive_date || new Date(),
+                    receive_date: line.receive_date || effective_date,
                     status: this.line_status.RECEIVED.id
                 });
             }else if (qty_receiving < _line.qty_base){
@@ -934,7 +936,7 @@ class WhInventory extends Model {
                 _new.expired_date = line.expired_date;
                 _new.best_before_date = line.best_before_date;
                 if (!_new.receive_date){
-                    _new.receive_date = new Date();
+                    _new.receive_date = effective_date;
                 }
                 lines_new.push(_new);
             }else{
