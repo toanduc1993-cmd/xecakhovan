@@ -214,6 +214,7 @@ class WhInventory extends Model {
             get_instock_details: auth.INV_INSTOCK.id,
             o_ship: auth.INV_SHIP.id,
             history_return: auth.INV_RECEIVE.id,
+            prepare_misa: auth.VIEW.id,
         }
     }
     async init(){
@@ -1490,6 +1491,80 @@ class WhInventory extends Model {
         }
         return records;
     }
+
+    async prepare_misa(domains){
+        const Line = this.db.getModel('wh.inventory.line');
+        const Address = this.db.getModel('res.address');
+        const POMap = this.db.getModel('pu.order.inventory');
+        const SOMap = this.db.getModel('sale.order.inventory');
+        let inventories = await this.search(domains, {
+            includes: ['supplier', 'support'],
+            fields: ['wh_inventory.*', 
+                'supplier.name', 'supplier.code', 'supplier.fullname',
+                'customer.name', 'customer.code', 'customer.tax_code', 'customer.address']
+        });
+        let rows = [];
+        for(let inv of inventories){
+            let customer = await this.buyer.first([['wh_inventory_buyer.id', '=', inv.id]], {
+                includes: ['customer'], 
+                fields: ['wh_inventory_buyer.*', 'customer.name', 'customer.code', 'customer.tax_code', 'customer.address']
+            });
+            if (customer){
+                let addr = await Address.findById(customer.customer_address).catch(e => {});
+                customer.address = addr.display_text;
+            }else{
+                customer = {};
+            }
+            let order = {}, order_lines = [];
+            try{
+                let pomap = await POMap.first([['inventory', '=', inv.id]]);
+                if (pomap){
+                    const PO = this.db.getModel('pu.order', this.context);
+                    const Line = this.db.getModel('pu.order.line');
+                    order = await PO.findById(pomap.id);
+                    order_lines = await Line.search([['order_id', '=', order.id]]);
+                }else{
+                    let somap = await SOMap.first([['inventory', '=', inv.id]]);
+                    if (somap){
+                        const SO = this.db.getModel('sale.order', this.context);
+                        const Line = this.db.getModel('sale.order.line');
+                        order = await SO.findById(somap.id);
+                        order_lines = await Line.search([['order_id', '=', order.id]]);
+                    }
+                }
+            }catch(e){
+                
+            }
+            let lines = await Line.search([['inventory', '=', inv.id]], {
+                includes: ['product', 'unit'],
+                fields: ['wh_inventory_line.*', 'product.code', 'product.name', 'unit.display_name', 'unit.rate', 'unit.factor']
+            });
+
+            lines.map(l => {
+                let line = order_lines.find(li => li.product == l.product);
+                //line.price and l.price should equal.
+                if (line){
+                    l.vat = line.vat;
+                    l.discount = line.discount;
+                    l.discount_rate = line.discount_rate;
+                }else{
+                    l.discount_rate = 0;
+                    l.vat = 0;
+                    l.discount = 0;
+                }
+                l.discounted_price = l.price - l.discount;
+                l.inv = inv;
+                l.customer = customer;
+                l.order = order;
+                return l;
+            });
+            rows = rows.concat(lines);
+        }
+        return {
+            rows
+        }
+    }
+
     async get_fields(opts){
         let fields = super.get_fields(opts);
         if (opts && opts.to_print === true) {

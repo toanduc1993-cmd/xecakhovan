@@ -9,6 +9,7 @@ block subheader
       search-box(model="wh.inventory", v-model="domains", :search-fields="['wh_inventory.code', 'wh_inventory.reference']" daterange='wh_inventory.created_at')
     .kt-subheader__toolbar
       .kt-subheader__wrapper
+        print-dialog(category="misa.inventory", :onprint="onprint")
         .dropdown.dropdown-inline()
           a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
             | Actions
@@ -122,6 +123,36 @@ block script
       mounted: function(){
       },
       methods: {
+        onprint(template, format){
+          if (this.busy) {
+            return;
+          }
+          let vm = this;
+          let domains;
+          let selected = this.$refs.datasource.selected()
+          if (this.$refs.datasource.all_checked){
+            domains = this.domains;
+          }else if (selected.length){
+            domains = [['id', 'IN', selected.map(r => r.id)]];
+          }else{
+            return toastr.error('Hãy chọn ít nhất một dòng');
+          }
+          this.busy = true;
+          this.$http.post(resources.PRINT, {
+              model: 'wh.inventory', method: 'prepare_misa', args: [domains], template, format
+            }, {responseType: 'blob'}).then(function(res){
+              vm.busy = false;
+              res.blob().then((blob, e) => {
+                var link = document.createElement('a');
+                link.href = window.URL.createObjectURL(blob);
+                link.download = res.headers.get('x-filename');
+                link.click();
+              })
+          }).catch(function(res){
+              toastr.error("failed");
+              vm.busy = false;
+          });
+        },
         str_type(t){
           const types = [{id: 10, text: 'Nhập tồn kho'},
                     {id: 11, text: 'Nhập điều chỉnh'},

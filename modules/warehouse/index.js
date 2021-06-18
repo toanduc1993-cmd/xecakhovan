@@ -37,6 +37,9 @@ root.install = async function(db){
     const Enum = db.getModel('res.enum');
     const enums = [
         {id: 'wh.customer.seq',name: 'Mã khách hàng',module: 'warehouse',category: Enum.categories.SEQUENCE,evalue: 'wh.customer',description: ""},
+        {id: 'misa.inventory',name: 'MISA',module: 'warehouse',category: Enum.categories.PRINTABLE,evalue: 'misa.inventory',description: ""},
+        {id: 'misa.ship',name: 'MISA - Xuất kho',module: 'warehouse',category: Enum.categories.PRINTABLE,evalue: 'misa.ship',description: ""},
+        {id: 'misa.receive',name: 'MISA - Nhập kho',module: 'warehouse',category: Enum.categories.PRINTABLE,evalue: 'misa.receive',description: ""},
     ]
     for(let e of enums){
         await Enum.write(e, {write_only: true});
