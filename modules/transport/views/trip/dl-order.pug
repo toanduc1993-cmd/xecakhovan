@@ -19,6 +19,7 @@ script(type="text/x-template", id="dlorder")
                         
                       th(is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
                       th(is="sorting-cell", title="Tham chiếu", field="reference", @sorting="data.sort")
+                      th(is="sorting-cell", title="Người nhận", field="receiver_name", @sorting="data.sort")
                       th(is="sorting-cell", title="Ngày dự kiến", field="planned_date", @sorting="data.sort")
                       th Thời gian
                       th(is="sorting-cell", title="Từ", field="pickup", @sorting="data.sort")
@@ -35,6 +36,7 @@ script(type="text/x-template", id="dlorder")
                           span
                       td {{item.code}}
                       td {{item.reference}}
+                      td {{item.receiver_name}}
                       td {{item.planned_date | date}}
                       td {{item.planned_time}}
                       td 

@@ -67,6 +67,7 @@ block main
                         th(is="sorting-cell", title="NCC", field="supplier_name", @sorting="data.sort")
                         th(is="sorting-cell", title="Kho nhập", field="destination", @sorting="data.sort")
                         th(is="sorting-cell", title="Trạng thái", field="status", @sorting="data.sort")
+                        th(is="sorting-cell", title="Ghi chú", field="notes", @sorting="data.sort")
                         th(is="sorting-cell", title="Ngày cập nhật", field="updated_at", @sorting="data.sort")
                     tbody
                       tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
@@ -85,6 +86,7 @@ block main
                         td(@click="edit(item)").cursor-pointer {{item.destination_name}}
                         td(@click="edit(item)").cursor-pointer 
                           span(:class='{"kt-font-success": item.status==3}') {{status_text(item)}}
+                        td(@click="edit(item)").cursor-pointer {{item.notes}}
                         td(@click="edit(item)").cursor-pointer {{item.updated_at | datetime}}
 
 block css
