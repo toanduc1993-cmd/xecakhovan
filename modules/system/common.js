@@ -245,7 +245,7 @@ ctrl.print_post = async function(req, res, next){
             throw new Error('Missing data');
         }
         
-        res.setHeader('x-filename', `${printTemplate.name}-${moment().unix()}`);
+        res.setHeader('x-filename', encodeURIComponent(`${printTemplate.name}-${moment().unix()}`));
         let opts = printTemplate.read_options || {};
         args.push(opts);
         let record = await Model[method](...args);// ._read_for_print([['id', '=', req.query.id]], opts, req);
