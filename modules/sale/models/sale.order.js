@@ -344,6 +344,8 @@ class SaleOrder extends Model {
             billing_notes: data.billing_notes,
             shipping_notes: data.shipping_notes,
             shipping_mobile: data.shipping_mobile,
+            shipping_address: data.shipping_address,
+            shipping_name: data.shipping_name,
         }
         return super.write(allow_changes, options);
     }
