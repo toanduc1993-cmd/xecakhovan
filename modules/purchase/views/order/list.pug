@@ -113,7 +113,7 @@ block script
           fields: ['pu_order.*', 'owner.name', 'supplier.name'],
         },
         domains: [],
-        search_fields: ['pu_order.code', 'pu_order.owner_name'],
+        search_fields: ['pu_order.code', 'owner.name'],
         custom_search: [{label: "Sản phẩm", field: 'product', value: '', operator: 'iLIKE', ops_type: 'other', ops: ['iLIKE']}],
         modelId: '#{modelId}',
         modal: {
