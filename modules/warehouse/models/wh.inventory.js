@@ -159,6 +159,7 @@ class WhInventory extends Model {
                     {id: 10, text: 'Nhập tồn kho'},
                     {id: 11, text: 'Nhập điều chỉnh'},
                     {id: 12, text: 'Nhập trả lại'},
+                    {id: 14, text: 'Nhập từ chủ hàng khác'},
                 ]
             },
             SHIP: {
@@ -173,6 +174,7 @@ class WhInventory extends Model {
                     {id: 21, text: 'Xuất điều chỉnh'},
                     {id: 22, text: 'Xuất hủy'},
                     {id: 23, text: 'Xuất trả lại'},
+                    {id: 24, text: 'Xuất đổi chủ hàng'},
                 ]
             },
             INTERNAL: {
@@ -475,7 +477,7 @@ class WhInventory extends Model {
         return r;
     }
 
-    async ship(id, lines){
+    async ship(id, lines, opts){
         //TODO: ship hang theo chu hang?
         //receive one or more lines.
         let inv = await this.findById(id);
@@ -496,8 +498,12 @@ class WhInventory extends Model {
                 throw new Error('Invalid operation data');
             }
 
-            if (inv.operation == this.operations.INTERNAL.id){
-                if (_line.status != this.line_status.NEW.id){
+            //24: xuat doi chu hang
+            //xuat doi chu hang hoac dieu chuyen noi bo co the xuat truc tiep tu trang thai moi
+            //hoac cho xuat kho.
+            if (inv.operation == this.operations.INTERNAL.id || inv.type == 24){
+                if (_line.status != this.line_status.NEW.id && 
+                    _line.status != this.line_status.SHIPPABLE.id){
                     throw new Error('Không thể xuất kho dòng ở trạng thái không phải: ' + this.line_status.NEW.text);
                 }
             }else if (_line.status != this.line_status.SHIPPABLE.id){
@@ -546,6 +552,7 @@ class WhInventory extends Model {
             who: this.user.username, category: 'inventory.ship', action: 'Xuất hàng', inventory: id,
             info: {lines: []}
         };
+        let changes = [];
         //try to ship each line. _fifo will make sure the instock is sufficient
         let _client = await this.pool.connect();
         for(let line of lines){
@@ -589,6 +596,23 @@ class WhInventory extends Model {
                     let rs = await this.lines.write(_new_line, {_client});
                     _line = _new_line;
                     _line.id = rs.id;
+
+                    // changes.push({
+                    //     qty_approved: _new_line.qty_approved,
+                    //     loc_from: _new_line.loc_from,
+                    //     unit: _new_line.unit,
+                    //     qty_base: _new_line.qty_base,
+                    //     quantity: _new_line.quantity,
+                    //     product: _new_line.product,
+                    //     best_before_date: _new_line.best_before_date,
+                    //     expired_date: _new_line.expired_date,
+                    //     mfg_date: _new_line.mfg_date,
+                    //     container_box: _new_line.container_box,
+                    //     container_pallet: _new_line.container_pallet,
+                    //     price: _new_line.price,
+                    //     discount: _new_line.discount,
+                    //     discount_rate: _new_line.discount_rate,
+                    // })
                 }else{
                     throw new Error('Invalid quantity');
                 }
@@ -601,6 +625,7 @@ class WhInventory extends Model {
                     await this._fifo(inv, _line, {_client});
                 }
                 history.info.lines.push({id: _line.id, quantity: _line.qty_approved});
+                changes.push(_line);
                 await _client.query("COMMIT");
                 _client.emit('committed');
             }catch(e){
@@ -617,6 +642,46 @@ class WhInventory extends Model {
         await this._update_status(inv);
         await History.write(history);
         _client.release();
+        //trong truong hop xuat doi chu hang
+        if (inv.type == 24){
+            try {
+                opts = opts || {};
+                let inv_receive = {
+                    source: inv.destination,
+                    destination: inv.source,
+                    reference: inv.code,
+                    planned_date: inv.planned_date,
+                    notes: inv.notes,
+                    operation: this.operations.RECEIVE.id,
+                    state: 1,
+                    owner: opts.owner,
+                    supplier: 1,
+                    type: 14,   
+                    lines: [],       
+                }
+                for(let l of changes){
+                    let source = await this.lines_out.search([['line', '=', l.id]]);
+                    let source_lines = await this.lines.search([['id', 'IN', source.map(s => s.line_source)]]);
+                    for(let sl of source_lines){
+                        let src = source.find(s => s.line_source == sl.id);
+                        if (src.quantity == sl.qty_base){
+                        }else{
+                            sl.quantity = l.quantity;
+                            sl.unit = l.unit;
+                        }
+                        delete sl.id;
+                        delete sl.receive_date;
+                        inv_receive.lines.push(sl);
+                    }
+                }
+                //save
+                let rs = await this.write(inv_receive);
+                let lines = await this.lines.search([['inventory', '=', rs.id]]);
+                await this.receive(rs.id, lines);
+            } catch (error) {
+                console.log(error);
+            }
+        }
         return true;
     }
     async history_return(args){
