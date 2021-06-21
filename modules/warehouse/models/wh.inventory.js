@@ -481,6 +481,10 @@ class WhInventory extends Model {
         //TODO: ship hang theo chu hang?
         //receive one or more lines.
         let inv = await this.findById(id);
+        if (opts && opts.owner == inv.owner){
+            throw new Error('Hãy chọn chủ hàng khác');
+        }
+
         //validate each line
         const Unit = this.db.getModel('res.unit');
         const Location = this.db.getModel("wh.location");
