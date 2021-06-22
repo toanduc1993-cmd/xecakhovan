@@ -475,6 +475,8 @@ class SaleOrder extends Model {
                     id: order.id,
                     quotation: data.quotation
                 }, {_client});
+                const Quotation = this.db.getModel('sale.quotation', {user: {admin: true, username: 'system', party_id: this.user.party_id}});
+                await Quotation.set_status(data.quotation, Quotation.STATUS.ORDER_CREATED);
             }
             if (data.receivables){
                 const Receivable = this.db.getModel('sale.receivable');
@@ -518,6 +520,8 @@ class SaleOrder extends Model {
                         id: order.id,
                         quotation: data.quotation
                     }, {_client});
+                    const Quotation = this.db.getModel('sale.quotation', {user: {admin: true, username: 'system', party_id: this.user.party_id}});
+                    await Quotation.set_status(data.quotation, Quotation.STATUS.ORDER_CREATED);
                 }
                 if (data.receivables){
                     const Receivable = this.db.getModel('sale.receivable');
