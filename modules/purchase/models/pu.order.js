@@ -110,7 +110,26 @@ class PurchaseOrder extends Model {
     flow(order, target){
         return status_flow.find(s => s.from == order.status && s.to == target);
     }
-
+    async _map_product_to_supplier(id){
+        try {
+            const Line = this.db.getModel('pu.order.line');
+            const ProductSup = this.db.getModel('supplier.product');
+            let order = await this.findById(id);
+            let lines = await Line.search([['order_id', '=', id]]);
+            for(let line of lines){
+                let map = await ProductSup.first([['product', '=', line.product], ['supplier', '=', order.supplier]]);
+                if (!map){
+                    await ProductSup.write({
+                        product: line.product,
+                        supplier: order.supplier,
+                        price: line.price,
+                    })
+                }
+            }
+        } catch (error) {
+            throw error;            
+        }
+    }
     /**
      * Tự động cập nhật trạng thái đơn hàng
      * @param {int} id 
@@ -132,6 +151,9 @@ class PurchaseOrder extends Model {
                 await _client.query("COMMIT");
                 _client.emit('committed');
                 await this.db.log('system', reason, 'pu.order.update', {id, from: order.status, to: target}, id);
+                if (target == status.ORDERED){
+                    this._map_product_to_supplier(id);
+                }
                 return rs;
             }catch (e) {
                 await _client.query("ROLLBACK");
@@ -161,6 +183,9 @@ class PurchaseOrder extends Model {
                 await _client.query("COMMIT");
                 _client.emit('committed');
                 await this.db.log(this.user.username, 'Cập nhật trạng thái', 'pu.order.update', {id, from: order.status, to: target}, id);
+                if (target == status.ORDERED){
+                    this._map_product_to_supplier(id);
+                }
                 return rs;
             }catch (e) {
                 await _client.query("ROLLBACK");
