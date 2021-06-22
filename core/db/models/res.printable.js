@@ -92,6 +92,8 @@ class Printable extends Model {
             }
             if (def.value == "$date"){
                 cell.putValue(moment().format(def.format))
+            } else if (def.value == '$f') {
+                cell.putValue(def.format);
             }else {
                 let value = parseValue(data, def.value);
                 if (value instanceof Date){

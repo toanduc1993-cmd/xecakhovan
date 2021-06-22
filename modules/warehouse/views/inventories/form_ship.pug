@@ -148,7 +148,7 @@ block main
                     th {{cols.qty_approve.text}}
                     th(style="min-width: 140px;", v-if="!(cols.expired_date && cols.expired_date.hide)") HSD
                     th(style="min-width: 140px;", v-if="!(cols.expired_date && cols.expired_date.hide)") NSX
-                    th(style="min-width: 80px;") Đơn giá (chưa VAT)
+                    th(style="min-width: 80px;") Đơn giá
                     th(style="min-width: 120px;", v-if="!(cols.loc_from && cols.loc_from.hide)") Từ Vị trí
                     th(style="min-width: 100px;", v-if="!(cols.location && cols.location.hide)") Vị trí 
                     th(style="min-width: 140px;", v-if="!(cols.ship_date && cols.ship_date.hide)") Ngày xuất thực tế
@@ -270,6 +270,18 @@ block main
         .modal-footer
           button.btn.btn-primary(type='button', @click="dl_upload_submit") Upload
           button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+  #dl_owner.modal(data-backdrop='static', aria-hidden='false')
+    .modal-dialog.modal-lg
+      .modal-content
+        .modal-header
+          h5.modal-title Chọn chủ hàng
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+          .form-group
+            label Chủ hàng
+            model-select(v-model="ship_opts.owner", model="wh.storer", label="name")
+        .modal-footer
+          button.btn.btn-primary(type='button', @click="dlowner_ship") Thực hiện
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   link(rel='stylesheet', href='/vendors/perfect-scrollbar/perfect-scrollbar.css')
@@ -372,6 +384,7 @@ block script
           target: 1
         },
         used_barcode: {},
+        ship_opts: {owner: 0},
       },
       computed: {
         buttonNextVisible: function(){
@@ -896,6 +909,30 @@ block script
             toastr.error(res.message);
           }
         },
+        async _ship(lines){
+          if (this.busy) return;
+          this.busy = true;
+          var res = await $fn.model.execute(this.modelId, 'ship', [this.model.id, lines, this.ship_opts]);
+          this.busy = false;
+          if (res.ok){
+            toastr.success(res.message);
+            this._read(this.model.id);
+            $("#dl_owner").modal('hide');
+          }else{
+            toastr.error(res.message);
+          }
+        },
+        dlowner_ship(){
+          var lines = this.model.lines.filter(l => l.selected && l.status == 11);
+          if (this.model.operation == 5){
+            lines = this.model.lines.filter(l => l.selected && l.status == 1);
+          }
+          if (lines.length == 0) 
+          {
+            return toastr.error('Hãy chọn dòng để thực hiện');
+          }
+          this._ship(lines);
+        },
         async ship(){
           var lines = this.model.lines.filter(l => l.selected && l.status == 11);
           if (this.model.operation == 5){
@@ -905,15 +942,11 @@ block script
           {
             return toastr.error('Hãy chọn dòng để thực hiện');
           }
-          if (this.busy) return;
-          this.busy = true;
-          var res = await $fn.model.execute(this.modelId, 'ship', [this.model.id, lines]);
-          this.busy = false;
-          if (res.ok){
-            toastr.success(res.message);
-            this._read(this.model.id);
+          //xuat chuyen chu hang.
+          if (this.model.type == 24){
+            $("#dl_owner").modal('show');
           }else{
-            toastr.error(res.message);
+            this._ship(lines);
           }
         },
         check: function(){
