@@ -290,6 +290,8 @@ class PurchaseOrder extends Model {
         let records = await this.search(domains, options);
         const Line = this.db.getModel('pu.order.line');
         const Spendable = this.db.getModel('pu.spendable');
+        const OrderInv = this.db.getModel('pu.order.inventory');
+        const Inv = this.db.getModel('wh.inventory', {user: {username: 'system', admin: true}});
         for(let i=0; i<records.length; i++){
             let record = records[i];
             record._editable = status._properties[record.status].update;
@@ -307,6 +309,10 @@ class PurchaseOrder extends Model {
             record.spendables = await Spendable.search([['order_id', '=', record.id]], {
                 orderBy: 'id ASC'
             });
+            let invmap = await OrderInv.first([['id', '=', record.id]]);
+            if (invmap){
+                record.inventories = await Inv.search([['id', '=', invmap.inventory]]);
+            }
         }
         return records;
     }

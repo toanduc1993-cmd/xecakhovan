@@ -191,6 +191,9 @@ block main
                 .form-group
                   h3 Ghi chú 
                   textarea.form-control(type='text', v-model="model.notes", rows="5")
+                .form-group 
+                  div(v-for="inv in model.inventories")
+                    a(:href="inv_url(inv)") {{inv.code}} - {{inv.status_text}}
               .col-8
                 if record
                   notes(oid=modelId + ':' + record, ref='notes')      
@@ -694,6 +697,9 @@ block script
               location.href = "?id=" + res.result.id; 
             }
           }
+        },
+        inv_url(item){
+          return `#{url("wh-inv-form", {operation: "auto"})}?id=${item.id}`;
         },
         //end methods
       }

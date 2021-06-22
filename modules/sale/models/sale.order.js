@@ -594,6 +594,8 @@ class SaleOrder extends Model {
         const Line = this.db.getModel('sale.order.line');
         const Parent = this.db.getModel('sale.order.parent');
         const Receivable = this.db.getModel('sale.receivable');
+        const OrderInv = this.db.getModel('sale.order.inventory');
+        const Inv = this.db.getModel('wh.inventory', {user: {username: 'system', admin: true}});
         for(let i=0; i<records.length; i++){
             let record = records[i];
             record._editable = status._properties[record.status].update;
@@ -641,6 +643,10 @@ class SaleOrder extends Model {
                     text: status._properties[s.to].text
                 }
             })
+            let invmap = await OrderInv.first([['id', '=', record.id]]);
+            if (invmap){
+                record.inventories = await Inv.search([['id', '=', invmap.inventory]]);
+            }
         }
         return records;
     }
