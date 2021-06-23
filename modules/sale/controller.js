@@ -114,4 +114,36 @@ ctrl.import = async function(req, res, next){
         next(e);
     }
 }
+
+ctrl.orders_return = async function (req, res, next) {
+    try {
+        const OrderReturn = req.db.getModel("sale.order.return", {user: req.user});
+        req.required(_actions.VIEW_ORDER);
+        res.render('sale:order_return/list', {
+            statuses: OrderReturn.statuses(),
+        });
+    } catch (e) {
+        next(e)
+    }
+}
+
+
+ctrl.order_return_form = async function (req, res, next){
+    try{
+        req.required(_actions.VIEW_ORDER);
+        const OrderReturn = req.db.getModel("sale.order.return", {user: req.user});
+        const Receivables = req.db.getModel('sale.receivable');
+        const Setting = req.db.getModel("res.setting");
+        let settings = await Setting.read_to_object('sale.default');
+
+        res.render('sale:order_return/form', {
+            statuses: OrderReturn.statuses(),
+            record: req.query.id,
+            settings,
+            receivable_categories: await Receivables.categories(),
+        })
+    }catch(e){
+        next(e)
+    }
+}
 module.exports = ctrl;

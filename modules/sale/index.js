@@ -25,6 +25,8 @@ var root = {
         'sale.tp.order',
         'sale.order.parent',
         'sale.receivable',
+        'sale.order.return',
+        'sale.order.return.line',
     ]
 };
 root.install = async function(db){
@@ -38,6 +40,7 @@ root.install = async function(db){
         {id: 'sale.quotation.print',name: 'Báo giá',module: 'sale',category: Enum.categories.PRINTABLE,evalue: 'sale.quotation',description: ""},
         {id: 'sale.receivables.01',name: 'Phí vận chuyển',module: 'sale',category: 'sale.receivables',evalue: 'THK00001',description: ""},
         {id: 'sale.receivables.02',name: 'Thu Khác',module: 'sale',category: 'sale.receivables',evalue: 'THK00002',description: ""},
+        {id: 'sale.order.return.seq',name: 'Trả hàng',module: 'sale',category: Enum.categories.SEQUENCE,evalue: 'sale.order.return.seq',description: ""},
     ]
     const settings = [
         {id: 'sale.default_vat', name: 'VAT mặc định (%)', description: '', category: 'sale.default', module: 'sale',datatype:'number', _value: '10'},
@@ -79,6 +82,9 @@ rt.get('sale-price-products', '/price/products', controller.price_item);
 
 rt.get('sale-import', '/import', controller.import);
 
+rt.get('sale-returns', '/return/orders', controller.orders_return);
+rt.get('sale-return-form', '/return/order', controller.order_return_form);
+
 const fs = require('fs');
 rt.get('sale-get', '/:folder/:file', function(req, res, next){
     try {
@@ -103,6 +109,7 @@ nav.register([
             // {text: 'Nhân viên vận chuyển', id: 'tp-report-shipper', url: 'tp-get', params: {folder: 'report', file: 'shipper'}, p: p.REPORT_SHIPPER},
         ]
     },
+    {parent: 'root', id: 'sale-returns', url: 'sale-returns', text: 'Trả hàng', p: p.MANAGE},
     {parent: 'root', id: 'sale-customers', url: 'wh-customers', text: 'Khách hàng', p: p.MANAGE_CUSTOMER},
     {parent: 'root', id: 'sale-setting', url: "#", text: 'Cài đặt', p: p.MANAGE, children: [
             {text: 'Bảng giá', id: 'sale-price', url: 'sale-price', p: p.PRICE},
