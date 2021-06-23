@@ -74,6 +74,8 @@ block main
                         td(@click="edit(item)").cursor-pointer {{item.active}}
                         td
                           a(:href="product_url(item)") Sản phẩm
+                          |   
+                          a(:href="po_url(item)") Đơn mua
   
   el-dialog(:visible.sync="fdialog.visible", :title="fdialog.title")
     div
@@ -147,6 +149,9 @@ block script
       methods: {
         product_url(item){
           return "/admin/product/supplier/" + item.id + "/products";
+        },
+        po_url(item){
+          return `#{url("pu-orders")}?supplier=${item.id}`;
         },
         create: function(){
           this.fdialog.title = "Thêm ncc mới";

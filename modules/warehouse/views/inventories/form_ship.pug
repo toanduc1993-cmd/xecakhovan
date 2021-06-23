@@ -16,6 +16,7 @@ block subheader
           i.fa.fa-history
         print-dialog(title="In " + operation.text, 
           :args="print_args",
+          ref="printbtn",
           model="wh.inventory", recordid=record, :category="print_category")
         button.btn.btn-icon.btn-success(@click="_save", title="Lưu")
           i.fa.fa-save
@@ -75,7 +76,7 @@ block main
                     input.form-control(type='text', v-model="model.reference")
                   .form-group
                     label Chủ hàng 
-                    model-select(v-model="model.owner", model="wh.storer", label="name")
+                    model-select(v-model="model.owner", model="wh.storer", label="name", @change="owner_change")
                   .form-group(v-if="model.type != 12 && (!(cols.supplier && cols.supplier.hide) || model.type==23)")
                     label Nhà cung cấp 
                     model-select(v-model="model.supplier", model="product.supplier", label="name")
@@ -86,7 +87,7 @@ block main
                       option(v-for="opt in operation.types", :value="opt.id") {{opt.text}}
                   .form-group(v-if="!(cols.source && cols.source.hide)")
                     label Kho xuất 
-                    model-select(v-model="model.source", model="wh.warehouse", label="name", :domains="sourceDomains")
+                    model-select(v-model="model.source", model="wh.warehouse", label="name", :domains="sourceDomains", @change="source_change")
                   .form-group(v-if="!(cols.destination && cols.destination.hide)")
                     label Kho nhập
                     model-select(v-model="model.destination", model="wh.warehouse", label="name", :domains="destinationDomains")
@@ -146,9 +147,10 @@ block main
                     th(colspan=2, style="min-width: 120px;") Dự kiến 
                     th Xác nhận
                     th {{cols.qty_approve.text}}
+                    th Tồn kho
                     th(style="min-width: 140px;", v-if="!(cols.expired_date && cols.expired_date.hide)") HSD
                     th(style="min-width: 140px;", v-if="!(cols.expired_date && cols.expired_date.hide)") NSX
-                    th(style="min-width: 80px;") Đơn giá (chưa VAT)
+                    th(style="min-width: 80px;") Đơn giá
                     th(style="min-width: 120px;", v-if="!(cols.loc_from && cols.loc_from.hide)") Từ Vị trí
                     th(style="min-width: 100px;", v-if="!(cols.location && cols.location.hide)") Vị trí 
                     th(style="min-width: 140px;", v-if="!(cols.ship_date && cols.ship_date.hide)") Ngày xuất thực tế
@@ -177,6 +179,8 @@ block main
                     td.editable
                       input(v-model.number="item._approved")
                     td
+                    td.text-right 
+                      | {{availability[item.product] && availability[item.product].instock | number}}
                     td.editable(v-if="!(cols.expired_date && cols.expired_date.hide)")
                       date-picker(v-model="item.expired_date")
                     td.editable(v-if="!(cols.expired_date && cols.expired_date.hide)")
@@ -213,6 +217,7 @@ block main
                     td(:class='{editable: item.status==2 && cols.qty_approve.editable==true}')
                       input.form-control(v-model="item._approved", v-if="item.status==2 && cols.qty_approve.editable==true")
                     td.text-right {{item.qty_approved_unit | number}}
+                    td -
                     td(v-if="!(cols.expired_date && cols.expired_date.hide)") {{item.expired_date | date}}
                     td(v-if="!(cols.expired_date && cols.expired_date.hide)") {{item.mfg_date | date}}
                     td.text-right {{item.price | number}}
@@ -249,7 +254,7 @@ block main
                       td {{item.who}}
                       td {{item.created_at | datetime}}
                       td
-                        a(:href='history_print_url(item)', title="In", target="_blank", v-if="item.category!='inventory.return'")
+                        a(href="javascript:;", @click="print_history(item)", title="In", v-if="item.category!='inventory.return'")
                           i.fa.fa-print
                         | &nbsp;&nbsp;
                         a(href='javascript:;', @click="hl_return(item)", title="Trả hàng", v-if="(model.operation==1||model.operation==2) && item.category!='inventory.return'")
@@ -270,6 +275,18 @@ block main
         .modal-footer
           button.btn.btn-primary(type='button', @click="dl_upload_submit") Upload
           button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+  #dl_owner.modal(data-backdrop='static', aria-hidden='false')
+    .modal-dialog.modal-lg
+      .modal-content
+        .modal-header
+          h5.modal-title Chọn chủ hàng
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+          .form-group
+            label Chủ hàng
+            model-select(v-model="ship_opts.owner", model="wh.storer", label="name")
+        .modal-footer
+          button.btn.btn-primary(type='button', @click="dlowner_ship") Thực hiện
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   link(rel='stylesheet', href='/vendors/perfect-scrollbar/perfect-scrollbar.css')
@@ -372,6 +389,8 @@ block script
           target: 1
         },
         used_barcode: {},
+        ship_opts: {owner: 0},
+        availability: {},
       },
       computed: {
         buttonNextVisible: function(){
@@ -446,6 +465,23 @@ block script
         //this.check();
       },
       methods: {
+        print_history(item){
+          //select all lines
+          for(let l of item.info.lines){
+            let line = this.model.lines_readonly.find(li => li.id == l.id);
+            if (line){
+              line.selected = true;
+            }
+          }
+          $('#dl_history').modal('hide');
+          this.$refs.printbtn.show();
+        },
+        source_change(){
+          this._check_availability();
+        },
+        owner_change(){
+          this._check_availability();
+        },
         dl_genbarcode_show(){
           this.dl_genbarcode.lines = this.model.lines.map(l => {
             return {id: l.id, 
@@ -581,6 +617,22 @@ block script
           }).catch(res => {
             toastr.error('Không tìm thấy sản phẩm');
           })
+        },
+        _check_availability(product){
+          let vm = this;
+          let products = product || this.model.lines.map(p => p.product);
+          vm.execute(vm.modelId, 'check_availability', [vm.model.source, vm.model.owner, products]).then(res => {
+            if (res.body.ok){
+              //convert avai quantity to display unit
+              if (product){
+                for(p of products){
+                  vm.$set(vm.availability, p, res.body.result[p]);
+                }
+              }else{
+                vm.availability = res.body.result;
+              }
+            }
+          });
         },
         _check_inventory(warehouse, product){
           return this.$http.post(resources.EXECUTE, {model: 'wh.inventory', method: 'get_instock', args: [warehouse, product, true]})
@@ -795,6 +847,7 @@ block script
               //l.base_unit = product.base_unit;
             }
           }
+          this._check_availability([product.id]);
         },
         _line_status(l){
           if (this.line_status[l.status]){
@@ -896,6 +949,30 @@ block script
             toastr.error(res.message);
           }
         },
+        async _ship(lines){
+          if (this.busy) return;
+          this.busy = true;
+          var res = await $fn.model.execute(this.modelId, 'ship', [this.model.id, lines, this.ship_opts]);
+          this.busy = false;
+          if (res.ok){
+            toastr.success(res.message);
+            this._read(this.model.id);
+            $("#dl_owner").modal('hide');
+          }else{
+            toastr.error(res.message);
+          }
+        },
+        dlowner_ship(){
+          var lines = this.model.lines.filter(l => l.selected && l.status == 11);
+          if (this.model.operation == 5){
+            lines = this.model.lines.filter(l => l.selected && l.status == 1);
+          }
+          if (lines.length == 0) 
+          {
+            return toastr.error('Hãy chọn dòng để thực hiện');
+          }
+          this._ship(lines);
+        },
         async ship(){
           var lines = this.model.lines.filter(l => l.selected && l.status == 11);
           if (this.model.operation == 5){
@@ -905,15 +982,11 @@ block script
           {
             return toastr.error('Hãy chọn dòng để thực hiện');
           }
-          if (this.busy) return;
-          this.busy = true;
-          var res = await $fn.model.execute(this.modelId, 'ship', [this.model.id, lines]);
-          this.busy = false;
-          if (res.ok){
-            toastr.success(res.message);
-            this._read(this.model.id);
+          //xuat chuyen chu hang.
+          if (this.model.type == 24){
+            $("#dl_owner").modal('show');
           }else{
-            toastr.error(res.message);
+            this._ship(lines);
           }
         },
         check: function(){
@@ -1002,6 +1075,7 @@ block script
                 res.data.lines = [];
               }
               self.model = res.data;
+              self._check_availability();
             }).catch(res => {
               
             })

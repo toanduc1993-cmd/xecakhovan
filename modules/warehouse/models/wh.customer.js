@@ -12,6 +12,7 @@ class WhCustomer extends Model {
             address: {datatype: DATATYPES.INTEGER, relationship: {model: 'res.address'}, label: 'Địa chỉ'},
             address_raw: {datatype: DATATYPES.STRING_LONG, label: 'Địa chỉ thô'},
             tax_code: {datatype: DATATYPES.SHORT_STRING, label: 'Mã số thuế'},
+            notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú'},
         }, db);
         this._query_search_fields = ['code', 'name']
     }
@@ -34,6 +35,16 @@ class WhCustomer extends Model {
     async write(args, options){
         if (args.address == 0){
             args.address = null;
+        }
+        if (!args.code){
+            const Sequence = await this.db.getModel('res.sequence');
+            let sequence = await Sequence.findById('wh.customer');
+            let exist = 0
+            do{
+                args.code = await Sequence.generate(sequence, args);
+                exist = await this.count([['code', '=', args.code]]);
+            }while(exist > 0)
+            
         }
         return super.write(args, options);
     }

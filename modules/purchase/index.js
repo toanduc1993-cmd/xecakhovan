@@ -31,7 +31,7 @@ root.install = async function(db){
         {id: 'pu.order.print',name: 'Đơn mua',module: 'pu',category: Enum.categories.PRINTABLE,evalue: 'pu.order',description: ""},
     ]
     const settings = [
-        //{id: 'kiotviet.api.retailer', name: 'Retailer', description: '', category: 'kiotviet.api', module: 'wh',datatype:'string', _value: ' '},
+        {id: 'pu.default_vat', name: 'VAT mặc định (%)', description: '', category: 'pu.default', module: 'pu',datatype:'number', _value: '10'},
     ]
     for(let setting of settings){
         await Setting.write(setting, {write_only: true});
@@ -59,9 +59,9 @@ root.install = async function(db){
         await POstatus.write(item);
     }
 }
-//const worker = require('./worker');
+const worker = require('./worker');
 root.init = function(app){
-    //worker.listen(app.db);
+    worker.listen(app.db);
 }
 /**
  * TODO: navigation are currently shared among all instances
@@ -82,6 +82,7 @@ rt.get('pu-orders-form', '/order', controller.order_form);
 
 rt.get('pu-from-sale', '/source/sale', controller.source_sale);
 rt.get('pu-product', '/product', controller.product);
+rt.get('pu-import', '/import', controller.import);
 
 const fs = require('fs');
 rt.get('pu-get', '/:folder/:file', function(req, res, next){

@@ -45,10 +45,6 @@ block subheader
           .dropdown-menu.dropdown-menu-right
             ul.kt-nav
               li.kt-nav__item
-                a.kt-nav__link(href='#', @click="shippable")
-                  i.kt-nav__link-icon.flaticon2-checkmark
-                  span.kt-nav__link-text Chờ xuất kho
-              li.kt-nav__item
                 a.kt-nav__link(href='#', @click="dl_genbarcode_show")
                   i.kt-nav__link-icon.fa.fa-barcode
                   span.kt-nav__link-text Barcode
@@ -152,7 +148,7 @@ block main
                     th {{cols.qty_approve.text}}
                     th(style="min-width: 140px;", v-if="!(cols.expired_date && cols.expired_date.hide)") HSD
                     th(style="min-width: 140px;", v-if="!(cols.expired_date && cols.expired_date.hide)") NSX
-                    th(style="min-width: 80px;") Đơn giá (chưa VAT)
+                    th(style="min-width: 80px;") Đơn giá
                     th(style="min-width: 120px;", v-if="!(cols.loc_from && cols.loc_from.hide)") Từ Vị trí
                     th(style="min-width: 100px;", v-if="!(cols.location && cols.location.hide)") Vị trí 
                     th(style="min-width: 140px;", v-if="!(cols.ship_date && cols.ship_date.hide)") Ngày xuất thực tế

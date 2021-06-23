@@ -40,7 +40,7 @@ root.install = async function(db){
         {id: 'sale.receivables.02',name: 'Thu Khác',module: 'sale',category: 'sale.receivables',evalue: 'THK00002',description: ""},
     ]
     const settings = [
-        //{id: 'kiotviet.api.retailer', name: 'Retailer', description: '', category: 'kiotviet.api', module: 'wh',datatype:'string', _value: ' '},
+        {id: 'sale.default_vat', name: 'VAT mặc định (%)', description: '', category: 'sale.default', module: 'sale',datatype:'number', _value: '10'},
     ]
     for(let setting of settings){
         await Setting.write(setting, {write_only: true});
@@ -106,6 +106,7 @@ nav.register([
     {parent: 'root', id: 'sale-customers', url: 'wh-customers', text: 'Khách hàng', p: p.MANAGE_CUSTOMER},
     {parent: 'root', id: 'sale-setting', url: "#", text: 'Cài đặt', p: p.MANAGE, children: [
             {text: 'Bảng giá', id: 'sale-price', url: 'sale-price', p: p.PRICE},
+            {text: 'Chung', id: 'sale-setting-general', url: 'sale-get', params: {folder: 'settings', file: 'general'}, p: p.MANAGE},
             // {text: 'Lái Xe', id: 'tp-setting-driver', url: 'tp-get', params: {folder: 'settings', file: 'drivers'}},
         ]
     },

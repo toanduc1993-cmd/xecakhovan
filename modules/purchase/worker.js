@@ -4,14 +4,14 @@ const root = {
             if (data.meta.changed.includes('status')){
                 let lock = null;
                 try {
-                    lock = await db.lock('update-sale-order-status:' + data.id, 30 * 1000);
+                    lock = await db.lock('update-purchase-order-status:' + data.id, 30 * 1000);
                     const Inv = db.getModel('wh.inventory', {user: {username: 'system', admin: true}});
-                    const Order = db.getModel('sale.order');
-                    const OrderInv = db.getModel('sale.order.inventory');
+                    const Order = db.getModel('pu.order');
+                    const OrderInv = db.getModel('pu.order.inventory');
                     let inv = await Inv.findById(data.id);
-                    if (inv.status == Inv.statuses.SHIPPED.id){
+                    if (inv.status == Inv.statuses.COMPLETED.id){
                         let map = await OrderInv.findOne([['inventory', '=', data.id]]);
-                        await Order._might_set_status(map.id, Order.STATUS.ISSUED, 'Tự động cập nhật trạng thái theo phiếu xuất');
+                        await Order._might_set_status(map.id, Order.STATUS.RECEIVED, 'Tự động cập nhật trạng thái theo phiếu nhập');
                     }
                     lock.unlock();
                 } catch (error) {

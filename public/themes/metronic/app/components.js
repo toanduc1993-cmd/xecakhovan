@@ -28,12 +28,13 @@ Vue.component('search-box', {
     }
     return {
       keyword: '',
-      dialog: {visible: false, field: null, operator: '='},
+      dialog: {visible: false, field: null, operator: '=', value: ''},
       operators: {
         'number': ['=', '>', '<', '>=', '<=', '<>'],
         'string': ['=', '<>', 'LIKE', 'iLIKE'],
         'date': ['=', '>', '<', '>=', '<=', '<>'],
         'other': ['=', '<>'],
+        select: ['=', '<>', 'IN'],
       },
       cols: [],
       domains: [],
@@ -60,9 +61,9 @@ Vue.component('search-box', {
     ops: function(){
       var f = this.cols.find(f => f.name == this.dialog.field);
       if (f){
-        if ((f.options && f.options.length > 0) ||
-          f.relationship
-        ){
+        if (f.options && f.options.length > 0){
+          return this.operators.select;
+        }else if (f.relationship){
           return this.operators.other;
         }
         var datatype = f.datatype.toLowerCase();
@@ -181,6 +182,14 @@ Vue.component('search-box', {
         this.dialog.value='';
       }
     },
+    op_change(domain, ev){
+      if (ev.target.value == 'IN'){
+        domain.value = [domain.value];
+      }else if (Array.isArray(domain.value)){
+        domain.value = domain.value[0] || '';
+      }
+      domain.operator = ev.target.value;
+    },
     del: function(i){
       this.domains.splice(i, 1);
     },
@@ -270,6 +279,7 @@ Vue.component('model-select', {
       return {
         busy: false,
         val,
+        req: null,
         items: []
       }
   },
@@ -285,6 +295,7 @@ Vue.component('model-select', {
       domains: function(val){
         //bo check vi neu check thi cho chon dia chi k chay
         this.domains = val;
+        if (this.busy) this.busy = false;
         //why reset?
         //this.val = {id: 0};
         this.remoteSearch();
@@ -292,8 +303,8 @@ Vue.component('model-select', {
   },
   methods: {
       onChange: function () {
-          this.$emit('input', this.val[this.valueKey]);
-          this.$emit('change', this.val, this.model);
+        this.$emit('input', this.val[this.valueKey]);
+        this.$emit('change', this.val, this.model);
       },
       remoteSearch: function(query){
           //todo: share and cache item list.
@@ -311,14 +322,30 @@ Vue.component('model-select', {
             return;
           }
           this.busy = true;
-          this.$http.post(resources.EXECUTE, payload).then(function (res) {
+          this.$http.post(resources.EXECUTE, payload, {before: function(req){
+            if (vm.req){
+              vm.req.abort();
+            }
+            vm.req = req;
+          }}).then(function (res) {
               vm.busy = false;
               if (res.body.ok){
                 vm.items = res.body.result;
               }else{
                 vm.items = [];
               }
-              if (vm.default){
+              if (vm.default === 'first'){
+                if (!vm.value && vm.items.length){
+                  vm.val = vm.items[0];
+                  vm.onChange();
+                }
+              }else if (vm.default === 'only'){
+                if (!vm.value && vm.items.length == 1){
+                  vm.val = vm.items[0];
+                  vm.onChange();
+                }
+              }
+              else if (vm.default){
                 vm.items.unshift(vm.default);
               }
               __select_cached[key] = {
@@ -332,7 +359,7 @@ Vue.component('model-select', {
   }
 })
 Vue.component('model-search', {
-  template: '<el-select v-model="val" :disabled="disabled" clearable="true" filterable remote :remote-method="remoteSearch" :loading="busy" :placeholder="placeholder" value-key="id" @change="onChange"><el-option v-for="item in items" :key="item.id" :label="item[label]" :value="item"></el-option></el-select>',
+  template: '<el-select v-model="val" ref="el" :disabled="disabled" clearable="true" @blur="onblur" filterable remote :remote-method="remoteSearch" :loading="busy" :placeholder="placeholder" value-key="id" @change="onChange"><el-option v-for="item in items" :key="item.id" :label="item[label]" :value="item"></el-option></el-select>',
   props: {
     value: {},
     model: {},
@@ -380,25 +407,15 @@ Vue.component('model-search', {
     },
   },
   methods: {
+    onblur(ev){
+      this.$emit('blur', ev);
+    },
     onChange: function () {
       this.$emit('input', this.val.id);
       this.$emit('change', this.val, this.model);
     },
-    get(domains){
-      var vm = this;
-      this.$http.post(resources.EXECUTE, {
-        model: this.model, method: 'search', args: [domains, {limit: 1}]
-      }).then(function (res) {
-        if (res.body.ok){
-          vm.items = res.body.result;
-        }else{
-          vm.items = [];
-        }
-        if (vm.default){
-          vm.items.unshift(vm.default);
-        }
-      }, function (res) {
-      })
+    focus(){
+      this.$refs.el.focus();
     },
     remoteSearch: function(query, domains){
       var vm = this;
@@ -414,7 +431,7 @@ Vue.component('model-search', {
         args: [domains || [], {limit: 25, q: query}],
       }
       if (this.args.length){
-        payload.args = this.args;
+        payload.args = JSON.parse(JSON.stringify(this.args));
         if (!payload.args[1]) {payload.args[1] = {limit: 25}}
         payload.args[1].q = query;
         if (domains){
@@ -1296,6 +1313,9 @@ Vue.component("print-dialog", {
   methods: {
     cancel: function(){
       this.dialog = false;
+    },
+    show(){
+      this.dialog = true;
     },
     _print: function(f){
       this.dialog = false;

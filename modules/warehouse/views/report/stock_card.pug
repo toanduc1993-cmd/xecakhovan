@@ -8,7 +8,7 @@ block subheader
       daterange-subheader(v-model="dates")
       model-select(model="wh.warehouse.user", method="mine", label="name", v-model="domains.warehouse")
       |  &nbsp;
-      model-search(model="product", label="name", v-model="domains.product")
+      model-search(model="product", label="name", v-model="domains.product", @change="product_change")
       |  &nbsp;
       button.btn.btn-primary(@click="search") Xem
       //-search-box(:model='modelId')
@@ -29,7 +29,7 @@ block main
       .kt-portlet#table_main
         .kt-portlet__head
           .kt-portlet__head-label
-            h3.kt-portlet__head-title #{title}
+            h3.kt-portlet__head-title #{title}: {{product.display_name}}
           
         .kt-portlet__body.kt-portlet__body--fit
           .kt-section
@@ -85,14 +85,25 @@ block script
         options: {
           client_paging: true
         },
+        product: {},
         products: {},
-        domains: { warehouse: '', start: moment().startOf('month').toDate(), end: new Date()},
+        domains: { warehouse: '', product: '', start: moment().startOf('month').toDate(), end: new Date()},
         modelId: '#{modelId}',
       },
       mounted: function(){
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.get("w")){
+          this.domains.warehouse = parseInt(urlParams.get("w"));
+        }
+        if (urlParams.get("p")){
+          this.domains.product = urlParams.get("p");
+        }
         //this.search();
       },
       methods: {
+        product_change(p){
+          this.product = p;
+        },
         view_url(item){
           return '#{url("wh-inv-form", {operation: "auto"})}?id=' + item.inv_id
         },

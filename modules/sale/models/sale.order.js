@@ -55,6 +55,9 @@ const status_flow = [
     {from: status.SHIP_STARTED, to: status.SHIP_RETURNED, perm: auth.ORDER_COMPLETE},
     {from: status.SHIP_COMPLETED, to: status.COMPLETED, perm: auth.ORDER_COMPLETE},
     {from: status.SHIP_RETURNED, to: status.COMPLETED, perm: auth.ORDER_COMPLETE},
+    {from: status.REQUESTED, to: status.CANCELED, perm: auth.ORDER_CANCEL},
+    {from: status.SPLITTED, to: status.CANCELED, perm: auth.ORDER_CANCEL},
+    {from: status.APPROVED, to: status.CANCELED, perm: auth.ORDER_CANCEL},
 ]
 const payment_status = {
     AWAIT: 1,
@@ -86,20 +89,22 @@ class SaleOrder extends Model {
             payment_method: {datatype: DATATYPES.SMALLINT, required, label: 'Phương thức thanh toán'},
             payment_status: {datatype: DATATYPES.SMALLINT, required, label: 'Trạng thái thanh toán', default: 1},
             discount: {datatype: DATATYPES.FLOAT, label: 'Khuyến mãi', default: 0},
-            
+            discount_rate: {datatype: DATATYPES.PERCENT, label: 'Khuyến mãi (%)', default: 0},
+
             billing_name: {datatype: DATATYPES.STRING, label: 'Tên xuất hóa đơn'},
             billing_address: {datatype: DATATYPES.INTEGER, label: 'Địa chỉ hóa đơn', relationship: {model: 'res.address'}},
             billing_notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú hóa đơn'},
             
             shipping_name: {datatype: DATATYPES.STRING, label: 'Tên người nhận'},
             shipping_address: {datatype: DATATYPES.INTEGER, label: 'Địa chỉ nhận', relationship: {model: 'res.address'}},
-            shipping_notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú'},
+            shipping_notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú giao hàng'},
             shipping_mobile: {datatype: DATATYPES.STRING, label: 'SĐT người nhận', required, default: '0'},
 
             code: {datatype: DATATYPES.SHORT_STRING, required, label: 'Mã đơn hàng', unique: true},
             sale_price: {datatype: DATATYPES.INTEGER, relationship: {model: 'sale.price'}, required, label: "Bảng giá"},
             created_by: {datatype: DATATYPES.STRING, required, label: 'Người tạo'},
             expected_delivery: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Giao hàng dự kiến'},
+            planned_time: {datatype: DATATYPES.STRING, label: 'Thời gian giao'},
             support: {datatype: DATATYPES.INTEGER, label: 'Support', relationship: {model: 'res.party'}},
             owner: {datatype: DATATYPES.INTEGER, required, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
             notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú'},
@@ -110,6 +115,7 @@ class SaleOrder extends Model {
         this.STATUS = status;
         this.fields.status.options = this.statuses();
         this.fields.payment_status.options = this.payment_statuses();
+        this.fields.payment_method.options = this.payment_methods();
     }
 
     permissions(){
@@ -156,7 +162,7 @@ class SaleOrder extends Model {
         const Line = this.db.getModel('sale.order.line');
         const Inventory = this.db.getModel('wh.inventory');
         for(let product of product_ids){
-            let pending = await Line._search([
+            let pending_orders = await Line._search([
                 ['order_id', '<>', order_id], 
                 ['product', '=', product],
                 ['o.status', '>', 1],
@@ -164,12 +170,15 @@ class SaleOrder extends Model {
             ], {
                 joins: [{to: 'sale.order', by: 'order_id', as: 'o'}],
                 orderBy: 'none',
-            }, {select: 'SUM(qty_base - COALESCE(issued, 0)) AS quantity'});
-            pending = pending[0];
-            let instock = await Inventory.count_instock(product, owner);
+            }, {select: 'o.code, o.id, qty_base, COALESCE(issued, 0) as issued'});
+            let pending = pending_orders.reduce((prev, item) => { return prev + item.qty_base - item.issued}, 0)
+            let instock_data = await Inventory.instock_by_warehouse(product, owner);
+            let instock = instock_data.reduce((prev, item) => {return prev + item.quantity}, 0);
             rs[product] = {
-                pending: pending ? parseInt(pending.quantity) : 0,
+                pending,
                 instock,
+                pending_detail: pending_orders,
+                instock_data,
             }
         }
         return rs;
@@ -336,6 +345,8 @@ class SaleOrder extends Model {
             billing_notes: data.billing_notes,
             shipping_notes: data.shipping_notes,
             shipping_mobile: data.shipping_mobile,
+            shipping_address: data.shipping_address,
+            shipping_name: data.shipping_name,
         }
         return super.write(allow_changes, options);
     }
@@ -344,6 +355,9 @@ class SaleOrder extends Model {
         super.validate(data, is_insert);
         if (data.discount < 0 || data.discount_rate < 0){
             throw new Error('Khuyến mãi không thể nhỏ hơn 0');
+        }
+        if (!data.discount_rate){
+            data.discount_rate = 0;
         }
     }
     _calc_cost(lines){
@@ -425,6 +439,9 @@ class SaleOrder extends Model {
         
         //before discount
         data.total_cost = this._calc_cost(lines);
+        if (!data.discount){
+            data.discount = 0;
+        }
         if (data.discount > data.total_cost){
             throw new Error('Giá trị khuyến mại lớn hơn đơn hàng');
         }
@@ -459,6 +476,8 @@ class SaleOrder extends Model {
                     id: order.id,
                     quotation: data.quotation
                 }, {_client});
+                const Quotation = this.db.getModel('sale.quotation', {user: {admin: true, username: 'system', party_id: this.user.party_id}});
+                await Quotation.set_status(data.quotation, Quotation.STATUS.ORDER_CREATED);
             }
             if (data.receivables){
                 const Receivable = this.db.getModel('sale.receivable');
@@ -502,6 +521,8 @@ class SaleOrder extends Model {
                         id: order.id,
                         quotation: data.quotation
                     }, {_client});
+                    const Quotation = this.db.getModel('sale.quotation', {user: {admin: true, username: 'system', party_id: this.user.party_id}});
+                    await Quotation.set_status(data.quotation, Quotation.STATUS.ORDER_CREATED);
                 }
                 if (data.receivables){
                     const Receivable = this.db.getModel('sale.receivable');
@@ -536,7 +557,21 @@ class SaleOrder extends Model {
             //dung chung config owner voi module warehouse.
             const StorerUser = this.db.getModel('wh.storer.user', this.context);
             let my_storer = await StorerUser.search([['party', '=', this.user.party_id]]);
-            domains = [['owner', 'IN', my_storer.map(s => s.storer)]].concat(domains);
+            domains.unshift(['owner', 'IN', my_storer.map(s => s.storer)]);
+        }
+        options = options || {};
+        let search_by_product = domains.find(d => d[0] == 'product');
+        if (search_by_product){
+            if (!options.joins){
+                options.joins = [];
+            }
+            options.distinct_on = 'sale_order.id';
+            options.joins.push({to: 'sale.order.line', by: 'id', column: 'order_id', as: 'line'});
+            options.joins.push({to: 'product', by: 'line.product', column: 'id', as: 'product'});
+            domains.push('|');
+            domains.push(['product.code', 'ilike', search_by_product[2]])
+            domains.push(['product.name', 'ilike', search_by_product[2]])
+            domains.splice(domains.indexOf(search_by_product), 1);
         }
         let records = await super.search(domains, options, extra);
         for(let record of records){
@@ -549,6 +584,9 @@ class SaleOrder extends Model {
             if (record.payment_status){
                 record.payment_status_text = payment_status._properties[record.payment_status].text;
             }
+            if (!record.discount){
+                record.discount = 0;
+            }
         }
         return records;
     }
@@ -557,6 +595,8 @@ class SaleOrder extends Model {
         const Line = this.db.getModel('sale.order.line');
         const Parent = this.db.getModel('sale.order.parent');
         const Receivable = this.db.getModel('sale.receivable');
+        const OrderInv = this.db.getModel('sale.order.inventory');
+        const Inv = this.db.getModel('wh.inventory', {user: {username: 'system', admin: true}});
         for(let i=0; i<records.length; i++){
             let record = records[i];
             record._editable = status._properties[record.status].update;
@@ -604,6 +644,10 @@ class SaleOrder extends Model {
                     text: status._properties[s.to].text
                 }
             })
+            let invmap = await OrderInv.first([['id', '=', record.id]]);
+            if (invmap){
+                record.inventories = await Inv.search([['id', '=', invmap.inventory]]);
+            }
         }
         return records;
     }
@@ -890,6 +934,7 @@ class SaleOrder extends Model {
                     drop_point: order.shipping_address,
                     reference: order.code,
                     planned_date: order.expected_delivery,
+                    planned_time: order.planned_time,
                     notes: order.shipping_notes,
                     is_cod: opts.is_cod,
                     cod_amount: opts.cod_amount,

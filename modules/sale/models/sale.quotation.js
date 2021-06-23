@@ -9,12 +9,14 @@ const status = {
     PRICE_OK: 10,
     APPROVED: 20,
     SENT: 30,
+    ORDER_CREATED: 40,
     CANCEL: 90,
     _properties: {
         1:  { text: 'Mới', update: true},
         10: { text: 'Đã chốt giá'},
         20: { text: 'Đã duyệt'},
         30: { text: 'Đã gửi'},
+        40: { text: 'Đã tạo đơn hàng'},
         90: { text: 'Hủy'},
     }
 }
@@ -28,6 +30,8 @@ const status_flow = [
     {from: status.PRICE_OK, to: status.CANCEL, perm: auth.QUOTE_CREATE},
     {from: status.APPROVED, to: status.SENT, perm: auth.QUOTE_CREATE},
     {from: status.APPROVED, to: status.CANCEL, perm: auth.QUOTE_CREATE},
+    {from: status.SENT, to: status.ORDER_CREATED, perm: auth.QUOTE_CREATE},
+    {from: status.APPROVED, to: status.ORDER_CREATED, perm: auth.QUOTE_CREATE},
 ]
 
 class SaleQuotation extends Model {
@@ -43,6 +47,7 @@ class SaleQuotation extends Model {
             effective_days: {datatype: DATATYPES.SMALLINT, label: 'Hiệu lực'},
             sale_price: {datatype: DATATYPES.INTEGER, relationship: {model: 'sale.price'}, required, label: 'Bảng giá'},
         }, db);
+        this.STATUS = status;
     }
 
     permissions(){
@@ -184,6 +189,12 @@ class SaleQuotation extends Model {
         }
     }
     async search(domains, options){
+        if (!this._user_can(auth.ALL_STORER)){
+            //dung chung config owner voi module warehouse.
+            const StorerUser = this.db.getModel('wh.storer.user', this.context);
+            let my_storer = await StorerUser.search([['party', '=', this.user.party_id]]);
+            domains = [['owner', 'IN', my_storer.map(s => s.storer)]].concat(domains);
+        }
         let records = await super.search(domains, options);
         for(let record of records){
             if (record.status){

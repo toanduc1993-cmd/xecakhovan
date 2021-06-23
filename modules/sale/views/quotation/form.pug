@@ -16,6 +16,8 @@ block subheader
           i.fa.fa-save
         button.btn.btn-icon.btn-primary(@click="add_blank()", title="Thêm dòng", :disabled="!editable")
           i.flaticon2-add-1
+        button.btn.btn-icon.btn-success(@click="dl_upload_open", title="Upload file", v-if="editable")
+          i.fa.fa-file-upload
         print-dialog(title="In báo giá", 
           model="sale.quotation", recordid=record, :category="print_category")
         |&nbsp;&nbsp;&nbsp;&nbsp;
@@ -56,7 +58,7 @@ block main
                 #kt_tabs_1.tab-pane.active(role='tabpanel')
                   .form-group
                     label Chủ hàng
-                    model-select(model="wh.storer", v-model="model.owner", label="name")
+                    model-select(model="wh.storer", v-model="model.owner", label="name", default="only")
                   .form-group
                     label Bảng giá
                     model-select(model="sale.price", method="for_owner", v-model="model.sale_price", label="name", :domains="sale_price_domains", @change="on_saleprice_change")
@@ -82,10 +84,11 @@ block main
                       label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                         input(type="checkbox", @change="toggle")
                         span
+                    th(rowspan="2") STT
                     th(rowspan="2", style="min-width: 230px;") Sản phẩm
                     th(colspan="3") Số lượng
                     th(rowspan="2") ĐVT 
-                    th(rowspan="2") Đơn giá (chưa VAT)
+                    th(rowspan="2") Đơn giá
                     th(rowspan="2") Thuế VAT (%)
                     th(rowspan="2", data-toggle="kt-tooltip", title="= [Số lượng] * [Đơn giá] * VAT") Thành tiền 
                     th(rowspan="2") Ghi chú
@@ -95,18 +98,20 @@ block main
                     th TK
                     th(data-toggle="kt-tooltip", title="Số lượng trong đơn hàng khác") Chờ
                 tbody
-                  template(v-for="item in model.lines")
+                  template(v-for="item, index in model.lines")
                     tr(v-if="item.edit===true")
                       td
                         label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                           input(type="checkbox", v-model="item.selected")
                           span
-                      td.editable
-                        model-search(model="sale.price", method="products", :args="product_args", v-model="item.product", label="display_name", @change="product_change")
+                      td {{index+1}}
+                      td(is="product", v-model="item.product", @change="product_change", :text="item.product_name", :product_args="product_args")
                       td.editable
                         input(v-model.number="item.quantity")
-                      td.text-right {{avail(item, 'instock') | number}}
-                      td.text-right {{avail(item, 'pending') | number}}
+                      td.text-right
+                        span.pointer(@click="show_instock_data(availability[item.product])") {{avail(item, 'instock') | number}}
+                      td.text-right 
+                        a(href="javascript:;", @click="show_pending_detail(availability[item.product])") {{avail(item, 'pending') | number}}
                       td.editable
                         model-select(model="product", v-model="item.unit", :domains="item.product", 
                           method="get_units", label="name")
@@ -124,10 +129,13 @@ block main
                         label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                           input(type="checkbox", v-model="item.selected")
                           span
+                      td {{index+1}}
                       td {{item.product_code}}.{{item.product_name}}
                       td.text-right {{item.quantity | number}}
-                      td.text-right {{avail(item, 'instock') | number}}
-                      td.text-right {{avail(item, 'pending') | number}}
+                      td.text-right 
+                        span.pointer(@click="show_instock_data(availability[item.product])") {{avail(item, 'instock') | number}}
+                      td.text-right 
+                        a(href="javascript:;", @click="show_pending_detail(availability[item.product])") {{avail(item, 'pending') | number}}
                       td {{item.unit_display_name}}
                       td.text-right {{item.price | number}}
                       td.text-right {{item.vat}}
@@ -148,6 +156,23 @@ block main
                 if record
                   notes(oid=modelId + ':' + record, ref='notes')      
   //- include ./dl-history
+  include ../order/dl-pending
+  #dl_upload.modal(data-backdrop='static', aria-hidden='false')
+    .modal-dialog.modal-lg
+      .modal-content
+        .modal-header
+          h5.modal-title Import
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+          form#importline(ref="form_import")
+            .form-group
+              label File
+              input.form-control(type="file", name="file")
+            .alert.alert-secondary(role="alert")
+              .alert-text Upload file excel với các cột: product, price, vat, quantity, notes
+        .modal-footer
+          button.btn.btn-primary(type='button', @click="dl_upload_submit") Upload
+          button.btn.btn-default(type='button', data-dismiss='modal') Đóng
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   link(rel='stylesheet', href='/vendors/perfect-scrollbar/perfect-scrollbar.css')
@@ -162,6 +187,7 @@ block script
   include /components/searchBox
   include /components/notes
   include /components/customerQuickCreate
+  include ../com/product
   //- include ./dl-inventory
   script(src="/vendors/vue-element/element.min.js")
   script(src="/vendors/perfect-scrollbar/perfect-scrollbar.min.js")
@@ -201,6 +227,7 @@ block script
           next_status: [],
           _editable: true,
         },
+        dlpending: {rows: [], instocks: []},
         availability: {},
         sale_price: {},
         showAddLine: false,
@@ -221,8 +248,8 @@ block script
         },
         product_args(){
           let args = [[], {limit: 25}];
-          if (this.sale_price){
-            return [[], {sale_price: this.sale_price, limit: 25}]
+          if (this.model.sale_price){
+            return [[], {sale_price: this.model.sale_price, limit: 25}]
           }
           return args;
         },
@@ -239,6 +266,53 @@ block script
         //this.check();
       },
       methods: {
+        show_pending_detail(data){
+          this.dlpending.rows = data.pending_detail;
+          $('#dl_pending').modal('show');
+        },
+        show_instock_data(data){
+          this.dlpending.instocks = data.instock_data;
+          $('#dl_instock').modal('show');
+        },
+        dl_upload_open(){
+          document.getElementById("importline").reset();
+          $('#dl_upload').modal('show');
+        },
+        dl_upload_submit(){
+          var vm = this;
+          var formData = new FormData(this.$refs.form_import);
+          this.$http.post('#{url("common-read-file")}', formData, {headers: {
+              'Content-Type': 'multipart/form-data'
+          }}).then(res => {
+            let total = res.body.rows.length;
+            let rows = res.body.rows;
+            let codes = res.body.rows.map(r => r.product);
+            vm.execute('sale.price', 'products', [[['code', 'IN', codes]], {sale_price: this.model.sale_price}]).then(res => {
+              if (res.body.ok){
+                for(let row of rows){
+                  let product = res.body.result.find(p => p.code == row.product);
+                  vm.model.lines.push({
+                    product_code: product.code,
+                    product_name: product.name,
+                    product: product.id, 
+                    price: row.price || product.price || product.list_price, 
+                    quantity: row.quantity, 
+                    vat: row.vat, 
+                    notes: row.notes,
+                    unit: product.default_uom, 
+                    unit_display_name: product.unit_name,
+                    selected: false, 
+                    edit: false});
+                }
+                vm.check_availability();
+              }
+            }).catch(r => { total--; })
+            //check avai when all complete
+            $('#dl_upload').modal('hide');
+          }).catch(res => {
+            toastr.error('Error');
+          });
+        },
         on_saleprice_change(sp, m){
           this.sale_price = sp;
         },
@@ -284,9 +358,8 @@ block script
               if (!l.unit){
                 l.unit = product.default_uom;
               }
-              if (!l.price){
-                l.price = product.price || product.list_price;
-              }
+              l.price = product.price || product.list_price;
+              l.vat = product.vat;
             }
           }
           let empty = this.model.lines.filter(l => !l.product);
@@ -448,6 +521,9 @@ block script
             }
           }
         },
+        order_url(id){
+          return `#{url("sale-orders-form")}?id=${id}`;
+        }
         //end methods
       }
     });

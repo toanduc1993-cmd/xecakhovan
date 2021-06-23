@@ -1,0 +1,138 @@
+extends /layout 
+block vars 
+  - title = "Cài đặt chung"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+
+block main
+  .row
+    .col-md-8.offset-md-2
+      .kt-portlet#table_main
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Chung
+          .kt-portlet__head-toolbar
+            .kt-portlet__head-actions
+        .kt-portlet__body
+          .kt-form
+            setting-item(skey='sale.default_vat', type='number')
+      
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  script(type="text/x-template")#tpl_item
+    div.form-group.form-group-xs.row
+      label.col-8.form-group-label {{record.name}}
+      .col-4.kt-align-right(v-if="type=='switch'")
+        span.kt-switch.kt-switch--sm.kt-switch--brand
+          label
+            input(type="checkbox", v-model="val", @change="onchange")
+            span
+      .col-4(v-if="type=='string'")
+        input.form-control(type="text", v-model="val", @change="onchange")
+      .col-4(v-if="type=='number'")
+        input.form-control(type="text", v-model.number="val", @change="onchange")
+      .col-4(v-if="type=='select'")
+        select.form-control(v-model="val", @change="onchange")
+          option(v-for="opt in select", :value='opt.id') {{opt.text}}
+      
+  script(type="text/javascript").
+    Vue.component('setting-item', {
+      template: '#tpl_item',
+      props: {
+        skey: {type: String, required: true},
+        type: {type: String, required: true},
+        select: {type: Array}
+      },
+      data: function(){
+        return {
+          val: '',
+          record: {},
+          timeout: null
+        }
+      },
+      created: function(){
+        this.load();
+      },
+      methods: {
+        onchange: function(){
+          clearTimeout(this.timeout);
+          this.timeout = setTimeout(this.update, 500);
+        },
+        update: function(){
+          var vm = this;
+          this.$http.post('/system/settings', {
+            id: this.skey,
+            value: this.val
+          }).then(res => {
+            console.log('update ok');
+          }, res => {
+            toastr.error('update setting failed');
+          })
+        },
+        load: function(){
+          var vm = this;
+          this.$http.post('/system/model/read', {model: 'res.setting', id: this.skey}).then(res => {
+            if (res.body.data){
+              vm.record = res.body.data;
+              vm.val = vm.record._value;
+            }
+          }, res => {
+          })
+        }
+      }
+    })
+  script(src="/vendors/vue-element/element.min.js")
+  script.
+    function blockTable(text){
+      text = text || "Please wait..."
+      KTApp.block("#table_main", {
+          overlayColor: "#000000",
+          type: "v2",
+          state: "success",
+          message: text
+      })
+    }
+    function unblock(){
+      KTApp.unblock("#table_main");
+    }
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        items: [],
+        total: 0,
+        options: {},
+        domains: [],
+        modelId: 'settings',
+        model: {permissions: {}}
+      },
+      computed: {
+      },
+      mounted: function(){
+      },
+      methods: {
+        kv_sync_product(){
+          this.$http.post(resources.EXECUTE, {
+            model: 'wh.3rd_product', 
+            method: 'sync_kiotviet_products',
+            args: []
+          }).then(res => {
+          }, res => {
+          })
+        },
+        kv_sync_customer(){
+          this.$http.post(resources.EXECUTE, {
+            model: 'wh.customer', 
+            method: 'sync_kiotviet',
+            args: []
+          }).then(res => {
+          }, res => {
+          })
+        }
+      }
+    });

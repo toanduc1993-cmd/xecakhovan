@@ -12,6 +12,9 @@ function parseValue(object, exp){
         while(parts.length > 0){
             let p = parts.shift();
             val = val[p];
+            if (val === undefined){
+                return '';
+            }
         }
         return val;
     }
@@ -57,8 +60,14 @@ class Printable extends Model {
      */
     print(model, data, prepare){
         let definitions = model.definition;
+        definitions.sort((a, b) => {
+            if (a.cols && !b.cols) return 1;
+            if (b.cols && !a.cols) return -1;
+            return 0;
+        })
         let wb = model.workbook ? model.workbook : new Cell.Workbook(model.template);
-        let cells = wb.getWorksheets().get(model.sheet).getCells();
+        let ws = wb.getWorksheets().get(model.sheet);
+        let cells = ws.getCells();
 
         if (prepare && typeof prepare === 'function'){
             prepare(wb);
@@ -83,6 +92,8 @@ class Printable extends Model {
             }
             if (def.value == "$date"){
                 cell.putValue(moment().format(def.format))
+            } else if (def.value == '$f') {
+                cell.putValue(def.format);
             }else {
                 let value = parseValue(data, def.value);
                 if (value instanceof Date){
@@ -114,7 +125,9 @@ class Printable extends Model {
                         }
                         index++;
                     }
-                    offset += (value.length - 1);
+                    if (value.length > 1){
+                        offset += (value.length - 1);
+                    }
                 }else{
                     if (value == null){
                         value = '';
@@ -128,6 +141,13 @@ class Printable extends Model {
             }
         }
         wb.calculateFormula();
+        //try to autofit.
+        if (model.read_options._auto_fit !== false){
+            let options = new Cell.AutoFitterOptions();
+            options.setAutoFitMergedCells(true);
+            options.setOnlyAuto(true);
+            ws.autoFitRows(options);
+        }
         return wb;
     }
 

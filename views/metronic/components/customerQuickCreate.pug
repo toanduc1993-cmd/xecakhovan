@@ -31,6 +31,9 @@ script(type="text/x-template" id="tplCustomerQuickCreate")
             .form-group
               label Địa chỉ 
               address-input(v-model="modal.form.address")
+            .form-group 
+              label Ghi chú
+              textarea.form-control(v-model="modal.form.notes", rows="3")
           .modal-footer
             button.btn.btn-default(type='button' data-dismiss='modal') Đóng
             button.btn.btn-primary(type='button', @click="_save") Lưu lại

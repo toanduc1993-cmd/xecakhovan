@@ -52,7 +52,8 @@ block main
                           label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                             input(type="checkbox", v-model="item.selected")
                             span
-                        td {{product(item.product).code}}
+                        td 
+                          a(:href="_card_url(item)") {{product(item.product).code}}
                         td {{product(item.product).name}}
                         td {{product(item.product).base_unit.name}}
                         td.text-right {{item.before | number}}
@@ -129,5 +130,8 @@ block script
         _export: function(){
           this.$refs.datasource.export();
         },
+        _card_url(item){
+          return `#{url("wh-report-card")}?w=${this.domains.warehouse}&p=${item.product}`;
+        }
       }
     });

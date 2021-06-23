@@ -159,6 +159,7 @@ class WhInventory extends Model {
                     {id: 10, text: 'Nhập tồn kho'},
                     {id: 11, text: 'Nhập điều chỉnh'},
                     {id: 12, text: 'Nhập trả lại'},
+                    {id: 14, text: 'Nhập từ chủ hàng khác'},
                 ]
             },
             SHIP: {
@@ -173,6 +174,7 @@ class WhInventory extends Model {
                     {id: 21, text: 'Xuất điều chỉnh'},
                     {id: 22, text: 'Xuất hủy'},
                     {id: 23, text: 'Xuất trả lại'},
+                    {id: 24, text: 'Xuất đổi chủ hàng'},
                 ]
             },
             INTERNAL: {
@@ -214,6 +216,8 @@ class WhInventory extends Model {
             get_instock_details: auth.INV_INSTOCK.id,
             o_ship: auth.INV_SHIP.id,
             history_return: auth.INV_RECEIVE.id,
+            prepare_misa: auth.VIEW.id,
+            check_availability: auth.VIEW.id,
         }
     }
     async init(){
@@ -385,7 +389,25 @@ class WhInventory extends Model {
         });
         return (rs.rows[0].quantity || 0);
     }
-
+    async instock_by_warehouse(product, owner){
+        let sql =  `SELECT 
+            SUM(i.qty_instock) as quantity, w.id, w.name
+        FROM wh_inventory_line i 
+        JOIN wh_location l ON i.location = l.id
+        LEFT JOIN wh_warehouse w ON l.warehouse = w.id
+        WHERE i.qty_instock > 0 AND i.product = $1
+        `;
+        let params = [product];
+        if (owner){
+            params.push(owner);
+            sql += ` AND i.owner=$${params.length}`;
+        }
+        sql += 'GROUP BY w.id';
+        let rs = await this.pool.query({
+            text: sql, values: params
+        });
+        return rs.rows;
+    }
     async get_location_instock(location, product){
         let query = {
             text: `SELECT SUM(i.quantity) as quantity FROM vw_inventory_instock i
@@ -404,6 +426,18 @@ class WhInventory extends Model {
             values: [location, product, this.line_status.RECEIVED.id]
         });
         return rs.rows;
+    }
+
+    /** Can check instock of all storers. Filter by owner? */
+    async check_availability(warehouse, owner, product_ids){
+        let rs = {};
+        for(let product of product_ids){
+            let instock = await this.count_instock(product, owner, warehouse);
+            rs[product] = {
+                instock,
+            }
+        }
+        return rs;
     }
 
     async stats(){
@@ -456,13 +490,18 @@ class WhInventory extends Model {
         return r;
     }
 
-    async ship(id, lines){
+    async ship(id, lines, opts){
         //TODO: ship hang theo chu hang?
         //receive one or more lines.
         let inv = await this.findById(id);
+        if (opts && opts.owner == inv.owner){
+            throw new Error('Hãy chọn chủ hàng khác');
+        }
+
         //validate each line
         const Unit = this.db.getModel('res.unit');
         const Location = this.db.getModel("wh.location");
+        const effective_date = new Date();
         for(let line of lines){
             if (!line.loc_from){
                 throw new Error('Chưa chọn vị trí trong kho');
@@ -476,8 +515,12 @@ class WhInventory extends Model {
                 throw new Error('Invalid operation data');
             }
 
-            if (inv.operation == this.operations.INTERNAL.id){
-                if (_line.status != this.line_status.NEW.id){
+            //24: xuat doi chu hang
+            //xuat doi chu hang hoac dieu chuyen noi bo co the xuat truc tiep tu trang thai moi
+            //hoac cho xuat kho.
+            if (inv.operation == this.operations.INTERNAL.id || inv.type == 24){
+                if (_line.status != this.line_status.NEW.id && 
+                    _line.status != this.line_status.SHIPPABLE.id){
                     throw new Error('Không thể xuất kho dòng ở trạng thái không phải: ' + this.line_status.NEW.text);
                 }
             }else if (_line.status != this.line_status.SHIPPABLE.id){
@@ -526,6 +569,7 @@ class WhInventory extends Model {
             who: this.user.username, category: 'inventory.ship', action: 'Xuất hàng', inventory: id,
             info: {lines: []}
         };
+        let changes = [];
         //try to ship each line. _fifo will make sure the instock is sufficient
         let _client = await this.pool.connect();
         for(let line of lines){
@@ -542,7 +586,7 @@ class WhInventory extends Model {
                         status: this.line_status.SHIPPED.id,
                         qty_approved: line.qty_approved,
                         loc_from: line.loc_from,
-                        ship_date: line.ship_date || new Date()
+                        ship_date: line.ship_date || effective_date,
                     }, {_client});
                     _line = _current;
                     _line.loc_from = line.loc_from;
@@ -565,7 +609,7 @@ class WhInventory extends Model {
                     _new_line.quantity = line._approved;
                     _new_line.status = this.line_status.SHIPPED.id;
                     _new_line.loc_from = line.loc_from;
-                    _new_line.ship_date = line.ship_date || new Date();
+                    _new_line.ship_date = line.ship_date || effective_date;
                     let rs = await this.lines.write(_new_line, {_client});
                     _line = _new_line;
                     _line.id = rs.id;
@@ -581,6 +625,7 @@ class WhInventory extends Model {
                     await this._fifo(inv, _line, {_client});
                 }
                 history.info.lines.push({id: _line.id, quantity: _line.qty_approved});
+                changes.push(_line);
                 await _client.query("COMMIT");
                 _client.emit('committed');
             }catch(e){
@@ -597,6 +642,46 @@ class WhInventory extends Model {
         await this._update_status(inv);
         await History.write(history);
         _client.release();
+        //trong truong hop xuat doi chu hang
+        if (inv.type == 24){
+            try {
+                opts = opts || {};
+                let inv_receive = {
+                    source: inv.destination,
+                    destination: inv.source,
+                    reference: inv.code,
+                    planned_date: inv.planned_date,
+                    notes: inv.notes,
+                    operation: this.operations.RECEIVE.id,
+                    state: 1,
+                    owner: opts.owner,
+                    supplier: 1,
+                    type: 14,   
+                    lines: [],       
+                }
+                for(let l of changes){
+                    let source = await this.lines_out.search([['line', '=', l.id]]);
+                    let source_lines = await this.lines.search([['id', 'IN', source.map(s => s.line_source)]]);
+                    for(let sl of source_lines){
+                        let src = source.find(s => s.line_source == sl.id);
+                        if (src.quantity == sl.qty_base){
+                        }else{
+                            sl.quantity = l.quantity;
+                            sl.unit = l.unit;
+                        }
+                        delete sl.id;
+                        delete sl.receive_date;
+                        inv_receive.lines.push(sl);
+                    }
+                }
+                //save
+                let rs = await this.write(inv_receive);
+                let lines = await this.lines.search([['inventory', '=', rs.id]]);
+                await this.receive(rs.id, lines);
+            } catch (error) {
+                console.log(error);
+            }
+        }
         return true;
     }
     async history_return(args){
@@ -846,6 +931,7 @@ class WhInventory extends Model {
         let lines_new = [];
         const Unit = this.db.getModel('res.unit');
         const Location = this.db.getModel("wh.location");
+        const effective_date = new Date();
         for(let line of lines){
             if (!line.location){
                 throw new Error('Chưa chọn vị trí trong kho');
@@ -893,7 +979,7 @@ class WhInventory extends Model {
                     location: line.location,
                     expired_date: line.expired_date,
                     best_before_date: line.best_before_date,
-                    receive_date: line.receive_date || new Date(),
+                    receive_date: line.receive_date || effective_date,
                     status: this.line_status.RECEIVED.id
                 });
             }else if (qty_receiving < _line.qty_base){
@@ -916,7 +1002,7 @@ class WhInventory extends Model {
                 _new.expired_date = line.expired_date;
                 _new.best_before_date = line.best_before_date;
                 if (!_new.receive_date){
-                    _new.receive_date = new Date();
+                    _new.receive_date = effective_date;
                 }
                 lines_new.push(_new);
             }else{
@@ -1378,6 +1464,7 @@ class WhInventory extends Model {
             }
             let total_amount = 0;
             let total_after_discount = 0;
+            let last_ship_date, first_ship_date, last_receive_date, first_receive_date;
             for(let item of items){
                 item.qty_approved_unit = Unit.to_unit_quantity({factor: item.unit_factor, rate: item.unit_rate}, item.qty_approved);
                 item.base_unit = await Product.get_base_unit(item.product);
@@ -1388,7 +1475,29 @@ class WhInventory extends Model {
                 item.unit = {
                     name: item.unit_display_name
                 }
+                if (item.ship_date){
+                    let ship_date = moment(item.ship_date);
+                    if (!last_ship_date || moment(last_ship_date).isBefore(ship_date)){
+                        last_ship_date = item.ship_date;
+                    }
+                    if (!first_ship_date || moment(first_ship_date).isAfter(ship_date)){
+                        first_ship_date = item.ship_date;
+                    }
+                }
+                if (item.receive_date){
+                    let receive_date = moment(item.receive_date);
+                    if (!last_receive_date || moment(last_receive_date).isBefore(receive_date)){
+                        last_receive_date = item.receive_date;
+                    }
+                    if (!first_receive_date || moment(first_receive_date).isAfter(receive_date)){
+                        first_receive_date = item.receive_date;
+                    }
+                }
             }
+            record.last_ship_date = last_ship_date;
+            record.first_ship_date = first_ship_date;
+            record.last_receive_date = last_receive_date;
+            record.first_receive_date = first_receive_date;
             if (options.group_product == true){
                 let _group = {};
                 for(let item of items){
@@ -1435,9 +1544,128 @@ class WhInventory extends Model {
             if (!record.supplier){
                 record.supplier = {};
             }
+            if (options.get_order){
+                const WhOrder = this.db.getModel('sale.order.inventory');
+                let map = await WhOrder.first([['inventory', '=', record.id]]);
+                if (map){
+                    const Order = this.db.getModel('sale.order', this.context);
+                    let order = await Order._read_for_print([['id', '=', map.id]]);
+                    record.order = order[0];
+                    for(let line of record.lines){
+                        let org = record.order.lines.find(p => p.product == line.product);
+                        if (org){
+                            line.vat = org.vat;
+                            line.price = org.price;
+                            line.discount = org.discount;
+                            line.discount_rate = org.discount_rate;
+                        }
+                    }
+                }
+            }
         }
         return records;
     }
+
+    async prepare_misa(domains){
+        const Line = this.db.getModel('wh.inventory.line');
+        const Address = this.db.getModel('res.address');
+        const POMap = this.db.getModel('pu.order.inventory');
+        const SOMap = this.db.getModel('sale.order.inventory');
+        const History = this.db.getModel('wh.invt.history');
+        let inventories = await this.search(domains, {
+            includes: ['supplier', 'support'],
+            fields: ['wh_inventory.*', 
+                'supplier.name', 'supplier.code', 'supplier.fullname',
+                'customer.name', 'customer.code', 'customer.tax_code', 'customer.address']
+        });
+        let rows = [];
+        for(let inv of inventories){
+            let customer = await this.buyer.first([['wh_inventory_buyer.id', '=', inv.id]], {
+                includes: ['customer'], 
+                fields: ['wh_inventory_buyer.*', 'customer.name', 'customer.code', 'customer.tax_code', 'customer.address']
+            });
+            if (customer){
+                let addr = await Address.findById(customer.customer_address).catch(e => {});
+                customer.address = addr.display_text;
+            }else{
+                customer = {};
+            }
+            let order = {}, order_lines = [];
+            try{
+                let pomap = await POMap.first([['inventory', '=', inv.id]]);
+                if (pomap){
+                    const PO = this.db.getModel('pu.order', this.context);
+                    const Line = this.db.getModel('pu.order.line');
+                    order = await PO.findById(pomap.id);
+                    order_lines = await Line.search([['order_id', '=', order.id]]);
+                }else{
+                    let somap = await SOMap.first([['inventory', '=', inv.id]]);
+                    if (somap){
+                        const SO = this.db.getModel('sale.order', this.context);
+                        const Line = this.db.getModel('sale.order.line');
+                        order = await SO.findById(somap.id);
+                        order_lines = await Line.search([['order_id', '=', order.id]]);
+                    }
+                }
+            }catch(e){
+                
+            }
+            let lines = await Line.search([['inventory', '=', inv.id]], {
+                includes: ['product', 'unit'],
+                fields: ['wh_inventory_line.*', 'product.code', 'product.name', 'unit.display_name', 'unit.rate', 'unit.factor']
+            });
+            let history = await History.search([['inventory', '=', inv.id], ['category', '=', 'inventory.ship']], 
+            {orderBy: 'id asc'});
+            let sub_code = {};
+            for(let i=0; i<history.length; i++){
+                for(let l of history[i].info.lines){
+                    sub_code[l.id] = i+1;
+                }
+            }
+            history = await History.search([['inventory', '=', inv.id], ['category', '=', 'inventory.receive']], 
+            {orderBy: 'id asc'});
+            let receive_code = {};
+            for(let i=0; i<history.length; i++){
+                for(let l of history[i].info.lines){
+                    receive_code[l.id] = i+1;
+                }
+            }
+            lines.map(l => {
+                let line = order_lines.find(li => li.product == l.product);
+                if (sub_code[l.id]){
+                    l.issue_code = `${inv.code}-${sub_code[l.id]}`;
+                }else{
+                    l.issue_code = '';
+                }
+                if (receive_code[l.id]){
+                    l.receive_code = `${inv.code}-${receive_code[l.id]}`;
+                }else{
+                    l.receive_code = '';
+                }
+                
+                //line.price and l.price should equal.
+                if (line){
+                    l.vat = line.vat;
+                    l.discount = line.discount;
+                    l.discount_rate = line.discount_rate;
+                }else{
+                    l.discount_rate = 0;
+                    l.vat = 0;
+                    l.discount = 0;
+                }
+                l.discounted_price = l.price - l.discount;
+                l.inv = inv;
+                l.customer = customer;
+                l.order = order;
+                return l;
+            });
+            rows = rows.concat(lines);
+        }
+        return {
+            rows
+        }
+    }
+
     async get_fields(opts){
         let fields = super.get_fields(opts);
         if (opts && opts.to_print === true) {

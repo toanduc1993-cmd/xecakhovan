@@ -32,7 +32,7 @@ script(type="text/x-template", id="tplSearchbox")
       .form-group.row(v-for="(domain, i) in customFields")
         label.col-3 {{domain.label}}
         .col-2
-          select.form-control(v-model="domain.operator")
+          select.form-control(:value="domain.operator", @change="op_change(domain, $event)")
             option(v-for="op in domain.ops", :value="op") {{op}}
         .col
           input.form-control(v-if="domain.ops_type == 'number'", v-model.number="domain.value")
@@ -41,12 +41,15 @@ script(type="text/x-template", id="tplSearchbox")
           input(v-if='domain.ops_type == "boolean"', type='checkbox', v-model='domain.value', )
           date-picker(v-if='domain.ops_type == "date"', v-model='domain.value')
           input.form-control(v-if="domain.ops_type == 'other'", v-model='domain.value')
-          select.form-control(v-if='domain.ops_type=="select"', v-model='domain.value')
-            option(v-for="op in domain.options", :value='op.id') {{op.text}}
+          el-select.form-control(v-if='domain.ops_type=="select"', v-model='domain.value',
+            collapse-tags,
+            clearable,
+            :multiple="domain.operator == 'IN'")
+            el-option(v-for="op in domain.options", :value='op.id', :key="op.id", :label="op.text")
       .form-group.row(v-for="(domain, i) in domains", v-show="!domain.hidden")
         label.col-3 {{domain.label}}
         .col-2
-          select.form-control(v-model="domain.operator")
+          select.form-control(v-model="domain.operator", @change="op_change(domain, $event)")
             option(v-for="op in domain.ops", :value="op") {{op}}
         .col
           input.form-control(v-if="domain.ops_type == 'number'", v-model.number="domain.value")
@@ -55,8 +58,11 @@ script(type="text/x-template", id="tplSearchbox")
           input(v-if='domain.ops_type == "boolean"', type='checkbox', v-model='domain.value', )
           date-picker(v-if='domain.ops_type == "date"', v-model='domain.value')
           input.form-control(v-if="domain.ops_type == 'other'", v-model='domain.value')
-          select.form-control(v-if='domain.ops_type=="select"', v-model='domain.value')
-            option(v-for="op in domain.options", :value='op.id') {{op.text}}
+          el-select.form-control(v-if='domain.ops_type=="select"', v-model='domain.value',
+            collapse-tags,
+            clearable,
+            :multiple="domain.operator == 'IN'")
+            el-option(v-for="op in domain.options", :value='op.id', :key="op.id", :label="op.text")
         .col-2
           button.btn.btn-secondary(@click="del(i)") Xóa
       
@@ -65,7 +71,7 @@ script(type="text/x-template", id="tplSearchbox")
           select.form-control(v-model="dialog.field", @change="col_change")
             option(v-for="field in cols", :value="field.name") {{field.label || field.name}}
         .col-2
-          select.form-control(v-model="dialog.operator")
+          select.form-control(:value="dialog.operator", @change="op_change(dialog, $event)")
             option(v-for="op in ops", :value="op") {{op}}
         .col
           input.form-control(v-if="ops_type == 'number'", v-model.number="dialog.value")
@@ -73,11 +79,10 @@ script(type="text/x-template", id="tplSearchbox")
           model-search.form-control(v-if="ops_type == 'model-search'", :model="dialog.relationship", v-model="dialog.value", :label="dialog.display_field")
           input(type='checkbox', v-model='dialog.value', v-if='ops_type == "boolean"')
           date-picker(v-if='ops_type == "date"', v-model='dialog.value')
-          select.form-control(v-if='ops_type=="select"', v-model='dialog.value')
-            option(v-for="op in dialog.col.options", :value='op.id') {{op.text}}
           input.form-control(v-if="ops_type == 'other'", v-model='dialog.value')
+          el-select.form-control(v-if='ops_type=="select"', v-model='dialog.value', :multiple="dialog.operator=='IN'", clearable)
+            el-option(v-for="op in dialog.col.options", :key="op.id", :value="op.id", :label="op.text")
         .col-2
           button.btn.btn-primary(@click='push()') Thêm
-
       span.dialog-footer(slot="footer")
         button.btn.btn-primary(@click="search") Tìm

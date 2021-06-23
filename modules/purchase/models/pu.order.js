@@ -10,13 +10,15 @@ const status = {
     APPROVED: 20,
     ORDERED: 30,
     ARRIVED: 40,
+    RECEIVED: 50,
     COMPLETED: 80,
     CANCELED: 90,
     _properties: {
         1:  { text: 'Mới', update: true},
-        20: { text: 'Đã duyệt', can_request: true},
+        20: { text: 'Đã duyệt'},
         30: { text: 'Đã đặt mua', can_request: true},
         40: { text: 'Hàng đã về', can_request: true},
+        50: { text: 'Đã nhập kho'},
         80: { text: 'Hoàn thành'},
         90: { text: 'Hủy'},
     }
@@ -30,8 +32,30 @@ const status_flow = [
     {from: status.ORDERED, to: status.ARRIVED, perm: auth.ORDER_COMPLETE},
     {from: status.ORDERED, to: status.COMPLETED, perm: auth.ORDER_COMPLETE},
     {from: status.ARRIVED, to: status.COMPLETED, perm: auth.ORDER_COMPLETE},
+    {from: status.ORDERED, to: status.RECEIVED, perm: auth.ORDER_COMPLETE},
+    {from: status.ARRIVED, to: status.RECEIVED, perm: auth.ORDER_COMPLETE},
+    {from: status.RECEIVED, to: status.COMPLETED, perm: auth.ORDER_COMPLETE},
 ]
-
+const payment_status = {
+    AWAIT: 1,
+    PARTIALLY_PAID: 20,
+    COMPLETED: 80,
+    _properties: {
+        1: {text: 'Chưa thanh toán'},
+        20: {text: 'Đã thanh toán 1 phần'},
+        80: {text: 'Đã thanh toán'},
+    }
+}
+const payment_method = {
+    COD: 1,
+    TRANSFER: 2,
+    DEBT: 3,
+    _properties: {
+        1: {text: 'COD - Thu tiền khi giao hàng'},
+        2: {text: 'Chuyển khoản trước'},
+        3: {text: 'Công nợ'},
+    }
+}
 class PurchaseOrder extends Model {
     constructor(db){
         super("pu_order", {
@@ -42,6 +66,8 @@ class PurchaseOrder extends Model {
             expected_delivery: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Giao hàng dự kiến'},
             owner: {datatype: DATATYPES.INTEGER, required, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
             notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú'},
+            payment_method: {datatype: DATATYPES.SMALLINT, required, label: 'Phương thức thanh toán', default: 0},
+            payment_status: {datatype: DATATYPES.SMALLINT, required, label: 'Trạng thái thanh toán', default: 1},
         }, db);
         this.STATUS = status;
         this.fields.status.options = this.statuses();
@@ -65,10 +91,52 @@ class PurchaseOrder extends Model {
         })
     }
 
+    payment_methods(){
+        return Object.keys(payment_method._properties).map(s => {
+            return {
+                id: s, text: payment_method._properties[s].text
+            }
+        })
+    }
+
+    payment_statuses(){
+        return Object.keys(payment_status._properties).map(s => {
+            return {
+                id: s, text: payment_status._properties[s].text
+            }
+        })
+    }
+
     flow(order, target){
         return status_flow.find(s => s.from == order.status && s.to == target);
     }
-
+    async _map_product_to_supplier(id){
+        try {
+            const Line = this.db.getModel('pu.order.line');
+            const ProductSup = this.db.getModel('supplier.product');
+            let order = await this.findById(id);
+            let lines = await Line.search([['order_id', '=', id]]);
+            for(let line of lines){
+                let map = await ProductSup.first([['product', '=', line.product], ['supplier', '=', order.supplier]]);
+                if (!map){
+                    await ProductSup.write({
+                        product: line.product,
+                        supplier: order.supplier,
+                        price: line.price,
+                    })
+                }
+            }
+        } catch (error) {
+            throw error;            
+        }
+    }
+    async _write_note(id, content, client){
+        let Notes = this.db.getModel('res.notes', this.context);
+        return await Notes.write({
+            oid: 'pu.order:' + id,
+            content,
+        }, {_client: client});
+    }
     /**
      * Tự động cập nhật trạng thái đơn hàng
      * @param {int} id 
@@ -81,15 +149,20 @@ class PurchaseOrder extends Model {
         let flow = status_flow.find(s => s.from == order.status && s.to == target);
         if (flow) {
             let _client = await this.pool.connect();
+            let _target = status._properties[target];
+            await _client.query("BEGIN");
             try{
-                await _client.query("BEGIN");
                 let rs = await super.write({
                     id,
                     status: target
                 }, {_client});
+                await this._write_note(id, `Cập nhật trạng thái: ${_target.text}`, _client);
                 await _client.query("COMMIT");
                 _client.emit('committed');
                 await this.db.log('system', reason, 'pu.order.update', {id, from: order.status, to: target}, id);
+                if (target == status.ORDERED){
+                    this._map_product_to_supplier(id);
+                }
                 return rs;
             }catch (e) {
                 await _client.query("ROLLBACK");
@@ -109,6 +182,7 @@ class PurchaseOrder extends Model {
             if (!this._user_can(flow.perm)){
                 throw new Error('Bạn không được phép thực hiện');
             }
+            let _target = status._properties[target];
             let _client = await this.pool.connect();
             try{
                 await _client.query("BEGIN");
@@ -116,9 +190,13 @@ class PurchaseOrder extends Model {
                     id,
                     status: target
                 }, {_client});
+                await this._write_note(id, `Cập nhật trạng thái: ${_target.text}`, _client);
                 await _client.query("COMMIT");
                 _client.emit('committed');
                 await this.db.log(this.user.username, 'Cập nhật trạng thái', 'pu.order.update', {id, from: order.status, to: target}, id);
+                if (target == status.ORDERED){
+                    this._map_product_to_supplier(id);
+                }
                 return rs;
             }catch (e) {
                 await _client.query("ROLLBACK");
@@ -143,6 +221,11 @@ class PurchaseOrder extends Model {
         const Line = this.db.getModel('pu.order.line', this.context);
         const Sequence = this.db.getModel('res.sequence', this.context);
         let lines = data.lines.filter(l => l.quantity > 0);
+        for(let line of lines){
+            if (line.discount_rate > 0){
+                line.discount = Math.floor(line.discount_rate * 100) * line.price / 10000
+            }
+        }
         let current_lines = [];
         
         if (data.id){
@@ -214,10 +297,27 @@ class PurchaseOrder extends Model {
         }
     }
     async search(domains, options){
+        options = options || {};
+        let search_by_product = domains.find(d => d[0] == 'product');
+        if (search_by_product){
+            if (!options.joins){
+                options.joins = [];
+            }
+            options.distinct_on = 'pu_order.id';
+            options.joins.push({to: 'pu.order.line', by: 'id', column: 'order_id', as: 'line'});
+            options.joins.push({to: 'product', by: 'line.product', column: 'id', as: 'product'});
+            domains.push('|');
+            domains.push(['product.code', 'ilike', search_by_product[2]])
+            domains.push(['product.name', 'ilike', search_by_product[2]])
+            domains.splice(domains.indexOf(search_by_product), 1);
+        }
         let records = await super.search(domains, options);
         for(let record of records){
             if (record.status){
                 record.status_text = status._properties[record.status].text;
+            }
+            if (record.payment_method){
+                record.payment_method_text = payment_method._properties[record.payment_method].text;
             }
         }
         return records;
@@ -226,6 +326,8 @@ class PurchaseOrder extends Model {
         let records = await this.search(domains, options);
         const Line = this.db.getModel('pu.order.line');
         const Spendable = this.db.getModel('pu.spendable');
+        const OrderInv = this.db.getModel('pu.order.inventory');
+        const Inv = this.db.getModel('wh.inventory', {user: {username: 'system', admin: true}});
         for(let i=0; i<records.length; i++){
             let record = records[i];
             record._editable = status._properties[record.status].update;
@@ -243,6 +345,10 @@ class PurchaseOrder extends Model {
             record.spendables = await Spendable.search([['order_id', '=', record.id]], {
                 orderBy: 'id ASC'
             });
+            let invmap = await OrderInv.first([['id', '=', record.id]]);
+            if (invmap){
+                record.inventories = await Inv.search([['id', '=', invmap.inventory]]);
+            }
         }
         return records;
     }
@@ -337,6 +443,7 @@ class PurchaseOrder extends Model {
                     drop_point: destination.address,
                     reference: order.code,
                     planned_date: order.expected_delivery,
+                    planned_time: opts.planned_time,
                     notes: order.notes,
                     receiver_name: supplier.name,
                     receiver_phone: supplier.phone, //so dien thoai lay hang.

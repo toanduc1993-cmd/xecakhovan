@@ -142,11 +142,11 @@ class WhReport extends Model {
         }];
     }
     async by_expires(args, opts){
-        let {warehouse, product, location} = args;
+        const {warehouse, product, location, storer} = args;
         if (!warehouse){
-            return {
-                items: [], meta: {total: 0}
-            }
+            // return {
+            //     items: [], meta: {total: 0}
+            // }
         }
 
         let limit = opts.perpage || 20;
@@ -154,52 +154,88 @@ class WhReport extends Model {
         let offset = (page - 1) * limit;
 
         let sql = ''
-        let params = [3, offset, limit, warehouse];
+        let params = [3, offset, limit];
         if (product > 0){
             params.push(product);
         }
+        let _domains = [];
+        if (location){
+            _domains.push(['w.code', 'STARTS', location])
+            params.push(location + "%")
+        }
+        if (storer){
+            _domains.push(['l.owner', '=', storer]);
+        }
+        if (warehouse){
+            _domains.push(['w.warehouse', '=', warehouse]);
+        }
+        let _where = this.db.utils.evalPrefix(_domains, params);
         if (args.by_location == true){
-            if (location){
-                params.push(location + "%")
-            }
             sql = `
             WITH l AS (
                 SELECT l.owner, l.product, l.location, l.expired_date, SUM(l.qty_instock) as qty_instock 
                 FROM wh_inventory_line l 
-                WHERE l.qty_instock > 0 AND l.status=$1 ${product > 0 ? ' AND l.product = $5': ''}
+                WHERE l.qty_instock > 0 AND l.status=$1 ${product > 0 ? ' AND l.product = $4': ''}
                 GROUP BY l.owner, l.product, l.location, l.expired_date
                 )
             SELECT 
-                l.product, p.name, p.code, qty_instock, l.expired_date, w.code as location, s.name as owner 
+                l.product, p.name, p.code, qty_instock, l.expired_date, w.code as location, w.warehouse, s.name as owner 
             FROM l
             JOIN wh_location w ON l.location = w.id
             LEFT JOIN product p ON l.product=p.id
             LEFT JOIN wh_storer s ON s.id = l.owner
-            WHERE w.warehouse=$4 ${location ? "AND w.code ILIKE $" + params.length : ''}
+            WHERE ${_where.text}
             ORDER BY l.product, l.expired_date
-            OFFSET $2 LIMIT $3`
+            OFFSET $2 LIMIT $3`;
         }else{
             sql = `SELECT 
-            l.id, l.product, p.name, p.code, l.qty_instock, l.expired_date, w.code as location FROM wh_inventory_line l
+            l.id, l.product, p.name, p.code, l.qty_instock, l.expired_date, w.code as location, w.warehouse FROM wh_inventory_line l
         JOIN wh_location w ON l.location = w.id
         LEFT JOIN product p ON l.product=p.id
-        WHERE l.status=$1 AND l.qty_instock>0 AND w.warehouse=$4 ${product > 0 ? ' AND l.product = $5': ''}
+        WHERE l.status=$1 AND l.qty_instock>0 AND ${_where.text} ${product > 0 ? ' AND l.product = $4': ''}
         ORDER BY l.product, l.expired_date
         OFFSET $2 LIMIT $3`
         }
-        
         let rows = await this._query(sql, params);
 
         let count = offset + rows.length;
         if (rows.length >= limit){
-            let rscount = await this._query(`SELECT count(*) as total FROM wh_inventory_line l 
+            params = [3];
+            _where = this.db.utils.evalPrefix(_domains, params);
+            let sql_count;
+            if (args.by_location){
+                sql_count = `WITH l AS (
+                    SELECT l.owner, l.product, l.location, l.expired_date, SUM(l.qty_instock) as qty_instock 
+                    FROM wh_inventory_line l 
+                    WHERE l.qty_instock > 0 AND l.status=$1 ${product > 0 ? ' AND l.product = $4': ''}
+                    GROUP BY l.owner, l.product, l.location, l.expired_date
+                    )
+                SELECT 
+                    COUNT(*) as total
+                FROM l
+                JOIN wh_location w ON l.location = w.id
+                WHERE ${_where.text}
+                `
+            }else{
+                sql_count = `SELECT COUNT(*) as total FROM wh_inventory_line l
             JOIN wh_location w ON l.location = w.id
-            WHERE w.warehouse = $1 AND l.status=$2 AND l.qty_instock>0`, 
-            [warehouse, 3]);
+            WHERE l.status=$1 AND l.qty_instock>0 AND ${_where.text} ${product > 0 ? ' AND l.product = $4': ''}`
+            }
+            let rscount = await this._query(sql_count, params);
             count = parseInt(rscount[0].total);
         }
         let cursor = null;
+        let warehouses = [];
+        if (!warehouse){
+            const Warehouse = this.db.getModel('wh.warehouse');
+            let ids = rows.map(r => r.warehouse);//remove dupplicate
+            warehouses = await Warehouse.search([['id', 'IN', Array.from(new Set(ids))]]);
+        }
         for(let row of rows){
+            let wh = warehouses.find(w => w.id == row.warehouse);
+            if (wh){
+                row.location = `${wh.name} - ${row.location}`;
+            }
             if (cursor == null){
                 cursor = row;
                 row.first = true;

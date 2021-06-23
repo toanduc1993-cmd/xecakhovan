@@ -2,6 +2,7 @@ extends /layout
 block vars
   - var title = 'Đơn mua'
   - var modelId = "pu.order"
+  - var default_vat = settings['pu.default_vat'] || 0
 block subheader
   #kt_subheader.kt-subheader.kt-grid__item
     .kt-subheader__main
@@ -70,7 +71,7 @@ block main
                 #kt_tabs_1.tab-pane.active(role='tabpanel')
                   .form-group
                     label Chủ hàng
-                    model-select(model="wh.storer", v-model="model.owner", label="name")
+                    model-select(model="wh.storer", v-model="model.owner", label="name", default="only")
                   .form-group
                     label Nhà cung cấp
                     model-select(model="product.supplier", v-model="model.supplier", label="name", @change="supplier_change", :disabled="!editable")
@@ -82,6 +83,11 @@ block main
                     select.form-control(type='text', v-model="model.status", disabled)
                       each t in statuses
                         option(value=t.id) #{t.text}
+                  .form-group
+                    label Phương thức thanh toán
+                    select.form-control(type='text', v-model="model.payment_method")
+                      each t in payment_methods
+                        option(value=t.id) #{t.text}
 
           .col-md-9
             .my-datatable#lines
@@ -92,25 +98,27 @@ block main
                       label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                         input(type="checkbox", @change="toggle")
                         span
+                    th STT
                     th(style="min-width: 230px;") Sản phẩm
                     th() Số lượng
                     th() ĐVT 
                     th Giá vốn
                     th() Đơn giá 
                     th() Giảm giá 
+                    th() Giảm giá (%)
                     th() VAT (%)
                     th() Thành tiền 
                     th()
                  
                 tbody
-                  template(v-for="item in model.lines")
+                  template(v-for="item,index in model.lines")
                     tr(v-if="item.edit===true")
                       td
                         label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                           input(type="checkbox", v-model="item.selected")
                           span
-                      td.editable
-                        model-search(model="product", v-model="item.product", label="display_name", @change="product_change")
+                      td {{index+1}}
+                      td(is="product", v-model="item.product", @change="product_change", :text="item.product_name")
                       td.editable
                         input(v-model.number="item.quantity")
                       td.editable
@@ -122,6 +130,8 @@ block main
                       td.editable
                         cleave(v-model.number="item.discount", numeral="true").text-right
                       td.editable
+                        cleave(v-model.number="item.discount_rate", numeral="true").text-right
+                      td.editable
                         cleave(v-model.number="item.vat", numeral="true").text-right
                       td.text-right {{cost(item) | number}}
                       td
@@ -131,12 +141,14 @@ block main
                         label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                           input(type="checkbox", v-model="item.selected")
                           span
+                      td {{index+1}}
                       td {{item.product_code}}.{{item.product_name}}
                       td.text-right {{item.quantity | number}}
                       td {{item.unit_display_name}}
                       td.text-right {{item.product_cogs | number}}
                       td.text-right {{item.price | number}}
                       td.text-right {{item.discount | number}}
+                      td.text-right {{item.discount_rate | number}}
                       td.text-right {{item.vat | number}}
                       td.text-right {{cost(item) | number}}
                       td.editable(style="vertical-align: middle")
@@ -147,35 +159,41 @@ block main
                 tbody
                   tr
                     td
-                    td(colspan="5")
+                    td(colspan="6")
                       strong Tổng giá trị hàng hóa
                     td.text-right 
                       strong {{total_discount | number}}
+                    td
                     td
                     td.text-right
                       strong {{total_cost | number}}
                     td
                   tr(v-for="item,i in model.spendables")
                     td
-                    td(colspan="5") {{item.reason}}
+                    td(colspan="6") {{item.reason}}
+                    td
                     td
                     td 
                     td.text-right {{item.amount | number}}
                     td
                   tr
                     td
-                    td(colspan="5")
-                      strong Tổng thu
+                    td(colspan="6")
+                      strong Tổng chi
+                    td
                     td
                     td
                     td.text-right
-                      strong {{total_cost + sum_spendables - total_discount | number}}
+                      strong {{total_cost + sum_spendables | number}}
                     td
             .row
               .col-4 
                 .form-group
                   h3 Ghi chú 
                   textarea.form-control(type='text', v-model="model.notes", rows="5")
+                .form-group 
+                  div(v-for="inv in model.inventories")
+                    a(:href="inv_url(inv)") {{inv.code}} - {{inv.status_text}}
               .col-8
                 if record
                   notes(oid=modelId + ':' + record, ref='notes')      
@@ -222,9 +240,15 @@ block main
                     span
           .form-group.row
             label.col-lg-3.col-form-label Địa chỉ lấy hàng
-            .col-lg-6
+            .col
               address-input(v-model="dl_req.form.address")
-                        
+          .form-group.row
+            label.col-lg-3.col-form-label Thời gian lấy
+            .col
+              el-select(v-model="dl_req.form.planned_time", filterable, allow-create)
+                el-option(value="Sáng")
+                el-option(value="Chiều")
+                el-option(value="Giờ hành chính")
         .modal-footer
           button.btn.btn-primary(type='button', @click="dl_req_create") Tạo 
           button.btn.btn-default(type='button', data-dismiss='modal') Hủy
@@ -246,6 +270,7 @@ block script
   script(src="/vendors/perfect-scrollbar/perfect-scrollbar.min.js")
   script(src="/themes/metronic/app/components.js")
   script(src="/themes/metronic/vendors/custom/vue/common.js")
+  include ../com-product
   script.
     var cols = {
     }
@@ -302,7 +327,7 @@ block script
         },
         dl_req: {
           form: {
-            destination: 0, create_tporder: true, address: 0,
+            destination: 0, create_tporder: true, address: 0, planned_time: '',
           },
           source_domains: [['type', '=', 'warehouse']],
         },
@@ -319,7 +344,11 @@ block script
           return 'pu.order';
         },
         total_discount(){
-          return this.model.lines.reduce((prev, curr) => { return prev + curr.discount}, 0);
+          return this.model.lines.reduce((prev, curr) => { 
+            if (curr.discount_rate > 0){
+              curr.discount = Math.floor(curr.discount_rate * 100) * curr.price / 10000;
+            }
+            return prev + curr.discount}, 0);
         },
         total_cost(){
           return this.model.lines.reduce((prev, item) => { return prev + item.quantity * (item.price -item.discount) * ( 1 + item.vat / 100) }, 0);
@@ -351,29 +380,32 @@ block script
           this.$http.post('#{url("common-read-file")}', formData, {headers: {
               'Content-Type': 'multipart/form-data'
           }}).then(res => {
-            for(let row of res.body.rows){
-              vm.execute('product', 'search', [[['code', '=', row.product]], {
-                includes: ['default_uom'], 
-                fields: ['product.*', 'default_uom.display_name']}]).then(res => {
-                if (res.body.ok){
-                  let product = res.body.result[0];
+            let rows = res.body.rows;
+            let codes = res.body.rows.map(r => r.product);
+            vm.execute('product', 'search', [[['code', 'IN', codes]], {
+              includes: ['default_uom'], 
+              fields: ['product.*', 'default_uom.display_name']}]).then(res => {
+              if (res.body.ok){
+                for(let row of rows){
+                  let product = res.body.result.find(p => p.code == row.product);
                   vm.model.lines.push({
                     product_code: product.code,
                     product_name: product.name,
                     discount: row.discount || 0,
                     product: product.id, 
-                    price: product.list_price, 
+                    price: row.price || product.list_price, 
                     product_cogs: product.cogs,
                     quantity: row.quantity, 
                     vat: row.vat, 
                     unit: product.default_uom, 
                     unit_display_name: product.default_uom_display_name,
                     selected: false, 
-                    edit: false});
+                    edit: false
+                  });
                 }
-              })
-            }
-             $('#dl_upload').modal('hide');
+              }
+            })
+            $('#dl_upload').modal('hide');
           }).catch(res => {
             toastr.error('Error');
           });
@@ -449,6 +481,7 @@ block script
             product_name: item.name, product_code: item.code,
             unit: item.unit,
             unit_display_name: item.unit_name,
+            vat: #{default_vat},
             edit: false,
           })
         },
@@ -460,7 +493,7 @@ block script
           return this.$http.post(resources.EXECUTE, {model, method, args});
         },
         add_blank(){
-          this.model.lines.push({price: 0, product_cogs: 0, selected: false, status: 1, vat: 0, edit: true});
+          this.model.lines.push({price: 0, product_cogs: 0, selected: false, status: 1, vat: #{default_vat}, edit: true});
         },
         line_delete(){
           this.model.lines = this.model.lines.filter(l => !l.selected);
@@ -507,6 +540,10 @@ block script
                 l.price = 0;//temperory
               }
             }
+          }
+          //add blank lines.
+          if (!this.model.lines.find(l => !l.product)){
+            this.add_blank();
           }
         },
         //common methods
@@ -597,6 +634,7 @@ block script
                 fields: ['pu_order.*', 'supplier.address']
               }]).then(res => {
               if (res.body.ok){
+                self.$refs.notes.refresh();
                 let record = res.body.result[0];
                 if (record){
                   record.lines = record.lines.map(l => {
@@ -639,6 +677,9 @@ block script
         },
         _save: async function(){
           //remove empty line
+          if (!this.model.payment_status){
+            this.model.payment_status = 1;
+          }
           this.model.lines = this.model.lines.filter(l => l.product && l.quantity);
           if (this.busy) return;
           this.busy = true;
@@ -650,13 +691,16 @@ block script
           vm.busy = false;
           if (res && res.ok){
             toastr.success(res.message);
-              if (this.recordId){
+            if (this.recordId){
               this._read();
-              //this.$refs.notes.refresh();
+              
             }else{
               location.href = "?id=" + res.result.id; 
             }
           }
+        },
+        inv_url(item){
+          return `#{url("wh-inv-form", {operation: "auto"})}?id=${item.id}`;
         },
         //end methods
       }
