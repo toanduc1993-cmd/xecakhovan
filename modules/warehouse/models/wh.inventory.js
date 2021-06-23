@@ -1551,6 +1551,15 @@ class WhInventory extends Model {
                     const Order = this.db.getModel('sale.order', this.context);
                     let order = await Order._read_for_print([['id', '=', map.id]]);
                     record.order = order[0];
+                    for(let line of record.lines){
+                        let org = record.order.lines.find(p => p.product == line.product);
+                        if (org){
+                            line.vat = org.vat;
+                            line.price = org.price;
+                            line.discount = org.discount;
+                            line.discount_rate = org.discount_rate;
+                        }
+                    }
                 }
             }
         }

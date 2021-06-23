@@ -16,6 +16,7 @@ block subheader
           i.fa.fa-history
         print-dialog(title="In " + operation.text, 
           :args="print_args",
+          ref="printbtn",
           model="wh.inventory", recordid=record, :category="print_category")
         button.btn.btn-icon.btn-success(@click="_save", title="Lưu")
           i.fa.fa-save
@@ -253,7 +254,7 @@ block main
                       td {{item.who}}
                       td {{item.created_at | datetime}}
                       td
-                        a(:href='history_print_url(item)', title="In", target="_blank", v-if="item.category!='inventory.return'")
+                        a(href="javascript:;", @click="print_history(item)", title="In", v-if="item.category!='inventory.return'")
                           i.fa.fa-print
                         | &nbsp;&nbsp;
                         a(href='javascript:;', @click="hl_return(item)", title="Trả hàng", v-if="(model.operation==1||model.operation==2) && item.category!='inventory.return'")
@@ -464,6 +465,17 @@ block script
         //this.check();
       },
       methods: {
+        print_history(item){
+          //select all lines
+          for(let l of item.info.lines){
+            let line = this.model.lines_readonly.find(li => li.id == l.id);
+            if (line){
+              line.selected = true;
+            }
+          }
+          $('#dl_history').modal('hide');
+          this.$refs.printbtn.show();
+        },
         source_change(){
           this._check_availability();
         },

@@ -1314,6 +1314,9 @@ Vue.component("print-dialog", {
     cancel: function(){
       this.dialog = false;
     },
+    show(){
+      this.dialog = true;
+    },
     _print: function(f){
       this.dialog = false;
       if (this.onprint && typeof this.onprint == 'function'){
