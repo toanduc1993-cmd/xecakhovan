@@ -634,6 +634,7 @@ block script
                 fields: ['pu_order.*', 'supplier.address']
               }]).then(res => {
               if (res.body.ok){
+                self.$refs.notes.refresh();
                 let record = res.body.result[0];
                 if (record){
                   record.lines = record.lines.map(l => {
@@ -690,9 +691,9 @@ block script
           vm.busy = false;
           if (res && res.ok){
             toastr.success(res.message);
-              if (this.recordId){
+            if (this.recordId){
               this._read();
-              //this.$refs.notes.refresh();
+              
             }else{
               location.href = "?id=" + res.result.id; 
             }

@@ -130,6 +130,13 @@ class PurchaseOrder extends Model {
             throw error;            
         }
     }
+    async _write_note(id, content, client){
+        let Notes = this.db.getModel('res.notes', this.context);
+        return await Notes.write({
+            oid: 'pu.order:' + id,
+            content,
+        }, {_client: client});
+    }
     /**
      * Tự động cập nhật trạng thái đơn hàng
      * @param {int} id 
@@ -142,12 +149,14 @@ class PurchaseOrder extends Model {
         let flow = status_flow.find(s => s.from == order.status && s.to == target);
         if (flow) {
             let _client = await this.pool.connect();
+            let _target = status._properties[target];
+            await _client.query("BEGIN");
             try{
-                await _client.query("BEGIN");
                 let rs = await super.write({
                     id,
                     status: target
                 }, {_client});
+                await this._write_note(id, `Cập nhật trạng thái: ${_target.text}`, _client);
                 await _client.query("COMMIT");
                 _client.emit('committed');
                 await this.db.log('system', reason, 'pu.order.update', {id, from: order.status, to: target}, id);
@@ -173,6 +182,7 @@ class PurchaseOrder extends Model {
             if (!this._user_can(flow.perm)){
                 throw new Error('Bạn không được phép thực hiện');
             }
+            let _target = status._properties[target];
             let _client = await this.pool.connect();
             try{
                 await _client.query("BEGIN");
@@ -180,6 +190,7 @@ class PurchaseOrder extends Model {
                     id,
                     status: target
                 }, {_client});
+                await this._write_note(id, `Cập nhật trạng thái: ${_target.text}`, _client);
                 await _client.query("COMMIT");
                 _client.emit('committed');
                 await this.db.log(this.user.username, 'Cập nhật trạng thái', 'pu.order.update', {id, from: order.status, to: target}, id);

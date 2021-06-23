@@ -613,23 +613,6 @@ class WhInventory extends Model {
                     let rs = await this.lines.write(_new_line, {_client});
                     _line = _new_line;
                     _line.id = rs.id;
-
-                    // changes.push({
-                    //     qty_approved: _new_line.qty_approved,
-                    //     loc_from: _new_line.loc_from,
-                    //     unit: _new_line.unit,
-                    //     qty_base: _new_line.qty_base,
-                    //     quantity: _new_line.quantity,
-                    //     product: _new_line.product,
-                    //     best_before_date: _new_line.best_before_date,
-                    //     expired_date: _new_line.expired_date,
-                    //     mfg_date: _new_line.mfg_date,
-                    //     container_box: _new_line.container_box,
-                    //     container_pallet: _new_line.container_pallet,
-                    //     price: _new_line.price,
-                    //     discount: _new_line.discount,
-                    //     discount_rate: _new_line.discount_rate,
-                    // })
                 }else{
                     throw new Error('Invalid quantity');
                 }
