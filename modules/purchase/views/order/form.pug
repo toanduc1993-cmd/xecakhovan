@@ -393,7 +393,7 @@ block script
                     product_name: product.name,
                     discount: row.discount || 0,
                     product: product.id, 
-                    price: product.list_price, 
+                    price: row.price || product.list_price, 
                     product_cogs: product.cogs,
                     quantity: row.quantity, 
                     vat: row.vat, 
