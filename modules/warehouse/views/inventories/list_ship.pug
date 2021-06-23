@@ -150,7 +150,7 @@ block script
               res.blob().then((blob, e) => {
                 var link = document.createElement('a');
                 link.href = window.URL.createObjectURL(blob);
-                link.download = res.headers.get('x-filename');
+                link.download = decodeURIComponent(res.headers.get('x-filename'));
                 link.click();
               })
           }).catch(function(res){

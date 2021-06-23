@@ -1562,6 +1562,7 @@ class WhInventory extends Model {
         const Address = this.db.getModel('res.address');
         const POMap = this.db.getModel('pu.order.inventory');
         const SOMap = this.db.getModel('sale.order.inventory');
+        const History = this.db.getModel('wh.invt.history');
         let inventories = await this.search(domains, {
             includes: ['supplier', 'support'],
             fields: ['wh_inventory.*', 
@@ -1604,9 +1605,33 @@ class WhInventory extends Model {
                 includes: ['product', 'unit'],
                 fields: ['wh_inventory_line.*', 'product.code', 'product.name', 'unit.display_name', 'unit.rate', 'unit.factor']
             });
-
+            let history = await History.search([['inventory', '=', inv.id], ['category', '=', 'inventory.ship']]);
+            let sub_code = {};
+            for(let i=0; i<history.length; i++){
+                for(let l of history[i].info.lines){
+                    sub_code[l.id] = i+1;
+                }
+            }
+            history = await History.search([['inventory', '=', inv.id], ['category', '=', 'inventory.receive']]);
+            let receive_code = {};
+            for(let i=0; i<history.length; i++){
+                for(let l of history[i].info.lines){
+                    receive_code[l.id] = i+1;
+                }
+            }
             lines.map(l => {
                 let line = order_lines.find(li => li.product == l.product);
+                if (sub_code[l.id]){
+                    l.issue_code = `${inv.code}-${sub_code[l.id]}`;
+                }else{
+                    l.issue_code = '';
+                }
+                if (receive_code[l.id]){
+                    l.receive_code = `${inv.code}-${receive_code[l.id]}`;
+                }else{
+                    l.receive_code = '';
+                }
+                
                 //line.price and l.price should equal.
                 if (line){
                     l.vat = line.vat;
