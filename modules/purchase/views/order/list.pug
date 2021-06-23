@@ -135,7 +135,14 @@ block script
       },
       computed: {
       },
+      created: function(){
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.get('supplier')){
+          this.domains.push(['supplier', '=', urlParams.get('supplier')]);
+        }
+      },
       mounted: function(){
+        
       },
       methods: {
         save_setting(){

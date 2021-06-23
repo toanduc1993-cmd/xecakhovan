@@ -217,6 +217,7 @@ class WhInventory extends Model {
             o_ship: auth.INV_SHIP.id,
             history_return: auth.INV_RECEIVE.id,
             prepare_misa: auth.VIEW.id,
+            check_availability: auth.VIEW.id,
         }
     }
     async init(){
@@ -425,6 +426,18 @@ class WhInventory extends Model {
             values: [location, product, this.line_status.RECEIVED.id]
         });
         return rs.rows;
+    }
+
+    /** Can check instock of all storers. Filter by owner? */
+    async check_availability(warehouse, owner, product_ids){
+        let rs = {};
+        for(let product of product_ids){
+            let instock = await this.count_instock(product, owner, warehouse);
+            rs[product] = {
+                instock,
+            }
+        }
+        return rs;
     }
 
     async stats(){
