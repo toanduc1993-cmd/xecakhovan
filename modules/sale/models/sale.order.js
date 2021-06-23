@@ -97,7 +97,7 @@ class SaleOrder extends Model {
             
             shipping_name: {datatype: DATATYPES.STRING, label: 'Tên người nhận'},
             shipping_address: {datatype: DATATYPES.INTEGER, label: 'Địa chỉ nhận', relationship: {model: 'res.address'}},
-            shipping_notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú'},
+            shipping_notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú giao hàng'},
             shipping_mobile: {datatype: DATATYPES.STRING, label: 'SĐT người nhận', required, default: '0'},
 
             code: {datatype: DATATYPES.SHORT_STRING, required, label: 'Mã đơn hàng', unique: true},
