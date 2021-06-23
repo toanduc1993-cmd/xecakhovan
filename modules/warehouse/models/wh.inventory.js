@@ -1605,14 +1605,16 @@ class WhInventory extends Model {
                 includes: ['product', 'unit'],
                 fields: ['wh_inventory_line.*', 'product.code', 'product.name', 'unit.display_name', 'unit.rate', 'unit.factor']
             });
-            let history = await History.search([['inventory', '=', inv.id], ['category', '=', 'inventory.ship']]);
+            let history = await History.search([['inventory', '=', inv.id], ['category', '=', 'inventory.ship']], 
+            {orderBy: 'id asc'});
             let sub_code = {};
             for(let i=0; i<history.length; i++){
                 for(let l of history[i].info.lines){
                     sub_code[l.id] = i+1;
                 }
             }
-            history = await History.search([['inventory', '=', inv.id], ['category', '=', 'inventory.receive']]);
+            history = await History.search([['inventory', '=', inv.id], ['category', '=', 'inventory.receive']], 
+            {orderBy: 'id asc'});
             let receive_code = {};
             for(let i=0; i<history.length; i++){
                 for(let l of history[i].info.lines){
