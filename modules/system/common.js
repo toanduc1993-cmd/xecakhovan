@@ -255,6 +255,7 @@ ctrl.print_post = async function(req, res, next){
             filename: `${encodeURIComponent(printTemplate.name)}-${moment().unix()}`
         })
     } catch (error) {
+        req.core.logger.error(error, "kiotviet error");
         next(error);
     }
 }

@@ -1549,8 +1549,10 @@ class WhInventory extends Model {
                 let map = await WhOrder.first([['inventory', '=', record.id]]);
                 if (map){
                     const Order = this.db.getModel('sale.order', this.context);
+                    const Party = this.db.getModel('res.party');
                     let order = await Order._read_for_print([['id', '=', map.id]]);
                     record.order = order[0];
+                    record.support = (await Party.findById(record.order.support).catch(e => {})) || {};
                     for(let line of record.lines){
                         let org = record.order.lines.find(p => p.product == line.product);
                         if (org){
@@ -1586,7 +1588,7 @@ class WhInventory extends Model {
             });
             if (customer){
                 let addr = await Address.findById(customer.customer_address).catch(e => {});
-                customer.address = addr.display_text;
+                customer.address = addr ? addr.display_text : '';
             }else{
                 customer = {};
             }
