@@ -41,11 +41,16 @@ var app = new Vue({
             }).then(res => {
                 if (res.body.ok){
                     vm.new_count--;
+                    if (item.id == 0){
+                        vm.new_count = 0
+                    }
                     __event.emit('notification_loaded', {new_count: vm.new_count});
                 }
             }, res => {
-
             })
+        },
+        mark_all_read(){
+            this.mark_read({id: 0});
         },
         load(){
             var vm = this;

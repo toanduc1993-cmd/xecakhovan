@@ -89,6 +89,14 @@ html(lang='en')
       .kt-quick-panel__content
         .tab-content
           #kt_quick_panel_tab_notifications.tab-pane.fade.show.kt-scroll.active(role='tabpanel')
+            .pull-right(style="padding: 0 1.5rem")
+              .dropdown 
+                button.btn.btn-clean.btn-sm.btn-icon.btn-icon-md(type="button", data-toggle="dropdown", aria-haspopup="true", aria-expanded="false")
+                  i.flaticon-more-1
+                .dropdown-menu
+                  a.dropdown-item(href="javascript:;", @click="mark_all_read")
+                    i.la.la-check
+                    | Đánh dấu đã đọc
             div(class="kt-notification kt-margin-t-10 kt-margin-b-10 kt-scroll", data-scroll="true", data-height="300", data-mobile-height="200")
               a.kt-notification__item(
                 :href='item.target_url', 

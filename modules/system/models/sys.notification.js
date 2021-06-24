@@ -29,6 +29,9 @@ class SysNotification extends Model {
     }
     async mark_read(id){
         let sql = `UPDATE ${this.tableName} SET is_read=true WHERE id=$1 AND receiver=$2`;
+        if (id == 0){
+            sql = `UPDATE ${this.tableName} SET is_read=true WHERE is_read=false AND id>$1 AND receiver=$2`;
+        }
         await this.pool.query({
             text: sql,
             values: [id, this.user.id]
