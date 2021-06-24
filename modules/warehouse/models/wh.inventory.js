@@ -1574,6 +1574,7 @@ class WhInventory extends Model {
         const POMap = this.db.getModel('pu.order.inventory');
         const SOMap = this.db.getModel('sale.order.inventory');
         const History = this.db.getModel('wh.invt.history');
+        const Customer = this.db.getModel('wh.customer');
         let inventories = await this.search(domains, {
             includes: ['supplier', 'support'],
             fields: ['wh_inventory.*', 
@@ -1582,12 +1583,11 @@ class WhInventory extends Model {
         });
         let rows = [];
         for(let inv of inventories){
-            let customer = await this.buyer.first([['wh_inventory_buyer.id', '=', inv.id]], {
-                includes: ['customer'], 
-                fields: ['wh_inventory_buyer.*', 'customer.name', 'customer.code', 'customer.tax_code', 'customer.address']
-            });
-            if (customer){
-                let addr = await Address.findById(customer.customer_address).catch(e => {});
+            let buyer = await this.buyer.first([['wh_inventory_buyer.id', '=', inv.id]]);
+            let customer = {};
+            if (buyer){
+                customer = await Customer.findById(buyer.customer);
+                let addr = await Address.findById(customer.address).catch(e => {});
                 customer.address = addr ? addr.display_text : '';
             }else{
                 customer = {};
