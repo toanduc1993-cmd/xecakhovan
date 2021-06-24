@@ -71,6 +71,8 @@ class PurchaseOrder extends Model {
         }, db);
         this.STATUS = status;
         this.fields.status.options = this.statuses();
+        this.fields.payment_method.options = this.payment_methods();
+        this.fields.payment_status.options = this.payment_statuses();
     }
 
     permissions(){
