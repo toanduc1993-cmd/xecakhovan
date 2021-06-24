@@ -61,7 +61,7 @@ block main
                         span
                     td(@click="edit(item)").cursor-pointer {{item.id}}
                     td(@click="edit(item)").cursor-pointer {{item.code}}
-                    td(@click="edit(item)").cursor-pointer {{item.name}}
+                    td(@click="edit(item)").cursor-pointer {{item.name}} {{item.salable ? '':" (ngừng kinh doanh)"}}
                     td(@click="edit(item)").cursor-pointer 
               
               el-pagination(background, 

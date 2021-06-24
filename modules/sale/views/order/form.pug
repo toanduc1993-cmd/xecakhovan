@@ -452,9 +452,9 @@ block script
       },
       computed: {
         product_args(){
-          let args = [[], {limit: 25}];
+          let args = [[['salable', '=', true]], {limit: 25}];
           if (this.sale_price){
-            return [[], {sale_price: this.sale_price, limit: 25}]
+            return [[['salable', '=', true]], {sale_price: this.sale_price, limit: 25}]
           }
           return args;
         },
