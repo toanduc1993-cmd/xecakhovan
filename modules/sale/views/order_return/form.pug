@@ -51,15 +51,16 @@ block main
                         input(type="checkbox", @change="toggle")
                         span
                     th(rowspan="2", style="min-width: 230px;") Sản phẩm
-                    th(colspan="2") Số lượng
+                    th(v-if="!disabled", colspan="2") Số lượng
+                    th(v-if="disabled", colspan="3") Số lượng
                     th(rowspan="2") ĐVT 
                     th(rowspan="2") Đơn giá
                     th(colspan="2") Khuyến mãi
                     th(rowspan="2") Thuế VAT (%)
                     th(rowspan="2", data-toggle="kt-tooltip", title="= [Số lượng] * ([Đơn giá] - [Khuyến mãi]) * VAT") Thành tiền 
-                    th(rowspan="2")
                   tr.heading(role='row')
                     th(width="80px") Đặt
+                    th(v-if="disabled", width="80px") Đã trả
                     th(width="80px") Trả
                     th Giá trị
                     th %
@@ -71,6 +72,7 @@ block main
                         span
                     td {{item.product_code}}.{{item.product_name}}
                     td.text-right {{item.quantity | number}}
+                    td(v-if="disabled").text-right {{item.quantity_returned | number}}
                     td(v-if="disabled").text-right.editable
                       cleave(v-model.number="item.quantity_return", :options="{numeral: true}", v-if="disabled").text-right
                     td(v-if="!disabled").text-right {{item.quantity_return | number}}
@@ -83,7 +85,9 @@ block main
                 tbody
                   tr
                     td
-                    td(colspan="8")
+                    td(v-if="!disabled", colspan="8")
+                      strong Tổng giá trị hàng hóa
+                    td(v-if="disabled", colspan="9")
                       strong Tổng giá trị hàng hóa
                     td.text-right
                       strong {{total_cost | number}}
@@ -97,7 +101,9 @@ block main
                   //-   td.text-right {{-sum_discount | number}}
                   tr
                     td
-                    td(colspan="8") 
+                    td(v-if="!disabled", colspan="8") 
+                      strong Tổng Trả lại
+                    td(v-if="disabled", colspan="9") 
                       strong Tổng Trả lại
                     td.text-right 
                       strong {{total_cost_return | number}}
@@ -290,8 +296,6 @@ block script
             }).catch(res2 => {
               console.log(res2);
             });
-
-            let codes = temp.map(r => r.product);
           }
 
           if (this.recordId) {
@@ -299,22 +303,28 @@ block script
               res.data.lines = res.data.lines.map(l => {
                 l.selected = false;
                 l.edit = true;
+                l.quantity_returned = 0;
                 return l;
               })
               self.model = res.data;
 
               for(let i in self.model.lines) {
                 temp.map(function(e) {
-                  if(e.product == self.model.lines[i].product) {
+                  if(e.product == self.model.lines[i].product
+                  && e.price == self.model.lines[i].price
+                  && e.discount == self.model.lines[i].discount) {
                     e.product_name = self.model.lines[i].product_name;
                     e.unit_display_name = self.model.lines[i].unit_display_name;
                     e.product_code = self.model.lines[i].product_code;
+                    e.order_id = self.model.id;
                   }
                 });
               }
               if(id) {
                 self.model.lines = temp;
               }
+
+              self._read_return_before(this.recordId);
             }).catch(res => {
               console.log(res);
             })
@@ -330,17 +340,18 @@ block script
 
             if(this.order_return.lines.length <= 0) {
               toastr.error('Không tìm thấy sản phẩm có số lượng trả lại');
+              this._read();
               return;
             }
 
             let check = this.order_return.lines.filter(function(e){
-              if(e.quantity < e.quantity_return) {
+              if(e.quantity - e.quantity_returned < e.quantity_return) {
                 return e;
               }
             });
 
             if(check.length > 0) {
-              toastr.error('Không thể số lượng trả lại lớn hơn số lượng bán');
+              toastr.error('Không thể số lượng trả lại lớn hơn số lượng bán và đã trả trước đó');
               return;
             }
           } else {
@@ -364,6 +375,34 @@ block script
             }else{
               location.href = "?id=" + res.result.id; 
             }
+          }
+        },
+        _read_return_before: async function(order_id){
+          var self = this;
+          let temp = [];
+
+          if(order_id) {
+            await self.execute('sale.order.return.line', 'read', [[['order_id', '=', order_id]]]).then(res2 => {
+              if (res2 && res2.ok){
+                temp = res2.body.result ? res2.body.result : [];
+              }
+
+              for(let i in self.model.lines) {
+                temp.map(function(e) {
+                  if(e.product == self.model.lines[i].product
+                  && e.price == self.model.lines[i].price
+                  && e.discount == self.model.lines[i].discount) {
+                    if(self.model.lines[i].quantity_returned) {
+                      self.model.lines[i].quantity_returned += e.quantity_return;
+                    } else {
+                      self.model.lines[i].quantity_returned = e.quantity_return;
+                    }
+                  }
+                });
+              }
+            }).catch(res2 => {
+              console.log(res2);
+            });
           }
         },
         url(order){

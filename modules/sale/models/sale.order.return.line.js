@@ -8,6 +8,7 @@ class SaleOrderReturnLine extends Model {
         super("sale_order_return_line", {
             id: {pk: true, datatype: 'serial', label: 'ID'},
             order_return_id: {datatype: DATATYPES.INTEGER, required, label: 'Đơn hàng trả lại', relationship: {model: 'sale.order.return', ondelete: "CASCADE"}},
+            order_id: {datatype: DATATYPES.INTEGER, required, label: 'Đơn hàng'},
             product: {datatype: DATATYPES.INTEGER, required, label: 'Sản phẩm', relationship: {model: 'product'}},
             quantity: {datatype: DATATYPES.FLOAT, required, label: 'Số lượng'},
             quantity_return: {datatype: DATATYPES.FLOAT, required, label: 'Số lượng trả lại'},

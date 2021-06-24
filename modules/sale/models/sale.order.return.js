@@ -6,6 +6,7 @@ const required = true;
 
 const status = {
     DRAFT: 1,
+    PAID: 1,
     CONFIRMED: 20,
     APPROVED: 30,
     SHIPPING: 31,
@@ -13,7 +14,8 @@ const status = {
     SHIP_STARTED: 60,
     COMPLETED: 80,
     _properties: {
-        1:  { text: 'Mới'},
+        1:  { text: 'Chưa hoàn tiền'},
+        2:  { text: 'Đã hoàn tiền'},
         20: { text: 'Đã xác nhận'},
         30: { text: 'Đã duyệt'},
         31: { text: 'Đang vận chuyển'},
