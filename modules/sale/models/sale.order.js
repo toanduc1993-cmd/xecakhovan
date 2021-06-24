@@ -356,7 +356,7 @@ class SaleOrder extends Model {
         if (data.discount < 0 || data.discount_rate < 0){
             throw new Error('Khuyến mãi không thể nhỏ hơn 0');
         }
-        if (!data.discount_rate){
+        if (is_insert && !data.discount_rate){
             data.discount_rate = 0;
         }
     }
