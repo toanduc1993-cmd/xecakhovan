@@ -92,7 +92,7 @@ class SaleOrderReturn extends Model {
 
                 if (data.fee){
                     const Fee = this.db.getModel('sale.order.return.fee');
-                    let db_fee = await Receivable.search([['order_return_id', '=', order.id]]);
+                    let db_fee = await Fee.search([['order_return_id', '=', order.id]]);
                     for(let r of db_fee){
                         if (!data.fee.find(re => re.id == r.id)){
                             await Fee.remove([['id', '=', r.id]], {_client});
