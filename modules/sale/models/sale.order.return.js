@@ -5,23 +5,9 @@ const auth = require('../auth');
 const required = true;
 
 const status = {
-    DRAFT: 1,
-    PAID: 1,
-    CONFIRMED: 20,
-    APPROVED: 30,
-    SHIPPING: 31,
-    ISSUED: 50,
-    SHIP_STARTED: 60,
-    COMPLETED: 80,
+    COMPLETED: 1,
     _properties: {
-        1:  { text: 'Chưa hoàn tiền'},
-        2:  { text: 'Đã hoàn tiền'},
-        20: { text: 'Đã xác nhận'},
-        30: { text: 'Đã duyệt'},
-        31: { text: 'Đang vận chuyển'},
-        50: { text: 'Chờ nhập kho'},
-        60: { text: 'Đã nhập kho'},
-        80: { text: 'Hoàn thành'}
+        1:  { text: 'Đã trả'},
     }
 }
 
@@ -35,6 +21,11 @@ class SaleOrderReturn extends Model {
             order_code: {datatype: DATATYPES.STRING, required, label: 'Mã đơn hàng'},
             created_by: {datatype: DATATYPES.STRING, required, label: 'Người tạo'},
             status: {datatype: DATATYPES.SMALLINT, required, label: 'Trạng thái', default: 1},
+            notes: {datatype: DATATYPES.STRING, label: 'Ghi chú'},
+            shipping_name: {datatype: DATATYPES.STRING, label: 'Khách hàng'},
+            shipping_mobile: {datatype: DATATYPES.STRING, label: 'Điện thoại khách hàng'},
+            shipping_notes: {datatype: DATATYPES.STRING, label: 'Ghi chú giá trị'},
+            paid: {datatype: DATATYPES.FLOAT, label: 'Giá trị đã trả lại'},
         }, db);
     }
 
@@ -97,6 +88,21 @@ class SaleOrderReturn extends Model {
                     delete line.id;
                     line.order_return_id = order.id;
                     await Line.write(line, {_client});
+                }
+
+                if (data.fee){
+                    const Fee = this.db.getModel('sale.order.return.fee');
+                    let db_fee = await Receivable.search([['order_return_id', '=', order.id]]);
+                    for(let r of db_fee){
+                        if (!data.fee.find(re => re.id == r.id)){
+                            await Fee.remove([['id', '=', r.id]], {_client});
+                        }
+                    }
+
+                    for(let r of data.fee){
+                        r.order_return_id = order.id;
+                        await Fee.write(r, {_client});
+                    }
                 }
                 await _client.query("COMMIT");
                 _client.emit('committed');

@@ -131,16 +131,33 @@ ctrl.orders_return = async function (req, res, next) {
 ctrl.order_return_form = async function (req, res, next){
     try{
         req.required(_actions.VIEW_ORDER);
+        const Order = req.db.getModel("sale.order", {user: req.user});
         const OrderReturn = req.db.getModel("sale.order.return", {user: req.user});
-        const Receivables = req.db.getModel('sale.receivable');
+        const Fee = req.db.getModel('sale.order.return.fee');
         const Setting = req.db.getModel("res.setting");
         let settings = await Setting.read_to_object('sale.default');
+
+        let status_allow = [50, 60, 61, 80];
+        let oid = req.query.order;
+        if(req.query.order) {
+            try {
+                let rs = await Order.findById(req.query.order);
+                if(rs) {
+                    if(status_allow.indexOf(rs.status) < 0) {
+                        oid = 0;
+                    }
+                }
+            } catch (e) {
+                oid = 0;
+            }
+        }
 
         res.render('sale:order_return/form', {
             statuses: OrderReturn.statuses(),
             record: req.query.id,
+            order_id: oid,
             settings,
-            receivable_categories: await Receivables.categories(),
+            fee_categories: await Fee.categories(),
         })
     }catch(e){
         next(e)

@@ -15,6 +15,12 @@ block subheader
       .kt-subheader__wrapper
         button.btn.btn-icon.btn-success(@click="_save", title="Lưu")
           i.fa.fa-save
+        |&nbsp;&nbsp;
+        button.btn.btn-secondary(@click="dlfee_show")
+          | Chi phí
+        |&nbsp;&nbsp;
+        button.btn.btn-primary(@click="dlpayment_show(true)", title="Xác nhận thanh toán", :disabled="!disabled")
+          | Thanh toán
 
 block main
   .kt-portlet.kt-portlet--height-fluid
@@ -25,13 +31,16 @@ block main
             ul.nav.nav-tabs.nav-tabs-line(role='tablist')
               li.nav-item
                 a.nav-link.active(data-toggle='tab', href='#kt_tabs_0', role='tab') Chung
+              li.nav-item
+                a.nav-link(data-toggle='tab', href='#kt_tabs_1', role='tab') Khách hàng
             .sidebar.scrollbar
               .tab-content
                 #kt_tabs_0.tab-pane.active(role='tabpanel')
                   .form-group
                     label Đơn hàng cần trả
-                    model-search(v-model="order_return.order_id", model="sale.order", label="code", :domains="order_domains", @change="change_order", v-if="disabled")
+                    model-search(v-model="order_return.order_id", model="sale.order", label="code", :domains="order_domains", @change="change_order", v-if="disabled && disabled_search")
                     input.form-control(v-if="!disabled", type="text", v-model="model.code", disabled)
+                    input.form-control(v-if="!disabled_search", type="text", v-model="model.code", disabled)
                   .form-group
                     label Ghi chú
                     textarea.form-control(type='text', v-model="order_return.notes", rows="5")
@@ -40,6 +49,16 @@ block main
                     select.form-control(type='text', v-model="order_return.status")
                       each t in statuses
                         option(value=t.id) #{t.text}
+                #kt_tabs_1.tab-pane(role='tabpanel')
+                  .form-group 
+                    label Tên 
+                    input.form-control(type="text", v-model="model.shipping_name", disabled)
+                  .form-group 
+                    label Địa chỉ
+                    address-input(v-model="model.shipping_address")
+                  .form-group 
+                    label Số điện thoại
+                    input.form-control(type="text", v-model="model.shipping_mobile", disabled)
 
           .col-md-9
             .my-datatable#lines
@@ -85,28 +104,93 @@ block main
                 tbody
                   tr
                     td
-                    td(v-if="!disabled", colspan="8")
-                      strong Tổng giá trị hàng hóa
-                    td(v-if="disabled", colspan="9")
-                      strong Tổng giá trị hàng hóa
+                    td(v-if="!disabled", colspan="8") 
+                      strong Giá trị hàng hóa trả lại
+                    td(v-if="disabled", colspan="9") 
+                      strong Giá trị hàng hóa trả lại
+                    td.text-right 
+                      strong {{total_cost_return | number}}
+                  tr(v-for="item2,i in model.fee")
+                    td
+                    td(v-if="!disabled", colspan="8") {{item2.reason}}
+                    td(v-if="disabled", colspan="9") {{item2.reason}}
                     td.text-right
-                      strong {{total_cost | number}}
-                  //- tr(v-for="item,i in model.receivables")
-                  //-   td
-                  //-   td(colspan="8") {{item.reason}}
-                  //-   td.text-right {{item.amount | number}}
-                  //- tr
-                  //-   td
-                  //-   td(colspan="8") Tổng Khuyến mãi
-                  //-   td.text-right {{-sum_discount | number}}
+                      strong {{item2.amount | number}}
                   tr
                     td
                     td(v-if="!disabled", colspan="8") 
-                      strong Tổng Trả lại
+                      strong Tổng giá trị
                     td(v-if="disabled", colspan="9") 
-                      strong Tổng Trả lại
+                      strong Tổng giá trị
                     td.text-right 
-                      strong {{total_cost_return | number}}
+                      strong {{total_cost_return+sum_fee | number}}
+                  tr(v-if="order_return.paid")
+                    td
+                    td(v-if="!disabled", colspan="8") 
+                      strong Khách đã thanh toán
+                    td(v-if="disabled", colspan="9") 
+                      strong Khách đã thanh toán
+                    td.text-right 
+                      strong {{order_return.paid | number}}
+
+  #dl_payment.modal(data-backdrop='static', aria-hidden='false')
+    .modal-dialog.modal-lg
+      .modal-content
+        .modal-header
+          h5.modal-title Xác nhận thanh toán
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+          .form-group
+            label Cần thu
+            input.form-control(type="text", :value="total_cost_return | number", readonly)
+          .form-group
+            label Số tiền thu 
+            cleave.form-control(numeral="true", v-model.number="dlpayment.paid")
+          .form-group
+            label Ghi chú
+            input.form-control(type='text', v-model="dlpayment.shipping_notes")
+                        
+        .modal-footer
+          button.btn.btn-primary(type='button', @click="dlpayment_submit") Xác nhận
+          button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+  
+  #dl_fee.modal(data-backdrop='static', aria-hidden='false')
+    .modal-dialog.modal-lg
+      .modal-content
+        .modal-header
+          h5.modal-title Chi phí
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+
+          .my-datatable
+            table.table.table-striped.table-hover    
+              thead.my-datatable__head
+                tr.heading(role='row')
+                  th Mã
+                  th Loại
+                  th Mức
+                  th
+              tbody
+                tr(v-if="disabled")
+                  td 
+                    select.form-control(v-model="dlfee.form.category")
+                      option(v-for="cat in dlfee.categories", :value="cat.evalue") {{cat.name}}
+                  td
+                    input.form-control(type="text", v-model="dlfee.form.reason")
+                  td 
+                    cleave.form-control(numeral="true", v-model="dlfee.form.amount")
+                  td
+                    button.btn.btn-primary(@click="dlfee_add") Thêm
+                tr(v-for="item,i in model.fee")
+                  td {{item.category}}
+                  td {{item.reason}}
+                  td.text-right {{item.amount | number}}
+                  td
+                    a(href="javascript:;", @click="dlfee_rem(i)") Xóa
+                        
+        .modal-footer
+          button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   link(rel='stylesheet', href='/vendors/perfect-scrollbar/perfect-scrollbar.css')
@@ -140,9 +224,13 @@ block script
         recordId: 0,
         order_domains: [['status', 'IN', [50, 60, 61, 80]]],
         title: 'Thêm mới',
+        order_id: #{order_id || 0},
         order_return: {
           status: 1,
+          paid: 0,
+          shipping_notes: ''
         },
+        dlpayment: {},
         model: {
           status: 1,
           lines: [],
@@ -150,8 +238,12 @@ block script
           discount_rate: 0,
           support: #{user.party_id},
           next_status: [],
-          receivables: [],
+          fee: [],
           _editable: true,
+        },
+        dlfee: {
+          form: {category: '', amount: 0, reason: ''},
+          categories: !{JSON.stringify(fee_categories)}
         },
       },
       computed: {
@@ -160,6 +252,12 @@ block script
         },
         disabled() {
           if(this.return_recordId) {
+            return false;
+          }
+          return true;
+        },
+        disabled_search() {
+          if(this.order_id) {
             return false;
           }
           return true;
@@ -199,15 +297,9 @@ block script
               return prev + t
             }, 0);
         },
-        sum_receivable(){
-          if(!this.model.receivables) return;
-          let total = 0;
-          if(Array.isArray(this.model.children)){
-            for(let child of this.model.children){
-              total += child.receivables.reduce((prev, item) => { return prev + item.amount; }, 0);
-            }
-          }
-          total += this.model.receivables.reduce((prev, item) => { return prev + item.amount; }, 0);
+        sum_fee(){
+          if(!this.model.fee) return;
+          let total = this.model.fee.reduce((prev, item) => { return prev + item.amount; }, 0);
           return total;
         }
       },
@@ -217,8 +309,41 @@ block script
       mounted: function() {
         this._read_return(this.return_recordId);
         new PerfectScrollbar('.scrollbar');
+        if(this.order_id) {
+          this.recordId = this.order_id;
+          this._read();
+        }
       },
       methods: {
+        dlfee_add(){
+          if (this.dlfee.form.amount > 0){
+            if (!this.dlfee.form.reason){
+              let cat = this.dlfee.categories.find(c => c.evalue == this.dlfee.form.category);
+              this.dlfee.form.reason = cat.name;
+            }
+            this.model.fee.push({
+              category: this.dlfee.form.category, 
+              reason: this.dlfee.form.reason, 
+              amount: parseFloat(this.dlfee.form.amount),
+            });
+            this.dlfee.form.amount = 0;
+            this.dlfee.form.reason = '';
+          }
+        },
+        dlfee_rem(i){
+          this.model.fee.splice(i, 1);
+        },
+        dlfee_show(){
+          $('#dl_fee').modal('show');
+        },
+        dlpayment_submit() {
+          this.order_return.shipping_notes = this.dlpayment.shipping_notes;
+          this.order_return.paid = this.dlpayment.paid;
+          this.dlpayment_show(false);
+        },
+        dlpayment_show(show){
+          $('#dl_payment').modal(show ? 'show' : 'hide');
+        },
         change_order(order) {
           this.recordId = order.id;
           this.model = order;
@@ -229,7 +354,7 @@ block script
           if (item.discount_rate > 0){
             item.discount = Math.floor(item.price * item.discount_rate * 100) / 10000;
           }
-          return item.quantity * (item.price - item.discount) * (1+item.vat/100) ;
+          return item.quantity_return * (item.price - item.discount) * (1+item.vat/100) ;
         },
         execute(model, method, args){
           return this.$http.post(resources.EXECUTE, {model, method, args});
@@ -287,6 +412,7 @@ block script
         _read: async function(id){
           var self = this;
           let temp = [];
+          let temp_fee = [];
 
           if(id) {
             await self.execute('sale.order.return.line', 'read', [[['order_return_id', '=', id]]]).then(res2 => {
@@ -296,16 +422,27 @@ block script
             }).catch(res2 => {
               console.log(res2);
             });
+
+            await self.execute('sale.order.return.fee', 'read', [[['order_return_id', '=', id]]]).then(res2 => {
+              if (res2 && res2.ok){
+                temp_fee = res2.body.result ? res2.body.result : [];
+              }
+            }).catch(res2 => {
+              console.log(res2);
+            });
           }
 
           if (this.recordId) {
             await $fn.model.read('sale.order', this.recordId).then(res => {
+              res.data.fee = [];
               res.data.lines = res.data.lines.map(l => {
                 l.selected = false;
                 l.edit = true;
                 l.quantity_returned = 0;
                 return l;
               })
+              
+              res.data.fee = temp_fee;
               self.model = res.data;
 
               for(let i in self.model.lines) {
@@ -337,6 +474,15 @@ block script
             this.order_return.lines = this.model.lines;
             this.order_return.order_code = this.model.code;
             this.order_return.amount = this.total_cost_return;
+            this.order_return.shipping_name = this.model.shipping_name;
+            this.order_return.shipping_mobile = this.model.shipping_mobile;
+            this.order_return.fee = this.model.fee;
+
+            if (this.order_return.paid > this.total_cost_return) {
+              toastr.error('Số tiền thu không thể lớn hơn giá trị cần thu');
+              this._read();
+              return;
+            }
 
             if(this.order_return.lines.length <= 0) {
               toastr.error('Không tìm thấy sản phẩm có số lượng trả lại');
@@ -352,6 +498,7 @@ block script
 
             if(check.length > 0) {
               toastr.error('Không thể số lượng trả lại lớn hơn số lượng bán và đã trả trước đó');
+              this._read();
               return;
             }
           } else {
