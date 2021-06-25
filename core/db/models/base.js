@@ -258,7 +258,11 @@ class Model {
             field = extra.select;
         }else{
             if (options.fields) {
-                let select_fields = this.selectable.filter(c => options.fields.includes(c) && (!options.includes || !options.includes.includes(c)))
+                let select = options.fields.map(f => {
+                    if (f == '*') return this.tableName + ".*";
+                    return f;
+                });
+                let select_fields = this.selectable.filter(c => select.includes(c) && (!options.includes || !options.includes.includes(c)))
                     .map(c => {
                         if (c == `${this.tableName}.*`) {
                             return c;
@@ -273,7 +277,7 @@ class Model {
                 //should validate fields of join table?
                 if (options.joins) {
                     for(let join of options.joins){
-                        for(let f of options.fields){
+                        for(let f of select){
                             if (!join.as){
                                 join.as = join.by;
                             }
@@ -459,7 +463,7 @@ class Model {
         }
     }
 
-    async write(args, options) {
+    async _write(args, options) {
         let self = this;
         options = options || {};
         delete args.created_at;
@@ -598,7 +602,9 @@ class Model {
         }
         return r;
     }
-
+    async write(args, options){
+        return this._write(args, options);
+    }
     _publish_change(result){
         if (result.meta.row_count > 0){
             result.model = this.name;

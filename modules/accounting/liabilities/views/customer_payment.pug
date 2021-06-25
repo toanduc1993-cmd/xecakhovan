@@ -1,0 +1,135 @@
+script(type="text/x-template", id="tpl-customer-payment")
+  div.row
+    .col-md-8 
+      .form-group.row
+        label.col-md-2.col-form-label Nợ hiện tại
+        .col-md-4
+          input.form-control.text-right(readonly, :value="lib.liabilities | number")
+        label.col-md-2.col-form-label Thời gian
+        .col-md-4
+          input.form-control
+      .form-group.row
+        label.col-md-2.col-form-label Thu từ khách 
+        .col-md-4
+          cleave.form-control.text-right(numeral="true", v-model.number="model.amount", @input="amount_change")
+        label.col-md-2.col-form-label Phương thức
+        .col-md-4
+          input.form-control
+      .form-group.row
+        label.col-md-2.col-form-label Còn nợ 
+        .col-md-4
+          input.form-control.text-right(readonly, :value="remain | number")
+        
+    .col-md-4
+      .form-group
+        textarea.form-control(rows="5", placeholder="Ghi chú")
+
+    .col-md-12.my-datatable
+        table.table.table-striped.table-hover
+          thead.my-datatable__head
+            tr.heading(role='row')
+              th Mã Đơn 
+              th Thời gian
+              th.text-right Giá trị đơn 
+              th.text-right Đã thu
+              th.text-right Cần thu
+              th.text-right Tiền thu
+          tbody
+            tr(v-for="item in orders", :class="{'table-primary': item.selected}")
+              td {{item.code}}
+              td {{item.created_at | datetime}}
+              td.text-right {{item.total_receivable | number}}
+              td.text-right {{item.received | number}}
+              td.text-right {{item.received | number}}
+              td.editable 
+                cleave(numeral="true", v-model.number="item.amount").text-right
+            tr
+              td(colspan=5) 
+                strong Tổng trả đơn hàng
+              td.text-right 
+                strong {{total_pay | number}}
+            tr
+              td(colspan=5)
+                strong Cộng vào tài khoản
+              td.text-right 
+                strong {{ (model.amount - total_pay) | number}}
+script.
+  Vue.component('customer-payment', {
+    template: '#tpl-customer-payment',
+    props: {
+      customer: {type: Number},
+    },
+    data: function(){
+      return {
+        options: {
+          orderBy: 'created_at ASC'
+        },
+        orders: [],
+        lib: {liabilities: 0},
+        model: {amount: 0},
+      }
+    },
+    computed: {
+      remain(){
+        return this.lib.liabilities - this.model.amount;
+      },
+      domains(){
+        return [['customer', '=', this.customer]];
+      },
+      total_pay(){
+        return this.orders.reduce((prev, order) => {return prev + order.amount}, 0);
+      }
+    },
+    watch: {
+      customer(val){
+        this.model.amount = 0;
+        if (val > 0){
+          this.get_liabilities(val);
+          this.get_orders(val);
+        }
+      }
+    },
+    methods: {
+      amount_change(){
+        //split amount to orders
+        let remain = parseFloat(this.model.amount);
+        for(let order of this.orders){
+          let need_to_pay = order.total_receivable - order.received;
+          if (remain > need_to_pay){
+            order.amount = need_to_pay;
+            remain -= need_to_pay;
+          }else if (remain > 0){
+            order.amount = remain;
+            remain = 0;
+          }else{
+            order.amount = 0;
+          }
+        }
+      },
+      get_liabilities(customer){
+        this.$execute('lia.customer', 'search', [[['customer', '=', customer]]]).then(res => {
+          if (res.body.ok){
+            this.lib = res.body.result[0];
+          }
+        })
+      },
+      get_orders(customer){
+        this.$execute('sale.order', 'search', [
+            [['payment_status', '<>', 80], ['customer', '=', customer], ['status.accountable', '=', true]],
+            {
+              joins: [
+                {to: 'lia.so.status', as: 'status', by: 'status'}]
+            }
+          ]).then(res => {
+          if (res.body.ok){
+            this.orders = res.body.result.map(r => {
+              r.amount = 0;
+              return r;
+            });
+          }
+        }).catch(res => {
+
+        })
+      }
+    }
+  })

@@ -81,9 +81,6 @@ class TpOrder extends Model {
     async sync(){
         await super.sync();
     }
-    async _write(data, options){
-        return super.write(data, options)
-    }
     async _update_status_forced(id, target, options){
         let deliver_time = null;
         if (target == this.statuses.DELIVERED.id){

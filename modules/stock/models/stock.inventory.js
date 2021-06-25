@@ -161,9 +161,6 @@ class Inventory extends Model {
             return result.rows[0].in_quantity - result.rows[0].out_quantity;
         }
     }
-    _write(domains, opts){
-        return super.write(domains, opts);
-    }
     _remove(domains, opts){
         return super.remove(domains, opts);
     }
