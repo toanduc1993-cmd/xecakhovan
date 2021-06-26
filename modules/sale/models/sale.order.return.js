@@ -34,6 +34,7 @@ class SaleOrderReturn extends Model {
         return {
             read: auth.VIEW_ORDER.id,
             write: auth.CREATE_ORDER.id,
+            create_request: auth.MANAGE.id,
         }
     }
 
@@ -209,8 +210,8 @@ class SaleOrderReturn extends Model {
                     planned_date: real_order.expected_delivery,
                     planned_time: '',
                     notes: order.notes,
-                    receiver_name: supplier.name,
-                    receiver_phone: supplier.phone,
+                    receiver_name: real_order.shipping_name,
+                    receiver_phone: real_order.shipping_mobile,
                     owner: real_order.owner,
                     is_cod: false,
                     cod_amount: 0,
