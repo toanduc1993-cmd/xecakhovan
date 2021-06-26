@@ -40,6 +40,7 @@ class Product extends Model {
             weight: {datatype: DATATYPES.FLOAT, label: "Trọng lượng"},
             default_uom: {datatype: DATATYPES.INTEGER, relationship: {model: unitModel}, label: "Đơn vị tính mặc định"},
             description: {datatype: DATATYPES.TEXT, label: "Mô tả"},
+            tsv: {datatype: DATATYPES.TSVECTOR, label: "Text search"},
         }, db)
         let attributeModel = db.getModel('product.attribute');
         this.attributes = new Model("product_attribute_values", {
@@ -58,18 +59,35 @@ class Product extends Model {
     async init(){
         await super.init();
         await this.attributes.init();
-        //UPDATE product SET tsv = to_tsvector('vn', coalesce(name,''));
-        /**
-CREATE EXTENSION unaccent;
 
-ALTER TABLE product ADD COLUMN tsv tsvector;
+        await this.pool.query('CREATE INDEX product_tsidx ON product USING GIN (tsv)');
+        await this.pool.query(`CREATE TRIGGER product_tsv_update BEFORE INSERT OR UPDATE
+        ON product FOR EACH ROW EXECUTE PROCEDURE
+        tsvector_update_trigger(tsv, 'pg_catalog.simple', name);`);
+        //
+        /**
+        CREATE INDEX product_tsidx ON product USING GIN (tsv);
+
+         * Simple text search
+         *
+         * UPDATE product SET tsv = to_tsvector('simple', coalesce(name,''));
+         *  
+CREATE TRIGGER product_tsv_update BEFORE INSERT OR UPDATE
+ON product FOR EACH ROW EXECUTE PROCEDURE
+tsvector_update_trigger(tsv, 'pg_catalog.simple', name);
+
+** Unaccent text search
+** make sure unaccent is installed. Run only once for a database: CREATE EXTENSION unaccent;
+
 CREATE TEXT search configuration public.vn (COPY = pg_catalog.simple);
+
+alter text search configuration vn 
+alter mapping for hword, hword_part, word
+with unaccent, simple;
 
 CREATE TRIGGER product_tsv_update BEFORE INSERT OR UPDATE
 ON product FOR EACH ROW EXECUTE PROCEDURE
-tsvector_update_trigger(tsv, 'vn', name);
-
-CREATE INDEX product_tsidx ON product USING GIN (tsv);
+tsvector_update_trigger(tsv, 'public.vn', name);
          */
     }
     async sync(){
@@ -195,8 +213,9 @@ CREATE INDEX product_tsidx ON product USING GIN (tsv);
             domains = domains || [];
             domains.push('|');
             domains.push(['code', 'ilike', options.q]);
-            domains.push(['name', 'ilike', options.q]);
+            domains.push(['tsv', 'tsplain', options.q]);
         }
+        console.log(console.log(options), domains);
         let records = await super.search(domains, options);
         records = records.map(r => {
             r.display_name = r.code + "." + r.name;

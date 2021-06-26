@@ -16,6 +16,7 @@ const DATATYPES = {
     FLOAT: "FLOAT",
     JSON: "JSON",
     PERCENT: "NUMERIC(4,2)",
+    TSVECTOR: "TSVECTOR",
 }
 /**
  * Copy from pg source code

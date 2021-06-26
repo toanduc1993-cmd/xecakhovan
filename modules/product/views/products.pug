@@ -7,7 +7,7 @@ block subheader
     .kt-subheader__main
       button.btn.btn-label-success.btn-bold(@click="create")
         | Thêm
-      search-box(model="product", @change="search", :search-fields='["code", "name"]', :fields='{manufacturer_id: {select: true}}')
+      search-box(model="product", @change="search", :search-fields='["code", "tsv"]', :fields='{manufacturer_id: {select: true}}')
           
     .kt-subheader__toolbar
       .kt-subheader__wrapper

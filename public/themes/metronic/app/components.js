@@ -226,7 +226,8 @@ Vue.component('search-box', {
           domains.push("|")
         }
         for(var i=0; i<this.searchFields.length; i++){
-          domains.push([this.searchFields[i], 'ilike', this.keyword]);
+          let op = this.searchFields[i].indexOf('tsv') >= 0 ? 'tsplain' : 'ilike'
+          domains.push([this.searchFields[i], op, this.keyword]);
         }
       }
       if (this.dialog.field && this.dialog.value){
