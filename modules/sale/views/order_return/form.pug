@@ -24,6 +24,15 @@ block subheader
         |&nbsp;&nbsp;
         button.btn.btn-success(@click="dl_req_show", :disabled='disabled', title="Tạo yêu cầu nhập kho")
           | Y/c nhập kho
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="_cancel")
+                  i.kt-nav__link-icon.fa.fa-ban
+                  span.kt-nav__link-text Hủy
 
 block main
   .kt-portlet.kt-portlet--height-fluid
@@ -43,14 +52,17 @@ block main
                     label Đơn hàng cần trả
                     model-search(v-model="order_return.order_id", model="sale.order", label="code", :domains="order_domains", @change="change_order", v-if="disabled && disabled_search")
                     input.form-control(v-if="!disabled", type="text", v-model="model.code", disabled)
-                    input.form-control(v-if="!disabled_search", type="text", v-model="model.code", disabled)
+                    input.form-control(v-if="disabled && !disabled_search", type="text", v-model="model.code", disabled)
                   .form-group
                     label Ghi chú
                     textarea.form-control(v-if="disabled", type='text', v-model="order_return.notes", rows="5")
                     textarea.form-control(v-if="!disabled", type='text', v-model="order_return.notes", rows="5", disabled)
                   .form-group
                     label Trạng thái
-                    select.form-control(type='text', v-model="order_return.status")
+                    select.form-control(v-if="disabled", type='text', v-model="order_return.status")
+                      each t in statuses
+                        option(value=t.id) #{t.text}
+                    select.form-control(v-if="!disabled", type='text', v-model="order_return.status", disabled)
                       each t in statuses
                         option(value=t.id) #{t.text}
                 #kt_tabs_1.tab-pane(role='tabpanel')
@@ -529,13 +541,13 @@ block script
             showCancelButton: true,
             confirmButtonText: 'Xác nhận',
             cancelButtonText: 'Hủy'
-          }).then(async (result) => {
-            if (result.value) {
-            //remove empty line
+          }).then(async (rw) => {
+            if (rw.value) {
               if(!this.order_return.id) {
                 this.model.lines = this.model.lines.filter(l => l.quantity_return && l.quantity_return > 0);
                 this.order_return.lines = this.model.lines;
                 this.order_return.order_code = this.model.code;
+                this.order_return.order_id = this.model.id;
                 this.order_return.amount = this.total_cost_return;
                 this.order_return.shipping_name = this.model.shipping_name;
                 this.order_return.shipping_mobile = this.model.shipping_mobile;
@@ -584,6 +596,45 @@ block script
                   vm.return_recordId = res.result.id
                 }else{
                   location.href = "?id=" + res.result.id; 
+                }
+              }
+            }
+          });
+        },
+        _cancel: async function(){
+          Swal.fire({
+            title: 'Bạn có chắc chắn muốn hủy phiếu trả hàng',
+            text: 'Hành động sẽ này không thể bị đảo ngược.',
+            type: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Xác nhận',
+            cancelButtonText: 'Hủy'
+          }).then(async (rw) => {
+            if (rw.value) {
+              if(!this.order_return.id) {
+                toastr.error(r.message || "failed");
+                return;
+              }
+
+              let to_cancel = this.order_return;
+              to_cancel.status = 2;
+              to_cancel.lines = false;
+
+              if (this.busy) return;
+              this.busy = true;
+              var vm = this;
+              var res = await $fn.model.write(this.modelId, to_cancel).catch(function(body, text, res){
+                var r = body.responseJSON;
+                toastr.error(r.message || "failed");
+              });
+              vm.busy = false;
+              if (res && res.ok){
+                toastr.success(res.message);
+                if (vm.recordId) {
+                  vm._read_return(res.result.id);
+                  vm.return_recordId = res.result.id;
+                }else{
+                  location.href = "?id=" + res.result.id;
                 }
               }
             }

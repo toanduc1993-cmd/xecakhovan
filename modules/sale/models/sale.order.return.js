@@ -6,8 +6,10 @@ const required = true;
 
 const status = {
     COMPLETED: 1,
+    CANCELED: 2,
     _properties: {
         1:  { text: 'Đã trả'},
+        2:  { text: 'Hủy'},
     }
 }
 
