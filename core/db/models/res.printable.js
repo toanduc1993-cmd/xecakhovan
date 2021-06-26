@@ -167,6 +167,7 @@ class Printable extends Model {
                 format = Cell.SaveFormat.PDF;
                 stream.writeHead(200, {
                     'Content-Type': 'application/pdf',
+                    'Content-disposition': 'inline; filename="' + opts.filename + '.pdf";'
                 });
                 break;
             default:
