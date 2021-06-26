@@ -15,7 +15,7 @@ Vue.component('search-box', {
   },
   data: function () {
     var dates = {
-      start: moment().add(-6, 'day').startOf('day').toDate(),
+      start: moment().add(-30, 'day').startOf('day').toDate(),
       end: moment().endOf('day').toDate()
     };
     if (this.daterange && typeof this.daterange === 'object'){
@@ -226,7 +226,8 @@ Vue.component('search-box', {
           domains.push("|")
         }
         for(var i=0; i<this.searchFields.length; i++){
-          domains.push([this.searchFields[i], 'ilike', this.keyword]);
+          let op = this.searchFields[i].indexOf('tsv') >= 0 ? 'tsplain' : 'ilike'
+          domains.push([this.searchFields[i], op, this.keyword]);
         }
       }
       if (this.dialog.field && this.dialog.value){
@@ -1284,12 +1285,13 @@ Vue.component("datasource", {
 })
 
 Vue.component("print-dialog", {
-  template: '<span v-if="hastemplate"><button class="btn btn-icon btn-secondary" :title="title" @click="dialog=true"><i class="fa fa-print"></i></button>'+
-  '<el-dialog append-to-body :title="title" :visible.sync="dialog" width="30%"><div class="form-group"><select class="form-control" v-model="template">'+
-  '<option v-for="t in templates" :value="t.id">{{t.name}}</option></select></div><span class="dialog-footer" slot="footer">'+
-  '<button class="btn btn-secondary" @click="cancel">Cancel</button><button class="btn btn-primary kt-margin-l-10" @click="_print(1)">Excel</button>'+
-  '<button class="btn btn-primary kt-margin-l-10" @click="_print(2)">PDF</button></span></el-dialog>'+
-  '</span>',
+  template: `<span v-if="hastemplate"><button class="btn btn-icon btn-secondary" :title="title" @click="dialog=true"><i class="fa fa-print"></i></button>
+  <el-dialog append-to-body :title="title" :visible.sync="dialog" width="30%"><div class="form-group"><select class="form-control" v-model="template">
+  <option v-for="t in templates" :value="t.id">{{t.name}}</option></select></div><span class="dialog-footer" slot="footer">
+  <button class="btn btn-secondary" @click="cancel">Cancel</button><button class="btn btn-primary kt-margin-l-10" @click="_print(1)">Excel</button>
+  <button class="btn btn-primary kt-margin-l-10" @click="_print(2)">PDF</button>
+  <button class="btn btn-primary kt-margin-l-10" @click="_print(3)">Print</button></span></el-dialog>
+  </span>`,
   props: ['model', 'title', 'category', 'recordid', 'onprint', 'args'],
   data: function(){
     return {
@@ -1318,19 +1320,24 @@ Vue.component("print-dialog", {
       this.dialog = true;
     },
     _print: function(f){
-      this.dialog = false;
       if (this.onprint && typeof this.onprint == 'function'){
         return this.onprint(this.template, f == 2 ? 'pdf' : 'excel');
       }
-
       if (!this.recordid){return}
       var format = "excel";
       const link = document.createElement('a');
-      if (f == 2) {
-        format = "print";
-        link.setAttribute('target', '_blank');
-      }else{
-        link.setAttribute('download', '');
+      switch(f){
+        case 3: 
+        printJS("/system/model/print?model=" + this.model + "&id=" + this.recordid + "&template=" + this.template + "&format=pdf");
+        return;
+        break;
+        case 2: 
+        format = "pdf";
+        break;
+        default:
+          format="excel";
+          link.setAttribute('download', '');
+          break;
       }
       link.href = "/system/model/print?model=" + this.model + "&id=" + this.recordid + "&template=" + this.template + "&format=" + format;
       if (this.args){
@@ -1344,6 +1351,7 @@ Vue.component("print-dialog", {
       }
       document.body.appendChild(link)
       link.click();
+      this.dialog = false;
     },
     read: function(domains){
       var vm = this;

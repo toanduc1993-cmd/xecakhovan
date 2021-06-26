@@ -16,7 +16,7 @@ function evalPrefix(domains, values){
         }
     }
     let stack = [];
-    const validOperators = ['>', '<', '=', '>=', '<=', '<>', 'IN', 'LIKE', 'ILIKE', 'STARTS', 'ENDS'];
+    const validOperators = ['>', '<', '=', '>=', '<=', '<>', 'IN', 'LIKE', 'ILIKE', 'STARTS', 'ENDS', 'TSPLAIN'];
     values = values || [];
     for(let i=domains.length-1; i >= 0; i--){
         if (isOperand(domains[i])){
@@ -51,6 +51,10 @@ function evalPrefix(domains, values){
                     case 'IN':
                         values.push(domain[2]);
                         stack.push(`${domain[0]} = ANY($${values.length})`);
+                        break;
+                    case 'TSPLAIN':
+                        values.push(domain[2]);
+                        stack.push(`${domain[0]} @@ plainto_tsquery('simple', $${values.length})`);
                         break;
                     default:
                         if (domain[2] === "NULL" || domain[2] === null){
