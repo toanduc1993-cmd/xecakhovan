@@ -1079,6 +1079,7 @@ block script
               if (res.body.ok){
                 for(let row of rows){
                   let product = res.body.result.find(p => p.code == row.product);
+                  if (!product) continue;
                   vm.model.lines.push({
                     product_code: product.code,
                     product_name: product.name,
