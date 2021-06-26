@@ -15,7 +15,7 @@ Vue.component('search-box', {
   },
   data: function () {
     var dates = {
-      start: moment().add(-6, 'day').startOf('day').toDate(),
+      start: moment().add(-30, 'day').startOf('day').toDate(),
       end: moment().endOf('day').toDate()
     };
     if (this.daterange && typeof this.daterange === 'object'){
