@@ -215,7 +215,6 @@ tsvector_update_trigger(tsv, 'public.vn', name);
             domains.push(['code', 'ilike', options.q]);
             domains.push(['tsv', 'tsplain', options.q]);
         }
-        console.log(console.log(options), domains);
         let records = await super.search(domains, options);
         records = records.map(r => {
             r.display_name = r.code + "." + r.name;
