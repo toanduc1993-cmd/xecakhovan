@@ -21,6 +21,9 @@ block subheader
         |&nbsp;&nbsp;
         button.btn.btn-primary(@click="dlpayment_show(true)", title="Xác nhận thanh toán", :disabled="!disabled")
           | Thanh toán
+        |&nbsp;&nbsp;
+        button.btn.btn-success(@click="dl_req_show", :disabled='disabled', title="Tạo yêu cầu nhập kho")
+          | Y/c nhập kho
 
 block main
   .kt-portlet.kt-portlet--height-fluid
@@ -43,7 +46,8 @@ block main
                     input.form-control(v-if="!disabled_search", type="text", v-model="model.code", disabled)
                   .form-group
                     label Ghi chú
-                    textarea.form-control(type='text', v-model="order_return.notes", rows="5")
+                    textarea.form-control(v-if="disabled", type='text', v-model="order_return.notes", rows="5")
+                    textarea.form-control(v-if="!disabled", type='text', v-model="order_return.notes", rows="5", disabled)
                   .form-group
                     label Trạng thái
                     select.form-control(type='text', v-model="order_return.status")
@@ -123,13 +127,15 @@ block main
                     td(v-if="disabled", colspan="9") 
                       strong Tổng giá trị
                     td.text-right 
-                      strong {{total_cost_return+sum_fee | number}}
+                      strong {{total_cost | number}}
                   tr(v-if="order_return.paid")
                     td
                     td(v-if="!disabled", colspan="8") 
-                      strong Khách đã thanh toán
+                      strong Đã trả cho khách
+                      i.pull-right {{order_return.shipping_notes}}
                     td(v-if="disabled", colspan="9") 
-                      strong Khách đã thanh toán
+                      strong Đã trả cho khách
+                      i.pull-right {{order_return.shipping_notes}}
                     td.text-right 
                       strong {{order_return.paid | number}}
 
@@ -141,10 +147,10 @@ block main
           button.close(type='button', data-dismiss='modal', aria-hidden='true')
         .modal-body
           .form-group
-            label Cần thu
-            input.form-control(type="text", :value="total_cost_return | number", readonly)
+            label Cần trả
+            input.form-control(type="text", :value="total_cost | number", readonly)
           .form-group
-            label Số tiền thu 
+            label Số tiền trả 
             cleave.form-control(numeral="true", v-model.number="dlpayment.paid")
           .form-group
             label Ghi chú
@@ -191,6 +197,31 @@ block main
         .modal-footer
           button.btn.btn-default(type='button', data-dismiss='modal') Đóng
 
+  #dl_req.modal(data-backdrop='static', aria-hidden='false')
+    .modal-dialog.modal-lg
+      .modal-content
+        .modal-header
+          h5.modal-title Tạo yêu cầu nhập kho/vận đơn
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+          h3.kt-section__title Nhập kho
+          .form-group.row
+            label.col-lg-3.col-form-label Kho nhập
+            .col-lg-6
+              model-select(model="wh.warehouse", label="name", v-model="dl_req.form.destination", :domains="dl_req.source_domains")
+          h3.kt-section__title Vận đơn 
+          .form-group.row
+            label.col-lg-3.col-form-label
+            .col-lg-6
+              label
+                div
+                  label.kt-checkbox.kt-checkbox--brand
+                    input.form-control(type="checkbox", v-model="dl_req.form.create_tporder")
+                    | Tạo vận đơn
+                    span
+        .modal-footer
+          button.btn.btn-primary(type='button', @click="dl_req_create") Tạo 
+          button.btn.btn-default(type='button', data-dismiss='modal') Hủy
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   link(rel='stylesheet', href='/vendors/perfect-scrollbar/perfect-scrollbar.css')
@@ -245,6 +276,12 @@ block script
           form: {category: '', amount: 0, reason: ''},
           categories: !{JSON.stringify(fee_categories)}
         },
+        dl_req: {
+          form: {
+            destination: 0, create_tporder: true, address: 0, planned_time: '',
+          },
+          source_domains: [['type', '=', 'warehouse']],
+        },
       },
       computed: {
         editable(){
@@ -270,36 +307,28 @@ block script
           }, 0);
         },
         total_cost(){
-          if(!this.model.lines) return;
-          return this.model.lines.reduce((prev, item) => { 
-            let t = item.quantity * (item.price) * (1+item.vat/100);
-            return prev + (isNaN(t) ? 0 : t);
-          }, 0);
+          return this.total_cost_return + this.sum_fee_thu - this.sum_fee_chi;
         },
-        sum_discount(){
-          if(!this.model.lines) return;
-          if (this.model.discount_rate > 0){
-            let cost = this.model.lines.reduce((prev, item) => { 
-              let t = item.quantity * (item.price - item.discount) * (1+item.vat/100);
-              if (isNaN(t)){
-                return prev;
-              }
-              return prev + t;
-            }, 0);
-            this.model.discount = Math.floor(this.model.discount_rate * 100) * cost / 10000;
-          }
-          return (parseFloat(this.model.discount) || 0)+ 
-            this.model.lines.reduce((prev, item) => { 
-              let t = item.quantity * (item.discount) * (1+item.vat/100);
-              if (isNaN(t)){
-                return prev;
-              }
-              return prev + t
-            }, 0);
-        },
-        sum_fee(){
+        sum_fee_thu(){
           if(!this.model.fee) return;
-          let total = this.model.fee.reduce((prev, item) => { return prev + item.amount; }, 0);
+          let total = 0;
+          for(let i in this.model.fee) {
+            let item = this.model.fee[i];
+            if(item.category == 'TH-TK00001') {
+              total += item.amount;
+            }
+          }
+          return total;
+        },
+        sum_fee_chi(){
+          if(!this.model.fee) return;
+          let total = 0;
+          for(let i in this.model.fee) {
+            let item = this.model.fee[i];
+            if(item.category == 'TH-CK00001') {
+              total += item.amount;
+            }
+          }
           return total;
         }
       },
@@ -315,6 +344,31 @@ block script
         }
       },
       methods: {
+        dl_req_create(){
+          if (!this.dl_req.form.destination){
+            return toastr.error('Chưa chọn kho')
+          }
+
+          if (this.busy) return;
+          this.busy = true;
+          let vm = this;
+          this.dl_req.form.address = vm.model.shipping_address;
+          this.execute(this.modelId, 'create_request', [this.return_recordId, this.dl_req.form, 1]).then(res => {
+            vm.busy = false;
+            if (res.body.ok){
+              toastr.success('Thành công');
+              $('#dl_req').modal('hide');
+            }else{
+              toastr.error(res.body.message);
+            }
+          }, res => {
+            toastr.error('Error');
+            vm.busy = false;
+          })
+        },
+        dl_req_show(){
+          $('#dl_req').modal('show');
+        },
         dlfee_add(){
           if (this.dlfee.form.amount > 0){
             if (!this.dlfee.form.reason){
@@ -478,7 +532,7 @@ block script
             this.order_return.shipping_mobile = this.model.shipping_mobile;
             this.order_return.fee = this.model.fee;
 
-            if (this.order_return.paid > this.total_cost_return) {
+            if (this.order_return.paid > this.total_cost) {
               toastr.error('Số tiền thu không thể lớn hơn giá trị cần thu');
               this._read();
               return;

@@ -27,7 +27,9 @@ var root = {
         'sale.receivable',
         'sale.order.return',
         'sale.order.return.line',
-        'sale.order.return.fee'
+        'sale.order.return.fee',
+        'sale.order.return.inventory',
+        'sale.order.return.tp.order'
     ]
 };
 root.install = async function(db){

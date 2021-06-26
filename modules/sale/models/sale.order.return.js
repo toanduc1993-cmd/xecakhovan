@@ -26,6 +26,7 @@ class SaleOrderReturn extends Model {
             shipping_mobile: {datatype: DATATYPES.STRING, label: 'Điện thoại khách hàng'},
             shipping_notes: {datatype: DATATYPES.STRING, label: 'Ghi chú giá trị'},
             paid: {datatype: DATATYPES.FLOAT, label: 'Giá trị đã trả lại'},
+            to_inv: {datatype: DATATYPES.INTEGER, label: 'Yêu cầu nhập kho', default: 0},
         }, db);
     }
 
@@ -117,6 +118,121 @@ class SaleOrderReturn extends Model {
                 throw e;
             } finally {
     
+            }
+        }
+    }
+
+    async create_request(id, opts, to_inv){
+        opts = opts || {};
+        const Inventory = this.db.getModel('wh.inventory', this.context);
+        const Order = this.db.getModel("sale.order", this.context);
+        const TpOrder = this.db.getModel("tp.order", this.context);
+        const Warehouse = this.db.getModel("wh.warehouse", this.context);
+        const Supplier = this.db.getModel('product.supplier');
+        const OrderInv = this.db.getModel("sale.order.return.inventory", this.context);
+        const OrderReturnLine = this.db.getModel("sale.order.return.line", this.context);
+
+        let blackhole = await Warehouse.search([['type', '=', 'blackhole']]);
+        if (blackhole.length){
+            blackhole = blackhole[0].id;
+        }else{
+            blackhole = 0;
+        }
+        const order = (await this.read([['id', '=', id]]))[0];
+
+        if(order.to_inv) {
+            throw new Error('Đơn hàng đã tạo yêu cầu nhập kho');
+        }
+
+        const real_order = await Order.findById(order.order_id);
+        const real_order_line = await OrderReturnLine.read([['order_return_id', '=', id]]);
+
+        let supplier_id = 1;
+        let supplier = await Supplier.findById(supplier_id);
+
+        let _client = opts._client || (await this.pool.connect());
+        try{
+            await _client.query("BEGIN");
+
+            let inv = await Inventory.write({
+                owner: real_order.owner,
+                reference: real_order.code,
+                notes: order.notes,
+                destination: opts.destination,
+                source: blackhole,
+                supplier: supplier_id,
+                lines: real_order_line.map(l => {
+                  return {status: 1, product: l.product, unit: l.unit, quantity: l.quantity_return, price: l.price}
+                }),
+                type: 10,
+                carrier:{"driver":"","phone":""},
+                buyer:{ "party":"", "phone":"",  customer: ""},
+                operation: Inventory.operations.RECEIVE.id,
+                planned_date: real_order.expected_delivery,
+            }, {_client});
+
+            await OrderInv.write({id, inventory: inv.id}, {_client});
+
+            if (opts.create_tporder){
+                const InvLine = this.db.getModel('wh.inventory.line', this.context);
+                const SaleTpOrder = this.db.getModel('sale.order.return.tp.order');
+                const inv_lines = await InvLine.search([['inventory', '=', inv.id]],
+                {
+                  includes: ['product', 'unit'],
+                  fields: ['wh_inventory_line.*', 'product.name', 'product.code', 'id.quantity', 'unit.display_name'],
+                  joins: [
+                    {to: 'tp.order.wh', by: 'id', column: 'inventory_line'}
+                  ],
+                  _client,
+                });
+
+                const destination = await Warehouse.findById(opts.destination);
+                //neu la xuat ban thi lay dia chi o ben khach hang
+                let lines = inv_lines.filter(l => l.status == 1).map(l => {
+                    return {
+                        quantity: l.quantity,
+                        price: l.price,
+                        product: l.product_name + ` (${l.unit_display_name})`,
+                        product_code: l.product_code,
+                        wh_sources: [{id: l.id, quantity: l.quantity}],
+                        weight: 0,
+                        size_h: 0,
+                        size_w: 0,
+                        size_d: 0,
+                    }
+                });
+
+                let tpo = await TpOrder.write({
+                    pickup: opts.address,
+                    drop_point: destination.address,
+                    reference: real_order.code,
+                    planned_date: real_order.expected_delivery,
+                    planned_time: '',
+                    notes: order.notes,
+                    receiver_name: supplier.name,
+                    receiver_phone: supplier.phone,
+                    owner: real_order.owner,
+                    is_cod: false,
+                    cod_amount: 0,
+                    lines
+                }, {_client});
+                //map
+                await SaleTpOrder.write({id: tpo.id, order_return_id: order.id}, {_client});
+            }
+
+            order.to_inv = to_inv;
+            await this.write(order);
+
+            await _client.query("COMMIT");
+            _client.emit('committed');
+            return order;
+        }catch(e){
+            console.log(e);
+            await _client.query("ROLLBACK");
+            throw e;
+        } finally {
+            if (!opts._client){
+                _client.release();
             }
         }
     }
