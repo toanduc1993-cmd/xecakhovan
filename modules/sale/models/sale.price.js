@@ -137,16 +137,17 @@ class SalePrice extends Model {
         }
         let values = [sale_price];
         let _where = this.db.utils.evalPrefix(domains, values);
-        _where.values.push(opts.limit || 20);
         let sql = `SELECT product.*, p.price as price, u.display_name as unit_name FROM
         product
         LEFT JOIN res_unit u ON product.default_uom = u.id
         LEFT JOIN sale_price_item AS p ON product.id = p.product AND p.sale_price = $1
         WHERE ${_where.text}
         ${sp.opt_exclusive == OptExclusive.DISALLOW ? 'AND p.sale_price IS NOT NULL' : ''}
-        ORDER BY product.id DESC
-        LIMIT $${_where.values.length}
-        `
+        ORDER BY product.id DESC`
+        if (opts.limit > 0) {
+            _where.values.push(opts.limit || 20);
+            sql += ' LIMIT $' + _where.values.length
+        }
         let rs = await this.pool.query({
             text: sql,
             values: _where.values
