@@ -13,14 +13,14 @@ block subheader
       
     .kt-subheader__toolbar
       .kt-subheader__wrapper
-        button.btn.btn-icon.btn-success(@click="_save", title="Lưu")
-          i.fa.fa-save
-        |&nbsp;&nbsp;
         button.btn.btn-secondary(@click="dlfee_show")
           | Chi phí
         |&nbsp;&nbsp;
         button.btn.btn-primary(@click="dlpayment_show(true)", title="Xác nhận thanh toán", :disabled="!disabled")
-          | Thanh toán
+          | Trả tiền
+        |&nbsp;&nbsp;
+        button.btn.btn-icon.btn-success(@click="_save", title="Lưu")
+          i.fa.fa-save
         |&nbsp;&nbsp;
         button.btn.btn-success(@click="dl_req_show", :disabled='disabled', title="Tạo yêu cầu nhập kho")
           | Y/c nhập kho
@@ -522,61 +522,72 @@ block script
           }
         },
         _save: async function(){
-          //remove empty line
-          if(!this.order_return.id) {
-            this.model.lines = this.model.lines.filter(l => l.quantity_return && l.quantity_return > 0);
-            this.order_return.lines = this.model.lines;
-            this.order_return.order_code = this.model.code;
-            this.order_return.amount = this.total_cost_return;
-            this.order_return.shipping_name = this.model.shipping_name;
-            this.order_return.shipping_mobile = this.model.shipping_mobile;
-            this.order_return.fee = this.model.fee;
+          Swal.fire({
+            title: 'Bạn có chắc chắn muốn trả hàng',
+            text: 'Hành động sẽ này không thể bị đảo ngược.',
+            type: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Xác nhận',
+            cancelButtonText: 'Hủy'
+          }).then(async (result) => {
+            if (result.value) {
+            //remove empty line
+              if(!this.order_return.id) {
+                this.model.lines = this.model.lines.filter(l => l.quantity_return && l.quantity_return > 0);
+                this.order_return.lines = this.model.lines;
+                this.order_return.order_code = this.model.code;
+                this.order_return.amount = this.total_cost_return;
+                this.order_return.shipping_name = this.model.shipping_name;
+                this.order_return.shipping_mobile = this.model.shipping_mobile;
+                this.order_return.fee = this.model.fee;
 
-            if (this.order_return.paid > this.total_cost) {
-              toastr.error('Số tiền thu không thể lớn hơn giá trị cần thu');
-              this._read();
-              return;
-            }
+                if (this.order_return.paid > this.total_cost) {
+                  toastr.error('Số tiền thu không thể lớn hơn giá trị cần thu');
+                  this._read();
+                  return;
+                }
 
-            if(this.order_return.lines.length <= 0) {
-              toastr.error('Không tìm thấy sản phẩm có số lượng trả lại');
-              this._read();
-              return;
-            }
+                if(this.order_return.lines.length <= 0) {
+                  toastr.error('Không tìm thấy sản phẩm có số lượng trả lại');
+                  this._read();
+                  return;
+                }
 
-            let check = this.order_return.lines.filter(function(e){
-              if(e.quantity - e.quantity_returned < e.quantity_return) {
-                return e;
+                let check = this.order_return.lines.filter(function(e){
+                  if(e.quantity - e.quantity_returned < e.quantity_return) {
+                    return e;
+                  }
+                });
+
+                if(check.length > 0) {
+                  toastr.error('Không thể số lượng trả lại lớn hơn số lượng bán và đã trả trước đó');
+                  this._read();
+                  return;
+                }
+              } else {
+                delete this.order_return.lines;
+                delete this.order_return.code;
               }
-            });
 
-            if(check.length > 0) {
-              toastr.error('Không thể số lượng trả lại lớn hơn số lượng bán và đã trả trước đó');
-              this._read();
-              return;
+              if (this.busy) return;
+              this.busy = true;
+              var vm = this;
+              var res = await $fn.model.write(this.modelId, this.order_return).catch(function(body, text, res){
+                var r = body.responseJSON;
+                toastr.error(r.message || "failed");
+              });
+              vm.busy = false;
+              if (res && res.ok){
+                toastr.success(res.message);
+                if (vm.recordId) {
+                  vm._read_return(res.result.id);
+                  vm.return_recordId = res.result.id
+                }else{
+                  location.href = "?id=" + res.result.id; 
+                }
+              }
             }
-          } else {
-            delete this.order_return.lines;
-            delete this.order_return.code;
-          }
-
-          if (this.busy) return;
-          this.busy = true;
-          var vm = this;
-          var res = await $fn.model.write(this.modelId, this.order_return).catch(function(body, text, res){
-            var r = body.responseJSON;
-            toastr.error(r.message || "failed");
           });
-          vm.busy = false;
-          if (res && res.ok){
-            toastr.success(res.message);
-            if (vm.recordId) {
-              vm._read_return(res.result.id);
-              vm.return_recordId = res.result.id
-            }else{
-              location.href = "?id=" + res.result.id; 
-            }
-          }
         },
         _read_return_before: async function(order_id){
           var self = this;
