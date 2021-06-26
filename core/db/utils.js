@@ -54,7 +54,7 @@ function evalPrefix(domains, values){
                         break;
                     case 'TSPLAIN':
                         values.push(domain[2]);
-                        stack.push(`${domain[0]} @@ plainto_tsquery($${values.length})`);
+                        stack.push(`${domain[0]} @@ plainto_tsquery('simple', $${values.length})`);
                         break;
                     default:
                         if (domain[2] === "NULL" || domain[2] === null){
