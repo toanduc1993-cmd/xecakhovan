@@ -58,6 +58,19 @@ class Product extends Model {
     async init(){
         await super.init();
         await this.attributes.init();
+        //UPDATE product SET tsv = to_tsvector('vn', coalesce(name,''));
+        /**
+CREATE EXTENSION unaccent;
+
+ALTER TABLE product ADD COLUMN tsv tsvector;
+CREATE TEXT search configuration public.vn (COPY = pg_catalog.simple);
+
+CREATE TRIGGER product_tsv_update BEFORE INSERT OR UPDATE
+ON product FOR EACH ROW EXECUTE PROCEDURE
+tsvector_update_trigger(tsv, 'vn', name);
+
+CREATE INDEX product_tsidx ON product USING GIN (tsv);
+         */
     }
     async sync(){
         await super.sync();

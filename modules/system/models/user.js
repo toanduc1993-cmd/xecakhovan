@@ -8,7 +8,7 @@ class User extends Model {
             id: {pk: true, datatype: "serial"},
             name: {datatype: "VARCHAR(100)", label: "Tên"},
             username: {datatype: "VARCHAR(50)", unique: true, required: true, label: "Tên đăng nhập"},
-            password: {datatype: "VARCHAR(50)", required: true, label: "Mật khẩu"},
+            password: {datatype: "VARCHAR(250)", required: true, label: "Mật khẩu"},
             email: {datatype: "VARCHAR(355)", unique: true, label: "Email"},
             active: {datatype: "BOOLEAN", required: true, label: "Hoạt động"},
             admin: {datatype: "BOOLEAN", required: true, importable: false},
