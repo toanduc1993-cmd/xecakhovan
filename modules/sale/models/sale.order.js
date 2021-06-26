@@ -908,9 +908,12 @@ class SaleOrder extends Model {
                   joins: [
                     {to: 'tp.order.wh', by: 'id', column: 'inventory_line'}
                   ],
-                  instock: false,
+                  instock: true,
                   _client,
                 });
+                if (!inv_lines.find(l => l.instock > 0)){
+                    throw new Error('Không có hàng để giao');
+                }
                 const source = await Warehouse.findById(opts.source);
                 //neu la xuat ban thi lay dia chi o ben khach hang
                 let lines = inv_lines.filter(l => l.status == 1).map(l => {
