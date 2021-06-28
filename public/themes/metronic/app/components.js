@@ -422,14 +422,14 @@ Vue.component('model-search', {
       var vm = this;
       if (this.busy) return;
       this.busy = true;
-      if (domains && domains != this.domains){
-        this.domains = domains;
+      if (!domains){
+        domains = this.domains;
       }
       let method = this.method;
       let payload = {
         model: vm.model,
         method,
-        args: [this.domains || [], {limit: 25, q: query}],
+        args: [domains || [], {limit: 25, q: query}],
       }
       if (this.args.length){
         payload.args = JSON.parse(JSON.stringify(this.args));
