@@ -30,6 +30,7 @@ root.router.use(function(req, res, next){
 
 const controller = require('./controller');
 rt.get('product-list', '/list', controller.list);
+rt.get('product-list', '/view', controller.view);
 rt.get('resource-unit', '/units', controller.unit);
 rt.get('resource-unit-category', '/units/categories', controller.unit_category);
 rt.get('product-manufacturer', '/manufacturers', controller.manufacturer);
