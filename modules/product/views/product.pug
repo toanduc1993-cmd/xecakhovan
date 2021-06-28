@@ -28,6 +28,8 @@ block main
     .col-md-12
       .kt-portlet.kt-portlet--tabs
         .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title {{model.code}} {{model.name}}
           .kt-portlet__head-toolbar
             ul.nav.nav-tabs.nav-tabs-line.nav-tabs-line-success(role="tablist")
               li.nav-item
