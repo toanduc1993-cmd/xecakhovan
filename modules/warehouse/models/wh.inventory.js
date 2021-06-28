@@ -218,6 +218,7 @@ class WhInventory extends Model {
             history_return: auth.INV_RECEIVE.id,
             prepare_misa: auth.VIEW.id,
             check_availability: auth.VIEW.id,
+            suggest_location: auth.VIEW.id,
         }
     }
     async init(){
@@ -437,6 +438,30 @@ class WhInventory extends Model {
                 instock,
             }
         }
+        return rs;
+    }
+
+    async suggest_location(warehouse, owner, product_ids){
+        let domains = [['location', '<>', 'NULL'], ['status', '=', this.line_status.RECEIVED.id]];
+        if (warehouse){
+            domains.push(['inv.id', '=', warehouse])
+        }
+        if (owner){
+            domains.push(['owner', '=', owner]);
+        }
+        if (typeof product_ids == "number"){
+            domains.push(['product', '=', product_ids])
+        }else if (Array.isArray(product_ids)){
+            domains.push(['product', 'IN', product_ids])
+        }else{
+            throw new Error("Product parameter missing");
+        }
+        let rs = await this.lines.search(domains, {
+            joins: [{to: 'wh.inventory', as: 'inv', by: 'inventory'}],
+            fields: ['product', 'location'],
+            distinct_on: 'product',
+            orderBy: ['product', 'qty_instock', 'DESC']
+        });
         return rs;
     }
 

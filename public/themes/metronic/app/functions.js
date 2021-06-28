@@ -100,3 +100,11 @@
 	module.exports = exports['default'];
 });
 
+VuePlugin = {
+    install(v, options){
+        v.prototype.$execute = function(model, method, args){
+            return this.$http.post(resources.EXECUTE, {model, method, args});
+        }
+    }
+}
+Vue.use(VuePlugin);

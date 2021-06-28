@@ -349,9 +349,14 @@ class Model {
 
         if (options.orderBy) {
             if (options.orderBy != 'none'){
-                let s = options.orderBy.split(' ');
-                let d = (s[1] || 'ASC').toLowerCase() == 'asc' ? 'ASC' : 'DESC';
-                sql.text += ` ORDER BY ${escapeIdentifier(s[0])} ${d}`;
+                if (Array.isArray(options.orderBy)){
+                    let direction = options.orderBy.pop();
+                    sql.text += ` ORDER BY ${options.orderBy.map(b => escapeIdentifier(b)).join(",")} ${direction.toLowerCase() == 'asc' ? 'ASC' : 'DESC'}`
+                }else{
+                    let s = options.orderBy.split(' ');
+                    let d = (s[1] || 'ASC').toLowerCase() == 'asc' ? 'ASC' : 'DESC';
+                    sql.text += ` ORDER BY ${escapeIdentifier(s[0])} ${d}`;
+                }
             }
         } else {
             if (this.fields.id) {
