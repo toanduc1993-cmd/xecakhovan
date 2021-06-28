@@ -184,7 +184,8 @@ block main
                         input(type="checkbox", v-model="item.selected")
                         span
                     td {{index+1}}
-                    td {{item.product_code}}.{{item.product_name}}
+                    td 
+                      a(:href="product_url(item.product)", target="_blank") {{item.product_code}}.{{item.product_name}}
                     td.text-right {{item.quantity | number}}
                     td.text-right 
                       instock(:source="availability[item.product]", :ordered="item.quantity", :unit="item.unit_obj")
@@ -228,7 +229,8 @@ block main
                           input(type="checkbox", v-model="item.selected")
                           span
                       td {{index+1}}
-                      td {{item.product_code}}.{{item.product_name}}
+                      td 
+                        a(:href="product_url(item.product)", target="_blank") {{item.product_code}}.{{item.product_name}}
                       td.text-right {{item.quantity | number}}
                       td.text-right 
                         instock(:source="availability[item.product]", :ordered="item.quantity", :unit="item.unit_obj", @click="show_instock_data(availability[item.product])")
@@ -1107,6 +1109,9 @@ block script
             toastr.error('Error');
           });
         },
+        product_url(id){
+          return `#{url("product-view")}?id=${id}`;
+        }
         //end methods
       }
     });
