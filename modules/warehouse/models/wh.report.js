@@ -161,7 +161,6 @@ class WhReport extends Model {
         let _domains = [];
         if (location){
             _domains.push(['w.code', 'STARTS', location])
-            params.push(location + "%")
         }
         if (storer){
             _domains.push(['l.owner', '=', storer]);
