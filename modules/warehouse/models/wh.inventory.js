@@ -864,7 +864,7 @@ class WhInventory extends Model {
                 }
             }
             for(let id of need_sync){
-                await this.sync_instock_queue(id, options).catch((er) => {});
+                this.sync_instock_queue(id, options).catch((er) => {});
             }
             return {
                 candidates,
@@ -945,6 +945,10 @@ class WhInventory extends Model {
         if (line.status == this.line_status.RECEIVED.id && line.location){
             for(let i=Math.ceil(line.qty_instock); i<line.qty_approved; i++){
                 this.db.redis.zrem(this._fifo_key(line, line.location), `${line.id}:${i}`);
+            }
+            //hack to avoid too much work load here.
+            if (line.qty_instock > 1000){
+                return;
             }
             for(let i=0; i<line.qty_instock; i++){
                 let score = 0;
