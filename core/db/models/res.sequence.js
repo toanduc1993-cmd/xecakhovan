@@ -28,6 +28,12 @@ class ResourceSequence extends Model {
     async sync() {
         await super.sync();
     }
+
+    async gen(id, data){
+        let def = await this.findById(id);
+        return this.generate(def, data);
+    }
+
     async generate(definition, data) {
         //sequence "DH.{date:YYMMDD}"
         //format "DH.{date:YYMMDD}.{sequence:####}"

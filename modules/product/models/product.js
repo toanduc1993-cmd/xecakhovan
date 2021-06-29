@@ -19,6 +19,29 @@ class ProductUnit extends Model {
     }
 }
 
+const PRODUCT_CODE_CHAR_0 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+const PRODUCT_CODE_CHAR_N = "ABCDEFGHJKLMNPQRSTUVWXYZ0123456789";
+function increase_prefix(pre){
+    let _chars = pre.split('');
+    for (let i = _chars.length - 1; i >= 0; i--)
+    {
+        var _char = _chars[i];
+        let _index;
+        let Chars = i > 0 ? PRODUCT_CODE_CHAR_N : PRODUCT_CODE_CHAR_0;
+
+        _index = Chars.indexOf(_char);
+        if (_index < Chars.length - 1)
+        {
+            _index++;
+            _chars[i] = Chars[_index];
+            return _chars.join('');
+        }else{
+            _chars[i] = Chars[0];
+        }
+    }
+    return _chars.join('') + PRODUCT_CODE_CHAR_N[0];
+}
+
 class Product extends Model {
     constructor(db){
         let unitModel = db.getModel('res.unit');
@@ -104,8 +127,33 @@ tsvector_update_trigger(tsv, 'public.vn', name);
         }
     }
 
+    async next_code(product){
+        const Setting = this.db.getModel('res.setting');
+        const Seq = this.db.getModel("res.sequence");
+        let prefix = await Setting.readStr('product.code.prefix');
+        let length = await Setting.readInt('product.code.suffix-length', 4);
+        if (!prefix) prefix = "1A";
+        product.prefix = prefix;
+        let def = {
+            format: `${prefix}{sequence:${"0".repeat(length)}}`,
+            key: `product:code:${prefix}`,
+            start: 1, step: 1, lifetime: 0
+        }
+        let code = await Seq.generate(def, product);
+        if (code.length > (prefix.length + length)){
+            prefix = increase_prefix(prefix);
+            await Setting.write({id: 'product.code.prefix', _value: prefix});
+            def.format = `${prefix}{sequence:${"0".repeat(length)}}`;
+            code = await Seq.generate(def, product);
+        }
+        return code;
+    }
+
     async write(args, options){
         //TODO: all this should be in one transaction
+        if (!args.id && !args.code){
+            args.code = await this.next_code(args);
+        }
         let rs = await super.write(args, options);
         if (args.attributes && args.attributes.length){
             for(let attribute of args.attributes){
