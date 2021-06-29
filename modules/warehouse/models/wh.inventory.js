@@ -94,7 +94,7 @@ class WhInventory extends Model {
             planned_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày dự kiến'},
             delivery_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày nhận hàng mong muốn'},
             status: {datatype: DATATYPES.INTEGER, required: true, label: 'Trạng thái'},
-            notes: {datatype: DATATYPES.STRING, label: 'Ghi chú'},
+            notes: {datatype: DATATYPES.TEXT, label: 'Ghi chú'},
             operation: {datatype: DATATYPES.INTEGER, required: true, label: 'Hành động'},
             state: {datatype: DATATYPES.SMALLINT, required: true, label: 'Tiến trình'},
             owner: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'wh.storer'}, label: 'Chủ hàng'},
