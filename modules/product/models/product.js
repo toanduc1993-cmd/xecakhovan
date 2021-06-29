@@ -133,6 +133,11 @@ tsvector_update_trigger(tsv, 'public.vn', name);
         let prefix = await Setting.readStr('product.code.prefix');
         let length = await Setting.readInt('product.code.suffix-length', 4);
         if (!prefix) prefix = "1A";
+        //khong su dung cac dau so nay de giam nguy co trung ma sp voi cac he thong khac
+        if (["SP", "S3", "1V"].includes(prefix)){
+            prefix = increase_prefix(prefix);
+            await Setting.write({id: 'product.code.prefix', _value: prefix});
+        }
         product.prefix = prefix;
         let def = {
             format: `${prefix}{sequence:${"0".repeat(length)}}`,
