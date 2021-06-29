@@ -32,13 +32,15 @@
             thead.my-datatable__head
               tr.heading(role='row')
                 th Kho
-                th Tồn (DVCB)
+                th Chủ hàng
+                th.text-right Tồn (DVCB)
                 th
             tbody
               tr(v-for="item in dlpending.instocks")
                 td 
                   a(href="#") {{item.name}}
-                td {{item.quantity}}
+                td {{item.owner}}
+                td.text-right {{item.quantity | number}}
                 td 
       .modal-footer
         button.btn.btn-default(type='button', data-dismiss='modal') Đóng
