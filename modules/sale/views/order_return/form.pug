@@ -59,10 +59,7 @@ block main
                     textarea.form-control(v-if="!disabled", type='text', v-model="order_return.notes", rows="5", disabled)
                   .form-group
                     label Trạng thái
-                    select.form-control(v-if="disabled", type='text', v-model="order_return.status")
-                      each t in statuses
-                        option(value=t.id) #{t.text}
-                    select.form-control(v-if="!disabled", type='text', v-model="order_return.status", disabled)
+                    select.form-control(type='text', v-model="order_return.status", disabled)
                       each t in statuses
                         option(value=t.id) #{t.text}
                 #kt_tabs_1.tab-pane(role='tabpanel')
@@ -265,7 +262,7 @@ block script
         modelId: '#{modelId}',
         return_recordId: #{record || 0},
         recordId: 0,
-        order_domains: [['status', 'IN', [50, 60, 61, 80]]],
+        order_domains: [['status', 'IN', [32, 50, 60, 61, 80]]],
         title: 'Thêm mới',
         order_id: #{order_id || 0},
         order_return: {
@@ -365,11 +362,22 @@ block script
           this.busy = true;
           let vm = this;
           this.dl_req.form.address = vm.model.shipping_address;
-          this.execute(this.modelId, 'create_request', [this.return_recordId, this.dl_req.form, 1]).then(res => {
+          this.execute(this.modelId, 'create_request', [this.return_recordId, this.dl_req.form, 1]).then(async res => {
             vm.busy = false;
             if (res.body.ok){
               toastr.success('Thành công');
               $('#dl_req').modal('hide');
+              let d = {
+                id: this.order_return.id,
+                code: this.order_return.code,
+                order_code: this.order_return.order_code,
+                created_by: this.order_return.created_by,
+                status: 20
+              }
+              let r = await $fn.model.write(this.modelId, d);
+              if(r.ok) {
+                this.order_return.status = 20;
+              }
             }else{
               toastr.error(res.body.message);
             }

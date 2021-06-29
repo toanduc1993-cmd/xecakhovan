@@ -820,9 +820,30 @@ block script
           if (res.ok){
             toastr.success(res.message);
             this._read(this.model.id);
+            this.update_status_order_return();
           }else{
             toastr.error(res.message);
           }
+        },
+        async update_status_order_return() {
+          $fn.model.read(this.modelId, this.recordId).then(async res => {
+            let status_allow = res.data.status;
+            if(status_allow == 30) {
+              let o_return_inv = await $fn.model.execute('sale.order.return.inventory', 'read', [[['inventory', '=', this.model.id]]]);
+              if(o_return_inv['result'] && o_return_inv['result'].length > 0) {
+                let order_return_id = o_return_inv['result'][0].id;
+                let o_return = await $fn.model.execute('sale.order.return', 'read', [[['id', '=', order_return_id]]]);
+                if(o_return.ok) {
+                  let rs = o_return.result[0];
+                  rs.status = 10;
+                  await $fn.model.execute('sale.order.return', 'write', [rs]);
+                }
+                return;
+              }
+            }
+          }).catch(res => {
+            
+          })
         },
         async shippable(){
           var lines = this.model.lines.filter(l => l.selected);
