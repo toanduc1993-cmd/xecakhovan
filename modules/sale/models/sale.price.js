@@ -151,9 +151,14 @@ class SalePrice extends Model {
         let rs = await this.pool.query({
             text: sql,
             values: _where.values
-        })
+        });
+        const Sale = this.db.getModel('sale.order');
+        let avai = await Sale.check_availability(0, sp.owner, rs.rows.map(r => r.id));
+
         return rs.rows.map(row => {
             row.display_name = `${row.code}.${row.name}`;
+            row.pending = avai[row.id].pending;
+            row.instock = avai[row.id].instock;
             row.vat = sp.vat_included ? 0 : sp.vat_default;
             row._alert = sp.opt_exclusive == OptExclusive.DISALLOW;
             return row;

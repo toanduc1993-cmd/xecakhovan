@@ -372,6 +372,7 @@ block script
   include /components/searchBox
   include /components/notes
   include /components/customerQuickCreate
+  include ../com/product
   //- include ./dl-inventory
   script(src="/vendors/vue-element/element.min.js")
   script(src="/vendors/perfect-scrollbar/perfect-scrollbar.min.js")
@@ -385,12 +386,7 @@ block script
           input(type="checkbox", v-model="item.selected")
           span
       td {{index+1}}
-      td(@click="show_editor()", v-show="!change_product") {{item.product_code}}.{{item.product_name}}
-      td.editable(v-show="change_product")
-        model-search(model="sale.price", method="products", :args="product_args", 
-          @blur="product_blur",
-          ref="product",
-          v-model="item.product", label="display_name", @change="product_change")
+      td(is="product", v-model="item.product", @change="product_change", :text="item.product_name", :product_args="product_args")
       td.editable
         input(v-model.number="item.quantity").text-right
       td.text-right
@@ -492,11 +488,6 @@ block script
         show_pending_detail(data){
           this.onshowdetail && this.onshowdetail(data);
         },
-        product_blur(){
-          if (this.item.product){
-            this.change_product = false;
-          }
-        },
         product_change(p){
           this.item.product_code = p.code;
           this.item.product_name = p.name;
@@ -506,10 +497,6 @@ block script
           if (this.onproductchange){
             this.onproductchange(p);
           }
-        },
-        show_editor(){
-          this.change_product = true;
-          this.$refs.product.focus();
         },
         unit_change: function(unit){
           let q = this.item.quantity;
