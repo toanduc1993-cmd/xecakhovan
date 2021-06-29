@@ -1458,6 +1458,13 @@ class WhInventory extends Model {
         }
         return super.remove(domains, options);
     }
+
+    async get_effective_date(id){
+        let rs = await this.pool.query(`SELECT MAX(ship_date) as ship_date, MAX(receive_date) as receive_date 
+        FROM wh_inventory_line WHERE inventory=$1 AND (status=2 OR status=3)`, [id]);
+        return rs.rows[0] || {};
+    }
+
     async _read_for_print(domains, options, req){
         let records = await super.search(domains, options);
         const Product = this.db.getModel("product");

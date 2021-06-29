@@ -294,6 +294,8 @@ block main
                 .form-group 
                   div(v-for="inv in model.inventories")
                     a(:href="inv_url(inv)") {{inv.code}} - {{inv.status_text}}
+                    span &nbsp;{{inv.ship_date | date}}
+                    span &nbsp;{{inv.receive_date | date}}
               .col-8
                 if record
                   notes(oid=modelId + ':' + record, ref='notes')      

@@ -647,6 +647,11 @@ class SaleOrder extends Model {
             let invmap = await OrderInv.first([['id', '=', record.id]]);
             if (invmap){
                 record.inventories = await Inv.search([['id', '=', invmap.inventory]]);
+                for(let i of record.inventories){
+                    let d = await Inv.get_effective_date(i.id);
+                    i.ship_date = d.ship_date;
+                    i.receive_date = d.receive_date;
+                }
             }
         }
         return records;
