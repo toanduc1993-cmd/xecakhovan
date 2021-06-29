@@ -6,7 +6,7 @@ const required = true;
 
 const status = {
     COMPLETED: 1,
-    RECEVIED: 10,
+    RECEIVED: 10,
     REQUESTED: 20,
     CANCELED: 2,
     _properties: {
@@ -34,6 +34,7 @@ class SaleOrderReturn extends Model {
             paid: {datatype: DATATYPES.FLOAT, label: 'Giá trị đã trả lại'},
             to_inv: {datatype: DATATYPES.INTEGER, label: 'Yêu cầu nhập kho', default: 0},
         }, db);
+        this.status = status;
     }
 
     permissions(){
@@ -61,29 +62,15 @@ class SaleOrderReturn extends Model {
         let _client = await this.pool.connect();
 
         if(!lines) {
-            try{
-                //start transaction
-                await _client.query("BEGIN");
-                let order = await super.write(data, {_client});
-                await _client.query("COMMIT");
-                _client.emit('committed');
-                _client.release();
-                if (order.meta.row_count > 0){
-                    this.db.log(this.user.username, order.meta.is_update ? 'cập nhật' : 'tạo mới', 'sale.order.return', data, order.id);
-                }
-                return order;
-            }catch(e){
-                await _client.query("ROLLBACK");
-                _client.release();
-                throw e;
-            } finally {
-    
+            let order = await super.write(data);
+            if (order.meta.row_count > 0){
+                this.db.log(this.user.username, order.meta.is_update ? 'cập nhật' : 'tạo mới', 'sale.order.return', data, order.id);
             }
+            return order;
         } else {
             try{
                 //start transaction
                 await _client.query("BEGIN");
-    
                 let sequence = await Sequence.findById('sale.order.return.seq');
                 data.code = await Sequence.generate(sequence, data);
                 data.created_by = this.user.username;
