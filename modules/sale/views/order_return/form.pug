@@ -123,6 +123,14 @@ block main
                       strong Giá trị hàng hóa trả lại
                     td.text-right 
                       strong {{total_cost_return | number}}
+                  tr
+                    td
+                    td(v-if="!disabled", colspan="8") 
+                      strong Chiết khấu
+                    td(v-if="disabled", colspan="9") 
+                      strong Chiết khấu
+                    td.text-right 
+                      strong {{total_discount_return | number}}
                   tr(v-for="item2,i in model.fee")
                     td
                     td(v-if="!disabled", colspan="8") {{item2.reason}}
@@ -136,7 +144,7 @@ block main
                     td(v-if="disabled", colspan="9") 
                       strong Tổng giá trị
                     td.text-right 
-                      strong {{total_cost | number}}
+                      strong {{total_cost - total_discount_return | number}}
                   tr(v-if="order_return.paid")
                     td
                     td(v-if="!disabled", colspan="8") 
@@ -157,7 +165,7 @@ block main
         .modal-body
           .form-group
             label Cần trả
-            input.form-control(type="text", :value="total_cost | number", readonly)
+            input.form-control(type="text", :value="total_cost - total_discount_return | number", readonly)
           .form-group
             label Số tiền trả 
             cleave.form-control(numeral="true", v-model.number="dlpayment.paid")
@@ -310,8 +318,26 @@ block script
         },
         total_cost_return(){
           if(!this.model.lines) return;
-          return this.model.lines.reduce((prev, item) => { 
-            let t = item.quantity_return * (item.price) * (1+item.vat/100);
+          return this.model.lines.reduce((prev, item) => {
+            if (item.discount_rate > 0){
+              item.discount = Math.floor(item.price * item.discount_rate * 100) / 10000;
+            }
+            let t = item.quantity_return * (item.price - item.discount) * (1+item.vat/100);
+            return prev + (isNaN(t) ? 0 : t);
+          }, 0);
+        },
+        total_discount_return(){
+          if(!this.model.lines) return;
+          let discount_rate = 0;
+          if(this.model.discount > 0) {
+            discount_rate = this.model.discount * 100 / this.model.total_cost;
+          }
+          return this.model.lines.reduce((prev, item) => {
+            if (item.discount_rate > 0){
+              item.discount = Math.floor(item.price * item.discount_rate * 100) / 10000;
+            }
+            let t = item.quantity_return * (item.price - item.discount) * (1+item.vat/100);
+            t = t * discount_rate / 100;
             return prev + (isNaN(t) ? 0 : t);
           }, 0);
         },
@@ -561,7 +587,7 @@ block script
                 this.order_return.shipping_mobile = this.model.shipping_mobile;
                 this.order_return.fee = this.model.fee;
 
-                if (this.order_return.paid > this.total_cost) {
+                if (this.order_return.paid > this.total_cost - this.total_discount_return) {
                   toastr.error('Số tiền thu không thể lớn hơn giá trị cần thu');
                   this._read();
                   return;
