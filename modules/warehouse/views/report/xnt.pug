@@ -8,6 +8,8 @@ block subheader
       daterange-subheader(v-model="dates")
       model-select(model="wh.warehouse.user", method="mine", label="name", v-model="domains.warehouse")
       |  &nbsp;
+      .col 
+        model-select(model="wh.storer", label="name", v-model="domains.owner", placeholder="Chủ hàng")
       button.btn.btn-primary(@click="search") Xem
       //-search-box(:model='modelId')
     .kt-subheader__toolbar
@@ -81,7 +83,7 @@ block script
           client_paging: true
         },
         products: {},
-        domains: { warehouse: '', start: moment().startOf('month').toDate(), end: new Date()},
+        domains: { warehouse: '', owner: 0, start: moment().startOf('month').toDate(), end: new Date()},
         modelId: '#{modelId}',
       },
       mounted: function(){

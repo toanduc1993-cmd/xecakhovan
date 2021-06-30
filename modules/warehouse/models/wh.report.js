@@ -23,19 +23,29 @@ class WhReport extends Model {
     /**
      * Ton kho tinh den thoi diem
      */
-    async instock_to_date(warehouse, date){
+    async instock_to_date(warehouse, date, owner){
         //status = 9: Proposal
         let query = {
-            text: `SELECT v.product, SUM(quantity) as quantity FROM vw_inventory_instock v JOIN wh_location l ON v.location = l.id
+            text: `SELECT v.product, SUM(quantity) as quantity 
+            FROM vw_inventory_instock v JOIN wh_location l ON v.location = l.id
             WHERE l.warehouse=$1 AND v.effective_date<$2 AND status != 9
             GROUP BY v.product`,
             values: [warehouse, date]
+        }
+        if (owner > 0){
+            query = {
+                text: `SELECT v.product, SUM(quantity) as quantity 
+                FROM vw_inventory_instock v JOIN wh_location l ON v.location = l.id
+                WHERE l.warehouse=$1 AND v.effective_date<$2 AND v.owner=$3 AND status != 9
+                GROUP BY v.product`,
+                values: [warehouse, date, owner]
+            }
         }
         let rs = await this.pool.query(query);
         return rs.rows;
     }
 
-    async inventory_between(warehouse, from, to){
+    async inventory_between(warehouse, from, to, owner){
         let query_in = {
             text: `SELECT i.id, i.product, i.qty_approved as quantity FROM wh_inventory_line i JOIN wh_location l ON i.location = l.id
             WHERE l.warehouse=$1 AND i.receive_date >= $2 AND i.receive_date <= $3 AND status=3
@@ -44,6 +54,17 @@ class WhReport extends Model {
             WHERE l.warehouse=$1 AND i.ship_date >= $2 AND i.ship_date <= $3 AND (status=3 OR status=2)
             `,
             values: [warehouse, from, to]
+        }
+        if (owner > 0){
+            query_in = {
+                text: `SELECT i.id, i.product, i.qty_approved as quantity FROM wh_inventory_line i JOIN wh_location l ON i.location = l.id
+                WHERE l.warehouse=$1 AND i.receive_date >= $2 AND i.receive_date <= $3 AND status=3 AND i.owner=$4
+                UNION
+                SELECT i.id, i.product, -i.qty_approved as quantity FROM wh_inventory_line i JOIN wh_location l ON i.loc_from = l.id
+                WHERE l.warehouse=$1 AND i.ship_date >= $2 AND i.ship_date <= $3 AND (status=3 OR status=2) AND i.owner=$4
+                `,
+                values: [warehouse, from, to, owner]
+            }
         }
         let rs = await this.pool.query(query_in);
         return rs.rows;
@@ -307,15 +328,15 @@ class WhReport extends Model {
      * Bao cao xuat nhap ton theo kho
      */
     async xnt(args){
-        let {warehouse, start, end} = args;
+        let {warehouse, start, end, owner} = args;
         if (!warehouse || !start || !end){
             return {
                 items: [], meta: {total: 0}
             }
         }
 
-        let pre = await this.instock_to_date(warehouse, start);
-        let bet = await this.inventory_between(warehouse, start, end);
+        let pre = await this.instock_to_date(warehouse, start, owner);
+        let bet = await this.inventory_between(warehouse, start, end, owner);
 
         let result = {};
         for(let line of pre){
