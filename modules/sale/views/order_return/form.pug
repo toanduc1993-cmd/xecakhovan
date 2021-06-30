@@ -126,9 +126,9 @@ block main
                   tr
                     td
                     td(v-if="!disabled", colspan="8") 
-                      strong Chiết khấu
+                      strong Chiết khấu {{'(' + discount_rate + '%)' || ''}}
                     td(v-if="disabled", colspan="9") 
-                      strong Chiết khấu
+                      strong Chiết khấu {{'(' + discount_rate + '%)' || ''}}
                     td.text-right 
                       strong {{total_discount_return | number}}
                   tr(v-for="item2,i in model.fee")
@@ -289,6 +289,7 @@ block script
           fee: [],
           _editable: true,
         },
+        discount_rate: 0,
         dlfee: {
           form: {category: '', amount: 0, reason: ''},
           categories: !{JSON.stringify(fee_categories)}
@@ -332,6 +333,7 @@ block script
           if(this.model.discount > 0) {
             discount_rate = this.model.discount * 100 / this.model.total_cost;
           }
+          this.discount_rate = discount_rate;
           return this.model.lines.reduce((prev, item) => {
             if (item.discount_rate > 0){
               item.discount = Math.floor(item.price * item.discount_rate * 100) / 10000;

@@ -21,6 +21,11 @@ var root = {
         'pu.tp.order',
         'pu.inventory.limit',
         'pu.spendable',
+        'pu.order.return',
+        'pu.order.return.line',
+        'pu.order.return.fee',
+        'pu.order.return.inventory',
+        'pu.order.return.tp.order',
     ]
 };
 root.install = async function(db){
@@ -29,6 +34,9 @@ root.install = async function(db){
     const enums = [
         {id: 'pu.order.seq',name: 'Đơn mua',module: 'pu',category: Enum.categories.SEQUENCE,evalue: 'pu.order',description: ""},
         {id: 'pu.order.print',name: 'Đơn mua',module: 'pu',category: Enum.categories.PRINTABLE,evalue: 'pu.order',description: ""},
+        {id: 'pu.order.return.seq',name: '[Mua]Trả hàng',module: 'pu',category: Enum.categories.SEQUENCE,evalue: 'pu.order.return.seq',description: ""},
+        {id: 'pu.order.return.fee.1',name: '[Mua]Trả hàng - thu khác',module: 'pu', category: 'pu.order.return.fee', evalue: 'TH-TK00001', description: ""},
+        {id: 'pu.order.return.fee.2',name: '[Mua]Trả hàng - chi khác',module: 'pu', category: 'pu.order.return.fee', evalue: 'TH-CK00001', description: ""},
     ]
     const settings = [
         {id: 'pu.default_vat', name: 'VAT mặc định (%)', description: '', category: 'pu.default', module: 'pu',datatype:'number', _value: '10'},
@@ -84,6 +92,9 @@ rt.get('pu-from-sale', '/source/sale', controller.source_sale);
 rt.get('pu-product', '/product', controller.product);
 rt.get('pu-import', '/import', controller.import);
 
+rt.get('pu-returns', '/return/orders', controller.orders_return);
+rt.get('pu-return-form', '/return/order', controller.order_return_form);
+
 const fs = require('fs');
 rt.get('pu-get', '/:folder/:file', function(req, res, next){
     try {
@@ -105,6 +116,7 @@ nav.register([
     {parent: 'root', id: 'pu-orders', url: "pu-orders", text: 'Đơn mua', p: p.VIEW_ORDER},
     {parent: 'root', id: 'pu-product-fo', url: "pu-from-sale", text: 'Hàng cần gom', p: p.VIEW_ORDER},
     {parent: 'root', id: 'pu-product-info', url: "pu-product", text: 'Tra cứu SP', p: p.VIEW_ORDER},
+    {parent: 'root', id: 'pu-returns', url: "pu-returns", text: 'Trả hàng', p: p.VIEW_ORDER},
     {parent: 'root', id: 'pu-report', url: "#", text: 'Báo cáo', p: p.VIEW_ORDER, children: [
             // {text: 'Nhân viên vận chuyển', id: 'tp-report-shipper', url: 'tp-get', params: {folder: 'report', file: 'shipper'}, p: p.REPORT_SHIPPER},
         ]

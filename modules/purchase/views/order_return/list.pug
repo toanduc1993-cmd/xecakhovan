@@ -1,0 +1,175 @@
+extends /layout 
+block vars
+  - var title  = "Trả hàng"
+  - var modelId = "pu.order.return"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      a.btn.btn-label-success.btn-bold(href=url('pu-return-form'))
+        | Thêm
+      search-box(model=modelId, v-model="domains", 
+        :custom-fields="custom_search",
+        :search-fields="search_fields" daterange='pu_order_return.created_at', ref="searchbox")
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="_export")
+                  i.kt-nav__link-icon.flaticon2-download-symbol
+                  span.kt-nav__link-text Export
+              li.kt-nav__item
+                a.kt-nav__link(href='#')
+                  i.kt-nav__link-icon.flaticon2-layers-1
+                  span.kt-nav__link-text Import
+              li.kt-nav__separator
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="remove")
+                  i.kt-nav__link-icon.flaticon2-trash
+                  span.kt-nav__link-text Delete
+
+block main
+  .row
+    .col-md-12
+      datasource(model=modelId, ref="datasource", :domains="domains", :options="options")
+        template(v-slot:default="data")
+          .kt-portlet#table_main
+            .kt-portlet__head
+              .kt-portlet__head-label
+                h3.kt-portlet__head-title #{title}
+                  small Hiện thị {{data.meta.display_from}}-{{data.meta.display_to}} trong tổng số {{data.meta.total}} phiếu
+              .kt-portlet__head-toolbar 
+                .kt-portlet__head-actions
+                  //- a.btn.btn-clean.btn-sm.btn-icon.btn-icon-md(href="javascript:;", @click="open_setting") 
+                  //-   i.flaticon-more-1
+            .kt-portlet__body.kt-portlet__body--fit
+              .kt-section
+                .kt-section__content.my-datatable
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th(width="50px")
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
+                            span
+                        th(v-show="setting.columns.code !== false", is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
+                        th Mã đơn hàng
+                        th Chủ hàng
+                        th Nhà cung cấp
+                        th(v-show="setting.columns.created_by !== false", is="sorting-cell", title="Người tạo", field="created_by", @sorting="data.sort")
+                        th(is="sorting-cell", title="Ngày tạo", field="created_at", @sorting="data.sort")
+                        th Số tiền cần trả
+                        th Đã trả
+                        th(v-show="setting.columns.status !== false", is="sorting-cell", title="Trạng thái", field="status", @sorting="data.sort")
+                    tbody
+                      tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                        td 
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="item.selected")
+                            span
+                        td(v-show="setting.columns.code !== false")
+                          a(:href="url(item)") {{item.code}}
+                        td {{item.order_code}}
+                        td {{item.owner_name}}
+                        td {{item.supplier_name}}
+                        td(v-show="setting.columns.pickup !== false", @click="edit(item)").cursor-pointer {{item.created_by}}
+                        td {{item.created_at | datetime}}
+                        td {{item.amount | number}}
+                        td {{item.paid | number}}
+                        td(v-show="setting.columns.status !== false", @click="edit(item)").cursor-pointer 
+                          span {{get_status_text(item.status)}} 
+                        
+  dl-complete(:visible.sync="dlcomplete.visible", :order="dlcomplete.order", @confirmed="search")
+  el-dialog(title="Cài đặt", :visible.sync="setting.visible")
+    .form-group 
+      label Cột hiện thị
+      .kt-checkbox-inline 
+        label.kt-checkbox.kt-checkbox--brand(v-for="col in setting.columns.list") 
+          input(type="checkbox", v-model="setting.columns[col.key]") 
+          | {{col.label}}
+          span
+    span.dialog-footer(slot="footer")
+      button.btn.btn-primary(@click="save_setting") Lưu 
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  link(rel='stylesheet', href='/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.css')
+block script
+  include /components/searchBox
+  script(src="/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.js")
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script.
+    var templateModel = { };
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        options: {
+          includes: ['owner', 'supplier'],
+          //- joins: [
+          //-   { to: 'wh.storer', by: 'owner', as: 'owner' },
+          //-   { to: 'product.supplier', by: 'supplier', as: 'supplier' },
+          //- ]
+          fields: ['pu_order_return.*', 'owner.name', 'supplier.name'],
+        },
+        domains: [],
+        search_fields: ['pu_order_return.code', 'pu_order_return.order_code'],
+        custom_search: [{label: "Sản phẩm", field: 'product', value: '', operator: 'iLIKE', ops_type: 'other', ops: ['iLIKE']}],
+        modelId: '#{modelId}',
+        modal: {
+          title: "",
+          _origin: null,
+          form: Object.assign({}, templateModel)
+        },
+        dlcomplete: {
+          visible: false,
+          order: null,
+        },
+        setting: {
+          visible: false,
+          columns: {
+            list: [],
+            status: true,
+          },
+        },
+        statuses: !{JSON.stringify(statuses)} || [],
+      },
+      computed: {
+      },
+      mounted: function(){
+      },
+      methods: {
+        get_status_text(s) {
+          let i = this.statuses.filter(function(e){
+            return e.id == s ? e : ''
+          });
+          return i[0].text;
+        },
+        save_setting(){
+        },
+        open_setting(){
+        },
+        dlcomplete_open(){
+        },
+        search: function(){
+          this.$refs.datasource.read();
+        },
+        _export: function(){
+          this.$refs.datasource.export();
+        },
+        remove: function(){
+          this.$refs.datasource.remove();
+        },
+        url(item){
+          return '#{url("pu-return-form")}?id=' + item.id;
+        },
+        edit: function(item){
+          location.href = '#{url("pu-return-form")}?id=' + item.id;
+        },
+      }
+    });

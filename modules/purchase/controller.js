@@ -75,4 +75,53 @@ ctrl.import = async function(req, res, next){
         next(e);
     }
 }
+
+ctrl.orders_return = async function (req, res, next) {
+    try {
+        const OrderReturn = req.db.getModel("pu.order.return", {user: req.user});
+        req.required(_actions.VIEW_ORDER);
+        res.render('purchase:order_return/list', {
+            statuses: OrderReturn.statuses(),
+        });
+    } catch (e) {
+        next(e)
+    }
+}
+
+
+ctrl.order_return_form = async function (req, res, next){
+    try{
+        req.required(_actions.VIEW_ORDER);
+        const Order = req.db.getModel("pu.order", {user: req.user});
+        const OrderReturn = req.db.getModel("pu.order.return", {user: req.user});
+        const Fee = req.db.getModel('pu.order.return.fee');
+        const Setting = req.db.getModel("res.setting");
+        let settings = await Setting.read_to_object('pu.default');
+
+        let status_allow = [40, 50, 80];
+        let oid = req.query.order;
+        if(req.query.order) {
+            try {
+                let rs = await Order.findById(req.query.order);
+                if(rs) {
+                    if(status_allow.indexOf(rs.status) < 0) {
+                        oid = 0;
+                    }
+                }
+            } catch (e) {
+                oid = 0;
+            }
+        }
+
+        res.render('purchase:order_return/form', {
+            statuses: OrderReturn.statuses(),
+            record: req.query.id,
+            order_id: oid,
+            settings,
+            fee_categories: await Fee.categories(),
+        })
+    }catch(e){
+        next(e)
+    }
+}
 module.exports = ctrl;
