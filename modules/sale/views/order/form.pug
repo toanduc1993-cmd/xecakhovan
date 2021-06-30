@@ -219,6 +219,7 @@ block main
                     tr(is="row-edit", :item="item",
                       @instock_click="show_instock_data",
                       :index="index",
+                      :owner="model.owner",
                       :sale_price="model.sale_price",
                       :availability="availability[item.product]", 
                       :onshowdetail="show_pending_detail",
@@ -439,6 +440,7 @@ block script
         item: {type: Object, required: true},
         availability: {type: Object, default: {}},
         sale_price: {},
+        owner: {},
         index: {},
         onproductchange: {},
         onshowdetail: {},
@@ -452,9 +454,9 @@ block script
       },
       computed: {
         product_args(){
-          let args = [[['salable', '=', true]], {limit: 25}];
+          let args = [[['salable', '=', true]], {limit: 25, owner: this.owner}];
           if (this.sale_price){
-            return [[['salable', '=', true]], {sale_price: this.sale_price, limit: 25}]
+            return [[['salable', '=', true]], {sale_price: this.sale_price, owner: this.owner, limit: 25}]
           }
           return args;
         },
