@@ -175,7 +175,8 @@ class SaleOrder extends Model {
             
             let instock_data = await Inventory.instock_by_warehouse(product);
             
-            let instock = instock_data.reduce((prev, item) => {return prev + item.quantity}, 0);
+            let instock = instock_data.filter(t => t.owner_id == owner)
+                                      .reduce((prev, item) => {return prev + item.quantity}, 0);
             rs[product] = {
                 pending,
                 instock,

@@ -405,7 +405,7 @@ class WhInventory extends Model {
             sql += 'GROUP BY w.id';
         }else{
             sql = `SELECT 
-            SUM(i.qty_instock) as quantity, w.id, w.name, o.name as owner
+            SUM(i.qty_instock) as quantity, w.id, w.name, o.name as owner, o.id as owner_id
         FROM wh_inventory_line i 
         JOIN wh_location l ON i.location = l.id
         LEFT JOIN wh_warehouse w ON l.warehouse = w.id
