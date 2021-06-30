@@ -456,7 +456,7 @@ class WhInventory extends Model {
     async suggest_location(warehouse, owner, product_ids){
         let domains = [['location', '<>', 'NULL'], ['status', '=', this.line_status.RECEIVED.id]];
         if (warehouse){
-            domains.push(['inv.id', '=', warehouse])
+            domains.push(['location.warehouse', '=', warehouse])
         }
         if (owner){
             domains.push(['owner', '=', owner]);
@@ -469,12 +469,16 @@ class WhInventory extends Model {
             throw new Error("Product parameter missing");
         }
         let rs = await this.lines.search(domains, {
-            joins: [{to: 'wh.inventory', as: 'inv', by: 'inventory'}],
-            fields: ['product', 'location'],
+            //joins: [{to: 'wh.inventory', as: 'inv', by: 'inventory'}],
+            includes: ['location'],
+            fields: ['product', 'location.id'],
             distinct_on: 'product',
             orderBy: ['product', 'qty_instock', 'DESC']
         });
-        return rs;
+        return rs.map(r => {
+            r.location = r.location_id;
+            return r;
+        });
     }
 
     async stats(){
