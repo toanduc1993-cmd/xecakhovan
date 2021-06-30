@@ -241,6 +241,14 @@ block main
             label.col-lg-3.col-form-label Thu hộ
             .col-lg-6
               cleave.form-control(:options="{numeral: true}", v-model="dl_req.form.cod_amount")
+
+          .form-group.row
+            label.col-lg-3.col-form-label Thời gian giao
+            .col-lg-6
+              el-select(v-model="dl_req.form.planned_time", filterable, allow-create)
+                el-option(value="Sáng")
+                el-option(value="Chiều")
+                el-option(value="Giờ hành chính")
                         
         .modal-footer
           button.btn.btn-primary(type='button', @click="dl_req_create") Tạo 
@@ -301,7 +309,7 @@ block script
         },
         dl_req: {
           form: {
-            source: 0, create_tporder: true, is_cod: false, cod_amount: 0
+            source: 0, create_tporder: true, is_cod: false, cod_amount: 0, planned_time: 'Giờ hành chính'
           },
           source_domains: [['type', '=', 'warehouse']],
         },
@@ -324,8 +332,11 @@ block script
         },
         total_cost_return(){
           if(!this.model.lines) return;
-          return this.model.lines.reduce((prev, item) => { 
-            let t = item.quantity_return * (item.price) * (1+item.vat/100);
+          return this.model.lines.reduce((prev, item) => {
+            if (item.discount_rate > 0){
+              item.discount = Math.floor(item.price * item.discount_rate * 100) / 10000;
+            }
+            let t = item.quantity_return * (item.price - item.discount) * (1+item.vat/100);
             return prev + (isNaN(t) ? 0 : t);
           }, 0);
         },

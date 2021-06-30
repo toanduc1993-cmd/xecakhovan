@@ -200,7 +200,7 @@ class PurchaseOrderReturn extends Model {
                     drop_point: supplier.address,
                     reference: real_order.code,
                     planned_date: real_order.expected_delivery,
-                    planned_time: '',
+                    planned_time: opts.planned_time,
                     notes: order.notes,
                     receiver_name: supplier.name,
                     receiver_phone: supplier.phone,
