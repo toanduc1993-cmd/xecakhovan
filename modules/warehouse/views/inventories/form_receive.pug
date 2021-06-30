@@ -540,7 +540,7 @@ block script
         auto_select_location(){
           //can only work with line that has base_unit
           var lines = this.model.lines.filter(l => l.status == 1 && !!l.base_unit && !l.location);
-          this.$execute('wh.inventory', 'suggest_location', [this.model.warehouse, this.model.owner, lines.map(l => l.product)]).then(res => {
+          this.$execute('wh.inventory', 'suggest_location', [this.model.destination, this.model.owner, lines.map(l => l.product)]).then(res => {
             if (res.body.ok){
               for(let line of lines){
                 let loc = res.body.result.find(l => l.product == line.product);
