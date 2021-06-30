@@ -6,9 +6,13 @@ const required = true;
 
 const status = {
     COMPLETED: 1,
+    RECEIVED: 10,
+    REQUESTED: 20,
     CANCELED: 2,
     _properties: {
         1:  { text: 'Đã trả'},
+        10:  { text: 'Đã nhập hàng'},
+        20:  { text: 'Đã gửi Y/C nhập kho'},
         2:  { text: 'Hủy'},
     }
 }
@@ -30,6 +34,7 @@ class SaleOrderReturn extends Model {
             paid: {datatype: DATATYPES.FLOAT, label: 'Giá trị đã trả lại'},
             to_inv: {datatype: DATATYPES.INTEGER, label: 'Yêu cầu nhập kho', default: 0},
         }, db);
+        this.status = status;
     }
 
     permissions(){
@@ -57,29 +62,15 @@ class SaleOrderReturn extends Model {
         let _client = await this.pool.connect();
 
         if(!lines) {
-            try{
-                //start transaction
-                await _client.query("BEGIN");
-                let order = await super.write(data, {_client});
-                await _client.query("COMMIT");
-                _client.emit('committed');
-                _client.release();
-                if (order.meta.row_count > 0){
-                    this.db.log(this.user.username, order.meta.is_update ? 'cập nhật' : 'tạo mới', 'sale.order.return', data, order.id);
-                }
-                return order;
-            }catch(e){
-                await _client.query("ROLLBACK");
-                _client.release();
-                throw e;
-            } finally {
-    
+            let order = await super.write(data);
+            if (order.meta.row_count > 0){
+                this.db.log(this.user.username, order.meta.is_update ? 'cập nhật' : 'tạo mới', 'sale.order.return', data, order.id);
             }
+            return order;
         } else {
             try{
                 //start transaction
                 await _client.query("BEGIN");
-    
                 let sequence = await Sequence.findById('sale.order.return.seq');
                 data.code = await Sequence.generate(sequence, data);
                 data.created_by = this.user.username;
@@ -167,9 +158,14 @@ class SaleOrderReturn extends Model {
                 lines: real_order_line.map(l => {
                   return {status: 1, product: l.product, unit: l.unit, quantity: l.quantity_return, price: l.price}
                 }),
-                type: 10,
+                type: 12,
                 carrier:{"driver":"","phone":""},
-                buyer:{ "party":"", "phone":"",  customer: ""},
+                buyer:{ 
+                    party:"", 
+                    phone: real_order.shipping_mobile, 
+                    customer: real_order.customer, 
+                    shipto: real_order.shipping_address
+                },
                 operation: Inventory.operations.RECEIVE.id,
                 planned_date: real_order.expected_delivery,
             }, {_client});

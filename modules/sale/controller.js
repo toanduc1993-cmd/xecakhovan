@@ -137,7 +137,7 @@ ctrl.order_return_form = async function (req, res, next){
         const Setting = req.db.getModel("res.setting");
         let settings = await Setting.read_to_object('sale.default');
 
-        let status_allow = [50, 60, 61, 80];
+        let status_allow = [32, 50, 60, 61, 80];
         let oid = req.query.order;
         if(req.query.order) {
             try {
