@@ -13,7 +13,8 @@ class SaleOrderReturnInventory extends Model {
 
     permissions(){
         return {
-        }
+            read: true
+        };
     }
 }
 

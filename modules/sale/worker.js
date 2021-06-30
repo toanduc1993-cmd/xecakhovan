@@ -13,6 +13,17 @@ const root = {
                         let map = await OrderInv.findOne([['inventory', '=', data.id]]);
                         await Order._might_set_status(map.id, Order.STATUS.ISSUED, 'Tự động cập nhật trạng thái theo phiếu xuất');
                     }
+                    if (inv.status == Inv.statuses.COMPLETED.id){
+                        const ReturnOrderInv = db.getModel('sale.order.return.inventory');
+                        const ReturnOrder = db.getModel('sale.order.return', {user: {username: 'system', admin: true}});
+                        let map = await ReturnOrderInv.first([['inventory', '=', inv.id]]);
+                        if (map){
+                            await ReturnOrder.write({
+                                id: map.id,
+                                status: ReturnOrder.status.RECEIVED
+                            }).catch(e => {});
+                        }
+                    }
                     lock.unlock();
                 } catch (error) {
                     if (lock){
