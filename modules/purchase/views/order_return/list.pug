@@ -111,10 +111,6 @@ block script
         busy: false,
         options: {
           includes: ['owner', 'supplier'],
-          //- joins: [
-          //-   { to: 'wh.storer', by: 'owner', as: 'owner' },
-          //-   { to: 'product.supplier', by: 'supplier', as: 'supplier' },
-          //- ]
           fields: ['pu_order_return.*', 'owner.name', 'supplier.name'],
         },
         domains: [],

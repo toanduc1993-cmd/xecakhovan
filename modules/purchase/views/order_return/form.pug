@@ -23,7 +23,7 @@ block subheader
           i.fa.fa-save
         |&nbsp;&nbsp;
         button.btn.btn-success(@click="dl_req_show", :disabled='disabled', title="Tạo yêu cầu nhập kho")
-          | Y/c nhập kho
+          | Y/c xuất kho
         .dropdown.dropdown-inline()
           a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
             | Actions
@@ -210,14 +210,14 @@ block main
     .modal-dialog.modal-lg
       .modal-content
         .modal-header
-          h5.modal-title Tạo yêu cầu nhập kho/vận đơn
+          h5.modal-title Tạo yêu cầu xuất kho/vận đơn
           button.close(type='button', data-dismiss='modal', aria-hidden='true')
         .modal-body
-          h3.kt-section__title Nhập kho
+          h3.kt-section__title Xuất kho
           .form-group.row
-            label.col-lg-3.col-form-label Kho nhập
+            label.col-lg-3.col-form-label Kho xuất 
             .col-lg-6
-              model-select(model="wh.warehouse", label="name", v-model="dl_req.form.destination", :domains="dl_req.source_domains")
+              model-select(model="wh.warehouse", label="name", v-model="dl_req.form.source", :domains="dl_req.source_domains")
           h3.kt-section__title Vận đơn 
           .form-group.row
             label.col-lg-3.col-form-label
@@ -228,6 +228,20 @@ block main
                     input.form-control(type="checkbox", v-model="dl_req.form.create_tporder")
                     | Tạo vận đơn
                     span
+          .form-group.row
+            label.col-lg-3.col-form-label
+            .col-lg-6
+              label
+                div
+                  label.kt-checkbox.kt-checkbox--brand
+                    input.form-control(type="checkbox", v-model="dl_req.form.is_cod")
+                    | COD?
+                    span
+          .form-group.row
+            label.col-lg-3.col-form-label Thu hộ
+            .col-lg-6
+              cleave.form-control(:options="{numeral: true}", v-model="dl_req.form.cod_amount")
+                        
         .modal-footer
           button.btn.btn-primary(type='button', @click="dl_req_create") Tạo 
           button.btn.btn-default(type='button', data-dismiss='modal') Hủy
@@ -287,7 +301,7 @@ block script
         },
         dl_req: {
           form: {
-            destination: 0, create_tporder: true, address: 0, planned_time: '',
+            source: 0, create_tporder: true, is_cod: false, cod_amount: 0
           },
           source_domains: [['type', '=', 'warehouse']],
         },
@@ -354,7 +368,7 @@ block script
       },
       methods: {
         dl_req_create(){
-          if (!this.dl_req.form.destination){
+          if (!this.dl_req.form.source){
             return toastr.error('Chưa chọn kho')
           }
 
@@ -545,7 +559,7 @@ block script
                 this.order_return.lines = this.model.lines;
                 this.order_return.order_code = this.model.code;
                 this.order_return.order_id = this.model.id;
-                this.order_return.amount = this.total_cost_return;
+                this.order_return.amount = this.total_cost;
                 this.order_return.owner = this.model.owner;
                 this.order_return.supplier = this.model.supplier;
                 this.order_return.fee = this.model.fee;

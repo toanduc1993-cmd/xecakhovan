@@ -116,8 +116,7 @@ class PurchaseOrderReturn extends Model {
         }
     }
 
-    async create_request(id, opts, to_inv){
-        return;
+    async create_request(id, opts, to_inv) {
         opts = opts || {};
         const Inventory = this.db.getModel('wh.inventory', this.context);
         const Order = this.db.getModel("pu.order", this.context);
@@ -142,8 +141,8 @@ class PurchaseOrderReturn extends Model {
         const real_order = await Order.findById(order.order_id);
         const real_order_line = await OrderReturnLine.read([['order_return_id', '=', id]]);
 
-        let supplier_id = 1;
-        let supplier = await Supplier.findById(supplier_id);
+        let supplier_id = real_order.supplier;
+        const supplier = await Supplier.findById(supplier_id);
 
         let _client = opts._client || (await this.pool.connect());
         try{
@@ -153,17 +152,16 @@ class PurchaseOrderReturn extends Model {
                 owner: real_order.owner,
                 reference: real_order.code,
                 notes: order.notes,
-                destination: opts.destination,
-                source: blackhole,
-                supplier: supplier_id,
+                destination: blackhole,
+                source: opts.source,
                 lines: real_order_line.map(l => {
-                  return {status: 1, product: l.product, unit: l.unit, quantity: l.quantity_return, price: l.price}
+                    return {status: 1, product: l.product, unit: l.unit, quantity: l.quantity_return, price: l.price}
                 }),
-                type: 10,
+                type: 23,
                 carrier:{"driver":"","phone":""},
                 buyer:{ "party":"", "phone":"",  customer: ""},
-                operation: Inventory.operations.RECEIVE.id,
-                planned_date: real_order.expected_delivery,
+                operation: Inventory.operations.SHIP.id,
+                delivery_date: order.expected_delivery,
             }, {_client});
 
             await OrderInv.write({id, inventory: inv.id}, {_client});
@@ -181,7 +179,7 @@ class PurchaseOrderReturn extends Model {
                   _client,
                 });
 
-                const destination = await Warehouse.findById(opts.destination);
+                const source = await Warehouse.findById(opts.source);
                 //neu la xuat ban thi lay dia chi o ben khach hang
                 let lines = inv_lines.filter(l => l.status == 1).map(l => {
                     return {
@@ -198,17 +196,17 @@ class PurchaseOrderReturn extends Model {
                 });
 
                 let tpo = await TpOrder.write({
-                    pickup: opts.address,
-                    drop_point: destination.address,
+                    pickup: source.address,
+                    drop_point: supplier.address,
                     reference: real_order.code,
                     planned_date: real_order.expected_delivery,
                     planned_time: '',
                     notes: order.notes,
-                    receiver_name: real_order.shipping_name,
-                    receiver_phone: real_order.shipping_mobile,
+                    receiver_name: supplier.name,
+                    receiver_phone: supplier.phone,
                     owner: real_order.owner,
-                    is_cod: false,
-                    cod_amount: 0,
+                    is_cod: opts.is_cod,
+                    cod_amount: opts.cod_amount,
                     lines
                 }, {_client});
                 //map
