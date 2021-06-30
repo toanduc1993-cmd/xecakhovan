@@ -265,7 +265,9 @@ tsvector_update_trigger(tsv, 'public.vn', name);
         if (options && options.q){
             domains = domains || [];
             domains.push('|');
+            domains.push('|');
             domains.push(['code', 'ilike', options.q]);
+            domains.push(['name', 'ilike', options.q]);
             domains.push(['tsv', 'tsplain', options.q]);
         }
         let records = await super.search(domains, options);
