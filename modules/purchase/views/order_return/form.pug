@@ -534,6 +534,7 @@ block script
                 l.selected = false;
                 l.edit = true;
                 l.quantity_returned = 0;
+                l.quantity_return = 0;
                 return l;
               })
               
@@ -560,6 +561,9 @@ block script
               }
               if(id) {
                 self.model.lines = temp;
+                if(self.model.status != 1) {
+                  self.model.lines = self.model.lines.filter(l => l.quantity_return > 0);
+                }
               }
 
               self._read_return_before(this.recordId);
@@ -612,6 +616,14 @@ block script
                 }
               } else if(this.order_return.id && this.order_return.status == 1) {
                 this.order_return.lines = this.model.lines;
+                this.order_return.amount = this.total_cost;
+                this.order_return.fee = this.model.fee;
+
+                if (this.order_return.paid > this.total_cost) {
+                  toastr.error('Số tiền thu không thể lớn hơn giá trị cần thu');
+                  this._read();
+                  return;
+                }
                 
                 let check = this.order_return.lines.filter(function(e){
                   if(e.quantity - e.quantity_returned < e.quantity_return) {
