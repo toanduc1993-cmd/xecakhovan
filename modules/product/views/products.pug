@@ -63,7 +63,8 @@ block main
                         input(type="checkbox", v-model="item.selected")
                         span
                     td(@click="edit(item)").cursor-pointer {{item.id}}
-                    td(@click="edit(item)").cursor-pointer {{item.code}}
+                    td
+                      a(:href="product_url(item.id)") {{item.code}}
                     td(@click="edit(item)").cursor-pointer {{item.name}} {{item.salable ? '':" (ngừng kinh doanh)"}}
                     td(@click="edit(item)").cursor-pointer.text-right {{item.cogs | number}}
                     td(@click="edit(item)").cursor-pointer.text-right {{item.list_price | number}}
@@ -251,6 +252,9 @@ block script
         this._read();
       },
       methods: {
+        product_url(id){
+          return `#{url("product-view")}?id=${id}`;
+        },
         dlinstock_show(data){
           this.dlinstock.instocks = data;
           $("#dl_instock").modal('show')
