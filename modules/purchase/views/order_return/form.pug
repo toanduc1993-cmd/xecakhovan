@@ -19,8 +19,8 @@ block subheader
         button.btn.btn-primary(@click="dlpayment_show(true)", title="Xác nhận thanh toán", :disabled="!disabled")
           | Trả tiền
         |&nbsp;&nbsp;
-        button.btn.btn-icon.btn-success(@click="_save", title="Lưu")
-          i.fa.fa-save
+        button.btn.btn-success(@click="_save", title="Trả hàng")
+          | Trả hàng
         |&nbsp;&nbsp;
         button.btn.btn-warning(v-show="order_return.id", v-if="order_return.status == 1", @click="_change_status")
           | Xác nhận trả hàng
