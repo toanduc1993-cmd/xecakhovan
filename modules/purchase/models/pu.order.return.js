@@ -5,12 +5,14 @@ const auth = require('../auth');
 const required = true;
 
 const status = {
-    COMPLETED: 1,
+    DRAFT: 1,
+    COMPLETED: 5,
     RECEIVED: 10,
     REQUESTED: 20,
     CANCELED: 2,
     _properties: {
-        1:  { text: 'Đã trả'},
+        1:  { text: 'Mới'},
+        5:  { text: 'Đã trả'},
         10:  { text: 'Đã xuất kho'},
         20:  { text: 'Đã gửi Y/C xuất kho'},
         2:  { text: 'Hủy'},
@@ -73,7 +75,9 @@ class PurchaseOrderReturn extends Model {
                 await _client.query("BEGIN");
     
                 let sequence = await Sequence.findById('pu.order.return.seq');
-                data.code = await Sequence.generate(sequence, data);
+                if(!data.code) {
+                    data.code = await Sequence.generate(sequence, data);
+                }
                 data.created_by = this.user.username;
                 
                 let order = await super.write(data, {_client});
@@ -81,7 +85,6 @@ class PurchaseOrderReturn extends Model {
                 for(let line of lines) {
                     delete line.updated_at;
                     delete line.created_at;
-                    delete line.id;
                     line.order_return_id = order.id;
                     await Line.write(line, {_client});
                 }
