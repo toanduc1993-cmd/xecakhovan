@@ -294,9 +294,11 @@ class WhInventory extends Model {
     _create_view(){
         let text = `DROP VIEW IF EXISTS vw_inventory_instock;
         CREATE VIEW vw_inventory_instock AS
-        SELECT id, qty_approved as quantity, product, location, inventory, 1 as status, receive_date as effective_date FROM ${this.lines.tableName} WHERE location IS NOT NULL AND status=3
+        SELECT id, qty_approved as quantity, product, location, inventory, 1 as status, receive_date as effective_date, owner
+        FROM ${this.lines.tableName} WHERE location IS NOT NULL AND status=3
         UNION
-        SELECT id, -qty_approved as quantity, product, loc_from as location, inventory, status, ship_date as effective_date FROM ${this.lines.tableName} WHERE loc_from IS NOT NULL AND status IN (2,3,9)`
+        SELECT id, -qty_approved as quantity, product, loc_from as location, inventory, status, ship_date as effective_date, owner 
+        FROM ${this.lines.tableName} WHERE loc_from IS NOT NULL AND status IN (2,3,9)`
         return this.pool.query(text);
     }
     async _count_inbound(product, location){
@@ -454,7 +456,7 @@ class WhInventory extends Model {
     async suggest_location(warehouse, owner, product_ids){
         let domains = [['location', '<>', 'NULL'], ['status', '=', this.line_status.RECEIVED.id]];
         if (warehouse){
-            domains.push(['inv.id', '=', warehouse])
+            domains.push(['location.warehouse', '=', warehouse])
         }
         if (owner){
             domains.push(['owner', '=', owner]);
@@ -467,12 +469,16 @@ class WhInventory extends Model {
             throw new Error("Product parameter missing");
         }
         let rs = await this.lines.search(domains, {
-            joins: [{to: 'wh.inventory', as: 'inv', by: 'inventory'}],
-            fields: ['product', 'location'],
+            //joins: [{to: 'wh.inventory', as: 'inv', by: 'inventory'}],
+            includes: ['location'],
+            fields: ['product', 'location.id'],
             distinct_on: 'product',
             orderBy: ['product', 'qty_instock', 'DESC']
         });
-        return rs;
+        return rs.map(r => {
+            r.location = r.location_id;
+            return r;
+        });
     }
 
     async stats(){

@@ -118,7 +118,7 @@ class SalePrice extends Model {
     }
 
     async products(domains, opts){
-        const {sale_price} = opts;
+        const {sale_price, owner} = opts;
         let sp = {};
         try {
             sp = await this.findById(sale_price);
@@ -132,8 +132,10 @@ class SalePrice extends Model {
         }
         if (opts.q){
             domains.push('|');
+            domains.push('|');
             domains.push(['product.code', 'ILIKE', opts.q]);
             domains.push(['product.tsv', 'tsplain', opts.q]);
+            domains.push(['product.name', 'ILIKE', opts.q]);
         }
         let values = [sale_price];
         let _where = this.db.utils.evalPrefix(domains, values);
@@ -153,7 +155,7 @@ class SalePrice extends Model {
             values: _where.values
         });
         const Sale = this.db.getModel('sale.order');
-        let avai = await Sale.check_availability(0, sp.owner, rs.rows.map(r => r.id));
+        let avai = await Sale.check_availability(0, owner, rs.rows.map(r => r.id));
 
         return rs.rows.map(row => {
             row.display_name = `${row.code}.${row.name}`;

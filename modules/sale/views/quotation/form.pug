@@ -248,9 +248,9 @@ block script
           return start;
         },
         product_args(){
-          let args = [[['salable', '=', true]], {limit: 25}];
+          let args = [[['salable', '=', true]], {limit: 25, owner: this.model.owner}];
           if (this.model.sale_price){
-            return [[['salable', '=', true]], {sale_price: this.model.sale_price, limit: 25}]
+            return [[['salable', '=', true]], {sale_price: this.model.sale_price, limit: 25, owner: this.model.owner}]
           }
           return args;
         },
