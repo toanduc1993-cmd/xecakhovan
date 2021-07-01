@@ -88,7 +88,11 @@ block main
                     select.form-control(type='text', v-model="model.payment_method")
                       each t in payment_methods
                         option(value=t.id) #{t.text}
-
+                  .form-group
+                    label Tạo bởi 
+                      strong {{model.created_by}} 
+                      | lúc 
+                      strong {{model.created_at | datetime}}
           .col-md-9
             .my-datatable#lines
               table.table.table-striped.table-hover.table-bordered

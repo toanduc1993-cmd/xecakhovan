@@ -68,6 +68,7 @@ class PurchaseOrder extends Model {
             notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú'},
             payment_method: {datatype: DATATYPES.SMALLINT, required, label: 'Phương thức thanh toán', default: 0},
             payment_status: {datatype: DATATYPES.SMALLINT, required, label: 'Trạng thái thanh toán', default: 1},
+            created_by: {datatype: DATATYPES.STRING, required, label: 'Người tạo'},
         }, db);
         this.STATUS = status;
         this.fields.status.options = this.statuses();
@@ -242,6 +243,7 @@ class PurchaseOrder extends Model {
             let sequence = await Sequence.findById('pu.order');
             data.code = await Sequence.generate(sequence, data);
             data.status = status.DRAFT;
+            data.created_by = this.user.username;
         }
         
         //prepare lines
