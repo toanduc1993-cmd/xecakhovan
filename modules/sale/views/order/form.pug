@@ -38,6 +38,10 @@ block subheader
         |&nbsp;&nbsp;&nbsp;&nbsp;
         button.btn.btn-success(@click="dl_req_show", target="_blank", :disabled="model.status!=30", title="Tạo yêu cầu xuất kho")
           | Y/c xuất kho
+        |&nbsp;&nbsp;
+        a.btn.btn-icon.btn-primary(:href="url_th(model)", title="Trả hàng", v-show="check_status_th(model)")
+          i.fa.fa-undo
+        |&nbsp;&nbsp;
         button.btn.btn-icon.btn-danger(@click="line_delete()", title="Xóa dòng", :disabled="!editable")
           i.flaticon2-trash
         .dropdown.dropdown-inline()
@@ -1100,6 +1104,17 @@ block script
         },
         product_url(id){
           return `#{url("product-view")}?id=${id}`;
+        },
+        url_th(item){
+          let check = this.check_status_th(item);
+          if(check) return '#{url("sale-return-form")}?order=' + item.id;
+          return check;
+        },
+        check_status_th(item) {
+          if([32, 50, 60, 61, 80].indexOf(item.status) >= 0) {
+            return true;
+          }
+          return false;
         }
         //end methods
       }

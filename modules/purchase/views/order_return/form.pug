@@ -690,14 +690,22 @@ block script
         _read_return_before: async function(order_id){
           var self = this;
           let temp = [];
-          let opts = [['order_id', '=', order_id]];
+          let domains = [['order_id', '=', order_id], ['o.status', '<>', 2]];
 
           if(self.order_return.id && self.order_return.status == 1) {
-            opts.push(['order_return_id', '<>', self.order_return.id]);
+            domains.push(['order_return_id', '<>', self.order_return.id]);
           }
 
+          let opts = {
+            includes: ['pu_order_return'],
+            fields: ['pu_order_return_line.*', 'pu_order_return.status'],
+            joins: [
+              {to: 'pu.order.return', by: 'order_return_id', as: 'o'},
+            ],
+          };
+
           if(order_id) {
-            await self.execute('pu.order.return.line', 'read', [opts]).then(res2 => {
+            await self.execute('pu.order.return.line', 'read', [domains, opts]).then(res2 => {
               if (res2 && res2.ok){
                 temp = res2.body.result ? res2.body.result : [];
                 temp.map(l => {

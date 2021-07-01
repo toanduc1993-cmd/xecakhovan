@@ -680,8 +680,18 @@ block script
           var self = this;
           let temp = [];
 
+          let domains = [['order_id', '=', order_id], ['o.status', '<>', 2]];
+          
+          let opts = {
+            includes: ['sale_order_return'],
+            fields: ['sale_order_return_line.*', 'sale_order_return.status'],
+            joins: [
+              {to: 'sale.order.return', by: 'order_return_id', as: 'o'},
+            ],
+          };
+
           if(order_id) {
-            await self.execute('sale.order.return.line', 'read', [[['order_id', '=', order_id]]]).then(res2 => {
+            await self.execute('sale.order.return.line', 'read', [domains, opts]).then(res2 => {
               if (res2 && res2.ok){
                 temp = res2.body.result ? res2.body.result : [];
               }
