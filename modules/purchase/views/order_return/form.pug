@@ -140,10 +140,10 @@ block main
                   tr(v-if="order_return.paid")
                     td
                     td(v-if="!disabled", colspan="8") 
-                      strong Đã trả cho khách
+                      strong Đã thu
                       i.pull-right {{order_return.shipping_notes}}
                     td(v-if="disabled", colspan="9") 
-                      strong Đã trả cho khách
+                      strong Đã thu
                       i.pull-right {{order_return.shipping_notes}}
                     td.text-right 
                       strong {{order_return.paid | number}}
@@ -156,10 +156,10 @@ block main
           button.close(type='button', data-dismiss='modal', aria-hidden='true')
         .modal-body
           .form-group
-            label Cần trả
+            label Cần thu
             input.form-control(type="text", :value="total_cost | number", readonly)
           .form-group
-            label Số tiền trả 
+            label Số tiền thu 
             cleave.form-control(numeral="true", v-model.number="dlpayment.paid")
           .form-group
             label Ghi chú
@@ -392,6 +392,7 @@ block script
             if (res.body.ok){
               toastr.success('Thành công');
               $('#dl_req').modal('hide');
+              this.order_return.status = 20;
             }else{
               toastr.error(res.body.message);
             }

@@ -135,7 +135,7 @@ class SaleOrderReturn extends Model {
         const order = (await this.read([['id', '=', id]]))[0];
 
         if(order.to_inv) {
-            throw new Error('Đơn hàng đã tạo yêu cầu nhập kho');
+            throw new Error('Đơn trả đã tạo yêu cầu nhập kho');
         }
 
         const real_order = await Order.findById(order.order_id);

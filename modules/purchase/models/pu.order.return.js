@@ -11,8 +11,8 @@ const status = {
     CANCELED: 2,
     _properties: {
         1:  { text: 'Đã trả'},
-        10:  { text: 'Đã nhập hàng'},
-        20:  { text: 'Đã gửi Y/C nhập kho'},
+        10:  { text: 'Đã xuất kho'},
+        20:  { text: 'Đã gửi Y/C xuất kho'},
         2:  { text: 'Hủy'},
     }
 }
@@ -34,6 +34,7 @@ class PurchaseOrderReturn extends Model {
             paid: {datatype: DATATYPES.FLOAT, label: 'Giá trị đã trả lại'},
             to_inv: {datatype: DATATYPES.INTEGER, label: 'Yêu cầu nhập kho', default: 0},
         }, db);
+        this.status = status;
     }
 
     permissions(){
@@ -135,7 +136,7 @@ class PurchaseOrderReturn extends Model {
         const order = (await this.read([['id', '=', id]]))[0];
 
         if(order.to_inv) {
-            throw new Error('Đơn hàng đã tạo yêu cầu nhập kho');
+            throw new Error('Đơn trả đã tạo yêu cầu xuất kho');
         }
 
         const real_order = await Order.findById(order.order_id);
@@ -214,6 +215,7 @@ class PurchaseOrderReturn extends Model {
             }
 
             order.to_inv = to_inv;
+            order.status = 20;
             await this.write(order);
 
             await _client.query("COMMIT");
