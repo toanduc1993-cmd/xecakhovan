@@ -275,8 +275,11 @@ tsvector_update_trigger(tsv, 'public.vn', name);
             r.display_name = r.code + "." + r.name;
             return r;
         });
-        if (options.include_base_unit){
-            for(let r of records){
+
+        //const Line = this.db.getModel('sale.order.line');
+        const Inventory = this.db.getModel('wh.inventory');
+        for(let r of records){
+            if (options.include_base_unit){
                 let unit = await this.units.search([['product', '=', r.id], ['unit.factor', '=', 1]], {includes: ['unit'], fields: ['unit.id', 'unit.display_name']});
                 if (unit.length){
                     r.base_unit = {
@@ -287,6 +290,11 @@ tsvector_update_trigger(tsv, 'public.vn', name);
                         id: 0, name: 'Unit'
                     }
                 }
+            }
+            if (options.get_instock){
+                let instock_data = await Inventory.instock_by_warehouse(r.id);
+                r.instock = instock_data.reduce((prev, item) => {return prev + item.quantity}, 0);
+                r.instock_data = instock_data;
             }
         }
         return records;

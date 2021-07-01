@@ -51,6 +51,9 @@ block main
                     th(is="sorting-cell", title="ID", field="id", @sorting="_sort")
                     th(is="sorting-cell", title="Mã", field="code", @sorting="_sort")
                     th(is="sorting-cell", title="Tên", field="name", @sorting="_sort")
+                    th(is="sorting-cell", title="Giá vốn", field="cogs", @sorting="_sort").text-right
+                    th(is="sorting-cell", title="Giá niêm yết", field="list_price", @sorting="_sort").text-right
+                    th Tồn kho
                     th
                       label Mô tả
                 tbody
@@ -62,6 +65,10 @@ block main
                     td(@click="edit(item)").cursor-pointer {{item.id}}
                     td(@click="edit(item)").cursor-pointer {{item.code}}
                     td(@click="edit(item)").cursor-pointer {{item.name}} {{item.salable ? '':" (ngừng kinh doanh)"}}
+                    td(@click="edit(item)").cursor-pointer.text-right {{item.cogs | number}}
+                    td(@click="edit(item)").cursor-pointer.text-right {{item.list_price | number}}
+                    td().text-right
+                      a(href="javascript:;", @click="dlinstock_show(item.instock_data)") {{item.instock | number}}
                     td(@click="edit(item)").cursor-pointer 
               
               el-pagination(background, 
@@ -154,7 +161,30 @@ block main
         button.btn.btn-default(type='button', @click="modal.visible=false") Đóng
         |  
         button.btn.btn-primary(type='button', @click="_save") Lưu lại
-
+  #dl_instock.modal(data-backdrop='static', aria-hidden='false')
+    .modal-dialog.modal-lg
+      .modal-content
+        .modal-header
+          h5.modal-title Chi tiết tồn kho
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+          .my-datatable
+            table.table.table-striped.table-hover    
+              thead.my-datatable__head
+                tr.heading(role='row')
+                  th Kho
+                  th Chủ hàng
+                  th.text-right Tồn (DVCB)
+                  th
+              tbody
+                tr(v-for="item in dlinstock.instocks")
+                  td 
+                    a(href="#") {{item.name}}
+                  td {{item.owner}}
+                  td.text-right {{item.quantity | number}}
+                  td 
+        .modal-footer
+          button.btn.btn-default(type='button', data-dismiss='modal') Đóng
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
 block script
@@ -196,7 +226,7 @@ block script
         total: 0,
         page: 1,
         perpage: 20,
-        options: {},
+        options: {get_instock: true},
         domains: [],
         unitDomains: [['category_id', '=', #{unit_category}]],
         roles: [],
@@ -209,7 +239,8 @@ block script
           _origin: null,
           form: Object.assign({}, templateModel)
         },
-        unit_options: []
+        unit_options: [],
+        dlinstock: {instocks: []},
       },
       computed: {
         selected: function(){
@@ -220,6 +251,10 @@ block script
         this._read();
       },
       methods: {
+        dlinstock_show(data){
+          this.dlinstock.instocks = data;
+          $("#dl_instock").modal('show')
+        },
         unitSearch(query){
           if (query !== '') {
             this.loading = true;
