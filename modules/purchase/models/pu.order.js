@@ -69,6 +69,7 @@ class PurchaseOrder extends Model {
             payment_method: {datatype: DATATYPES.SMALLINT, required, label: 'Phương thức thanh toán', default: 0},
             payment_status: {datatype: DATATYPES.SMALLINT, required, label: 'Trạng thái thanh toán', default: 1},
             created_by: {datatype: DATATYPES.STRING, required, label: 'Người tạo'},
+            destination: {datatype: DATATYPES.INTEGER, relationship: {model: 'wh.warehouse'}, label: 'Kho Nhập'},
         }, db);
         this.STATUS = status;
         this.fields.status.options = this.statuses();
@@ -83,6 +84,7 @@ class PurchaseOrder extends Model {
             delete: auth.DELETE_ORDER.id,
             set_status: true, //trang thai se duoc check cu the sau
             create_request: auth.CREATE_REQUEST.id,
+            get_price: auth.VIEW_ORDER.id,
         }
     }
 
@@ -113,6 +115,30 @@ class PurchaseOrder extends Model {
     flow(order, target){
         return status_flow.find(s => s.from == order.status && s.to == target);
     }
+
+    async get_price(product, supplier){
+        const Line = this.db.getModel('pu.order.line');
+        let price = 0;
+        let line = await Line.first([
+            ['product', '=', product], 
+            ['po.status', 'IN', [status.ORDERED, status.RECEIVED, status.COMPLETED, status.ARRIVED]],
+            ['po.supplier', '=', supplier]], {
+            joins: [{to: 'pu.order', by: 'order_id', as: 'po'}],
+        });
+        if (line){
+            price = line.price;
+        }else{
+            const ProductSup = this.db.getModel('supplier.product');
+            let map = await ProductSup.first([['product', '=', product], ['supplier', '=', supplier]]);
+            if (map){
+                price = map.price;
+            }
+        }
+        return {
+            price
+        }
+    }
+
     async _map_product_to_supplier(id){
         try {
             const Line = this.db.getModel('pu.order.line');

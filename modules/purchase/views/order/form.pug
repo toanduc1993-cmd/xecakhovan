@@ -79,6 +79,9 @@ block main
                     label Ngày dự kiến
                     date-picker(v-model="model.expected_delivery")
                   .form-group
+                    label Kho nhập
+                    model-select(model="wh.warehouse", label="name", v-model="model.destination", :domains="dl_req.source_domains", default="only")
+                  .form-group
                     label Trạng thái
                     select.form-control(type='text', v-model="model.status", disabled)
                       each t in statuses
@@ -445,6 +448,7 @@ block script
           this.dl_req.form.address = sup.address;
         },
         dl_req_show(){
+          this.dl_req.form.destination = this.model.destination;
           $('#dl_req').modal('show');
         },
         dl_req_create(){
@@ -520,21 +524,6 @@ block script
           }
         },
         product_change(product){
-          this.execute('supplier.product', 'search', [[['product', '=', product.id], ['supplier', '=', this.model.supplier]]]).then(res => {
-            if (res.body.ok){
-              let ps = res.body.result[0];
-              if (ps){
-                //set the price
-                for(var l of this.model.lines){
-                  if (l.product == product.id){
-                    if (!l.price){
-                      l.price = ps.price;
-                    }
-                  }
-                }
-              }
-            }
-          })
           //dont know what line changed :(
           for(var l of this.model.lines){
             if (l.product == product.id){
@@ -547,6 +536,16 @@ block script
               }
             }
           }
+          this.execute('pu.order', 'get_price', [product.id, this.model.supplier]).then(res => {
+            if (res.body.ok && res.body.result.price){
+              let ps = res.body.result;
+              for(var l of this.model.lines){
+                if (l.product == product.id){
+                  l.price = ps.price;
+                }
+              }
+            }
+          })
           //add blank lines.
           if (!this.model.lines.find(l => !l.product)){
             this.add_blank();
