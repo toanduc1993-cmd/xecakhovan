@@ -124,6 +124,7 @@ class PurchaseOrder extends Model {
             ['po.status', 'IN', [status.ORDERED, status.RECEIVED, status.COMPLETED, status.ARRIVED]],
             ['po.supplier', '=', supplier]], {
             joins: [{to: 'pu.order', by: 'order_id', as: 'po'}],
+            orderBy: 'pu_order_line.id DESC'
         });
         if (line){
             price = line.price;
