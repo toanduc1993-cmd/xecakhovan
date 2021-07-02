@@ -19,8 +19,11 @@ block subheader
         button.btn.btn-primary(@click="dlpayment_show(true)", title="Xác nhận thanh toán", :disabled="!disabled")
           | Trả tiền
         |&nbsp;&nbsp;
-        button.btn.btn-icon.btn-success(@click="_save", title="Lưu")
-          i.fa.fa-save
+        button.btn.btn-success(v-if="order_return.status == 1", @click="_save", title="Trả hàng")
+          | Lưu
+        |&nbsp;&nbsp;
+        button.btn.btn-warning(v-show="order_return.id", v-if="order_return.status == 1", @click="_change_status")
+          | Trả hàng
         |&nbsp;&nbsp;
         button.btn.btn-success(@click="dl_req_show", :disabled='disabled', title="Tạo yêu cầu nhập kho")
           | Y/c xuất kho
@@ -59,10 +62,7 @@ block main
                     textarea.form-control(v-if="!disabled", type='text', v-model="order_return.notes", rows="5", disabled)
                   .form-group
                     label Trạng thái
-                    select.form-control(v-if="disabled", type='text', v-model="order_return.status")
-                      each t in statuses
-                        option(value=t.id) #{t.text}
-                    select.form-control(v-if="!disabled", type='text', v-model="order_return.status", disabled)
+                    select.form-control(type='text', v-model="order_return.status", disabled)
                       each t in statuses
                         option(value=t.id) #{t.text}
                 #kt_tabs_1.tab-pane(role='tabpanel')
@@ -313,13 +313,14 @@ block script
           },
           source_domains: [['type', '=', 'warehouse']],
         },
+        valid_status: 1
       },
       computed: {
         editable(){
           return this.model._editable === true;
         },
         disabled() {
-          if(this.return_recordId) {
+          if(this.return_recordId && this.valid_status != 1) {
             return false;
           }
           return true;
@@ -491,6 +492,7 @@ block script
               self.order_return = res.data;
               self.recordId = res.data.order_id;
               self.title = self.order_return.code;
+              self.valid_status = self.order_return.status;
             }).catch(res => {
               console.log(res);
             })
@@ -507,6 +509,10 @@ block script
             await self.execute('pu.order.return.line', 'read', [[['order_return_id', '=', id]]]).then(res2 => {
               if (res2 && res2.ok){
                 temp = res2.body.result ? res2.body.result : [];
+                temp.map(l => {
+                  l.quantity_returned = 0;
+                  return l;
+                });
               }
             }).catch(res2 => {
               console.log(res2);
@@ -528,26 +534,36 @@ block script
                 l.selected = false;
                 l.edit = true;
                 l.quantity_returned = 0;
+                l.quantity_return = 0;
                 return l;
               })
               
               res.data.fee = temp_fee;
               self.model = res.data;
 
-              for(let i in self.model.lines) {
-                temp.map(function(e) {
-                  if(e.product == self.model.lines[i].product
-                  && e.price == self.model.lines[i].price
-                  && e.discount == self.model.lines[i].discount) {
-                    e.product_name = self.model.lines[i].product_name;
-                    e.unit_display_name = self.model.lines[i].unit_display_name;
-                    e.product_code = self.model.lines[i].product_code;
-                    e.order_id = self.model.id;
-                  }
-                });
+              if(temp.length > 0) {
+                for(let i in self.model.lines) {
+                  temp.map(function(e) {
+                    if(e.product == self.model.lines[i].product
+                    && e.price == self.model.lines[i].price
+                    && e.discount == self.model.lines[i].discount) {
+                      e.product_name = self.model.lines[i].product_name;
+                      e.unit_display_name = self.model.lines[i].unit_display_name;
+                      e.product_code = self.model.lines[i].product_code;
+                      e.order_id = self.model.id;
+                    }
+                  });
+                }
+              } else {
+                for(let i in self.model.lines) {
+                  delete self.model.lines[i].id;
+                }
               }
               if(id) {
                 self.model.lines = temp;
+                if(self.order_return.status != 1) {
+                  self.model.lines = self.model.lines.filter(l => l.quantity_return > 0);
+                }
               }
 
               self._read_return_before(this.recordId);
@@ -567,7 +583,7 @@ block script
           }).then(async (rw) => {
             if (rw.value) {
               if(!this.order_return.id) {
-                this.model.lines = this.model.lines.filter(l => l.quantity_return && l.quantity_return > 0);
+                //- this.model.lines = this.model.lines.filter(l => l.quantity_return && l.quantity_return > 0);
                 this.order_return.lines = this.model.lines;
                 this.order_return.order_code = this.model.code;
                 this.order_return.order_id = this.model.id;
@@ -578,13 +594,11 @@ block script
 
                 if (this.order_return.paid > this.total_cost) {
                   toastr.error('Số tiền thu không thể lớn hơn giá trị cần thu');
-                  this._read();
                   return;
                 }
 
                 if(this.order_return.lines.length <= 0) {
                   toastr.error('Không tìm thấy sản phẩm có số lượng trả lại');
-                  this._read();
                   return;
                 }
 
@@ -596,7 +610,26 @@ block script
 
                 if(check.length > 0) {
                   toastr.error('Không thể số lượng trả lại lớn hơn số lượng bán và đã trả trước đó');
-                  this._read();
+                  return;
+                }
+              } else if(this.order_return.id && this.order_return.status == 1) {
+                this.order_return.lines = this.model.lines;
+                this.order_return.amount = this.total_cost;
+                this.order_return.fee = this.model.fee;
+
+                if (this.order_return.paid > this.total_cost) {
+                  toastr.error('Số tiền thu không thể lớn hơn giá trị cần thu');
+                  return;
+                }
+                
+                let check = this.order_return.lines.filter(function(e){
+                  if(e.quantity - e.quantity_returned < e.quantity_return) {
+                    return e;
+                  }
+                });
+
+                if(check.length > 0) {
+                  toastr.error('Không thể số lượng trả lại lớn hơn số lượng bán và đã trả trước đó');
                   return;
                 }
               } else {
@@ -666,11 +699,28 @@ block script
         _read_return_before: async function(order_id){
           var self = this;
           let temp = [];
+          let domains = [['order_id', '=', order_id], ['o.status', '<>', 2]];
+
+          if(self.order_return.id && self.order_return.status == 1) {
+            domains.push(['order_return_id', '<>', self.order_return.id]);
+          }
+
+          let opts = {
+            includes: ['pu_order_return'],
+            fields: ['pu_order_return_line.*', 'pu_order_return.status'],
+            joins: [
+              {to: 'pu.order.return', by: 'order_return_id', as: 'o'},
+            ],
+          };
 
           if(order_id) {
-            await self.execute('pu.order.return.line', 'read', [[['order_id', '=', order_id]]]).then(res2 => {
+            await self.execute('pu.order.return.line', 'read', [domains, opts]).then(res2 => {
               if (res2 && res2.ok){
                 temp = res2.body.result ? res2.body.result : [];
+                temp.map(l => {
+                  l.quantity_returned = 0;
+                  return l;
+                });
               }
 
               for(let i in self.model.lines) {
@@ -689,6 +739,30 @@ block script
             }).catch(res2 => {
               console.log(res2);
             });
+          }
+        },
+        _change_status: async function() {
+          let data = {};
+          data.id = this.order_return.id;
+          data.status = 5;
+
+          if (this.busy) return;
+          this.busy = true;
+          var vm = this;
+          var res = await $fn.model.write(this.modelId, data).catch(function(body, text, res){
+            var r = body.responseJSON;
+            toastr.error(r.message || "failed");
+          });
+          vm.busy = false;
+          if (res && res.ok){
+            this.order_return.status = 5;
+            toastr.success(res.message);
+            if (vm.recordId) {
+              vm._read_return(res.result.id);
+              vm.return_recordId = res.result.id
+            }else{
+              location.href = "?id=" + res.result.id; 
+            }
           }
         },
         url(order){

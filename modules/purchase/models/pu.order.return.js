@@ -5,12 +5,14 @@ const auth = require('../auth');
 const required = true;
 
 const status = {
-    COMPLETED: 1,
+    DRAFT: 1,
+    COMPLETED: 5,
     RECEIVED: 10,
     REQUESTED: 20,
     CANCELED: 2,
     _properties: {
-        1:  { text: 'Đã trả'},
+        1:  { text: 'Mới'},
+        5:  { text: 'Đã trả'},
         10:  { text: 'Đã xuất kho'},
         20:  { text: 'Đã gửi Y/C xuất kho'},
         2:  { text: 'Hủy'},
@@ -23,18 +25,19 @@ class PurchaseOrderReturn extends Model {
             id: {pk: true, datatype: "serial", label: 'ID'},
             code: {datatype: DATATYPES.SHORT_STRING, required, label: "Mã"},
             order_id: {datatype: DATATYPES.INTEGER, relationship: {model: 'pu.order', ondelete: "CASCADE"}},
-            amount: {datatype: DATATYPES.FLOAT, label: 'Giá trị trả lại'},
+            amount: {datatype: DATATYPES.FLOAT, label: 'Số tiền cần thu'},
             order_code: {datatype: DATATYPES.STRING, required, label: 'Mã đơn hàng'},
             created_by: {datatype: DATATYPES.STRING, required, label: 'Người tạo'},
             status: {datatype: DATATYPES.SMALLINT, required, label: 'Trạng thái', default: 1},
             notes: {datatype: DATATYPES.STRING, label: 'Ghi chú'},
             supplier: {datatype: DATATYPES.INTEGER, label: 'Nhà cung cấp', relationship: {model: 'product.supplier', ondelete: "CASCADE"}},
             owner: {datatype: DATATYPES.INTEGER, label: 'Chủ hàng', relationship: {model: 'wh.storer', ondelete: "CASCADE"}},
-            shipping_notes: {datatype: DATATYPES.STRING, label: 'Ghi chú giá trị'},
-            paid: {datatype: DATATYPES.FLOAT, label: 'Giá trị đã trả lại'},
+            shipping_notes: {datatype: DATATYPES.STRING, label: 'Ghi chú đơn mua'},
+            paid: {datatype: DATATYPES.FLOAT, label: 'Số tiền đã thu'},
             to_inv: {datatype: DATATYPES.INTEGER, label: 'Yêu cầu nhập kho', default: 0},
         }, db);
         this.status = status;
+        this.fields.status.options = this.statuses();
     }
 
     permissions(){
@@ -51,6 +54,31 @@ class PurchaseOrderReturn extends Model {
                 id: s, text: status._properties[s].text
             }
         })
+    }
+
+    async search(domains, options){
+        options = options || {};
+        let search_by_product = domains.find(d => d[0] == 'product');
+        if (search_by_product){
+            if (!options.joins){
+                options.joins = [];
+            }
+            options.distinct_on = 'pu_order_return.id';
+            options.joins.push({to: 'pu.order.return.line', by: 'id', column: 'order_return_id', as: 'line'});
+            options.joins.push({to: 'product', by: 'line.product', column: 'id', as: 'product'});
+            domains.push('|');
+            domains.push(['product.code', 'ilike', search_by_product[2]])
+            domains.push(['product.name', 'ilike', search_by_product[2]])
+            domains.push(['line.quantity_return', '<>', 0])
+            domains.splice(domains.indexOf(search_by_product), 1);
+        }
+        let records = await super.search(domains, options);
+        for(let record of records){
+            if (record.status){
+                record.status_text = status._properties[record.status].text;
+            }
+        }
+        return records;
     }
 
     async write(data, options){
@@ -73,7 +101,9 @@ class PurchaseOrderReturn extends Model {
                 await _client.query("BEGIN");
     
                 let sequence = await Sequence.findById('pu.order.return.seq');
-                data.code = await Sequence.generate(sequence, data);
+                if(!data.code) {
+                    data.code = await Sequence.generate(sequence, data);
+                }
                 data.created_by = this.user.username;
                 
                 let order = await super.write(data, {_client});
@@ -81,7 +111,6 @@ class PurchaseOrderReturn extends Model {
                 for(let line of lines) {
                     delete line.updated_at;
                     delete line.created_at;
-                    delete line.id;
                     line.order_return_id = order.id;
                     await Line.write(line, {_client});
                 }
@@ -151,6 +180,7 @@ class PurchaseOrderReturn extends Model {
 
             let inv = await Inventory.write({
                 owner: real_order.owner,
+                supplier: real_order.supplier,
                 reference: real_order.code,
                 notes: order.notes,
                 destination: blackhole,

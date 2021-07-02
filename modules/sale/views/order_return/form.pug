@@ -19,8 +19,8 @@ block subheader
         button.btn.btn-primary(@click="dlpayment_show(true)", title="Xác nhận thanh toán", :disabled="!disabled")
           | Trả tiền
         |&nbsp;&nbsp;
-        button.btn.btn-icon.btn-success(@click="_save", title="Lưu")
-          i.fa.fa-save
+        button.btn.btn-success(@click="_save", title="Trả hàng")
+          | Trả hàng
         |&nbsp;&nbsp;
         button.btn.btn-success(@click="dl_req_show", :disabled='disabled', title="Tạo yêu cầu nhập kho")
           | Y/c nhập kho
@@ -591,13 +591,11 @@ block script
 
                 if (this.order_return.paid > this.total_cost - this.total_discount_return) {
                   toastr.error('Số tiền thu không thể lớn hơn giá trị cần thu');
-                  this._read();
                   return;
                 }
 
                 if(this.order_return.lines.length <= 0) {
                   toastr.error('Không tìm thấy sản phẩm có số lượng trả lại');
-                  this._read();
                   return;
                 }
 
@@ -609,7 +607,6 @@ block script
 
                 if(check.length > 0) {
                   toastr.error('Không thể số lượng trả lại lớn hơn số lượng bán và đã trả trước đó');
-                  this._read();
                   return;
                 }
               } else {
@@ -680,8 +677,18 @@ block script
           var self = this;
           let temp = [];
 
+          let domains = [['order_id', '=', order_id], ['o.status', '<>', 2]];
+          
+          let opts = {
+            includes: ['sale_order_return'],
+            fields: ['sale_order_return_line.*', 'sale_order_return.status'],
+            joins: [
+              {to: 'sale.order.return', by: 'order_return_id', as: 'o'},
+            ],
+          };
+
           if(order_id) {
-            await self.execute('sale.order.return.line', 'read', [[['order_id', '=', order_id]]]).then(res2 => {
+            await self.execute('sale.order.return.line', 'read', [domains, opts]).then(res2 => {
               if (res2 && res2.ok){
                 temp = res2.body.result ? res2.body.result : [];
               }

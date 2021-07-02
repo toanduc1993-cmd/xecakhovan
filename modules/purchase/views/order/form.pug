@@ -34,6 +34,10 @@ block subheader
         |&nbsp;&nbsp;
         button.btn.btn-success(@click="dl_req_show", :disabled='editable', title="Tạo yêu cầu nhập kho")
           | Y/c nhập kho
+        |&nbsp;&nbsp;
+        a.btn.btn-icon.btn-primary(:href="url_th(model)", title="Trả hàng", v-show="check_status_th(model)")
+          i.fa.fa-undo
+        |&nbsp;&nbsp;
         
         .dropdown.dropdown-inline()
           a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
@@ -709,6 +713,17 @@ block script
         },
         product_url(id){
           return `#{url("product-view")}?id=${id}`;
+        },
+        url_th(item){
+          let check = this.check_status_th(item);
+          if(check) return '#{url("pu-return-form")}?order=' + item.id;
+          return check;
+        },
+        check_status_th(item) {
+          if([40, 50, 80].indexOf(item.status) >= 0) {
+            return true;
+          }
+          return false;
         }
         //end methods
       }
