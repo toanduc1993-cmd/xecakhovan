@@ -158,7 +158,6 @@ block script
         st_click(){
           this.$execute('pu.inventory.limit', 'search', [[['product', '=', this.product_id]], this.li_options]).then(res => {
             if (res.body.ok){
-              console.log(res.body.result)
               for(let line of this.model.instock_data){
                 line.limit = res.body.result.find(r => r.warehouse == line.id) || {};
               }
@@ -182,13 +181,13 @@ block script
                 if (item.id != last.id){
                   last.span = count;
                   count = 1;
-                  item.span = 1;
                   last = item;
                 }else{
                   count++;
                   item.span = 0;
                 }
               }
+              last.span = count;
               this.model = m;
             }else{
               toastr.error(res.body.message);
