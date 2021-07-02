@@ -19,11 +19,11 @@ block subheader
         button.btn.btn-primary(@click="dlpayment_show(true)", title="Xác nhận thanh toán", :disabled="!disabled")
           | Trả tiền
         |&nbsp;&nbsp;
-        button.btn.btn-success(@click="_save", title="Trả hàng")
-          | Trả hàng
+        button.btn.btn-success(v-if="order_return.status == 1", @click="_save", title="Trả hàng")
+          | Lưu
         |&nbsp;&nbsp;
         button.btn.btn-warning(v-show="order_return.id", v-if="order_return.status == 1", @click="_change_status")
-          | Xác nhận trả hàng
+          | Trả hàng
         |&nbsp;&nbsp;
         button.btn.btn-success(@click="dl_req_show", :disabled='disabled', title="Tạo yêu cầu nhập kho")
           | Y/c xuất kho
@@ -561,7 +561,7 @@ block script
               }
               if(id) {
                 self.model.lines = temp;
-                if(self.model.status != 1) {
+                if(self.order_return.status != 1) {
                   self.model.lines = self.model.lines.filter(l => l.quantity_return > 0);
                 }
               }
@@ -594,13 +594,11 @@ block script
 
                 if (this.order_return.paid > this.total_cost) {
                   toastr.error('Số tiền thu không thể lớn hơn giá trị cần thu');
-                  this._read();
                   return;
                 }
 
                 if(this.order_return.lines.length <= 0) {
                   toastr.error('Không tìm thấy sản phẩm có số lượng trả lại');
-                  this._read();
                   return;
                 }
 
@@ -621,7 +619,6 @@ block script
 
                 if (this.order_return.paid > this.total_cost) {
                   toastr.error('Số tiền thu không thể lớn hơn giá trị cần thu');
-                  this._read();
                   return;
                 }
                 
@@ -745,20 +742,20 @@ block script
           }
         },
         _change_status: async function() {
-          this.order_return.status = 5;
-          if(this.order_return.lines) {
-            delete this.order_return.lines;
-          }
+          let data = {};
+          data.id = this.order_return.id;
+          data.status = 5;
 
           if (this.busy) return;
           this.busy = true;
           var vm = this;
-          var res = await $fn.model.write(this.modelId, this.order_return).catch(function(body, text, res){
+          var res = await $fn.model.write(this.modelId, data).catch(function(body, text, res){
             var r = body.responseJSON;
             toastr.error(r.message || "failed");
           });
           vm.busy = false;
           if (res && res.ok){
+            this.order_return.status = 5;
             toastr.success(res.message);
             if (vm.recordId) {
               vm._read_return(res.result.id);

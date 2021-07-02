@@ -25,15 +25,15 @@ class PurchaseOrderReturn extends Model {
             id: {pk: true, datatype: "serial", label: 'ID'},
             code: {datatype: DATATYPES.SHORT_STRING, required, label: "Mã"},
             order_id: {datatype: DATATYPES.INTEGER, relationship: {model: 'pu.order', ondelete: "CASCADE"}},
-            amount: {datatype: DATATYPES.FLOAT, label: 'Giá trị trả lại'},
+            amount: {datatype: DATATYPES.FLOAT, label: 'Số tiền cần thu'},
             order_code: {datatype: DATATYPES.STRING, required, label: 'Mã đơn hàng'},
             created_by: {datatype: DATATYPES.STRING, required, label: 'Người tạo'},
             status: {datatype: DATATYPES.SMALLINT, required, label: 'Trạng thái', default: 1},
             notes: {datatype: DATATYPES.STRING, label: 'Ghi chú'},
             supplier: {datatype: DATATYPES.INTEGER, label: 'Nhà cung cấp', relationship: {model: 'product.supplier', ondelete: "CASCADE"}},
             owner: {datatype: DATATYPES.INTEGER, label: 'Chủ hàng', relationship: {model: 'wh.storer', ondelete: "CASCADE"}},
-            shipping_notes: {datatype: DATATYPES.STRING, label: 'Ghi chú giá trị'},
-            paid: {datatype: DATATYPES.FLOAT, label: 'Giá trị đã trả lại'},
+            shipping_notes: {datatype: DATATYPES.STRING, label: 'Ghi chú đơn mua'},
+            paid: {datatype: DATATYPES.FLOAT, label: 'Số tiền đã thu'},
             to_inv: {datatype: DATATYPES.INTEGER, label: 'Yêu cầu nhập kho', default: 0},
         }, db);
         this.status = status;
@@ -180,6 +180,7 @@ class PurchaseOrderReturn extends Model {
 
             let inv = await Inventory.write({
                 owner: real_order.owner,
+                supplier: real_order.supplier,
                 reference: real_order.code,
                 notes: order.notes,
                 destination: blackhole,
