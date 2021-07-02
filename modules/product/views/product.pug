@@ -42,6 +42,8 @@ block main
                 a.nav-link(data-toggle="tab" href="#kt_tabs_4" role="tab" aria-selected="true", @click="po_click") Đơn mua
               li.nav-item
                 a.nav-link(data-toggle="tab" href="#kt_tabs_5" role="tab" aria-selected="true") Thẻ kho
+              li.nav-item
+                a.nav-link(data-toggle="tab" href="#kt_tabs_6" role="tab" aria-selected="true") Tồn kho
         .kt-portlet__body
           .tab-content
             #kt_tabs_1.tab-pane.active(role='tabpanel')
@@ -66,6 +68,18 @@ block main
               include ./product-po
             #kt_tabs_5.tab-pane(role='tabpanel')
               stockcard(:product="product_id")
+            #kt_tabs_6.tab-pane(role='tabpanel')
+              table.table.table-striped.table-hover
+                thead.my-datatable__head
+                  tr.heading(role='row')
+                    th Kho
+                    th Chủ hàng
+                    th.text-right Số lượng
+                tbody
+                  tr(v-for="item in model.instock_data")
+                    td {{item.name}}
+                    td {{item.owner}}
+                    td.text-right {{item.quantity | number}}
               
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
@@ -137,7 +151,7 @@ block script
           return `#{url("sale-orders-form")}?id=${item.order_id}`;
         },
         read(){
-          this.$execute('product', 'read', [[['id', '=', this.product_id]]]).then(res => {
+          this.$execute('product', 'read', [[['id', '=', this.product_id]], {get_instock: true}]).then(res => {
             if (res.body.ok){
               this.model = res.body.result[0];
             }else{

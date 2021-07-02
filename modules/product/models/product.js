@@ -229,6 +229,7 @@ tsvector_update_trigger(tsv, 'public.vn', name);
     }
 
     async read(domains, options){
+        const Inventory = this.db.getModel('wh.inventory');
         let records = await super.search(domains, options);
         for(let i=0; i<records.length; i++){
             let items = await this.attributes.search([['product_id', '=', records[i].id]], 
@@ -256,6 +257,11 @@ tsvector_update_trigger(tsv, 'public.vn', name);
             });
             records[i].units = units.map(u => u.unit_id);
             records[i].units_full = units;
+            if (options.get_instock){
+                let instock_data = await Inventory.instock_by_warehouse(records[i].id);
+                records[i].instock = instock_data.reduce((prev, item) => {return prev + item.quantity}, 0);
+                records[i].instock_data = instock_data;
+            }
         }
         return records;
     }
