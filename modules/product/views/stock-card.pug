@@ -5,6 +5,8 @@ script(type="text/x-template", id="tpl-stockcard")
         daterange(v-model="dates")
       .col
         model-select(model="wh.warehouse.user", method="mine", label="name", v-model="domains.warehouse", default="first")
+      .col 
+        model-select(model="wh.storer", v-model="domains.owner", label="name", default="only")
       .col
         button.btn.btn-primary(@click="search") Xem
     div(style="margin-bottom: 5px;")
@@ -62,7 +64,7 @@ script.
     },
     computed: {
       domains(){
-        return  { warehouse: '', product: this.product, start: moment().startOf('month').toDate(), end: new Date()};
+        return  { warehouse: '', owner: 0, product: this.product, start: moment().startOf('month').toDate(), end: new Date()};
       }
     },
     methods: {
@@ -77,7 +79,6 @@ script.
         return '';
       },
       search: function(){
-        console.log(this.domains, this.product);
         this.domains.start = this.dates.start;
         this.domains.end = this.dates.end;
         this.$refs.datasource.read();

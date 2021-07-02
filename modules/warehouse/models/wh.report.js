@@ -282,22 +282,35 @@ class WhReport extends Model {
     }
 
     async stock_card(args){
-        let {warehouse, start, end, product} = args;
+        let {warehouse, 
+            owner,
+            start, end, product} = args;
         if (!warehouse || !start || !end || !product){
             return {
                 items: [], meta: {total: 0}
             }
         }
-        let pre = await this._query(`SELECT SUM(quantity) as quantity FROM vw_inventory_instock v JOIN wh_location l ON v.location = l.id
-        WHERE l.warehouse=$1 AND v.effective_date<$2 AND status != 9 AND v.product=$3`, [warehouse, start, product]);
-        let bet = await this._query(`SELECT i.id, i.inventory, t.code, t.reference, i.product, i.qty_approved as quantity, i.receive_date as effective_date FROM wh_inventory_line i 
+        let pre_sql = `SELECT SUM(quantity) as quantity FROM vw_inventory_instock v JOIN wh_location l ON v.location = l.id
+        WHERE l.warehouse=$1 AND v.effective_date<$2 AND status != 9 AND v.product=$3`;
+        let pre_val = [warehouse, start, product];
+        let bet_val = [warehouse, start, end, product];
+        if (owner > 0){
+            pre_val.push(owner);
+            bet_val.push(owner);
+            pre_sql += ` AND v.owner=$${pre_val.length}`
+        }
+        let pre = await this._query(pre_sql, pre_val);
+        
+        let bet_sql = `SELECT i.id, i.inventory, t.code, t.reference, i.product, i.qty_approved as quantity, i.receive_date as effective_date FROM wh_inventory_line i 
         JOIN wh_inventory t ON i.inventory = t.id
-        WHERE t.destination=$1 AND i.receive_date >= $2 AND i.receive_date <= $3 AND i.status=3 AND i.product=$4
+        WHERE t.destination=$1 AND i.receive_date >= $2 AND i.receive_date <= $3 AND i.status=3 AND i.product=$4 ${owner > 0 ? 'AND i.owner=$5': ''}
         UNION
         SELECT i.id, i.inventory, t.code, t.reference, i.product, -i.qty_approved as quantity, i.ship_date as effective_date
         FROM wh_inventory_line i 
         JOIN wh_inventory t ON i.inventory = t.id
-        WHERE t.source=$1 AND i.ship_date >= $2 AND i.ship_date <= $3 AND i.product=$4 AND (i.status=3 OR i.status=2)`, [warehouse, start, end, product]);
+        WHERE t.source=$1 AND i.ship_date >= $2 AND i.ship_date <= $3 AND i.product=$4 AND (i.status=3 OR i.status=2) ${owner > 0 ? 'AND i.owner=$5': ''}`;
+        
+        let bet = await this._query(bet_sql, bet_val);
         let result = [{
             inv: 'Tồn đầu', reference: '', inbound: '', outbound: '', after: pre[0].quantity
         }];
