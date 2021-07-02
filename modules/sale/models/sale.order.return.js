@@ -35,6 +35,7 @@ class SaleOrderReturn extends Model {
             to_inv: {datatype: DATATYPES.INTEGER, label: 'Yêu cầu nhập kho', default: 0},
         }, db);
         this.status = status;
+        this.fields.status.options = this.statuses();
     }
 
     permissions(){
@@ -51,6 +52,31 @@ class SaleOrderReturn extends Model {
                 id: s, text: status._properties[s].text
             }
         })
+    }
+
+    async search(domains, options){
+        options = options || {};
+        let search_by_product = domains.find(d => d[0] == 'product');
+        if (search_by_product){
+            if (!options.joins){
+                options.joins = [];
+            }
+            options.distinct_on = 'sale_order_return.id';
+            options.joins.push({to: 'sale.order.return.line', by: 'id', column: 'order_return_id', as: 'line'});
+            options.joins.push({to: 'product', by: 'line.product', column: 'id', as: 'product'});
+            domains.push('|');
+            domains.push(['product.code', 'ilike', search_by_product[2]])
+            domains.push(['product.name', 'ilike', search_by_product[2]])
+            domains.push(['line.quantity_return', '<>', 0])
+            domains.splice(domains.indexOf(search_by_product), 1);
+        }
+        let records = await super.search(domains, options);
+        for(let record of records){
+            if (record.status){
+                record.status_text = status._properties[record.status].text;
+            }
+        }
+        return records;
     }
 
     async write(data, options){
