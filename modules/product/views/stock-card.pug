@@ -23,6 +23,7 @@ script(type="text/x-template", id="tpl-stockcard")
                   span
               th Mã 
               th Mã tham chiếu
+              th Đối tác
               th Ngày
               th.text-right Nhập 
               th.text-right Xuất 
@@ -37,6 +38,7 @@ script(type="text/x-template", id="tpl-stockcard")
                 a(:href="view_url(item)", target="_blank", v-if="item.inv_id") {{item.inv}}
                 span(v-else) {{item.inv}}
               td {{item.reference}}
+              td {{item.party}}
               td {{item.date | date}}
               td.text-right.kt-font-success {{format_number(item.inbound)}}
               td.text-right.kt-font-danger {{format_number(item.outbound)}}
@@ -55,7 +57,7 @@ script.
         busy: false,
         dates: {start: moment().startOf('month').toDate(), end: new Date()},
         options: {
-          client_paging: true
+          client_paging: true,
         },
         modelId: 'wh.report',
       }
@@ -64,7 +66,7 @@ script.
     },
     computed: {
       domains(){
-        return  { warehouse: '', owner: 0, product: this.product, start: moment().startOf('month').toDate(), end: new Date()};
+        return  { party: true, warehouse: '', owner: 0, product: this.product, start: moment().startOf('month').toDate(), end: new Date()};
       }
     },
     methods: {
