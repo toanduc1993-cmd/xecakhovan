@@ -161,6 +161,17 @@ block script
               for(let line of this.model.instock_data){
                 line.limit = res.body.result.find(r => r.warehouse == line.id) || {};
               }
+              for(let l of res.body.result){
+                if (!this.model.instock_data.find(r => r.id == l.warehouse)){
+                  this.model.instock_data.push({
+                    id: l.warehouse,
+                    limit: l,
+                    quantity: 0,
+                    name: l.warehouse_name,
+                    span: 1
+                  })
+                }
+              }
             }
           })
         },
