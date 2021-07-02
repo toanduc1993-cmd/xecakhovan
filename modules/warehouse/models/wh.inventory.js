@@ -404,7 +404,7 @@ class WhInventory extends Model {
         if (owner){
             params.push(owner);
             sql += ` AND i.owner=$${params.length}`;
-            sql += 'GROUP BY w.id';
+            sql += ' GROUP BY w.id ORDER BY w.id';
         }else{
             sql = `SELECT 
             SUM(i.qty_instock) as quantity, w.id, w.name, o.name as owner, o.id as owner_id
@@ -414,6 +414,7 @@ class WhInventory extends Model {
         LEFT JOIN wh_storer o ON i.owner = o.id
         WHERE i.qty_instock > 0 AND i.product = $1
         GROUP BY w.id, o.id
+        ORDER BY w.id, o.id
         `;
         }
         let rs = await this.pool.query({

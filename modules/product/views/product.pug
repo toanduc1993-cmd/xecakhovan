@@ -30,6 +30,7 @@ block main
         .kt-portlet__head
           .kt-portlet__head-label
             h3.kt-portlet__head-title {{model.code}} {{model.name}}
+              span(v-show="!model.salable").kt-font-warning  (Ngừng kinh doanh)
           .kt-portlet__head-toolbar
             ul.nav.nav-tabs.nav-tabs-line.nav-tabs-line-success(role="tablist")
               li.nav-item
@@ -43,7 +44,7 @@ block main
               li.nav-item
                 a.nav-link(data-toggle="tab" href="#kt_tabs_5" role="tab" aria-selected="true") Thẻ kho
               li.nav-item
-                a.nav-link(data-toggle="tab" href="#kt_tabs_6" role="tab" aria-selected="true") Tồn kho
+                a.nav-link(data-toggle="tab" href="#kt_tabs_6" role="tab" aria-selected="true", @click="st_click") Tồn kho
         .kt-portlet__body
           .tab-content
             #kt_tabs_1.tab-pane.active(role='tabpanel')
@@ -73,11 +74,14 @@ block main
                 thead.my-datatable__head
                   tr.heading(role='row')
                     th Kho
+                    th.text-right Định mức tối thiểu
                     th Chủ hàng
                     th.text-right Số lượng
                 tbody
                   tr(v-for="item in model.instock_data")
-                    td {{item.name}}
+                    td(:rowspan="item.span", v-if="item.span > 0") {{item.name}}
+                    td.text-right(:rowspan="item.span", v-if="item.span > 0")
+                      span(v-if="item.limit") {{item.limit.lower_limit | number}}
                     td {{item.owner}}
                     td.text-right {{item.quantity | number}}
               
@@ -116,9 +120,14 @@ block script
           ],
           fields: ['sale_order_line.*', 'o.code', 'unit.display_name', 'o.status'],
         },
+        li_options: {
+          includes: ['warehouse'],
+          fields: ['pu_inventory_limit.*', 'warehouse.name']
+        },
         sup_domains: [],
         pu_domains: [],
         so_domains: [],
+        li_domains: [],
       },
       mounted: function(){
         const urlParams = new URLSearchParams(window.location.search);
@@ -144,6 +153,16 @@ block script
           if (this.so_domains.length == 0)
             this.so_domains = [['product', '=', this.product_id]];
         },
+        st_click(){
+          this.$execute('pu.inventory.limit', 'search', [[['product', '=', this.product_id]], this.li_options]).then(res => {
+            if (res.body.ok){
+              console.log(res.body.result)
+              for(let line of this.model.instock_data){
+                line.limit = res.body.result.find(r => r.warehouse == line.id) || {};
+              }
+            }
+          })
+        },
         url_po(item){
           return `#{url("pu-orders-form")}?id=${item.order_id}`;
         },
@@ -153,7 +172,22 @@ block script
         read(){
           this.$execute('product', 'read', [[['id', '=', this.product_id]], {get_instock: true}]).then(res => {
             if (res.body.ok){
-              this.model = res.body.result[0];
+              let m = res.body.result[0];
+              let last = {};
+              let count = 1;
+              for(let item of m.instock_data){
+                item.limit = {};
+                if (item.id != last.id){
+                  last.span = count;
+                  count = 1;
+                  item.span = 1;
+                  last = item;
+                }else{
+                  count++;
+                  item.span = 0;
+                }
+              }
+              this.model = m;
             }else{
               toastr.error(res.body.message);
             }
