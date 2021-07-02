@@ -109,16 +109,18 @@ block script
         pu_options: {
           joins: [
             {to: 'pu.order', by: 'order_id', as: 'o'},
-            {to: 'res.unit', by: 'unit', as: 'unit'}
+            {to: 'res.unit', by: 'unit', as: 'unit'},
+            {to: 'product.supplier', by: 'o.supplier', as: 'supplier'},
           ],
-          fields: ['pu_order_line.*', 'o.code', 'unit.display_name', 'o.status'],
+          fields: ['pu_order_line.*', 'o.code', 'unit.display_name', 'o.status', 'supplier.name'],
         },
         so_options: {
           joins: [
             {to: 'sale.order', by: 'order_id', as: 'o'},
-            {to: 'res.unit', by: 'unit', as: 'unit'}
+            {to: 'res.unit', by: 'unit', as: 'unit'},
+            {to: 'wh.customer', by: 'o.customer', as: 'customer'},
           ],
-          fields: ['sale_order_line.*', 'o.code', 'unit.display_name', 'o.status'],
+          fields: ['sale_order_line.*', 'o.code', 'unit.display_name', 'o.status', 'customer.name'],
         },
         li_options: {
           includes: ['warehouse'],
