@@ -7,6 +7,7 @@ const required = true;
 
 const status = {
     DRAFT: 1,
+    CONFIRMED: 10,
     APPROVED: 20,
     ORDERED: 30,
     ARRIVED: 40,
@@ -15,6 +16,7 @@ const status = {
     CANCELED: 90,
     _properties: {
         1:  { text: 'Mới', update: true},
+        10: { text: 'Đã xác nhận', update: true,},
         20: { text: 'Đã duyệt'},
         30: { text: 'Đã đặt mua', can_request: true},
         40: { text: 'Hàng đã về', can_request: true},
@@ -24,7 +26,8 @@ const status = {
     }
 }
 const status_flow = [
-    {from: status.DRAFT, to: status.APPROVED, perm: auth.ORDER_APPROVE},
+    {from: status.DRAFT, to: status.CONFIRMED, perm: auth.ORDER_CONFIRM},
+    {from: status.CONFIRMED, to: status.APPROVED, perm: auth.ORDER_APPROVE},
     {from: status.DRAFT, to: status.CANCELED, perm: auth.ORDER_CANCEL},
     {from: status.APPROVED, to: status.ORDERED, perm: auth.ORDER_COMPLETE},
     {from: status.APPROVED, to: status.CANCELED, perm: auth.ORDER_CANCEL},
