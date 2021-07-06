@@ -1629,8 +1629,10 @@ class WhInventory extends Model {
         const History = this.db.getModel('wh.invt.history');
         const Customer = this.db.getModel('wh.customer');
         let inventories = await this.search(domains, {
-            includes: ['supplier', 'support'],
+            includes: ['supplier', 'support', 'source', 'destination'],
             fields: ['wh_inventory.*', 
+                'source.name',
+                'destination.name',
                 'supplier.name', 'supplier.code', 'supplier.fullname',
                 'customer.name', 'customer.code', 'customer.tax_code', 'customer.address']
         });
