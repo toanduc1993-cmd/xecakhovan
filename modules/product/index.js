@@ -15,7 +15,23 @@ var root = {
         'supplier.product',
     'product.crawlmap']
 };
-
+root.install = async function(db){
+    const Setting = db.getModel('res.setting');
+    const Enum = db.getModel('res.enum');
+    const enums = [
+        //{id: 'sale.order.return.fee.2',name: 'Trả hàng - chi khác',module: 'sale', category: 'sale.order.return.fee', evalue: 'TH-CK00001', description: ""},
+    ]
+    const settings = [
+        {id: 'product.code.prefix', name: 'Tiền tố mã SP', description: '', category: 'product.code', module: 'product',datatype:'string', _value: '1A'},
+        {id: 'product.code.suffix-length', name: 'Độ dài hậu tố mã SP', description: '', category: 'product.code', module: 'product',datatype:'number', _value: '4'},
+    ]
+    for(let setting of settings){
+        await Setting.write(setting, {write_only: true});
+    }
+    for(let e of enums){
+        await Enum.write(e, {write_only: true});
+    }
+}
 /**
  * TODO: navigation are currently shared among all instances
  */
@@ -30,6 +46,7 @@ root.router.use(function(req, res, next){
 
 const controller = require('./controller');
 rt.get('product-list', '/list', controller.list);
+rt.get('product-view', '/view', controller.view);
 rt.get('resource-unit', '/units', controller.unit);
 rt.get('resource-unit-category', '/units/categories', controller.unit_category);
 rt.get('product-manufacturer', '/manufacturers', controller.manufacturer);

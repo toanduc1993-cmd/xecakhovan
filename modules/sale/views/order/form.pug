@@ -38,6 +38,10 @@ block subheader
         |&nbsp;&nbsp;&nbsp;&nbsp;
         button.btn.btn-success(@click="dl_req_show", target="_blank", :disabled="model.status!=30", title="Tạo yêu cầu xuất kho")
           | Y/c xuất kho
+        |&nbsp;&nbsp;
+        a.btn.btn-icon.btn-primary(:href="url_th(model)", title="Trả hàng", v-show="check_status_th(model)")
+          i.fa.fa-undo
+        |&nbsp;&nbsp;
         button.btn.btn-icon.btn-danger(@click="line_delete()", title="Xóa dòng", :disabled="!editable")
           i.flaticon2-trash
         .dropdown.dropdown-inline()
@@ -184,7 +188,8 @@ block main
                         input(type="checkbox", v-model="item.selected")
                         span
                     td {{index+1}}
-                    td {{item.product_code}}.{{item.product_name}}
+                    td 
+                      a(:href="product_url(item.product)", target="_blank") {{item.product_code}}.{{item.product_name}}
                     td.text-right {{item.quantity | number}}
                     td.text-right 
                       instock(:source="availability[item.product]", :ordered="item.quantity", :unit="item.unit_obj")
@@ -218,6 +223,7 @@ block main
                     tr(is="row-edit", :item="item",
                       @instock_click="show_instock_data",
                       :index="index",
+                      :owner="model.owner",
                       :sale_price="model.sale_price",
                       :availability="availability[item.product]", 
                       :onshowdetail="show_pending_detail",
@@ -228,7 +234,8 @@ block main
                           input(type="checkbox", v-model="item.selected")
                           span
                       td {{index+1}}
-                      td {{item.product_code}}.{{item.product_name}}
+                      td 
+                        a(:href="product_url(item.product)", target="_blank") {{item.product_code}}.{{item.product_name}}
                       td.text-right {{item.quantity | number}}
                       td.text-right 
                         instock(:source="availability[item.product]", :ordered="item.quantity", :unit="item.unit_obj", @click="show_instock_data(availability[item.product])")
@@ -292,6 +299,8 @@ block main
                 .form-group 
                   div(v-for="inv in model.inventories")
                     a(:href="inv_url(inv)") {{inv.code}} - {{inv.status_text}}
+                    span &nbsp;{{inv.ship_date | date}}
+                    span &nbsp;{{inv.receive_date | date}}
               .col-8
                 if record
                   notes(oid=modelId + ':' + record, ref='notes')      
@@ -370,6 +379,7 @@ block script
   include /components/searchBox
   include /components/notes
   include /components/customerQuickCreate
+  include ../com/product
   //- include ./dl-inventory
   script(src="/vendors/vue-element/element.min.js")
   script(src="/vendors/perfect-scrollbar/perfect-scrollbar.min.js")
@@ -383,12 +393,7 @@ block script
           input(type="checkbox", v-model="item.selected")
           span
       td {{index+1}}
-      td(@click="show_editor()", v-show="!change_product") {{item.product_code}}.{{item.product_name}}
-      td.editable(v-show="change_product")
-        model-search(model="sale.price", method="products", :args="product_args", 
-          @blur="product_blur",
-          ref="product",
-          v-model="item.product", label="display_name", @change="product_change")
+      td(is="product", v-model="item.product", @change="product_change", :text="item.product_name", :product_args="product_args")
       td.editable
         input(v-model.number="item.quantity").text-right
       td.text-right
@@ -439,6 +444,7 @@ block script
         item: {type: Object, required: true},
         availability: {type: Object, default: {}},
         sale_price: {},
+        owner: {},
         index: {},
         onproductchange: {},
         onshowdetail: {},
@@ -452,9 +458,9 @@ block script
       },
       computed: {
         product_args(){
-          let args = [[['salable', '=', true]], {limit: 25}];
+          let args = [[['salable', '=', true]], {limit: 25, owner: this.owner}];
           if (this.sale_price){
-            return [[['salable', '=', true]], {sale_price: this.sale_price, limit: 25}]
+            return [[['salable', '=', true]], {sale_price: this.sale_price, owner: this.owner, limit: 25}]
           }
           return args;
         },
@@ -490,11 +496,6 @@ block script
         show_pending_detail(data){
           this.onshowdetail && this.onshowdetail(data);
         },
-        product_blur(){
-          if (this.item.product){
-            this.change_product = false;
-          }
-        },
         product_change(p){
           this.item.product_code = p.code;
           this.item.product_name = p.name;
@@ -504,10 +505,6 @@ block script
           if (this.onproductchange){
             this.onproductchange(p);
           }
-        },
-        show_editor(){
-          this.change_product = true;
-          this.$refs.product.focus();
         },
         unit_change: function(unit){
           let q = this.item.quantity;
@@ -1075,10 +1072,14 @@ block script
             let total = res.body.rows.length;
             let rows = res.body.rows;
             let codes = res.body.rows.map(r => r.product);
-            vm.execute('sale.price', 'products', [[['code', 'IN', codes]], {sale_price: this.model.sale_price}]).then(res => {
+            if (rows.length > 2000){
+              return toastr.error('File Quá dài');
+            }
+            vm.execute('sale.price', 'products', [[['code', 'IN', codes]], {sale_price: this.model.sale_price, limit: 2000}]).then(res => {
               if (res.body.ok){
                 for(let row of rows){
                   let product = res.body.result.find(p => p.code == row.product);
+                  if (!product) continue;
                   vm.model.lines.push({
                     product_code: product.code,
                     product_name: product.name,
@@ -1103,6 +1104,20 @@ block script
             toastr.error('Error');
           });
         },
+        product_url(id){
+          return `#{url("product-view")}?id=${id}`;
+        },
+        url_th(item){
+          let check = this.check_status_th(item);
+          if(check) return '#{url("sale-return-form")}?order=' + item.id;
+          return check;
+        },
+        check_status_th(item) {
+          if([32, 50, 60, 61, 80].indexOf(item.status) >= 0) {
+            return true;
+          }
+          return false;
+        }
         //end methods
       }
     });

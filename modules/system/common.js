@@ -197,7 +197,7 @@ ctrl.print = async function(req, res, next){
         printTemplate.template = path.resolve(path.join("./", printTemplate.template));
         print.printToRes(res, printTemplate, record, {
             format: req.query.format,
-            filename: `${encodeURIComponent(req.query.name || record.name || req.query.model)}-${req.query.id}`
+            filename: `${encodeURIComponent(req.query.name || printTemplate.name)}-${record.code || record.name || record.id}`
         })
     } catch (error) {
         res.cookie('dlid', req.query.dlid || req.query.id);
@@ -548,7 +548,10 @@ ctrl.upload = async function(req, res, next){
                     }
                     break;
             }
-            let safename = req.file.originalname.replace(/[^a-z0-9]/gi, '_').toLowerCase();
+            let ext = path.extname(req.file.originalname);
+            let name = req.file.originalname.slice(0, -1 * ext.length);
+            let safename = name.replace(/[^a-z0-9]/gi, '_').toLowerCase() + ext;
+
             let url = `/attachments/${req.file.filename.substr(0,2)}/${req.file.filename.substr(2, 2)}/${safename}`;
             res.json({
                 originalname: req.file.originalname,

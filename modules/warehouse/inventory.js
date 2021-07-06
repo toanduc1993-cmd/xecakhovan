@@ -80,6 +80,8 @@ ctrl.form = async function (req, res, next){
         let view = 'warehouse:inventories/form';
         if (operation_key == 'SHIP'){
             view = 'warehouse:inventories/form_ship';
+        }else if (operation_key == 'RECEIVE'){
+            view = 'warehouse:inventories/form_receive';
         }
         res.render(view, {
             operation,

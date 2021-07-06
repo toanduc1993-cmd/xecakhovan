@@ -94,7 +94,7 @@ class WhInventory extends Model {
             planned_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày dự kiến'},
             delivery_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày nhận hàng mong muốn'},
             status: {datatype: DATATYPES.INTEGER, required: true, label: 'Trạng thái'},
-            notes: {datatype: DATATYPES.STRING, label: 'Ghi chú'},
+            notes: {datatype: DATATYPES.TEXT, label: 'Ghi chú'},
             operation: {datatype: DATATYPES.INTEGER, required: true, label: 'Hành động'},
             state: {datatype: DATATYPES.SMALLINT, required: true, label: 'Tiến trình'},
             owner: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'wh.storer'}, label: 'Chủ hàng'},
@@ -218,6 +218,7 @@ class WhInventory extends Model {
             history_return: auth.INV_RECEIVE.id,
             prepare_misa: auth.VIEW.id,
             check_availability: auth.VIEW.id,
+            suggest_location: auth.VIEW.id,
         }
     }
     async init(){
@@ -293,9 +294,11 @@ class WhInventory extends Model {
     _create_view(){
         let text = `DROP VIEW IF EXISTS vw_inventory_instock;
         CREATE VIEW vw_inventory_instock AS
-        SELECT id, qty_approved as quantity, product, location, inventory, 1 as status, receive_date as effective_date FROM ${this.lines.tableName} WHERE location IS NOT NULL AND status=3
+        SELECT id, qty_approved as quantity, product, location, inventory, 1 as status, receive_date as effective_date, owner
+        FROM ${this.lines.tableName} WHERE location IS NOT NULL AND status=3
         UNION
-        SELECT id, -qty_approved as quantity, product, loc_from as location, inventory, status, ship_date as effective_date FROM ${this.lines.tableName} WHERE loc_from IS NOT NULL AND status IN (2,3,9)`
+        SELECT id, -qty_approved as quantity, product, loc_from as location, inventory, status, ship_date as effective_date, owner 
+        FROM ${this.lines.tableName} WHERE loc_from IS NOT NULL AND status IN (2,3,9)`
         return this.pool.query(text);
     }
     async _count_inbound(product, location){
@@ -401,8 +404,19 @@ class WhInventory extends Model {
         if (owner){
             params.push(owner);
             sql += ` AND i.owner=$${params.length}`;
+            sql += ' GROUP BY w.id ORDER BY w.id';
+        }else{
+            sql = `SELECT 
+            SUM(i.qty_instock) as quantity, w.id, w.name, o.name as owner, o.id as owner_id
+        FROM wh_inventory_line i 
+        JOIN wh_location l ON i.location = l.id
+        LEFT JOIN wh_warehouse w ON l.warehouse = w.id
+        LEFT JOIN wh_storer o ON i.owner = o.id
+        WHERE i.qty_instock > 0 AND i.product = $1
+        GROUP BY w.id, o.id
+        ORDER BY w.id, o.id
+        `;
         }
-        sql += 'GROUP BY w.id';
         let rs = await this.pool.query({
             text: sql, values: params
         });
@@ -438,6 +452,34 @@ class WhInventory extends Model {
             }
         }
         return rs;
+    }
+
+    async suggest_location(warehouse, owner, product_ids){
+        let domains = [['location', '<>', 'NULL'], ['status', '=', this.line_status.RECEIVED.id]];
+        if (warehouse){
+            domains.push(['location.warehouse', '=', warehouse])
+        }
+        if (owner){
+            domains.push(['owner', '=', owner]);
+        }
+        if (typeof product_ids == "number"){
+            domains.push(['product', '=', product_ids])
+        }else if (Array.isArray(product_ids)){
+            domains.push(['product', 'IN', product_ids])
+        }else{
+            throw new Error("Product parameter missing");
+        }
+        let rs = await this.lines.search(domains, {
+            //joins: [{to: 'wh.inventory', as: 'inv', by: 'inventory'}],
+            includes: ['location'],
+            fields: ['product', 'location.id'],
+            distinct_on: 'product',
+            orderBy: ['product', 'qty_instock', 'DESC']
+        });
+        return rs.map(r => {
+            r.location = r.location_id;
+            return r;
+        });
     }
 
     async stats(){
@@ -829,7 +871,7 @@ class WhInventory extends Model {
                 }
             }
             for(let id of need_sync){
-                await this.sync_instock_queue(id, options).catch((er) => {});
+                this.sync_instock_queue(id, options).catch((er) => {});
             }
             return {
                 candidates,
@@ -910,6 +952,10 @@ class WhInventory extends Model {
         if (line.status == this.line_status.RECEIVED.id && line.location){
             for(let i=Math.ceil(line.qty_instock); i<line.qty_approved; i++){
                 this.db.redis.zrem(this._fifo_key(line, line.location), `${line.id}:${i}`);
+            }
+            //hack to avoid too much work load here.
+            if (line.qty_instock > 1000){
+                return;
             }
             for(let i=0; i<line.qty_instock; i++){
                 let score = 0;
@@ -1433,6 +1479,13 @@ class WhInventory extends Model {
         }
         return super.remove(domains, options);
     }
+
+    async get_effective_date(id){
+        let rs = await this.pool.query(`SELECT MAX(ship_date) as ship_date, MAX(receive_date) as receive_date 
+        FROM wh_inventory_line WHERE inventory=$1 AND (status=2 OR status=3)`, [id]);
+        return rs.rows[0] || {};
+    }
+
     async _read_for_print(domains, options, req){
         let records = await super.search(domains, options);
         const Product = this.db.getModel("product");

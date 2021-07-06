@@ -1,0 +1,239 @@
+extends /layout 
+block vars
+  - var title = "Sản phẩm"
+  - var modelId = "product"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href=url('product-import', {model: 'product'}))
+                  i.kt-nav__link-icon.flaticon2-layers-1
+                  span.kt-nav__link-text Import
+              li.kt-nav__separator
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="remove")
+                  i.kt-nav__link-icon.flaticon2-trash
+                  span.kt-nav__link-text Delete
+
+block main
+  .row
+    .col-md-12
+      .kt-portlet.kt-portlet--tabs
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title {{model.code}} {{model.name}}
+              span(v-show="!model.salable").kt-font-warning  (Ngừng kinh doanh)
+          .kt-portlet__head-toolbar
+            ul.nav.nav-tabs.nav-tabs-line.nav-tabs-line-success(role="tablist")
+              li.nav-item
+                a.nav-link.active(data-toggle="tab" href="#kt_tabs_1" role="tab" aria-selected="true") Thông tin cơ bản
+              li.nav-item
+                a.nav-link(data-toggle="tab" href="#kt_tabs_2" role="tab" aria-selected="true", @click="sup_click") Nhà cung cấp
+              li.nav-item()
+                a.nav-link(data-toggle="tab" href="#kt_tabs_3" role="tab" aria-selected="true", @click="so_click") Đơn bán
+              li.nav-item
+                a.nav-link(data-toggle="tab" href="#kt_tabs_4" role="tab" aria-selected="true", @click="po_click") Đơn mua
+              li.nav-item
+                a.nav-link(data-toggle="tab" href="#kt_tabs_5" role="tab" aria-selected="true") Thẻ kho
+              li.nav-item
+                a.nav-link(data-toggle="tab" href="#kt_tabs_6" role="tab" aria-selected="true", @click="st_click") Tồn kho
+        .kt-portlet__body
+          .tab-content
+            #kt_tabs_1.tab-pane.active(role='tabpanel')
+              include ./product-form
+            #kt_tabs_2.tab-pane(role='tabpanel')
+              datasource(model='supplier.product', :domains="sup_domains", :options="sup_options")
+                template(v-slot:default="data")
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th(is="sorting-cell", title="Mã", field="supplier_code", @sorting="data.sort")
+                        th Tên
+                        th.text-right Giá
+                    tbody
+                      tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                        td {{item.supplier_code}}
+                        td {{item.supplier_name}}
+                        td.text-right {{item.price | number}}
+            #kt_tabs_3.tab-pane(role='tabpanel')
+              include ./product-so
+            #kt_tabs_4.tab-pane(role='tabpanel')
+              include ./product-po
+            #kt_tabs_5.tab-pane(role='tabpanel')
+              stockcard(:product="product_id")
+            #kt_tabs_6.tab-pane(role='tabpanel')
+              table.table.table-striped.table-hover
+                thead.my-datatable__head
+                  tr.heading(role='row')
+                    th Kho
+                    th.text-right Định mức tối thiểu
+                    th Chủ hàng
+                    th.text-right Số lượng
+                tbody
+                  tr(v-for="item in model.instock_data")
+                    td(:rowspan="item.span", v-if="item.span > 0") {{item.name}}
+                    td.text-right(:rowspan="item.span", v-if="item.span > 0")
+                      span(v-if="item.limit") {{item.limit.lower_limit | number}}
+                    td {{item.owner}}
+                    td.text-right {{item.quantity | number}}
+              
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  link(rel='stylesheet', href='/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.css')
+block script
+  include /components/searchBox
+  script(src="/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.js")
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/vendors/tinymce/tinymce.min.js")
+  script(src="/themes/metronic/app/components.js")
+  include ./stock-card
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        product_id: 0,
+        model: {},
+        sup_options: {
+          includes: ['supplier'],
+          fields: ['product_supplier_product.*', 'supplier.name', 'supplier.code']
+        },
+        pu_options: {
+          joins: [
+            {to: 'pu.order', by: 'order_id', as: 'o'},
+            {to: 'res.unit', by: 'unit', as: 'unit'},
+            {to: 'product.supplier', by: 'o.supplier', as: 'supplier'},
+          ],
+          fields: ['pu_order_line.*', 'o.code', 'unit.display_name', 'o.status', 'supplier.name'],
+        },
+        so_options: {
+          joins: [
+            {to: 'sale.order', by: 'order_id', as: 'o'},
+            {to: 'res.unit', by: 'unit', as: 'unit'},
+            {to: 'wh.customer', by: 'o.customer', as: 'customer'},
+          ],
+          fields: ['sale_order_line.*', 'o.code', 'unit.display_name', 'o.status', 'customer.name'],
+        },
+        li_options: {
+          includes: ['warehouse'],
+          fields: ['pu_inventory_limit.*', 'warehouse.name']
+        },
+        sup_domains: [],
+        pu_domains: [],
+        so_domains: [],
+        li_domains: [],
+      },
+      mounted: function(){
+        const urlParams = new URLSearchParams(window.location.search);
+        this.product_id = parseInt(urlParams.get('id')) || 0;
+        if (this.product_id > 0){
+          this.read();
+        }
+      },
+      computed: {
+      },
+      methods: {
+        remove(){},
+        unitSearch(){},
+        sup_click(){
+          if (this.sup_domains.length == 0)
+            this.sup_domains = [['product', '=', this.product_id]];
+        },
+        po_click(){
+          if (this.pu_domains.length == 0)
+            this.pu_domains = [['product', '=', this.product_id]];
+        },
+        so_click(){
+          if (this.so_domains.length == 0)
+            this.so_domains = [['product', '=', this.product_id]];
+        },
+        st_click(){
+          this.$execute('pu.inventory.limit', 'search', [[['product', '=', this.product_id]], this.li_options]).then(res => {
+            if (res.body.ok){
+              for(let line of this.model.instock_data){
+                line.limit = res.body.result.find(r => r.warehouse == line.id) || {};
+              }
+              for(let l of res.body.result){
+                if (!this.model.instock_data.find(r => r.id == l.warehouse)){
+                  this.model.instock_data.push({
+                    id: l.warehouse,
+                    limit: l,
+                    quantity: 0,
+                    name: l.warehouse_name,
+                    span: 1
+                  })
+                }
+              }
+            }
+          })
+        },
+        url_po(item){
+          return `#{url("pu-orders-form")}?id=${item.order_id}`;
+        },
+        url_order(item){
+          return `#{url("sale-orders-form")}?id=${item.order_id}`;
+        },
+        read(){
+          this.$execute('product', 'read', [[['id', '=', this.product_id]], {get_instock: true}]).then(res => {
+            if (res.body.ok){
+              let m = res.body.result[0];
+              let last = {};
+              let count = 1;
+              for(let item of m.instock_data){
+                item.limit = {};
+                if (item.id != last.id){
+                  last.span = count;
+                  count = 1;
+                  last = item;
+                }else{
+                  count++;
+                  item.span = 0;
+                }
+              }
+              last.span = count;
+              this.model = m;
+            }else{
+              toastr.error(res.body.message);
+            }
+          }).catch(res => {
+            toatr.error(res.body.message);
+          })
+        },
+        po_status(s){
+          let map = {
+            1:  { text: 'Mới', update: true},
+            20: { text: 'Đã duyệt'},
+            30: { text: 'Đã đặt mua'},
+            40: { text: 'Hàng đã về'},
+            80: { text: 'Hoàn thành'},
+            90: { text: 'Hủy'},
+          }
+          if (map[s]) return map[s].text;
+          return s;
+        },
+        so_status(s){
+          let map = {
+            1:  { text: 'Mới', update: true},
+            10: { text: 'Cần gom hàng'},
+            20: { text: 'Đã xác nhận'},
+            30: { text: 'Đã duyệt'},
+            50: { text: 'Đã xuất kho'},
+            60: { text: 'Đang giao'},
+            61: { text: 'Đã giao'},
+            62: { text: 'Bị trả lại'},
+            80: { text: 'Hoàn thành'},
+            90: { text: 'Hủy'},
+          }
+          if (map[s]) return map[s].text;
+          return s;
+        },
+      }
+    });

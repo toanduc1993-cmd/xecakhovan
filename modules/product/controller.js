@@ -20,6 +20,15 @@ ctrl.list = async function (req, res, next) {
     }
 }
 
+ctrl.view = async function (req, res, next) {
+    try {
+        req.required(_actions.VIEW);
+        res.render('product:product');
+    } catch (e) {
+        next(e)
+    }
+}
+
 ctrl.price_history = async function (req, res, next){
     try{
         req.required(_actions.VIEW_PRICE_HISTORY);

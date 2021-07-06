@@ -1,0 +1,93 @@
+script(type="text/x-template", id="tpl-stockcard")
+  div
+    .row
+      .col
+        daterange(v-model="dates")
+      .col
+        model-select(model="wh.warehouse.user", method="mine", label="name", v-model="domains.warehouse", default="first")
+      .col 
+        model-select(model="wh.storer", v-model="domains.owner", label="name", default="only")
+      .col
+        button.btn.btn-primary(@click="search") Xem
+    div(style="margin-bottom: 5px;")
+    datasource(:model="modelId", method="stock_card", :domains="domains", 
+      :perpage="100",
+      ref="datasource", :options="options")
+      template(v-slot:default="data")
+        table.table.table-striped.table-hover.table-bordered
+          thead.my-datatable__head
+            tr.heading(role='row')
+              th(width="50px")
+                label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                  input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
+                  span
+              th Mã 
+              th Mã tham chiếu
+              th Đối tác
+              th Ngày
+              th.text-right Nhập 
+              th.text-right Xuất 
+              th.text-right Tồn
+          tbody
+            tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+              td 
+                label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                  input(type="checkbox", v-model="item.selected")
+                  span
+              td 
+                a(:href="view_url(item)", target="_blank", v-if="item.inv_id") {{item.inv}}
+                span(v-else) {{item.inv}}
+              td {{item.reference}}
+              td {{item.party}}
+              td {{item.date | date}}
+              td.text-right.kt-font-success {{format_number(item.inbound)}}
+              td.text-right.kt-font-danger {{format_number(item.outbound)}}
+              td.text-right {{format_number(item.after, true)}}
+script.
+  var templateModel = { name: '', code: '', warehouse: 0};
+  var timeout, pending = new Set();
+  Vue.component('stockcard', {
+    template: '#tpl-stockcard',
+    props: {
+      product: {},
+      warehouse: {},
+    },
+    data: function(){
+      return {
+        busy: false,
+        dates: {start: moment().startOf('month').toDate(), end: new Date()},
+        options: {
+          client_paging: true,
+        },
+        modelId: 'wh.report',
+      }
+    },
+    mounted: function(){
+    },
+    computed: {
+      domains(){
+        return  { party: true, warehouse: '', owner: 0, product: this.product, start: moment().startOf('month').toDate(), end: new Date()};
+      }
+    },
+    methods: {
+      view_url(item){
+        return '#{url("wh-inv-form", {operation: "auto"})}?id=' + item.inv_id
+      },
+      format_number(n, force){
+        if ((n && n != 0) || force){
+          if (!n) n = 0;
+          return n.toLocaleString();
+        }
+        return '';
+      },
+      search: function(){
+        this.domains.start = this.dates.start;
+        this.domains.end = this.dates.end;
+        this.$refs.datasource.read();
+      },
+      _export: function(){
+        this.$refs.datasource.select_all(true);//force to select all.
+        this.$refs.datasource.export();
+      },
+    }
+  });

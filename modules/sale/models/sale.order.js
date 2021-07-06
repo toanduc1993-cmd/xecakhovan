@@ -172,8 +172,11 @@ class SaleOrder extends Model {
                 orderBy: 'none',
             }, {select: 'o.code, o.id, qty_base, COALESCE(issued, 0) as issued'});
             let pending = pending_orders.reduce((prev, item) => { return prev + item.qty_base - item.issued}, 0)
-            let instock_data = await Inventory.instock_by_warehouse(product, owner);
-            let instock = instock_data.reduce((prev, item) => {return prev + item.quantity}, 0);
+            
+            let instock_data = await Inventory.instock_by_warehouse(product);
+            
+            let instock = instock_data.filter(t => t.owner_id == owner)
+                                      .reduce((prev, item) => {return prev + item.quantity}, 0);
             rs[product] = {
                 pending,
                 instock,
@@ -647,6 +650,11 @@ class SaleOrder extends Model {
             let invmap = await OrderInv.first([['id', '=', record.id]]);
             if (invmap){
                 record.inventories = await Inv.search([['id', '=', invmap.inventory]]);
+                for(let i of record.inventories){
+                    let d = await Inv.get_effective_date(i.id);
+                    i.ship_date = d.ship_date;
+                    i.receive_date = d.receive_date;
+                }
             }
         }
         return records;

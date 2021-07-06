@@ -34,6 +34,10 @@ block subheader
         |&nbsp;&nbsp;
         button.btn.btn-success(@click="dl_req_show", :disabled='editable', title="Tạo yêu cầu nhập kho")
           | Y/c nhập kho
+        |&nbsp;&nbsp;
+        a.btn.btn-icon.btn-primary(:href="url_th(model)", title="Trả hàng", v-show="check_status_th(model)")
+          i.fa.fa-undo
+        |&nbsp;&nbsp;
         
         .dropdown.dropdown-inline()
           a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
@@ -79,6 +83,9 @@ block main
                     label Ngày dự kiến
                     date-picker(v-model="model.expected_delivery")
                   .form-group
+                    label Kho nhập
+                    model-select(model="wh.warehouse", label="name", v-model="model.destination", :domains="dl_req.source_domains", default="only")
+                  .form-group
                     label Trạng thái
                     select.form-control(type='text', v-model="model.status", disabled)
                       each t in statuses
@@ -88,7 +95,11 @@ block main
                     select.form-control(type='text', v-model="model.payment_method")
                       each t in payment_methods
                         option(value=t.id) #{t.text}
-
+                  .form-group
+                    label Tạo bởi 
+                      strong {{model.created_by}} 
+                      | lúc 
+                      strong {{model.created_at | datetime}}
           .col-md-9
             .my-datatable#lines
               table.table.table-striped.table-hover.table-bordered
@@ -142,7 +153,8 @@ block main
                           input(type="checkbox", v-model="item.selected")
                           span
                       td {{index+1}}
-                      td {{item.product_code}}.{{item.product_name}}
+                      td 
+                        a(:href="product_url(item.product)", target="_blank") {{item.product_code}}.{{item.product_name}}
                       td.text-right {{item.quantity | number}}
                       td {{item.unit_display_name}}
                       td.text-right {{item.product_cogs | number}}
@@ -388,6 +400,7 @@ block script
               if (res.body.ok){
                 for(let row of rows){
                   let product = res.body.result.find(p => p.code == row.product);
+                  if (!product) continue;
                   vm.model.lines.push({
                     product_code: product.code,
                     product_name: product.name,
@@ -439,6 +452,7 @@ block script
           this.dl_req.form.address = sup.address;
         },
         dl_req_show(){
+          this.dl_req.form.destination = this.model.destination;
           $('#dl_req').modal('show');
         },
         dl_req_create(){
@@ -514,21 +528,6 @@ block script
           }
         },
         product_change(product){
-          this.execute('supplier.product', 'search', [[['product', '=', product.id], ['supplier', '=', this.model.supplier]]]).then(res => {
-            if (res.body.ok){
-              let ps = res.body.result[0];
-              if (ps){
-                //set the price
-                for(var l of this.model.lines){
-                  if (l.product == product.id){
-                    if (!l.price){
-                      l.price = ps.price;
-                    }
-                  }
-                }
-              }
-            }
-          })
           //dont know what line changed :(
           for(var l of this.model.lines){
             if (l.product == product.id){
@@ -541,6 +540,16 @@ block script
               }
             }
           }
+          this.execute('pu.order', 'get_price', [product.id, this.model.supplier]).then(res => {
+            if (res.body.ok && res.body.result.price){
+              let ps = res.body.result;
+              for(var l of this.model.lines){
+                if (l.product == product.id){
+                  l.price = ps.price;
+                }
+              }
+            }
+          })
           //add blank lines.
           if (!this.model.lines.find(l => !l.product)){
             this.add_blank();
@@ -702,6 +711,20 @@ block script
         inv_url(item){
           return `#{url("wh-inv-form", {operation: "auto"})}?id=${item.id}`;
         },
+        product_url(id){
+          return `#{url("product-view")}?id=${id}`;
+        },
+        url_th(item){
+          let check = this.check_status_th(item);
+          if(check) return '#{url("pu-return-form")}?order=' + item.id;
+          return check;
+        },
+        check_status_th(item) {
+          if([40, 50, 80].indexOf(item.status) >= 0) {
+            return true;
+          }
+          return false;
+        }
         //end methods
       }
     });

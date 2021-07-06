@@ -130,7 +130,8 @@ block main
                           input(type="checkbox", v-model="item.selected")
                           span
                       td {{index+1}}
-                      td {{item.product_code}}.{{item.product_name}}
+                      td 
+                        a(:href="product_url(item.product)", target="_blank") {{item.product_code}}.{{item.product_name}}
                       td.text-right {{item.quantity | number}}
                       td.text-right 
                         span.pointer(@click="show_instock_data(availability[item.product])") {{avail(item, 'instock') | number}}
@@ -247,9 +248,9 @@ block script
           return start;
         },
         product_args(){
-          let args = [[['salable', '=', true]], {limit: 25}];
+          let args = [[['salable', '=', true]], {limit: 25, owner: this.model.owner}];
           if (this.model.sale_price){
-            return [[['salable', '=', true]], {sale_price: this.model.sale_price, limit: 25}]
+            return [[['salable', '=', true]], {sale_price: this.model.sale_price, limit: 25, owner: this.model.owner}]
           }
           return args;
         },
@@ -287,10 +288,14 @@ block script
             let total = res.body.rows.length;
             let rows = res.body.rows;
             let codes = res.body.rows.map(r => r.product);
-            vm.execute('sale.price', 'products', [[['code', 'IN', codes]], {sale_price: this.model.sale_price}]).then(res => {
+            if (rows.length > 2000){
+              return toastr.error('File Quá dài');
+            }
+            vm.execute('sale.price', 'products', [[['code', 'IN', codes]], {sale_price: this.model.sale_price, limit: 2000}]).then(res => {
               if (res.body.ok){
                 for(let row of rows){
                   let product = res.body.result.find(p => p.code == row.product);
+                  if (!product) continue;
                   vm.model.lines.push({
                     product_code: product.code,
                     product_name: product.name,
@@ -523,6 +528,9 @@ block script
         },
         order_url(id){
           return `#{url("sale-orders-form")}?id=${id}`;
+        },
+        product_url(id){
+          return `#{url("product-view")}?id=${id}`;
         }
         //end methods
       }

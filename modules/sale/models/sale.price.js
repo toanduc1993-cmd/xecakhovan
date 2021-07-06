@@ -118,7 +118,7 @@ class SalePrice extends Model {
     }
 
     async products(domains, opts){
-        const {sale_price} = opts;
+        const {sale_price, owner} = opts;
         let sp = {};
         try {
             sp = await this.findById(sale_price);
@@ -132,27 +132,35 @@ class SalePrice extends Model {
         }
         if (opts.q){
             domains.push('|');
+            domains.push('|');
             domains.push(['product.code', 'ILIKE', opts.q]);
+            domains.push(['product.tsv', 'tsplain', opts.q]);
             domains.push(['product.name', 'ILIKE', opts.q]);
         }
         let values = [sale_price];
         let _where = this.db.utils.evalPrefix(domains, values);
-        _where.values.push(opts.limit || 20);
         let sql = `SELECT product.*, p.price as price, u.display_name as unit_name FROM
         product
         LEFT JOIN res_unit u ON product.default_uom = u.id
         LEFT JOIN sale_price_item AS p ON product.id = p.product AND p.sale_price = $1
         WHERE ${_where.text}
         ${sp.opt_exclusive == OptExclusive.DISALLOW ? 'AND p.sale_price IS NOT NULL' : ''}
-        ORDER BY product.id DESC
-        LIMIT $${_where.values.length}
-        `
+        ORDER BY product.id DESC`
+        if (opts.limit > 0) {
+            _where.values.push(opts.limit || 20);
+            sql += ' LIMIT $' + _where.values.length
+        }
         let rs = await this.pool.query({
             text: sql,
             values: _where.values
-        })
+        });
+        const Sale = this.db.getModel('sale.order');
+        let avai = await Sale.check_availability(0, owner, rs.rows.map(r => r.id));
+
         return rs.rows.map(row => {
             row.display_name = `${row.code}.${row.name}`;
+            row.pending = avai[row.id].pending;
+            row.instock = avai[row.id].instock;
             row.vat = sp.vat_included ? 0 : sp.vat_default;
             row._alert = sp.opt_exclusive == OptExclusive.DISALLOW;
             return row;
