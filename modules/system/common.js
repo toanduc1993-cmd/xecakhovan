@@ -299,8 +299,11 @@ ctrl.export = async function(req, res, next){
         res.setHeader('Content-Disposition', `attachment; filename="${data.model}-${moment().unix()}.csv"`);
         res.setHeader('Cache-Control', 'no-cache');
         res.setHeader('Pragma', 'no-cache');
-
-        stringify(items, {header: true}).pipe(res);
+        stringify(items, {header: true, cast: {
+            date: function(val, context){
+                return moment(val).format('YYYY-MM-DD HH:mm:ss')
+            }
+        }}).pipe(res);
     } catch (error) {
         res.status(500).json({message: error.message});
     }
