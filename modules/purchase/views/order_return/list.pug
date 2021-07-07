@@ -172,7 +172,6 @@ block script
           this.$http.post(resources.DELETE, {
             model: this.modelId, ids: ids
           }).then(function(res) {
-            console.log('thangnm', res);
             if(res.body.ok) {
               toastr.success(res.body.message);
               this.search();
