@@ -105,7 +105,15 @@ function evalPrefix(domains, values){
     return '"' + str.replace(/"/g, '""') + '"'
 }
 
+function escapeAs(str){
+    if (!str){
+        return "";
+    }
+    return str.replace(/[^a-zA-Z0-9_]/g, "");
+}
+
 module.exports = {
     evalPrefix,
     escapeIdentifier,
+    escapeAs,
 }
