@@ -1,4 +1,3 @@
-const { exception } = require('sjcl');
 const core = require('template-core');
 const {DATATYPES, Model} = core.models;
 
