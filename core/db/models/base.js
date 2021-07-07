@@ -282,11 +282,16 @@ class Model {
                         return _f;
                     }else if (typeof field == "object"){
                         let _f = escapeIdentifier(field.col);
+                        if (_f.indexOf(".") < 0){
+                            _f = this.tableName + "." + _f;
+                        }
                         if (field.func && ALLOW_FUNCTIONS.includes(field.func.toLowerCase())){
                             _f = `${field.func}(${_f})`;
                         }
                         if (field.as){
                             _f = _f + ' AS ' + utils.escapeAs(field.as);
+                        }else{
+                            _f = _f + ' AS ' + utils.escapeAs(field.col.replace(/\./g, '_'));
                         }
                         return _f;
                     }else{
@@ -296,16 +301,16 @@ class Model {
 
                 //should validate fields of join table?
                 if (options.joins) {
-                    for(let join of options.joins){
-                        for(let f of options.fields){
-                            if (!join.as){
-                                join.as = join.by;
-                            }
-                            if (f.indexOf(join.as + '.') == 0){
-                                select_fields.push(`${escapeIdentifier(f)} AS ${escapeIdentifier(f.replace('.', '_'))}`);
-                            }
-                        }    
-                    }
+                    // for(let join of options.joins){
+                    //     for(let f of options.fields){
+                    //         if (!join.as){
+                    //             join.as = join.by;
+                    //         }
+                    //         // if (f.indexOf(join.as + '.') == 0){
+                    //         //     select_fields.push(`${escapeIdentifier(f)} AS ${escapeIdentifier(f.replace('.', '_'))}`);
+                    //         // }
+                    //     }    
+                    // }
                 }
                 field = select_fields.join(',');
             }
@@ -369,7 +374,13 @@ class Model {
             }
         }
         sql.text += ` WHERE ${where}`;
-
+        if (options.groupby){
+            if (Array.isArray(options.groupby)){
+                sql.text += ` GROUP BY ${options.groupby.map(c => escapeIdentifier(c)).join(',')}`;
+            }else{
+                sql.text += ` GROUP BY ${escapeIdentifier(options.groupby)}`;
+            }
+        }
         if (options.orderBy) {
             if (options.orderBy != 'none'){
                 if (Array.isArray(options.orderBy)){

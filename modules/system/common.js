@@ -260,6 +260,48 @@ ctrl.print_post = async function(req, res, next){
     }
 }
 
+ctrl.export_excel = async function(req, res, next){
+    try {
+        let payload = req.body;
+        const Model = req.db.getModel(payload.model, {user: req.user});
+        let method = payload.method || 'read';
+        if (method == "init" || method == "sync" || method.indexOf("_") == 0){
+            throw new Error("method not supported");
+        }
+        let permission = Model.permissions();
+        permission.search = permission.read;
+        if (permission[method] !== true){
+            req.required(permission[method]);
+        }
+        let args = payload.args || [];
+        //sanity
+        for(let arg of args){
+            for(let k of Object.keys(arg)){
+                if (k.indexOf("_") == 0) {
+                    delete arg[k];
+                }
+            }
+        }
+        const Print = req.db.getModel("res.printable", {user: req.user});
+        res.setHeader('x-filename', encodeURIComponent(`${payload.filename}-${moment().unix()}`));
+        let opts = {};
+        args.push(opts);
+        let record = await Model[method](...args);
+        let columns = payload.columns;
+        if (!columns){
+            columns = Object.keys(record[0]);
+        }
+        let wb = Print.print_table({columns}, record);
+        Print.printWorkbook(res, wb, {
+            format: payload.format,
+            filename: `${encodeURIComponent(payload.filename)}-${moment().unix()}`
+        })
+    } catch (error) {
+        req.core.logger.error(error, "export excel error");
+        next(error);
+    }
+}
+
 /**
  * input: model, ids, domains
  */
