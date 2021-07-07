@@ -491,6 +491,7 @@ block script
               self._read(id);
               self.order_return = res.data;
               self.recordId = res.data.order_id;
+              self.order_id = res.data.order_id;
               self.title = self.order_return.code;
               self.valid_status = self.order_return.status;
             }).catch(res => {
@@ -591,6 +592,7 @@ block script
                 this.order_return.owner = this.model.owner;
                 this.order_return.supplier = this.model.supplier;
                 this.order_return.fee = this.model.fee;
+                this.order_id = this.model.id;
 
                 if (this.order_return.paid > this.total_cost) {
                   toastr.error('Số tiền thu không thể lớn hơn giá trị cần thu');
@@ -745,7 +747,39 @@ block script
           let data = {};
           data.id = this.order_return.id;
           data.status = 5;
+          let domains = [['order_id', '=', this.order_id], ['order_return_id', '=', this.order_return.id]];
 
+          let total_return = 0;
+          let total_return2 = 0;
+          await this.execute('pu.order.return.line', 'read', [domains]).then(res2 => {
+            let temp = [];
+            if (res2 && res2.ok){
+              temp = res2.body.result ? res2.body.result : [];
+            }
+
+            for(let i in temp) {
+              let item = temp[i];
+              total_return += item.quantity_return;
+            }
+          }).catch(res2 => {
+            console.log(res2);
+          });
+
+          for(let i in this.model.lines) {
+            let item = this.model.lines[i];
+            total_return2 += item.quantity_return;
+          }
+
+          if(total_return <= 0 && total_return2 > 0) {
+            toastr.error("Bấm lưu lại thông tin trước khi trả hàng");
+            return;
+          }
+
+          if(total_return <= 0) {
+            toastr.error("Chưa có số lượng sản phẩm trả hàng");
+            return;
+          }
+          
           if (this.busy) return;
           this.busy = true;
           var vm = this;
