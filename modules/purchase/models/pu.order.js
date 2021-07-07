@@ -343,12 +343,19 @@ class PurchaseOrder extends Model {
             domains.splice(domains.indexOf(search_by_product), 1);
         }
         let records = await super.search(domains, options);
+        const PuOrderReturn = this.db.getModel('pu.order.return');
         for(let record of records){
             if (record.status){
                 record.status_text = status._properties[record.status].text;
             }
             if (record.payment_method){
                 record.payment_method_text = payment_method._properties[record.payment_method].text;
+            }
+            if(options.get_return_orders) {
+                let orders = await PuOrderReturn.search([['order_id', '=', record.id]], {
+                    fields: ['id', 'code']
+                });
+                record.order_return = orders;
             }
         }
         return records;
