@@ -25,6 +25,9 @@ const DATATYPES = {
 function escapeIdentifier(str) {
     return utils.escapeIdentifier(str);
 }
+
+const ALLOW_FUNCTIONS = ['max', 'min', 'sum', 'avg', 'count'];
+
 class Model {
     constructor(tableName, fields, db) {
         this.pool = db.pool;
@@ -35,9 +38,11 @@ class Model {
         this.fields.updated_at = { datatype: DATATYPES.TIMESTAMPTZ, required: true, importable: false, label: "Ngày cập nhật", default: 'NOW()' }
         this.fields.created_at = { datatype: DATATYPES.TIMESTAMPTZ, required: true, importable: false, label: "Ngày tạo", default: 'NOW()' }
         this.columns = Object.keys(fields);
-        this.selectable = Object.keys(fields);
         this.primaryKeys = [];
 
+        //selectable is deprecated.
+        //planned removed in next 3 version.
+        this.selectable = Object.keys(fields);
         this.selectable.push(`${tableName}.*`);
         for (let c of this.columns) {
             let field = this.fields[c];
@@ -258,30 +263,54 @@ class Model {
             field = extra.select;
         }else{
             if (options.fields) {
-                let select_fields = this.selectable.filter(c => options.fields.includes(c) && (!options.includes || !options.includes.includes(c)))
-                    .map(c => {
-                        if (c == `${this.tableName}.*`) {
-                            return c;
+                let select_fields = options.fields.map(field => {
+                    if (field == "*"){
+                        return this.tableName + ".*";
+                    }
+                    if (typeof field == "string"){
+                        let _f = escapeIdentifier(field);
+                        if (field.indexOf(this.tableName + ".") == 0){
+                            let as = field.replace(`${this.tableName}.`, '');
+                            if (as == '*'){
+                                return this.tableName + ".*";
+                            }
+                            return `${_f} as ${ utils.escapeAs(field.replace(`${this.tableName}.`, ''))}`
                         }
-                        if (c.indexOf(`${this.tableName}.`) == 0) {
-                            c = `${c} as ${c.replace(`${this.tableName}.`, '')}`;
-                        } else if (c.indexOf('.') >= 0) {
-                            c = `${c} as ${c.replace('_id.id', '_id').replace('.', '_')}`;
+                        if (field.indexOf('.') > 0){
+                            return `${_f} as ${ utils.escapeAs(field.replace('_id.id', '_id').replace('.', '_'))}`
                         }
-                        return c;
-                    });
+                        return _f;
+                    }else if (typeof field == "object"){
+                        let _f = escapeIdentifier(field.col);
+                        if (_f.indexOf(".") < 0){
+                            _f = this.tableName + "." + _f;
+                        }
+                        if (field.func && ALLOW_FUNCTIONS.includes(field.func.toLowerCase())){
+                            _f = `${field.func}(${_f})`;
+                        }
+                        if (field.as){
+                            _f = _f + ' AS ' + utils.escapeAs(field.as);
+                        }else{
+                            _f = _f + ' AS ' + utils.escapeAs(field.col.replace(/\./g, '_'));
+                        }
+                        return _f;
+                    }else{
+                        return undefined;
+                    }
+                })
+
                 //should validate fields of join table?
                 if (options.joins) {
-                    for(let join of options.joins){
-                        for(let f of options.fields){
-                            if (!join.as){
-                                join.as = join.by;
-                            }
-                            if (f.indexOf(join.as + '.') == 0){
-                                select_fields.push(`${escapeIdentifier(f)} AS ${escapeIdentifier(f.replace('.', '_'))}`);
-                            }
-                        }    
-                    }
+                    // for(let join of options.joins){
+                    //     for(let f of options.fields){
+                    //         if (!join.as){
+                    //             join.as = join.by;
+                    //         }
+                    //         // if (f.indexOf(join.as + '.') == 0){
+                    //         //     select_fields.push(`${escapeIdentifier(f)} AS ${escapeIdentifier(f.replace('.', '_'))}`);
+                    //         // }
+                    //     }    
+                    // }
                 }
                 field = select_fields.join(',');
             }
@@ -345,7 +374,13 @@ class Model {
             }
         }
         sql.text += ` WHERE ${where}`;
-
+        if (options.groupby){
+            if (Array.isArray(options.groupby)){
+                sql.text += ` GROUP BY ${options.groupby.map(c => escapeIdentifier(c)).join(',')}`;
+            }else{
+                sql.text += ` GROUP BY ${escapeIdentifier(options.groupby)}`;
+            }
+        }
         if (options.orderBy) {
             if (options.orderBy != 'none'){
                 if (Array.isArray(options.orderBy)){

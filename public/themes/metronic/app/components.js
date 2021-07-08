@@ -1210,6 +1210,7 @@ Vue.component("datasource", {
       })
     },
     read: function(domains){
+      if (!this.model) return;
       if (this.busy) return;
       this.busy = true;
       this._block();
