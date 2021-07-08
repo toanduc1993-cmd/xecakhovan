@@ -244,15 +244,23 @@ ctrl.print_post = async function(req, res, next){
         if (!printTemplate) {
             throw new Error('Missing data');
         }
-        
-        res.setHeader('x-filename', encodeURIComponent(`${printTemplate.name}-${moment().unix()}`));
+        let filename = encodeURIComponent(`${printTemplate.name}-${moment().unix()}`);
+        let ext = '';
+        switch(payload.format){
+            case "pdf": ext += '.pdf'; break;
+            case "print": ext += '.pdf'; break;
+            default:
+                ext += ".xlsx";
+                break;
+        }
+        res.setHeader('x-filename', filename + ext);
         let opts = printTemplate.read_options || {};
         args.push(opts);
         let record = await Model[method](...args);// ._read_for_print([['id', '=', req.query.id]], opts, req);
         printTemplate.template = path.resolve(path.join("./", printTemplate.template));
         Print.printToRes(res, printTemplate, record, {
             format: payload.format,
-            filename: `${encodeURIComponent(printTemplate.name)}-${moment().unix()}`
+            filename,
         })
     } catch (error) {
         req.core.logger.error(error, "kiotviet error");
