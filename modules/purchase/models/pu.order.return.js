@@ -56,6 +56,20 @@ class PurchaseOrderReturn extends Model {
         })
     }
 
+    async remove(domains) {
+        try {
+            let records = await super.search(domains, {fields: ['id', 'status']});
+            let check_status = records.filter(i => i.status != this.status.DRAFT);
+            if(check_status.length > 0) {
+                throw new Error('Chỉ xóa được những đơn ở trạng thái mới');
+            }
+            let rs = await super.remove(domains);
+            return rs;
+        } catch(e) {
+            throw e;
+        }
+    }
+
     async search(domains, options){
         options = options || {};
         let search_by_product = domains.find(d => d[0] == 'product');

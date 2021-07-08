@@ -68,6 +68,7 @@ block main
                         th(v-show="setting.columns.updated_at !== false", is="sorting-cell", title="Ngày cập nhật", field="updated_at", @sorting="data.sort")
                         th Trả hàng
                         th(is="sorting-cell", title="Ngày tạo ", field="created_at", @sorting="data.sort")
+                        th Mã trả hàng
                     tbody
                       tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
                         td 
@@ -91,6 +92,10 @@ block main
                             i.fa.fa-undo
                         td
                           | {{item.created_at | datetime}} 
+                        td 
+                          div(v-for="r in item.order_return")
+                            a(title="Xem", :href="url_th_form(r)", target="_blank") {{r.code}}
+
   el-dialog(title="Cài đặt", :visible.sync="setting.visible")
     .form-group 
       label Cột hiện thị
@@ -120,6 +125,7 @@ block script
         options: {
           includes: ['owner', 'supplier'],
           fields: ['pu_order.*', 'owner.name', 'supplier.name'],
+          get_return_orders: true
         },
         domains: [],
         search_fields: ['pu_order.code', 'owner.name'],
@@ -179,6 +185,9 @@ block script
           let check = this.check_status_th(item);
           if(check) return '#{url("pu-return-form")}?order=' + item.id;
           return check;
+        },
+        url_th_form(item){
+          return '#{url("pu-return-form")}?id=' + item.id;
         },
         check_status_th(item) {
           if([40, 50, 80].indexOf(item.status) >= 0) {
