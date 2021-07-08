@@ -1634,7 +1634,7 @@ class WhInventory extends Model {
                 'source.name',
                 'destination.name',
                 'supplier.name', 'supplier.code', 'supplier.fullname',
-                'customer.name', 'customer.code', 'customer.tax_code', 'customer.address']
+            ]
         });
         let rows = [];
         for(let inv of inventories){
