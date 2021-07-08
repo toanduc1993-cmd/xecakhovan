@@ -7,7 +7,7 @@ block subheader
     .kt-subheader__main
       a.btn.btn-label-success.btn-bold(href=url('wh-inv-form', {operation: operation.key}))
         | Thêm
-      search-box(model="wh.inventory", v-model="domains", :search-fields="['wh_inventory.code', 'wh_inventory.reference']" daterange='wh_inventory.created_at')
+      search-box(model="wh.inventory", v-model="domains", :search-fields="search_fields", daterange='wh_inventory.created_at')
     .kt-subheader__toolbar
       .kt-subheader__wrapper
         print-dialog(category="misa.ship", :onprint="onprint")
@@ -105,6 +105,7 @@ block script
       el: '#vueapp',
       data: {
         busy: false,
+        search_fields: ['wh_inventory.code', 'wh_inventory.reference', 'customer.name'],
         options: {
           includes: ['source', 'destination', 'owner'],
           fields: ['wh_inventory.*', 'source.name', 'destination.name', 'owner.name', 'customer.name'],
