@@ -73,6 +73,7 @@ class PurchaseOrder extends Model {
             payment_status: {datatype: DATATYPES.SMALLINT, required, label: 'Trạng thái thanh toán', default: 1},
             created_by: {datatype: DATATYPES.STRING, required, label: 'Người tạo'},
             destination: {datatype: DATATYPES.INTEGER, relationship: {model: 'wh.warehouse'}, label: 'Kho Nhập'},
+            total_cost: {datatype: DATATYPES.FLOAT, label: 'Giá trị', default: 0},
         }, db);
         this.STATUS = status;
         this.fields.status.options = this.statuses();
@@ -283,6 +284,7 @@ class PurchaseOrder extends Model {
         }));
         should_removed = Array.from(should_removed);
         let new_lines = lines.filter(l => l.quantity > 0);
+        data.total_cost = new_lines.reduce((prev, item) => { return prev + item.quantity * (item.price -item.discount) * ( 1 + item.vat / 100) }, 0);
         
         let _client = await this.pool.connect();
         try{
