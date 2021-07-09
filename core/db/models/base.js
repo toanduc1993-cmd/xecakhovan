@@ -422,15 +422,25 @@ class Model {
         delete options.limit;
         delete options.offset;
         delete options.lock_update;
-        let s = 'COUNT(*) AS total';
+
+        let over = '';
+        if (options.groupby){
+            over = ' OVER()';
+            options.limit = 1;
+        }
+
+        let s = `COUNT(*)${over} AS total`;
         if (options.distinct === true){
-            s = `COUNT(DISTINCT id) AS total`;
+            s = `COUNT(DISTINCT id)${over} AS total`;
         }else if (options.distinct){
-            s = `COUNT(DISTINCT ${escapeIdentifier(options.distinct)}) AS total`;
+            s = `COUNT(DISTINCT ${escapeIdentifier(options.distinct)})${over} AS total`;
         }else if (options.distinct_on){
-            s = `COUNT(DISTINCT ${escapeIdentifier(options.distinct_on)}) AS total`;
+            s = `COUNT(DISTINCT ${escapeIdentifier(options.distinct_on)})${over} AS total`;
         }
         let result = await this._search(domains, options, {select: s});
+        if (!result || !result.length){
+            return 0;
+        }
         return parseInt(result[0].total);
     }
     beforeUpdate(args, model) {
