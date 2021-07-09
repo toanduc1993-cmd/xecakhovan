@@ -442,7 +442,9 @@ class SaleOrder extends Model {
         
         //before discount
         data.total_cost = this._calc_cost(lines);
-        if (!data.discount){
+        if (data.discount_rate > 0){
+            data.discount = data.total_cost * Math.floor(data.discount_rate * 100) / 10000
+        }else if (!data.discount){
             data.discount = 0;
         }
         if (data.discount > data.total_cost){
