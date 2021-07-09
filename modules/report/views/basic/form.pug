@@ -366,6 +366,14 @@ block script
               rtn = rtn.concat(this.fields[t.to]);
             }
           }
+          //keep custom fields
+          if (this.model.fields){
+            for(let f of this.model.fields){
+              if (!rtn.find(field => field.as == f.as)){
+                rtn.push(f);
+              }
+            }
+          }
           this.dlfield.options = rtn;
           return rtn;
         },
@@ -517,7 +525,7 @@ block script
           vm.busy = false;
           if (res && res.body.ok){
             toastr.success(res.message);
-            if (this.recordId){
+            if (this.recordId && save_as !== true){
               this.refresh();
             }else{
               location.href = "?id=" + res.body.result.id; 
