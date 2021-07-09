@@ -313,7 +313,7 @@ block script
             return numeral(val).format('0,0[.]00');
           }
           if (field.func && ['count', 'sum'].includes(field.func.toLowerCase())){
-            return numeral(parseFloat(val)).format('0,0[.]00');
+            return numeral(parseFloat(val)).format('0,0.00');
           }
           return val;
         },
