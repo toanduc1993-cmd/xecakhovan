@@ -109,6 +109,7 @@ block main
                 th Column
                 th Function
                 th
+                th Computed?
             tbody 
               tr(v-for="field in model.fields") 
                 td.editable
@@ -117,7 +118,12 @@ block main
                   input.form-control(type="text", v-model="field.col")
                 td.editable
                   input.form-control(type="text", v-model="field.func")
+                td.editable 
+                  input.form-control(type="text", v-model="field.as")
                 td
+                  label.kt-checkbox.kt-checkbox--brand()
+                    input(type="checkbox", v-model="field.computed")
+                    span
           
         .modal-footer
           button.btn.btn-primary(type='button', @click="dlfield_add") Thêm 
@@ -137,7 +143,7 @@ block main
                 th Giá trị
                 th
             tbody 
-              tr(v-for="field in model.domains") 
+              tr(v-for="field, i in model.domains") 
                 td.editable
                   el-select.form-control(v-model="field[0]")
                     el-option(v-for="item in dlfield.options", :key="item.col", :label="item.label", :value="item.col")
@@ -152,6 +158,7 @@ block main
                 td.editable
                   input.form-control(type="text", v-model="field[2]")
                 td
+                  a(href="javascript:;", @click="remove_row(model.domains, i)") Del
         .modal-footer
           button.btn.btn-primary(type='button', @click="dldomain_add") Thêm 
           button.btn.btn-default(type='button', data-dismiss='modal') Đóng  
@@ -275,7 +282,7 @@ block script
         },
         ds_options(){
           let t = {
-            fields: this.model.fields,
+            fields: this.model.fields.filter(f => f.computed !== true),
             joins: this.model.joins,
             orderBy: this.model.orderby.split(/[,\s]/).map(f => f.trim()).filter(f => f),
             groupby: this.model.groupby.split(/[,]/).map(f => f.trim()).filter(f => f),
@@ -370,7 +377,7 @@ block script
           $('#dlfield').modal('show');
         },
         dlfield_add(){
-          let f = {label: this.dlfield.label, col: this.dlfield.col, func: this.dlfield.func}
+          let f = {label: this.dlfield.label, col: this.dlfield.col, func: this.dlfield.func, computed: false}
           if (f.col.indexOf('.') > 0){
             f.as = f.col.replace(/\./g, '_');
           }else{
