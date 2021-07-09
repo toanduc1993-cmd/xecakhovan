@@ -87,14 +87,14 @@ block main
                           label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                             input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
                             span
-                        th(v-for="f in model.fields") {{f.label}} 
+                        th(v-for="f in model.fields", :class="col_class(data.items[0], f)") {{f.label}} 
                     tbody
                       tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
                         td 
                           label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                             input(type="checkbox", v-model="item.selected")
                             span
-                        td(v-for="f in model.fields") {{print_field(item, f)}}
+                        td(v-for="f in model.fields", :class="col_class(item, f)") {{print_field(item, f)}}
   #dlfield.modal(data-backdrop='static', aria-hidden='false')
     .modal-dialog.modal-lg
       .modal-content
@@ -316,6 +316,16 @@ block script
             return numeral(parseFloat(val)).format('0,0[.]00');
           }
           return val;
+        },
+        col_class(item, field){
+          let cls = {};
+          let val = item ? (item[field.as] || '') : '';
+          if (typeof val == "number" ||
+              field.func && ['count', 'sum'].includes(field.func.toLowerCase())
+            ){
+            cls['text-right'] = true;
+          }
+          return cls;
         },
         refresh(){
           this.$execute('rp.basic', 'read', [[['id', '=',this.recordId]]]).then(res => {
