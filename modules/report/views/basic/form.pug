@@ -13,7 +13,7 @@ block subheader
       
     .kt-subheader__toolbar
       .kt-subheader__wrapper
-        button.btn.btn-icon.btn-success(@click="_save", title="Lưu", v-show="edit")
+        button.btn.btn-icon.btn-success(@click="_save(false)", title="Lưu", v-show="edit")
           i.fa.fa-save
         button.btn.btn-icon.btn-success(@click="export_excel", title="Export excel")
           i.fa.fa-print
