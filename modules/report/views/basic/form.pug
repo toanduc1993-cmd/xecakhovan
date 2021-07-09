@@ -94,7 +94,7 @@ block main
                           label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                             input(type="checkbox", v-model="item.selected")
                             span
-                        td(v-for="f in model.fields") {{item[f.as]}}
+                        td(v-for="f in model.fields") {{print_field(item, f)}}
   #dlfield.modal(data-backdrop='static', aria-hidden='false')
     .modal-dialog.modal-lg
       .modal-content
@@ -307,6 +307,16 @@ block script
         }
       },
       methods: {
+        print_field(item, field){
+          let val = item[field.as];
+          if (typeof val == "number"){
+            return numeral(val).format('0,0[.]00');
+          }
+          if (field.func && ['count', 'sum'].includes(field.func.toLowerCase())){
+            return numeral(parseFloat(val)).format('0,0[.]00');
+          }
+          return val;
+        },
         refresh(){
           this.$execute('rp.basic', 'read', [[['id', '=',this.recordId]]]).then(res => {
             if (res.body.ok){
