@@ -309,11 +309,11 @@ block script
       methods: {
         print_field(item, field){
           let val = item[field.as];
-          if (typeof val == "number"){
-            return numeral(val).format('0,0[.]00');
-          }
           if (field.func && ['count', 'sum'].includes(field.func.toLowerCase())){
             return numeral(parseFloat(val)).format('0,0.00');
+          }
+          if (typeof val == "number"){
+            return numeral(val).format('0,0[.]00');
           }
           return val;
         },
