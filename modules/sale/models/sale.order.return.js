@@ -103,7 +103,6 @@ class SaleOrderReturn extends Model {
                     record.fee_ck.push(f);
                 }
             }
-            console.log(record);
         }
         return records;
     }
