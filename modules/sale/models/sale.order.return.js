@@ -54,6 +54,62 @@ class SaleOrderReturn extends Model {
         })
     }
 
+    async _read_for_print(domains, options){
+        options = options || {};
+        if (!options.joins){
+            options.joins = [];
+        }
+
+        if (!options.fields){
+            options.fields = [];
+        }
+        
+        options.joins.push({to: 'sale.order', by: 'order_id', column: 'id', as: 'sale_order'});
+        options.joins.push({to: 'res.address', by: 'sale_order.shipping_address', column: 'id', as: 'res_address'});
+        options.fields.push('sale_order_return.*');
+        options.fields.push('sale_order.shipping_address');
+        options.fields.push('sale_order.discount_rate');
+        options.fields.push('res_address.province');
+        options.fields.push('res_address.district');
+        options.fields.push('res_address.ward');
+        options.fields.push('res_address.line1');
+        let records = await this.read(domains, options);
+        const OrderReturnLine = this.db.getModel("sale.order.return.line", this.context);
+        const OrderReturnFee = this.db.getModel("sale.order.return.fee", this.context);
+        for(let record of records){
+            options.fields = [];
+            options.joins = [];
+            record.status_text = status._properties[record.status].text;
+            record.address_text = record.res_address_line1 + ' ';
+            record.address_text += record.res_address_ward + ' ';
+            record.address_text += record.res_address_district + ' ';
+            record.address_text += record.res_address_province;
+            options.joins.push({to: 'product', by: 'product', column: 'id', as: 'product'});
+            options.joins.push({to: 'res.unit', by: 'unit', as: 'product_unit'});
+            options.fields = [];
+            options.fields.push('sale_order_return_line.*');
+            options.fields.push('product.name');
+            options.fields.push('product.code');
+            options.fields.push('product_unit.display_name');
+            let lines = await OrderReturnLine.read([['order_return_id', '=', record.id]], options);
+            record.lines = lines;
+            let fee = await OrderReturnFee.read([['order_return_id', '=', record.id]]);
+            record.fee_ck = [];
+            record.fee_tk = [];
+            for(let f of fee) {
+                if(f.category == 'TH-TK00001') {
+                    record.fee_tk.push(f);
+                } else {
+                    record.fee_ck.push(f);
+                }
+            }
+            for(let c of record.fee_ck) {
+                c.amount *= -1;
+            }
+        }
+        return records;
+    }
+
     async search(domains, options){
         options = options || {};
         let search_by_product = domains.find(d => d[0] == 'product');
