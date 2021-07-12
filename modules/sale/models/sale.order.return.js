@@ -103,6 +103,10 @@ class SaleOrderReturn extends Model {
                     record.fee_ck.push(f);
                 }
             }
+            for(let c of record.fee_ck) {
+                c.amount *= -1;
+            }
+            console.log(record);
         }
         return records;
     }
