@@ -64,6 +64,7 @@ block main
                         th(v-show="setting.columns.notes !== false", ) Ghi chú
                         th(v-show="setting.columns.status !== false", is="sorting-cell", title="Trạng thái", field="status", @sorting="data.sort")
                         th(v-show="setting.columns.expected_delivery !== false", is="sorting-cell", title="Giao hàng dự kiến", field="expected_delivery", @sorting="data.sort")
+                        th.text-right Giá trị hàng
                         th(is="sorting-cell", title="Người tạo", field="created_by", @sorting="data.sort")
                         th(v-show="setting.columns.updated_at !== false", is="sorting-cell", title="Ngày cập nhật", field="updated_at", @sorting="data.sort")
                         th Trả hàng
@@ -84,6 +85,7 @@ block main
                         td(v-show="setting.columns.status !== false", @click="edit(item)").cursor-pointer 
                           span {{item.status_text}}
                         td(v-show="setting.columns.drop_point !== false", @click="edit(item)").cursor-pointer {{item.expected_delivery | date}}
+                        td.text-right {{item.total_cost | number}}
                         td {{item.created_by}}
                         td(v-show="setting.columns.updated_at !== false")
                           | {{item.updated_at | datetime}} 

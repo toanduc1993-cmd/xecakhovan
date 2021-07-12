@@ -1152,14 +1152,14 @@ class WhInventory extends Model {
         let inv = await this.findById(id);
         //validate each line
         let new_lines = [];
-        const Unit = this.db.getModel('res.unit');
         for(let line of lines){
             let _line = await this.lines.findById(line.id);
             if (_line.inventory != id){
                 throw new Error('Invalid operation data');
             }
-            if (_line.status != this.line_status.NEW.id){
-                throw new Error('Không thể cập nhật dòng trạng thái không phải: ' + this.line_status.NEW.text);
+            if (_line.status != this.line_status.NEW.id &&
+                _line.status != this.line_status.SHIPPABLE.id){
+                throw new Error('Không thể hủy dòng ở trạng thái hiện tại');
             }
             new_lines.push({
                 id: _line.id,
