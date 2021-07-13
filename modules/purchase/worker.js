@@ -6,7 +6,7 @@ const root = {
                 try {
                     lock = await db.lock('update-purchase-order-status:' + data.id, 30 * 1000);
                     const Inv = db.getModel('wh.inventory', {user: {username: 'system', admin: true}});
-                    const Order = db.getModel('pu.order');
+                    const Order = db.getModel('pu.order', {user: {username: 'system', admin: true, party_id: 1}});
                     const OrderInv = db.getModel('pu.order.inventory');
                     let inv = await Inv.findById(data.id);
                     if (inv.status == Inv.statuses.COMPLETED.id){
