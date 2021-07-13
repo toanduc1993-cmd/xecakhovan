@@ -3,7 +3,9 @@ script(type="text/x-template", id="tpl_announcement")
     .alert.alert-info.fade.show(role="alert", v-for="item in alerts")
       .alert-icon
         i.flaticon-exclamation-1 
-      .alert-text(v-html="item.html") 
+      .alert-text
+        div(v-html="item.html") 
+        p {{item.updated_at | datetime}}
       .alert-close 
         button.close(data-dismiss="alert", aria-label="Close", type="button")
           span(aria-hidden="true")
