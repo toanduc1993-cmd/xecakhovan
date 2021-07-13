@@ -22,7 +22,8 @@ schemas.add("sys_setting", sys_setting);
 var ctrl = {};
 ctrl.home = function (req, res, next) {
     res.render('system:dashboard', {
-        show_dashboard: req.allowTo(ACTIONS.DASHBOARD)
+        show_dashboard: req.allowTo(ACTIONS.DASHBOARD),
+        can_create_announcement: req.allowTo(ACTIONS.MANAGER),
     });
 }
 
