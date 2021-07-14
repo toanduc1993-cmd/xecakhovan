@@ -38,7 +38,7 @@ script.
         model: {content: '', oid: this.oid, attachments: []},
         domains: [['oid', '=', this.oid], ['updated_at', '>=', moment().add(-3, 'days').toDate()]],
         options: {
-          limit: 3
+          limit: 1
         },
         alerts: [],
         announcement_type: 'normal'
