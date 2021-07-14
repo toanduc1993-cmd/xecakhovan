@@ -80,9 +80,9 @@ class SaleOrderReturn extends Model {
             options.fields = [];
             options.joins = [];
             record.status_text = status._properties[record.status].text;
-            record.address_text = record.res_address_line1 + ' ';
-            record.address_text += record.res_address_ward + ' ';
-            record.address_text += record.res_address_district + ' ';
+            record.address_text = record.res_address_line1 + ', ';
+            record.address_text += record.res_address_ward + ', ';
+            record.address_text += record.res_address_district + ', ';
             record.address_text += record.res_address_province;
             options.joins.push({to: 'product', by: 'product', column: 'id', as: 'product'});
             options.joins.push({to: 'res.unit', by: 'unit', as: 'product_unit'});

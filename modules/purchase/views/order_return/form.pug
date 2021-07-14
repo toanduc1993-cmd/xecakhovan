@@ -27,6 +27,7 @@ block subheader
         |&nbsp;&nbsp;
         button.btn.btn-success(@click="dl_req_show", :disabled='disabled', title="Tạo yêu cầu nhập kho")
           | Y/c xuất kho
+        print-dialog(title="In trả hàng", model="pu.order.return", recordid=record, :category="print_category")
         .dropdown.dropdown-inline()
           a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
             | Actions
@@ -365,6 +366,13 @@ block script
             }
           }
           return total;
+        },
+        print_category() {
+          let start = 'pu.order.return';
+          if (this.model.owner){
+            start += '.' + this.model.owner;
+          }
+          return start;
         }
       },
       created: function(){
@@ -709,7 +717,7 @@ block script
 
           let opts = {
             includes: ['pu_order_return'],
-            fields: ['pu_order_return_line.*', 'pu_order_return.status'],
+            fields: ['pu_order_return_line.*', 'o.status'],
             joins: [
               {to: 'pu.order.return', by: 'order_return_id', as: 'o'},
             ],

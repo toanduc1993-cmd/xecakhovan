@@ -70,6 +70,71 @@ class PurchaseOrderReturn extends Model {
         }
     }
 
+    async _read_for_print(domains, options){
+        options = options || {};
+        if (!options.joins){
+            options.joins = [];
+        }
+
+        if (!options.fields){
+            options.fields = [];
+        }
+
+        if (!options.includes){
+            options.includes = [];
+        }
+
+        options.joins.push({to: 'user', by: 'created_by', column: 'username', as: 'user_account'});
+        options.includes = ['owner', 'supplier'];
+        options.fields.push('pu_order_return.*');
+        options.fields.push('supplier.name');
+        options.fields.push('supplier.phone');
+        options.fields.push('supplier.address');
+        options.fields.push('owner.name');
+        options.fields.push('user_account.name');
+        let records = await this.read(domains, options);
+
+        const PuOrderReturnLine = this.db.getModel("pu.order.return.line", this.context);
+        const PuOrderReturnFee = this.db.getModel("pu.order.return.fee", this.context);
+        const Address = this.db.getModel('res.address');
+        for(let record of records){
+            options.fields = [];
+            options.joins = [];
+            options.includes = [];
+            record.status_text = status._properties[record.status].text;
+            record.address_text = '';
+            if(record.supplier_address) {
+                let address = await Address.findById(record.supplier_address);
+                record.address_text = address.line1 + ', ';
+                record.address_text += address.ward + ', ';
+                record.address_text += address.district + ', ';
+                record.address_text += address.province;
+            }
+            options.joins.push({to: 'product', by: 'product', column: 'id', as: 'product'});
+            options.joins.push({to: 'res.unit', by: 'unit', as: 'product_unit'});
+            options.fields.push('pu_order_return_line.*');
+            options.fields.push('product.name');
+            options.fields.push('product.code');
+            options.fields.push('product_unit.display_name');
+            let lines = await PuOrderReturnLine.read([['order_return_id', '=', record.id], ['quantity_return', '<>', 0]], options);
+            record.lines = lines;
+            let fee = await PuOrderReturnFee.read([['order_return_id', '=', record.id]]);
+            record.fee_ck = [];
+            record.fee_tk = [];
+            for(let f of fee) {
+                if(f.category == 'TH-TK00001') {
+                    record.fee_tk.push(f);
+                } else {
+                    record.fee_ck.push(f);
+                }
+            }
+            for(let c of record.fee_ck) {
+                c.amount *= -1;
+            }
+        }
+        return records;
+    }
+
     async search(domains, options){
         options = options || {};
         let search_by_product = domains.find(d => d[0] == 'product');
