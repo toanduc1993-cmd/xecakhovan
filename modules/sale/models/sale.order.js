@@ -442,7 +442,9 @@ class SaleOrder extends Model {
         
         //before discount
         data.total_cost = this._calc_cost(lines);
-        if (!data.discount){
+        if (data.discount_rate > 0){
+            data.discount = data.total_cost * Math.floor(data.discount_rate * 100) / 10000
+        }else if (!data.discount){
             data.discount = 0;
         }
         if (data.discount > data.total_cost){
@@ -577,6 +579,7 @@ class SaleOrder extends Model {
             domains.splice(domains.indexOf(search_by_product), 1);
         }
         let records = await super.search(domains, options, extra);
+        const SaleOrderReturn = this.db.getModel('sale.order.return');
         for(let record of records){
             if (record.status){
                 record.status_text = status._properties[record.status].text;
@@ -589,6 +592,12 @@ class SaleOrder extends Model {
             }
             if (!record.discount){
                 record.discount = 0;
+            }
+            if(options.get_return_orders) {
+                let orders = await SaleOrderReturn.search([['order_id', '=', record.id]], {
+                    fields: ['id', 'code']
+                });
+                record.order_return = orders;
             }
         }
         return records;

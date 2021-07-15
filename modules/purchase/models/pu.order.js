@@ -7,6 +7,7 @@ const required = true;
 
 const status = {
     DRAFT: 1,
+    CONFIRMED: 10,
     APPROVED: 20,
     ORDERED: 30,
     ARRIVED: 40,
@@ -15,6 +16,7 @@ const status = {
     CANCELED: 90,
     _properties: {
         1:  { text: 'Mới', update: true},
+        10: { text: 'Đã xác nhận', update: true,},
         20: { text: 'Đã duyệt'},
         30: { text: 'Đã đặt mua', can_request: true},
         40: { text: 'Hàng đã về', can_request: true},
@@ -24,7 +26,8 @@ const status = {
     }
 }
 const status_flow = [
-    {from: status.DRAFT, to: status.APPROVED, perm: auth.ORDER_APPROVE},
+    {from: status.DRAFT, to: status.CONFIRMED, perm: auth.ORDER_CONFIRM},
+    {from: status.CONFIRMED, to: status.APPROVED, perm: auth.ORDER_APPROVE},
     {from: status.DRAFT, to: status.CANCELED, perm: auth.ORDER_CANCEL},
     {from: status.APPROVED, to: status.ORDERED, perm: auth.ORDER_COMPLETE},
     {from: status.APPROVED, to: status.CANCELED, perm: auth.ORDER_CANCEL},
@@ -70,6 +73,7 @@ class PurchaseOrder extends Model {
             payment_status: {datatype: DATATYPES.SMALLINT, required, label: 'Trạng thái thanh toán', default: 1},
             created_by: {datatype: DATATYPES.STRING, required, label: 'Người tạo'},
             destination: {datatype: DATATYPES.INTEGER, relationship: {model: 'wh.warehouse'}, label: 'Kho Nhập'},
+            total_cost: {datatype: DATATYPES.FLOAT, label: 'Giá trị', default: 0},
         }, db);
         this.STATUS = status;
         this.fields.status.options = this.statuses();
@@ -280,6 +284,7 @@ class PurchaseOrder extends Model {
         }));
         should_removed = Array.from(should_removed);
         let new_lines = lines.filter(l => l.quantity > 0);
+        data.total_cost = new_lines.reduce((prev, item) => { return prev + item.quantity * (item.price -item.discount) * ( 1 + item.vat / 100) }, 0);
         
         let _client = await this.pool.connect();
         try{
@@ -343,12 +348,19 @@ class PurchaseOrder extends Model {
             domains.splice(domains.indexOf(search_by_product), 1);
         }
         let records = await super.search(domains, options);
+        const PuOrderReturn = this.db.getModel('pu.order.return');
         for(let record of records){
             if (record.status){
                 record.status_text = status._properties[record.status].text;
             }
             if (record.payment_method){
                 record.payment_method_text = payment_method._properties[record.payment_method].text;
+            }
+            if(options.get_return_orders) {
+                let orders = await PuOrderReturn.search([['order_id', '=', record.id]], {
+                    fields: ['id', 'code']
+                });
+                record.order_return = orders;
             }
         }
         return records;

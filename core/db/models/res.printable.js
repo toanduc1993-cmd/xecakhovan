@@ -151,6 +151,32 @@ class Printable extends Model {
         return wb;
     }
 
+    print_table(model, data){
+        let wb = new Cell.Workbook();
+        let ws = wb.getWorksheets().get(0);
+        let cells = ws.getCells();
+
+        for(let j=0; j < model.columns.length; j++){
+            let col = model.columns[j];
+            let cell = cells.get(0, j);
+            cell.putValue(col);
+        }
+
+        for(let i=0; i<data.length; i++){
+            let row = data[i];
+            for(let j=0; j < model.columns.length; j++){
+                let col = model.columns[j];
+                let val = parseValue(row, col);
+                let cell = cells.get(i+1, j);
+                if (val instanceof Date){
+                    val = moment(val).format('YYYY-MM-DD HH:mm');
+                }
+                cell.putValue(val);
+            }
+        }
+        return wb;
+    }
+
     printToRes(stream, template, data, opts){
         opts = opts || { format: "excel" };
         let wb = this.print(template, data, opts.prepare);

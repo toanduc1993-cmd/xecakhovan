@@ -46,6 +46,12 @@ root.install = async function(db){
         {id: 'sale.order.return.seq',name: 'Trả hàng',module: 'sale',category: Enum.categories.SEQUENCE,evalue: 'sale.order.return.seq',description: ""},
         {id: 'sale.order.return.fee.1',name: 'Trả hàng - thu khác',module: 'sale', category: 'sale.order.return.fee', evalue: 'TH-TK00001', description: ""},
         {id: 'sale.order.return.fee.2',name: 'Trả hàng - chi khác',module: 'sale', category: 'sale.order.return.fee', evalue: 'TH-CK00001', description: ""},
+        {id: 'sale.order.return.print',name: '[Trả hàng] In phiếu trả hàng bán',module: 'sale',category: Enum.categories.PRINTABLE,evalue: 'sale.order.return',description: ""},
+        {id: 'sale.order.return.print.1',name: '[Trả hàng][BTCOM] In phiếu trả hàng bán',module: 'sale',category: Enum.categories.PRINTABLE,evalue: 'sale.order.return.1',description: ""},
+        {id: 'sale.order.return.print.2',name: '[Trả hàng][MROVPP] In phiếu trả hàng bán',module: 'sale',category: Enum.categories.PRINTABLE,evalue: 'sale.order.return.2',description: ""},
+        {id: 'sale.order.return.print.33',name: '[Trả hàng][DC Liberico] In phiếu trả hàng bán',module: 'sale',category: Enum.categories.PRINTABLE,evalue: 'sale.order.return.33',description: ""},
+        {id: 'sale.order.return.print.34',name: '[Trả hàng][MROTOOL] In phiếu trả hàng bán',module: 'sale',category: Enum.categories.PRINTABLE,evalue: 'sale.order.return.34',description: ""},
+        {id: 'sale.order.return.print.35',name: '[Trả hàng][MRO IZANA] In phiếu trả hàng bán',module: 'sale',category: Enum.categories.PRINTABLE,evalue: 'sale.order.return.35',description: ""},
     ]
     const settings = [
         {id: 'sale.default_vat', name: 'VAT mặc định (%)', description: '', category: 'sale.default', module: 'sale',datatype:'number', _value: '10'},
@@ -116,7 +122,7 @@ nav.register([
     },
     {parent: 'root', id: 'sale-returns', url: 'sale-returns', text: 'Trả hàng', p: p.MANAGE},
     {parent: 'root', id: 'sale-customers', url: 'wh-customers', text: 'Khách hàng', p: p.MANAGE_CUSTOMER},
-    {parent: 'root', id: 'sale-setting', url: "#", text: 'Cài đặt', p: p.MANAGE, children: [
+    {parent: 'root', id: 'sale-setting', url: "#", text: 'Cài đặt', children: [
             {text: 'Bảng giá', id: 'sale-price', url: 'sale-price', p: p.PRICE},
             {text: 'Chung', id: 'sale-setting-general', url: 'sale-get', params: {folder: 'settings', file: 'general'}, p: p.MANAGE},
             // {text: 'Lái Xe', id: 'tp-setting-driver', url: 'tp-get', params: {folder: 'settings', file: 'drivers'}},

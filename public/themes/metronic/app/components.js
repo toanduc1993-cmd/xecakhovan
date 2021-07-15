@@ -1210,6 +1210,7 @@ Vue.component("datasource", {
       })
     },
     read: function(domains){
+      if (!this.model) return;
       if (this.busy) return;
       this.busy = true;
       this._block();
@@ -1325,10 +1326,20 @@ Vue.component("print-dialog", {
       }
       if (!this.recordid){return}
       var format = "excel";
+      var base_url = "/system/model/print?model=" + this.model + "&id=" + this.recordid + "&template=" + this.template;
+      if (this.args){
+        let extra = [];
+        for(let arg in this.args){
+          extra.push(arg + '=' + this.args[arg]);
+        }
+        if (extra.length > 0){
+          base_url += '&' + extra.join('&');
+        }
+      }
       const link = document.createElement('a');
       switch(f){
         case 3: 
-        printJS("/system/model/print?model=" + this.model + "&id=" + this.recordid + "&template=" + this.template + "&format=pdf");
+        printJS(base_url + "&format=pdf");
         return;
         break;
         case 2: 
@@ -1339,16 +1350,7 @@ Vue.component("print-dialog", {
           link.setAttribute('download', '');
           break;
       }
-      link.href = "/system/model/print?model=" + this.model + "&id=" + this.recordid + "&template=" + this.template + "&format=" + format;
-      if (this.args){
-        let extra = [];
-        for(let arg in this.args){
-          extra.push(arg + '=' + this.args[arg]);
-        }
-        if (extra.length > 0){
-          link.href += '&' + extra.join('&');
-        }
-      }
+      link.href = base_url + "&format=" + format;
       document.body.appendChild(link)
       link.click();
       this.dialog = false;

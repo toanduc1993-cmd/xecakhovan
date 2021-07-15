@@ -1,0 +1,117 @@
+script(type="text/x-template", id="tpl_announcement")
+  div
+    .alert.alert-info.fade.show(role="alert", v-for="item in alerts")
+      .alert-icon
+        i.flaticon-exclamation-1 
+      .alert-text
+        div(v-html="item.html") 
+        p {{item.updated_at | datetime}}
+      .alert-close 
+        button.close(data-dismiss="alert", aria-label="Close", type="button")
+          span(aria-hidden="true")
+            i.la.la-close
+      
+    .kt-form(v-if="createmode")
+      textarea.form-control(rows="3", v-model="model.content", ref="textbox", placeholder="Use Markdown syntax.")
+      div 
+        span(v-for="a in model.attachments")
+          a(href="javascript:;", @click="insert_attachment(a)") {{a.originalname}}
+          | &nbsp;
+      div(class="dropdown-menu" id="menu", ref="mentionbox")
+      .kt-form__actions.kt-form__actions--right(style="margin-top: 5px",)
+        form(ref="form", style="display: inline-block; margin-right: 3px;")
+          label.btn.btn-success.btn-icon(style="margin-bottom: 0")
+            i.la.la-paperclip
+            input(type="file", name="file", @change="file_change", style="display:none")
+        button.btn.btn-primary.btn-icon(@click="save", title="Gửi")
+          i.la.la-send
+script.
+  Vue.component('announcement', {
+    template: '#tpl_announcement',
+    props: {
+      oid: {type: String, required: true},
+      createmode: {type: Boolean, default: false},
+    },
+    data: function(){
+      return {
+        busy: false,
+        model: {content: '', oid: this.oid, attachments: []},
+        domains: [['oid', '=', this.oid], ['updated_at', '>=', moment().add(-3, 'days').toDate()]],
+        options: {
+          limit: 1
+        },
+        alerts: [],
+        announcement_type: 'normal'
+      }
+    },
+    watch: {
+    },
+    mounted: function(){
+      this.refresh();
+    },
+    methods: {
+      file_change(){
+        var vm = this;
+        var formData = new FormData(this.$refs.form);
+        this.$http.post('#{url("common-upload")}', formData, {headers: {
+            'Content-Type': 'multipart/form-data'
+        }}).then(res => {
+          vm.model.attachments.push(res.body);
+          vm.$refs.form.reset();
+          vm.insert_attachment(res.body);
+        }, res => {
+          toastr.error(res.body.message);
+        });
+      },
+      insert_attachment(attachment){
+        if (attachment.mimetype.indexOf('image/') == 0){
+          this.model.content += `\n![${attachment.originalname}](${attachment.url})\n`
+        }else{
+          this.model.content += `\n[${attachment.originalname}](${attachment.url})\n`
+        }
+      },
+      execute(model, method, args){
+        return this.$http.post(resources.EXECUTE, {model, method, args});
+      },
+      update_content(c){
+        this.model.content = c;
+      },
+      edit(item){
+        this.model = item;
+        this.$refs.textbox.focus()
+      },
+      save(){
+        if (this.busy) return;
+        this.busy = true;
+        var vm = this;
+        this.model.ref_url = location.origin + location.pathname + location.search;
+        this.$http.post(resources.WRITE, {
+          model: 'res.notes',
+          args: this.model
+        }).then(res => {
+          if (res.body.ok){
+            vm.model.content = '';  
+            vm.model.attachments = [];
+            vm.model.id = 0;
+            vm.refresh();
+          }else{
+            toastr.error(res.body.message);
+          }
+          vm.busy = false;
+          
+        }, res => {
+          toastr.error(res.body.message || 'Error');
+          vm.busy = false;
+        })
+      },
+      refresh(){
+        this.$execute('res.notes', 'search', [this.domains, this.options]).then(res => {
+          if (res.body.ok){
+            this.alerts = res.body.result;
+          }
+        }).catch(e => {
+
+        })
+      },
+    }
+  })

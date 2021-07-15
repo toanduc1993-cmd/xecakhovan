@@ -43,6 +43,7 @@ const config = {
         'sale',
         'purchase',
         'accounting/liabilities',
+        'report',
         'nofrontend'] //frontend module must alway be loaded last
 }
 module.exports = config;

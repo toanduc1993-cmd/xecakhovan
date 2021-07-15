@@ -57,7 +57,7 @@ class WhInventoryLine extends Model {
             const Inv = this.db.getModel('wh.inventory', this.context);
             for(let line of lines){
                 if (!cached[line.inventory]){
-                    cached[line.inventory] = (await Inv.findById(line.inventory, opts)).source;
+                    cached[line.inventory] = (await Inv.findById(line.inventory, {_client: opts._client})).source;
                 }
                 line.instock = await Inv.get_instock_sum(cached[line.inventory], line.product, line.owner);
             }
@@ -1152,14 +1152,14 @@ class WhInventory extends Model {
         let inv = await this.findById(id);
         //validate each line
         let new_lines = [];
-        const Unit = this.db.getModel('res.unit');
         for(let line of lines){
             let _line = await this.lines.findById(line.id);
             if (_line.inventory != id){
                 throw new Error('Invalid operation data');
             }
-            if (_line.status != this.line_status.NEW.id){
-                throw new Error('Không thể cập nhật dòng trạng thái không phải: ' + this.line_status.NEW.text);
+            if (_line.status != this.line_status.NEW.id &&
+                _line.status != this.line_status.SHIPPABLE.id){
+                throw new Error('Không thể hủy dòng ở trạng thái hiện tại');
             }
             new_lines.push({
                 id: _line.id,
@@ -1629,10 +1629,12 @@ class WhInventory extends Model {
         const History = this.db.getModel('wh.invt.history');
         const Customer = this.db.getModel('wh.customer');
         let inventories = await this.search(domains, {
-            includes: ['supplier', 'support'],
+            includes: ['supplier', 'support', 'source', 'destination'],
             fields: ['wh_inventory.*', 
+                'source.name',
+                'destination.name',
                 'supplier.name', 'supplier.code', 'supplier.fullname',
-                'customer.name', 'customer.code', 'customer.tax_code', 'customer.address']
+            ]
         });
         let rows = [];
         for(let inv of inventories){

@@ -13,7 +13,7 @@ script(type="text/x-template", id="tpl-product-search")
 
 script(type="text/x-template", id="tpl-product-selector")
   td(@click="edit=true", :class="cls") 
-    span(v-show="!edit") {{display_name}}
+    span(v-show="!edit") {{text}}
     product-search(v-show="edit", model="sale.price", @input="oninput", 
       method="products", :args="product_args", 
       v-model="value", 

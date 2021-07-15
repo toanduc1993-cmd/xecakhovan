@@ -244,18 +244,68 @@ ctrl.print_post = async function(req, res, next){
         if (!printTemplate) {
             throw new Error('Missing data');
         }
-        
-        res.setHeader('x-filename', encodeURIComponent(`${printTemplate.name}-${moment().unix()}`));
+        let filename = encodeURIComponent(`${printTemplate.name}-${moment().unix()}`);
+        let ext = '';
+        switch(payload.format){
+            case "pdf": ext += '.pdf'; break;
+            case "print": ext += '.pdf'; break;
+            default:
+                ext += ".xlsx";
+                break;
+        }
+        res.setHeader('x-filename', filename + ext);
         let opts = printTemplate.read_options || {};
         args.push(opts);
         let record = await Model[method](...args);// ._read_for_print([['id', '=', req.query.id]], opts, req);
         printTemplate.template = path.resolve(path.join("./", printTemplate.template));
         Print.printToRes(res, printTemplate, record, {
             format: payload.format,
-            filename: `${encodeURIComponent(printTemplate.name)}-${moment().unix()}`
+            filename,
         })
     } catch (error) {
         req.core.logger.error(error, "kiotviet error");
+        next(error);
+    }
+}
+
+ctrl.export_excel = async function(req, res, next){
+    try {
+        let payload = req.body;
+        const Model = req.db.getModel(payload.model, {user: req.user});
+        let method = payload.method || 'read';
+        if (method == "init" || method == "sync" || method.indexOf("_") == 0){
+            throw new Error("method not supported");
+        }
+        let permission = Model.permissions();
+        permission.search = permission.read;
+        if (permission[method] !== true){
+            req.required(permission[method]);
+        }
+        let args = payload.args || [];
+        //sanity
+        for(let arg of args){
+            for(let k of Object.keys(arg)){
+                if (k.indexOf("_") == 0) {
+                    delete arg[k];
+                }
+            }
+        }
+        const Print = req.db.getModel("res.printable", {user: req.user});
+        res.setHeader('x-filename', encodeURIComponent(`${payload.filename}-${moment().unix()}`));
+        let opts = {};
+        args.push(opts);
+        let record = await Model[method](...args);
+        let columns = payload.columns;
+        if (!columns){
+            columns = Object.keys(record[0]);
+        }
+        let wb = Print.print_table({columns}, record);
+        Print.printWorkbook(res, wb, {
+            format: payload.format,
+            filename: `${encodeURIComponent(payload.filename)}-${moment().unix()}`
+        })
+    } catch (error) {
+        req.core.logger.error(error, "export excel error");
         next(error);
     }
 }
@@ -299,8 +349,11 @@ ctrl.export = async function(req, res, next){
         res.setHeader('Content-Disposition', `attachment; filename="${data.model}-${moment().unix()}.csv"`);
         res.setHeader('Cache-Control', 'no-cache');
         res.setHeader('Pragma', 'no-cache');
-
-        stringify(items, {header: true}).pipe(res);
+        stringify(items, {header: true, cast: {
+            date: function(val, context){
+                return moment(val).format('YYYY-MM-DD HH:mm:ss')
+            }
+        }}).pipe(res);
     } catch (error) {
         res.status(500).json({message: error.message});
     }

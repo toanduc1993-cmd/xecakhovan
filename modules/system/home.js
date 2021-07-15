@@ -32,6 +32,7 @@ ctrl.processLogin = function (req, res, next) {
             let _redirect = user.is_external ? req._url("portal-home") : req._url("admin-dashboard");
             if (req.session.return_url){
                 _redirect = req.session.return_url;
+                delete req.session.return_url;
             }
             if (req.query.noredirect=='true'){
                 return res.json({ok: true, url: _redirect});

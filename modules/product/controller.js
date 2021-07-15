@@ -42,7 +42,7 @@ ctrl.price_history = async function (req, res, next){
 ctrl.unit = async function (req, res, next){
     try{
         req.required(_actions.VIEW_UNIT);
-        let units = await req.db.search('res.unit', [], {fields: ['id', 'code', 'name']})
+        let units = await req.db.search('res.unit', [])
         res.render('system:resources/unit', {
             units
         })

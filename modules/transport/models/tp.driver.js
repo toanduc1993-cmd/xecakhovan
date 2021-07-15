@@ -20,7 +20,7 @@ class TpDriver extends Model {
     async search(domains, options){
         let opts = Object.assign({
             includes: ['id'],
-            fields: ['tp_dirver.id', 'tp_driver.telegram_group', 'id.name', 'id.email', 'id.mobile', 'id.id']
+            fields: ['tp_driver.id', 'tp_driver.telegram_group', 'id.name', 'id.mobile', 'id.id']
         }, options || {});
         let records = await super.search(domains, opts)
         return records.map(record => {
