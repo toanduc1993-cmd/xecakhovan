@@ -13,6 +13,7 @@ const status = {
     APPROVED: 30,
     SPLITTED: 31,
     REQUESTED: 32,
+    ISSUED_PARTLY: 40,
     ISSUED: 50,
     SHIP_STARTED: 60,
     SHIP_COMPLETED: 61,
@@ -26,6 +27,7 @@ const status = {
         30: { text: 'Đã duyệt', payment: true},
         31: { text: 'Đã tách', payment: true},
         32: { text: 'Đã yêu cầu XK', payment: true},
+        40: { text: 'Đã xuất một phần', payment: true},
         50: { text: 'Đã xuất kho', payment: true},
         60: { text: 'Đang giao', payment: true},
         61: { text: 'Đã giao', payment: true},
@@ -49,6 +51,8 @@ const status_flow = [
     //{from: status.APPROVED, to: status.REQUESTED, perm: auth.ORDER_COMPLETE},
     {from: status.SPLITTED, to: status.APPROVED, perm: auth.ORDER_APPROVE},
     {from: status.REQUESTED, to: status.ISSUED, perm: auth.ORDER_COMPLETE},
+    {from: status.REQUESTED, to: status.ISSUED_PARTLY, perm: auth.ORDER_COMPLETE},
+    {from: status.ISSUED_PARTLY, to: status.ISSUED, perm: auth.ORDER_COMPLETE},
     {from: status.ISSUED, to: status.SHIP_STARTED, perm: auth.ORDER_COMPLETE},
     {from: status.ISSUED, to: status.SHIP_COMPLETED, perm: auth.ORDER_COMPLETE},
     {from: status.SHIP_STARTED, to: status.SHIP_COMPLETED, perm: auth.ORDER_COMPLETE},
@@ -650,23 +654,44 @@ class SaleOrder extends Model {
                 });
             }
             record.receivables = await Receivable.search([['order_id', '=', record.id]]);
-            record.next_status = status_flow.filter(s => s.from == record.status && s.to != status.DRAFT).map(s => {
+            record.next_status = status_flow.filter(s => s.from == record.status 
+                && s.to != status.DRAFT
+                && s.to != status.ISSUED_PARTLY).map(s => {
                 return {
                     id: s.to,
                     text: status._properties[s.to].text
                 }
             })
-            let invmap = await OrderInv.first([['id', '=', record.id]]);
-            if (invmap){
-                record.inventories = await Inv.search([['id', '=', invmap.inventory]]);
-                for(let i of record.inventories){
-                    let d = await Inv.get_effective_date(i.id);
-                    i.ship_date = d.ship_date;
-                    i.receive_date = d.receive_date;
-                }
-            }
+            record.inventories = await this._get_inventory(record.id);
         }
         return records;
+    }
+
+    async _get_inventory(order){
+        const OrderInv = this.db.getModel('sale.order.inventory');
+        const Inv = this.db.getModel('wh.inventory', {user: {username: 'system', admin: true}});
+        let rs = await this.pool.query({
+            text: `SELECT inv.* FROM
+            wh_inventory inv 
+            JOIN sale_liability lia ON lia.inventory = inv.id
+            WHERE lia.sale_order = $1`,
+            values: [order]
+        })
+        let inv = rs.rows;
+        let invmap = await OrderInv.first([['id', '=', order]]);
+        if (invmap){
+            let more = await Inv.first([['id', '=', invmap.inventory]]);
+            if (more){
+                inv.push(more);
+            }
+        }
+        for(let i of inv){
+            let d = await Inv.get_effective_date(i.id);
+            i.status_text = Inv.status_text(i.status);
+            i.ship_date = d.ship_date;
+            i.receive_date = d.receive_date;
+        }
+        return inv;
     }
 
     async _split_write(data, options){
@@ -869,6 +894,8 @@ class SaleOrder extends Model {
         const OrderInv = this.db.getModel("sale.order.inventory", this.context);
         const StorerUser = this.db.getModel('wh.storer.user', this.context);
         const History = this.db.getModel('sale.order.history');
+        const Liability = this.db.getModel('sale.liability', this.context);
+        const LiabilityLine = this.db.getModel('sale.liability.line');
 
         let blackhole = await Warehouse.search([['type', '=', 'blackhole']]);
         if (blackhole.length){
@@ -892,6 +919,20 @@ class SaleOrder extends Model {
             throw new Error('Đơn hàng đã tạo yêu cầu xuất kho');
         }
 
+        let lines = opts.lines;
+        if (!lines || !lines.length){
+            throw new Error('Chưa chọn sản phẩm')
+        }
+        
+        let created = await LiabilityLine.count_created(order.id);
+        for(let line of lines){
+            line.quantity = parseInt(line.quantity);
+            let c = created.find(l => l.id == line.order_line_id);
+            if (c && c.quantity + line.quantity > c.qty_max){
+                throw new Error('Số lượng vượt quá số lượng trong đơn hàng');
+            }
+        }
+
         let _client = opts._client || (await this.pool.connect());
         try{
             await _client.query("BEGIN");
@@ -901,8 +942,8 @@ class SaleOrder extends Model {
                 notes: order.notes,
                 destination: blackhole,
                 source: opts.source,
-                lines: order.lines.map(l => {
-                  return {status: 1, product: l.product, unit: l.unit, quantity: l.quantity, price: l.price}
+                lines: lines.map(l => {
+                  return {status: 1, product: l.product, unit: l.unit_id, quantity: l.quantity, price: l.price}
                 }),
                 type: 20,
                 carrier:{"driver":"","phone":""},
@@ -914,7 +955,29 @@ class SaleOrder extends Model {
                 operation: Inventory.operations.SHIP.id,
                 delivery_date: order.expected_delivery,
             }, {_client});
-            await OrderInv.write({id, inventory: inv.id}, {_client});
+            //await OrderInv.write({id, inventory: inv.id}, {_client});
+            if (order.discount_rate){
+                let discount = Math.floor(order.discount_rate * 100 * Liability._calc_cost(lines)) / 10000;
+                lines.push({
+                    code: 'CK', name: `Chiết khấu ${order.discount_rate}%`, quantity: 1, unit: '', price: -discount, vat: 0, discount: 0, discount_rate: 0
+                });
+            }
+            //neu la phieu dau tien, lay thu khac vao day
+            let lcount = await Liability.count([['sale_order', '=', order.id]], {_client});
+            if (lcount < 1){
+                for(let r of order.receivables){
+                    lines.push({
+                        code: r.category, name: r.reason, quantity: 1, unit: '', price: r.amount, vat: 0, discount: 0, discount_rate: 0
+                    })
+                }
+            }
+            await Liability.write({
+                owner: order.owner,
+                notes: '',
+                sale_order: order.id,
+                inventory: inv.id,
+                lines,
+            }, {_client});
             if (opts.create_tporder){
                 const InvLine = this.db.getModel('wh.inventory.line', this.context);
                 const SaleTpOrder = this.db.getModel('sale.tp.order');
@@ -963,7 +1026,11 @@ class SaleOrder extends Model {
                 //map
                 await SaleTpOrder.write({id: tpo.id, sale_order: order.id}, {_client});
             }
-            await super.write({id: id, status: status.REQUESTED}, {_client});
+            if (order.status != status.REQUESTED 
+                && order.status != status.ISSUED_PARTLY
+                && order.status != status.ISSUED){
+                await super.write({id: id, status: status.REQUESTED}, {_client});
+            }
             await History.write({
                 order_id: id,
                 category: 'update-status',

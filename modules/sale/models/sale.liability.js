@@ -1,0 +1,170 @@
+const core = require('template-core');
+const {DATATYPES, Model} = core.models;
+
+const auth = require('../auth');
+const required = true;
+
+const status = {
+    UNPAID: 10,
+    PAID: 20,
+    CANCELED: 90,
+    _properties: {
+        10: { text: 'Chưa thanh toán', update: true},
+        20: { text: 'Đã thanh toán', update: true},
+        90: { text: 'Hủy'},
+    }
+}
+const status_flow = [
+    {from: status.UNPAID, to: status.PAID, perm: auth.LIA_PAID},
+    {from: status.UNPAID, to: status.CANCELED, perm: auth.LIA_CANCEL},
+    {from: status.PAID, to: status.CANCELED, perm: auth.LIA_CANCEL},
+]
+
+class SaleLiability extends Model {
+    constructor(db){
+        super("sale_liability", {
+            id: {pk: true, datatype: DATATYPES.SERIAL, label: "ID"},
+            code: {datatype: DATATYPES.SHORT_STRING, required, label: "Mã"},
+            amount: {datatype: DATATYPES.FLOAT, required, label: "Giá trị"},
+            collected_amount: {datatype: DATATYPES.FLOAT, required, label: "Đã trả", default: 0},
+            status: {datatype: DATATYPES.SMALLINT, required, label: "Trạng thái"},
+            notes: {datatype: DATATYPES.TEXT, label: "Ghi chú"},
+            effective_date: {datatype: DATATYPES.TIMESTAMPTZ, label: "Ngày hiệu lực"},
+            sale_order: {datatype: DATATYPES.INTEGER, required, label: 'Đơn hàng', relationship: {model: 'sale.order', ondelete: "CASCADE"}},
+            inventory: {datatype: DATATYPES.INTEGER, required, label: 'Phiếu xuất/nhập', relationship: {model: 'wh.inventory', ondelete: "CASCADE"}},
+            owner: {datatype: DATATYPES.INTEGER, required, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
+        }, db);
+    }
+
+    permissions(){
+        return {
+            read: auth.LIA_VIEW,
+            write: auth.LIA_UPDATE
+        }
+    }
+
+    statuses(){
+        return Object.keys(status._properties).map(s => {
+            return {
+                id: s, text: status._properties[s].text
+            }
+        })
+    }
+    
+    async count_created(order){
+        let sql = `SELECT line.id, COALESCE(SUM(lia.quantity), 0) as quantity, line.quantity as qty_max
+        FROM sale_order_line line
+        LEFT JOIN sale_liability_line lia ON line.id = lia.order_line_id
+        WHERE line.order_id=$1
+        GROUP BY line.id`;
+        let rs = await this.pool.query({
+            text: sql,
+            values: [order]
+        })
+        return rs.rows;
+    }
+
+    _calc_cost(lines){
+        return lines.reduce((prev, cur) => {
+            cur.vat = Math.floor(cur.vat * 100) / 100;
+            if (cur.discount_rate > 0){
+                cur.discount = Math.floor(cur.discount_rate * 100) * cur.price / 10000
+            }
+            return prev + (cur.price - cur.discount) * cur.quantity * (1 + cur.vat / 100);
+        }, 0);
+    }
+
+    async write(data, options){
+        const Line = this.db.getModel('sale.liability.line', this.context);
+        const Sequence = this.db.getModel('res.sequence', this.context);
+        const StorerUser = this.db.getModel('wh.storer.user', this.context);
+
+        let lines = data.lines.filter(l => l.quantity > 0);
+        let current_lines = [];
+        
+        if (data.id){
+            let order = await this.findById(data.id);
+            let _status = status._properties[order.status];
+            if (_status.update !== true){
+                throw new Error('Không được cập nhật ở trạng thái ' + _status.text);
+            }
+            current_lines = await Line.search([['liability', '=', data.id]], {});
+            delete data.code;
+            delete data.status;
+        }else{
+            data.code = await Sequence.gen('sale.liability', data);
+            data.collected_amount = 0;
+            data.amount = 0;
+            data.status = status.UNPAID;
+        }
+        //
+        if (!(await StorerUser.has_access(data.owner))){
+            throw new Error('E001: Bạn không có quyền thực hiện với chủ hàng này');
+        }
+        //before discount
+        data.amount = this._calc_cost(lines);
+
+        //prepare lines
+        let unchanged_ids = lines.filter(l => l.id).map(l => l.id);
+        let should_removed = new Set(current_lines.map(l => l.id).filter(l => {
+            return !unchanged_ids.includes(l);
+        }));
+        should_removed = Array.from(should_removed);
+        let new_lines = lines.filter(l => l.quantity > 0);
+        
+        if (options && options._client){
+            let lines_changed = false;
+            let _client = options._client;
+            let order = await super.write(data, {_client});
+            for(let line of should_removed){
+                await Line.remove([['id', '=', line]], {_client});
+            }
+            for(let line of new_lines){
+                line.liability = order.id;
+                line.owner = data.owner;
+                let rs = await Line.write(line, {_client});
+                if (rs.meta.row_count > 0){
+                    lines_changed = true;
+                }
+            }
+            if (order.meta.row_count > 0 || lines_changed){
+                //username, action, category, info, objectid
+                this.db.log(this.user.username, order.meta.is_update ? 'cập nhật' : 'tạo phiếu', 'sale.liability', data, order.id);
+            }
+            return order;
+        }else{
+            let _client = await this.pool.connect();
+            try{
+                let lines_changed = false;
+                //start transaction
+                await _client.query("BEGIN");
+                let order = await super.write(data, {_client});
+                for(let line of should_removed){
+                    await Line.remove([['id', '=', line]], {_client});
+                }
+                for(let line of new_lines){
+                    line.liability = order.id;
+                    line.owner = data.owner;
+                    let rs = await Line.write(line, {_client});
+                    if (rs.meta.row_count > 0){
+                        lines_changed = true;
+                    }
+                }
+                await _client.query("COMMIT");
+                _client.emit('committed');
+                if (order.meta.row_count > 0 || lines_changed){
+                    //username, action, category, info, objectid
+                    this.db.log(this.user.username, order.meta.is_update ? 'cập nhật' : 'tạo phiếu', 'sale.liability', data, order.id);
+                }
+                return order;
+            }catch(e){
+                await _client.query("ROLLBACK");
+                throw e;
+            } finally {
+                _client.release();
+            }
+        }
+    }
+}
+
+module.exports = SaleLiability;

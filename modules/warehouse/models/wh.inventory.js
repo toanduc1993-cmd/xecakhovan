@@ -1427,7 +1427,13 @@ class WhInventory extends Model {
         }
         return rows;
     }
-
+    status_text(status){
+        let map = {};
+        for(let s of Object.values(this.statuses)){
+            map[s.id] = s;
+        }
+        return map[status] ? map[status].text : '-';
+    }
     async read(domains, options){
         let records = await super.search(domains, options);
         const Product = this.db.getModel("product");

@@ -8,10 +8,40 @@ const root = {
                     const Inv = db.getModel('wh.inventory', {user: {username: 'system', admin: true}});
                     const Order = db.getModel('sale.order', {user: {username: 'system', admin: true}});
                     const OrderInv = db.getModel('sale.order.inventory', {user: {username: 'system', admin: true}});
+                    const Liability = db.getModel('sale.liability', {user: {username: 'system', admin: true}});
                     let inv = await Inv.findById(data.id);
                     if (inv.status == Inv.statuses.SHIPPED.id){
-                        let map = await OrderInv.findOne([['inventory', '=', data.id]]);
-                        await Order._might_set_status(map.id, Order.STATUS.ISSUED, 'Tự động cập nhật trạng thái theo phiếu xuất');
+                        let map = await OrderInv.first([['inventory', '=', data.id]]);
+                        if (map){
+                            await Order._might_set_status(map.id, Order.STATUS.ISSUED, 'Tự động cập nhật trạng thái theo phiếu xuất');
+                        }
+                        let liabilities = await Liability.first([['inventory', '=', inv.id]]);
+                        if (liabilities){
+                            //set effective date
+                            let ef = await Inv.get_effective_date(inv.id);
+                            await Liability._write({
+                                id: liabilities.id,
+                                effective_date: ef.ship_date
+                            });
+                            //set issued quantity
+                            let created = await Liability.count_created(liabilities.sale_order);
+                            let pending = created.find(l => l.qty_max > l.quantity);
+                            if (!pending){
+                                //toan bo dong da duoc tao y/c xuat kho.
+                                let inventories = await Liability.search([['sale_order', '=', liabilities.sale_order]], {
+                                    includes: ['inventory'],
+                                    fields: ['inventory.status']
+                                });
+                                pending = inventories.find(iv => iv.inventory_status < Inv.statuses.SHIPPED.id);
+                                if (!pending){
+                                    await Order._might_set_status(liabilities.sale_order, Order.STATUS.ISSUED, 'Tự động cập nhật trạng thái theo phiếu xuất');
+                                }else{
+                                    await Order._might_set_status(liabilities.sale_order, Order.STATUS.ISSUED_PARTLY, 'Tự động cập nhật trạng thái theo phiếu xuất');
+                                }
+                            }else{
+                                await Order._might_set_status(liabilities.sale_order, Order.STATUS.ISSUED_PARTLY, 'Tự động cập nhật trạng thái theo phiếu xuất');
+                            }
+                        }
                     }
                     if (inv.status == Inv.statuses.COMPLETED.id){
                         const ReturnOrderInv = db.getModel('sale.order.return.inventory');
