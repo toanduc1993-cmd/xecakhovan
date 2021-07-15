@@ -98,7 +98,7 @@ html(lang='en')
                   a.dropdown-item(href="javascript:;", @click="mark_all_read")
                     i.la.la-check
                     | Đánh dấu đã đọc
-            div(class="kt-notification kt-margin-t-10 kt-margin-b-10 kt-scroll", data-scroll="true", data-height="300", data-mobile-height="200")
+            div(class="kt-notification kt-margin-t-10 kt-margin-b-10 kt-scroll")
               a.kt-notification__item(
                 :href='item.target_url', 
                 v-for="item in notifications", 
