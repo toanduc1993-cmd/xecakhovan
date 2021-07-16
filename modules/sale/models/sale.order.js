@@ -18,6 +18,7 @@ const status = {
     SHIP_STARTED: 60,
     SHIP_COMPLETED: 61,
     SHIP_RETURNED: 62,
+    SHIP_PARTLY: 63,
     COMPLETED: 80,
     CANCELED: 90,
     _properties: {
@@ -32,6 +33,7 @@ const status = {
         60: { text: 'Đang giao', payment: true},
         61: { text: 'Đã giao', payment: true},
         62: { text: 'Bị trả lại', payment: true},
+        63: { text: 'Đã giao một phần', payment: true},
         80: { text: 'Hoàn thành', payment: true},
         90: { text: 'Hủy'},
     }
@@ -57,6 +59,8 @@ const status_flow = [
     {from: status.ISSUED, to: status.SHIP_COMPLETED, perm: auth.ORDER_COMPLETE},
     {from: status.SHIP_STARTED, to: status.SHIP_COMPLETED, perm: auth.ORDER_COMPLETE},
     {from: status.SHIP_STARTED, to: status.SHIP_RETURNED, perm: auth.ORDER_COMPLETE},
+    {from: status.SHIP_STARTED, to: status.SHIP_PARTLY, perm: auth.ORDER_COMPLETE},
+    {from: status.SHIP_PARTLY, to: status.SHIP_COMPLETED, perm: auth.ORDER_COMPLETE},
     {from: status.SHIP_COMPLETED, to: status.COMPLETED, perm: auth.ORDER_COMPLETE},
     {from: status.SHIP_RETURNED, to: status.COMPLETED, perm: auth.ORDER_COMPLETE},
     {from: status.REQUESTED, to: status.CANCELED, perm: auth.ORDER_CANCEL},
@@ -1024,7 +1028,7 @@ class SaleOrder extends Model {
                     lines
                 }, {_client});
                 //map
-                await SaleTpOrder.write({id: tpo.id, sale_order: order.id}, {_client});
+                await SaleTpOrder.write({tp_order: tpo.id, sale_order: order.id}, {_client});
             }
             if (order.status != status.REQUESTED 
                 && order.status != status.ISSUED_PARTLY
