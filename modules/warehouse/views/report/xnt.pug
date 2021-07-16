@@ -94,7 +94,8 @@ block script
           return {
             warehouse: this.domains.warehouse,
             start: moment(this.dates.start).unix(),
-            end: moment(this.dates.end).unix()
+            end: moment(this.dates.end).unix(),
+            owner: this.domains.owner
           }
         }
       },
