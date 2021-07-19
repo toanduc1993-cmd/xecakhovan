@@ -1188,9 +1188,13 @@ class WhInventory extends Model {
                 owner = inv.owner;
             }
             //effective_date?
-            //can be update if status is draft
-            //delete data.source;
-            //delete data.destination;
+            if (inv.status != this.statuses.DRAFT.id){
+                delete data.source;
+                delete data.destination;
+                delete data.operation;
+                delete data.owner;
+                delete data.type;
+            }
         }else{
             let operations = Object.values(this.operations);
             let operation = operations.find(o => o.id == data.operation);
@@ -1206,7 +1210,7 @@ class WhInventory extends Model {
         }
         //khi điều chuyển nội bộ, kho đến có thể là kho đi.
         if (operation_id != this.operations.INTERNAL.id){
-            if (data.source == data.destination){
+            if (source == destination){
                 throw new Error('Kho đến chính là kho đi');
             }
         }
