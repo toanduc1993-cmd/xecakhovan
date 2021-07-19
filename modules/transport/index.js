@@ -13,11 +13,11 @@ var root = {
     router: core.Router(),
     models: [
         'tp.order', 'tp.vehicle', 'tp.driver', 'tp.trip', 'tp.order.history',
+        'tp.order.line',
+        'tp.trip.line',
         'tp.order.wh',
         'tp.inventory',
         'tp.report',
-        'tp.order.line',
-        'tp.trip.line',
     ]
 };
 root.install = async function(db){
