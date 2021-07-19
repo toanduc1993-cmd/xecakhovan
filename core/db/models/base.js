@@ -703,6 +703,7 @@ class Model {
     _user_can(action) {
         return this.db.app.auth.user_can(this.user, action);
     }
+    on_registered(db){}
 }
 
 module.exports = {

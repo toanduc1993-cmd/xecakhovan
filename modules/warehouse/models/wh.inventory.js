@@ -15,73 +15,6 @@ class WhInventoryReturn extends Model{
     }
 }
 
-class WhInventoryLine extends Model {
-    constructor(db, inventory){
-        super("wh_inventory_line", {
-            id: {pk: true, datatype: "serial", label: 'ID'},
-            status: {datatype: DATATYPES.INTEGER, required: true, label: 'Trạng thái', default: 1},
-            inventory: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: inventory || 'wh.inventory', ondelete: "CASCADE"}, label: 'Chứng từ'},
-            product: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'product'}, label: 'Sản phẩm'},
-            quantity: {datatype: DATATYPES.FLOAT, required: true, label: 'Số lượng dự kiến'},
-            unit: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'res.unit'}, label: 'Đơn vị'},
-            qty_base: {datatype: DATATYPES.FLOAT, required: true, label: 'Số lượng dự kiến (đơn vị cơ bản)'},
-            qty_approved: {datatype: DATATYPES.FLOAT, required: true, label: 'Xác nhận'}, //so luong thuc nhan, tinh theo don vi co ban
-            qty_instock: {datatype: DATATYPES.FLOAT, required: true, label: ''}, //số lượng hàng còn lại
-            ship_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày chuyển hàng'},
-            receive_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày nhận'},
-            best_before_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Best before'},
-            expired_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Hạn sử dụng'},
-            mfg_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày sản xuất'},
-            location: {datatype: DATATYPES.INTEGER, relationship: {model: 'wh.location'}, label: 'Vị trí'}, //vi tri den
-            loc_from: {datatype: DATATYPES.INTEGER, relationship: {model: 'wh.location'}, label: 'Vị trí (đi)'}, //vi tri di
-            container_box: {datatype: DATATYPES.SHORT_STRING, label: 'Mã Thùng'}, //don vi chua cap 1
-            container_pallet: {datatype: DATATYPES.SHORT_STRING, label: 'Mã Pallet'},
-            owner: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'wh.storer'}, label: 'Chủ hàng'},
-            price: {datatype: DATATYPES.FLOAT, required: true, label: 'Giá'}, //gia 1 don vi co ban
-            discount: {datatype: DATATYPES.FLOAT, label: 'Chiết khẩu'},
-            discount_ratio: {datatype: DATATYPES.INTEGER, label: 'Chiết khấu (%)'},
-        }, db);
-    }
-    permissions(){
-        return {
-            read: auth.VIEW.id
-        }
-    }
-    async split(line, quantity, status, options){
-
-    }
-    async search(domains, opts){
-        let lines = await super.search(domains, opts);
-        let cached = {}
-        if (opts && opts.instock){
-            const Inv = this.db.getModel('wh.inventory', this.context);
-            for(let line of lines){
-                if (!cached[line.inventory]){
-                    cached[line.inventory] = (await Inv.findById(line.inventory, {_client: opts._client})).source;
-                }
-                line.instock = await Inv.get_instock_sum(cached[line.inventory], line.product, line.owner);
-            }
-        }
-        return lines;
-    }
-    async _import(args, options){
-        //convert product_code to product id
-        const Product = this.db.getModel('product');
-        const Unit = this.db.getModel('res.unit');
-        const Inventory = this.db.getModel('wh.inventory');
-        if (!args.product && args.product_code){
-            let parent = await Product.findOne([['code', '=', args.product_code]]);
-            args.product = parent.id;
-        }
-        let unit = await Unit.findById(args.unit);
-        args.qty_base = Unit.to_base_quantity(unit, args.quantity);
-        args.status = Inventory.line_status.NEW.id;
-        args.qty_approved = 0;
-        args.qty_instock = 0;
-        return this.write(args, options);
-    }
-}
-
 class WhInventory extends Model {
     constructor(db){
         super("wh_inventory", {
@@ -102,30 +35,6 @@ class WhInventory extends Model {
             createdby: {datatype: DATATYPES.SHORT_STRING, label: 'Người lập', required: true},
             type: {datatype: DATATYPES.SMALLINT, required: true, label: 'Loại'},
         }, db)
-
-        this.lines = new WhInventoryLine(db, this);
-
-        this.lines_out = new Model("wh_inventory_line_out", {
-            line_source: {pk: true, datatype: DATATYPES.INTEGER},
-            line: {pk: true, datatype: DATATYPES.INTEGER},
-            quantity: {datatype: DATATYPES.FLOAT, required: true, label: 'Số lượng'}
-        }, db)
-
-        this.carrier = new Model('wh_inventory_carrier', {
-            id: {pk: true, datatype: DATATYPES.INTEGER, relationship: {model: this, ondelete: 'CASCADE'}, label: 'ID'},
-            driver: {datatype: DATATYPES.INTEGER, relationship: {model: 'res.party'}, label: 'Lái xe'},
-            driver2: {datatype: DATATYPES.INTEGER, relationship: {model: 'res.party'}, label: 'Phụ xe'},
-            vehicle_licplate: {datatype: DATATYPES.SHORT_STRING, label: 'Biển số xe'},
-        }, db);
-
-        this.buyer = new Model('wh_inventory_buyer', {
-            id: {pk: true, datatype: DATATYPES.INTEGER, relationship: {model: this, ondelete: 'CASCADE'}, label: 'ID'},
-            customer: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'wh.customer'}, label: 'Khách'},
-            shipto: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'res.address'}, label: 'Ship đến'},
-            address: {datatype: DATATYPES.STRING_LONG, label: 'Địa chỉ'}, //fallback for not having an address
-            phone: {datatype: DATATYPES.SHORT_STRING, required: true, label: 'Số điện thoại'},
-            name: {datatype: DATATYPES.STRING_LONG, label: 'Tên'},
-        }, db);
         
         const warehouse = db.getModel('wh.warehouse');
         this.statuses = {
@@ -146,7 +55,6 @@ class WhInventory extends Model {
             PROPOSAL: {id: 9, text: '_PROPOSAL'},
             CANCELED: {id: 8, text: 'Hủy'},
         }
-        this.lines.statuses = this.line_status;
         this.operations = {
             RECEIVE: {
                 id: 1, text: "Nhập kho", key: 'receive', permission: auth.INV_INBOUND.id,
@@ -196,10 +104,6 @@ class WhInventory extends Model {
                                         .concat(this.operations.SHIP.types)
                                         .concat(this.operations.INTERNAL.types);
         this.sequence = db.getModel("res.sequence");
-        db.register_instance("wh.inventory.line", this.lines);
-        db.register_instance("wh.inventory.line.out", this.lines_out);
-        db.register_instance("wh.inventory.carrier", this.carrier);
-        db.register_instance("wh.inventory.buyer", this.buyer);
     }
 
     permissions(){
@@ -221,12 +125,20 @@ class WhInventory extends Model {
             suggest_location: auth.VIEW.id,
         }
     }
+    lines(){
+        return this.db.getModel('wh.inventory.line');
+    }
+    carriers(){
+        return this.db.getModel('wh.inventory.carrier');
+    }
+    lines_out(){
+        return this.db.getModel('wh.inventory.line.out');
+    }
+    buyers(){
+        return this.db.getModel('wh.inventory.buyer');
+    }
     async init(){
         await super.init();
-        await this.lines.init();
-        await this.lines_out.init();
-        await this.carrier.init();
-        await this.buyer.init();
         await this._create_view();
     }
     async sync(){
@@ -295,14 +207,14 @@ class WhInventory extends Model {
         let text = `DROP VIEW IF EXISTS vw_inventory_instock;
         CREATE VIEW vw_inventory_instock AS
         SELECT id, qty_approved as quantity, product, location, inventory, 1 as status, receive_date as effective_date, owner
-        FROM ${this.lines.tableName} WHERE location IS NOT NULL AND status=3
+        FROM ${this.lines().tableName} WHERE location IS NOT NULL AND status=3
         UNION
         SELECT id, -qty_approved as quantity, product, loc_from as location, inventory, status, ship_date as effective_date, owner 
-        FROM ${this.lines.tableName} WHERE loc_from IS NOT NULL AND status IN (2,3,9)`
+        FROM ${this.lines().tableName} WHERE loc_from IS NOT NULL AND status IN (2,3,9)`
         return this.pool.query(text);
     }
     async _count_inbound(product, location){
-        let sql = `SELECT SUM(qty_approved) as quantity FROM ${this.lines.tableName} WHERE product=$1 AND location=$2 AND status=$3`;
+        let sql = `SELECT SUM(qty_approved) as quantity FROM ${this.lines().tableName} WHERE product=$1 AND location=$2 AND status=$3`;
         let result = await this.pool.query({
             text: sql,
             values: [product, location, this.line_status.RECEIVED.id]
@@ -310,7 +222,7 @@ class WhInventory extends Model {
         return result.rows[0].quantity;
     }
     async _count_outbound(product, location, include_proposal){
-        let sql = `SELECT SUM(qty_approved) as quantity FROM ${this.lines.tableName} WHERE product=$1 AND loc_from=$2 
+        let sql = `SELECT SUM(qty_approved) as quantity FROM ${this.lines().tableName} WHERE product=$1 AND loc_from=$2 
         AND (status=$3 OR status=$4 ${include_proposal == true ? 'OR status=$5' : ''})`;
         let result = await this.pool.query({
             text: sql,
@@ -469,7 +381,7 @@ class WhInventory extends Model {
         }else{
             throw new Error("Product parameter missing");
         }
-        let rs = await this.lines.search(domains, {
+        let rs = await this.lines().search(domains, {
             //joins: [{to: 'wh.inventory', as: 'inv', by: 'inventory'}],
             includes: ['location'],
             fields: ['product', 'location.id'],
@@ -552,7 +464,7 @@ class WhInventory extends Model {
             if (location.warehouse != inv.source){
                 throw new Error('Vị trí không hợp lệ');
             }
-            let _line = await this.lines.findById(line.id);
+            let _line = await this.lines().findById(line.id);
             if (_line.inventory != id){
                 throw new Error('Invalid operation data');
             }
@@ -590,7 +502,7 @@ class WhInventory extends Model {
             }
             if (line._allocated){
                 for(let a of line._allocated){
-                    let source = await this.lines.findById(a.id);
+                    let source = await this.lines().findById(a.id);
                     if (source.location != line.loc_from){
                         throw new Error('Bad data');
                     }
@@ -619,11 +531,11 @@ class WhInventory extends Model {
                 await _client.query("BEGIN");
                 let _line = line;
                 //need to read again from database to make sure data integrity
-                let _current = await this.lines.findById(line.id);
+                let _current = await this.lines().findById(line.id);
                 //let unit = await Unit.findById(line.unit);
                 //line.qty_approved = Unit.to_base_quantity(unit, line._approved);
                 if (line.qty_approved == _current.qty_base){
-                    await this.lines.write({
+                    await this.lines().write({
                         id: line.id, 
                         status: this.line_status.SHIPPED.id,
                         qty_approved: line.qty_approved,
@@ -637,7 +549,7 @@ class WhInventory extends Model {
                     let remain = _current.qty_base - line.qty_approved;
                     let planned_unit = await Unit.findById(_current.unit);
                     //update old row quantity
-                    await this.lines.write({
+                    await this.lines().write({
                         id: line.id, 
                         //status: line.status, do not change.
                         qty_approved: 0,
@@ -652,7 +564,7 @@ class WhInventory extends Model {
                     _new_line.status = this.line_status.SHIPPED.id;
                     _new_line.loc_from = line.loc_from;
                     _new_line.ship_date = line.ship_date || effective_date;
-                    let rs = await this.lines.write(_new_line, {_client});
+                    let rs = await this.lines().write(_new_line, {_client});
                     _line = _new_line;
                     _line.id = rs.id;
                 }else{
@@ -702,8 +614,8 @@ class WhInventory extends Model {
                     lines: [],       
                 }
                 for(let l of changes){
-                    let source = await this.lines_out.search([['line', '=', l.id]]);
-                    let source_lines = await this.lines.search([['id', 'IN', source.map(s => s.line_source)]]);
+                    let source = await this.lines_out().search([['line', '=', l.id]]);
+                    let source_lines = await this.lines().search([['id', 'IN', source.map(s => s.line_source)]]);
                     for(let sl of source_lines){
                         let src = source.find(s => s.line_source == sl.id);
                         if (src.quantity == sl.qty_base){
@@ -718,7 +630,7 @@ class WhInventory extends Model {
                 }
                 //save
                 let rs = await this.write(inv_receive);
-                let lines = await this.lines.search([['inventory', '=', rs.id]]);
+                let lines = await this.lines().search([['inventory', '=', rs.id]]);
                 await this.receive(rs.id, lines);
             } catch (error) {
                 console.log(error);
@@ -742,7 +654,7 @@ class WhInventory extends Model {
     }
     async _update_status(inv, options){
         let query = {
-            text: `SELECT COUNT(*) as total, status FROM ${this.lines.tableName} WHERE inventory=$1 GROUP BY status`,
+            text: `SELECT COUNT(*) as total, status FROM ${this.lines().tableName} WHERE inventory=$1 GROUP BY status`,
             values: [inv.id]
         }
         let pool = options && options._client ? options._client : this.pool;
@@ -797,7 +709,7 @@ class WhInventory extends Model {
             if (real_instock < line.qty_approved){
                 throw new Error('Tồn kho không đủ')
             }else{
-                let lines = await this.lines.search([['product', '=', line.product], 
+                let lines = await this.lines().search([['product', '=', line.product], 
                 ['qty_instock', '>', 0], 
                 ['status', '=', this.line_status.RECEIVED.id],
                 ['location', '=', location]]);
@@ -827,7 +739,7 @@ class WhInventory extends Model {
             candidates = _can;
             let source_lines = Object.keys(count).map(id => parseInt(id));
             //make sure we have enough in stock
-            let lines = await this.lines.search([['id', 'IN', source_lines]]);
+            let lines = await this.lines().search([['id', 'IN', source_lines]]);
             let total_instock = lines.reduce((t, l) => { return t + l.qty_instock;}, 0);
             let need_sync = [];
             while (total_instock < line.qty_approved){
@@ -837,7 +749,7 @@ class WhInventory extends Model {
                 if (count[_id]){
                     continue;
                 }
-                let _line = await this.lines.findById(_id);
+                let _line = await this.lines().findById(_id);
                 lines.push(_line);
                 candidates.push({line_id: _id});
                 source_lines.push(parseInt(_id));
@@ -847,15 +759,15 @@ class WhInventory extends Model {
             for(let sl of lines){
                 let take = Math.min(sl.qty_instock, total);
                 //check owner
-                let source = await this.lines.findById(sl.id, options);
+                let source = await this.lines().findById(sl.id, options);
                 if (source.owner != line.owner){
                     throw new Error('Không thể xuất hàng của chủ hàng khác');
                 }
                 let result = await options._client.query({
-                    text: `UPDATE ${this.lines.tableName} SET qty_instock=qty_instock - $1 WHERE id=$2 RETURNING qty_instock as instock`,
+                    text: `UPDATE ${this.lines().tableName} SET qty_instock=qty_instock - $1 WHERE id=$2 RETURNING qty_instock as instock`,
                     values: [take, sl.id]
                 });
-                await this.lines_out.write({
+                await this.lines_out().write({
                     line: line.id, line_source: sl.id, quantity: take
                 },options);
                 result = result.rows[0];
@@ -904,15 +816,15 @@ class WhInventory extends Model {
             throw new Error('E101: Bad data');
         }
         for(let sl of allocated){
-            let source = await this.lines.findById(sl.id, options);
+            let source = await this.lines().findById(sl.id, options);
             if (source.owner != line.owner){
                 throw new Error('Không thể xuất hàng của chủ hàng khác');
             }
             let result = await options._client.query({
-                text: `UPDATE ${this.lines.tableName} SET qty_instock=qty_instock - $1 WHERE id=$2 RETURNING qty_instock as instock`,
+                text: `UPDATE ${this.lines().tableName} SET qty_instock=qty_instock - $1 WHERE id=$2 RETURNING qty_instock as instock`,
                 values: [sl.qty_select, sl.id]
             });
-            await this.lines_out.write({
+            await this.lines_out().write({
                 line: line.id, line_source: sl.id, quantity: sl.qty_select
             }, options);
             result = result.rows[0];
@@ -944,7 +856,7 @@ class WhInventory extends Model {
     }
 
     async sync_instock_queue(line_id, options){
-        let line = await this.lines.findById(line_id, options);
+        let line = await this.lines().findById(line_id, options);
         return this._sync_fifo_queue(line);
     }
 
@@ -992,7 +904,7 @@ class WhInventory extends Model {
             if (location.warehouse != inv.destination){
                 throw new Error('Vị trí không hợp lệ');
             }
-            let _line = await this.lines.findById(line.id);
+            let _line = await this.lines().findById(line.id);
             if (_line.inventory != id){
                 throw new Error('Invalid operation data');
             }
@@ -1074,13 +986,13 @@ class WhInventory extends Model {
             //update all or none
             await _client.query("BEGIN");
             for(let line of lines_new){
-                let r = await this.lines.write(line, {_client});
+                let r = await this.lines().write(line, {_client});
                 line.id = r.id;
                 history.info.lines.push({id: line.id, quantity: line.qty_approved});
             }
             //new_lines status are new, do not need to save in history.
             for(let line of lines_update){
-                await this.lines.write(line, {_client});
+                await this.lines().write(line, {_client});
             }
             await this._update_status(inv, {_client});
             await History.write(history, {_client});
@@ -1107,7 +1019,7 @@ class WhInventory extends Model {
         //validate each line
         let new_lines = [];
         for(let line of lines){
-            let _line = await this.lines.findById(line.id);
+            let _line = await this.lines().findById(line.id);
             if (_line.inventory != id){
                 throw new Error('Invalid operation data');
             }
@@ -1134,7 +1046,7 @@ class WhInventory extends Model {
             //update all or none
             await _client.query("BEGIN");
             for(let line of new_lines){
-                await this.lines.write(line, {_client});
+                await this.lines().write(line, {_client});
             }
             await this._update_status(inv, {_client});
             await _client.query("COMMIT");
@@ -1153,7 +1065,7 @@ class WhInventory extends Model {
         //validate each line
         let new_lines = [];
         for(let line of lines){
-            let _line = await this.lines.findById(line.id);
+            let _line = await this.lines().findById(line.id);
             if (_line.inventory != id){
                 throw new Error('Invalid operation data');
             }
@@ -1181,7 +1093,7 @@ class WhInventory extends Model {
             //update all or none
             await _client.query("BEGIN");
             for(let line of new_lines){
-                await this.lines.write(line, {_client});
+                await this.lines().write(line, {_client});
             }
             await this._update_status(inv, {_client});
             await _client.query("COMMIT");
@@ -1259,7 +1171,7 @@ class WhInventory extends Model {
                     }, options);
                 }
             }
-            current_lines = await this.lines.search([['inventory', '=', data.id]]);
+            current_lines = await this.lines().search([['inventory', '=', data.id]]);
             delete data.code;
             delete data.status;
             delete data.state;
@@ -1370,20 +1282,20 @@ class WhInventory extends Model {
             }
             inventories = await super.write(data, {_client});
             for(let line of should_removed){
-                await this.lines.remove([['id', '=', line.id]], {_client});
+                await this.lines().remove([['id', '=', line.id]], {_client});
             }
             for(let line of new_lines){
                 line.inventory = inventories.id;
                 line.owner = data.owner;
-                await this.lines.write(line, {_client});
+                await this.lines().write(line, {_client});
             }
             if (data.carrier && data.carrier.driver){
                 data.carrier.id = inventories.id;
-                await this.carrier.write(data.carrier, {_client});
+                await this.carriers().write(data.carrier, {_client});
             }
             if (data.buyer && data.buyer.customer){
                 data.buyer.id = inventories.id;
-                await this.buyer.write(data.buyer, {_client});
+                await this.buyers().write(data.buyer, {_client});
             }
             if (data.sale_order){
                 const OrderInv = this.db.getModel('sale.order.inventory');
@@ -1435,7 +1347,7 @@ class WhInventory extends Model {
         const statuses = Object.values(this.statuses);
         for(let i=0; i<records.length; i++){
             let record = records[i];
-            let items = await this.lines.search([['inventory', '=', records[i].id]], {
+            let items = await this.lines().search([['inventory', '=', records[i].id]], {
                 orderBy: 'product ASC',
                 includes: ['product', 'unit', 'location', 'loc_from'],
                 fields: ['wh_inventory_line.*', 'product.name', 'unit.display_name', 
@@ -1453,8 +1365,8 @@ class WhInventory extends Model {
             record.total_text = moneyToText(total_amount || 0);
             record.lines = items;
             record._status = statuses.find(s => s.id == record.status) || {text: record.status, id: record.status};
-            let carrier = await this.carrier.search([['wh_inventory_carrier.id', '=', record.id]], {includes: ['driver'], fields: ['wh_inventory_carrier.*', 'driver.mobile']});
-            let buyer = await this.buyer.search([['wh_inventory_buyer.id', '=', record.id]], {
+            let carrier = await this.carriers().search([['wh_inventory_carrier.id', '=', record.id]], {includes: ['driver'], fields: ['wh_inventory_carrier.*', 'driver.mobile']});
+            let buyer = await this.buyers().search([['wh_inventory_buyer.id', '=', record.id]], {
                 includes: ['customer'], fields: ['wh_inventory_buyer.*', 'customer.name']
             });
             if (carrier.length > 0){
@@ -1496,7 +1408,7 @@ class WhInventory extends Model {
         for(let i=0; i<records.length; i++){
             let record = records[i];
             record.status = statuses.find(s => s.id == record.status) || {text: record.status, id: record.status};
-            let items = await this.lines.search([['inventory', '=', records[i].id]], {
+            let items = await this.lines().search([['inventory', '=', records[i].id]], {
                 orderBy: 'id ASC',
                 includes: ['product', 'unit', 'location', 'loc_from'],
                 fields: ['wh_inventory_line.*', 'product.name', 'unit.display_name', 
@@ -1571,8 +1483,8 @@ class WhInventory extends Model {
             record.total_text = moneyToText(total_amount || 0);
             record.total_after_discount_text = moneyToText(total_after_discount || 0);
             record.lines = items;
-            let carrier = await this.carrier.search([['wh_inventory_carrier.id', '=', record.id]], {includes: ['driver'], fields: ['wh_inventory_carrier.*', 'driver.mobile']});
-            let buyer = await this.buyer.search([['wh_inventory_buyer.id', '=', record.id]], {
+            let carrier = await this.carriers().search([['wh_inventory_carrier.id', '=', record.id]], {includes: ['driver'], fields: ['wh_inventory_carrier.*', 'driver.mobile']});
+            let buyer = await this.buyers().search([['wh_inventory_buyer.id', '=', record.id]], {
                 includes: ['customer'], fields: ['wh_inventory_buyer.*', 'customer.name']
             });
             if (carrier.length > 0){
@@ -1638,7 +1550,7 @@ class WhInventory extends Model {
         });
         let rows = [];
         for(let inv of inventories){
-            let buyer = await this.buyer.first([['wh_inventory_buyer.id', '=', inv.id]]);
+            let buyer = await this.buyers().first([['wh_inventory_buyer.id', '=', inv.id]]);
             let customer = {};
             if (buyer){
                 customer = await Customer.findById(buyer.customer);

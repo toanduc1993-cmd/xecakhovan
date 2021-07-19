@@ -1,23 +1,5 @@
 const {Model, DATATYPES} = require('template-core').models;
-const { option } = require('yargs');
 const auth = require('../auth');
-
-class ProductUnit extends Model {
-    constructor(db){
-        super("product_units", {
-            product: {pk: true, datatype: DATATYPES.INTEGER, relationship: {to: 'product', ondelete: 'CASCADE'}, label: 'ID sản phẩm'},
-            unit: {pk: true, datatype: DATATYPES.INTEGER, relationship: {model: 'res.unit', ondelete: 'CASCADE'}, label: 'ID đơn vị'},
-        }, db);
-        this.name = "product.units";
-    }
-
-    permissions(){
-        return {
-            write: auth.MANAGE.id,
-            read: auth.VIEW.id
-        }
-    }
-}
 
 const PRODUCT_CODE_CHAR_0 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 const PRODUCT_CODE_CHAR_N = "ABCDEFGHJKLMNPQRSTUVWXYZ0123456789";
@@ -65,24 +47,9 @@ class Product extends Model {
             description: {datatype: DATATYPES.TEXT, label: "Mô tả"},
             tsv: {datatype: DATATYPES.TSVECTOR, label: "Text search"},
         }, db)
-        let attributeModel = db.getModel('product.attribute');
-        this.attributes = new Model("product_attribute_values", {
-            product_id: {pk: true, datatype: 'integer', relationship: {to: 'product', model: this}},
-            attribute_id: {pk: true, datatype: 'integer', relationship: {to: 'product_attribute', model: attributeModel}},
-            string_value: {datatype: "VARCHAR(500)"},
-            integer_value: {datatype: "integer"},
-            double_value: {datatype: "DOUBLE PRECISION"},
-            unit_id: {datatype: "integer", relationship: {to: "res_unit", model: unitModel}}
-        }, db);
-
-        //a product is associated with multiple packing units
-        this.units = new ProductUnit(db);
-        db.register_instance('product.units', this.units);
     }
     async init(){
         await super.init();
-        await this.attributes.init();
-
         await this.pool.query('CREATE INDEX product_tsidx ON product USING GIN (tsv)');
         await this.pool.query(`CREATE TRIGGER product_tsv_update BEFORE INSERT OR UPDATE
         ON product FOR EACH ROW EXECUTE PROCEDURE
@@ -115,9 +82,13 @@ tsvector_update_trigger(tsv, 'public.vn', name);
     }
     async sync(){
         await super.sync();
-        await this.attributes.sync();
     }
-
+    units(){
+        return this.db.getModel('product.units');
+    }
+    attributes(){
+        return this.db.getModel('product.attribute.values');
+    }
     permissions(){
         return {
             read: true,
@@ -163,7 +134,7 @@ tsvector_update_trigger(tsv, 'public.vn', name);
         if (args.attributes && args.attributes.length){
             for(let attribute of args.attributes){
                 if (attribute._remove === true){
-                    await this.attributes.remove([['product_id', '=', rs.id], ['attribute_id', '=', attribute.attribute_id]])
+                    await this.attributes().remove([['product_id', '=', rs.id], ['attribute_id', '=', attribute.attribute_id]])
                 }else{
                     let record = {
                         _update: attribute._update,
@@ -175,22 +146,23 @@ tsvector_update_trigger(tsv, 'public.vn', name);
                         case 'integer': record.integer_value = parseInt(attribute.value); break;
                         default: record.string_value = attribute.value.toString(); break;
                     }
-                    await this.attributes.write(record,{return: false});
+                    await this.attributes().write(record,{return: false});
                 }
             }
         }
         if (args.units){
+            const Unit = await this.units();
             args.units = args.units.filter(u => !!u);
-            let current_units = await this.units.search([['product', '=', rs.id]]);
+            let current_units = await Unit.search([['product', '=', rs.id]]);
             for(let unit of current_units){
                 if (!args.units.find(u => u == unit.unit)){
-                    await this.units.remove([['product', '=', rs.id], ['unit', '=', unit.unit]]);
+                    await Unit.remove([['product', '=', rs.id], ['unit', '=', unit.unit]]);
                 }else{
                     args.units = args.units.filter(u => u != unit.unit);
                 }
             }
             for(let unit of args.units){
-                await this.units.write({product: rs.id, unit}, {return: false});
+                await Unit.write({product: rs.id, unit}, {return: false});
             }
         }
         return rs;
@@ -200,7 +172,7 @@ tsvector_update_trigger(tsv, 'public.vn', name);
         if (!parseInt(product)){
             return []
         }
-        let units = await this.units.search([['product', '=', product]], {
+        let units = await this.units().search([['product', '=', product]], {
             includes: ['unit'],
             fields: ['unit.id', 'unit.display_name', 'unit.factor', 'unit.rate']
         });
@@ -214,7 +186,7 @@ tsvector_update_trigger(tsv, 'public.vn', name);
     }
 
     async get_base_unit(product){
-        let unit = await this.units.search([['product', '=', product], ['unit.factor', '=', 1]], 
+        let unit = await this.units().search([['product', '=', product], ['unit.factor', '=', 1]], 
             {includes: ['unit'], fields: ['unit.id', 'unit.display_name', 'unit.factor', 'unit.rate']});
         if (unit.length){
             return {
@@ -232,7 +204,7 @@ tsvector_update_trigger(tsv, 'public.vn', name);
         const Inventory = this.db.getModel('wh.inventory');
         let records = await super.search(domains, options);
         for(let i=0; i<records.length; i++){
-            let items = await this.attributes.search([['product_id', '=', records[i].id]], 
+            let items = await this.attributes().search([['product_id', '=', records[i].id]], 
                 {includes: ['unit_id', 'attribute_id'], 
                 fields: ['string_value', 'integer_value', 'double_value', 'unit_id.id', 'attribute_id.id',
                     'unit_id.display_name', 'attribute_id.display_name', 'attribute_id.datatype']});
@@ -251,7 +223,7 @@ tsvector_update_trigger(tsv, 'public.vn', name);
                     value
                 }
             });
-            let units = await this.units.search([['product', '=', records[i].id]], {
+            let units = await this.units().search([['product', '=', records[i].id]], {
                 includes: ['unit'],
                 fields: ['unit.id', 'unit.display_name', 'unit.factor']
             });
@@ -286,7 +258,7 @@ tsvector_update_trigger(tsv, 'public.vn', name);
         const Inventory = this.db.getModel('wh.inventory');
         for(let r of records){
             if (options.include_base_unit){
-                let unit = await this.units.search([['product', '=', r.id], ['unit.factor', '=', 1]], {includes: ['unit'], fields: ['unit.id', 'unit.display_name']});
+                let unit = await this.units().search([['product', '=', r.id], ['unit.factor', '=', 1]], {includes: ['unit'], fields: ['unit.id', 'unit.display_name']});
                 if (unit.length){
                     r.base_unit = {
                         id: unit[0].unit_id, name: unit[0].unit_display_name

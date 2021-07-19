@@ -16,6 +16,8 @@ var root = {
         'tp.order.wh',
         'tp.inventory',
         'tp.report',
+        'tp.order.line',
+        'tp.trip.line',
     ]
 };
 root.install = async function(db){
