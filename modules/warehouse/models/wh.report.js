@@ -338,16 +338,18 @@ class WhReport extends Model {
         ${args.party ? ', s.name AS party': ''}
         FROM wh_inventory_line i 
         JOIN wh_inventory t ON i.inventory = t.id
+        JOIN wh_location l ON i.location = l.id
         ${args.party ? 'LEFT JOIN product_supplier s ON t.supplier=s.id' : ''}
-        WHERE t.destination=$1 AND i.receive_date >= $2 AND i.receive_date <= $3 AND i.status=3 AND i.product=$4 ${owner > 0 ? 'AND i.owner=$5': ''}
+        WHERE l.warehouse=$1 AND i.receive_date >= $2 AND i.receive_date <= $3 AND i.status=3 AND i.product=$4 ${owner > 0 ? 'AND i.owner=$5': ''}
         UNION
         SELECT i.id, i.inventory, t.code, t.reference, i.product, -i.qty_approved as quantity, i.ship_date as effective_date
         ${args.party ? ', c.name AS party': ''}
         FROM wh_inventory_line i 
         JOIN wh_inventory t ON i.inventory = t.id
+        JOIN wh_location l ON i.loc_from = l.id
         ${args.party ? `LEFT JOIN wh_inventory_buyer b ON t.id=b.id
         LEFT JOIN wh_customer c ON b.customer=c.id` : ''}
-        WHERE t.source=$1 AND i.ship_date >= $2 AND i.ship_date <= $3 AND i.product=$4 AND (i.status=3 OR i.status=2) ${owner > 0 ? 'AND i.owner=$5': ''}`;
+        WHERE l.warehouse=$1 AND i.ship_date >= $2 AND i.ship_date <= $3 AND i.product=$4 AND (i.status=3 OR i.status=2) ${owner > 0 ? 'AND i.owner=$5': ''}`;
         
         let bet = await this._query(bet_sql, bet_val);
         let result = [{
