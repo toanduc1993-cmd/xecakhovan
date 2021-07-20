@@ -63,9 +63,7 @@ ctrl.unit_category = async function (req, res, next){
 ctrl.manufacturer = async function (req, res, next){
     try{
         req.required(_actions.VIEW_MANUFACTURER);
-        let units = await req.db.search('product.manufacturer', [], {fields: ['id', 'code', 'name']})
         res.render('product:manufacturer', {
-            units
         })
     }catch(e){
         next(e)
