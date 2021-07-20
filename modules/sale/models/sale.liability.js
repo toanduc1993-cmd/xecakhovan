@@ -29,7 +29,7 @@ class SaleLiability extends Model {
             collected_amount: {datatype: DATATYPES.FLOAT, required, label: "Đã trả", default: 0},
             status: {datatype: DATATYPES.SMALLINT, required, label: "Trạng thái"},
             notes: {datatype: DATATYPES.TEXT, label: "Ghi chú"},
-            effective_date: {datatype: DATATYPES.TIMESTAMPTZ, label: "Ngày hiệu lực"},
+            effective_date: {datatype: DATATYPES.TIMESTAMPTZ, label: "Ngày chứng từ"},
             sale_order: {datatype: DATATYPES.INTEGER, required, label: 'Đơn hàng', relationship: {model: 'sale.order', ondelete: "CASCADE"}},
             inventory: {datatype: DATATYPES.INTEGER, required, label: 'Phiếu xuất/nhập', relationship: {model: 'wh.inventory', ondelete: "CASCADE"}},
             owner: {datatype: DATATYPES.INTEGER, required, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
@@ -72,6 +72,27 @@ class SaleLiability extends Model {
             }
             return prev + (cur.price - cur.discount) * cur.quantity * (1 + cur.vat / 100);
         }, 0);
+    }
+
+    /**
+     * Increase collected amount, update status if needed.
+     * @param {*} client 
+     * @param {*} id 
+     * @param {*} amount 
+     * @returns 
+     */
+    async _increase_payment(client, id, amount){
+        let rs = await client.query({
+            text: `UPDATE ${this.tableName} SET collected_amount=collected_amount+$2 WHERE id=$1 RETURNING collected_amount, amount`,
+            values: [id, amount]
+        })
+        let row = rs.rows[0];
+        if (row.collected_amount > row.amount){
+            throw new Error('Không thể thanh toán nhiều hơn số còn nợ');
+        }else if (row.collected_amount == row.amount){
+            await this._write({id, status: status.PAID}, {_client: client});
+        }
+        return rs.rows[0];
     }
 
     async write(data, options){

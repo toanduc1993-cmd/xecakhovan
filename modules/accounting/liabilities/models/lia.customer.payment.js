@@ -8,12 +8,14 @@ class LiaFundTransfer extends Model {
     constructor(db) {
         super("lia_customer_payment", {
             id: { datatype: "serial", label: "ID", pk: true },
+            code: {datatype: DATATYPES.SHORT_STRING, required, label: "Mã"},
             customer: { datatype: DATATYPES.INTEGER, label: "Khách hàng", required, relationship: { model: 'wh.customer' } },
             amount: { datatype: DATATYPES.FLOAT, label: "Giá trị", required },
             value: { datatype: DATATYPES.FLOAT, label: "Còn lại", required },
             payment_method: { datatype: DATATYPES.SMALLINT, label: "Phương thức TT", required },
             notes: { datatype: DATATYPES.TEXT, label: "Ghi chú" },
             deleted: { datatype: DATATYPES.BOOLEAN, label: "Đã xóa", required, default: false },
+            effective_date: {datatype: DATATYPES.TIMESTAMPTZ, label: "Ngày chứng từ"},
         }, db);
     }
     permissions() {
@@ -28,36 +30,51 @@ class LiaFundTransfer extends Model {
         return "TT"+numeral(id).format('000000');
     }
 
-    pay(args) {
+    async write(args, options){
+        if (!args.id){
+            const Sequence = this.db.getModel('res.sequence');
+            args.code = await Sequence.gen('lia.customer.payment', args);
+        }
+        return this._write(args, options);
+    }
+
+    async pay(args) {
         const Order = this.db.getModel('sale.order', this.context);
         const History = this.db.getModel('sale.order.history');
         const Detail = this.db.getModel('lia.customer.payment_detail');
+        const OrderLia = this.db.getModel('sale.liability');
         let _client = await this.pool.connect();
+        args.orders = args.orders.filter(o => o.amount > 0);
         await _client.query("BEGIN");
         try {
             args.value = 0;
+            args.deleted = false;
+            if (args.effective_date){
+                args.effective_date = moment(args.effective_date).endOf('date').toDate();
+            }else{
+                args.effective_date = new Date();
+            }
             let rs = await this.write(args, {_client});
             let used = 0;
             for(let order of args.orders){
-                let _order = await Order.findById(order.id);
-                if (_order.total_receivable > _order.received){
-                    let r = await Order._increase_payment(_client, _order.id, order.amount);
-                    if (r.received > r.total_receivable){
-                        throw new Error("Invalid payment");
-                    }
+                let _order = await OrderLia.findById(order.id);
+                if (_order.amount > _order.collected_amount){
+                    await OrderLia._increase_payment(_client, _order.id, order.amount);
+                    let r = await Order._increase_payment(_client, _order.sale_order, order.amount);
                     used += order.amount;
-                    await Order._write({id, payment_status: r.received == r.total_receivable ? 80 : 20}, {_client});
+                    await Order._write({id: _order.sale_order, payment_status: r.received >= r.total_receivable ? 80 : 20}, {_client});
                     await History.write({
-                        order_id: _order.id,
+                        order_id: _order.sale_order,
                         category: 'payment.confirm',
-                        action: `Thanh toán từ phiếu thu ${code(rs.id)}: ` + numeral(order.amount).format('0,0.00') + '₫',
+                        action: `Thanh toán từ phiếu thu ${this.code(rs.id)}: ` + numeral(order.amount).format('0,0.00') + '₫',
                         who: this.user.username,
                         info: {amount: order.amount, payment: rs.id}
                     }, {_client});
                     await Detail.write({
                         payment: rs.id, 
                         amount: args.amount, 
-                        order_id: _order.id, 
+                        order_id: _order.sale_order, 
+                        sale_liability: _order.id,
                         reference: _order.code
                     }, {_client});
                 }
@@ -65,7 +82,7 @@ class LiaFundTransfer extends Model {
             let value = args.amount - used;
             if (value > 0){
                 //in most case, this will not be reached.
-                await this.write({id: rs.id, value});
+                await this._write({id: rs.id, value}, {_client});
             }
             await _client.query("COMMIT");
             _client.emit('committed');
@@ -78,7 +95,6 @@ class LiaFundTransfer extends Model {
             _client.release();
         }
     }
-
 }
 
 module.exports = LiaFundTransfer;

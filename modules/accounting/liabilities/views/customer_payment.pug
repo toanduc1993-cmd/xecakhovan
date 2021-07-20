@@ -12,9 +12,12 @@ script(type="text/x-template", id="tpl-customer-payment")
         label.col-md-2.col-form-label Thu từ khách 
         .col-md-4
           cleave.form-control.text-right(numeral="true", v-model.number="model.amount", @input="amount_change")
-        label.col-md-2.col-form-label Phương thức
+        label.col-md-2.col-form-label Phương thức TT
         .col-md-4
-          input.form-control
+          select.form-control(v-model="model.payment_method")
+            option(value="1") Chuyển khoản/UNC
+            option(value="2") Tiền mặt
+            option(value="3") Séc
       .form-group.row
         label.col-md-2.col-form-label Còn nợ 
         .col-md-4
@@ -22,7 +25,7 @@ script(type="text/x-template", id="tpl-customer-payment")
         
     .col-md-4
       .form-group
-        textarea.form-control(rows="5", placeholder="Ghi chú")
+        textarea.form-control(rows="5", placeholder="Ghi chú", v-model="model.notes")
 
     .col-md-12.my-datatable
         table.table.table-striped.table-hover
@@ -40,7 +43,7 @@ script(type="text/x-template", id="tpl-customer-payment")
               td {{item.created_at | datetime}}
               td.text-right {{item.total_receivable | number}}
               td.text-right {{item.received | number}}
-              td.text-right {{item.received | number}}
+              td.text-right {{item.remain | number}}
               td.editable 
                 cleave(numeral="true", v-model.number="item.amount").text-right
             tr
@@ -66,7 +69,11 @@ script.
         },
         orders: [],
         lib: {liabilities: 0},
-        model: {amount: 0},
+        model: {
+          amount: 0, 
+          payment_method: 1,
+          notes: '',
+          customer: this.customer},
       }
     },
     computed: {
@@ -106,23 +113,43 @@ script.
           }
         }
       },
+      pay(){
+        this.model.orders = this.orders;
+        this.model.customer = this.customer;
+        this.$execute('lia.customer.payment', 'pay', [this.model]).then(res => {
+          if (res.body.ok){
+            toastr.success("Thành công");
+            this.get_liabilities(this.customer);
+            this.get_orders(this.customer);
+            this.model.amount = 0;
+            //hide?
+          }else{
+            toastr.error(res.body.message);
+          }
+        }).catch(res => {
+          toastr.error(res.body.message);
+        })
+      },
       get_liabilities(customer){
         this.$execute('lia.customer', 'search', [[['customer', '=', customer]]]).then(res => {
           if (res.body.ok){
-            this.lib = res.body.result[0];
+            this.lib = res.body.result[0] || {liabilities: 0};
           }
         })
       },
       get_orders(customer){
-        this.$execute('sale.order', 'search', [
-            [['payment_status', '<>', 80], ['customer', '=', customer], ['status.accountable', '=', true]],
+        this.$execute('sale.liability', 'search', [
+            [['status', '<>', 90], ['sale_order.customer', '=', customer]],
             {
               joins: [
-                {to: 'lia.so.status', as: 'status', by: 'status'}]
+                {to: 'sale.order', as: 'sale_order', by: 'sale_order'}]
             }
           ]).then(res => {
           if (res.body.ok){
             this.orders = res.body.result.map(r => {
+              r.total_receivable = r.amount;
+              r.received = r.collected_amount;
+              r.remain = r.amount - r.collected_amount;
               r.amount = 0;
               return r;
             });

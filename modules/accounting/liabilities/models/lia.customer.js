@@ -25,7 +25,9 @@ class LiaLiabilities extends Model {
     async sync(){
         return this.pool.query('CREATE OR REPLACE VIEW ' + this._view_sql());
     }
-
+    async _drop(){
+        return this.pool.query('DROP VIEW IF EXISTS vw_acc_customer');
+    }
     permissions(){
         return {
             read: auth.VIEW,

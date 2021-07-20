@@ -11,18 +11,70 @@ class LiaLiabilities extends Model {
     }
     _view_sql(){
         return `vw_acc_liabilities AS
-        SELECT o.total_receivable AS amount, o.received, o.customer, 0::float as returned_amount, 
-            'Đơn hàng' as type, o.code, o.created_at
-        FROM sale_order o 
-        JOIN lia_so_status s ON o.status = s.id
-        WHERE s.accountable = true`;
+        SELECT 
+            l.amount,
+            l.collected_amount as received,
+            o.customer as customer,
+            0::float as returned_amount, 
+            'Đơn hàng' as type, 
+            l.code as code, 
+            l.created_at,
+            l.effective_date
+        FROM sale_liability l
+        JOIN sale_order o ON l.sale_order = o.id
+        WHERE l.status <> 90 AND l.effective_date IS NOT NULL
+        UNION
+        SELECT
+            -p.amount as amount,
+            -p.amount as received,
+            p.customer,
+            0::float as returned_amount, 
+            'Thanh toán' as type, 
+            p.code as code, 
+            p.created_at,
+            p.effective_date
+        FROM lia_customer_payment p
+        WHERE p.deleted = false`;
     }
     async init(){
+        return this.pool.query('CREATE VIEW ' + this._view_sql());
+    }
+    async _drop(){
+        return this.pool.query('DROP VIEW IF EXISTS vw_acc_liabilities');
+    }
+    async sync(){
         return this.pool.query('CREATE OR REPLACE VIEW ' + this._view_sql());
     }
 
-    async sync(){
-        return this.pool.query('CREATE OR REPLACE VIEW ' + this._view_sql());
+    async liabilities_before(customer, date){
+        let rs = await this.pool.query({
+            text: `SELECT SUM(amount) as amount FROM ${this.tableName} WHERE customer=$2 AND effective_date <= $1`,
+            values: [date, customer]
+        });
+        if (!rs.rows.length){
+            return 0;
+        }
+        return rs.rows[0].amount || 0;
+    }
+
+    async _search_with_remain(domains, opts){
+        let rs = await this._search(domains, opts);
+        let first = rs[0];
+        if (!first) return rs;
+        let last_liabilities = await this.liabilities_before(first.customer, first.effective_date || first.created_at);
+        first.liabilities = last_liabilities;
+        for(let i=1; i<rs.length; i++){
+            let row = rs[i];
+            row.liabilities = last_liabilities - rs[i-1].amount;
+        }
+        return rs;
+    }
+
+    search(domains, options){
+        if (options.calculate_liabilities){
+            return this._search_with_remain(domains, options);
+        }
+        return this._search(domains, options);
     }
 
     permissions(){

@@ -564,7 +564,7 @@ class Model {
             sql.values = fields.map(f => args[f]);
             //check if someone else modified the record
             if (this.fields.id) { //this.fields.updated_at
-                let dbrecord = await this.findOne(_domains);
+                let dbrecord = await this.findOne(_domains, {_client: options._client});
                 //should await?
                 this.beforeUpdate(args, dbrecord);
                 let updated_fields = [];

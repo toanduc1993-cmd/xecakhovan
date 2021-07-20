@@ -15,13 +15,15 @@ var root = {
         'lia.so.status',
         'lia.liabilities',
         'lia.customer',
+        'lia.customer.payment',
+        'lia.customer.payment_detail',
     ]
 };
 root.install = async function(db){
     const Setting = db.getModel('res.setting');
     const Enum = db.getModel('res.enum');
     const enums = [
-        //{id: 'sale.order.seq',name: 'Đơn hàng',module: 'sale',category: Enum.categories.SEQUENCE,evalue: 'sale.order.seq',description: ""},
+        {id: 'lia.customer.payment.seq',name: 'Phiếu thanh toán', module: 'accounting',category: Enum.categories.SEQUENCE,evalue: 'lia.customer.payment',description: ""},
     ]
     const settings = [
         //{id: 'sale.default_vat', name: 'VAT mặc định (%)', description: '', category: 'sale.default', module: 'sale',datatype:'number', _value: '10'},

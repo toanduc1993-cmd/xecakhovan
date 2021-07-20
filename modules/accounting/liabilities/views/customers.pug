@@ -59,9 +59,9 @@ block main
           h5.modal-title Chi tiết công nợ khách hàng
           button.close(type='button', data-dismiss='modal', aria-hidden='true')
         .modal-body
-          customer-liabilities(:customer="customer")          
+          customer-liabilities(:customer="customer", ref="dlview")          
         .modal-footer
-          button.btn.btn-default(type='button', data-dismiss='modal') Hủy
+          button.btn.btn-default(type='button', data-dismiss='modal') Đóng
   #dl_payment.modal(data-backdrop='static', aria-hidden='false')
     .modal-dialog.modal-xl
       .modal-content
@@ -69,9 +69,10 @@ block main
           h5.modal-title Thanh toán
           button.close(type='button', data-dismiss='modal', aria-hidden='true')
         .modal-body
-          customer-payment(:customer="customer")          
+          customer-payment(:customer="customer", ref="dlpayment")          
         .modal-footer
-          button.btn.btn-default(type='button', data-dismiss='modal') Hủy
+          button.btn.btn-success(type='button', @click="dlpayment_pay") Thanh toán
+          button.btn.btn-default(type='button', data-dismiss='modal') Đóng
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   link(rel='stylesheet', href='/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.css')
@@ -106,8 +107,15 @@ block script
       },
       methods: {
         dlview_show(item){
+          var refresh = this.customer == item.customer;
           this.customer = item.customer;
           $('#dl_view').modal('show');
+          if (refresh){
+            this.$refs.dlview.refresh();
+          }
+        },
+        dlpayment_pay(){
+          this.$refs.dlpayment.pay();
         },
         dlpayment_show(item){
           this.customer = item.customer;
