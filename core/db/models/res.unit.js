@@ -67,11 +67,17 @@ class ResourceUnit extends Model {
         }
     }
     to_unit_quantity(unit, base_quantity){
+        let q;
         if (unit.rate > 1){
-            return base_quantity * unit.rate;
+            q = base_quantity * unit.rate;
         }else{
-            return base_quantity / unit.factor;
+            q = base_quantity / unit.factor;
         }
+        //round the quantity.
+        //TODO: precision is differ for each unit.
+        let precision = 100;
+        q = Math.floor(q * precision) / precision;
+        return q;
     }
 }
 
