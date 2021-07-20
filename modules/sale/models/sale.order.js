@@ -930,7 +930,8 @@ class SaleOrder extends Model {
         
         let created = await LiabilityLine.count_created(order.id);
         for(let line of lines){
-            line.quantity = parseInt(line.quantity);
+            //parse number and round to 2 digits
+            line.quantity = Math.floor(parseFloat(line.quantity) * 100) / 100;
             let c = created.find(l => l.id == line.order_line_id);
             if (c && c.quantity + line.quantity > c.qty_max){
                 throw new Error('Số lượng vượt quá số lượng trong đơn hàng');
