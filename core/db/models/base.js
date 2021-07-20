@@ -413,8 +413,13 @@ class Model {
         let result = await pool.query(sql);
         return result.rows;
     }
-    search(domains, opts){
-        return this._search(domains, opts)
+    async search(domains, opts){
+        try{
+            return this._search(domains, opts)
+        }catch(e){
+            //throw error here for easy track
+            throw e;
+        }
     }
     async count(domains, options) {
         options = options || {};
