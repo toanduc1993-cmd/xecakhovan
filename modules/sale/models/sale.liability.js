@@ -165,6 +165,14 @@ class SaleLiability extends Model {
             }
         }
     }
+
+    async search(domains, opts){
+        let rs = await super.search(domains, opts);
+        for(let r of rs){
+            r._status = status._properties[r.status] || {};
+        }
+        return rs;
+    }
 }
 
 module.exports = SaleLiability;

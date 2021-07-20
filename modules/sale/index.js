@@ -120,6 +120,10 @@ nav.register([
     },
     {parent: 'root', id: 'sale-returns', url: 'sale-returns', text: 'Trả hàng', p: p.MANAGE},
     {parent: 'root', id: 'sale-customers', url: 'wh-customers', text: 'Khách hàng', p: p.MANAGE_CUSTOMER},
+    {parent: 'root', id: 'sale-lia', url: "#", text: 'Công nợ', children: [
+        {text: 'Phiếu công nợ', id: 'sale-lia-list', url: 'sale-get', p: p.LIA_VIEW, params: {folder: 'liabilities', file: 'list'}},
+        ]
+    },
     {parent: 'root', id: 'sale-setting', url: "#", text: 'Cài đặt', children: [
             {text: 'Bảng giá', id: 'sale-price', url: 'sale-price', p: p.PRICE},
             {text: 'Chung', id: 'sale-setting-general', url: 'sale-get', params: {folder: 'settings', file: 'general'}, p: p.MANAGE},
