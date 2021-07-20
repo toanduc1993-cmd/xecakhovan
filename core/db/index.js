@@ -62,8 +62,10 @@ class Db extends EventEmitter {
 
     register(name, _class){
         this.models.push(name);
-        this[name] = new _class(this);
+        let instance = new _class(this);
+        this[name] = instance;
         this[name].name = name;
+        instance.on_registered(this);
     }
 
     register_instance(name, obj){

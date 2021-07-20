@@ -105,7 +105,7 @@ block main
                           input(type="checkbox", v-model="item.selected")
                           span
                       td {{index+1}}
-                      td(is="product", v-model="item.product", @change="product_change", :text="item.product_name", :product_args="product_args")
+                      td(is="product", v-model="item.product", @change="product_change", :text="item.product_display_name", :product_args="product_args")
                       td.editable
                         input(v-model.number="item.quantity")
                       td.text-right
@@ -365,6 +365,9 @@ block script
               }
               l.price = product.price || product.list_price;
               l.vat = product.vat;
+              l.product_code = product.code;
+              l.product_name = product.name;
+              l.product_display_name = product.display_name;
             }
           }
           let empty = this.model.lines.filter(l => !l.product);
@@ -474,6 +477,7 @@ block script
               res.data.lines = res.data.lines.map(l => {
                 l.selected = false;
                 l.edit = false;
+                l.product_display_name = l.product_code + "." + l.product_name;
                 return l;
               })
               res.data.lines = res.data.lines;

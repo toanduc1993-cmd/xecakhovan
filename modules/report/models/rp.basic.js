@@ -28,6 +28,7 @@ class PurchaseTpOrder extends Model {
     }
 
     models(){
+        console.log(this.db.models);
         return this.db.models.map(m => {
             return {
                 id: m,

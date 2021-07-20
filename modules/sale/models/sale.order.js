@@ -590,7 +590,8 @@ class SaleOrder extends Model {
         const SaleOrderReturn = this.db.getModel('sale.order.return');
         for(let record of records){
             if (record.status){
-                record.status_text = status._properties[record.status].text;
+                let _status = status._properties[record.status];
+                record.status_text = _status ? _status.text : record.status;
             }
             if (record.payment_method){
                 record.payment_method_text = payment_method._properties[record.payment_method].text;

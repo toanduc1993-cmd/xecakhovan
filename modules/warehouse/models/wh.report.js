@@ -78,6 +78,19 @@ class WhReport extends Model {
     }
     async _read_for_print(domains, opts, req){
         const Product = this.db.getModel('product');
+        const Warehouse = this.db.getModel('wh.warehouse');
+        let warehouse = parseInt(req.query.id);
+        let wh = await Warehouse.findById(warehouse);
+        
+        let owner = 0;
+        let own = {};
+
+        if(!isNaN(req.query.owner)) {
+            owner = parseInt(req.query.owner);
+            const Storer = this.db.getModel('wh.storer', this.context);
+            own = await Storer.findById(owner);
+        }
+
         if (opts.xnt){
             let {warehouse, start, end} = req.query;
             if (!warehouse || !start || !end){
@@ -87,8 +100,8 @@ class WhReport extends Model {
             }
             start = moment.unix(start).toDate();
             end = moment.unix(end).toDate();
-            let pre = await this.instock_to_date(warehouse, start);
-            let bet = await this.inventory_between(warehouse, start, end);
+            let pre = await this.instock_to_date(warehouse, start, owner);
+            let bet = await this.inventory_between(warehouse, start, end, owner);
 
             let result = {};
             for(let line of pre){
@@ -118,16 +131,16 @@ class WhReport extends Model {
                 start,
                 end,
                 items,
+                warehouse_name: wh.name,
+                owner_name: own ? own.name : ''
             }]
         }
-        let warehouse = req.query.id;
         if (!warehouse){
             return [{
                 items: [], warehouse: {}
             }]
         }
-        const Warehouse = this.db.getModel('wh.warehouse');
-        let wh = await Warehouse.findById(warehouse);
+        let arr = [3, warehouse];
         let sql = `
         WITH l AS (
             SELECT l.owner, l.product, l.location, l.expired_date, SUM(l.qty_instock) as qty_instock 
@@ -141,10 +154,29 @@ class WhReport extends Model {
         JOIN wh_location w ON l.location = w.id
         LEFT JOIN product p ON l.product=p.id
         LEFT JOIN wh_storer s ON s.id = l.owner
-        WHERE w.warehouse=$2
+        WHERE w.warehouse=$2 
         ORDER BY l.product, l.expired_date`
+
+        if(owner > 0) {
+            sql = `
+            WITH l AS (
+                SELECT l.owner, l.product, l.location, l.expired_date, SUM(l.qty_instock) as qty_instock 
+                FROM wh_inventory_line l 
+                WHERE l.qty_instock > 0 AND l.status=$1
+                GROUP BY l.owner, l.product, l.location, l.expired_date
+                )
+            SELECT 
+                l.product, p.name, p.code, qty_instock, l.expired_date, w.code as location, s.name as owner 
+            FROM l
+            JOIN wh_location w ON l.location = w.id
+            LEFT JOIN product p ON l.product=p.id
+            LEFT JOIN wh_storer s ON s.id = l.owner
+            WHERE w.warehouse=$2 AND l.owner = $3
+            ORDER BY l.product, l.expired_date`
+            arr = [3, warehouse, owner];
+        }
         
-        let rows = await this._query(sql, [3, warehouse]);
+        let rows = await this._query(sql, arr);
         rows.map(r => {
             r.warehouse = wh.name;
             return r;
@@ -306,16 +338,18 @@ class WhReport extends Model {
         ${args.party ? ', s.name AS party': ''}
         FROM wh_inventory_line i 
         JOIN wh_inventory t ON i.inventory = t.id
+        JOIN wh_location l ON i.location = l.id
         ${args.party ? 'LEFT JOIN product_supplier s ON t.supplier=s.id' : ''}
-        WHERE t.destination=$1 AND i.receive_date >= $2 AND i.receive_date <= $3 AND i.status=3 AND i.product=$4 ${owner > 0 ? 'AND i.owner=$5': ''}
+        WHERE l.warehouse=$1 AND i.receive_date >= $2 AND i.receive_date <= $3 AND i.status=3 AND i.product=$4 ${owner > 0 ? 'AND i.owner=$5': ''}
         UNION
         SELECT i.id, i.inventory, t.code, t.reference, i.product, -i.qty_approved as quantity, i.ship_date as effective_date
         ${args.party ? ', c.name AS party': ''}
         FROM wh_inventory_line i 
         JOIN wh_inventory t ON i.inventory = t.id
+        JOIN wh_location l ON i.loc_from = l.id
         ${args.party ? `LEFT JOIN wh_inventory_buyer b ON t.id=b.id
         LEFT JOIN wh_customer c ON b.customer=c.id` : ''}
-        WHERE t.source=$1 AND i.ship_date >= $2 AND i.ship_date <= $3 AND i.product=$4 AND (i.status=3 OR i.status=2) ${owner > 0 ? 'AND i.owner=$5': ''}`;
+        WHERE l.warehouse=$1 AND i.ship_date >= $2 AND i.ship_date <= $3 AND i.product=$4 AND (i.status=3 OR i.status=2) ${owner > 0 ? 'AND i.owner=$5': ''}`;
         
         let bet = await this._query(bet_sql, bet_val);
         let result = [{

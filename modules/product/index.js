@@ -13,6 +13,8 @@ var root = {
     models: [
         'product.attribute','product.category', 'product.manufacturer', 'product', 'product.supplier', 'product.price.history',
         'supplier.product',
+        'product.units',
+        'product.attribute.values',
     'product.crawlmap']
 };
 root.install = async function(db){
