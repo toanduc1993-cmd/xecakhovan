@@ -13,10 +13,10 @@ var root = {
     router: core.Router(),
     models: [
         'lia.so.status',
-        'lia.liabilities',
-        'lia.customer',
         'lia.customer.payment',
         'lia.customer.payment_detail',
+        'lia.liabilities',
+        'lia.customer',
     ]
 };
 root.install = async function(db){

@@ -137,13 +137,8 @@ class WhInventory extends Model {
     buyers(){
         return this.db.getModel('wh.inventory.buyer');
     }
-    async init(){
-        await super.init();
-        await this._create_view();
-    }
     async sync(){
         await super.sync();
-        await this._create_view();
         const Enum = this.db.getModel('res.enum');
         await Enum.write({
             id: 'wh.printable.receive',
@@ -203,16 +198,6 @@ class WhInventory extends Model {
         })
     }
 
-    _create_view(){
-        let text = `DROP VIEW IF EXISTS vw_inventory_instock;
-        CREATE VIEW vw_inventory_instock AS
-        SELECT id, qty_approved as quantity, product, location, inventory, 1 as status, receive_date as effective_date, owner
-        FROM ${this.lines().tableName} WHERE location IS NOT NULL AND status=3
-        UNION
-        SELECT id, -qty_approved as quantity, product, loc_from as location, inventory, status, ship_date as effective_date, owner 
-        FROM ${this.lines().tableName} WHERE loc_from IS NOT NULL AND status IN (2,3,9)`
-        return this.pool.query(text);
-    }
     async _count_inbound(product, location){
         let sql = `SELECT SUM(qty_approved) as quantity FROM ${this.lines().tableName} WHERE product=$1 AND location=$2 AND status=$3`;
         let result = await this.pool.query({
