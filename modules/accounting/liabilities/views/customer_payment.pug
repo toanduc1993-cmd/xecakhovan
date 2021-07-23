@@ -12,17 +12,19 @@ script(type="text/x-template", id="tpl-customer-payment")
         label.col-md-2.col-form-label Thu từ khách 
         .col-md-4
           cleave.form-control.text-right(numeral="true", v-model.number="model.amount", @input="amount_change")
+        label.col-md-2.col-form-label Còn tài khoản
+        .col-md-4
+          input.form-control.text-right(readonly, :value="lib.balance | number")
+      .form-group.row
+        label.col-md-2.col-form-label Còn nợ 
+        .col-md-4
+          input.form-control.text-right(readonly, :value="remain | number")
         label.col-md-2.col-form-label Phương thức TT
         .col-md-4
           select.form-control(v-model="model.payment_method")
             option(value="1") Chuyển khoản/UNC
             option(value="2") Tiền mặt
             option(value="3") Séc
-      .form-group.row
-        label.col-md-2.col-form-label Còn nợ 
-        .col-md-4
-          input.form-control.text-right(readonly, :value="remain | number")
-        
     .col-md-4
       .form-group
         textarea.form-control(rows="5", placeholder="Ghi chú", v-model="model.notes")
@@ -55,7 +57,7 @@ script(type="text/x-template", id="tpl-customer-payment")
               td(colspan=5)
                 strong Cộng vào tài khoản
               td.text-right 
-                strong {{ (model.amount - total_pay) | number}}
+                strong {{ add_to_balance | number}}
 script.
   Vue.component('customer-payment', {
     template: '#tpl-customer-payment',
@@ -77,6 +79,9 @@ script.
       }
     },
     computed: {
+      add_to_balance(){
+        return this.model.amount > this.total_pay ? (this.model.amount - this.total_pay) : 0;
+      },
       remain(){
         return this.lib.liabilities - this.model.amount;
       },
@@ -99,7 +104,7 @@ script.
     methods: {
       amount_change(){
         //split amount to orders
-        let remain = parseFloat(this.model.amount);
+        let remain = parseFloat(this.model.amount) + this.lib.balance;
         for(let order of this.orders){
           let need_to_pay = order.total_receivable - order.received;
           if (remain > need_to_pay){
@@ -119,9 +124,7 @@ script.
         this.$execute('lia.customer.payment', 'pay', [this.model]).then(res => {
           if (res.body.ok){
             toastr.success("Thành công");
-            this.get_liabilities(this.customer);
-            this.get_orders(this.customer);
-            this.model.amount = 0;
+            this.refresh();
             //hide?
           }else{
             toastr.error(res.body.message);
@@ -130,16 +133,25 @@ script.
           toastr.error(res.body.message);
         })
       },
+      refresh(){
+        this.get_liabilities(this.customer);
+        this.get_orders(this.customer);
+        this.model.amount = 0;
+        this.model.notes = '';
+      },
       get_liabilities(customer){
-        this.$execute('lia.customer', 'search', [[['customer', '=', customer]]]).then(res => {
+        this.$execute('lia.customer', 'liabilities', [customer]).then(res => {
           if (res.body.ok){
-            this.lib = res.body.result[0] || {liabilities: 0};
+            this.lib = res.body.result;
+            if (this.lib.balance > 0){
+              this.amount_change();
+            }
           }
         })
       },
       get_orders(customer){
         this.$execute('sale.liability', 'search', [
-            [['status', '<>', 90], ['sale_order.customer', '=', customer]],
+            [['status', '=', 10], ['sale_order.customer', '=', customer]],
             {
               joins: [
                 {to: 'sale.order', as: 'sale_order', by: 'sale_order'}]
@@ -153,6 +165,9 @@ script.
               r.amount = 0;
               return r;
             });
+            if (this.lib.balance > 0){
+              this.amount_change();
+            }
           }
         }).catch(res => {
 

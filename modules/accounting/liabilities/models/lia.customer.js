@@ -15,7 +15,7 @@ class LiaLiabilities extends Model {
         SELECT 
         l.customer, SUM(l.amount-l.received) AS liabilities, SUM(returned_amount) AS returned_amount 
         FROM vw_acc_liabilities l
-        WHERE l.amount > 0 AND l.amount <> l.received
+        WHERE l.amount <> l.received AND l.amount > 0
         GROUP BY l.customer`;
     }
     async init(){
@@ -31,7 +31,21 @@ class LiaLiabilities extends Model {
     permissions(){
         return {
             read: auth.VIEW,
+            get_current: auth.VIEW,
             write: false,
+        }
+    }
+    async liabilities(customer){
+        let a = await this.first([['customer', '=', customer]]);
+        const Payment = this.db.getModel('lia.customer.payment');
+        let unused_payment = await Payment._search([['customer', '=', customer], ['value', '>', 0]], {
+            groupBy: 'customer',
+            orderBy: '',
+        }, {select: 'SUM(value) as balance'});
+        let balance = unused_payment[0].balance || 0;
+        return {
+            liabilities: a ? a.liabilities : 0,
+            balance,
         }
     }
 }

@@ -26,7 +26,7 @@ class LiaLiabilities extends Model {
         UNION
         SELECT
             -p.amount as amount,
-            -p.amount as received,
+            p.value - p.amount as received,
             p.customer,
             0::float as returned_amount, 
             'Thanh toán' as type, 
@@ -66,6 +66,7 @@ class LiaLiabilities extends Model {
         for(let i=1; i<rs.length; i++){
             let row = rs[i];
             row.liabilities = last_liabilities - rs[i-1].amount;
+            last_liabilities = row.liabilities;
         }
         return rs;
     }

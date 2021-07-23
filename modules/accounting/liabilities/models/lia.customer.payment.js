@@ -3,6 +3,7 @@ const { DATATYPES, Model } = core.models;
 const numeral = require('numeral');
 
 const auth = require('../auth');
+const utils = core.utils;
 const required = true;
 class LiaFundTransfer extends Model {
     constructor(db) {
@@ -37,12 +38,26 @@ class LiaFundTransfer extends Model {
         }
         return this._write(args, options);
     }
-
+    async _increase_value(client, id, amount){
+        amount = utils.round(amount, 2);
+        if (amount == 0) return null;
+        let rs = await client.query({
+            text: `UPDATE ${this.tableName} SET value=value+$2 WHERE id=$1 RETURNING value`,
+            values: [id, amount]
+        })
+        let row = rs.rows[0];
+        if (row.value < 0){
+            throw new Error('Invalid payment');
+        }
+        return row;
+    }
     async pay(args) {
         const Order = this.db.getModel('sale.order', this.context);
         const History = this.db.getModel('sale.order.history');
         const Detail = this.db.getModel('lia.customer.payment_detail');
         const OrderLia = this.db.getModel('sale.liability');
+
+        let unused = await this.search([['customer', '=', args.customer], ['value', '>', 0]]);
         let _client = await this.pool.connect();
         args.orders = args.orders.filter(o => o.amount > 0);
         await _client.query("BEGIN");
@@ -58,6 +73,11 @@ class LiaFundTransfer extends Model {
             let used = 0;
             for(let order of args.orders){
                 let _order = await OrderLia.findById(order.id);
+                //dam bao thanh toan cho dung khach hang.
+                let sale_order = await Order.findById(_order.sale_order);
+                if (sale_order.customer != args.customer){
+                    throw new Error('Invalid customer payment');
+                }
                 if (_order.amount > _order.collected_amount){
                     await OrderLia._increase_payment(_client, _order.id, order.amount);
                     let r = await Order._increase_payment(_client, _order.sale_order, order.amount);
@@ -78,6 +98,23 @@ class LiaFundTransfer extends Model {
                         reference: _order.code
                     }, {_client});
                 }
+            }
+
+            //tru trong balace cua cac phieu thanh toan khac truoc.
+            for(let payment of unused){
+                if (used <= 0){
+                    break;
+                }
+                let amount = Math.min(used, payment.value);
+                used -= amount;
+                await this._increase_value(_client, payment.id, -amount);
+                await Detail.write({
+                    payment: payment.id,
+                    amount,
+                    reference: 'PTT #' + rs.id,
+                    sale_liability: 0,
+                    order_id: 0
+                })
             }
             let value = args.amount - used;
             if (value > 0){

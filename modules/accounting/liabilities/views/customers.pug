@@ -118,6 +118,9 @@ block script
           this.$refs.dlpayment.pay();
         },
         dlpayment_show(item){
+          if (this.customer == item.customer){
+            this.$refs.dlpayment.refresh();
+          }
           this.customer = item.customer;
           $('#dl_payment').modal('show');
         },

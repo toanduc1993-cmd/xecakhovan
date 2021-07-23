@@ -9,7 +9,7 @@ var root = {
     prefix: "/accounting/liabilities",
     name: 'Công nợ',
     permissions: p,
-    startpage: 'lia-startpage',
+    startpage: 'lia-customers',
     router: core.Router(),
     models: [
         'lia.so.status',
