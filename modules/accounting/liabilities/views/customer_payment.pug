@@ -5,9 +5,9 @@ script(type="text/x-template", id="tpl-customer-payment")
         label.col-md-2.col-form-label Nợ hiện tại
         .col-md-4
           input.form-control.text-right(readonly, :value="lib.liabilities | number")
-        label.col-md-2.col-form-label Thời gian
+        label.col-md-2.col-form-label Ngày chứng từ
         .col-md-4
-          input.form-control
+          date-picker(type='text', v-model.number="model.effective_date")
       .form-group.row
         label.col-md-2.col-form-label Thu từ khách 
         .col-md-4
@@ -72,6 +72,7 @@ script.
         orders: [],
         lib: {liabilities: 0},
         model: {
+          effective_date: new Date(),
           amount: 0, 
           payment_method: 1,
           notes: '',
@@ -80,7 +81,11 @@ script.
     },
     computed: {
       add_to_balance(){
-        return this.model.amount > this.total_pay ? (this.model.amount - this.total_pay) : 0;
+        if (this.lib.balance > this.total_pay){
+          return this.model.amount;
+        }
+        let remain = this.model.amount + this.lib.balance - this.total_pay;
+        return remain > 0 ? remain : 0;
       },
       remain(){
         return this.lib.liabilities - this.model.amount;

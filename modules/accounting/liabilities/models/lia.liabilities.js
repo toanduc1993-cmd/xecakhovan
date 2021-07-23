@@ -34,7 +34,15 @@ class LiaLiabilities extends Model {
             p.created_at,
             p.effective_date
         FROM lia_customer_payment p
-        WHERE p.deleted = false`;
+        WHERE p.deleted = false
+        UNION
+        SELECT -r.amount as amount, -r.paid as received, o.customer as customer,
+        amount as returned_amount,
+        'Trả hàng' as type, r.code as code, r.created_at, 
+        r.created_at as effective_date
+        FROM sale_order_return r
+        JOIN sale_order o ON r.order_id = o.id
+        WHERE r.status <> 2`;
     }
     async init(){
         return this.pool.query('CREATE VIEW ' + this._view_sql());

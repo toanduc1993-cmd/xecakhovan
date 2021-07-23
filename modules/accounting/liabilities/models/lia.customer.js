@@ -15,7 +15,7 @@ class LiaLiabilities extends Model {
         SELECT 
         l.customer, SUM(l.amount-l.received) AS liabilities, SUM(returned_amount) AS returned_amount 
         FROM vw_acc_liabilities l
-        WHERE l.amount <> l.received AND l.amount > 0
+        WHERE l.amount <> l.received
         GROUP BY l.customer`;
     }
     async init(){
@@ -44,7 +44,7 @@ class LiaLiabilities extends Model {
         }, {select: 'SUM(value) as balance'});
         let balance = unused_payment[0].balance || 0;
         return {
-            liabilities: a ? a.liabilities : 0,
+            liabilities: a ? a.liabilities - a.returned_amount : 0,
             balance,
         }
     }
