@@ -21,7 +21,7 @@ class UnitCategory extends Model{
 
     async init(){
         await super.init();
-        this.write({ id: 1, code: "unit", name: "Unit of Measure", _insert: true});
+        await this.write({ id: 1, code: "unit", name: "Unit of Measure", _insert: true});
     }
 
     /**

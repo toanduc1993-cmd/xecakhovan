@@ -381,7 +381,9 @@ class Model {
                 sql.text += ` GROUP BY ${escapeIdentifier(options.groupby)}`;
             }
         }
-        if (options.orderBy) {
+        if (options.orderBy == null || options.orderBy == ''){
+            //do not order by
+        }else if (options.orderBy) {
             if (options.orderBy != 'none'){
                 if (Array.isArray(options.orderBy)){
                     let direction = options.orderBy.pop();

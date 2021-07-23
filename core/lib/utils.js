@@ -184,5 +184,6 @@ function round(value, decimals) {
 module.exports = {
     changes,
     isInDomains,
-    moneyToText: DocTienBangChu
+    moneyToText: DocTienBangChu,
+    round,
 }
