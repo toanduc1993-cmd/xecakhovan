@@ -1,6 +1,6 @@
 const core = require('template-core');
 const {DATATYPES, Model} = core.models;
-
+const utils = core.utils;
 const auth = require('../auth');
 const required = true;
 
@@ -65,13 +65,14 @@ class SaleLiability extends Model {
     }
 
     _calc_cost(lines){
-        return lines.reduce((prev, cur) => {
+        let c = lines.reduce((prev, cur) => {
             cur.vat = Math.floor(cur.vat * 100) / 100;
             if (cur.discount_rate > 0){
                 cur.discount = Math.floor(cur.discount_rate * 100) * cur.price / 10000
             }
             return prev + (cur.price - cur.discount) * cur.quantity * (1 + cur.vat / 100);
         }, 0);
+        return utils.round(c, 2);
     }
 
     /**
