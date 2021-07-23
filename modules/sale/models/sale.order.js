@@ -2,6 +2,7 @@ const { ControlScrollOrientation } = require('aspose.cells');
 const core = require('template-core'), 
       numeral = require('numeral');
 const {DATATYPES, Model} = core.models;
+const utils = core.utils;
 
 const auth = require('../auth');
 const required = true;
@@ -458,7 +459,7 @@ class SaleOrder extends Model {
         if (data.discount > data.total_cost){
             throw new Error('Giá trị khuyến mại lớn hơn đơn hàng');
         }
-        data.total_receivable = data.total_cost + data.receivables.reduce((prev, item) => { return prev + item.amount}, 0) - data.discount;
+        data.total_receivable = utils.round(data.total_cost + data.receivables.reduce((prev, item) => { return prev + item.amount}, 0) - data.discount, 2);
 
         //prepare lines
         let unchanged_ids = lines.filter(l => l.id).map(l => l.id);
