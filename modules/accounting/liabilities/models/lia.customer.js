@@ -32,6 +32,7 @@ class LiaLiabilities extends Model {
         return {
             read: auth.VIEW,
             get_current: auth.VIEW,
+            liabilities: auth.VIEW,
             write: false,
         }
     }
