@@ -139,7 +139,8 @@ class SaleOrderReturn extends Model {
     async write(data, options){
         const Line = this.db.getModel('sale.order.return.line', this.context);
         const Sequence = this.db.getModel('res.sequence', this.context);
-
+        const SaleLia = this.db.getModel('sale.liability');
+        const Order = this.db.getModel('sale.order');
         let lines = data.lines;
         
         let _client = await this.pool.connect();
@@ -182,6 +183,15 @@ class SaleOrderReturn extends Model {
                         await Fee.write(r, {_client});
                     }
                 }
+
+                //from data.amount and data.paid
+                await Order._increase_payment(_client, data.order_id, data.amount);
+                let lia = await SaleLia.first([['inventory', '=', data.inventory]]);
+                if (lia && lia.amount > lia.collected_amount){
+                    let change = Math.min(lia.amount-lia.collected_amount, data.paid);
+                    await SaleLia._increase_payment(_client, lia.id, change);
+                }
+
                 await _client.query("COMMIT");
                 _client.emit('committed');
                 _client.release();
