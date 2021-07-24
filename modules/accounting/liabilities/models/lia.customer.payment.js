@@ -1,6 +1,7 @@
 const core = require('template-core');
 const { DATATYPES, Model } = core.models;
 const numeral = require('numeral');
+const moment = require('moment');
 
 const auth = require('../auth');
 const utils = core.utils;
