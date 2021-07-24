@@ -1506,11 +1506,21 @@ class WhInventory extends Model {
             }
             if (options.get_order){
                 const WhOrder = this.db.getModel('sale.order.inventory');
-                let map = await WhOrder.first([['inventory', '=', record.id]]);
+                const SaleLia = this.db.getModel('sale.liability');
+                let map = await SaleLia.first([['inventory', '=', record.id]]);
+                let order_id;
                 if (map){
+                    order_id = map.sale_order;
+                }else{
+                    map = await WhOrder.first([['inventory', '=', record.id]]);
+                    if (map){
+                        order_id = map.id;
+                    }
+                }
+                if (order_id){
                     const Order = this.db.getModel('sale.order', this.context);
                     const Party = this.db.getModel('res.party');
-                    let order = await Order._read_for_print([['id', '=', map.id]]);
+                    let order = await Order._read_for_print([['id', '=', order_id]]);
                     record.order = order[0];
                     record.support = (await Party.findById(record.order.support).catch(e => {})) || {};
                     for(let line of record.lines){
