@@ -490,6 +490,7 @@ block script
               }
             }
           });
+          self.out_id = item.code;
           self.model.lines = apply_lines;
           self.model.inventory = item.id;
           self._read_return_before(this.recordId);
@@ -642,7 +643,7 @@ block script
                 }
                 this.order_return.order_code = this.model.code;
                 this.order_return.order_id = this.model.id;
-                this.order_return.amount = this.total_cost;
+                this.order_return.amount = this.total_cost - this.total_discount_return;
                 this.order_return.shipping_name = this.model.shipping_name;
                 this.order_return.shipping_mobile = this.model.shipping_mobile;
                 this.order_return.fee = this.model.fee;
@@ -658,6 +659,11 @@ block script
                     toastr.error('Số lượng trả cần lớn hơn 0');
                     return;
                   }
+                }
+
+                if(this.model.lines.find(e => e.quantity_return < 0)) {
+                  toastr.error('Số lượng trả cần lớn hơn 0');
+                  return;
                 }
                 
                 let valid_lines = this.model.lines.filter(l => l.quantity_return && l.quantity_return > 0);
