@@ -33,6 +33,7 @@ class SaleOrderReturn extends Model {
             shipping_notes: {datatype: DATATYPES.STRING, label: 'Ghi chú giá trị'},
             paid: {datatype: DATATYPES.FLOAT, label: 'Giá trị đã trả lại'},
             to_inv: {datatype: DATATYPES.INTEGER, label: 'Yêu cầu nhập kho', default: 0},
+            inventory: {datatype: DATATYPES.INTEGER, label: 'Phiếu xuất kho', required},
         }, db);
         this.status = status;
         this.fields.status.options = this.statuses();

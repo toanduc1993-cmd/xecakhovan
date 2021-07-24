@@ -135,7 +135,9 @@ ctrl.order_return_form = async function (req, res, next){
         const OrderReturn = req.db.getModel("sale.order.return", {user: req.user});
         const Fee = req.db.getModel('sale.order.return.fee');
         const Setting = req.db.getModel("res.setting");
+        const Inventory = req.db.getModel("wh.inventory", {user: req.user});
         let settings = await Setting.read_to_object('sale.default');
+        const operation = Inventory.operations['SHIP'];
 
         let status_allow = [32, 50, 60, 61, 80];
         let oid = req.query.order;
@@ -158,6 +160,7 @@ ctrl.order_return_form = async function (req, res, next){
             order_id: oid,
             settings,
             fee_categories: await Fee.categories(),
+            operation: operation
         })
     }catch(e){
         next(e)
