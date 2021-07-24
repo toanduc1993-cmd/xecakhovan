@@ -58,6 +58,10 @@ class LiaFundTransfer extends Model {
         const Detail = this.db.getModel('lia.customer.payment_detail');
         const OrderLia = this.db.getModel('sale.liability');
 
+        if (args.amount < 0){
+            throw new Error('Không thể thu số nhỏ hơn 0');
+        }
+
         let unused = await this.search([['customer', '=', args.customer], ['value', '>', 0]]);
         let _client = await this.pool.connect();
         args.orders = args.orders.filter(o => o.amount > 0);
