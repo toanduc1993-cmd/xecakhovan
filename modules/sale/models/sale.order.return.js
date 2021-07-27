@@ -185,7 +185,7 @@ class SaleOrderReturn extends Model {
                 }
 
                 //from data.amount and data.paid
-                await Order._increase_payment(_client, data.order_id, data.amount);
+                await Order._increase_payment(_client, data.order_id, data.paid);
                 let lia = await SaleLia.first([['inventory', '=', data.inventory]]);
                 if (lia && lia.amount > lia.collected_amount){
                     let change = Math.min(lia.amount-lia.collected_amount, data.paid);
