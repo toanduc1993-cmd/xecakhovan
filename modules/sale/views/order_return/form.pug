@@ -57,10 +57,8 @@ block main
                     input.form-control(v-if="disabled && !disabled_search", type="text", v-model="model.code", disabled)
                   .form-group
                     label Phiếu xuất kho
-                    el-select(v-if="disabled", v-model="out_id", key-value="id", filterable, placeholder="Chọn phiếu xuất", clearable="true", @change="change_out")
-                      el-option(v-for="item in out_list" :key="item.id" :label="item.code" :value="item")
-                  .form-group
-                    label Phiếu xuất kho
+                    el-select(v-if="disabled", v-model="out_id", filterable, placeholder="Chọn phiếu xuất", clearable="true", @change="change_out")
+                      el-option(v-for="item in out_list" :key="item.id" :label="item.code" :value="item.id")
                     input.form-control(v-if="!disabled", type="text", v-model="out_code", disabled)
                   .form-group
                     label Ghi chú
@@ -476,6 +474,9 @@ block script
         },
         async change_out(item) {
           var self = this;
+
+          let selected_item = self.out_list.find(i => i.id == item);
+          item = selected_item;
           let real_lines = item.lines;
           let apply_lines = [];
           self.model.lines = [];
@@ -490,7 +491,7 @@ block script
               }
             }
           });
-          self.out_id = item.code;
+          self.out_id = item.id;
           self.model.lines = apply_lines;
           self.model.inventory = item.id;
           self._read_return_before(this.recordId);
