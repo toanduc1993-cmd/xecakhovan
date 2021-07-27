@@ -70,7 +70,7 @@ class LiaFundTransfer extends Model {
             args.value = 0;
             args.deleted = false;
             if (args.effective_date){
-                args.effective_date = moment(args.effective_date).endOf('date').toDate();
+                args.effective_date = moment(args.effective_date).toDate();
             }else{
                 args.effective_date = new Date();
             }
