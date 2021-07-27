@@ -612,14 +612,13 @@ block script
                   return;
                 }
 
-                let check = this.order_return.lines.filter(function(e){
-                  if(e.quantity - e.quantity_returned < e.quantity_return) {
-                    return e;
-                  }
-                });
-
-                if(check.length > 0) {
+                if(this.order_return.lines.find(e => e.quantity - e.quantity_returned < e.quantity_return)) {
                   toastr.error('Không thể số lượng trả lại lớn hơn số lượng bán và đã trả trước đó');
+                  return;
+                }
+
+                if(this.order_return.lines.find(e => e.quantity_return < 0)) {
+                  toastr.error('Không thể trả lại số lượng giá trị âm');
                   return;
                 }
               } else if(this.order_return.id && this.order_return.status == 1) {
@@ -632,14 +631,13 @@ block script
                   return;
                 }
                 
-                let check = this.order_return.lines.filter(function(e){
-                  if(e.quantity - e.quantity_returned < e.quantity_return) {
-                    return e;
-                  }
-                });
-
-                if(check.length > 0) {
+                if(this.order_return.lines.find(e => e.quantity - e.quantity_returned < e.quantity_return)) {
                   toastr.error('Không thể số lượng trả lại lớn hơn số lượng bán và đã trả trước đó');
+                  return;
+                }
+
+                if(this.order_return.lines.find(e => e.quantity_return < 0)) {
+                  toastr.error('Không thể trả lại số lượng giá trị âm');
                   return;
                 }
               } else {
