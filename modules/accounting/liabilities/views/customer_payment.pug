@@ -159,7 +159,8 @@ script.
             [['status', '=', 10], ['sale_order.customer', '=', customer]],
             {
               joins: [
-                {to: 'sale.order', as: 'sale_order', by: 'sale_order'}]
+                {to: 'sale.order', as: 'sale_order', by: 'sale_order'}],
+              orderBy: ['id', 'asc']
             }
           ]).then(res => {
           if (res.body.ok){
