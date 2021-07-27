@@ -85,4 +85,9 @@ script(type="text/x-template", id="tplSearchbox")
         .col-2
           button.btn.btn-primary(@click='push()') Thêm
       span.dialog-footer(slot="footer")
+        label.kt-checkbox.kt-checkbox--brand(v-if="daterange")
+          input(type="checkbox", v-model="all_time")
+          | Tìm toàn thời gian
+          span
+        |  
         button.btn.btn-primary(@click="search") Tìm

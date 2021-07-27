@@ -40,6 +40,7 @@ Vue.component('search-box', {
       domains: [],
       dates,
       busy: false,
+      all_time: false,
       fav: {
         name: '',
         saving: false,
@@ -126,6 +127,7 @@ Vue.component('search-box', {
         if (this.fav.items.find(i => i.name == this.fav.name)) return;
         this.fav.items.push({
           name: this.fav.name,
+          all_time: this.all_time,
           domains: this.domains
         });
         let key = 'searchbox.fav.' + location.pathname;  
@@ -141,6 +143,7 @@ Vue.component('search-box', {
     },
     fav_set(item){
       this.domains = item.domains.slice();
+      this.all_time = item.all_time || false;
       this.search();
     },
     fav_rm(item, event){
@@ -211,7 +214,7 @@ Vue.component('search-box', {
       if (custom.length > 0){
         domains = domains.concat(custom);
       }
-      if (this.daterange){
+      if (this.daterange && this.all_time != true){
         let f = ''
         if (typeof this.daterange === 'string'){
           f = this.daterange;
