@@ -57,7 +57,7 @@ block main
                     input.form-control(v-if="disabled && !disabled_search", type="text", v-model="model.code", disabled)
                   .form-group
                     label Phiếu xuất kho
-                    el-select(v-if="disabled", v-model="out_id", filterable, placeholder="Chọn phiếu xuất", clearable="true", @change="change_out")
+                    el-select(v-if="disabled", v-model="out_id", key-value="id", filterable, placeholder="Chọn phiếu xuất", clearable="true", @change="change_out")
                       el-option(v-for="item in out_list" :key="item.id" :label="item.code" :value="item")
                   .form-group
                     label Phiếu xuất kho
