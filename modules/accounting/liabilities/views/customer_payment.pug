@@ -156,7 +156,9 @@ script.
       },
       get_orders(customer){
         this.$execute('sale.liability', 'search', [
-            [['status', '=', 10], ['sale_order.customer', '=', customer]],
+            [['status', '=', 10], 
+             ['sale_order.customer', '=', customer],
+             ['effective_date', '<>', 'NULL']],
             {
               joins: [
                 {to: 'sale.order', as: 'sale_order', by: 'sale_order'}],
