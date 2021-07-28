@@ -140,9 +140,11 @@ class SaleOrderReturn extends Model {
         const Line = this.db.getModel('sale.order.return.line', this.context);
         const Sequence = this.db.getModel('res.sequence', this.context);
         const SaleLia = this.db.getModel('sale.liability');
-        const Order = this.db.getModel('sale.order');
+        const Order = this.db.getModel('sale.order', this.context);
+        const Payment = this.db.getModel('lia.customer.payment');
         let lines = data.lines;
         
+        const sale_order = await Order.findById(data.order_id);
         let _client = await this.pool.connect();
 
         if(!lines) {
@@ -159,19 +161,19 @@ class SaleOrderReturn extends Model {
                 data.code = await Sequence.generate(sequence, data);
                 data.created_by = this.user.username;
                 
-                let order = await super.write(data, {_client});
+                let order_return = await super.write(data, {_client});
     
                 for(let line of lines) {
                     delete line.updated_at;
                     delete line.created_at;
                     delete line.id;
-                    line.order_return_id = order.id;
+                    line.order_return_id = order_return.id;
                     await Line.write(line, {_client});
                 }
 
                 if (data.fee){
                     const Fee = this.db.getModel('sale.order.return.fee');
-                    let db_fee = await Fee.search([['order_return_id', '=', order.id]]);
+                    let db_fee = await Fee.search([['order_return_id', '=', order_return.id]]);
                     for(let r of db_fee){
                         if (!data.fee.find(re => re.id == r.id)){
                             await Fee.remove([['id', '=', r.id]], {_client});
@@ -179,26 +181,46 @@ class SaleOrderReturn extends Model {
                     }
 
                     for(let r of data.fee){
-                        r.order_return_id = order.id;
+                        r.order_return_id = order_return.id;
                         await Fee.write(r, {_client});
                     }
                 }
 
-                //from data.amount and data.paid
-                await Order._increase_payment(_client, data.order_id, data.amount);
-                let lia = await SaleLia.first([['inventory', '=', data.inventory]]);
-                if (lia && lia.amount > lia.collected_amount){
-                    let change = Math.min(lia.amount-lia.collected_amount, data.amount);
-                    await SaleLia._increase_payment(_client, lia.id, change);
+                //tao phieu thanh toan va doi tru cong no.
+                if (data.paid > 0){
+                    await Payment.write({
+                        customer: sale_order.customer,
+                        amount: -data.paid,
+                        value: 0,
+                        payment_method: -1,
+                        notes: 'Thanh toán trả hàng',
+                        deleted: false,
+                        effective_date: new Date(),
+                        payment_type: 'TH',
+                    }, {_client});
+                }
+                if (data.amount > data.paid){
+                    //from data.amount and data.paid
+                    let remain = data.amount - data.paid;
+                    let lia = await SaleLia.first([['inventory', '=', data.inventory]]);
+                    let can_be_use = Math.min(remain, lia.amount - lia.collected_amount);
+                    if (can_be_use > 0){
+                        await Order._increase_payment(_client, data.order_id, can_be_use);    
+                        await SaleLia._increase_payment(_client, lia.id, can_be_use);
+                        await super.write({
+                            id: order_return.id,
+                            paid: data.paid + can_be_use
+                        }, {_client});
+                    }
                 }
 
                 await _client.query("COMMIT");
                 _client.emit('committed');
                 _client.release();
-                if (order.meta.row_count > 0){
-                    this.db.log(this.user.username, order.meta.is_update ? 'cập nhật' : 'tạo mới', 'sale.order.return', data, order.id);
+                if (order_return.meta.row_count > 0){
+                    this.db.log(this.user.username, order_return.meta.is_update ? 'cập nhật' : 'tạo mới', 'sale.order.return', data, order_return.id);
                 }
-                return order;
+                return order_return;
             }catch(e){
                 await _client.query("ROLLBACK");
                 _client.release();
