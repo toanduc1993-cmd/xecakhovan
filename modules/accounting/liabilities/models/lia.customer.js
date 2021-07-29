@@ -45,7 +45,7 @@ class LiaLiabilities extends Model {
         }, {select: 'SUM(value) as balance'});
         let balance = unused_payment[0].balance || 0;
         return {
-            liabilities: a ? a.liabilities - a.returned_amount : 0,
+            liabilities: a ? a.liabilities : 0,
             balance,
         }
     }
