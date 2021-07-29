@@ -158,7 +158,8 @@ class SaleOrderReturn extends Model {
         let lines = data.lines;
         
         const sale_order = await Order.findById(data.order_id);
-
+        //doan nay nen o trong validate
+        if (!data.paid) data.paid = 0;
         data.amount = core.utils.round(data.amount, 2);
         data.paid = core.utils.round(data.paid, 2);
 
