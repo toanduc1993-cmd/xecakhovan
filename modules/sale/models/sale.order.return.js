@@ -42,6 +42,7 @@ class SaleOrderReturn extends Model {
     permissions(){
         return {
             read: auth.VIEW_ORDER.id,
+            get_unpaid: auth.VIEW_ORDER.id,
             write: auth.CREATE_ORDER.id,
             create_request: auth.MANAGE.id,
         }
@@ -53,6 +54,18 @@ class SaleOrderReturn extends Model {
                 id: s, text: status._properties[s].text
             }
         })
+    }
+
+    async get_unpaid(customer){
+        let r = await this.pool.query({
+            text: `select r.* 
+            FROM sale_order_return r
+            LEFT JOIN sale_order o ON r.order_id = o.id
+            WHERE o.customer = $1 AND r.status <> $2 AND r.paid < r.amount AND r.paid >= 0
+            ORDER BY r.id ASC`,
+            values: [customer, status.CANCELED]
+        });
+        return r.rows;
     }
 
     async _read_for_print(domains, options){
@@ -145,6 +158,10 @@ class SaleOrderReturn extends Model {
         let lines = data.lines;
         
         const sale_order = await Order.findById(data.order_id);
+
+        data.amount = core.utils.round(data.amount, 2);
+        data.paid = core.utils.round(data.paid, 2);
+
         let _client = await this.pool.connect();
 
         if(!lines) {

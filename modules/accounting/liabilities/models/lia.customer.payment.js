@@ -25,6 +25,7 @@ class LiaFundTransfer extends Model {
             read: auth.VIEW,
             write: false,
             pay: auth.PAYMENT,
+            pay_return: auth.PAYMENT,
         }
     }
 
@@ -129,6 +130,63 @@ class LiaFundTransfer extends Model {
             await _client.query("COMMIT");
             _client.emit('committed');
             await this.db.log(this.user.username, 'Lập phiếu thu', 'lia.customer.pay', args, rs.id);
+            return rs;
+        } catch (e) {
+            await _client.query("ROLLBACK");
+            throw e;
+        } finally {
+            _client.release();
+        }
+    }
+
+    async pay_return(args) {
+        const Detail = this.db.getModel('lia.customer.payment_detail');
+        const OrderReturn = this.db.getModel('sale.order.return', this.context);
+
+        if (args.amount < 0){
+            throw new Error('Không thể thu số nhỏ hơn 0');
+        }
+        let _client = await this.pool.connect();
+        args.orders = args.orders.filter(o => o.amount > 0);
+        await _client.query("BEGIN");
+        try {
+            args.value = 0;
+            args.deleted = false;
+            if (args.effective_date){
+                args.effective_date = moment(args.effective_date).toDate();
+            }else{
+                args.effective_date = new Date();
+            }
+            let rs = await this.write(args, {_client});
+            let used = 0;
+            for(let order of args.orders){
+                let _order = await OrderReturn.findById(order.id, {includes: ['order_id'], fields: ['*', 'order_id.customer']});
+                if (_order.order_id_customer != args.customer){
+                    console.log(_order, order)
+                    throw new Error('Invalid customer payment');
+                }
+                if (order.amount <= (_order.amount - _order.paid)){
+                    await OrderReturn._write({
+                        id: order.id,
+                        paid: _order.paid + order.amount
+                    }, {_client});
+                    used += order.amount;
+                    await Detail.write({
+                        payment: rs.id, 
+                        amount: order.amount, 
+                        order_id: 0, //day la phieu tra hang chu khong phai don hang.
+                        sale_liability: 0,
+                        reference: _order.code
+                    }, {_client});
+                }
+            }
+            //update value for this payment.
+            await this.write({
+                id: rs.id, amount: -used,
+            }, {_client});
+            await _client.query("COMMIT");
+            _client.emit('committed');
+            await this.db.log(this.user.username, 'Lập phiếu chi', 'lia.customer.pay_return', args, rs.id);
             return rs;
         } catch (e) {
             await _client.query("ROLLBACK");

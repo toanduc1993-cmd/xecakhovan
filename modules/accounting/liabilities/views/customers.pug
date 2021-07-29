@@ -56,6 +56,8 @@ block main
                           a(href='javascript:;', @click="dlpayment_show(item)") Thanh toán 
                           |  
                           a(href='javascript:;', @click="dlview_show(item)") Chi tiết
+                          |  
+                          a(href='javascript:;', @click="dlreturnpayment_show(item)") Thanh toán trả hàng còn phải chi
     
   #dl_view.modal(data-backdrop='static', aria-hidden='false')
     .modal-dialog.modal-lg
@@ -78,6 +80,17 @@ block main
         .modal-footer
           button.btn.btn-success(type='button', @click="dlpayment_pay") Thanh toán
           button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+  #dl_return_payment.modal(data-backdrop='static', aria-hidden='false')
+    .modal-dialog.modal-xl
+      .modal-content
+        .modal-header
+          h5.modal-title Thanh toán trả hàng
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+          return-payment(:customer="customer", ref="dl_returnpayment")          
+        .modal-footer
+          button.btn.btn-success(type='button', @click="dlreturnpayment_pay") Chi
+          button.btn.btn-default(type='button', data-dismiss='modal') Đóng
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   link(rel='stylesheet', href='/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.css')
@@ -89,6 +102,7 @@ block script
   script(src="/themes/metronic/vendors/custom/vue/common.js")
   include ./customer
   include ./customer_payment
+  include ./return_payment
   script.
     var templateModel = { };
     var app = new Vue({
@@ -111,6 +125,17 @@ block script
         this.search();
       },
       methods: {
+        dlreturnpayment_show(item){
+          var refresh = this.customer == item.customer;
+          this.customer = item.customer;
+          $('#dl_return_payment').modal('show');
+          if (refresh){
+            this.$refs.dl_returnpayment.refresh();
+          }
+        },
+        dlreturnpayment_pay(){
+          this.$refs.dl_returnpayment.pay();
+        },
         dlview_show(item){
           var refresh = this.customer == item.customer;
           this.customer = item.customer;
