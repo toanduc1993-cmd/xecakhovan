@@ -157,6 +157,7 @@ class LiaFundTransfer extends Model {
             }else{
                 args.effective_date = new Date();
             }
+            args.payment_type = "TH";
             let rs = await this.write(args, {_client});
             let used = 0;
             for(let order of args.orders){
