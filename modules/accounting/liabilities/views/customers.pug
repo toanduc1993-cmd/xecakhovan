@@ -54,9 +54,9 @@ block main
                         td.text-right {{item.returned_amount | number}}
                         td
                           a(href='javascript:;', @click="dlpayment_show(item)") Thanh toán 
-                          |  
+                          |  /  
                           a(href='javascript:;', @click="dlview_show(item)") Chi tiết
-                          |  
+                          |  /  
                           a(href='javascript:;', @click="dlreturnpayment_show(item)") Thanh toán trả hàng còn phải chi
     
   #dl_view.modal(data-backdrop='static', aria-hidden='false')
