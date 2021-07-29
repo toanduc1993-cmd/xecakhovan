@@ -36,7 +36,7 @@ class LiaLiabilities extends Model {
         FROM lia_customer_payment p
         WHERE p.deleted = false
         UNION
-        SELECT -r.amount as amount, -r.amount as received, o.customer as customer,
+        SELECT -r.amount as amount, -r.paid as received, o.customer as customer,
         amount as returned_amount,
         'Trả hàng' as type, r.code as code, r.created_at, 
         r.created_at as effective_date
