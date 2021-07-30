@@ -250,7 +250,6 @@ class SaleOrderReturn extends Model {
         const Order = this.db.getModel("sale.order", this.context);
         const TpOrder = this.db.getModel("tp.order", this.context);
         const Warehouse = this.db.getModel("wh.warehouse", this.context);
-        const Supplier = this.db.getModel('product.supplier');
         const OrderInv = this.db.getModel("sale.order.return.inventory", this.context);
         const OrderReturnLine = this.db.getModel("sale.order.return.line", this.context);
 
@@ -270,7 +269,6 @@ class SaleOrderReturn extends Model {
         const real_order_line = await OrderReturnLine.read([['order_return_id', '=', id]]);
 
         let supplier_id = 1;
-        let supplier = await Supplier.findById(supplier_id);
 
         let _client = opts._client || (await this.pool.connect());
         try{
