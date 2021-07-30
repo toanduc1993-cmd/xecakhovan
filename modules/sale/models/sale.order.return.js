@@ -264,7 +264,7 @@ class SaleOrderReturn extends Model {
         }else{
             blackhole = 0;
         }
-        const order = (await this.read([['id', '=', id]]))[0];
+        const order = await this.findById(id);
 
         if(order.to_inv) {
             throw new Error('Đơn trả đã tạo yêu cầu nhập kho');
@@ -351,8 +351,10 @@ class SaleOrderReturn extends Model {
                 await SaleTpOrder.write({id: tpo.id, order_return_id: order.id}, {_client});
             }
 
-            order.to_inv = to_inv;
-            await this.write(order);
+            await this._write({
+                id: order.id,
+                to_inv,
+            });
 
             await _client.query("COMMIT");
             _client.emit('committed');
