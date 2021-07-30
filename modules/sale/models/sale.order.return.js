@@ -156,8 +156,6 @@ class SaleOrderReturn extends Model {
         const Order = this.db.getModel('sale.order', this.context);
         const Payment = this.db.getModel('lia.customer.payment');
         let lines = data.lines;
-        
-        const sale_order = await Order.findById(data.order_id);
 
         data.amount = core.utils.round(data.amount, 2);
         data.paid = core.utils.round(data.paid, 2);
@@ -171,6 +169,8 @@ class SaleOrderReturn extends Model {
             }
             return order;
         } else {
+            const sale_order = await Order.findById(data.order_id);
+
             try{
                 //start transaction
                 await _client.query("BEGIN");
