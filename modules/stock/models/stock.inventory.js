@@ -189,7 +189,6 @@ class Inventory extends Model {
     async _move(original_id, order){
         let operation = order.operation;
         let target = order.target;
-        let _client = await this.pool.connect();
         let tableName = this.tableName;
         let that = this;
         async function directMove(){
@@ -223,6 +222,7 @@ class Inventory extends Model {
                             break;
                     }
                     //change status to complete
+                    let _client = await this.pool.connect();
                     try{
                         await _client.query("BEGIN");
                         await _client.query({
@@ -242,6 +242,8 @@ class Inventory extends Model {
                     }catch(e){
                         await _client.query("ROLLBACK");
                         throw e;
+                    }finally{
+                        _client.release();
                     }
                     result.success = true;
                     result.message = "Thành công";
@@ -297,6 +299,8 @@ class Inventory extends Model {
                             source = tran.sub_id_destination;
                         }
                         //create sub transaction
+                        let _client = await this.pool.connect();
+
                         try{
                             await _client.query("BEGIN");
                             let inventories = await that._write({
@@ -320,6 +324,8 @@ class Inventory extends Model {
                         }catch(e){
                             await _client.query("ROLLBACK");
                             throw new Error("Cannot create sub transaction");
+                        }finally{
+                            _client.release();
                         }
     
                         for(let line of lines){
@@ -329,7 +335,7 @@ class Inventory extends Model {
                                 throw new Error("Tồn kho không đủ");
                             }
                         }
-
+                        _client = await this.pool.connect();
                         try{
                             await _client.query("BEGIN");
                             await _client.query({
@@ -353,6 +359,8 @@ class Inventory extends Model {
                             _client.emit('committed');
                         }catch(e){
                             await _client.query("ROLLBACK");
+                        }finally{
+                            _client.release();
                         }
                         result.success = true;
                         result.message = "Thành công";
@@ -581,6 +589,8 @@ class Inventory extends Model {
                 _client.emit('committed');
             }catch(e){
                 await _client.query("ROLLBACK");
+            }finally{
+                _client.release();
             }
         }catch(e){
         }

@@ -577,10 +577,10 @@ class WhInventory extends Model {
                 throw e;
             }
         }
+        _client.release();
         //update status to shipped or partly shipped
         await this._update_status(inv);
         await History.write(history);
-        _client.release();
         //trong truong hop xuat doi chu hang
         if (inv.type == 24){
             try {

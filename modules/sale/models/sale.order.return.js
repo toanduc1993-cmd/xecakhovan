@@ -160,8 +160,6 @@ class SaleOrderReturn extends Model {
         data.amount = core.utils.round(data.amount, 2);
         data.paid = core.utils.round(data.paid, 2);
 
-        let _client = await this.pool.connect();
-
         if(!lines) {
             let order = await super.write(data);
             if (order.meta.row_count > 0){
@@ -169,8 +167,8 @@ class SaleOrderReturn extends Model {
             }
             return order;
         } else {
+            let _client = await this.pool.connect();
             const sale_order = await Order.findById(data.order_id);
-
             try{
                 //start transaction
                 await _client.query("BEGIN");
@@ -233,17 +231,15 @@ class SaleOrderReturn extends Model {
 
                 await _client.query("COMMIT");
                 _client.emit('committed');
-                _client.release();
                 if (order_return.meta.row_count > 0){
                     this.db.log(this.user.username, order_return.meta.is_update ? 'cập nhật' : 'tạo mới', 'sale.order.return', data, order_return.id);
                 }
                 return order_return;
             }catch(e){
                 await _client.query("ROLLBACK");
-                _client.release();
                 throw e;
             } finally {
-    
+                _client.release();
             }
         }
     }

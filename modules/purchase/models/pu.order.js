@@ -327,9 +327,9 @@ class PurchaseOrder extends Model {
             return order;
         }catch(e){
             await _client.query("ROLLBACK");
-            _client.release();
             throw e;
         } finally {
+            _client.release();
         }
     }
     async search(domains, options){

@@ -163,10 +163,7 @@ class PurchaseOrderReturn extends Model {
     async write(data, options){
         const Line = this.db.getModel('pu.order.return.line', this.context);
         const Sequence = this.db.getModel('res.sequence', this.context);
-
         let lines = data.lines;
-        
-        let _client = await this.pool.connect();
 
         if(!lines) {
             let order = await super.write(data);
@@ -175,6 +172,7 @@ class PurchaseOrderReturn extends Model {
             }
             return order;
         } else {
+            let _client = await this.pool.connect();
             try{
                 //start transaction
                 await _client.query("BEGIN");
@@ -210,17 +208,15 @@ class PurchaseOrderReturn extends Model {
                 }
                 await _client.query("COMMIT");
                 _client.emit('committed');
-                _client.release();
                 if (order.meta.row_count > 0){
                     this.db.log(this.user.username, order.meta.is_update ? 'cập nhật' : 'tạo mới', 'pu.order.return', data, order.id);
                 }
                 return order;
             }catch(e){
                 await _client.query("ROLLBACK");
-                _client.release();
                 throw e;
             } finally {
-    
+                _client.release();
             }
         }
     }

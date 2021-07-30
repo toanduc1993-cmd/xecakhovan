@@ -243,13 +243,12 @@ class TpOrder extends Model {
             }
             await _client.query("COMMIT");
             _client.emit('committed');
-            _client.release();
             return order;
         }catch(e){
             await _client.query("ROLLBACK");
-            _client.release();
             throw e;
         } finally {
+            _client.release();
         }
     }
 
