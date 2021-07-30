@@ -48,7 +48,7 @@ const root = {
                         const ReturnOrder = db.getModel('sale.order.return', {user: {username: 'system', admin: true}});
                         let map = await ReturnOrderInv.first([['inventory', '=', inv.id]]);
                         if (map){
-                            await ReturnOrder.write({
+                            await ReturnOrder._write({
                                 id: map.id,
                                 status: ReturnOrder.status.RECEIVED
                             }).catch(e => {});
