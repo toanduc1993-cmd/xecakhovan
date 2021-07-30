@@ -62,10 +62,15 @@ class LiaFundTransfer extends Model {
         if (args.amount < 0){
             throw new Error('Không thể thu số nhỏ hơn 0');
         }
-
-        let unused = await this.search([['customer', '=', args.customer], ['value', '>', 0]]);
-        let _client = await this.pool.connect();
         args.orders = args.orders.filter(o => o.amount > 0);
+        let unused = await this.search([['customer', '=', args.customer], ['value', '>', 0]]);
+        let total_unused = unused.reduce((prev, item) => { return prev + item.value}, 0);
+        let total_used = args.orders.reduce((prev, item) => { return prev + item.amount}, 0);
+        if (args.amount + total_unused < total_used){
+            throw new Error('Số thu từ khách không hợp lệ');
+        }
+
+        let _client = await this.pool.connect();
         await _client.query("BEGIN");
         try {
             args.value = 0;
