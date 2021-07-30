@@ -156,7 +156,7 @@ class SaleOrderReturn extends Model {
         const Order = this.db.getModel('sale.order', this.context);
         const Payment = this.db.getModel('lia.customer.payment');
         let lines = data.lines;
-
+        if (!data.paid) data.paid = 0;
         data.amount = core.utils.round(data.amount, 2);
         data.paid = core.utils.round(data.paid, 2);
 
