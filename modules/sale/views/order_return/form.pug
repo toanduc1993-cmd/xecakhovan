@@ -414,17 +414,7 @@ block script
             if (res.body.ok){
               toastr.success('Thành công');
               $('#dl_req').modal('hide');
-              let d = {
-                id: this.order_return.id,
-                code: this.order_return.code,
-                order_code: this.order_return.order_code,
-                created_by: this.order_return.created_by,
-                status: 20
-              }
-              let r = await $fn.model.write(this.modelId, d);
-              if(r.ok) {
-                this.order_return.status = 20;
-              }
+              this.order_return.status = 20;
             }else{
               toastr.error(res.body.message);
             }

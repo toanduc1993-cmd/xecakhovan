@@ -350,6 +350,7 @@ class SaleOrderReturn extends Model {
             await this._write({
                 id: order.id,
                 to_inv,
+                status: status.REQUESTED,
             });
 
             await _client.query("COMMIT");
