@@ -222,7 +222,7 @@ block script
           location.href = '#{url("sale-orders-form")}?id=' + item.id;
         },
         check_status_th(item) {
-          if([32, 50, 60, 61, 80].indexOf(item.status) >= 0) {
+          if([32, 40, 50, 60, 61, 80].indexOf(item.status) >= 0) {
             return true;
           }
           return false;
