@@ -52,7 +52,7 @@ class Role extends Model {
     }
 
     async get_permission(id){
-        if (dict[id]) return id;
+        if (dict[id]) return dict[id];
         await this.build_permissions(id);
         return dict[id];
     }
