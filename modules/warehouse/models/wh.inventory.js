@@ -231,13 +231,12 @@ class WhInventory extends Model {
         return result.rows[0].quantity;
     }
 
-    async _check_permission(warehouse){
+    async _check_permission(warehouse, perm){
         if (this._user_can(auth.ALL_WAREHOUSE)){
             return true;
         }
         const User = this.db.getModel('wh.warehouse.user');
-        let assigned = await User.count([['warehouse', '=', warehouse], ['party', '=', this.user.party_id]]);
-        return assigned > 0;
+        return User.has_permission(this.user.party_id, warehouse, perm);
     }
 
     get_operation(id){
@@ -451,6 +450,9 @@ class WhInventory extends Model {
         if (opts && opts.owner == inv.owner){
             throw new Error('Hãy chọn chủ hàng khác');
         }
+        if (! await this._check_permission(inv.source, auth.INV_SHIP)){
+            throw new Error('Bạn không có quyền thực hiện');
+        }
 
         //validate each line
         const Unit = this.db.getModel('res.unit');
@@ -513,9 +515,6 @@ class WhInventory extends Model {
             //set all line status to proposal, and check inventory
             //line.status = this.line_status.PROPOSAL.id;
             line._current = _line;
-        }
-        if (! await this._check_permission(inv.source)){
-            throw new Error('Bạn không có quyền thực hiện');
         }
 
         const History = this.db.getModel('wh.invt.history');
@@ -884,6 +883,16 @@ class WhInventory extends Model {
     async receive(id, lines){
         //receive one or more lines.
         let inv = await this.findById(id);
+        if (inv.operation == this.operations.SHIP.id){
+            if (! await this._check_permission(inv.source, auth.INV_RECEIVE)){
+                throw new Error('Bạn không có quyền thực hiện');
+            }
+        }else{
+            if (! await this._check_permission(inv.destination, auth.INV_RECEIVE)){
+                throw new Error('Bạn không có quyền thực hiện');
+            }
+        }
+        
         //validate each line
         let lines_update = [];
         let lines_new = [];
@@ -967,15 +976,7 @@ class WhInventory extends Model {
                 throw new Error('Số lượng duyệt vượt quá dự kiến');
             }
         }
-        if (inv.operation == this.operations.SHIP.id){
-            if (! await this._check_permission(inv.source)){
-                throw new Error('Bạn không có quyền thực hiện');
-            }
-        }else{
-            if (! await this._check_permission(inv.destination)){
-                throw new Error('Bạn không có quyền thực hiện');
-            }
-        }
+        
         const History = this.db.getModel('wh.invt.history');
         let history = {
             who: this.user.username, category: 'inventory.receive', action: 'Nhận hàng', inventory: id,
@@ -1033,11 +1034,11 @@ class WhInventory extends Model {
         }
         //hay kho di?
         if (inv.operation == this.operations.SHIP.id){
-            if (! await this._check_permission(inv.source)){
+            if (! await this._check_permission(inv.source, auth.INV_SHIPPABLE)){
                 throw new Error('Bạn không có quyền thực hiện');
             }
         }else{
-            if (! await this._check_permission(inv.destination)){
+            if (! await this._check_permission(inv.destination, auth.INV_SHIPPABLE)){
                 throw new Error('Bạn không có quyền thực hiện');
             }
         }
@@ -1080,11 +1081,11 @@ class WhInventory extends Model {
         }
         //hay kho di?
         if (inv.operation == this.operations.SHIP.id){
-            if (! await this._check_permission(inv.source)){
+            if (! await this._check_permission(inv.source, auth.DELETE)){
                 throw new Error('Bạn không có quyền thực hiện');
             }
         }else{
-            if (! await this._check_permission(inv.destination)){
+            if (! await this._check_permission(inv.destination, auth.DELETE)){
                 throw new Error('Bạn không có quyền thực hiện');
             }
         }
@@ -1220,7 +1221,7 @@ class WhInventory extends Model {
             if (data.type != 12 && !data.supplier){
                 throw new Error('Chưa chọn nhà cung cấp');
             }
-            if (! await this._check_permission(destination)){
+            if (! await this._check_permission(destination, auth.INV_CREATE)){
                 throw new Error('Bạn không có quyền thực hiện');
             }
             for(let line of lines){
@@ -1228,7 +1229,7 @@ class WhInventory extends Model {
             }
             //source must be a blackhole
         }else if (operation_id == this.operations.SHIP.id){
-            if (! await this._check_permission(source)){
+            if (! await this._check_permission(source, auth.INV_CREATE)){
                 throw new Error('E002.1: Bạn không có quyền thực hiện');
             }
             for(let line of lines){
@@ -1236,7 +1237,7 @@ class WhInventory extends Model {
             }
             //dest must be a blackhole
         }else {
-            if (! await this._check_permission(source) && ! await this._check_permission(destination)){
+            if (! await this._check_permission(source, auth.INV_CREATE) && ! await this._check_permission(destination, auth.INV_CREATE)){
                 throw new Error('E002: Bạn không có quyền thực hiện');
             }
         }
