@@ -699,105 +699,61 @@ class WhInventory extends Model {
     }
     /** Auto assigned product by FIFO */
     async _fifo(inv, line, options){
-        let card = await this.db.redis.zcard(this._fifo_key(line, line.loc_from));
-        let location = line.loc_from;
-        card = parseInt(card);
-        if (card < line.qty_approved){
-            //initiate self correction process
-            let real_instock = await this.get_location_instock(line.loc_from, line.product);
-            if (real_instock < line.qty_approved){
-                throw new Error('Tồn kho không đủ')
-            }else{
-                let lines = await this.lines().search([['product', '=', line.product], 
-                ['qty_instock', '>', 0], 
-                ['status', '=', this.line_status.RECEIVED.id],
-                ['location', '=', location]]);
-                for(let line of lines){
-                    await this._sync_fifo_queue(line);
-                }
-                //throw new Error('E100: Vui lòng thử lại');
-                //co the van khong du ton kho neu khac chu hang, etc.
-                card = await this.db.redis.zcard(this._fifo_key(line, line.loc_from));
-                card = parseInt(card);
-                if (card < line.qty_approved){
-                    throw new Error('E100: Tồn kho không đủ');
-                }
-            }
-        }
         let candidates = [];
         try{
-            candidates = await this.db.redis.zpopmin(this._fifo_key(line, location), Math.ceil(line.qty_approved));
-            let _can = [];
-            let count = {};
-            for(let i=0; i<candidates.length-1; i += 2){
-                let line_id = candidates[i].split(':')[0];
-                _can.push({line_id, val: candidates[i], score: candidates[i+1]});
-                if (!count[line_id]) {count[line_id] = 0}
-                count[line_id]++;
-            }
-            candidates = _can;
-            let source_lines = Object.keys(count).map(id => parseInt(id));
-            //make sure we have enough in stock
-            let lines = await this.lines().search([['id', 'IN', source_lines]]);
-            let total_instock = lines.reduce((t, l) => { return t + l.qty_instock;}, 0);
-            let need_sync = [];
-            while (total_instock < line.qty_approved){
-                //need to get more
-                let _additional_line = await this.db.redis.zpopmin(this._fifo_key(line, location), 1);
-                let _id = _additional_line[0].split(':')[0];
-                if (count[_id]){
-                    continue;
+            candidates = await this.lines().search([['owner', '=', line.owner], ['product', '=', line.product], ['qty_instock', '>', 0]], 
+                {
+                    orderBy: ['expired_date', 'receive_date', 'asc']
                 }
-                let _line = await this.lines().findById(_id);
-                lines.push(_line);
-                candidates.push({line_id: _id});
-                source_lines.push(parseInt(_id));
-                total_instock += _line.qty_instock;
+            );
+            let total_instock = candidates.reduce((t, l) => { return t + l.qty_instock;}, 0);
+            if (total_instock < line.qty_approved){
+                throw new Error('Số lượng tồn kho không đủ');
             }
             let total = line.qty_approved;
-            for(let sl of lines){
-                let take = Math.min(sl.qty_instock, total);
-                //check owner
-                let source = await this.lines().findById(sl.id, options);
-                if (source.owner != line.owner){
-                    throw new Error('Không thể xuất hàng của chủ hàng khác');
-                }
+            for(let candidate of candidates){
+                let take = Math.min(candidate.qty_instock, total);
                 let result = await options._client.query({
                     text: `UPDATE ${this.lines().tableName} SET qty_instock=qty_instock - $1 WHERE id=$2 RETURNING qty_instock as instock`,
-                    values: [take, sl.id]
+                    values: [take, candidate.id]
                 });
-                await this.lines_out().write({
-                    line: line.id, line_source: sl.id, quantity: take
-                },options);
                 result = result.rows[0];
                 if (!result){
                     throw new Error('E101: Có lỗi xảy ra, vui lòng thử lại sau.');
                 }
                 if (result.instock < 0){
-                    throw new Error('Không thể xuất vượt giới hạn');
+                    //try to refine the number at most 3 times
+                    let change = result.instock;
+                    for(let i=0; i<3; i++){
+                        let retry_rs = await options._client.query({
+                            text: `UPDATE ${this.lines().tableName} SET qty_instock=qty_instock - $1 WHERE id=$2 RETURNING qty_instock as instock`,
+                            values: [change, candidate.id]
+                        });
+                        take += change;
+                        change = retry_rs.rows[0].instock; 
+                        if (change >= 0){
+                            break;
+                        }
+                    }
+                    if (change < 0){
+                        throw new Error('E1002 Có lỗi khi xuất kho. Vui lòng thử lại');
+                    }
                 }
+                await this.lines_out().write({
+                    line: line.id, line_source: candidate.id, quantity: take
+                }, options);
                 total = total - take;
-                if (take < sl.qty_instock){
-                    need_sync.push(sl.id);
+                if (total <= 0){
+                    //we take enough
+                    break;
                 }
             }
-            for(let id of need_sync){
-                this.sync_instock_queue(id, options).catch((er) => {});
+            if (total > 0){
+                //somebody take some while we are working.
+                throw new Error("E1001 Số lượng tồn kho không đủ");
             }
-            return {
-                candidates,
-            };
+            return true;
         }catch(e){
-            //push candidates back
-            //NOTE: co che dong bo chua hieu qua.
-            //1. ham sync_instock_queue khong an toan voi nhieu thread
-            //2. truong hop line_id da bi xoa, thi chua co cach go toan bo cac muc cua line nay trong
-            //queue ra.
-            let line_ids = candidates.map(c => c.line_id);
-            let ids = Array.from(new Set(line_ids));
-            for(let id of ids){
-                await this.sync_instock_queue(id, options).catch((er) => {});
-            }
             throw e;
         }
     }
@@ -841,43 +797,15 @@ class WhInventory extends Model {
     }
 
     async _push_in_queue(inv, line){
-        if (line.status == this.line_status.RECEIVED.id){
-            for(let i=0; i<line.qty_approved; i++){
-                let score = 0;
-                if (line.expired_date){
-                    score = moment(line.expired_date).unix();
-                }else{
-                    score = moment(line.receive_date).add(5, 'years').unix();
-                }
-                await this.db.redis.zadd(this._fifo_key(line, line.location), score, `${line.id}:${i}`);
-            }
-        }
+        return;
     }
 
     async sync_instock_queue(line_id, options){
-        let line = await this.lines().findById(line_id, options);
-        return this._sync_fifo_queue(line);
+        return;
     }
 
     async _sync_fifo_queue(line){
-        if (line.status == this.line_status.RECEIVED.id && line.location){
-            for(let i=Math.ceil(line.qty_instock); i<line.qty_approved; i++){
-                this.db.redis.zrem(this._fifo_key(line, line.location), `${line.id}:${i}`);
-            }
-            //hack to avoid too much work load here.
-            if (line.qty_instock > 1000){
-                return;
-            }
-            for(let i=0; i<line.qty_instock; i++){
-                let score = 0;
-                if (line.expired_date){
-                    score = moment(line.expired_date).unix();
-                }else{
-                    score = moment(line.receive_date).add(5, 'years').unix();
-                }
-                await this.db.redis.zadd(this._fifo_key(line, line.location), score, `${line.id}:${i}`);
-            }
-        }
+        return;
     }
 
     async receive(id, lines){
