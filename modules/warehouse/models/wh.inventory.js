@@ -701,7 +701,10 @@ class WhInventory extends Model {
     async _fifo(inv, line, options){
         let candidates = [];
         try{
-            candidates = await this.lines().search([['owner', '=', line.owner], ['product', '=', line.product], ['qty_instock', '>', 0]], 
+            candidates = await this.lines().search([['owner', '=', line.owner],
+                                                    ['product', '=', line.product], 
+                                                    ['qty_instock', '>', 0], 
+                                                    ['location', '=', line.loc_from]], 
                 {
                     orderBy: ['expired_date', 'receive_date', 'asc']
                 }
@@ -1219,7 +1222,7 @@ class WhInventory extends Model {
             }
             for(let line of new_lines){
                 line.inventory = inventories.id;
-                line.owner = data.owner;
+                line.owner = owner;
                 await this.lines().write(line, {_client});
             }
             if (data.carrier && data.carrier.driver){
