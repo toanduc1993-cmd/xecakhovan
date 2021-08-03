@@ -374,11 +374,11 @@ class SaleOrder extends Model {
     }
     _calc_cost(lines){
         return lines.reduce((prev, cur) => {
-            cur.vat = Math.floor(cur.vat * 100) / 100;
+            cur.vat = utils.round(cur.vat, 2);
             if (cur.discount_rate > 0){
-                cur.discount = Math.floor(cur.discount_rate * 100) * cur.price / 10000
+                cur.discount = utils.round(cur.discount_rate * cur.price / 100, 2);
             }
-            return prev + (cur.price - cur.discount) * cur.quantity * (1 + cur.vat / 100);
+            return utils.round(prev + (cur.price - cur.discount) * cur.quantity * (1 + cur.vat / 100), 2);
         }, 0);
     }
     async update_receivables(data){
@@ -452,7 +452,7 @@ class SaleOrder extends Model {
         //before discount
         data.total_cost = this._calc_cost(lines);
         if (data.discount_rate > 0){
-            data.discount = data.total_cost * Math.floor(data.discount_rate * 100) / 10000
+            data.discount = data.total_cost * utils.round(data.discount_rate / 100);
         }else if (!data.discount){
             data.discount = 0;
         }
@@ -964,7 +964,7 @@ class SaleOrder extends Model {
             }, {_client});
             //await OrderInv.write({id, inventory: inv.id}, {_client});
             if (order.discount_rate){
-                let discount = Math.floor(order.discount_rate * 100 * Liability._calc_cost(lines)) / 10000;
+                let discount = utils.round(order.discount_rate * Liability._calc_cost(lines) / 100, 2);
                 lines.push({
                     code: 'CK', name: `Chiết khấu ${order.discount_rate}%`, quantity: 1, unit: '', price: -discount, vat: 0, discount: 0, discount_rate: 0
                 });

@@ -1,6 +1,7 @@
 const { ControlScrollOrientation } = require('aspose.cells');
 const core = require('template-core');
 const {DATATYPES, Model} = core.models;
+const utils = core.utils;
 
 const auth = require('../auth');
 const required = true;
@@ -257,7 +258,7 @@ class PurchaseOrder extends Model {
         let lines = data.lines.filter(l => l.quantity > 0);
         for(let line of lines){
             if (line.discount_rate > 0){
-                line.discount = Math.floor(line.discount_rate * 100) * line.price / 10000
+                line.discount = utils.round(line.discount_rate * line.price / 100, 2);
             }
         }
         let current_lines = [];

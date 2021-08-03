@@ -1,5 +1,6 @@
 const {Model, DATATYPES} = require('./base');
 const UnitCategory = require('./res.unit.category');
+const core = require('template-core');
 
 class ResourceUnit extends Model {
     constructor(db){
@@ -75,8 +76,7 @@ class ResourceUnit extends Model {
         }
         //round the quantity.
         //TODO: precision is differ for each unit.
-        let precision = 100;
-        q = Math.floor(q * precision) / precision;
+        q = core.utils.round(q, 2);
         return q;
     }
 }

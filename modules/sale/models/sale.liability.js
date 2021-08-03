@@ -66,9 +66,9 @@ class SaleLiability extends Model {
 
     _calc_cost(lines){
         let c = lines.reduce((prev, cur) => {
-            cur.vat = Math.floor(cur.vat * 100) / 100;
+            cur.vat = utils.round(cur.vat, 2);
             if (cur.discount_rate > 0){
-                cur.discount = Math.floor(cur.discount_rate * 100) * cur.price / 10000
+                cur.discount = utils.round(cur.discount_rate * cur.price / 100, 2);
             }
             return prev + (cur.price - cur.discount) * cur.quantity * (1 + cur.vat / 100);
         }, 0);
