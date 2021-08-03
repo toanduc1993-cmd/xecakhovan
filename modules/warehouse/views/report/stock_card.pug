@@ -10,6 +10,8 @@ block subheader
       |  &nbsp;
       model-search(model="product", label="name", v-model="domains.product", @change="product_change")
       |  &nbsp;
+      model-search(model="wh.storer", label="name", v-model="domains.owner", @change="storer_change")
+      |  &nbsp;
       button.btn.btn-primary(@click="search") Xem
       //-search-box(:model='modelId')
     .kt-subheader__toolbar
@@ -87,7 +89,8 @@ block script
         },
         product: {},
         products: {},
-        domains: { warehouse: '', product: '', start: moment().startOf('month').toDate(), end: new Date()},
+        storer: {},
+        domains: { warehouse: '', product: '', owner: '', start: moment().startOf('month').toDate(), end: new Date()},
         modelId: '#{modelId}',
       },
       mounted: function(){
@@ -98,11 +101,17 @@ block script
         if (urlParams.get("p")){
           this.domains.product = urlParams.get("p");
         }
+        if (urlParams.get("s")){
+          this.domains.storer = urlParams.get("s");
+        }
         //this.search();
       },
       methods: {
         product_change(p){
           this.product = p;
+        },
+        storer_change(p){
+          this.storer = p;
         },
         view_url(item){
           return '#{url("wh-inv-form", {operation: "auto"})}?id=' + item.inv_id
