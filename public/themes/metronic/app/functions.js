@@ -96,6 +96,10 @@
         return hash;
     }
 
+    fn.round = function(value, decimals) {
+        return Number(Math.round(value+'e'+decimals)+'e-'+decimals);
+    }
+
 	exports.default = fn;
 	module.exports = exports['default'];
 });
