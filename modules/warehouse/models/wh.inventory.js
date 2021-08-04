@@ -1245,6 +1245,9 @@ class WhInventory extends Model {
                 _client.emit('committed');
             }
             //TODO: add more information to return
+            if (inventories.meta.row_count > 0){
+                this.db.log(this.user.username, inventories.meta.is_update ? 'cập nhật' : 'tạo mới', 'wh.inventory', data, inventories.id);
+            }
             return inventories;
         }catch(e){
             if (should_commit){
