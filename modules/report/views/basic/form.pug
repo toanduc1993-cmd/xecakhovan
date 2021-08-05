@@ -328,6 +328,10 @@ block script
           if (typeof val == "number"){
             return numeral(val).format('0,0[.]00');
           }
+          let t = moment(val, "YYYY-MM-DDTHH:mm:ssZ");
+          if (t.isValid()){
+            return t.format("DD/MM/YYYY HH:mm:ss");
+          }
           return val;
         },
         col_class(item, field){
