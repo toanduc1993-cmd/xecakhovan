@@ -359,6 +359,7 @@ block script
           this.$http.post('#{url("common-export-excel")}', {
               model: this.model.model, 
               method: 'search', 
+              columns: this.model.fields.map(f => {return {label: f.label, col: f.as}}),
               args: [this.domains, this.ds_options], 
             }, {responseType: 'blob'}).then(function(res){
               vm.busy = false;

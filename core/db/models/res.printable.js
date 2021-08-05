@@ -159,14 +159,19 @@ class Printable extends Model {
         for(let j=0; j < model.columns.length; j++){
             let col = model.columns[j];
             let cell = cells.get(0, j);
-            cell.putValue(col);
+            if (typeof col === 'object'){
+                cell.putValue(col.label);
+            }else{
+                cell.putValue(col);
+            }
         }
 
         for(let i=0; i<data.length; i++){
             let row = data[i];
             for(let j=0; j < model.columns.length; j++){
                 let col = model.columns[j];
-                let val = parseValue(row, col);
+                let col_name = typeof col === 'object' ? col.col : col;
+                let val = parseValue(row, col_name);
                 let cell = cells.get(i+1, j);
                 if (val instanceof Date){
                     val = moment(val).format('YYYY-MM-DD HH:mm');
