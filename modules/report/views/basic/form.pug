@@ -63,7 +63,7 @@ block main
                     model-select(model="rp.basic", method="models", v-model="model.model", label="text", @change="model_change")
                   .form-group
                     label Trường
-                    el-select.form-control(v-model="model.fields", multiple, collapse-tags, value-key="col")
+                    el-select.form-control(v-model="model.fields", multiple, collapse-tags, value-key="col", clearable)
                       el-option(v-for="item in dlfield.options", :key="item.col", :label="item.label", :value="item")
                   .form-group
                     label Sắp xếp
@@ -87,14 +87,14 @@ block main
                           label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                             input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
                             span
-                        th(v-for="f in model.fields", :class="col_class(data.items[0], f)") {{f.label}} 
+                        th(v-for="f in display_fields", :class="col_class(data.items[0], f)") {{f.label}} 
                     tbody
                       tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
                         td 
                           label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                             input(type="checkbox", v-model="item.selected")
                             span
-                        td(v-for="f in model.fields", :class="col_class(item, f)") {{print_field(item, f)}}
+                        td(v-for="f in display_fields", :class="col_class(item, f)") {{print_field(item, f)}}
   #dlfield.modal(data-backdrop='static', aria-hidden='false')
     .modal-dialog.modal-lg
       .modal-content
@@ -109,6 +109,7 @@ block main
                 th Column
                 th Function
                 th
+                th Sắp xếp
                 th Computed?
             tbody 
               tr(v-for="field in model.fields") 
@@ -120,11 +121,13 @@ block main
                   input.form-control(type="text", v-model="field.func")
                 td.editable 
                   input.form-control(type="text", v-model="field.as")
+                td.editable 
+                  input.form-control(type="text", v-model="field.order")
                 td
                   label.kt-checkbox.kt-checkbox--brand()
                     input(type="checkbox", v-model="field.computed")
                     span
-          
+
         .modal-footer
           button.btn.btn-primary(type='button', @click="dlfield_add") Thêm 
           button.btn.btn-default(type='button', data-dismiss='modal') Đóng 
@@ -276,6 +279,16 @@ block script
           }
           let d = this.model.domains.filter(d => d[0] != '');
           return domains.concat(d);
+        },
+        display_fields(){
+          let fields = this.model.fields.map(f => {
+            if (!f.order){
+              f.order = 10000;
+            }
+            return f;
+          }).filter(f => f.order > 0);
+          fields.sort((a, b) => {return a.order - b.order})
+          return fields;
         },
         editable(){
           return this.model._editable === true;
