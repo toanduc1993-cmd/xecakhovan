@@ -344,7 +344,21 @@ ctrl.export = async function(req, res, next){
                 items = await model.search(data.domains, data.options);
             }
         }
-
+        if (data.filetype == 'xlsx'){
+            const Print = req.db.getModel("res.printable", {user: req.user});
+            let filename = model.name;
+            res.setHeader('x-filename', encodeURIComponent(`${filename}-${moment().unix()}`));
+            let columns = data.columns;
+            if (!columns){
+                columns = Object.keys(items[0]);
+            }
+            let wb = Print.print_table({columns}, items);
+            Print.printWorkbook(res, wb, {
+                format: 'excel',
+                filename: `${encodeURIComponent(filename)}-${moment().unix()}`
+            })
+            return;
+        }
         res.setHeader('Content-Type', 'text/csv');
         res.setHeader('Content-Disposition', `attachment; filename="${data.model}-${moment().unix()}.csv"`);
         res.setHeader('Cache-Control', 'no-cache');

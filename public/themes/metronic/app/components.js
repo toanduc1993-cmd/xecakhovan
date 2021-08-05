@@ -1143,18 +1143,20 @@ Vue.component("datasource", {
         }
       }
       this.busy = true;
-      var filename = this.model + "-" + moment().format("YYYYMMDD-HHmmss") + ".csv";
+      var filename = this.model + "-" + moment().format("YYYYMMDD-HHmmss") + ".xlsx";
       var vm = this;
       if (this.method){
         params.method = this.method;
       }
-      this.$http.post(resources.EXPORT, params).then(function(res){
-          var blob = new Blob([res.body], {type: 'text/csv'});
-          var link = document.createElement('a');
-          link.href = window.URL.createObjectURL(blob);
-          link.download = filename;
-          link.click();
+      params.filetype = 'xlsx';
+      this.$http.post(resources.EXPORT, params, {responseType: 'blob'}).then(function(res){
           vm.busy = false;
+          res.blob().then((blob, e) => {
+            var link = document.createElement('a');
+            link.href = window.URL.createObjectURL(blob);
+            link.download = filename;
+            link.click();
+          })
           return true;
       }).catch(function(res){
           toastr.error(res.message || "failed");
