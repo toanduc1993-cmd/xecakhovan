@@ -483,11 +483,11 @@ class WhInventory extends Model {
                 throw new Error('Không thể xuất kho dòng ở trạng thái không phải: ' + this.line_status.SHIPPABLE.text);
             }
 
-            if (!line._approved){
+            if (line._approved === undefined || line._approved == '' || line._approved == null){
                 line._approved = line.quantity;
             }
-            if (line._approved < 0){
-                throw new Error('Không thể chọn số lượng âm');
+            if (line._approved <= 0){
+                throw new Error('Không thể chọn số lượng nhỏ hơn hoặc bằng 0');
             }
             if (line.ship_date && !this._user_can(auth.INV_SELECT_DATE)){
                 throw new Error('Bạn không được phép chọn ngày xuất');
@@ -834,11 +834,11 @@ class WhInventory extends Model {
             if (!line.location){
                 throw new Error('Chưa chọn vị trí trong kho');
             }
-            if (!line._approved){
+            if (line._approved === undefined || line._approved == '' || line._approved == null){
                 line._approved = line.quantity;
             }
             if (line._approved <= 0){
-                throw new Error('Không thể chọn số lượng âm');
+                throw new Error('Không thể chọn số lượng nhỏ hơn hoặc bằng 0');
             }
             let location = await Location.findById(line.location);
             if (location.warehouse != inv.destination){
@@ -1077,6 +1077,11 @@ class WhInventory extends Model {
     async write(data, options){
         let lines = data.lines;
         options = options || {};
+        
+        if (lines.find(l => {l.quantity <= 0 || isNaN(l.quantity)})){
+            throw new Error('Số lượng không hợp lệ.');
+        }
+
         //TODO: save history
         let operation_id, source, destination;
         let current_lines = [];
