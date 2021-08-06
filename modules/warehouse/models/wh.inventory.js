@@ -1078,7 +1078,7 @@ class WhInventory extends Model {
         let lines = data.lines;
         options = options || {};
         
-        if (lines.find(l => {l.quantity <= 0 || isNaN(l.quantity)})){
+        if (lines.find(l => l.quantity <= 0 || isNaN(l.quantity))){
             throw new Error('Số lượng không hợp lệ.');
         }
 
