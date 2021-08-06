@@ -278,7 +278,7 @@ class WhInventory extends Model {
         let rs = await this.pool.query(query);
         return {
             base_unit,
-            rows: rs.rows
+            rows: rs.rows.filter(r => r.quantity > 0)
         };
     }
 
