@@ -7,6 +7,7 @@ class WhWarehouseUser extends Model {
             id: {pk: true, datatype: "serial", label: 'ID'},
             warehouse: {datatype: DATATYPES.INTEGER, relationship: {model: 'wh.warehouse', ondelete: "CASCADE"}, required: true, label: 'Kho'},
             party: {datatype: DATATYPES.INTEGER, relationship: {model: 'res.party', ondelete: "CASCADE"}, required: true, label: 'User'},
+            role: {datatype: DATATYPES.INTEGER, relationship: {model: "role"}, label: "Quyền", required: true,},
         }, db);
         this.name = 'wh.warehouse.user';
     }
@@ -21,6 +22,17 @@ class WhWarehouseUser extends Model {
     
     async write(args, options){
         return super.write(args, options);
+    }
+
+    async has_permission(party, warehouse, auth){
+        let map = await this.search([['party', '=', party], ['warehouse', '=', warehouse]]);
+        const Role = this.db.getModel('role');
+        for(let m of map){
+            if (await Role.can(m.role, auth)){
+                return true;
+            }
+        }
+        return false;
     }
 
     async mine(){

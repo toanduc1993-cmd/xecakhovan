@@ -111,11 +111,11 @@ class WhInventory extends Model {
             read: auth.VIEW.id,
             delete: auth.DELETE.id,
             stats: auth.VIEW.id,
-            write: auth.INV_CREATE.id,
-            receive: auth.INV_RECEIVE.id,
-            ship: auth.INV_SHIP.id,
-            cancel: auth.INV_RECEIVE.id,
-            shippable: auth.INV_SHIPPABLE.id,
+            write: true,
+            receive: true,
+            ship: true,
+            cancel: true,
+            shippable: true,
             get_instock: auth.INV_INSTOCK.id,
             get_instock_details: auth.INV_INSTOCK.id,
             o_ship: auth.INV_SHIP.id,
@@ -231,13 +231,12 @@ class WhInventory extends Model {
         return result.rows[0].quantity;
     }
 
-    async _check_permission(warehouse){
+    async _check_permission(warehouse, perm){
         if (this._user_can(auth.ALL_WAREHOUSE)){
             return true;
         }
         const User = this.db.getModel('wh.warehouse.user');
-        let assigned = await User.count([['warehouse', '=', warehouse], ['party', '=', this.user.party_id]]);
-        return assigned > 0;
+        return User.has_permission(this.user.party_id, warehouse, perm);
     }
 
     get_operation(id){
@@ -279,7 +278,7 @@ class WhInventory extends Model {
         let rs = await this.pool.query(query);
         return {
             base_unit,
-            rows: rs.rows
+            rows: rs.rows.filter(r => r.quantity > 0)
         };
     }
 
@@ -451,6 +450,9 @@ class WhInventory extends Model {
         if (opts && opts.owner == inv.owner){
             throw new Error('Hãy chọn chủ hàng khác');
         }
+        if (! await this._check_permission(inv.source, auth.INV_SHIP)){
+            throw new Error('Bạn không có quyền thực hiện');
+        }
 
         //validate each line
         const Unit = this.db.getModel('res.unit');
@@ -481,11 +483,11 @@ class WhInventory extends Model {
                 throw new Error('Không thể xuất kho dòng ở trạng thái không phải: ' + this.line_status.SHIPPABLE.text);
             }
 
-            if (!line._approved){
+            if (line._approved === undefined || line._approved == '' || line._approved == null){
                 line._approved = line.quantity;
             }
-            if (line._approved < 0){
-                throw new Error('Không thể chọn số lượng âm');
+            if (line._approved <= 0 || isNaN(line._approved)){
+                throw new Error('Không thể chọn số lượng nhỏ hơn hoặc bằng 0');
             }
             if (line.ship_date && !this._user_can(auth.INV_SELECT_DATE)){
                 throw new Error('Bạn không được phép chọn ngày xuất');
@@ -513,9 +515,6 @@ class WhInventory extends Model {
             //set all line status to proposal, and check inventory
             //line.status = this.line_status.PROPOSAL.id;
             line._current = _line;
-        }
-        if (! await this._check_permission(inv.source)){
-            throw new Error('Bạn không có quyền thực hiện');
         }
 
         const History = this.db.getModel('wh.invt.history');
@@ -700,105 +699,64 @@ class WhInventory extends Model {
     }
     /** Auto assigned product by FIFO */
     async _fifo(inv, line, options){
-        let card = await this.db.redis.zcard(this._fifo_key(line, line.loc_from));
-        let location = line.loc_from;
-        card = parseInt(card);
-        if (card < line.qty_approved){
-            //initiate self correction process
-            let real_instock = await this.get_location_instock(line.loc_from, line.product);
-            if (real_instock < line.qty_approved){
-                throw new Error('Tồn kho không đủ')
-            }else{
-                let lines = await this.lines().search([['product', '=', line.product], 
-                ['qty_instock', '>', 0], 
-                ['status', '=', this.line_status.RECEIVED.id],
-                ['location', '=', location]]);
-                for(let line of lines){
-                    await this._sync_fifo_queue(line);
-                }
-                //throw new Error('E100: Vui lòng thử lại');
-                //co the van khong du ton kho neu khac chu hang, etc.
-                card = await this.db.redis.zcard(this._fifo_key(line, line.loc_from));
-                card = parseInt(card);
-                if (card < line.qty_approved){
-                    throw new Error('E100: Tồn kho không đủ');
-                }
-            }
-        }
         let candidates = [];
         try{
-            candidates = await this.db.redis.zpopmin(this._fifo_key(line, location), Math.ceil(line.qty_approved));
-            let _can = [];
-            let count = {};
-            for(let i=0; i<candidates.length-1; i += 2){
-                let line_id = candidates[i].split(':')[0];
-                _can.push({line_id, val: candidates[i], score: candidates[i+1]});
-                if (!count[line_id]) {count[line_id] = 0}
-                count[line_id]++;
-            }
-            candidates = _can;
-            let source_lines = Object.keys(count).map(id => parseInt(id));
-            //make sure we have enough in stock
-            let lines = await this.lines().search([['id', 'IN', source_lines]]);
-            let total_instock = lines.reduce((t, l) => { return t + l.qty_instock;}, 0);
-            let need_sync = [];
-            while (total_instock < line.qty_approved){
-                //need to get more
-                let _additional_line = await this.db.redis.zpopmin(this._fifo_key(line, location), 1);
-                let _id = _additional_line[0].split(':')[0];
-                if (count[_id]){
-                    continue;
+            candidates = await this.lines().search([['owner', '=', line.owner],
+                                                    ['product', '=', line.product], 
+                                                    ['qty_instock', '>', 0], 
+                                                    ['location', '=', line.loc_from]], 
+                {
+                    orderBy: ['expired_date', 'receive_date', 'asc']
                 }
-                let _line = await this.lines().findById(_id);
-                lines.push(_line);
-                candidates.push({line_id: _id});
-                source_lines.push(parseInt(_id));
-                total_instock += _line.qty_instock;
+            );
+            let total_instock = candidates.reduce((t, l) => { return t + l.qty_instock;}, 0);
+            if (total_instock < line.qty_approved){
+                throw new Error('Số lượng tồn kho không đủ');
             }
             let total = line.qty_approved;
-            for(let sl of lines){
-                let take = Math.min(sl.qty_instock, total);
-                //check owner
-                let source = await this.lines().findById(sl.id, options);
-                if (source.owner != line.owner){
-                    throw new Error('Không thể xuất hàng của chủ hàng khác');
-                }
+            for(let candidate of candidates){
+                let take = Math.min(candidate.qty_instock, total);
                 let result = await options._client.query({
                     text: `UPDATE ${this.lines().tableName} SET qty_instock=qty_instock - $1 WHERE id=$2 RETURNING qty_instock as instock`,
-                    values: [take, sl.id]
+                    values: [take, candidate.id]
                 });
-                await this.lines_out().write({
-                    line: line.id, line_source: sl.id, quantity: take
-                },options);
                 result = result.rows[0];
                 if (!result){
                     throw new Error('E101: Có lỗi xảy ra, vui lòng thử lại sau.');
                 }
                 if (result.instock < 0){
-                    throw new Error('Không thể xuất vượt giới hạn');
+                    //try to refine the number at most 3 times
+                    let change = result.instock;
+                    for(let i=0; i<3; i++){
+                        let retry_rs = await options._client.query({
+                            text: `UPDATE ${this.lines().tableName} SET qty_instock=qty_instock - $1 WHERE id=$2 RETURNING qty_instock as instock`,
+                            values: [change, candidate.id]
+                        });
+                        take += change;
+                        change = retry_rs.rows[0].instock; 
+                        if (change >= 0){
+                            break;
+                        }
+                    }
+                    if (change < 0){
+                        throw new Error('E1002 Có lỗi khi xuất kho. Vui lòng thử lại');
+                    }
                 }
+                await this.lines_out().write({
+                    line: line.id, line_source: candidate.id, quantity: take
+                }, options);
                 total = total - take;
-                if (take < sl.qty_instock){
-                    need_sync.push(sl.id);
+                if (total <= 0){
+                    //we take enough
+                    break;
                 }
             }
-            for(let id of need_sync){
-                this.sync_instock_queue(id, options).catch((er) => {});
+            if (total > 0){
+                //somebody take some while we are working.
+                throw new Error("E1001 Số lượng tồn kho không đủ");
             }
-            return {
-                candidates,
-            };
+            return true;
         }catch(e){
-            //push candidates back
-            //NOTE: co che dong bo chua hieu qua.
-            //1. ham sync_instock_queue khong an toan voi nhieu thread
-            //2. truong hop line_id da bi xoa, thi chua co cach go toan bo cac muc cua line nay trong
-            //queue ra.
-            let line_ids = candidates.map(c => c.line_id);
-            let ids = Array.from(new Set(line_ids));
-            for(let id of ids){
-                await this.sync_instock_queue(id, options).catch((er) => {});
-            }
             throw e;
         }
     }
@@ -842,48 +800,30 @@ class WhInventory extends Model {
     }
 
     async _push_in_queue(inv, line){
-        if (line.status == this.line_status.RECEIVED.id){
-            for(let i=0; i<line.qty_approved; i++){
-                let score = 0;
-                if (line.expired_date){
-                    score = moment(line.expired_date).unix();
-                }else{
-                    score = moment(line.receive_date).add(5, 'years').unix();
-                }
-                await this.db.redis.zadd(this._fifo_key(line, line.location), score, `${line.id}:${i}`);
-            }
-        }
+        return;
     }
 
     async sync_instock_queue(line_id, options){
-        let line = await this.lines().findById(line_id, options);
-        return this._sync_fifo_queue(line);
+        return;
     }
 
     async _sync_fifo_queue(line){
-        if (line.status == this.line_status.RECEIVED.id && line.location){
-            for(let i=Math.ceil(line.qty_instock); i<line.qty_approved; i++){
-                this.db.redis.zrem(this._fifo_key(line, line.location), `${line.id}:${i}`);
-            }
-            //hack to avoid too much work load here.
-            if (line.qty_instock > 1000){
-                return;
-            }
-            for(let i=0; i<line.qty_instock; i++){
-                let score = 0;
-                if (line.expired_date){
-                    score = moment(line.expired_date).unix();
-                }else{
-                    score = moment(line.receive_date).add(5, 'years').unix();
-                }
-                await this.db.redis.zadd(this._fifo_key(line, line.location), score, `${line.id}:${i}`);
-            }
-        }
+        return;
     }
 
     async receive(id, lines){
         //receive one or more lines.
         let inv = await this.findById(id);
+        if (inv.operation == this.operations.SHIP.id){
+            if (! await this._check_permission(inv.source, auth.INV_RECEIVE)){
+                throw new Error('Bạn không có quyền thực hiện');
+            }
+        }else{
+            if (! await this._check_permission(inv.destination, auth.INV_RECEIVE)){
+                throw new Error('Bạn không có quyền thực hiện');
+            }
+        }
+        
         //validate each line
         let lines_update = [];
         let lines_new = [];
@@ -894,11 +834,11 @@ class WhInventory extends Model {
             if (!line.location){
                 throw new Error('Chưa chọn vị trí trong kho');
             }
-            if (!line._approved){
+            if (line._approved === undefined || line._approved == '' || line._approved == null){
                 line._approved = line.quantity;
             }
-            if (line._approved <= 0){
-                throw new Error('Không thể chọn số lượng âm');
+            if (line._approved <= 0 || isNaN(line._approved)){
+                throw new Error('Không thể chọn số lượng nhỏ hơn hoặc bằng 0');
             }
             let location = await Location.findById(line.location);
             if (location.warehouse != inv.destination){
@@ -967,15 +907,7 @@ class WhInventory extends Model {
                 throw new Error('Số lượng duyệt vượt quá dự kiến');
             }
         }
-        if (inv.operation == this.operations.SHIP.id){
-            if (! await this._check_permission(inv.source)){
-                throw new Error('Bạn không có quyền thực hiện');
-            }
-        }else{
-            if (! await this._check_permission(inv.destination)){
-                throw new Error('Bạn không có quyền thực hiện');
-            }
-        }
+        
         const History = this.db.getModel('wh.invt.history');
         let history = {
             who: this.user.username, category: 'inventory.receive', action: 'Nhận hàng', inventory: id,
@@ -1033,11 +965,11 @@ class WhInventory extends Model {
         }
         //hay kho di?
         if (inv.operation == this.operations.SHIP.id){
-            if (! await this._check_permission(inv.source)){
+            if (! await this._check_permission(inv.source, auth.INV_SHIPPABLE)){
                 throw new Error('Bạn không có quyền thực hiện');
             }
         }else{
-            if (! await this._check_permission(inv.destination)){
+            if (! await this._check_permission(inv.destination, auth.INV_SHIPPABLE)){
                 throw new Error('Bạn không có quyền thực hiện');
             }
         }
@@ -1080,11 +1012,11 @@ class WhInventory extends Model {
         }
         //hay kho di?
         if (inv.operation == this.operations.SHIP.id){
-            if (! await this._check_permission(inv.source)){
+            if (! await this._check_permission(inv.source, auth.DELETE)){
                 throw new Error('Bạn không có quyền thực hiện');
             }
         }else{
-            if (! await this._check_permission(inv.destination)){
+            if (! await this._check_permission(inv.destination, auth.DELETE)){
                 throw new Error('Bạn không có quyền thực hiện');
             }
         }
@@ -1145,6 +1077,11 @@ class WhInventory extends Model {
     async write(data, options){
         let lines = data.lines;
         options = options || {};
+        
+        if (lines.find(l => l.quantity <= 0 || isNaN(l.quantity))){
+            throw new Error('Số lượng không hợp lệ.');
+        }
+
         //TODO: save history
         let operation_id, source, destination;
         let current_lines = [];
@@ -1220,7 +1157,7 @@ class WhInventory extends Model {
             if (data.type != 12 && !data.supplier){
                 throw new Error('Chưa chọn nhà cung cấp');
             }
-            if (! await this._check_permission(destination)){
+            if (! await this._check_permission(destination, auth.INV_RECEIVE)){
                 throw new Error('Bạn không có quyền thực hiện');
             }
             for(let line of lines){
@@ -1228,7 +1165,7 @@ class WhInventory extends Model {
             }
             //source must be a blackhole
         }else if (operation_id == this.operations.SHIP.id){
-            if (! await this._check_permission(source)){
+            if (! await this._check_permission(source, auth.INV_SHIP)){
                 throw new Error('E002.1: Bạn không có quyền thực hiện');
             }
             for(let line of lines){
@@ -1236,7 +1173,7 @@ class WhInventory extends Model {
             }
             //dest must be a blackhole
         }else {
-            if (! await this._check_permission(source) && ! await this._check_permission(destination)){
+            if (! await this._check_permission(source, auth.INV_CREATE) && ! await this._check_permission(destination, auth.INV_CREATE)){
                 throw new Error('E002: Bạn không có quyền thực hiện');
             }
         }
@@ -1290,7 +1227,7 @@ class WhInventory extends Model {
             }
             for(let line of new_lines){
                 line.inventory = inventories.id;
-                line.owner = data.owner;
+                line.owner = owner;
                 await this.lines().write(line, {_client});
             }
             if (data.carrier && data.carrier.driver){
@@ -1313,6 +1250,9 @@ class WhInventory extends Model {
                 _client.emit('committed');
             }
             //TODO: add more information to return
+            if (inventories.meta.row_count > 0){
+                this.db.log(this.user.username, inventories.meta.is_update ? 'cập nhật' : 'tạo mới', 'wh.inventory', data, inventories.id);
+            }
             return inventories;
         }catch(e){
             if (should_commit){
