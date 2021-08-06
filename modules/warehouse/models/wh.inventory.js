@@ -486,7 +486,7 @@ class WhInventory extends Model {
             if (line._approved === undefined || line._approved == '' || line._approved == null){
                 line._approved = line.quantity;
             }
-            if (line._approved <= 0){
+            if (line._approved <= 0 || isNaN(line._approved)){
                 throw new Error('Không thể chọn số lượng nhỏ hơn hoặc bằng 0');
             }
             if (line.ship_date && !this._user_can(auth.INV_SELECT_DATE)){
@@ -837,7 +837,7 @@ class WhInventory extends Model {
             if (line._approved === undefined || line._approved == '' || line._approved == null){
                 line._approved = line.quantity;
             }
-            if (line._approved <= 0){
+            if (line._approved <= 0 || isNaN(line._approved)){
                 throw new Error('Không thể chọn số lượng nhỏ hơn hoặc bằng 0');
             }
             let location = await Location.findById(line.location);
