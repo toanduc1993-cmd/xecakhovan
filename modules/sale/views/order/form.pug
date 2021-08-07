@@ -196,7 +196,7 @@ block main
                     td.text-right {{$fn.format.number(avail(item, 'pending'))}}
                     td {{item.unit_display_name}}
                     td.text-right {{$fn.format.money(item.price)}}
-                    td.text-right {{$fn.format.number(item.discount )}}
+                    td.text-right {{$fn.format.money(item.discount )}}
                     td.text-right {{$fn.format.number(item.discount_rate )}}
                     td.text-right {{$fn.format.number(item.vat)}}
                     td.text-right {{$fn.format.money(cost(item))}}
@@ -244,7 +244,7 @@ block main
                           | {{$fn.format.number(avail(item, 'pending'))}}
                       td {{item.unit_display_name}}
                       td.text-right {{$fn.format.money(item.price)}}
-                      td.text-right {{$fn.format.number(item.discount )}}
+                      td.text-right {{$fn.format.money(item.discount )}}
                       td.text-right {{$fn.format.number(item.discount_rate)}}
                       td.text-right {{$fn.format.number(item.vat)}}
                       td.text-right {{$fn.format.money(cost(item))}}
@@ -375,7 +375,7 @@ block main
                     input.form-control(v-model="item.quantity")
                   td {{item.unit}}
                   td.text-right {{$fn.format.money(item.price )}}
-                  td.text-right {{$fn.format.number(item.discount)}}
+                  td.text-right {{$fn.format.money(item.discount)}}
                   td.text-right {{$fn.format.number(item.discount_rate)}}
                   td.text-right {{$fn.format.number(item.vat)}}
                   td.text-right {{$fn.format.money(cost(item))}}
