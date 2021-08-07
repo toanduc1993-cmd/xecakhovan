@@ -452,7 +452,7 @@ class SaleOrder extends Model {
         //before discount
         data.total_cost = this._calc_cost(lines);
         if (data.discount_rate > 0){
-            data.discount = data.total_cost * utils.round(data.discount_rate / 100);
+            data.discount = data.total_cost * utils.round(data.discount_rate / 100, 2);
         }else if (!data.discount){
             data.discount = 0;
         }
