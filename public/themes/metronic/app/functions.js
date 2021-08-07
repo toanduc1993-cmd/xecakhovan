@@ -66,10 +66,16 @@
 
     fn.format = {
         number(source, format){
+            if (typeof source === 'string'){
+                source = parseFloat(source);
+            }
             format = format || '0,0.[00]';
             return numeral(source).format(format);
         },
         money(source, format){
+            if (typeof source === 'string'){
+                source = parseFloat(source);
+            }
             format = format || '0,0.00';
             return numeral(source).format(format);
         },
