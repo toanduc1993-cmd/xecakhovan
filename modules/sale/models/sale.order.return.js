@@ -1,5 +1,5 @@
 const core = require('template-core');
-const {DATATYPES, Model} = core.models;
+const { DATATYPES, Model } = core.models;
 
 const auth = require('../auth');
 const required = true;
@@ -10,45 +10,47 @@ const status = {
     REQUESTED: 20,
     CANCELED: 2,
     _properties: {
-        1:  { text: 'Đã trả'},
-        10:  { text: 'Đã nhập hàng'},
-        20:  { text: 'Đã gửi Y/C nhập kho'},
-        2:  { text: 'Hủy'},
+        1: { text: 'Đã trả' },
+        10: { text: 'Đã nhập hàng' },
+        20: { text: 'Đã gửi Y/C nhập kho' },
+        2: { text: 'Hủy' },
     }
 }
 
 class SaleOrderReturn extends Model {
-    constructor(db){
+    constructor(db) {
         super("sale_order_return", {
-            id: {pk: true, datatype: "serial", label: 'ID'},
-            code: {datatype: DATATYPES.SHORT_STRING, required, label: "Mã"},
-            order_id: {datatype: DATATYPES.INTEGER, relationship: {model: 'sale.order', ondelete: "CASCADE"}},
-            amount: {datatype: DATATYPES.FLOAT, label: 'Giá trị trả lại'},
-            order_code: {datatype: DATATYPES.STRING, required, label: 'Mã đơn hàng'},
-            created_by: {datatype: DATATYPES.STRING, required, label: 'Người tạo'},
-            status: {datatype: DATATYPES.SMALLINT, required, label: 'Trạng thái', default: 1},
-            notes: {datatype: DATATYPES.STRING, label: 'Ghi chú'},
-            shipping_name: {datatype: DATATYPES.STRING, label: 'Khách hàng'},
-            shipping_mobile: {datatype: DATATYPES.STRING, label: 'Điện thoại khách hàng'},
-            shipping_notes: {datatype: DATATYPES.STRING, label: 'Ghi chú giá trị'},
-            paid: {datatype: DATATYPES.FLOAT, label: 'Giá trị đã trả lại'},
-            to_inv: {datatype: DATATYPES.INTEGER, label: 'Yêu cầu nhập kho', default: 0},
-            inventory: {datatype: DATATYPES.INTEGER, label: 'Phiếu xuất kho', required},
+            id: { pk: true, datatype: "serial", label: 'ID' },
+            code: { datatype: DATATYPES.SHORT_STRING, required, label: "Mã" },
+            order_id: { datatype: DATATYPES.INTEGER, relationship: { model: 'sale.order', ondelete: "CASCADE" } },
+            amount: { datatype: DATATYPES.FLOAT, label: 'Giá trị trả lại' },
+            order_code: { datatype: DATATYPES.STRING, required, label: 'Mã đơn hàng' },
+            created_by: { datatype: DATATYPES.STRING, required, label: 'Người tạo' },
+            status: { datatype: DATATYPES.SMALLINT, required, label: 'Trạng thái', default: 1 },
+            notes: { datatype: DATATYPES.STRING, label: 'Ghi chú' },
+            shipping_name: { datatype: DATATYPES.STRING, label: 'Khách hàng' },
+            shipping_mobile: { datatype: DATATYPES.STRING, label: 'Điện thoại khách hàng' },
+            shipping_notes: { datatype: DATATYPES.STRING, label: 'Ghi chú giá trị' },
+            paid: { datatype: DATATYPES.FLOAT, label: 'Giá trị đã trả lại' },
+            subtract_amount: { datatype: DATATYPES.FLOAT, label: 'Trừ vào công nợ', default: 0 },
+            to_inv: { datatype: DATATYPES.INTEGER, label: 'Yêu cầu nhập kho', default: 0 },
+            inventory: { datatype: DATATYPES.INTEGER, label: 'Phiếu xuất kho', required },
         }, db);
         this.status = status;
         this.fields.status.options = this.statuses();
     }
 
-    permissions(){
+    permissions() {
         return {
             read: auth.VIEW_ORDER.id,
             get_unpaid: auth.VIEW_ORDER.id,
             write: auth.CREATE_ORDER.id,
             create_request: auth.MANAGE.id,
+            cancel: auth.MANAGE.id,
         }
     }
 
-    statuses(){
+    statuses() {
         return Object.keys(status._properties).map(s => {
             return {
                 id: s, text: status._properties[s].text
@@ -56,7 +58,7 @@ class SaleOrderReturn extends Model {
         })
     }
 
-    async get_unpaid(customer){
+    async get_unpaid(customer) {
         let r = await this.pool.query({
             text: `select r.* 
             FROM sale_order_return r
@@ -68,18 +70,18 @@ class SaleOrderReturn extends Model {
         return r.rows;
     }
 
-    async _read_for_print(domains, options){
+    async _read_for_print(domains, options) {
         options = options || {};
-        if (!options.joins){
+        if (!options.joins) {
             options.joins = [];
         }
 
-        if (!options.fields){
+        if (!options.fields) {
             options.fields = [];
         }
-        
-        options.joins.push({to: 'sale.order', by: 'order_id', column: 'id', as: 'sale_order'});
-        options.joins.push({to: 'res.address', by: 'sale_order.shipping_address', column: 'id', as: 'res_address'});
+
+        options.joins.push({ to: 'sale.order', by: 'order_id', column: 'id', as: 'sale_order' });
+        options.joins.push({ to: 'res.address', by: 'sale_order.shipping_address', column: 'id', as: 'res_address' });
         options.fields.push('sale_order_return.*');
         options.fields.push('sale_order.shipping_address');
         options.fields.push('sale_order.discount_rate');
@@ -90,7 +92,7 @@ class SaleOrderReturn extends Model {
         let records = await this.read(domains, options);
         const OrderReturnLine = this.db.getModel("sale.order.return.line", this.context);
         const OrderReturnFee = this.db.getModel("sale.order.return.fee", this.context);
-        for(let record of records){
+        for (let record of records) {
             options.fields = [];
             options.joins = [];
             record.status_text = status._properties[record.status].text;
@@ -98,8 +100,8 @@ class SaleOrderReturn extends Model {
             record.address_text += record.res_address_ward + ', ';
             record.address_text += record.res_address_district + ', ';
             record.address_text += record.res_address_province;
-            options.joins.push({to: 'product', by: 'product', column: 'id', as: 'product'});
-            options.joins.push({to: 'res.unit', by: 'unit', as: 'product_unit'});
+            options.joins.push({ to: 'product', by: 'product', column: 'id', as: 'product' });
+            options.joins.push({ to: 'res.unit', by: 'unit', as: 'product_unit' });
             options.fields = [];
             options.fields.push('sale_order_return_line.*');
             options.fields.push('product.name');
@@ -110,30 +112,30 @@ class SaleOrderReturn extends Model {
             let fee = await OrderReturnFee.read([['order_return_id', '=', record.id]]);
             record.fee_ck = [];
             record.fee_tk = [];
-            for(let f of fee) {
-                if(f.category == 'TH-TK00001') {
+            for (let f of fee) {
+                if (f.category == 'TH-TK00001') {
                     record.fee_tk.push(f);
                 } else {
                     record.fee_ck.push(f);
                 }
             }
-            for(let c of record.fee_ck) {
+            for (let c of record.fee_ck) {
                 c.amount *= -1;
             }
         }
         return records;
     }
 
-    async search(domains, options){
+    async search(domains, options) {
         options = options || {};
         let search_by_product = domains.find(d => d[0] == 'product');
-        if (search_by_product){
-            if (!options.joins){
+        if (search_by_product) {
+            if (!options.joins) {
                 options.joins = [];
             }
             options.distinct_on = 'sale_order_return.id';
-            options.joins.push({to: 'sale.order.return.line', by: 'id', column: 'order_return_id', as: 'line'});
-            options.joins.push({to: 'product', by: 'line.product', column: 'id', as: 'product'});
+            options.joins.push({ to: 'sale.order.return.line', by: 'id', column: 'order_return_id', as: 'line' });
+            options.joins.push({ to: 'product', by: 'line.product', column: 'id', as: 'product' });
             domains.push('|');
             domains.push(['product.code', 'ilike', search_by_product[2]])
             domains.push(['product.name', 'ilike', search_by_product[2]])
@@ -141,15 +143,15 @@ class SaleOrderReturn extends Model {
             domains.splice(domains.indexOf(search_by_product), 1);
         }
         let records = await super.search(domains, options);
-        for(let record of records){
-            if (record.status){
+        for (let record of records) {
+            if (record.status) {
                 record.status_text = status._properties[record.status].text;
             }
         }
         return records;
     }
 
-    async write(data, options){
+    async write(data, options) {
         const Line = this.db.getModel('sale.order.return.line', this.context);
         const Sequence = this.db.getModel('res.sequence', this.context);
         const SaleLia = this.db.getModel('sale.liability');
@@ -160,49 +162,53 @@ class SaleOrderReturn extends Model {
         data.amount = core.utils.round(data.amount, 2);
         data.paid = core.utils.round(data.paid, 2);
 
-        if(!lines) {
+        if (!lines) {
             let order = await super.write(data);
-            if (order.meta.row_count > 0){
+            if (order.meta.row_count > 0) {
                 this.db.log(this.user.username, order.meta.is_update ? 'cập nhật' : 'tạo mới', 'sale.order.return', data, order.id);
             }
             return order;
         } else {
+            if (data.id) {
+                //dot not allow to edit
+                throw new Error("cannot edit");
+            }
             let _client = await this.pool.connect();
             const sale_order = await Order.findById(data.order_id);
-            try{
+            try {
                 //start transaction
                 await _client.query("BEGIN");
                 let sequence = await Sequence.findById('sale.order.return.seq');
                 data.code = await Sequence.generate(sequence, data);
                 data.created_by = this.user.username;
-                
-                let order_return = await super.write(data, {_client});
-    
-                for(let line of lines) {
+                data.subtract_amount = 0;
+                let order_return = await super.write(data, { _client });
+
+                for (let line of lines) {
                     delete line.updated_at;
                     delete line.created_at;
                     delete line.id;
                     line.order_return_id = order_return.id;
-                    await Line.write(line, {_client});
+                    await Line.write(line, { _client });
                 }
 
-                if (data.fee){
+                if (data.fee) {
                     const Fee = this.db.getModel('sale.order.return.fee');
                     let db_fee = await Fee.search([['order_return_id', '=', order_return.id]]);
-                    for(let r of db_fee){
-                        if (!data.fee.find(re => re.id == r.id)){
-                            await Fee.remove([['id', '=', r.id]], {_client});
+                    for (let r of db_fee) {
+                        if (!data.fee.find(re => re.id == r.id)) {
+                            await Fee.remove([['id', '=', r.id]], { _client });
                         }
                     }
 
-                    for(let r of data.fee){
+                    for (let r of data.fee) {
                         r.order_return_id = order_return.id;
-                        await Fee.write(r, {_client});
+                        await Fee.write(r, { _client });
                     }
                 }
 
                 //tao phieu thanh toan va doi tru cong no.
-                if (data.paid > 0){
+                if (data.paid > 0) {
                     await Payment.write({
                         customer: sale_order.customer,
                         amount: -data.paid,
@@ -212,30 +218,31 @@ class SaleOrderReturn extends Model {
                         deleted: false,
                         effective_date: new Date(),
                         payment_type: 'TH',
-                    }, {_client});
+                    }, { _client });
                 }
-                if (data.amount > data.paid){
+                if (data.amount > data.paid) {
                     //from data.amount and data.paid
                     let remain = data.amount - data.paid;
                     let lia = await SaleLia.first([['inventory', '=', data.inventory]]);
                     let can_be_use = Math.min(remain, lia.amount - lia.collected_amount);
-                    if (can_be_use > 0){
-                        await Order._increase_payment(_client, data.order_id, can_be_use);    
+                    if (can_be_use > 0) {
+                        await Order._increase_payment(_client, data.order_id, can_be_use);
                         await SaleLia._increase_payment(_client, lia.id, can_be_use);
                         await super.write({
                             id: order_return.id,
-                            paid: data.paid + can_be_use
-                        }, {_client});
+                            paid: data.paid + can_be_use,
+                            subtract_amount: can_be_use,
+                        }, { _client });
                     }
                 }
 
                 await _client.query("COMMIT");
                 _client.emit('committed');
-                if (order_return.meta.row_count > 0){
+                if (order_return.meta.row_count > 0) {
                     this.db.log(this.user.username, order_return.meta.is_update ? 'cập nhật' : 'tạo mới', 'sale.order.return', data, order_return.id);
                 }
                 return order_return;
-            }catch(e){
+            } catch (e) {
                 await _client.query("ROLLBACK");
                 throw e;
             } finally {
@@ -244,7 +251,39 @@ class SaleOrderReturn extends Model {
         }
     }
 
-    async create_request(id, opts, to_inv){
+    async cancel(id) {
+        const SaleLia = this.db.getModel('sale.liability');
+        const Order = this.db.getModel('sale.order', this.context);
+
+        let order_return = await this.findById(id);
+        let _client = await this.pool.connect();
+        try {
+            //start transaction
+            await _client.query("BEGIN");
+            
+            await super.write({
+                id,
+                status: status.CANCELED
+            }, { _client });
+
+            if (order_return.subtract_amount > 0){
+                let lia = await SaleLia.first([['inventory', '=', order_return.inventory]]);
+                await Order._increase_payment(_client, order_return.order_id, -order_return.subtract_amount);
+                await SaleLia._increase_payment(_client, lia.id, -order_return.subtract_amount);
+            }
+            await _client.query("COMMIT");
+            _client.emit('committed');
+            this.db.log(this.user.username, 'Hủy trả hàng', 'sale.order.return', {id, subtract_amount: order_return.subtract_amount}, order_return.id);
+            return order_return;
+        } catch (e) {
+            await _client.query("ROLLBACK");
+            throw e;
+        } finally {
+            _client.release();
+        }
+    }
+
+    async create_request(id, opts, to_inv) {
         opts = opts || {};
         const Inventory = this.db.getModel('wh.inventory', this.context);
         const Order = this.db.getModel("sale.order", this.context);
@@ -254,14 +293,14 @@ class SaleOrderReturn extends Model {
         const OrderReturnLine = this.db.getModel("sale.order.return.line", this.context);
 
         let blackhole = await Warehouse.search([['type', '=', 'blackhole']]);
-        if (blackhole.length){
+        if (blackhole.length) {
             blackhole = blackhole[0].id;
-        }else{
+        } else {
             blackhole = 0;
         }
         const order = await this.findById(id);
 
-        if(order.to_inv) {
+        if (order.to_inv) {
             throw new Error('Đơn trả đã tạo yêu cầu nhập kho');
         }
 
@@ -271,7 +310,7 @@ class SaleOrderReturn extends Model {
         let supplier_id = 1;
 
         let _client = opts._client || (await this.pool.connect());
-        try{
+        try {
             await _client.query("BEGIN");
 
             let inv = await Inventory.write({
@@ -282,34 +321,34 @@ class SaleOrderReturn extends Model {
                 source: blackhole,
                 supplier: supplier_id,
                 lines: real_order_line.map(l => {
-                  return {status: 1, product: l.product, unit: l.unit, quantity: l.quantity_return, price: l.price}
+                    return { status: 1, product: l.product, unit: l.unit, quantity: l.quantity_return, price: l.price }
                 }),
                 type: 12,
-                carrier:{"driver":"","phone":""},
-                buyer:{ 
-                    party:"", 
-                    phone: real_order.shipping_mobile, 
-                    customer: real_order.customer, 
+                carrier: { "driver": "", "phone": "" },
+                buyer: {
+                    party: "",
+                    phone: real_order.shipping_mobile,
+                    customer: real_order.customer,
                     shipto: real_order.shipping_address
                 },
                 operation: Inventory.operations.RECEIVE.id,
                 planned_date: real_order.expected_delivery,
-            }, {_client});
+            }, { _client });
 
-            await OrderInv.write({id, inventory: inv.id}, {_client});
+            await OrderInv.write({ id, inventory: inv.id }, { _client });
 
-            if (opts.create_tporder){
+            if (opts.create_tporder) {
                 const InvLine = this.db.getModel('wh.inventory.line', this.context);
                 const SaleTpOrder = this.db.getModel('sale.order.return.tp.order');
                 const inv_lines = await InvLine.search([['inventory', '=', inv.id]],
-                {
-                  includes: ['product', 'unit'],
-                  fields: ['wh_inventory_line.*', 'product.name', 'product.code', 'id.quantity', 'unit.display_name'],
-                  joins: [
-                    {to: 'tp.order.wh', by: 'id', column: 'inventory_line'}
-                  ],
-                  _client,
-                });
+                    {
+                        includes: ['product', 'unit'],
+                        fields: ['wh_inventory_line.*', 'product.name', 'product.code', 'id.quantity', 'unit.display_name'],
+                        joins: [
+                            { to: 'tp.order.wh', by: 'id', column: 'inventory_line' }
+                        ],
+                        _client,
+                    });
 
                 const destination = await Warehouse.findById(opts.destination);
                 //neu la xuat ban thi lay dia chi o ben khach hang
@@ -319,7 +358,7 @@ class SaleOrderReturn extends Model {
                         price: l.price,
                         product: l.product_name + ` (${l.unit_display_name})`,
                         product_code: l.product_code,
-                        wh_sources: [{id: l.id, quantity: l.quantity}],
+                        wh_sources: [{ id: l.id, quantity: l.quantity }],
                         weight: 0,
                         size_h: 0,
                         size_w: 0,
@@ -340,9 +379,9 @@ class SaleOrderReturn extends Model {
                     is_cod: false,
                     cod_amount: 0,
                     lines
-                }, {_client});
+                }, { _client });
                 //map
-                await SaleTpOrder.write({id: tpo.id, order_return_id: order.id}, {_client});
+                await SaleTpOrder.write({ id: tpo.id, order_return_id: order.id }, { _client });
             }
 
             await this._write({
@@ -354,12 +393,12 @@ class SaleOrderReturn extends Model {
             await _client.query("COMMIT");
             _client.emit('committed');
             return order;
-        }catch(e){
+        } catch (e) {
             console.log(e);
             await _client.query("ROLLBACK");
             throw e;
         } finally {
-            if (!opts._client){
+            if (!opts._client) {
                 _client.release();
             }
         }

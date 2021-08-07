@@ -694,7 +694,7 @@ block script
               vm.busy = false;
               if (res && res.ok){
                 toastr.success(res.message);
-                if (vm.recordId) {
+                if (vm.return_recordId) {
                   vm._read_return(res.result.id);
                   vm.return_recordId = res.result.id
                 }else{
@@ -715,31 +715,23 @@ block script
           }).then(async (rw) => {
             if (rw.value) {
               if(!this.order_return.id) {
-                toastr.error(r.message || "failed");
+                toastr.error("Something wrong");
                 return;
               }
-
-              let to_cancel = this.order_return;
-              to_cancel.status = 2;
-              to_cancel.lines = false;
-
               if (this.busy) return;
               this.busy = true;
-              var vm = this;
-              var res = await $fn.model.write(this.modelId, to_cancel).catch(function(body, text, res){
-                var r = body.responseJSON;
-                toastr.error(r.message || "failed");
-              });
-              vm.busy = false;
-              if (res && res.ok){
-                toastr.success(res.message);
-                if (vm.recordId) {
-                  vm._read_return(res.result.id);
-                  vm.return_recordId = res.result.id;
+              this.$execute(this.modelId, 'cancel', [this.order_return.id]).then(res => {
+                this.busy = false;
+                if (res.body.ok){
+                  toastr.success('Thành công');
+                  this._read_return(this.order_return.id);
                 }else{
-                  location.href = "?id=" + res.result.id;
+                  toastr.error(res.body.message);
                 }
-              }
+              }).catch(res => {
+                this.busy = false;
+                toastr.error(res.body.message || 'failed');
+              })
             }
           });
         },

@@ -908,7 +908,7 @@ block script
           if (this.busy) return;
           this.busy = true;
           let vm = this;
-          let lines = this.dl_req.form.lines.filter(l => l.selected);
+          let lines = this.dl_req.form.lines.filter(l => l.selected && l.quantity > 0);
           this.dl_req.form.lines = lines;
           this.execute(this.modelId, 'create_request', [this.recordId, this.dl_req.form]).then(res => {
             vm.busy = false;
