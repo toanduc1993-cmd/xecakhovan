@@ -1519,6 +1519,7 @@ Vue.component('cleave', {
       default: () => ({})
     },
     numeral: {type: Boolean, default: false},
+    vnstyle: {type: Boolean, default: false},
     raw: {
       type: Boolean,
       default: true
@@ -1534,6 +1535,10 @@ Vue.component('cleave', {
     if (this.cleave) return;
     if (this.numeral){
       this.options.numeral = true;
+    }
+    if (this.vnstyle){
+      this.options.numeralDecimalMark = ',';
+      this.options.delimiter = '.';
     }
     this.cleave = new Cleave(this.$el, this.getOptions(this.options));
   },

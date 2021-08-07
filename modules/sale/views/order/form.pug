@@ -106,8 +106,8 @@ block main
                   .form-group 
                     label Chiết khấu
                     .input-group
-                      cleave.form-control(numeral="true", v-model="model.discount", v-if='!show_discount_percent')
-                      cleave.form-control(numeral="true", v-model="model.discount_rate", v-if='show_discount_percent')
+                      cleave.form-control(numeral="true", vnstyle="true", v-model="model.discount", v-if='!show_discount_percent')
+                      cleave.form-control(numeral="true", vnstyle="true", v-model="model.discount_rate", v-if='show_discount_percent')
                       .input-group-append.pointer(@click="show_discount_percent = !show_discount_percent") 
                         span.input-group-text {{show_discount_percent ? '%': '₫'}}
                   .form-group
@@ -190,16 +190,16 @@ block main
                     td {{index+1}}
                     td 
                       a(:href="product_url(item.product)", target="_blank") {{item.product_code}}.{{item.product_name}}
-                    td.text-right {{item.quantity | number}}
+                    td.text-right {{$fn.format.number(item.quantity)}}
                     td.text-right 
                       instock(:source="availability[item.product]", :ordered="item.quantity", :unit="item.unit_obj")
-                    td.text-right {{avail(item, 'pending') | number}}
+                    td.text-right {{$fn.format.number(avail(item, 'pending'))}}
                     td {{item.unit_display_name}}
-                    td.text-right {{item.price | number}}
-                    td.text-right {{item.discount | number}}
-                    td.text-right {{item.discount_rate | number}}
-                    td.text-right {{item.vat}}
-                    td.text-right {{cost(item) | number}}
+                    td.text-right {{$fn.format.money(item.price)}}
+                    td.text-right {{$fn.format.number(item.discount )}}
+                    td.text-right {{$fn.format.number(item.discount_rate )}}
+                    td.text-right {{$fn.format.number(item.vat)}}
+                    td.text-right {{$fn.format.money(cost(item))}}
                     td
                   tr(v-for="item,i in child.receivables")
                     td
@@ -207,7 +207,7 @@ block main
                     td
                     td
                     td 
-                    td.text-right {{item.amount | number}}
+                    td.text-right {{$fn.format.money(item.amount)}}
                     td
                   tr
                     td
@@ -215,7 +215,7 @@ block main
                     td
                     td
                     td
-                    td.text-right {{-child.discount | number}}
+                    td.text-right {{$fn.format.money(-child.discount )}}
                     td
                 //- order has no children
                 tbody(v-if="!model.children")
@@ -236,17 +236,18 @@ block main
                       td {{index+1}}
                       td 
                         a(:href="product_url(item.product)", target="_blank") {{item.product_code}}.{{item.product_name}}
-                      td.text-right {{item.quantity | number}}
+                      td.text-right {{$fn.format.number(item.quantity)}}
                       td.text-right 
                         instock(:source="availability[item.product]", :ordered="item.quantity", :unit="item.unit_obj", @click="show_instock_data(availability[item.product])")
                       td.text-right 
-                        a(href="javascript:;", @click="show_pending_detail(availability[item.product])") {{avail(item, 'pending') | number}}
+                        a(href="javascript:;", @click="show_pending_detail(availability[item.product])") 
+                          | {{$fn.format.number(avail(item, 'pending'))}}
                       td {{item.unit_display_name}}
-                      td.text-right {{item.price | number}}
-                      td.text-right {{item.discount | number}}
-                      td.text-right {{item.discount_rate | number}}
-                      td.text-right {{item.vat}}
-                      td.text-right {{cost(item) | number}}
+                      td.text-right {{$fn.format.money(item.price)}}
+                      td.text-right {{$fn.format.number(item.discount )}}
+                      td.text-right {{$fn.format.number(item.discount_rate)}}
+                      td.text-right {{$fn.format.number(item.vat)}}
+                      td.text-right {{$fn.format.money(cost(item))}}
                       td.editable(style="vertical-align: middle")
                         button(class="btn btn-sm btn-clean btn-icon btn-icon-md", 
                         v-if="editable"
@@ -259,11 +260,11 @@ block main
                     td(colspan="7")
                       strong Tổng giá trị hàng hóa
                     td.text-right 
-                      strong {{total_discount | number}}
+                      strong {{$fn.format.money(total_discount)}}
                     td
                     td
                     td.text-right
-                      strong {{total_cost | number}}
+                      strong {{$fn.format.money(total_cost)}}
                     td
                   tr(v-for="item,i in model.receivables")
                     td
@@ -271,7 +272,7 @@ block main
                     td
                     td
                     td 
-                    td.text-right {{item.amount | number}}
+                    td.text-right {{$fn.format.money(item.amount)}}
                     td
                   tr
                     td
@@ -279,7 +280,7 @@ block main
                     td
                     td
                     td
-                    td.text-right {{-sum_discount | number}}
+                    td.text-right {{$fn.format.money(-sum_discount)}}
                     td
                   tr
                     td
@@ -289,7 +290,7 @@ block main
                     td
                     td
                     td.text-right
-                      strong {{total_cost + sum_receivable - sum_discount | number}}
+                      strong {{$fn.format.money(total_cost + sum_receivable - sum_discount)}}
                     td
             .row
               .col-4 
@@ -366,18 +367,18 @@ block main
                   td {{index+1}}
                   td 
                     a(:href="product_url(item.product)", target="_blank") {{item.code}}.{{item.name}}
-                  td.text-right {{item.max | number}}
+                  td.text-right {{$fn.format.number(item.max)}}
                   td.text-right 
                     instock(:source="availability[item.product]", :ordered="item.quantity", :unit="item.unit_obj")
-                  td.text-right {{avail(item, 'pending') | number}}
+                  td.text-right {{$fn.format.number(avail(item, 'pending') )}}
                   td.editable   
                     input.form-control(v-model="item.quantity")
                   td {{item.unit}}
-                  td.text-right {{item.price | number}}
-                  td.text-right {{item.discount | number}}
-                  td.text-right {{item.discount_rate | number}}
-                  td.text-right {{item.vat}}
-                  td.text-right {{cost(item) | number}}
+                  td.text-right {{$fn.format.money(item.price )}}
+                  td.text-right {{$fn.format.number(item.discount)}}
+                  td.text-right {{$fn.format.number(item.discount_rate)}}
+                  td.text-right {{$fn.format.number(item.vat)}}
+                  td.text-right {{$fn.format.money(cost(item))}}
                   td.editable(style="vertical-align: middle")
                     button(class="btn btn-sm btn-clean btn-icon btn-icon-md", 
                     v-if="editable"
@@ -394,7 +395,7 @@ block main
                 td
                 td
                 td.text-right
-                  strong {{ req_total_cost | number}}
+                  strong {{ $fn.format.money(req_total_cost)}}
                 td
               tr(v-for="item,i in model.receivables")
                 td
@@ -403,7 +404,7 @@ block main
                 td
                 td
                 td 
-                td.text-right {{item.amount | number}}
+                td.text-right {{$fn.format.money(item.amount)}}
                 td
               tr
                 td
@@ -413,7 +414,7 @@ block main
                 td
                 td
                 td
-                td.text-right {{-req_discount | number}}
+                td.text-right {{$fn.format.number(-req_discount)}}
                 td
               
           h3.kt-section__title Xuất kho
@@ -443,7 +444,7 @@ block main
           .form-group.row
             label.col-lg-3.col-form-label Thu hộ
             .col-lg-6
-              cleave.form-control(:options="{numeral: true}", v-model="dl_req.form.cod_amount")
+              cleave.form-control(numeral="true", vnstyle="true", v-model="dl_req.form.cod_amount")
                         
         .modal-footer
           button.btn.btn-primary(type='button', @click="dl_req_create") Tạo 
@@ -481,22 +482,22 @@ block script
       td.editable
         input(v-model.number="item.quantity").text-right
       td.text-right
-        span(:class="cls", @click="instock_click").pointer {{instock | number}}
+        span(:class="cls", @click="instock_click").pointer {{$fn.format.number(instock)}}
       td.text-right 
-        a(href="javascript:;", @click="show_pending_detail(availability)") {{pending | number}}
+        a(href="javascript:;", @click="show_pending_detail(availability)") {{$fn.format.number(pending)}}
       td.editable
         model-select(model="product", v-model="item.unit", :domains="item.product", 
           @change="unit_change",
           method="get_units", label="name")
       td.editable
-        cleave(v-model.number="item.price", :options="{numeral: true}").text-right
+        cleave(v-model.number="item.price", numeral="true", vnstyle="true").text-right
       td.editable
-        input(v-model.number="item.discount").text-right
+        cleave(v-model.number="item.discount", numeral="true", vnstyle="true").text-right
       td.editable
-        input(v-model.number="item.discount_rate").text-right
+        cleave(v-model.number="item.discount_rate", numeral="true", vnstyle="true").text-right
       td.editable
-        input(v-model.number="item.vat").text-right
-      td.text-right {{cost | number}}
+        cleave(v-model.number="item.vat", numeral="true", vnstyle="true").text-right
+      td.text-right {{$fn.format.money(cost)}}
       td
      
   script.
@@ -553,7 +554,7 @@ block script
           if (item.discount_rate > 0){
             item.discount = $fn.round(item.price * item.discount_rate / 100, 2);
           }
-          return item.quantity * (item.price - item.discount) * (1+item.vat/100) ;
+          return $fn.round(item.quantity * (item.price - item.discount) * (1+item.vat/100), 2) ;
         },
         pending(){
           return to_unit_quantity(this.unit, this.availability.pending || 0);
@@ -603,7 +604,7 @@ block script
       }
     })
     var com_instock = Vue.component('instock', {
-      template: '<span :class="cls" @click="onclick">{{instock | number}}</span>',
+      template: '<span :class="cls" @click="onclick">{{$fn.format.number(instock)}}</span>',
       props: {
         source: {type: Object, default: {}},
         ordered: {type: Number, default: 0},
@@ -702,13 +703,14 @@ block script
           return start;
         },
         total_discount(){
-          return this.model.lines.reduce((prev, curr) => { return prev + curr.discount}, 0);
+          return $fn.round(this.model.lines.reduce((prev, curr) => { return prev + curr.discount}, 0), 2);
         },
         total_cost(){
-          return this.model.lines.reduce((prev, item) => { 
+          let cost = this.model.lines.reduce((prev, item) => { 
             let t = item.quantity * (item.price) * (1+item.vat/100);
             return prev + (isNaN(t) ? 0 : t);
           }, 0);
+          return $fn.round(cost, 2);
         },
         sum_discount(){
           if (this.model.discount_rate > 0){
@@ -721,7 +723,7 @@ block script
             }, 0);
             this.model.discount = $fn.round(this.model.discount_rate * cost / 100, 2);
           }
-          return (parseFloat(this.model.discount) || 0)+ 
+          let sd = (parseFloat(this.model.discount) || 0)+ 
             this.model.lines.reduce((prev, item) => { 
               let t = item.quantity * (item.discount) * (1+item.vat/100);
               if (isNaN(t)){
@@ -729,6 +731,7 @@ block script
               }
               return prev + t
             }, 0);
+          return $fn.round(sd, 2);
         },
         sum_receivable(){
           let total = 0;
@@ -1153,10 +1156,11 @@ block script
             res.data.lines = res.data.lines.map(l => {
               l.selected = false;
               l.edit = false;
+              l.vat = parseFloat(l.vat);
               delete l.id;
               return l;
             })
-            res.data.lines = res.data.lines;
+            console.log(res.data.lines)
             res.data.id = 0;
             res.data._editable = true;
             res.data.code = 'Mới';

@@ -66,7 +66,11 @@
 
     fn.format = {
         number(source, format){
-            format = format || '0,0';
+            format = format || '0,0.[00]';
+            return numeral(source).format(format);
+        },
+        money(source, format){
+            format = format || '0,0.00';
             return numeral(source).format(format);
         },
         date(input, format){
