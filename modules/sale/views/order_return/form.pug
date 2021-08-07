@@ -634,6 +634,7 @@ block script
                   toastr.error('Chọn phiếu xuất để lấy thông tin sản phẩm cần trả lại');
                   return;
                 }
+                this.order_return.lines = this.model.lines;
                 this.order_return.order_code = this.model.code;
                 this.order_return.order_id = this.model.id;
                 this.order_return.amount = this.total_cost - this.total_discount_return;
@@ -667,16 +668,17 @@ block script
                   return;
                 }
 
-                let check = this.order_return.lines.filter(function(e){
-                  if(e.quantity - e.quantity_returned < e.quantity_return) {
-                    return e;
-                  }
-                });
-
-                if(check.length > 0) {
+                if(this.order_return.lines.find(e => e.quantity - e.quantity_returned < e.quantity_return)) {
                   toastr.error('Không thể số lượng trả lại lớn hơn số lượng bán và đã trả trước đó');
                   return;
                 }
+
+                if(this.order_return.lines.find(e => e.quantity_return < 0)) {
+                  toastr.error('Không thể trả lại số lượng giá trị âm');
+                  return;
+                }
+
+                this.model.lines = this.model.lines.filter(l => l.quantity_return && l.quantity_return > 0);
               } else {
                 delete this.order_return.lines;
                 delete this.order_return.code;

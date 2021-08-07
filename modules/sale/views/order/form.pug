@@ -298,7 +298,7 @@ block main
                   textarea.form-control(type='text', v-model="model.notes", rows="5")
                 .form-group 
                   div(v-for="inv in model.inventories")
-                    a(:href="inv_url(inv)") {{inv.code}} - {{inv.status_text}}
+                    a(:href="inv_url(inv)", target="_blank") {{inv.code}} - {{inv.status_text}}
                     span &nbsp;{{inv.ship_date | date}}
                     span &nbsp;{{inv.receive_date | date}}
               .col-8
