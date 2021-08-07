@@ -350,7 +350,7 @@ block main
                 th(rowspan="2", data-toggle="kt-tooltip", title="= [Số lượng] * ([Đơn giá] - [Khuyến mãi]) * VAT") Thành tiền 
                 th(rowspan="2")
               tr.heading(role='row')
-                th Đặt
+                th Còn phải xuất
                 th TK
                 th(data-toggle="kt-tooltip", title="Số lượng trong đơn hàng khác") Chờ
                 th Yêu cầu XK
@@ -504,9 +504,9 @@ block script
     }
     function to_unit_quantity(unit, base_quantity){
         if (unit.rate > 1){
-            return Math.floor(base_quantity * unit.rate * 100) / 100;
+            return $fn.round(base_quantity * unit.rate, 2)
         }else{
-            return Math.floor(base_quantity * 100 / unit.factor) / 100;
+            return $fn.round(base_quantity / unit.factor, 2);
         }
     }
     var units = {};
@@ -551,7 +551,7 @@ block script
         cost(){
           var item = this.item;
           if (item.discount_rate > 0){
-            item.discount = Math.floor(item.price * item.discount_rate * 100) / 10000;
+            item.discount = $fn.round(item.price * item.discount_rate / 100, 2);
           }
           return item.quantity * (item.price - item.discount) * (1+item.vat/100) ;
         },
@@ -719,7 +719,7 @@ block script
               }
               return prev + t;
             }, 0);
-            this.model.discount = Math.floor(this.model.discount_rate * 100) * cost / 10000;
+            this.model.discount = $fn.round(this.model.discount_rate * cost / 100, 2);
           }
           return (parseFloat(this.model.discount) || 0)+ 
             this.model.lines.reduce((prev, item) => { 
@@ -876,7 +876,7 @@ block script
               let c = created.find(line => line.id == l.id);
               let quantity = l.quantity;
               if (c){
-                quantity -= c.quantity;
+                quantity = $fn.round(quantity - c.quantity, 2);
               }
               return {
                 selected: true,
