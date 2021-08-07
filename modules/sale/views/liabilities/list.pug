@@ -67,8 +67,8 @@ block main
                             span
                         td {{item.id}}
                         td.pointer(@click="showdetail(item)") {{item.code}}
-                        td.text-right {{item.amount | number}}
-                        td.text-right {{item.collected_amount | number}}
+                        td.text-right {{$fn.format.money(item.amount)}}
+                        td.text-right {{$fn.format.money(item.collected_amount)}}
                         td {{item._status.text}}
                         td {{item.notes}}
                         td {{item.effective_date | date}}
@@ -108,13 +108,13 @@ block main
                           span
                       td {{item.code}}
                       td {{item.name}}
-                      td.text-right {{item.quantity | number}}
+                      td.text-right {{$fn.format.number(item.quantity)}}
                       td {{item.unit}}
-                      td.text-right {{item.price | number}}
-                      td.text-right {{item.discount | number}}
-                      td.text-right {{item.discount_rate | number}}
-                      td.text-right {{item.vat | number}}
-                      td.text-right {{calc_line_cost(item) | number}}
+                      td.text-right {{$fn.format.money(item.price)}}
+                      td.text-right {{$fn.format.money(item.discount)}}
+                      td.text-right {{$fn.format.number(item.discount_rate)}}
+                      td.text-right {{$fn.format.number(item.vat)}}
+                      td.text-right {{$fn.format.money(calc_line_cost(item))}}
         .modal-footer
           button.btn.btn-default(type='button', data-dismiss='modal') Đóng
 block css
