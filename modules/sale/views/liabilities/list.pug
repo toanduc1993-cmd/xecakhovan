@@ -176,7 +176,6 @@ block script
           return item.quantity * (item.price - item.discount) * (1+item.vat/100);
         },
         showdetail(item){
-          console.log('view click');
           this.viewitem = item;
           $('#dlview').modal('show');
         }
