@@ -205,6 +205,7 @@ class SaleOrder extends Model {
     }
 
     async payment_complete(id, args){
+        throw new Error("Hãy dùng tính năng thanh toán công nợ.");
         const {amount, notes} = args;
         if (amount && amount > 0){
             let order = await this.findById(id);
