@@ -113,7 +113,6 @@ rt.get('sys-import', '/import', user.import);
 const fs = require('fs');
 rt.get('sys-get', '/:folder/:file', function(req, res, next){
     try {
-        console.log(req.params);
         req.required('sys_manage', 'sys_' + req.params.folder, `sys_${req.params.folder}_${req.params.file}`);
         let file = path.join(__dirname, 'views', req.params.folder, req.params.file + '.pug');
         if (!fs.existsSync(file)){
@@ -123,7 +122,6 @@ rt.get('sys-get', '/:folder/:file', function(req, res, next){
         }
         res.render(`system:${req.params.folder}/${req.params.file}`);
     } catch (error) {
-        console.log(error);
         next(error);
     }
 });
