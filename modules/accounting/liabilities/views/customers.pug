@@ -49,7 +49,7 @@ block main
                         td(@click="dlview_show(item)") {{item.customer_name}}
                         td(@click="dlpayment_show(item)") {{item.customer_code}}
                         td {{item.customer_contact_number}}
-                        td.text-right {{item.liabilities - item.returned_amount | number}}
+                        td.text-right {{item.liabilities | number}}
                         td.text-right {{item.liabilities | number}}
                         td.text-right {{item.returned_amount | number}}
                         td
