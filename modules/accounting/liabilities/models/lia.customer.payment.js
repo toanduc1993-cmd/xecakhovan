@@ -68,10 +68,10 @@ class LiaFundTransfer extends Model {
             let lines = await Paydetail.search([['payment', '=', id]], {_client});
             for(let line of lines){
                 if (line.order_id > 0){
-                    await Order._increase_payment(_client, line.order_id, line.amount);
+                    await Order._increase_payment(_client, line.order_id, -line.amount);
                 }
                 if (line.sale_liability > 0){
-                    await OrderLia._increase_payment(_client, line.sale_liability, line.amount);
+                    await OrderLia._increase_payment(_client, line.sale_liability, -line.amount);
                 }
             }
             await super.write({id, deleted: true}, {_client});
