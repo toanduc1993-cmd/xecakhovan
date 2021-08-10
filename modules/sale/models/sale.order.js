@@ -201,6 +201,16 @@ class SaleOrder extends Model {
             text: `UPDATE sale_order SET received=received+$2 WHERE id=$1 RETURNING received, total_receivable`,
             values: [id, amount]
         })
+        let r = rs.rows[0];
+        if (r.received < 0){
+            throw new Error('Không thể thanh toán âm');
+        }else if (r.received > r.total_receivable){
+            throw new Error('Không thể thanh toán nhiều hơn giá trị đơn hàng');
+        }else if (r.received == r.total_receivable){
+            await this._write({id, payment_status: payment_status.COMPLETED}, {_client: client});
+        }else {
+            await this._write({id, payment_status: payment_status.PARTIALLY_PAID}, {_client: client});
+        }
         return rs.rows[0];
     }
 

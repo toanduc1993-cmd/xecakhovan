@@ -157,6 +157,7 @@ class SaleOrderReturn extends Model {
         const SaleLia = this.db.getModel('sale.liability');
         const Order = this.db.getModel('sale.order', this.context);
         const Payment = this.db.getModel('lia.customer.payment');
+        const PaymentDetail = this.db.getModel('lia.customer.payment_detail');
         let lines = data.lines;
         if (!data.paid) data.paid = 0;
         data.amount = core.utils.round(data.amount, 2);
@@ -209,7 +210,7 @@ class SaleOrderReturn extends Model {
 
                 //tao phieu thanh toan va doi tru cong no.
                 if (data.paid > 0) {
-                    await Payment.write({
+                    let p = await Payment.write({
                         customer: sale_order.customer,
                         amount: -data.paid,
                         value: 0,
@@ -219,6 +220,13 @@ class SaleOrderReturn extends Model {
                         effective_date: new Date(),
                         payment_type: 'TH',
                     }, { _client });
+                    await PaymentDetail.write({
+                        payment: p.id, 
+                        amount: -data.paid, 
+                        order_id: 0, //day la phieu tra hang chu khong phai don hang.
+                        sale_liability: 0,
+                        reference: data.code
+                    }, {_client});
                 }
                 if (data.amount > data.paid) {
                     //from data.amount and data.paid

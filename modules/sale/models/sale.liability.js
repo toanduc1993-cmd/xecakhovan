@@ -93,6 +93,12 @@ class SaleLiability extends Model {
         }else if (row.collected_amount == row.amount){
             await this._write({id, status: status.PAID}, {_client: client});
         }
+        if (row.collected_amount < 0){
+            throw new Error('Số đã thu nhỏ hơn 0');
+        }
+        if (amount < 0 && row.collected_amount < row.amount){
+            await this._write({id, status: status.UNPAID}, {_client: client});
+        }
         return rs.rows[0];
     }
 

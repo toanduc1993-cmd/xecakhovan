@@ -19,6 +19,14 @@ ctrl.customers = async function (req, res, next) {
     }
 }
 
+ctrl.payments = async function (req, res, next) {
+    try {
+        req.required(_actions.VIEW);
+        res.render('accounting/liabilities:payments');
+    } catch (e) {
+        next(e)
+    }
+}
 
 ctrl.order_form = async function (req, res, next){
     try{

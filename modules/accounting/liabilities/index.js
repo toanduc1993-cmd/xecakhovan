@@ -58,12 +58,14 @@ root.router.use(core.auth.authenticated);
 root.router.use(function(req, res, next){
     res.locals.moduleNavigations = nav.build(req);
     res.locals.moduleName = root.name;
+    res.locals.homeUrl = 'lia-customers';
     next();    
 })
 
 const controller = require('./controller');
 rt.get('lia-startpage', '/', controller.startpage);
 rt.get('lia-customers', '/customers', controller.customers);
+rt.get('lia-payments', '/payments', controller.payments);
 
 rt.get('lia-import', '/import', controller.import);
 const fs = require('fs');
@@ -84,7 +86,8 @@ rt.get('lia-get', '/:folder/:file', function(req, res, next){
 
 rt.build(root.router);
 nav.register([
-    // {parent: 'root', id: 'lia', url: "sale-orders", text: 'Đơn hàng', p: p.VIEW_ORDER},
+    {parent: 'root', id: 'lia-customers', url: "lia-customers", text: 'Khách hàng', p: p.VIEW},
+    {parent: 'root', id: 'lia-payments', url: "lia-payments", text: 'Phiếu thanh toán', p: p.PAYMENT},
     // {parent: 'root', id: 'sale-setting', url: "#", text: 'Cài đặt', p: p.MANAGE, children: [
     //         // {text: 'Lái Xe', id: 'tp-setting-driver', url: 'tp-get', params: {folder: 'settings', file: 'drivers'}},
     //     ]

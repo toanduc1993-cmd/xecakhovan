@@ -53,6 +53,38 @@ class LiaFundTransfer extends Model {
         }
         return row;
     }
+
+    async cancel(id){
+        let payment = await this.findById(id);
+        if (payment.deleted) return true;
+
+        const Paydetail = this.db.getModel('lia.customer.payment_detail');
+        const Order = this.db.getModel('sale.order', this.context);
+        const OrderLia = this.db.getModel('sale.liability');
+        let _client = await this.pool.connect();
+        try {
+            _client.query('BEGIN');
+            let lines = await Paydetail.search([['payment', '=', id]], {_client});
+            for(let line of lines){
+                if (line.order_id > 0){
+                    await Order._increase_payment(_client, line.order_id, line.amount);
+                }
+                if (line.sale_liability > 0){
+                    await OrderLia._increase_payment(_client, line.sale_liability, line.amount);
+                }
+            }
+            await super.write({id, deleted: true}, {_client});
+            this.db.log(this.user.username, 'Hủy phiếu thanh toán ' + payment.code, 'lia.customer.payment.cancel', {code: payment.code}, payment.id)
+            _client.query('COMMIT');
+        } catch (error) {
+            await _client.query('ROLLBACK');
+            throw error;
+        } finally {
+            _client.release();
+        }
+        return payment;
+    }
+
     async pay(args) {
         const Order = this.db.getModel('sale.order', this.context);
         const History = this.db.getModel('sale.order.history');
@@ -91,9 +123,8 @@ class LiaFundTransfer extends Model {
                 }
                 if (_order.amount > _order.collected_amount){
                     await OrderLia._increase_payment(_client, _order.id, order.amount);
-                    let r = await Order._increase_payment(_client, _order.sale_order, order.amount);
+                    await Order._increase_payment(_client, _order.sale_order, order.amount);
                     used += order.amount;
-                    await Order._write({id: _order.sale_order, payment_status: r.received >= r.total_receivable ? 80 : 20}, {_client});
                     await History.write({
                         order_id: _order.sale_order,
                         category: 'payment.confirm',
