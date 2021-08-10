@@ -13,6 +13,7 @@ const arr = {
 
     VIEW: {text: "Xem", id: "lia_view"},
     PAYMENT: {text: "Thanh toán", id: "lia_payment"},
+    PAYMENT_CANCEL: {text: "Hủy Thanh toán", id: "lia_payment_cancel"},
 };
 
 module.exports = arr;
