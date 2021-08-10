@@ -158,6 +158,9 @@ class Printable extends Model {
 
         for(let j=0; j < model.columns.length; j++){
             let col = model.columns[j];
+            if (col == null || col == undefined || col.label == null){
+                continue;
+            }
             let cell = cells.get(0, j);
             if (typeof col === 'object'){
                 cell.putValue(col.label);
@@ -172,6 +175,9 @@ class Printable extends Model {
                 let col = model.columns[j];
                 let col_name = typeof col === 'object' ? col.col : col;
                 let val = parseValue(row, col_name);
+                if (val == null || val == undefined){
+                    continue;
+                }
                 let cell = cells.get(i+1, j);
                 if (val instanceof Date){
                     val = moment(val).format('YYYY-MM-DD HH:mm');
