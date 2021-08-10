@@ -32,6 +32,15 @@ ctrl.search = async function (req, res, next) {
         }
         let count = 0;
         let items = await model.search(data.domains, data.options);
+        if (data.options.post_join_process && data.options.joins){
+            for(let join of data.options.joins){
+                const Model = req.db.getModel(join.to);
+                if (typeof Model._post_join_process == 'function'){
+                    await Model._post_join_process(items, join.as);
+                }
+            }
+        }
+
         if (data.fetchall){
             count = items.length;
         }else if (data.options.limit > items.length){

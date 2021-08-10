@@ -63,7 +63,7 @@ block main
                     model-select(model="rp.basic", method="models", v-model="model.model", label="text", @change="model_change")
                   .form-group
                     label Trường
-                    el-select.form-control(v-model="model.fields", multiple, collapse-tags, value-key="col", clearable)
+                    el-select.form-control(v-model="model.fields", multiple, filterable, collapse-tags, value-key="col", clearable)
                       el-option(v-for="item in dlfield.options", :key="item.col", :label="item.label", :value="item")
                   .form-group
                     label Sắp xếp
@@ -299,6 +299,7 @@ block script
             joins: this.model.joins,
             orderBy: this.model.orderby.split(/[,\s]/).map(f => f.trim()).filter(f => f),
             groupby: this.model.groupby.split(/[,]/).map(f => f.trim()).filter(f => f),
+            post_join_process: true,
           }
           if (t.orderBy.length < 2){
             delete t.orderBy;
