@@ -304,6 +304,18 @@ ctrl.export_excel = async function(req, res, next){
         let opts = {};
         args.push(opts);
         let record = await Model[method](...args);
+        if (method == 'search'){
+            let opts = args[1];
+            if (opts && opts.post_join_process && opts.joins){
+                for(let join of opts.joins){
+                    const Model = req.db.getModel(join.to);
+                    if (typeof Model._post_join_process == 'function'){
+                        await Model._post_join_process(record, join.as);
+                    }
+                }
+            }
+        }
+
         let columns = payload.columns;
         if (!columns){
             columns = Object.keys(record[0]);
