@@ -7,16 +7,17 @@ class LiaLiabilities extends Model {
     constructor(db){
         super("vw_acc_customer", {
             amount: {datatype: DATATYPES.FLOAT, label: "Tổng bán"},
-            customer: {datatype: DATATYPES.INTEGER, label: 'Khách hàng'}
+            customer: {datatype: DATATYPES.INTEGER, label: 'Khách hàng', relationship: {model: 'wh.customer'}},
+            owner: {datatype: DATATYPES.INTEGER, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
         }, db);
     }
     _view_sql(){
         return `${this.tableName} AS
         SELECT 
-        l.customer, SUM(l.amount-l.received) AS liabilities, SUM(returned_amount) AS returned_amount 
+        l.customer, SUM(l.amount-l.received) AS liabilities, SUM(returned_amount) AS returned_amount, l.owner
         FROM vw_acc_liabilities l
         WHERE l.amount <> l.received
-        GROUP BY l.customer`;
+        GROUP BY l.customer, l.owner`;
     }
     async init(){
         return this.pool.query('CREATE OR REPLACE VIEW ' + this._view_sql());
@@ -36,10 +37,10 @@ class LiaLiabilities extends Model {
             write: false,
         }
     }
-    async liabilities(customer){
-        let a = await this.first([['customer', '=', customer]]);
+    async liabilities(customer, owner){
+        let a = await this.first([['customer', '=', customer], ['owner', '=', owner]]);
         const Payment = this.db.getModel('lia.customer.payment');
-        let unused_payment = await Payment._search([['customer', '=', customer], ['value', '>', 0]], {
+        let unused_payment = await Payment._search([['customer', '=', customer], ['owner', '=', owner], ['value', '>', 0]], {
             groupBy: 'customer',
             orderBy: '',
         }, {select: 'SUM(value) as balance'});

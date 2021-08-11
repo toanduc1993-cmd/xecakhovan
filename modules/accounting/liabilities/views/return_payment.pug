@@ -48,6 +48,7 @@ script.
     template: '#tpl-return-payment',
     props: {
       customer: {type: Number},
+      owner: {type: Number},
     },
     data: function(){
       return {
@@ -61,6 +62,7 @@ script.
           amount: 0, 
           payment_method: 1,
           notes: '',
+          owner: this.owner,
           customer: this.customer},
       }
     },
@@ -75,19 +77,8 @@ script.
       remain(){
         return this.lib.liabilities - this.model.amount;
       },
-      domains(){
-        return [['customer', '=', this.customer]];
-      },
       total_pay(){
         return this.orders.reduce((prev, order) => {return prev + order.amount}, 0);
-      }
-    },
-    watch: {
-      customer(val){
-        this.model.amount = 0;
-        if (val > 0){
-          this.get_orders(val);
-        }
       }
     },
     methods: {
@@ -110,6 +101,7 @@ script.
       pay(){
         this.model.orders = this.orders;
         this.model.customer = this.customer;
+        this.model.owner = this.owner;
         this.$execute('lia.customer.payment', 'pay_return', [this.model]).then(res => {
           if (res.body.ok){
             toastr.success("Thành công");
@@ -122,14 +114,19 @@ script.
           toastr.error(res.body.message);
         })
       },
-      refresh(){
-        this.get_orders(this.customer);
+      load(customer, owner){
+        this.get_orders(customer, owner);
         this.model.amount = 0;
         this.model.notes = '';
       },
-      get_orders(customer){
+      refresh(){
+        this.get_orders(this.customer, this.owner);
+        this.model.amount = 0;
+        this.model.notes = '';
+      },
+      get_orders(customer, owner){
         this.$execute('sale.order.return', 'get_unpaid', [
-            customer
+            customer, owner
           ]).then(res => {
           if (res.body.ok){
             this.orders = res.body.result.map(r => {

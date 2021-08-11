@@ -58,14 +58,14 @@ class SaleOrderReturn extends Model {
         })
     }
 
-    async get_unpaid(customer) {
+    async get_unpaid(customer, owner) {
         let r = await this.pool.query({
             text: `select r.* 
             FROM sale_order_return r
             LEFT JOIN sale_order o ON r.order_id = o.id
-            WHERE o.customer = $1 AND r.status <> $2 AND r.paid < r.amount AND r.paid >= 0
+            WHERE o.customer = $1 AND r.status <> $2 AND r.paid < r.amount AND r.paid >= 0 AND o.owner = $3
             ORDER BY r.id ASC`,
-            values: [customer, status.CANCELED]
+            values: [customer, status.CANCELED, owner]
         });
         return r.rows;
     }

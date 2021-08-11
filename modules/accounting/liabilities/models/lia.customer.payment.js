@@ -18,6 +18,7 @@ class LiaFundTransfer extends Model {
             notes: { datatype: DATATYPES.TEXT, label: "Ghi chú" },
             deleted: { datatype: DATATYPES.BOOLEAN, label: "Đã xóa", required, default: false },
             effective_date: {datatype: DATATYPES.TIMESTAMPTZ, label: "Ngày chứng từ"},
+            owner: {datatype: DATATYPES.INTEGER, required, label: "Chủ hàng", relationship: {model: 'wh.storer'}},
         }, db);
     }
     permissions() {
@@ -96,11 +97,11 @@ class LiaFundTransfer extends Model {
             throw new Error('Không thể thu số nhỏ hơn 0');
         }
         args.orders = args.orders.filter(o => o.amount > 0);
-        let unused = await this.search([['customer', '=', args.customer], ['value', '>', 0]]);
+        let unused = await this.search([['customer', '=', args.customer], ['owner', '=', args.owner], ['value', '>', 0]]);
         let total_unused = unused.reduce((prev, item) => { return prev + item.value}, 0);
         let total_used = args.orders.reduce((prev, item) => { return prev + item.amount}, 0);
         if (args.amount + total_unused < total_used){
-            throw new Error('Số thu từ khách không hợp lệ');
+            args.amount = total_used - total_unused;
         }
 
         let _client = await this.pool.connect();
@@ -122,6 +123,10 @@ class LiaFundTransfer extends Model {
                 if (sale_order.customer != args.customer){
                     throw new Error('Invalid customer payment');
                 }
+                if (sale_order.owner != args.owner){
+                    throw new Error('Chủ hàng không hợp lệ');
+                }
+                
                 if (_order.amount > _order.collected_amount){
                     await OrderLia._increase_payment(_client, _order.id, order.amount);
                     await Order._increase_payment(_client, _order.sale_order, order.amount);
@@ -198,10 +203,12 @@ class LiaFundTransfer extends Model {
             let rs = await this.write(args, {_client});
             let used = 0;
             for(let order of args.orders){
-                let _order = await OrderReturn.findById(order.id, {includes: ['order_id'], fields: ['*', 'order_id.customer']});
+                let _order = await OrderReturn.findById(order.id, {includes: ['order_id'], fields: ['*', 'order_id.customer', 'order_id.owner']});
                 if (_order.order_id_customer != args.customer){
-                    console.log(_order, order)
                     throw new Error('Invalid customer payment');
+                }
+                if (_order.order_id_owner != args.owner){
+                    throw new Error('Chủ hàng không hợp lệ');
                 }
                 if (order.amount <= (_order.amount - _order.paid)){
                     await OrderReturn._write({

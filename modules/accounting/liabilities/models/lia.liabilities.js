@@ -15,6 +15,7 @@ class LiaLiabilities extends Model {
             l.amount,
             l.collected_amount as received,
             o.customer as customer,
+            o.owner,
             0::float as returned_amount, 
             'Đơn hàng' as type, 
             l.code as code, 
@@ -28,6 +29,7 @@ class LiaLiabilities extends Model {
             -p.amount as amount,
             p.value - p.amount as received,
             p.customer,
+            p.owner,
             0::float as returned_amount, 
             'Thanh toán' as type, 
             p.code as code, 
@@ -37,6 +39,7 @@ class LiaLiabilities extends Model {
         WHERE p.deleted = false
         UNION
         SELECT -r.amount as amount, -r.paid as received, o.customer as customer,
+        o.owner,
         amount as returned_amount,
         'Trả hàng' as type, r.code as code, r.created_at, 
         r.created_at as effective_date
@@ -48,7 +51,7 @@ class LiaLiabilities extends Model {
         return this.pool.query('CREATE VIEW ' + this._view_sql());
     }
     async _drop(){
-        return this.pool.query('DROP VIEW IF EXISTS vw_acc_liabilities');
+        return this.pool.query('DROP VIEW IF EXISTS vw_acc_liabilities CASCADE');
     }
     async sync(){
         return this.pool.query('CREATE OR REPLACE VIEW ' + this._view_sql());

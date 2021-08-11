@@ -37,6 +37,7 @@ block main
                   table.table.table-striped.table-hover
                     thead.my-datatable__head
                       tr.heading(role='row')
+                        th(is="sorting-cell", title="Chủ hàng", field="owner_name", @sorting="data.sort")
                         th(is="sorting-cell", title="Tên KH", field="customer_name", @sorting="data.sort")
                         th(is="sorting-cell", title="Mã KH", field="customer_code", @sorting="data.sort")
                         th(is="sorting-cell", title="SĐT", field="customer_contact_number", @sorting="data.sort")
@@ -46,6 +47,7 @@ block main
                         th
                     tbody
                       tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                        td(@click="dlview_show(item)") {{item.owner_name}}
                         td(@click="dlview_show(item)") {{item.customer_name}}
                         td(@click="dlpayment_show(item)") {{item.customer_code}}
                         td {{item.customer_contact_number}}
@@ -63,20 +65,20 @@ block main
     .modal-dialog.modal-lg
       .modal-content
         .modal-header
-          h5.modal-title Chi tiết công nợ khách hàng
+          h5.modal-title Chi tiết công nợ khách hàng {{current.customer_name}} với {{current.owner_name}}
           button.close(type='button', data-dismiss='modal', aria-hidden='true')
         .modal-body
-          customer-liabilities(:customer="customer", ref="dlview")          
+          customer-liabilities(:customer="customer", :owner="current.owner", ref="dlview")          
         .modal-footer
           button.btn.btn-default(type='button', data-dismiss='modal') Đóng
   #dl_payment.modal(data-backdrop='static', aria-hidden='false')
     .modal-dialog.modal-xl
       .modal-content
         .modal-header
-          h5.modal-title Thanh toán
+          h5.modal-title Thanh toán {{current.customer_name}} -&gt; {{current.owner_name}}
           button.close(type='button', data-dismiss='modal', aria-hidden='true')
         .modal-body
-          customer-payment(:customer="customer", ref="dlpayment")          
+          customer-payment(:customer="customer", :owner="current.owner", ref="dlpayment")          
         .modal-footer
           button.btn.btn-success(type='button', @click="dlpayment_pay") Thanh toán
           button.btn.btn-default(type='button', data-dismiss='modal') Đóng
@@ -84,10 +86,10 @@ block main
     .modal-dialog.modal-xl
       .modal-content
         .modal-header
-          h5.modal-title Thanh toán trả hàng
+          h5.modal-title Thanh toán trả hàng {{current.customer_name}} &lt;- {{current.owner_name}}
           button.close(type='button', data-dismiss='modal', aria-hidden='true')
         .modal-body
-          return-payment(:customer="customer", ref="dl_returnpayment")          
+          return-payment(:customer="customer", :owner="current.owner", ref="dl_returnpayment")          
         .modal-footer
           button.btn.btn-success(type='button', @click="dlreturnpayment_pay") Chi
           button.btn.btn-default(type='button', data-dismiss='modal') Đóng
@@ -114,10 +116,12 @@ block script
         options: {
           joins: [
             {to: 'wh.customer', as: 'customer', by: 'customer'},
+            {to: 'wh.storer', as: 'owner', by: 'owner'},
           ],
-          fields: ['*', 'customer.name', 'customer.code', 'customer.contact_number']
+          fields: ['*', 'customer.name', 'customer.code', 'customer.contact_number', 'owner.name']
         },
         customer: 0,
+        current: {customer: 0, owner: 0},
       },
       computed: {
       },
@@ -126,18 +130,18 @@ block script
       },
       methods: {
         dlreturnpayment_show(item){
-          var refresh = this.customer == item.customer;
+          var refresh = this.current == item;
+          this.current = item;
           this.customer = item.customer;
           $('#dl_return_payment').modal('show');
-          if (refresh){
-            this.$refs.dl_returnpayment.refresh();
-          }
+          this.$refs.dl_returnpayment.load(item.customer, item.owner);
         },
         dlreturnpayment_pay(){
           this.$refs.dl_returnpayment.pay();
         },
         dlview_show(item){
-          var refresh = this.customer == item.customer;
+          var refresh = this.current == item;
+          this.current = item;
           this.customer = item.customer;
           $('#dl_view').modal('show');
           if (refresh){
@@ -148,11 +152,10 @@ block script
           this.$refs.dlpayment.pay();
         },
         dlpayment_show(item){
-          if (this.customer == item.customer){
-            this.$refs.dlpayment.refresh();
-          }
+          this.current = item;
           this.customer = item.customer;
           $('#dl_payment').modal('show');
+          this.$refs.dlpayment.load(item.customer, item.owner);
         },
         search: function(){
           this.$refs.datasource.read();
