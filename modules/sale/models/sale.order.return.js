@@ -219,6 +219,7 @@ class SaleOrderReturn extends Model {
                         deleted: false,
                         effective_date: new Date(),
                         payment_type: 'TH',
+                        owner: sale_order.owner,
                     }, { _client });
                     await PaymentDetail.write({
                         payment: p.id, 
