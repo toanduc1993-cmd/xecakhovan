@@ -39,6 +39,7 @@ block main
                       tr.heading(role='row')
                         th(is="sorting-cell", title="ID", field="id", @sorting="data.sort")
                         th(is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
+                        th(is="sorting-cell", title="Chủ hàng", field="owner", @sorting="data.sort")
                         th(is="sorting-cell", title="Tên KH", field="customer_name", @sorting="data.sort")
                         th(is="sorting-cell", title="Mã KH", field="customer_code", @sorting="data.sort")
                         th(is="sorting-cell", title="Số tiền", field="amount", @sorting="data.sort").text-right
@@ -48,6 +49,7 @@ block main
                       tr(v-for="item in data.items", :class="{'table-primary': item.selected}", @click="dlview_show(item)").pointer
                         td {{item.id}}
                         td {{item.code}}
+                        td {{item.owner_name}}
                         td {{item.customer_name}}
                         td {{item.customer_code}}
                         td.text-right {{$fn.format.number(item.amount)}}
@@ -99,8 +101,9 @@ block script
         options: {
           joins: [
             {to: 'wh.customer', as: 'customer', by: 'customer'},
+            {to: 'wh.storer', as: 'owner', by: 'owner'},
           ],
-          fields: ['*', 'customer.name', 'customer.code', 'customer.contact_number']
+          fields: ['*', 'customer.name', 'customer.code', 'customer.contact_number', 'owner.name']
         },
         customer: 0,
         dlview: {
