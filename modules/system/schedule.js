@@ -91,14 +91,16 @@ ctrl.run = async function (app) {
         try {
             await _client.query("BEGIN");
             task = await Schedule.findById(task.id, {_client, lock_update: true});
-            const t = require(path.join(app.app_dir, 'modules', script));
-            await t.execute({ db: ctrl.db, args });
-            await Schedule.write({
-                id: task.id,
-                next_run: Schedule.next_run(task),
-                last_run: new Date(),
-                status: task.repeat ? Schedule.status.READY.id : Schedule.status.COMPLETED.id
-            }, {_client});
+            if (task.status == Schedule.status.READY.id && moment().isAfter(moment(task.next_run))){
+                const t = require(path.join(app.app_dir, 'modules', script));
+                await t.execute({ db: ctrl.db, args });
+                await Schedule.write({
+                    id: task.id,
+                    next_run: Schedule.next_run(task),
+                    last_run: new Date(),
+                    status: task.repeat ? Schedule.status.READY.id : Schedule.status.COMPLETED.id
+                }, {_client});
+            }
             await _client.query("COMMIT");
             _client.emit('committed');
         } catch (e) {
