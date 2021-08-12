@@ -1078,6 +1078,24 @@ class SaleOrder extends Model {
         }
         return super.remove(d, options);
     }
+
+    _post_join_process(items, pre){
+        for(let item of items){
+            if (item[pre+"_status"]){
+                let s = item[pre+"_status"];
+                item[pre+"_status_text"] = status._properties[s] ? status._properties[s].text : s;
+            }
+            if (item[pre+"_payment_method"]){
+                let p = item[pre+"_payment_method"];
+                item[pre+"_payment_method_text"] = payment_method._properties[p] ? payment_method._properties[p].text : p;
+            }
+
+            if (item[pre+"_payment_status"]){
+                let ps = item[pre+"_payment_status"];
+                item[pre+"_payment_status_text"] = payment_status._properties[ps] ? payment_status._properties[ps].text : ps;
+            }
+        }
+    }
 }
 
 module.exports = SaleOrder;

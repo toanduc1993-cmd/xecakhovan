@@ -32,6 +32,15 @@ ctrl.search = async function (req, res, next) {
         }
         let count = 0;
         let items = await model.search(data.domains, data.options);
+        if (data.options.post_join_process && data.options.joins){
+            for(let join of data.options.joins){
+                const Model = req.db.getModel(join.to);
+                if (typeof Model._post_join_process == 'function'){
+                    await Model._post_join_process(items, join.as);
+                }
+            }
+        }
+
         if (data.fetchall){
             count = items.length;
         }else if (data.options.limit > items.length){
@@ -295,6 +304,18 @@ ctrl.export_excel = async function(req, res, next){
         let opts = {};
         args.push(opts);
         let record = await Model[method](...args);
+        if (method == 'search'){
+            let opts = args[1];
+            if (opts && opts.post_join_process && opts.joins){
+                for(let join of opts.joins){
+                    const Model = req.db.getModel(join.to);
+                    if (typeof Model._post_join_process == 'function'){
+                        await Model._post_join_process(record, join.as);
+                    }
+                }
+            }
+        }
+
         let columns = payload.columns;
         if (!columns){
             columns = Object.keys(record[0]);
@@ -344,7 +365,21 @@ ctrl.export = async function(req, res, next){
                 items = await model.search(data.domains, data.options);
             }
         }
-
+        if (data.filetype == 'xlsx'){
+            const Print = req.db.getModel("res.printable", {user: req.user});
+            let filename = model.name;
+            res.setHeader('x-filename', encodeURIComponent(`${filename}-${moment().unix()}`));
+            let columns = data.columns;
+            if (!columns){
+                columns = Object.keys(items[0]);
+            }
+            let wb = Print.print_table({columns}, items);
+            Print.printWorkbook(res, wb, {
+                format: 'excel',
+                filename: `${encodeURIComponent(filename)}-${moment().unix()}`
+            })
+            return;
+        }
         res.setHeader('Content-Type', 'text/csv');
         res.setHeader('Content-Disposition', `attachment; filename="${data.model}-${moment().unix()}.csv"`);
         res.setHeader('Cache-Control', 'no-cache');
