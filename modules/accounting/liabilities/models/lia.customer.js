@@ -40,7 +40,12 @@ class LiaLiabilities extends Model {
     async liabilities(customer, owner){
         let a = await this.first([['customer', '=', customer], ['owner', '=', owner]]);
         const Payment = this.db.getModel('lia.customer.payment');
-        let unused_payment = await Payment._search([['customer', '=', customer], ['owner', '=', owner], ['value', '>', 0]], {
+        let unused_payment = await Payment._search([
+            ['customer', '=', customer], 
+            ['owner', '=', owner], 
+            ['value', '>', 0],
+            ['deleted', '=', false],
+        ], {
             groupBy: 'customer',
             orderBy: '',
         }, {select: 'SUM(value) as balance'});
