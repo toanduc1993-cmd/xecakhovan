@@ -57,10 +57,10 @@ class LiaLiabilities extends Model {
         return this.pool.query('CREATE OR REPLACE VIEW ' + this._view_sql());
     }
 
-    async liabilities_before(customer, date){
+    async liabilities_before(customer, owner, date){
         let rs = await this.pool.query({
-            text: `SELECT SUM(amount) as amount FROM ${this.tableName} WHERE customer=$2 AND effective_date <= $1`,
-            values: [date, customer]
+            text: `SELECT SUM(amount) as amount FROM ${this.tableName} WHERE owner=$3 AND customer=$2 AND effective_date <= $1`,
+            values: [date, customer, owner]
         });
         if (!rs.rows.length){
             return 0;
@@ -72,12 +72,15 @@ class LiaLiabilities extends Model {
         let rs = await this._search(domains, opts);
         let first = rs[0];
         if (!first) return rs;
-        let last_liabilities = await this.liabilities_before(first.customer, first.effective_date || first.created_at);
+        let last_liabilities = await this.liabilities_before(first.customer, first.owner, first.effective_date || first.created_at);
         first.liabilities = last_liabilities;
         for(let i=1; i<rs.length; i++){
             let row = rs[i];
             row.liabilities = last_liabilities - rs[i-1].amount;
             last_liabilities = row.liabilities;
+            if (row.owner != first.owner){
+                throw new Error('Cannot calculate liabilities for more than 1 owner');
+            }
         }
         return rs;
     }
