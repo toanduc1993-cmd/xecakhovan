@@ -128,16 +128,14 @@ script.
         })
       },
       load(customer, owner){
+        this.model.amount = 0;
+        this.model.notes = '';
+        this.lib.balance = 0;
         this.get_liabilities(customer, owner);
         this.get_orders(customer, owner);
-        this.model.amount = 0;
-        this.model.notes = '';
       },
       refresh(){
-        this.get_liabilities(this.customer, this.owner);
-        this.get_orders(this.customer, this.owner);
-        this.model.amount = 0;
-        this.model.notes = '';
+        this.load(this.customer, this.owner);
       },
       get_liabilities(customer, owner){
         this.$execute('lia.customer', 'liabilities', [customer, owner]).then(res => {
