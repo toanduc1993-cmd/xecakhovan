@@ -74,6 +74,24 @@ class LiaFundTransfer extends Model {
                 if (line.sale_liability > 0){
                     await OrderLia._increase_payment(_client, line.sale_liability, -line.amount);
                 }
+                if (line.order_id == 0 && line.sale_liability == 0){
+                    //tru vao so du tai khoan.
+                    let unused = await this.search([['customer', '=', payment.customer], ['owner', '=', payment.owner], ['value', '>', 0]], {_client});
+                    let amount = line.amount;
+                    let remain_balance = unused.reduce((prev, item) => { return prev + item.value}, 0);
+                    if (amount > remain_balance){
+                        throw new Error('Không thể hủy phiếu thanh toán này.');
+                    }
+                    for(let p of unused){
+                        let c = Math.min(amount, p.value);
+                        if (c <= 0){continue}
+                        await this._increase_value(_client, p.id, -c);
+                        amount -= c;
+                        if (amount <= 0){
+                            break;
+                        }
+                    }
+                }
             }
             await super.write({id, deleted: true}, {_client});
             this.db.log(this.user.username, 'Hủy phiếu thanh toán ' + payment.code, 'lia.customer.payment.cancel', {code: payment.code}, payment.id)
