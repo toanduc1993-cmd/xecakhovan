@@ -199,7 +199,11 @@ class LiaFundTransfer extends Model {
             args.value = 0;
             args.deleted = false;
             if (args.effective_date){
-                args.effective_date = moment(args.effective_date).toDate();
+                if (moment(args.effective_date).diff(moment(), 'day') == 0){
+                    args.effective_date = new Date();
+                }else{
+                    args.effective_date = moment(args.effective_date).endOf('date').toDate();
+                }
             }else{
                 args.effective_date = new Date();
             }
