@@ -26,6 +26,10 @@ ul.nav.nav-tabs.nav-tabs-line(role='tablist')
         .col-10
           model-select(v-model="model.manufacturer_id", model="product.manufacturer", label="name")
       .form-group.row
+        label.col-2.col-form-label Mã Sản phẩm (NSX)
+        .col-10
+          input.form-control(type='text', v-model="model.manufacturer_code")
+      .form-group.row
         label.col-2.col-form-label ĐVT mặc định 
         .col-10
           model-select(v-model="model.default_uom", model="res.unit", label="display_name", )

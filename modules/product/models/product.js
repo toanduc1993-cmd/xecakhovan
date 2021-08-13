@@ -34,6 +34,7 @@ class Product extends Model {
             image: {datatype: "VARCHAR(500)", label: "Ảnh"},
             category_id: {datatype: "integer", relationship: {to: "product_category", model: 'product.category'}, label: "Danh mục"},
             manufacturer_id: {datatype: "integer", relationship: {to: "product_manufacturer", model: 'product.manufacturer'}, label: "Hãng sản xuất"},
+            manufacturer_code: {datatype: DATATYPES.STRING, label: "Mã sản phẩm"},
             base_id: {datatype: DATATYPES.INTEGER, relationship: {to: "product", model: 'self'}, label: "Sản phẩm cha"},
             purchasable: {datatype: DATATYPES.BOOLEAN, required: true, label: "Có thể mua hàng"},
             salable: {datatype: DATATYPES.BOOLEAN, required: true, label: "Có thể bán"},

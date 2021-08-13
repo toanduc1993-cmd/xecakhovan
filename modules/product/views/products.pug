@@ -51,11 +51,11 @@ block main
                     th(is="sorting-cell", title="ID", field="id", @sorting="_sort")
                     th(is="sorting-cell", title="Mã", field="code", @sorting="_sort")
                     th(is="sorting-cell", title="Tên", field="name", @sorting="_sort")
+                    th(is="sorting-cell", title="Mã sản phẩm", field="manufacturer_code", @sorting="_sort")
                     th(is="sorting-cell", title="Giá vốn", field="cogs", @sorting="_sort").text-right
                     th(is="sorting-cell", title="Giá niêm yết", field="list_price", @sorting="_sort").text-right
-                    th Tồn kho
-                    th
-                      label Mô tả
+                    th.text-right Tồn kho
+                    th Mô tả
                 tbody
                   tr(v-for="item in items", :class="{'table-primary': item.selected}")
                     td 
@@ -66,6 +66,7 @@ block main
                     td
                       a(:href="product_url(item.id)") {{item.code}}
                     td(@click="edit(item)").cursor-pointer {{item.name}} {{item.salable ? '':" (ngừng kinh doanh)"}}
+                    td(@click="edit(item)").cursor-pointer {{item.manufacturer_code}}
                     td(@click="edit(item)").cursor-pointer.text-right {{item.cogs | number}}
                     td(@click="edit(item)").cursor-pointer.text-right {{item.list_price | number}}
                     td().text-right
@@ -107,6 +108,10 @@ block main
               label.col-2.col-form-label Hãng sản xuất 
               .col-10
                 model-select(v-model="modal.form.manufacturer_id", model="product.manufacturer", label="name")
+            .form-group.row
+              label.col-2.col-form-label Mã Sản phẩm (NSX)
+              .col-10
+                input.form-control(type='text', v-model="modal.form.manufacturer_code")
             .form-group.row
               label.col-2.col-form-label ĐVT mặc định 
               .col-10
