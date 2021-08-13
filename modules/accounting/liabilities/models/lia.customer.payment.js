@@ -98,17 +98,34 @@ class LiaFundTransfer extends Model {
         }
         args.orders = args.orders.filter(o => o.amount > 0);
         let unused = await this.search([['customer', '=', args.customer], ['owner', '=', args.owner], ['value', '>', 0]]);
-        let total_unused = unused.reduce((prev, item) => { return prev + item.value}, 0);
+        let remain_balance = unused.reduce((prev, item) => { return prev + item.value}, 0);
         let total_used = args.orders.reduce((prev, item) => { return prev + item.amount}, 0);
-        if (args.amount + total_unused < total_used){
-            args.amount = total_used - total_unused;
+        if (args.amount + remain_balance < total_used){
+            args.amount = total_used - remain_balance;
+        }
+        //move all unsed balance to this payment notes.
+        args.value = args.amount + remain_balance - total_used;
+        args.deleted = false;
+        if (args.value < 0){
+            throw new Error('Invalid data');
         }
 
         let _client = await this.pool.connect();
         await _client.query("BEGIN");
         try {
-            args.value = 0;
-            args.deleted = false;
+            //all previous unused balance to 0
+            for(let payment of unused){
+                let amount = payment.value;
+                await this._increase_value(_client, payment.id, -amount);
+                await Detail.write({
+                    payment: payment.id,
+                    amount,
+                    reference: 'PTT #' + rs.id,
+                    sale_liability: 0,
+                    order_id: 0
+                });
+            }
+            
             if (args.effective_date){
                 if (moment(args.effective_date).diff(moment(), 'day') == 0){
                     args.effective_date = new Date();
@@ -150,28 +167,6 @@ class LiaFundTransfer extends Model {
                         reference: _order.code
                     }, {_client});
                 }
-            }
-
-            //tru trong balace cua cac phieu thanh toan khac truoc.
-            for(let payment of unused){
-                if (used <= 0){
-                    break;
-                }
-                let amount = Math.min(used, payment.value);
-                used -= amount;
-                await this._increase_value(_client, payment.id, -amount);
-                await Detail.write({
-                    payment: payment.id,
-                    amount,
-                    reference: 'PTT #' + rs.id,
-                    sale_liability: 0,
-                    order_id: 0
-                })
-            }
-            let value = args.amount - used;
-            if (value > 0){
-                //in most case, this will not be reached.
-                await this._write({id: rs.id, value}, {_client});
             }
             await _client.query("COMMIT");
             _client.emit('committed');
