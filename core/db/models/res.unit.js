@@ -61,9 +61,9 @@ class ResourceUnit extends Model {
     }
     to_base_quantity(unit, quantity){
         if (unit.factor > 1){
-            return quantity * unit.factor;
+            return core.utils.round(quantity * unit.factor, 2);
         }else{
-            return quantity / unit.rate;
+            return core.utils.round(quantity / unit.rate, 2);
         }
     }
     to_unit_quantity(unit, base_quantity){
@@ -73,10 +73,14 @@ class ResourceUnit extends Model {
         }else{
             q = base_quantity / unit.factor;
         }
-        //round the quantity.
         //TODO: precision is differ for each unit.
-        let precision = 100;
-        q = Math.floor(q * precision) / precision;
+        q = core.utils.round(q, 2);
+        //make sure when convert back to base quantity, it will be the same.
+        let b = this.to_base_quantity(unit, q)
+        if (b != base_quantity){
+            let delta = core.utils.round((b - base_quantity) / unit.factor, 3);
+            q = core.utils.round(q - delta, 3);
+        }
         return q;
     }
 }

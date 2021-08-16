@@ -617,11 +617,10 @@ class WhInventory extends Model {
                     let source_lines = await this.lines().search([['id', 'IN', source.map(s => s.line_source)]]);
                     for(let sl of source_lines){
                         let src = source.find(s => s.line_source == sl.id);
-                        if (src.quantity == sl.qty_base){
-                        }else{
-                            sl.quantity = l.quantity;
-                            sl.unit = l.unit;
-                        }
+                        //can save a little performance here if we cache the unit.
+                        let unit = await Unit.findById(l.unit);
+                        sl.unit = l.unit;
+                        sl.quantity = Unit.to_unit_quantity(unit, src.quantity);
                         delete sl.id;
                         delete sl.receive_date;
                         inv_receive.lines.push(sl);
