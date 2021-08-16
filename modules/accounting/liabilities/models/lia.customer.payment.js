@@ -134,6 +134,16 @@ class LiaFundTransfer extends Model {
         let _client = await this.pool.connect();
         await _client.query("BEGIN");
         try {
+            if (args.effective_date){
+                if (moment(args.effective_date).diff(moment(), 'day') == 0){
+                    args.effective_date = new Date();
+                }else{
+                    args.effective_date = moment(args.effective_date).endOf('date').toDate();
+                }
+            }else{
+                args.effective_date = new Date();
+            }
+            let rs = await this.write(args, {_client});
             //all previous unused balance to 0
             for(let payment of unused){
                 let amount = payment.value;
@@ -146,17 +156,6 @@ class LiaFundTransfer extends Model {
                     order_id: 0
                 });
             }
-            
-            if (args.effective_date){
-                if (moment(args.effective_date).diff(moment(), 'day') == 0){
-                    args.effective_date = new Date();
-                }else{
-                    args.effective_date = moment(args.effective_date).endOf('date').toDate();
-                }
-            }else{
-                args.effective_date = new Date();
-            }
-            let rs = await this.write(args, {_client});
             let used = 0;
             for(let order of args.orders){
                 let _order = await OrderLia.findById(order.id);
