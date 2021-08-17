@@ -16,7 +16,7 @@ class WhStorer extends Model {
 
     permissions(){
         return {
-            read: auth.VIEW.id,
+            read: true,
             write: auth.MANAGE.id
         }
     }
