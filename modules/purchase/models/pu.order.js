@@ -320,7 +320,6 @@ class PurchaseOrder extends Model {
             }
 
             await _client.query("COMMIT");
-            _client.release();
             if (order.meta.row_count > 0 || lines_changed){
                 //username, action, category, info, objectid
                 this.db.log(this.user.username, order.meta.is_update ? 'cập nhật' : 'tạo đơn', 'pu.order', data, order.id);
