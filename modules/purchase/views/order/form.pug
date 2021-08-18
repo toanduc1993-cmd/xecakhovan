@@ -205,7 +205,7 @@ block main
                   textarea.form-control(type='text', v-model="model.notes", rows="5")
                 .form-group 
                   div(v-for="inv in model.inventories")
-                    a(:href="inv_url(inv)") {{inv.code}} - {{inv.status_text}}
+                    a(:href="inv_url(inv)", target="_blank") {{inv.code}} - {{inv.status_text}}
               .col-8
                 if record
                   notes(oid=modelId + ':' + record, ref='notes')      
@@ -229,17 +229,71 @@ block main
           button.btn.btn-primary(type='button', @click="dl_upload_submit") Upload
           button.btn.btn-default(type='button', data-dismiss='modal') Đóng
   #dl_req.modal(data-backdrop='static', aria-hidden='false')
-    .modal-dialog.modal-lg
+    .modal-dialog.modal-xl
       .modal-content
         .modal-header
           h5.modal-title Tạo yêu cầu nhập kho/vận đơn
           button.close(type='button', data-dismiss='modal', aria-hidden='true')
         .modal-body
+          h3.kt-section__title Chọn hàng hóa và số lượng
+          div
+            table.table.table-striped.table-hover.table-bordered
+              thead.my-datatable__head
+                tr.heading(role='row')
+                  th()
+                    label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                      input(type="checkbox", @change="toggle")
+                      span
+                  th STT
+                  th(style="min-width: 230px;") Sản phẩm
+                  th() Số lượng
+                  th() ĐVT 
+                  th Số lượng yêu cầu
+                  th Giá vốn
+                  th() Đơn giá 
+                  th() Giảm giá 
+                  th() Giảm giá (%)
+                  th() VAT (%)
+                  th() Thành tiền 
+              tbody
+                template(v-for="item,index in dl_req.form.lines")
+                  tr
+                    td
+                      label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                        input(type="checkbox", v-model="item.selected")
+                        span
+                    td {{index+1}}
+                    td 
+                      a(:href="product_url(item.product)", target="_blank") {{item.code}}.{{item.name}}
+                    td.text-right {{$fn.format.number(item.max)}}
+                    td {{item.unit_display_name}}
+                    td.editable 
+                      cleave(numeral="true", v-model="item.quantity").text-right
+                    td.text-right {{$fn.format.money(item.product_cogs)}}
+                    td.text-right {{$fn.format.money(item.price)}}
+                    td.text-right {{$fn.format.money(item.discount)}}
+                    td.text-right {{$fn.format.number(item.discount_rate)}}
+                    td.text-right {{$fn.format.number(item.vat)}}
+                    td.text-right {{$fn.format.money(cost(item))}}
+              tbody
+                tr
+                  td
+                  td(colspan="7")
+                    strong Tổng giá trị hàng hóa
+                  td
+                  td
+                  td
+                  td.text-right
+                    strong {{$fn.format.money(req_total_cost)}}
           h3.kt-section__title Nhập kho
           .form-group.row
             label.col-lg-3.col-form-label Kho nhập
             .col-lg-6
               model-select(model="wh.warehouse", label="name", v-model="dl_req.form.destination", :domains="dl_req.source_domains")
+          .form-group.row
+            label.col-lg-3.col-form-label Ngày dự kiến
+            .col-lg-6
+              date-picker(v-model="dl_req.form.expected_delivery")
           h3.kt-section__title Vận đơn 
           .form-group.row
             label.col-lg-3.col-form-label
@@ -252,11 +306,11 @@ block main
                     span
           .form-group.row
             label.col-lg-3.col-form-label Địa chỉ lấy hàng
-            .col
+            .col-lg-6
               address-input(v-model="dl_req.form.address")
           .form-group.row
             label.col-lg-3.col-form-label Thời gian lấy
-            .col
+            .col-lg-6
               el-select(v-model="dl_req.form.planned_time", filterable, allow-create)
                 el-option(value="Sáng")
                 el-option(value="Chiều")
@@ -340,6 +394,8 @@ block script
         dl_req: {
           form: {
             destination: 0, create_tporder: true, address: 0, planned_time: '',
+            expected_delivery: null,
+            lines: [],
           },
           source_domains: [['type', '=', 'warehouse']],
         },
@@ -364,6 +420,9 @@ block script
         },
         total_cost(){
           return this.model.lines.reduce((prev, item) => { return prev + item.quantity * (item.price -item.discount) * ( 1 + item.vat / 100) }, 0);
+        },
+        req_total_cost(){
+          return this.dl_req.form.lines.reduce((prev, item) => { return prev + item.quantity * (item.price -item.discount) * ( 1 + item.vat / 100) }, 0);
         },
         sum_spendables(){
           return this.model.spendables.reduce((prev, item) => { return prev + item.amount }, 0);
@@ -453,7 +512,41 @@ block script
         },
         dl_req_show(){
           this.dl_req.form.destination = this.model.destination;
-          $('#dl_req').modal('show');
+          this.dl_req.form.expected_delivery = this.model.expected_delivery;
+          //prepare lines
+          this.$execute('pu.liability.line', 'count_created', [this.model.id]).then(res =>{
+            if (!res.body.ok){
+              return toastr.error(res.body.message);
+            }
+            let created = res.body.result;
+            this.dl_req.form.lines = this.model.lines.map(l => {
+              let c = created.find(line => line.id == l.id);
+              let quantity = l.quantity;
+              if (c){
+                quantity = $fn.round(quantity - c.quantity, 2);
+              }
+              return {
+                selected: true,
+                product: l.product,
+                unit_obj: l.unit_obj,
+                code: l.product_code,
+                name: l.product_name,
+                vat: l.vat,
+                quantity,
+                price: l.price,
+                discount: l.discount,
+                discount_rate: l.discount_rate,
+                unit: l.unit_display_name,
+                unit_id: l.unit,
+                order_line_id: l.id,
+                max: quantity,
+              }
+            }).filter(l => l.quantity > 0);
+
+            $('#dl_req').modal('show');
+          }).catch(res => {
+            toastr.error(res.body.message);
+          })
         },
         dl_req_create(){
           if (!this.dl_req.form.destination){
@@ -465,6 +558,8 @@ block script
 
           if (this.busy) return;
           this.busy = true;
+          let lines = this.dl_req.form.lines.filter(l => l.selected && l.quantity > 0);
+          this.dl_req.form.lines = lines;
           let vm = this;
           this.execute(this.modelId, 'create_request', [this.recordId, this.dl_req.form]).then(res => {
             vm.busy = false;

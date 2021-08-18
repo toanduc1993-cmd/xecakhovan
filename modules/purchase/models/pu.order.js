@@ -369,7 +369,6 @@ class PurchaseOrder extends Model {
         let records = await this.search(domains, options);
         const Line = this.db.getModel('pu.order.line');
         const Spendable = this.db.getModel('pu.spendable');
-        const OrderInv = this.db.getModel('pu.order.inventory');
         const Inv = this.db.getModel('wh.inventory', {user: {username: 'system', admin: true}});
         for(let i=0; i<records.length; i++){
             let record = records[i];
@@ -388,12 +387,35 @@ class PurchaseOrder extends Model {
             record.spendables = await Spendable.search([['order_id', '=', record.id]], {
                 orderBy: 'id ASC'
             });
-            let invmap = await OrderInv.first([['id', '=', record.id]]);
-            if (invmap){
-                record.inventories = await Inv.search([['id', '=', invmap.inventory]]);
-            }
+            record.inventories = await this._get_inventory(record.id);
         }
         return records;
+    }
+    async _get_inventory(order){
+        const OrderInv = this.db.getModel('pu.order.inventory');
+        const Inv = this.db.getModel('wh.inventory', {user: {username: 'system', admin: true}});
+        let rs = await this.pool.query({
+            text: `SELECT inv.* FROM
+            wh_inventory inv 
+            JOIN pu_liability lia ON lia.inventory = inv.id
+            WHERE lia.purchase_order = $1`,
+            values: [order]
+        })
+        let inv = rs.rows;
+        let invmap = await OrderInv.first([['id', '=', order]]);
+        if (invmap){
+            let more = await Inv.first([['id', '=', invmap.inventory]]);
+            if (more){
+                inv.push(more);
+            }
+        }
+        for(let i of inv){
+            let d = await Inv.get_effective_date(i.id);
+            i.status_text = Inv.status_text(i.status);
+            i.ship_date = d.ship_date;
+            i.receive_date = d.receive_date;
+        }
+        return inv;
     }
 
     async _read_for_print(domains, options){
@@ -416,6 +438,8 @@ class PurchaseOrder extends Model {
         const Warehouse = this.db.getModel("wh.warehouse");
         const OrderInv = this.db.getModel("pu.order.inventory", this.context);
         const Supplier = this.db.getModel('product.supplier');
+        const LiabilityLine = this.db.getModel('pu.liability.line');
+        const Liability = this.db.getModel('pu.liability', this.context);
 
         let blackhole = await Warehouse.search([['type', '=', 'blackhole']]);
         if (blackhole.length){
@@ -428,13 +452,33 @@ class PurchaseOrder extends Model {
         if (s.can_request !== true){
             throw new Error('Không thể tạo yêu cầu nhập kho ở trạng thái ' + s.text);
         }
+        //
+        const StorerUser = this.db.getModel('wh.storer.user', this.context);
+        if (!(await StorerUser.has_access(order.owner))){
+            throw new Error('E001: Bạn không có quyền thực hiện với chủ hàng này');
+        }
+        //van giu doan nay vi compatibility
         let exist = await OrderInv.count([['id', '=', id]]);
         if (exist > 0){
             throw new Error('Đơn hàng đã tạo yêu cầu nhập kho');
         }
+
+        let lines = opts.lines;
+        if (!lines || !lines.length){
+            throw new Error('Chưa chọn sản phẩm')
+        }
+        let created = await LiabilityLine.count_created(order.id);
+        for(let line of lines){
+            //parse number and round to 2 digits
+            line.quantity = utils.round(line.quantity, 2);
+            let c = created.find(l => l.id == line.order_line_id);
+            if (c && c.quantity + line.quantity > c.qty_max){
+                throw new Error('Số lượng vượt quá số lượng trong đơn hàng');
+            }
+        }
         let supplier = await Supplier.findById(order.supplier);
 
-        let _client = opts._client || (await this.pool.connect());
+        let _client = await this.pool.connect();
         try{
             await _client.query("BEGIN");
             let inv = await Inventory.write({
@@ -444,16 +488,35 @@ class PurchaseOrder extends Model {
                 destination: opts.destination,
                 source: blackhole,
                 supplier: order.supplier,
-                lines: order.lines.map(l => {
-                  return {status: 1, product: l.product, unit: l.unit, quantity: l.quantity, price: l.price}
+                lines: lines.map(l => {
+                  return {status: 1, product: l.product, unit: l.unit_id, quantity: l.quantity, price: l.price}
                 }),
                 type: 10,
                 carrier:{"driver":"","phone":""},
                 buyer:{ "party":"", "phone":"",  customer: ""},
                 operation: Inventory.operations.RECEIVE.id,
-                planned_date: order.expected_delivery,
+                planned_date: opts.expected_delivery,
             }, {_client});
-            await OrderInv.write({id, inventory: inv.id}, {_client});
+            
+            //don mua khong co discount ca don.
+
+            //neu la phieu dau tien, lay thu khac vao day
+            let lcount = await Liability.count([['purchase_order', '=', order.id]], {_client});
+            if (lcount < 1){
+                for(let r of order.spendables){
+                    lines.push({
+                        code: r.category, name: r.reason, quantity: 1, unit: '', price: r.amount, vat: 0, discount: 0, discount_rate: 0
+                    })
+                }
+            }
+            await Liability.write({
+                owner: order.owner,
+                notes: '',
+                purchase_order: order.id,
+                inventory: inv.id,
+                lines,
+            }, {_client});
+            
             if (opts.create_tporder){
                 const InvLine = this.db.getModel('wh.inventory.line', this.context);
                 const SaleTpOrder = this.db.getModel('pu.tp.order');
@@ -485,7 +548,7 @@ class PurchaseOrder extends Model {
                     pickup: opts.address, //get supplier address
                     drop_point: destination.address,
                     reference: order.code,
-                    planned_date: order.expected_delivery,
+                    planned_date: opts.expected_delivery,
                     planned_time: opts.planned_time,
                     notes: order.notes,
                     receiver_name: supplier.name,
@@ -507,9 +570,7 @@ class PurchaseOrder extends Model {
             throw e;
         } finally {
             //if the client is from options, do not release.
-            if (!opts._client){
-                _client.release();
-            }
+            _client.release();
         }
     }
 }
