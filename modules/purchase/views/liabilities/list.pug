@@ -1,0 +1,179 @@
+extends /layout 
+block vars
+  - var title  = "Công nợ"
+  - var modelId = "pu.liability"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      search-box(model=modelId, v-model="domains", 
+        :search-fields="search_fields",
+        daterange='pu_liability.created_at', 
+        ref="searchbox")
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="_export")
+                  i.kt-nav__link-icon.flaticon2-download-symbol
+                  span.kt-nav__link-text Export
+              li.kt-nav__separator
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="remove")
+                  i.kt-nav__link-icon.flaticon2-trash
+                  span.kt-nav__link-text Delete
+
+block main
+  .row
+    .col-md-12
+      datasource(model=modelId, ref="datasource", :domains="domains", :options="options")
+        template(v-slot:default="data")
+          .kt-portlet#table_main
+            .kt-portlet__head
+              .kt-portlet__head-label
+                h3.kt-portlet__head-title #{title}
+                  small Hiện thị {{data.meta.display_from}}-{{data.meta.display_to}} trong tổng số {{data.meta.total}} phiếu
+              .kt-portlet__head-toolbar 
+                .kt-portlet__head-actions
+                  //- a.btn.btn-clean.btn-sm.btn-icon.btn-icon-md(href="javascript:;", @click="open_setting") 
+                  //-   i.flaticon-more-1
+            .kt-portlet__body.kt-portlet__body--fit
+              .kt-section
+                .kt-section__content.my-datatable
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th(width="50px")
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
+                            span
+                        th(is="sorting-cell", title="ID", field="id", @sorting="data.sort")
+                        th(is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
+                        th(is="sorting-cell", title="Chủ hàng", field="owner", @sorting="data.sort")
+                        th.text-right(is="sorting-cell", title="Phải chi", field="amount", @sorting="data.sort")
+                        th.text-right(is="sorting-cell", title="Đã chi", field="collected_amount", @sorting="data.sort")
+                        th(is="sorting-cell", title="Trạng thái", field="status", @sorting="data.sort")
+                        th(is="sorting-cell", title="Ghi chú", field="notes", @sorting="data.sort")
+                        th(is="sorting-cell", title="Ngày chứng từ", field="effective_date", @sorting="data.sort")
+                        th(is="sorting-cell", title="Đơn hàng", field="purchase_order", @sorting="data.sort")
+                        th(is="sorting-cell", title="Ngày tạo", field="created_at", @sorting="data.sort")
+                    tbody
+                      tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                        td 
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="item.selected")
+                            span
+                        td {{item.id}}
+                        td.pointer(@click="showdetail(item)") {{item.code}}
+                        td.pointer(@click="showdetail(item)") {{item.owner_name}}
+                        td.text-right {{$fn.format.money(item.amount)}}
+                        td.text-right {{$fn.format.money(item.collected_amount)}}
+                        td {{item._status.text}}
+                        td {{item.notes}}
+                        td {{item.effective_date | date}}
+                        td {{item.purchase_order_code}}
+                        td {{item.created_at | datetime}}
+  #dlview.modal(data-backdrop='static', aria-hidden='false')
+    .modal-dialog.modal-xl
+      .modal-content
+        .modal-header
+          h5.modal-title Chi tiết phiếu công nợ
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+          datasource(model='pu.liability.line', ref="viewdatasource", :domains="viewdomains", :options="viewoptions")
+            template(v-slot:default="data")
+              .my-datatable
+                table.table.table-striped.table-hover
+                  thead.my-datatable__head
+                    tr.heading(role='row')
+                      th(width="50px")
+                        label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                          input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
+                          span
+                      th(is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
+                      th(is="sorting-cell", title="Tên", field="name", @sorting="data.sort")
+                      th.text-right(is="sorting-cell", title="Số lượng", field="quantity", @sorting="data.sort")
+                      th(is="sorting-cell", title="Đơn vị", field="unit", @sorting="data.sort")
+                      th.text-right(is="sorting-cell", title="Giá", field="price", @sorting="data.sort")
+                      th.text-right(is="sorting-cell", title="KM", field="discount", @sorting="data.sort")
+                      th.text-right(is="sorting-cell", title="KM (%)", field="discount_rate", @sorting="data.sort")
+                      th.text-right(is="sorting-cell", title="VAT (%)", field="vat", @sorting="data.sort")
+                      th.text-right Thành tiền 
+                  tbody
+                    tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                      td 
+                        label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                          input(type="checkbox", v-model="item.selected")
+                          span
+                      td {{item.code}}
+                      td {{item.name}}
+                      td.text-right {{$fn.format.number(item.quantity)}}
+                      td {{item.unit}}
+                      td.text-right {{$fn.format.money(item.price)}}
+                      td.text-right {{$fn.format.money(item.discount)}}
+                      td.text-right {{$fn.format.number(item.discount_rate)}}
+                      td.text-right {{$fn.format.number(item.vat)}}
+                      td.text-right {{$fn.format.money(calc_line_cost(item))}}
+        .modal-footer
+          button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  link(rel='stylesheet', href='/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.css')
+block script
+  include /components/searchBox
+  script(src="/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.js")
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script.
+    var templateModel = { };
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        options: {
+          includes: ['purchase_order', 'owner'],
+          fields: ['*', 'purchase_order.code', 'owner.name'],
+        },
+        domains: [],
+        search_fields: ['code'],
+        modelId: '#{modelId}',
+        modal: {
+          title: "",
+          _origin: null,
+          form: Object.assign({}, templateModel)
+        },
+        viewitem: {},
+        viewoptions: {},
+      },
+      computed: {
+        viewdomains(){
+          return [
+            ['liability', '=', this.viewitem.id]
+          ]
+        },
+      },
+      mounted: function(){
+      },
+      methods: {
+        search: function(){
+          this.$refs.datasource.read();
+        },
+        _export: function(){
+          this.$refs.datasource.export();
+        },
+        remove: function(){
+          this.$refs.datasource.remove();
+        },
+        calc_line_cost(item){
+          return item.quantity * (item.price - item.discount) * (1+item.vat/100);
+        },
+        showdetail(item){
+          this.viewitem = item;
+          $('#dlview').modal('show');
+        }
+      }
+    });
