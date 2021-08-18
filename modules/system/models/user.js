@@ -94,7 +94,7 @@ class User extends Model {
             delete args.admin;
         }
         if (args.password){
-            this.check_password_policy(args.password);
+            await this.check_password_policy(args.password);
             args.password = this.auth.hash(args.password);
         }else{
             delete args.password;
@@ -138,6 +138,7 @@ class User extends Model {
             return user;
         }catch(e){
             await _client.query("ROLLBACK");
+            console.log(e);
             throw e;
         }finally {
             _client.release();
