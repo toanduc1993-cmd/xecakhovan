@@ -24,7 +24,7 @@ const root = {
                             let ef = await Inv.get_effective_date(inv.id);
                             await Liability._write({
                                 id: liabilities.id,
-                                effective_date: ef.ship_date
+                                effective_date: ef.receive_date
                             });
                             //set issued quantity
                             let created = await Liability.count_created(liabilities.purchase_order);
