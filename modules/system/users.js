@@ -119,7 +119,8 @@ ctrl.updateMyPassword = async function(req, res, next){
         let data = req.body;
         let args = {
             id: req.user.id,
-            password: data.password
+            password: data.password,
+            force_change_password: false,
         }
         const User = req.db.getModel('user');
         await User.check_password_policy(data.password);

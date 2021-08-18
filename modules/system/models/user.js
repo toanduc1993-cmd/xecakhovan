@@ -15,6 +15,7 @@ class User extends Model {
             last_login: {datatype: "TIMESTAMP"},
             party_id: {datatype: DATATYPES.INTEGER, relationship: {model: party}, required: true, unique: true},
             is_external: {datatype: DATATYPES.BOOLEAN, required: true, label: "Portal User"},
+            force_change_password: {datatype: "BOOLEAN", label: "Phải đổi mật khẩu", default: false},
         }, db)
         this.roles = new Model("account_role", {
             role_id: {pk: true, datatype: 'integer', relationship: {model: 'role', ondelete: 'CASCADE'}},

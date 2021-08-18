@@ -105,6 +105,12 @@ block main
           select.form-control(v-model="modal.form.active")
             option(value='false') Ngừng hoạt động
             option(selected='selected', value='true') Hoạt động
+        .form-group
+          label Yêu cầu đổi mật khẩu
+          label.kt-checkbox.kt-checkbox--brand()
+            input(type="checkbox", v-model="modal.form.force_change_password")
+            span
+               
       span(slot="footer")
         button.btn.btn-secondary(@click="modal.external = false") Đóng
         |  
@@ -141,6 +147,12 @@ block main
               select.form-control(v-model="modal.form.active")
                 option(value='false') Ngừng hoạt động
                 option(selected='selected', value='true') Hoạt động
+            .form-group
+              label.kt-checkbox.kt-checkbox--brand()
+                input(type="checkbox", v-model="modal.form.force_change_password")
+                | Yêu cầu đổi mật khẩu
+                span
+
           .modal-footer
             button.btn.btn-default(type='button', data-dismiss='modal') Đóng
             button.btn.btn-primary(type='button', @click="_save") Lưu lại
