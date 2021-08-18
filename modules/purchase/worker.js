@@ -8,12 +8,38 @@ const root = {
                     const Inv = db.getModel('wh.inventory', {user: {username: 'system', admin: true}});
                     const Order = db.getModel('pu.order', {user: {username: 'system', admin: true, party_id: 1}});
                     const OrderInv = db.getModel('pu.order.inventory');
+                    const Liability = db.getModel('pu.liability', {user: {username: 'system', admin: true}});
                     let inv = await Inv.findById(data.id);
                     if (inv.status == Inv.statuses.COMPLETED.id){
                         let map = await OrderInv.first([['inventory', '=', data.id]]);
                         if (map){
                             await Order._might_set_status(map.id, Order.STATUS.RECEIVED, 'Tự động cập nhật trạng thái theo phiếu nhập');
                         }else{
+                        }
+
+                        //set ngày hiệu lực và cập nhật trạng thái nếu cần.
+                        let liabilities = await Liability.first([['inventory', '=', inv.id]]);
+                        if (liabilities){
+                            //set effective date
+                            let ef = await Inv.get_effective_date(inv.id);
+                            await Liability._write({
+                                id: liabilities.id,
+                                effective_date: ef.ship_date
+                            });
+                            //set issued quantity
+                            let created = await Liability.count_created(liabilities.purchase_order);
+                            let pending = created.find(l => l.qty_max > l.quantity);
+                            if (!pending){
+                                //toan bo dong da duoc tao y/c xuat kho.
+                                let inventories = await Liability.search([['purchase_order', '=', liabilities.purchase_order]], {
+                                    includes: ['inventory'],
+                                    fields: ['inventory.status']
+                                });
+                                pending = inventories.find(iv => iv.inventory_status < Inv.statuses.COMPLETED.id);
+                                if (!pending){
+                                    await Order._might_set_status(liabilities.purchase_order, Order.STATUS.RECEIVED, 'Tự động cập nhật trạng thái theo phiếu nhập');
+                                }
+                            }
                         }
                     }
                     if (inv.status == Inv.statuses.SHIPPED.id){
