@@ -21,6 +21,11 @@ const arr = {
 
     CREATE_REQUEST: {text: "Yêu cầu nhập kho", id: "pu_request"},
     SOURCE_LIMIT: {text: "Xem hàng tồn kho thấp", id: "pu_source_limit"},
+
+    LIA_PAID: {text: "Thanh toán công nợ", id: "pu_lia_pay"},
+    LIA_VIEW: {text: "Xem công nợ", id: "pu_lia_view"},
+    LIA_UPDATE: {text: "Cập nhật công nợ", id: "pu_lia_update"},
+    LIA_CANCEL: {text: "Hủy công nợ", id: "pu_lia_cancel"},
 };
 
 module.exports = arr;

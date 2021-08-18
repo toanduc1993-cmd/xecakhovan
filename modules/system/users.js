@@ -121,6 +121,8 @@ ctrl.updateMyPassword = async function(req, res, next){
             id: req.user.id,
             password: data.password
         }
+        const User = req.db.getModel('user');
+        User.check_password_policy(data.password);
         let currentPass = core.currentApp.auth.hash(data.currentPassword);
         let result = await req.db.write("user", args, {domains: [['password', '=', currentPass]]});
         if (result === false){
