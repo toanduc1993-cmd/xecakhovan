@@ -17,13 +17,18 @@ var root = {
         'lia.customer.payment_detail',
         'lia.liabilities',
         'lia.customer',
+        'lia.supplier.payment',
+        'lia.supplier.payment_detail',
+        'lia.supplier.liabilities',
+        'lia.supplier',
     ]
 };
 root.install = async function(db){
     const Setting = db.getModel('res.setting');
     const Enum = db.getModel('res.enum');
     const enums = [
-        {id: 'lia.customer.payment.seq',name: 'Phiếu thanh toán', module: 'accounting',category: Enum.categories.SEQUENCE,evalue: 'lia.customer.payment',description: ""},
+        {id: 'lia.customer.payment.seq',name: 'Phiếu thanh toán cho KH', module: 'accounting',category: Enum.categories.SEQUENCE,evalue: 'lia.customer.payment',description: ""},
+        {id: 'lia.supplier.payment.seq',name: 'Phiếu thanh toán cho NCC', module: 'accounting',category: Enum.categories.SEQUENCE,evalue: 'lia.supplier.payment',description: ""},
     ]
     const settings = [
         //{id: 'sale.default_vat', name: 'VAT mặc định (%)', description: '', category: 'sale.default', module: 'sale',datatype:'number', _value: '10'},
@@ -86,8 +91,14 @@ rt.get('lia-get', '/:folder/:file', function(req, res, next){
 
 rt.build(root.router);
 nav.register([
-    {parent: 'root', id: 'lia-customers', url: "lia-customers", text: 'Khách hàng', p: p.VIEW},
-    {parent: 'root', id: 'lia-payments', url: "lia-payments", text: 'Phiếu thanh toán', p: p.PAYMENT},
+    {parent: 'root', id: 'lia-1', url: "#", text: 'Khách hàng', p: p.VIEW, children: [
+        {id: 'lia-customers', url: "lia-customers", text: 'Khách hàng còn nợ', p: p.VIEW},
+        {id: 'lia-payments', url: "lia-payments", text: 'Phiếu thanh toán', p: p.PAYMENT},
+    ]},
+    {parent: 'root', id: 'lia-2', url: "#", text: 'Nhà cung cấp', p: p.VIEW, children: [
+        {id: 'lia-customers', url: "lia-get", params: {folder: 'supplier', file: 'list'}, text: 'NCC còn nợ', p: p.VIEW},
+        {id: 'lia-customers', url: "lia-get", params: {folder: 'supplier', file: 'payments'}, text: 'Phiếu thanh toán', p: p.PAYMENT},
+    ]},
     // {parent: 'root', id: 'sale-setting', url: "#", text: 'Cài đặt', p: p.MANAGE, children: [
     //         // {text: 'Lái Xe', id: 'tp-setting-driver', url: 'tp-get', params: {folder: 'settings', file: 'drivers'}},
     //     ]

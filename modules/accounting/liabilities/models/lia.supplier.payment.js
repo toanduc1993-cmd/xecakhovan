@@ -1,0 +1,255 @@
+const core = require('template-core');
+const { DATATYPES, Model } = core.models;
+const numeral = require('numeral');
+const moment = require('moment');
+
+const auth = require('../auth');
+const utils = core.utils;
+const required = true;
+class LiaFundTransfer extends Model {
+    constructor(db) {
+        super("lia_supplier_payment", {
+            id: { datatype: "serial", label: "ID", pk: true },
+            code: {datatype: DATATYPES.SHORT_STRING, required, label: "Mã"},
+            supplier: { datatype: DATATYPES.INTEGER, label: "Khách hàng", required, relationship: { model: 'product.supplier' } },
+            amount: { datatype: DATATYPES.FLOAT, label: "Giá trị", required },
+            value: { datatype: DATATYPES.FLOAT, label: "Còn lại", required },
+            payment_method: { datatype: DATATYPES.SMALLINT, label: "Phương thức TT", required },
+            notes: { datatype: DATATYPES.TEXT, label: "Ghi chú" },
+            deleted: { datatype: DATATYPES.BOOLEAN, label: "Đã xóa", required, default: false },
+            effective_date: {datatype: DATATYPES.TIMESTAMPTZ, label: "Ngày chứng từ"},
+            owner: {datatype: DATATYPES.INTEGER, required, label: "Chủ hàng", relationship: {model: 'wh.storer'}},
+        }, db);
+    }
+    permissions() {
+        return {
+            read: auth.VIEW,
+            write: false,
+            pay: auth.PAYMENT,
+            pay_return: auth.PAYMENT,
+            cancel: auth.PAYMENT_CANCEL,
+        }
+    }
+
+    code(id){
+        return "TT"+numeral(id).format('000000');
+    }
+
+    async write(args, options){
+        if (!args.id){
+            const Sequence = this.db.getModel('res.sequence');
+            args.code = await Sequence.gen('lia.supplier.payment', args);
+        }
+        return this._write(args, options);
+    }
+    async _increase_value(client, id, amount){
+        amount = utils.round(amount, 2);
+        if (amount == 0) return null;
+        let rs = await client.query({
+            text: `UPDATE ${this.tableName} SET value=value+$2 WHERE id=$1 RETURNING value`,
+            values: [id, amount]
+        })
+        let row = rs.rows[0];
+        if (row.value < 0){
+            throw new Error('Invalid payment');
+        }
+        return row;
+    }
+
+    async cancel(id){
+        let payment = await this.findById(id);
+        if (payment.deleted) return true;
+
+        const Paydetail = this.db.getModel('lia.supplier.payment_detail');
+        const OrderLia = this.db.getModel('pu.liability');
+        let _client = await this.pool.connect();
+        try {
+            _client.query('BEGIN');
+            if (payment.amount > 0){
+                let lines = await Paydetail.search([['payment', '=', id]], {_client});
+                for(let line of lines){
+                    if (line.amount <= 0) continue;
+                    if (line.liability > 0){
+                        await OrderLia._increase_payment(_client, line.liability, -line.amount);
+                    }
+                    if (line.order_id == 0 && line.liability == 0){
+                        //tru vao so du tai khoan.
+                        let unused = await this.search([['supplier', '=', payment.supplier], ['owner', '=', payment.owner], ['value', '>', 0]], {_client});
+                        let amount = line.amount;
+                        let remain_balance = unused.reduce((prev, item) => { return prev + item.value}, 0);
+                        if (amount > remain_balance){
+                            throw new Error('Không thể hủy phiếu thanh toán này.');
+                        }
+                        for(let p of unused){
+                            let c = Math.min(amount, p.value);
+                            if (c <= 0){continue}
+                            await this._increase_value(_client, p.id, -c);
+                            amount -= c;
+                            if (amount <= 0){
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            await super.write({id, deleted: true}, {_client});
+            this.db.log(this.user.username, 'Hủy phiếu thanh toán ' + payment.code, 'lia.supplier.payment.cancel', {code: payment.code}, payment.id)
+            _client.query('COMMIT');
+        } catch (error) {
+            await _client.query('ROLLBACK');
+            throw error;
+        } finally {
+            _client.release();
+        }
+        return payment;
+    }
+
+    async pay(args) {
+        const Order = this.db.getModel('pu.order', this.context);
+        const Detail = this.db.getModel('lia.supplier.payment_detail');
+        const OrderLia = this.db.getModel('pu.liability');
+
+        if (args.amount < 0){
+            throw new Error('Không thể thu số nhỏ hơn 0');
+        }
+        args.orders = args.orders.filter(o => o.amount > 0);
+        let unused = await this.search([['supplier', '=', args.supplier], ['owner', '=', args.owner], ['value', '>', 0]]);
+        let remain_balance = unused.reduce((prev, item) => { return prev + item.value}, 0);
+        let total_used = args.orders.reduce((prev, item) => { return prev + item.amount}, 0);
+        if (args.amount + remain_balance < total_used){
+            args.amount = total_used - remain_balance;
+        }
+        //move all unsed balance to this payment notes.
+        args.value = args.amount + remain_balance - total_used;
+        args.deleted = false;
+        if (args.value < 0){
+            throw new Error('Invalid data');
+        }
+
+        let _client = await this.pool.connect();
+        await _client.query("BEGIN");
+        try {
+            if (args.effective_date){
+                if (moment(args.effective_date).diff(moment(), 'day') == 0){
+                    args.effective_date = new Date();
+                }else{
+                    args.effective_date = moment(args.effective_date).endOf('date').toDate();
+                }
+            }else{
+                args.effective_date = new Date();
+            }
+            let rs = await this.write(args, {_client});
+            //all previous unused balance to 0
+            for(let payment of unused){
+                let amount = payment.value;
+                await this._increase_value(_client, payment.id, -amount);
+                await Detail.write({
+                    payment: payment.id,
+                    amount,
+                    reference: 'PTT #' + rs.id,
+                    liability: 0,
+                    order_id: 0
+                });
+            }
+            let used = 0;
+            for(let order of args.orders){
+                let _order = await OrderLia.findById(order.id);
+                //dam bao thanh toan cho dung khach hang.
+                let purchase_order = await Order.findById(_order.purchase_order);
+                if (purchase_order.supplier != args.supplier){
+                    throw new Error('Invalid supplier payment');
+                }
+                if (purchase_order.owner != args.owner){
+                    throw new Error('Chủ hàng không hợp lệ');
+                }
+                
+                if (_order.amount > _order.paid_amount){
+                    await OrderLia._increase_payment(_client, _order.id, order.amount);
+                    used += order.amount;
+                    await Detail.write({
+                        payment: rs.id, 
+                        amount: order.amount, 
+                        order_id: _order.purchase_order, 
+                        liability: _order.id,
+                        reference: _order.code
+                    }, {_client});
+                }
+            }
+            await _client.query("COMMIT");
+            _client.emit('committed');
+            await this.db.log(this.user.username, 'Lập phiếu thu', 'lia.supplier.pay', args, rs.id);
+            return rs;
+        } catch (e) {
+            await _client.query("ROLLBACK");
+            throw e;
+        } finally {
+            _client.release();
+        }
+    }
+
+    async pay_return(args) {
+        const Detail = this.db.getModel('lia.supplier.payment_detail');
+        const OrderReturn = this.db.getModel('pu.order.return', this.context);
+
+        if (args.amount < 0){
+            throw new Error('Không thể thu số nhỏ hơn 0');
+        }
+        let _client = await this.pool.connect();
+        args.orders = args.orders.filter(o => o.amount > 0);
+        await _client.query("BEGIN");
+        try {
+            args.value = 0;
+            args.deleted = false;
+            if (args.effective_date){
+                if (moment(args.effective_date).diff(moment(), 'day') == 0){
+                    args.effective_date = new Date();
+                }else{
+                    args.effective_date = moment(args.effective_date).endOf('date').toDate();
+                }
+            }else{
+                args.effective_date = new Date();
+            }
+            args.payment_type = "TH";
+            let rs = await this.write(args, {_client});
+            let used = 0;
+            for(let order of args.orders){
+                let _order = await OrderReturn.findById(order.id, {includes: ['order_id'], fields: ['*', 'order_id.supplier', 'order_id.owner']});
+                if (_order.order_id_supplier != args.supplier){
+                    throw new Error('Invalid supplier payment');
+                }
+                if (_order.order_id_owner != args.owner){
+                    throw new Error('Chủ hàng không hợp lệ');
+                }
+                if (order.amount <= (_order.amount - _order.paid)){
+                    await OrderReturn._write({
+                        id: order.id,
+                        paid: _order.paid + order.amount
+                    }, {_client});
+                    used += order.amount;
+                    await Detail.write({
+                        payment: rs.id, 
+                        amount: order.amount, 
+                        order_id: 0, //day la phieu tra hang chu khong phai don hang.
+                        liability: 0,
+                        reference: _order.code
+                    }, {_client});
+                }
+            }
+            //update value for this payment.
+            await this.write({
+                id: rs.id, amount: -used,
+            }, {_client});
+            await _client.query("COMMIT");
+            _client.emit('committed');
+            await this.db.log(this.user.username, 'Lập phiếu chi', 'lia.supplier.pay_return', args, rs.id);
+            return rs;
+        } catch (e) {
+            await _client.query("ROLLBACK");
+            throw e;
+        } finally {
+            _client.release();
+        }
+    }
+}
+
+module.exports = LiaFundTransfer;

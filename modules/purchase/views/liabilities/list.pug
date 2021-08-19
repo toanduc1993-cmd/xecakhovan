@@ -54,7 +54,7 @@ block main
                         th(is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
                         th(is="sorting-cell", title="Chủ hàng", field="owner", @sorting="data.sort")
                         th.text-right(is="sorting-cell", title="Phải chi", field="amount", @sorting="data.sort")
-                        th.text-right(is="sorting-cell", title="Đã chi", field="collected_amount", @sorting="data.sort")
+                        th.text-right Còn phải chi
                         th(is="sorting-cell", title="Trạng thái", field="status", @sorting="data.sort")
                         th(is="sorting-cell", title="Ghi chú", field="notes", @sorting="data.sort")
                         th(is="sorting-cell", title="Ngày chứng từ", field="effective_date", @sorting="data.sort")
@@ -70,7 +70,7 @@ block main
                         td.pointer(@click="showdetail(item)") {{item.code}}
                         td.pointer(@click="showdetail(item)") {{item.owner_name}}
                         td.text-right {{$fn.format.money(item.amount)}}
-                        td.text-right {{$fn.format.money(item.collected_amount)}}
+                        td.text-right {{$fn.format.money(item.amount - item.paid_amount)}}
                         td {{item._status.text}}
                         td {{item.notes}}
                         td {{item.effective_date | date}}
