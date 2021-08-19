@@ -20,9 +20,9 @@ const status = {
         10: { text: 'Đã xác nhận', update: true,},
         20: { text: 'Đã duyệt'},
         30: { text: 'Đã đặt mua', can_request: true},
-        40: { text: 'Hàng đã về', can_request: true},
-        50: { text: 'Đã nhập kho'},
-        80: { text: 'Hoàn thành'},
+        40: { text: 'Hàng đã về', can_request: true, can_return: true},
+        50: { text: 'Đã nhập kho', can_return: true},
+        80: { text: 'Hoàn thành', can_return: true},
         90: { text: 'Hủy'},
     }
 }
@@ -352,6 +352,7 @@ class PurchaseOrder extends Model {
         for(let record of records){
             if (record.status){
                 record.status_text = status._properties[record.status].text;
+                record._status = status._properties[record.status];
             }
             if (record.payment_method){
                 record.payment_method_text = payment_method._properties[record.payment_method].text;
