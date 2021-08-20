@@ -11,7 +11,7 @@ class LiaFundTransfer extends Model {
         super("lia_supplier_payment", {
             id: { datatype: "serial", label: "ID", pk: true },
             code: {datatype: DATATYPES.SHORT_STRING, required, label: "Mã"},
-            supplier: { datatype: DATATYPES.INTEGER, label: "Khách hàng", required, relationship: { model: 'product.supplier' } },
+            supplier: { datatype: DATATYPES.INTEGER, label: "Nhà cung cấp", required, relationship: { model: 'product.supplier' } },
             amount: { datatype: DATATYPES.FLOAT, label: "Giá trị", required },
             value: { datatype: DATATYPES.FLOAT, label: "Còn lại", required },
             payment_method: { datatype: DATATYPES.SMALLINT, label: "Phương thức TT", required },
@@ -148,7 +148,9 @@ class LiaFundTransfer extends Model {
                     amount,
                     reference: 'PTT #' + rs.id,
                     liability: 0,
-                    order_id: 0
+                    order_id: 0,
+                    obj_class: 'lia.supplier.payment',
+                    obj_id: rs.id,
                 });
             }
             let used = 0;
@@ -171,7 +173,9 @@ class LiaFundTransfer extends Model {
                         amount: order.amount, 
                         order_id: _order.purchase_order, 
                         liability: _order.id,
-                        reference: _order.code
+                        reference: _order.code,
+                        obj_class: 'pu.liability',
+                        obj_id: _order.id,
                     }, {_client});
                 }
             }
@@ -221,6 +225,7 @@ class LiaFundTransfer extends Model {
                     throw new Error('Chủ hàng không hợp lệ');
                 }
                 if (order.amount <= (_order.amount - _order.paid)){
+                    //should implement and use increase method.
                     await OrderReturn._write({
                         id: order.id,
                         paid: _order.paid + order.amount
@@ -231,7 +236,9 @@ class LiaFundTransfer extends Model {
                         amount: order.amount, 
                         order_id: 0, //day la phieu tra hang chu khong phai don hang.
                         liability: 0,
-                        reference: _order.code
+                        reference: _order.code,
+                        obj_class: 'pu.order.return',
+                        obj_id: order.id,
                     }, {_client});
                 }
             }

@@ -82,7 +82,17 @@ class PurchaseOrderReturn extends Model {
             throw e;
         }
     }
-
+    async _make_payment(order){
+        const Payment = this.db.getModel('lia.supplier.payment', this.context);
+        return Payment.pay_return({
+            orders: [{id: order.id, amount: order.paid}],
+            amount: order.paid,
+            owner: order.owner,
+            supplier: order.supplier,
+            payment_method: -1,
+            notes: 'Thanh toán trả hàng ngay',
+        });
+    }
     async set_status(id, target){
         if (typeof target == 'string'){
             target = status[target.toUpperCase()];
@@ -99,6 +109,9 @@ class PurchaseOrderReturn extends Model {
                 id,
                 status: target
             });
+            if (target == status.RETURNED && order.paid > 0){
+                await this._make_payment(order);
+            }
             this.db.log(this.user.username, 'Cập nhật trạng thái ' + _target.text, 'pu.order.update.status', {id, from: order.status, to: target}, id);
         } else {
             throw new Error("Không thể thay đổi trạng thái.")
@@ -201,7 +214,7 @@ class PurchaseOrderReturn extends Model {
         FROM wh_inventory_line line
         LEFT JOIN pu_order_return_line rl ON line.id = rl.line
         LEFT JOIN pu_order_return r ON r.id = rl.order_return_id
-        WHERE r.status > 2 AND line.inventory=$1
+        WHERE (r.status > 2 OR r IS NULL) AND line.inventory=$1
         GROUP BY line.id`;
         let rs = await this.pool.query({
             text: sql,

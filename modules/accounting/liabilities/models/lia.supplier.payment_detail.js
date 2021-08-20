@@ -12,6 +12,8 @@ class LiaFundTransferDetail extends Model {
             order_id: {datatype: DATATYPES.INTEGER, label: 'ID đơn hàng', required},
             liability: {datatype: DATATYPES.INTEGER, label: 'Phiếu công nợ', required},
             reference: {datatype: DATATYPES.SHORT_STRING, label: "Mã tham chiếu"},
+            obj_class: {datatype: DATATYPES.STRING, label: 'Object class', required},
+            obj_id: {datatype: DATATYPES.INTEGER, label: 'Object ID', required},
         }, db);
     }
     permissions(){
