@@ -368,14 +368,8 @@ class PurchaseOrderReturn extends Model {
         const OrderInv = this.db.getModel("pu.order.return.inventory", this.context);
         const OrderReturnLine = this.db.getModel("pu.order.return.line", this.context);
 
-        let blackhole = await Warehouse.search([['type', '=', 'blackhole']]);
-        if (blackhole.length) {
-            blackhole = blackhole[0].id;
-        } else {
-            blackhole = 0;
-        }
+        let {id: blackhole} = await Warehouse.get_blackhole();
         const order = (await this.read([['id', '=', id]]))[0];
-
         if (order.to_inv) {
             throw new Error('Đơn trả đã tạo yêu cầu xuất kho');
         }
@@ -391,14 +385,21 @@ class PurchaseOrderReturn extends Model {
             await _client.query("BEGIN");
 
             let inv = await Inventory.write({
-                owner: real_order.owner,
-                supplier: real_order.supplier,
-                reference: real_order.code,
+                owner: order.owner,
+                supplier: order.supplier,
+                reference: real_order.code, //?
                 notes: order.notes,
                 destination: blackhole,
-                source: opts.source,
+                source: opts.source,//? phai lay tu phieu nhap kho chu.
                 lines: real_order_line.map(l => {
-                    return { status: 1, product: l.product, unit: l.unit, quantity: l.quantity_return, price: l.price }
+                    return { status: 1, product: l.product,
+                        vat: l.vat,
+                        discount: l.discount,
+                        discount_rate: l.discount_rate,
+                        unit: l.unit, 
+                        quantity: l.quantity_return, 
+                        price: l.price 
+                    }
                 }),
                 type: 23,
                 carrier: { "driver": "", "phone": "" },
@@ -456,9 +457,9 @@ class PurchaseOrderReturn extends Model {
                 await PurchaseTpOrder.write({ id: tpo.id, order_return_id: order.id }, { _client });
             }
 
-            order.to_inv = to_inv;
-            order.status = 20;
-            await this.write(order);
+            await this._write({
+                id, status: status.REQUESTED, to_inv
+            }, {_client});
 
             await _client.query("COMMIT");
             _client.emit('committed');

@@ -262,6 +262,7 @@ block script
           order_id: #{order_id || 0},
           owner: 0,
           supplier: 0,
+          code: 'Mới',
         },
         dlfee: {
           form: {category: '', amount: 0, reason: ''},
@@ -380,17 +381,14 @@ block script
           });
         },
 
-
         dl_req_create(){
           if (!this.dl_req.form.source){
             return toastr.error('Chưa chọn kho')
           }
-
           if (this.busy) return;
           this.busy = true;
           let vm = this;
-          this.dl_req.form.address = vm.model.shipping_address;
-          this.execute(this.modelId, 'create_request', [this.return_recordId, this.dl_req.form, 1]).then(res => {
+          this.execute(this.modelId, 'create_request', [this.order_return.id, this.dl_req.form, 1]).then(res => {
             vm.busy = false;
             if (res.body.ok){
               toastr.success('Thành công');
