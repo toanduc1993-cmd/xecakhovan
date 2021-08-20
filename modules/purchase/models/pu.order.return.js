@@ -270,12 +270,11 @@ class PurchaseOrderReturn extends Model {
                 throw new Error('Sai đơn vị tính');
             }
         }
-
         let sub_total = lines.reduce((prev, item) => {
             if (item.discount_rate > 0){
                 item.discount = round(item.discount_rate * item.price / 100, 2);
             }
-            return prev + (item.quantity_return * (item.price - item.discount) * (1 + item.vat) / 100);
+            return prev + (item.quantity_return * (item.price - item.discount) * (1 + item.vat / 100));
         }, 0)
         let sub_thu = data.fee.filter(fee => fee.category == 'TH-TK00001').reduce((prev, item) => {
             return prev + item.amount;

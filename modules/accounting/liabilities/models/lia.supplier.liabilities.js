@@ -45,7 +45,7 @@ class LiaLiabilities extends Model {
         r.created_at as effective_date
         FROM pu_order_return r
         JOIN pu_order o ON r.order_id = o.id
-        WHERE r.status <> 2`;
+        WHERE r.status > 2`;
     }
     async init(){
         return this.pool.query('CREATE VIEW ' + this._view_sql());
