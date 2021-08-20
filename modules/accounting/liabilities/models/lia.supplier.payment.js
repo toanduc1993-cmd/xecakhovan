@@ -62,6 +62,8 @@ class LiaFundTransfer extends Model {
 
         const Paydetail = this.db.getModel('lia.supplier.payment_detail');
         const OrderLia = this.db.getModel('pu.liability');
+        const OrderRet = this.db.getModel('pu.order.return');
+
         let _client = await this.pool.connect();
         try {
             _client.query('BEGIN');
@@ -71,8 +73,9 @@ class LiaFundTransfer extends Model {
                     if (line.amount <= 0) continue;
                     if (line.liability > 0){
                         await OrderLia._increase_payment(_client, line.liability, -line.amount);
-                    }
-                    if (line.order_id == 0 && line.liability == 0){
+                    }else if (line.obj_class == 'pu.order.return'){
+                        await OrderRet._increase_payment(_client, line.obj_id, -line.amount);
+                    } else if (line.order_id == 0 && line.liability == 0){
                         //tru vao so du tai khoan.
                         let unused = await this.search([['supplier', '=', payment.supplier], ['owner', '=', payment.owner], ['value', '>', 0]], {_client});
                         let amount = line.amount;
@@ -217,19 +220,16 @@ class LiaFundTransfer extends Model {
             let rs = await this.write(args, {_client});
             let used = 0;
             for(let order of args.orders){
-                let _order = await OrderReturn.findById(order.id, {includes: ['order_id'], fields: ['*', 'order_id.supplier', 'order_id.owner']});
-                if (_order.order_id_supplier != args.supplier){
+                let _order = await OrderReturn.findById(order.id);
+                if (_order.supplier != args.supplier){
                     throw new Error('Invalid supplier payment');
                 }
-                if (_order.order_id_owner != args.owner){
+                if (_order.owner != args.owner){
                     throw new Error('Chủ hàng không hợp lệ');
                 }
                 if (order.amount <= (_order.amount - _order.paid)){
                     //should implement and use increase method.
-                    await OrderReturn._write({
-                        id: order.id,
-                        paid: _order.paid + order.amount
-                    }, {_client});
+                    await OrderReturn._increase_payment(order.id, order.amount);
                     used += order.amount;
                     await Detail.write({
                         payment: rs.id, 

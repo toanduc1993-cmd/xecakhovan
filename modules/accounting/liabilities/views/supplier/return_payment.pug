@@ -7,7 +7,7 @@ script(type="text/x-template", id="tpl-return-payment")
         .col-md-4
           date-picker(type='text', v-model.number="model.effective_date")
       .form-group.row
-        label.col-md-2.col-form-label Số tiền chi
+        label.col-md-2.col-form-label Số tiền thu
         .col-md-4
           cleave.form-control.text-right(numeral="true", v-model.number="model.amount", @input="amount_change")
         label.col-md-2.col-form-label Phương thức TT
@@ -27,8 +27,8 @@ script(type="text/x-template", id="tpl-return-payment")
               th Mã Phiếu trả
               th Thời gian
               th.text-right Giá trị
-              th.text-right Còn cần chi
-              th.text-right Tiền chi
+              th.text-right Còn cần thu
+              th.text-right Tiền thu
           tbody
             tr(v-for="item in orders", :class="{'table-primary': item.selected}")
               td {{item.code}}
@@ -39,7 +39,7 @@ script(type="text/x-template", id="tpl-return-payment")
                 cleave(numeral="true", v-model.number="item.amount").text-right
             tr
               td(colspan=4) 
-                strong Tổng chi
+                strong Tổng thu
               td.text-right 
                 strong {{total_pay | number}}
            
@@ -47,7 +47,7 @@ script.
   Vue.component('return-payment', {
     template: '#tpl-return-payment',
     props: {
-      customer: {type: Number},
+      supplier: {type: Number},
       owner: {type: Number},
     },
     data: function(){
@@ -63,7 +63,7 @@ script.
           payment_method: 1,
           notes: '',
           owner: this.owner,
-          customer: this.customer},
+          supplier: this.supplier},
       }
     },
     computed: {
@@ -100,9 +100,9 @@ script.
       },
       pay(){
         this.model.orders = this.orders;
-        this.model.customer = this.customer;
+        this.model.supplier = this.supplier;
         this.model.owner = this.owner;
-        this.$execute('lia.customer.payment', 'pay_return', [this.model]).then(res => {
+        this.$execute('lia.supplier.payment', 'pay_return', [this.model]).then(res => {
           if (res.body.ok){
             toastr.success("Thành công");
             this.refresh();
@@ -114,19 +114,19 @@ script.
           toastr.error(res.body.message);
         })
       },
-      load(customer, owner){
-        this.get_orders(customer, owner);
+      load(supplier, owner){
+        this.get_orders(supplier, owner);
         this.model.amount = 0;
         this.model.notes = '';
       },
       refresh(){
-        this.get_orders(this.customer, this.owner);
+        this.get_orders(this.supplier, this.owner);
         this.model.amount = 0;
         this.model.notes = '';
       },
-      get_orders(customer, owner){
-        this.$execute('sale.order.return', 'get_unpaid', [
-            customer, owner
+      get_orders(supplier, owner){
+        this.$execute('pu.order.return', 'get_unpaid', [
+            supplier, owner
           ]).then(res => {
           if (res.body.ok){
             this.orders = res.body.result.map(r => {

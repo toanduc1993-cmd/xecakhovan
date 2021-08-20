@@ -55,7 +55,7 @@ block main
                           |  /  
                           a(href='javascript:;', @click="dlview_show(item)") Chi tiết
                           |  /  
-                          a(href='javascript:;', @click="dlreturnpayment_show(item)") Thanh toán trả hàng còn phải chi
+                          a(href='javascript:;', @click="dlreturnpayment_show(item)") Thanh toán trả hàng còn phải thu
     
   #dl_view.modal(data-backdrop='static', aria-hidden='false')
     .modal-dialog.modal-lg
@@ -87,7 +87,7 @@ block main
         .modal-body
           return-payment(:supplier="supplier", :owner="current.owner", ref="dl_returnpayment")          
         .modal-footer
-          button.btn.btn-success(type='button', @click="dlreturnpayment_pay") Chi
+          button.btn.btn-success(type='button', @click="dlreturnpayment_pay") Thu
           button.btn.btn-default(type='button', data-dismiss='modal') Đóng
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')

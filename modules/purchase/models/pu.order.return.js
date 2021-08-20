@@ -58,6 +58,7 @@ class PurchaseOrderReturn extends Model {
             read: auth.VIEW_ORDER.id,
             write: auth.CREATE_ORDER.id,
             create_request: auth.MANAGE.id,
+            get_unpaid: auth.VIEW_ORDER,
         }
     }
 
@@ -67,6 +68,17 @@ class PurchaseOrderReturn extends Model {
                 id: s, text: status._properties[s].text
             }
         })
+    }
+
+    async get_unpaid(supplier, owner) {
+        let r = await this.pool.query({
+            text: `select r.* 
+            FROM ${this.tableName} r
+            WHERE r.supplier = $1 AND r.status > 2 AND r.paid < r.amount AND r.paid >= 0 AND r.owner = $2
+            ORDER BY r.id ASC`,
+            values: [supplier, owner]
+        });
+        return r.rows;
     }
 
     async remove(domains) {
@@ -81,6 +93,19 @@ class PurchaseOrderReturn extends Model {
         } catch (e) {
             throw e;
         }
+    }
+    async _increase_payment(client, id, amount){
+        amount = utils.round(amount, 2);
+        if (amount == 0) return null;
+        let rs = await client.query({
+            text: `UPDATE ${this.tableName} SET paid=paid+$2 WHERE id=$1 RETURNING paid, amount`,
+            values: [id, amount]
+        })
+        let row = rs.rows[0];
+        if (row.paid < 0 || row.paid > row.amount){
+            throw new Error('Invalid payment');
+        }
+        return row;
     }
     async _make_payment(order){
         const Payment = this.db.getModel('lia.supplier.payment', this.context);
