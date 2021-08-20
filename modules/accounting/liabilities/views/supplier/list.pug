@@ -48,8 +48,9 @@ block main
                         td(@click="dlview_show(item)") {{item.owner_name}}
                         td(@click="dlview_show(item)") {{item.supplier_name}}
                         td(@click="dlpayment_show(item)") {{item.supplier_code}}
-                        td.text-right {{item.liabilities | number}}
-                        td.text-right {{item.returned_amount | number}}
+                        td.text-right
+                          label-money(:value="item.liabilities")
+                        td.text-right {{$fn.format.money(item.returned_amount)}}
                         td
                           a(href='javascript:;', @click="dlpayment_show(item)") Thanh toán 
                           |  /  

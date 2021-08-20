@@ -15,7 +15,8 @@ script(type="text/x-template", id="tpl-single-customer-lia")
               td {{item.code}}
               td {{item.effective_date | date}}
               td {{item.type}}
-              td.text-right {{$fn.format.money(item.amount)}}
+              td.text-right 
+                label-money(:value="item.amount")
               td.text-right {{$fn.format.money(item.liabilities)}}
 script.
   Vue.component('supplier-liabilities', {

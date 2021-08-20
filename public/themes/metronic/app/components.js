@@ -1617,6 +1617,27 @@ Vue.component("file-input", {
     //end of methods
   }
 })
+Vue.component("label-money", {
+  template: '<span :class="_cls">{{$fn.format.money(value)}}</span>',
+  props: {
+    value: {type: Number}
+  },
+  data: function(){
+    return {
+    }
+  },
+  computed: {
+    _cls: function(){
+      return {
+        'text-success': this.value >= 0,
+        'text-danger': this.value < 0,
+      }
+    }
+  },
+  methods: {
+    //end of methods
+  }
+})
 
 Vue.directive('auto-select', {
   bind: function(el){
