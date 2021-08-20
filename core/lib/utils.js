@@ -181,9 +181,34 @@ function round(value, decimals) {
     return Number(Math.round(value+'e'+decimals)+'e-'+decimals);
 }
 
+/**
+ * Tìm các dòng cần xóa và xóa các id nếu cần để tránh dòng bị đổi từ đối tượng này sang đối tượng khác.
+ * @param {*} lines 
+ * @param {*} current_lines 
+ * @returns 
+ */
+function prepare_lines(lines, current_lines){
+    let to_remove = [];
+    for(let line of current_lines){
+        if (!lines.find(l => l.id == line.id)){
+            to_remove.push(line.id);
+        }
+    }
+    for(let line of lines){
+        if (line.id && !current_lines.find(l => l.id == line.id)){
+            delete line.id;
+        }
+    }
+    return {
+        to_remove,
+        lines
+    }
+}
+
 module.exports = {
     changes,
     isInDomains,
     moneyToText: DocTienBangChu,
     round,
+    prepare_lines,
 }

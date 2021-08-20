@@ -461,7 +461,7 @@ Vue.component('model-search', {
 
 Vue.component('model-view', {
   template: '<input type="text" :value="displaytext" readonly />',
-  props: ['value', 'modelid', 'label'],
+  props: ['value', 'modelid', 'model', 'label'],
   data: function () {
       var model = {};
       if (this.value) {
@@ -471,6 +471,7 @@ Vue.component('model-view', {
           busy: false,
           displaytext: "",
           disabled: this.disabled,
+          model_id: this.model || this.modelid,
       }
   },
   mounted: function () {
@@ -487,7 +488,7 @@ Vue.component('model-view', {
     remoteSearch: function(query, domains){
         var vm = this;
         let payload = {
-            model: vm.modelid,
+            model: vm.model_id,
             domains,
         }
         $fn.model.search(payload).then(function (res) {

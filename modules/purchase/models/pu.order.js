@@ -279,12 +279,10 @@ class PurchaseOrder extends Model {
         }
         
         //prepare lines
-        let unchanged_ids = lines.filter(l => l.id).map(l => l.id);
-        let should_removed = new Set(current_lines.map(l => l.id).filter(l => {
-            return !unchanged_ids.includes(l);
-        }));
-        should_removed = Array.from(should_removed);
+        let {to_remove} = utils.prepare_lines(lines, current_lines);
         let new_lines = lines.filter(l => l.quantity > 0);
+        
+
         data.total_cost = new_lines.reduce((prev, item) => { return prev + item.quantity * (item.price -item.discount) * ( 1 + item.vat / 100) }, 0);
         
         let _client = await this.pool.connect();
@@ -293,7 +291,7 @@ class PurchaseOrder extends Model {
             //start transaction
             await _client.query("BEGIN");
             let order = await super.write(data, {_client});
-            for(let line of should_removed){
+            for(let line of to_remove){
                 await Line.remove([['id', '=', line]], {_client});
             }
             for(let line of new_lines){
@@ -490,7 +488,15 @@ class PurchaseOrder extends Model {
                 source: blackhole,
                 supplier: order.supplier,
                 lines: lines.map(l => {
-                  return {status: 1, product: l.product, unit: l.unit_id, quantity: l.quantity, price: l.price}
+                    return {status: 1, 
+                        product: l.product, 
+                        unit: l.unit_id, 
+                        quantity: l.quantity, 
+                        price: l.price,
+                        vat: l.vat,
+                        discount: l.discount,
+                        discount_rate: l.discount_rate,
+                    }
                 }),
                 type: 10,
                 carrier:{"driver":"","phone":""},

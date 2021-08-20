@@ -27,7 +27,8 @@ class WhInventoryLine extends Model {
             owner: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'wh.storer'}, label: 'Chủ hàng'},
             price: {datatype: DATATYPES.FLOAT, required: true, label: 'Giá'}, //gia 1 don vi co ban
             discount: {datatype: DATATYPES.FLOAT, label: 'Chiết khẩu'},
-            discount_ratio: {datatype: DATATYPES.INTEGER, label: 'Chiết khấu (%)'},
+            discount_rate: {datatype: DATATYPES.PERCENT, label: 'Chiết khấu (%)'},
+            vat: {datatype: DATATYPES.PERCENT, label: 'VAT', default: 0},
         }, db);
         this.statuses = {
             NEW: {id: 1, text: 'Mới'},
