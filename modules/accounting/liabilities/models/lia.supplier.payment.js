@@ -229,7 +229,7 @@ class LiaFundTransfer extends Model {
                 }
                 if (order.amount <= (_order.amount - _order.paid)){
                     //should implement and use increase method.
-                    await OrderReturn._increase_payment(order.id, order.amount);
+                    await OrderReturn._increase_payment(_client, order.id, order.amount);
                     used += order.amount;
                     await Detail.write({
                         payment: rs.id, 

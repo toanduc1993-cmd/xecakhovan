@@ -1,7 +1,7 @@
 extends /layout 
 block vars
   - var title  = "Phiếu thanh toán"
-  - var modelId = "lia.customer.payment"
+  - var modelId = "lia.supplier.payment"
 block subheader
   #kt_subheader.kt-subheader.kt-grid__item
     .kt-subheader__main
@@ -40,18 +40,17 @@ block main
                         th(is="sorting-cell", title="ID", field="id", @sorting="data.sort")
                         th(is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
                         th(is="sorting-cell", title="Chủ hàng", field="owner", @sorting="data.sort")
-                        th(is="sorting-cell", title="Tên KH", field="customer_name", @sorting="data.sort")
-                        th(is="sorting-cell", title="Mã KH", field="customer_code", @sorting="data.sort")
+                        th(is="sorting-cell", title="Tên NCC", field="supplier_name", @sorting="data.sort")
+                        th(is="sorting-cell", title="Mã NCC", field="supplier_code", @sorting="data.sort")
                         th(is="sorting-cell", title="Số tiền", field="amount", @sorting="data.sort").text-right
                         th(is="sorting-cell", title="Ghi chú", field="notes", @sorting="data.sort")
-                        th
                     tbody
                       tr(v-for="item in data.items", :class="{'table-primary': item.selected}", @click="dlview_show(item)").pointer
                         td {{item.id}}
                         td {{item.code}}
                         td {{item.owner_name}}
-                        td {{item.customer_name}}
-                        td {{item.customer_code}}
+                        td {{item.supplier_name}}
+                        td {{item.supplier_code}}
                         td.text-right {{$fn.format.number(item.amount)}}
                         td {{item.notes}}
     
@@ -63,7 +62,7 @@ block main
           button.close(type='button', data-dismiss='modal', aria-hidden='true')
         .modal-body
           .my-datatable
-            datasource(model="lia.customer.payment_detail", :domains="dlview.domains", ref="dlview_datasource", :options="dlview.options")
+            datasource(model="lia.supplier.payment_detail", :domains="dlview.domains", ref="dlview_datasource", :options="dlview.options")
               template(v-slot:default="data")
                 table.table.table-striped.table-hover
                   thead.my-datatable__head
@@ -87,23 +86,20 @@ block script
   script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
   script(src="/themes/metronic/vendors/custom/vue/common.js")
-  include ./customer
-  include ./customer_payment
-  include ./return_payment
   script.
     var templateModel = { };
     var app = new Vue({
       el: '#vueapp',
       data: {
         busy: false,
-        search_fields: ['customer.name', 'customer.code'],
+        search_fields: ['owner.name', 'supplier.name'],
         domains: [['deleted', '=', false]],
         options: {
           joins: [
-            {to: 'wh.customer', as: 'customer', by: 'customer'},
+            {to: 'product.supplier', as: 'supplier', by: 'supplier'},
             {to: 'wh.storer', as: 'owner', by: 'owner'},
           ],
-          fields: ['*', 'customer.name', 'customer.code', 'customer.contact_number', 'owner.name']
+          fields: ['*', 'supplier.name', 'supplier.code', 'owner.name']
         },
         customer: 0,
         dlview: {

@@ -95,7 +95,7 @@ class PurchaseOrderReturn extends Model {
         }
     }
     async _increase_payment(client, id, amount){
-        amount = utils.round(amount, 2);
+        amount = round(amount, 2);
         if (amount == 0) return null;
         let rs = await client.query({
             text: `UPDATE ${this.tableName} SET paid=paid+$2 WHERE id=$1 RETURNING paid, amount`,
