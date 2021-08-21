@@ -43,13 +43,15 @@ const root = {
                     const OrderTO = db.getModel('sale.tp.order');
                     const TOrder = db.getModel('tp.order', context);
                     let torder = await TOrder.findById(data.id);
-                    let map = await OrderTO.findOne([['id', '=', data.id]]);
-                    if (torder.status == TOrder.statuses.PICKED.id){
-                        await Order._might_set_status(map.sale_order, Order.STATUS.SHIP_STARTED, 'Tự động theo vận đơn');
-                    }else if (torder.status == TOrder.statuses.DELIVERED.id){
-                        await Order._might_set_status(map.sale_order, Order.STATUS.SHIP_COMPLETED, 'Tự động theo vận đơn');
-                    }else if (torder.status == TOrder.statuses.COMPLETED.id){
-                        await Order._might_set_status(map.sale_order, Order.STATUS.SHIP_COMPLETED, 'Tự động theo vận đơn');
+                    let map = await OrderTO.first([['id', '=', data.id]]);
+                    if (map){
+                        if (torder.status == TOrder.statuses.PICKED.id){
+                            await Order._might_set_status(map.sale_order, Order.STATUS.SHIP_STARTED, 'Tự động theo vận đơn');
+                        }else if (torder.status == TOrder.statuses.DELIVERED.id){
+                            await Order._might_set_status(map.sale_order, Order.STATUS.SHIP_COMPLETED, 'Tự động theo vận đơn');
+                        }else if (torder.status == TOrder.statuses.COMPLETED.id){
+                            await Order._might_set_status(map.sale_order, Order.STATUS.SHIP_COMPLETED, 'Tự động theo vận đơn');
+                        }
                     }
                     lock.unlock();
                 } catch (error) {
