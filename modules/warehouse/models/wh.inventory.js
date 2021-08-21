@@ -1078,7 +1078,9 @@ class WhInventory extends Model {
         options = options || {};
         
         if (lines.find(l => l.quantity <= 0 || isNaN(l.quantity))){
-            throw new Error('Số lượng không hợp lệ.');
+            let line = lines.find(l => l.quantity <= 0 || isNaN(l.quantity));
+            this.log.error(line, 'Invalid quantity number');
+            throw new Error(`'Số lượng không hợp lệ: ${line.quantity} (Product ID: ${line.product})`);
         }
 
         //TODO: save history
