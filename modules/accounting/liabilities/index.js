@@ -96,7 +96,7 @@ nav.register([
         {id: 'lia-payments', url: "lia-payments", text: 'Phiếu thanh toán', p: p.PAYMENT},
     ]},
     {parent: 'root', id: 'lia-2', url: "#", text: 'Nhà cung cấp', p: p.VIEW, children: [
-        {id: 'lia-customers', url: "lia-get", params: {folder: 'supplier', file: 'list'}, text: 'NCC còn nợ', p: p.VIEW},
+        {id: 'lia-customers', url: "lia-get", params: {folder: 'supplier', file: 'list'}, text: 'Danh sách nợ', p: p.VIEW},
         {id: 'lia-customers', url: "lia-get", params: {folder: 'supplier', file: 'payments'}, text: 'Phiếu thanh toán', p: p.PAYMENT},
     ]},
     // {parent: 'root', id: 'sale-setting', url: "#", text: 'Cài đặt', p: p.MANAGE, children: [
