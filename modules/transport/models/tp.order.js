@@ -1,5 +1,5 @@
 const {Model, DATATYPES} = require('template-core').models;
-const {moneyToText} = require('template-core').utils;
+const {moneyToText, round} = require('template-core').utils;
 const moment = require('moment');
 const auth = require('../auth');
 
@@ -123,6 +123,8 @@ class TpOrder extends Model {
                             for(let line of lines){
                                 //update status
                                 let invline = await InvLine.findById(line.inventory_line, {_client});
+                                //lam tron tranh loi.
+                                line.quantity = round(line.quantity, 2);
                                 if (invline.status == InvLine.statuses.NEW.id){
                                     inventories.add(invline.inventory);
                                     if (invline.qty_base == line.quantity){
@@ -286,8 +288,8 @@ class TpOrder extends Model {
         }
         //round
         for(let line of lines){
-            line.quantity = Math.floor(line.quantity * 100) / 100;
-            line.price = Math.floor(line.price * 100) / 100;
+            line.quantity = round(line.quantity, 2);
+            line.price = round(line.price, 2);
         }
         data.product_value = lines.reduce((prev, item) => { return prev + (item.quantity * item.price) }, 0);
 
