@@ -59,6 +59,8 @@ class PurchaseOrderReturn extends Model {
             write: auth.CREATE_ORDER.id,
             create_request: auth.MANAGE.id,
             get_unpaid: auth.VIEW_ORDER,
+            lines_to_return:  auth.RT_CREATE,
+            set_status: true, //set_status will check permission itself.
         }
     }
 
