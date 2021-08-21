@@ -142,7 +142,7 @@ class TpOrder extends Model {
                                         delete invline.id;
                                         await InvLine.write(invline, {_client});
                                     }else{
-                                        this.log.error({invline, line}, 'số lượng vận chuyển nhiều hơn sl xuất kho');
+                                        this.log.info({invline, line}, 'số lượng vận chuyển nhiều hơn sl xuất kho');
                                         throw new Error('Số lượng vận chuyển lớn hơn số dự kiến xuất kho');
                                     }
                                 }
