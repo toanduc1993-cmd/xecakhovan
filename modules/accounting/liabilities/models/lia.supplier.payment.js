@@ -201,9 +201,6 @@ class LiaFundTransfer extends Model {
     }
 
     async pay_return(args) {
-        const Detail = this.db.getModel('lia.supplier.payment_detail');
-        const OrderReturn = this.db.getModel('pu.order.return', this.context);
-
         if (args.amount < 0){
             throw new Error('Không thể thu số nhỏ hơn 0');
         }
@@ -211,47 +208,7 @@ class LiaFundTransfer extends Model {
         args.orders = args.orders.filter(o => o.amount > 0);
         await _client.query("BEGIN");
         try {
-            args.value = 0;
-            args.deleted = false;
-            if (args.effective_date){
-                if (moment(args.effective_date).diff(moment(), 'day') == 0){
-                    args.effective_date = new Date();
-                }else{
-                    args.effective_date = moment(args.effective_date).endOf('date').toDate();
-                }
-            }else{
-                args.effective_date = new Date();
-            }
-            args.payment_type = "TH";
-            let rs = await this.write(args, {_client});
-            let used = 0;
-            for(let order of args.orders){
-                let _order = await OrderReturn.findById(order.id);
-                if (_order.supplier != args.supplier){
-                    throw new Error('Invalid supplier payment');
-                }
-                if (_order.owner != args.owner){
-                    throw new Error('Chủ hàng không hợp lệ');
-                }
-                if (order.amount <= (_order.amount - _order.paid)){
-                    //should implement and use increase method.
-                    await OrderReturn._increase_payment(_client, order.id, order.amount);
-                    used += order.amount;
-                    await Detail.write({
-                        payment: rs.id, 
-                        amount: order.amount, 
-                        order_id: 0, //day la phieu tra hang chu khong phai don hang.
-                        liability: 0,
-                        reference: _order.code,
-                        obj_class: 'pu.order.return',
-                        obj_id: order.id,
-                    }, {_client});
-                }
-            }
-            //update value for this payment.
-            await this.write({
-                id: rs.id, amount: -used,
-            }, {_client});
+            await this._pay_return(args, _client);
             await _client.query("COMMIT");
             _client.emit('committed');
             await this.db.log(this.user.username, 'Lập phiếu chi', 'lia.supplier.pay_return', args, rs.id);
@@ -262,6 +219,52 @@ class LiaFundTransfer extends Model {
         } finally {
             _client.release();
         }
+    }
+
+    async _pay_return(args, _client){
+        const Detail = this.db.getModel('lia.supplier.payment_detail');
+        const OrderReturn = this.db.getModel('pu.order.return', this.context);
+        args.value = 0;
+        args.deleted = false;
+        if (args.effective_date){
+            if (moment(args.effective_date).diff(moment(), 'day') == 0){
+                args.effective_date = new Date();
+            }else{
+                args.effective_date = moment(args.effective_date).endOf('date').toDate();
+            }
+        }else{
+            args.effective_date = new Date();
+        }
+        args.payment_type = "TH";
+        let rs = await this.write(args, {_client});
+        let used = 0;
+        for(let order of args.orders){
+            let _order = await OrderReturn.findById(order.id);
+            if (_order.supplier != args.supplier){
+                throw new Error('Invalid supplier payment');
+            }
+            if (_order.owner != args.owner){
+                throw new Error('Chủ hàng không hợp lệ');
+            }
+            if (order.amount <= (_order.amount - _order.paid)){
+                //should implement and use increase method.
+                await OrderReturn._increase_payment(_client, order.id, order.amount);
+                used += order.amount;
+                await Detail.write({
+                    payment: rs.id, 
+                    amount: order.amount, 
+                    order_id: 0, //day la phieu tra hang chu khong phai don hang.
+                    liability: 0,
+                    reference: _order.code,
+                    obj_class: 'pu.order.return',
+                    obj_id: order.id,
+                }, {_client});
+            }
+        }
+        //update value for this payment.
+        await this.write({
+            id: rs.id, amount: -used,
+        }, {_client});
     }
 }
 

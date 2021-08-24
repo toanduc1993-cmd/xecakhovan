@@ -111,16 +111,16 @@ class PurchaseOrderReturn extends Model {
         }
         return row;
     }
-    async _make_payment(order){
+    async _make_payment(order, _client){
         const Payment = this.db.getModel('lia.supplier.payment', this.context);
-        return Payment.pay_return({
+        return Payment._pay_return({
             orders: [{id: order.id, amount: order.paid}],
             amount: order.paid,
             owner: order.owner,
             supplier: order.supplier,
             payment_method: -1,
             notes: 'Thanh toán trả hàng ngay',
-        });
+        }, _client);
     }
     async cancel(id) {
         const Lia = this.db.getModel('pu.liability');
@@ -164,31 +164,44 @@ class PurchaseOrderReturn extends Model {
                 throw new Error('Bạn không được phép thực hiện');
             }
             let _target = status._properties[target];
-            await super.write({
-                id,
-                status: target
-            });
-            if (target == status.RETURNED ){
-                if (order.paid > 0){
-                    await this._make_payment(order);
-                }
-                //doi tru cong no.
-                if (order.amount > order.paid) {
-                    const PuLia = this.db.getModel('pu.liability');
-                    let remain = order.amount - order.paid;
-                    let lia = await PuLia.first([['inventory', '=', order.inventory]]);
-                    let can_be_use = Math.min(remain, lia.amount - lia.paid_amount);
-                    if (can_be_use > 0) {
-                        await PuLia._increase_payment(_client, lia.id, can_be_use);
-                        await super.write({
-                            id: order.id,
-                            paid: order.paid + can_be_use,
-                            subtract_amount: can_be_use,
-                        }, { _client });
+            let _client = await this.pool.connect();
+            try {
+                //start transaction
+                await _client.query("BEGIN");
+                await super.write({
+                    id,
+                    status: target
+                }, {_client});
+                if (target == status.RETURNED ){
+                    if (order.paid > 0){
+                        await this._make_payment(order, _client);
+                    }
+                    //doi tru cong no.
+                    if (order.amount > order.paid) {
+                        const PuLia = this.db.getModel('pu.liability');
+                        let remain = order.amount - order.paid;
+                        let lia = await PuLia.first([['inventory', '=', order.inventory]]);
+                        let can_be_use = Math.min(remain, lia.amount - lia.paid_amount);
+                        if (can_be_use > 0) {
+                            await PuLia._increase_payment(_client, lia.id, can_be_use);
+                            await super.write({
+                                id: order.id,
+                                paid: order.paid + can_be_use,
+                                subtract_amount: can_be_use,
+                            }, { _client });
+                        }
                     }
                 }
+                await _client.query("COMMIT");
+                _client.emit('committed');
+                this.db.log(this.user.username, 'Cập nhật trạng thái ' + _target.text, 'pu.order.return.status', {id, from: order.status, to: target}, id);
+                return order;
+            } catch (e) {
+                await _client.query("ROLLBACK");
+                throw e;
+            } finally {
+                _client.release();
             }
-            this.db.log(this.user.username, 'Cập nhật trạng thái ' + _target.text, 'pu.order.update.status', {id, from: order.status, to: target}, id);
         } else {
             throw new Error("Không thể thay đổi trạng thái.")
         }
