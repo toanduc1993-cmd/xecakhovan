@@ -101,7 +101,7 @@ block script
           ],
           fields: ['*', 'supplier.name', 'supplier.code', 'owner.name']
         },
-        customer: 0,
+        supplier: 0,
         dlview: {
           domains: [],
           options: {},
@@ -130,7 +130,7 @@ block script
             cancelButtonText: 'Hủy'
           }).then((result) => {
             if (result.value) {
-              vm.$execute('lia.customer.payment', 'cancel', [vm.dlview.item.id]).then(res => {
+              vm.$execute('lia.supplier.payment', 'cancel', [vm.dlview.item.id]).then(res => {
                 if (res.body.ok){
                   toastr.success('Thành công');
                   $('#dl_view').modal('hide');
