@@ -111,7 +111,7 @@ class LiaFundTransfer extends Model {
         return payment;
     }
     async unused(supplier, owner, opts){
-        this.search([['supplier', '=', supplier], ['owner', '=', owner], ['value', '>', 0], ['deleted', '=', false]], opts);
+        return this.search([['supplier', '=', supplier], ['owner', '=', owner], ['value', '>', 0], ['deleted', '=', false]], opts);
     }
     async pay(args) {
         const Order = this.db.getModel('pu.order', this.context);
