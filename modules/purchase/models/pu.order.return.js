@@ -49,6 +49,7 @@ class PurchaseOrderReturn extends Model {
             paid: { datatype: DATATYPES.FLOAT, label: 'Số tiền đã thu' },
             to_inv: { datatype: DATATYPES.INTEGER, label: 'Yêu cầu xuất', default: 0 },
             inventory: { datatype: DATATYPES.INTEGER, label: 'Phiếu nhập kho', required },
+            subtract_amount: { datatype: DATATYPES.FLOAT, label: 'Trừ vào công nợ', default: 0 },
         }, db);
         this.status = status;
         this.fields.status.options = this.statuses();
@@ -121,9 +122,39 @@ class PurchaseOrderReturn extends Model {
             notes: 'Thanh toán trả hàng ngay',
         });
     }
+    async cancel(id) {
+        const Lia = this.db.getModel('pu.liability');
+        let order = await this.findById(id);
+        let _client = await this.pool.connect();
+        try {
+            //start transaction
+            await _client.query("BEGIN");
+            await super.write({
+                id,
+                status: status.CANCELED
+            }, { _client });
+
+            if (order.subtract_amount > 0){
+                let lia = await Lia.first([['inventory', '=', order.inventory]]);
+                await Lia._increase_payment(_client, lia.id, -order.subtract_amount);
+            }
+            await _client.query("COMMIT");
+            _client.emit('committed');
+            this.db.log(this.user.username, 'Hủy trả hàng', 'pu.order.return', {id, subtract_amount: order.subtract_amount}, order.id);
+            return order;
+        } catch (e) {
+            await _client.query("ROLLBACK");
+            throw e;
+        } finally {
+            _client.release();
+        }
+    }
     async set_status(id, target){
         if (typeof target == 'string'){
             target = status[target.toUpperCase()];
+        }
+        if (target == status.CANCELED){
+            return this.cancel(id);
         }
         let order = await this.findById(id);
         //this status checking is not 100% guaranted correct because of race condition.
@@ -137,8 +168,25 @@ class PurchaseOrderReturn extends Model {
                 id,
                 status: target
             });
-            if (target == status.RETURNED && order.paid > 0){
-                await this._make_payment(order);
+            if (target == status.RETURNED ){
+                if (order.paid > 0){
+                    await this._make_payment(order);
+                }
+                //doi tru cong no.
+                if (order.amount > order.paid) {
+                    const PuLia = this.db.getModel('pu.liability');
+                    let remain = order.amount - order.paid;
+                    let lia = await PuLia.first([['inventory', '=', order.inventory]]);
+                    let can_be_use = Math.min(remain, lia.amount - lia.paid_amount);
+                    if (can_be_use > 0) {
+                        await PuLia._increase_payment(_client, lia.id, can_be_use);
+                        await super.write({
+                            id: order.id,
+                            paid: order.paid + can_be_use,
+                            subtract_amount: can_be_use,
+                        }, { _client });
+                    }
+                }
             }
             this.db.log(this.user.username, 'Cập nhật trạng thái ' + _target.text, 'pu.order.update.status', {id, from: order.status, to: target}, id);
         } else {
