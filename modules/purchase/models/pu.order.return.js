@@ -28,6 +28,7 @@ const status_flow = [
     {from: status.DRAFT, to: status.CANCELED, perm: auth.RT_CANCEL},
     {from: status.REQUESTED, to: status.CANCELED, perm: auth.RT_CANCEL},
     {from: status.RECEIVED, to: status.CANCELED, perm: auth.RT_CANCEL},
+    {from: status.RETURNED, to: status.CANCELED, perm: auth.RT_CANCEL},
     //manual flow
 ]
 
