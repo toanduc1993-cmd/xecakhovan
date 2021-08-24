@@ -69,28 +69,32 @@ class LiaFundTransfer extends Model {
             _client.query('BEGIN');
             if (payment.amount > 0){
                 let lines = await Paydetail.search([['payment', '=', id]], {_client});
+                let reversed = 0;
                 for(let line of lines){
                     if (line.amount <= 0) continue;
                     if (line.liability > 0){
+                        reversed += line.amount;
                         await OrderLia._increase_payment(_client, line.liability, -line.amount);
                     }else if (line.obj_class == 'pu.order.return'){
+                        reversed += line.amount;
                         await OrderRet._increase_payment(_client, line.obj_id, -line.amount);
-                    } else if (line.order_id == 0 && line.liability == 0){
-                        //tru vao so du tai khoan.
-                        let unused = await this.search([['supplier', '=', payment.supplier], ['owner', '=', payment.owner], ['value', '>', 0]], {_client});
-                        let amount = line.amount;
-                        let remain_balance = unused.reduce((prev, item) => { return prev + item.value}, 0);
-                        if (amount > remain_balance){
-                            throw new Error('Không thể hủy phiếu thanh toán này.');
-                        }
-                        for(let p of unused){
-                            let c = Math.min(amount, p.value);
-                            if (c <= 0){continue}
-                            await this._increase_value(_client, p.id, -c);
-                            amount -= c;
-                            if (amount <= 0){
-                                break;
-                            }
+                    }
+                }
+                let remain = payment.amount - reversed;
+                if (remain > 0){
+                    //tru vao so du tai khoan.
+                    let unused = await this.unused(payment.supplier, payment.owner, {_client});
+                    let remain_balance = unused.reduce((prev, item) => { return prev + item.value}, 0);
+                    if (remain > remain_balance){
+                        throw new Error('Không thể hủy phiếu thanh toán này.');
+                    }
+                    for(let p of unused){
+                        let c = Math.min(remain, p.value);
+                        if (c <= 0){continue}
+                        await this._increase_value(_client, p.id, -c);
+                        remain -= c;
+                        if (remain <= 0){
+                            break;
                         }
                     }
                 }
@@ -106,7 +110,9 @@ class LiaFundTransfer extends Model {
         }
         return payment;
     }
-
+    async unused(supplier, owner, opts){
+        this.search([['supplier', '=', supplier], ['owner', '=', owner], ['value', '>', 0], ['deleted', '=', false]], opts);
+    }
     async pay(args) {
         const Order = this.db.getModel('pu.order', this.context);
         const Detail = this.db.getModel('lia.supplier.payment_detail');
@@ -116,7 +122,7 @@ class LiaFundTransfer extends Model {
             throw new Error('Không thể thu số nhỏ hơn 0');
         }
         args.orders = args.orders.filter(o => o.amount > 0);
-        let unused = await this.search([['supplier', '=', args.supplier], ['owner', '=', args.owner], ['value', '>', 0]]);
+        let unused = await this.unused(args.supplier, args.owner);
         let remain_balance = unused.reduce((prev, item) => { return prev + item.value}, 0);
         let total_used = args.orders.reduce((prev, item) => { return prev + item.amount}, 0);
         if (args.amount + remain_balance < total_used){
