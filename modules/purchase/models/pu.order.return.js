@@ -113,14 +113,28 @@ class PurchaseOrderReturn extends Model {
     }
     async _make_payment(order, _client){
         const Payment = this.db.getModel('lia.supplier.payment', this.context);
-        return Payment._pay_return({
-            orders: [{id: order.id, amount: order.paid}],
+        const Detail = this.db.getModel('lia.supplier.payment_detail');
+        let rs = await Payment.write({
             amount: order.paid,
             owner: order.owner,
             supplier: order.supplier,
             payment_method: -1,
-            notes: 'Thanh toán trả hàng ngay',
-        }, _client);
+            notes: 'Thanh toán ngay khi trả hàng: ' + order.code,
+            effective_date: new Date(),
+            value: 0,
+            deleted: false,
+            payment_type: "TH",
+        }, {_client});
+        await Detail.write({
+            payment: rs.id, 
+            amount: order.paid, 
+            order_id: 0, //day la phieu tra hang chu khong phai don hang.
+            liability: 0,
+            reference: order.code,
+            obj_class: 'pu.order.return',
+            obj_id: order.id,
+        }, {_client});
+        return rs;
     }
     async cancel(id) {
         const Lia = this.db.getModel('pu.liability');
