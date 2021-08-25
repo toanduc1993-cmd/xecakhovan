@@ -301,9 +301,10 @@ class PurchaseOrderReturn extends Model {
             line.quantity as max,
             line.unit
         FROM wh_inventory_line line
-        LEFT JOIN pu_order_return_line rl ON line.id = rl.line
-        LEFT JOIN pu_order_return r ON r.id = rl.order_return_id
-        WHERE (r.status > 2 OR r IS NULL) AND line.inventory=$1
+        LEFT JOIN 
+        (SELECT * FROM pu_order_return_line t JOIN pu_order_return r ON r.id = t.order_return_id WHERE r.status > 2 AND r.inventory=$1) as rl
+        ON rl.line = line.id
+        WHERE line.inventory=$1
         GROUP BY line.id`;
         let rs = await this.pool.query({
             text: sql,
@@ -355,7 +356,7 @@ class PurchaseOrderReturn extends Model {
             data.code = await Sequence.gen('pu.order.return.seq', data);
             data.created_by = this.user.username;
         }
-        let lines = data.lines.filter(l => l.quantity > 0);
+        let lines = data.lines.filter(l => l.quantity > 0 && l.quantity_return > 0);
         let {to_remove} = prepare_lines(lines, current_lines);
 
         //validate lines.
@@ -440,20 +441,32 @@ class PurchaseOrderReturn extends Model {
         const Line = this.db.getModel('pu.order.return.line');
         const Fee = this.db.getModel('pu.order.return.fee');
         for(let r of records){
-            let returned = await this.count_returned(r.inventory);
             r.lines = await Line.search([['order_return_id', '=', r.id]], {
                 includes: ['product', 'unit'],
                 fields: ['*', 'product.code', 'product.name', 'unit.display_name']
             });
-            for(let line of r.lines){
-                let rt = returned.find(l => l.id == line.line);
-                if (rt) {
-                    line.qty_returned = rt.quantity;
-                    line.qty_max = rt.max
-                } else {
-                    line.qty_returned = 0;
-                    line.qty_max = line.quantity;
+            if (r.status != status.DRAFT){
+                //this info might not important
+                let returned = await this.count_returned(r.inventory);
+                for(let line of r.lines){
+                    let rt = returned.find(l => l.id == line.line);
+                    if (rt) {
+                        line.qty_returned = rt.quantity;
+                        line.qty_max = rt.max
+                    } else {
+                        line.qty_returned = 0;
+                        line.qty_max = line.quantity;
+                    }
                 }
+            } else {
+                let lines = await this.lines_to_return(r.inventory);
+                for(let line of lines){
+                    let dbline = r.lines.find(l => l.line == line.line);
+                    if (dbline){
+                        line.quantity_return = dbline.quantity_return;
+                    }
+                }
+                r.lines = lines;
             }
             r.fee = await Fee.search([['order_return_id', '=', r.id]]);
         }
