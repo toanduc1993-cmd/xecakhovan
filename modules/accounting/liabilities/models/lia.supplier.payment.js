@@ -208,7 +208,7 @@ class LiaFundTransfer extends Model {
         args.orders = args.orders.filter(o => o.amount > 0);
         await _client.query("BEGIN");
         try {
-            await this._pay_return(args, _client);
+            let rs = await this._pay_return(args, _client);
             await _client.query("COMMIT");
             _client.emit('committed');
             await this.db.log(this.user.username, 'Lập phiếu chi', 'lia.supplier.pay_return', args, rs.id);
@@ -265,6 +265,7 @@ class LiaFundTransfer extends Model {
         await this.write({
             id: rs.id, amount: -used,
         }, {_client});
+        return rs;
     }
 }
 
