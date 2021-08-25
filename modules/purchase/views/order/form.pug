@@ -131,20 +131,20 @@ block main
                       td {{index+1}}
                       td(is="product", v-model="item.product", @change="product_change", :text="item.product_name")
                       td.editable
-                        input(v-model.number="item.quantity")
+                        cleave(v-model.number="item.quantity", vnstyle="true", numeral="true").text-right
                       td.editable
                         model-select(model="product", v-model="item.unit", :domains="item.product", 
                           method="get_units", label="name")
-                      td.text-right {{item.product_cogs | number}}
+                      td.text-right {{$fn.format.money(item.product_cogs)}}
                       td.editable
-                        cleave(v-model.number="item.price", numeral="true").text-right
+                        cleave(v-model.number="item.price", vnstyle="true", numeral="true").text-right
                       td.editable
-                        cleave(v-model.number="item.discount", numeral="true").text-right
+                        cleave(v-model.number="item.discount", vnstyle="true", numeral="true").text-right
                       td.editable
-                        cleave(v-model.number="item.discount_rate", numeral="true").text-right
+                        cleave(v-model.number="item.discount_rate", vnstyle="true", numeral="true").text-right
                       td.editable
-                        cleave(v-model.number="item.vat", numeral="true").text-right
-                      td.text-right {{cost(item) | number}}
+                        cleave(v-model.number="item.vat", vnstyle="true", numeral="true").text-right
+                      td.text-right {{$fn.format.money(cost(item))}}
                       td
                         
                     tr(v-if="item.edit !== true")
@@ -155,14 +155,14 @@ block main
                       td {{index+1}}
                       td 
                         a(:href="product_url(item.product)", target="_blank") {{item.product_code}}.{{item.product_name}}
-                      td.text-right {{item.quantity | number}}
+                      td.text-right {{$fn.format.number(item.quantity)}}
                       td {{item.unit_display_name}}
-                      td.text-right {{item.product_cogs | number}}
-                      td.text-right {{item.price | number}}
-                      td.text-right {{item.discount | number}}
-                      td.text-right {{item.discount_rate | number}}
-                      td.text-right {{item.vat | number}}
-                      td.text-right {{cost(item) | number}}
+                      td.text-right {{$fn.format.money(item.product_cogs)}}
+                      td.text-right {{$fn.format.money(item.price)}}
+                      td.text-right {{$fn.format.money(item.discount)}}
+                      td.text-right {{$fn.format.number(item.discount_rate)}}
+                      td.text-right {{$fn.format.number(item.vat)}}
+                      td.text-right {{$fn.format.money(cost(item))}}
                       td.editable(style="vertical-align: middle")
                         button(class="btn btn-sm btn-clean btn-icon btn-icon-md", 
                         v-if="editable"
@@ -174,11 +174,11 @@ block main
                     td(colspan="6")
                       strong Tổng giá trị hàng hóa
                     td.text-right 
-                      strong {{total_discount | number}}
+                      strong {{$fn.format.money(total_discount)}}
                     td
                     td
                     td.text-right
-                      strong {{total_cost | number}}
+                      strong {{$fn.format.money(total_cost)}}
                     td
                   tr(v-for="item,i in model.spendables")
                     td
@@ -186,7 +186,7 @@ block main
                     td
                     td
                     td 
-                    td.text-right {{item.amount | number}}
+                    td.text-right {{$fn.format.money(item.amount)}}
                     td
                   tr
                     td
@@ -196,7 +196,7 @@ block main
                     td
                     td
                     td.text-right
-                      strong {{total_cost + sum_spendables | number}}
+                      strong {{$fn.format.money(total_cost + sum_spendables)}}
                     td
             .row
               .col-4 
@@ -414,15 +414,16 @@ block script
         total_discount(){
           return this.model.lines.reduce((prev, curr) => { 
             if (curr.discount_rate > 0){
-              curr.discount = Math.floor(curr.discount_rate * 100) * curr.price / 10000;
+              curr.discount = $fn.round(curr.discount_rate * curr.price / 100, 2);
             }
-            return prev + curr.discount}, 0);
+            return prev + curr.discount
+            }, 0);
         },
         total_cost(){
-          return this.model.lines.reduce((prev, item) => { return prev + item.quantity * (item.price -item.discount) * ( 1 + item.vat / 100) }, 0);
+          return this.model.lines.reduce((prev, item) => { return prev + $fn.round(item.quantity * (item.price -item.discount) * ( 1 + item.vat / 100), 2) }, 0);
         },
         req_total_cost(){
-          return this.dl_req.form.lines.reduce((prev, item) => { return prev + item.quantity * (item.price -item.discount) * ( 1 + item.vat / 100) }, 0);
+          return this.dl_req.form.lines.reduce((prev, item) => { return prev + $fn.round(item.quantity * (item.price -item.discount) * ( 1 + item.vat / 100), 2) }, 0);
         },
         sum_spendables(){
           return this.model.spendables.reduce((prev, item) => { return prev + item.amount }, 0);
@@ -505,7 +506,7 @@ block script
           }
         },
         cost(item){
-          return item.quantity * (item.price -item.discount) * ( 1 + item.vat / 100);
+          return $fn.round(item.quantity * (item.price -item.discount) * ( 1 + item.vat / 100), 2);
         },
         supplier_change(sup){
           this.dl_req.form.address = sup.address;

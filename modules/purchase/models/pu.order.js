@@ -283,7 +283,9 @@ class PurchaseOrder extends Model {
         let new_lines = lines.filter(l => l.quantity > 0);
         
 
-        data.total_cost = new_lines.reduce((prev, item) => { return prev + item.quantity * (item.price -item.discount) * ( 1 + item.vat / 100) }, 0);
+        data.total_cost = new_lines.reduce((prev, item) => { 
+            return prev + utils.round(item.quantity * (item.price -item.discount) * ( 1 + item.vat / 100), 2); 
+        }, 0);
         
         let _client = await this.pool.connect();
         try{

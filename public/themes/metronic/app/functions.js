@@ -107,6 +107,9 @@
     }
 
     fn.round = function(value, decimals) {
+        if (!decimals){
+            decimals = 2;
+        }
         return Number(Math.round(value+'e'+decimals)+'e-'+decimals);
     }
 
