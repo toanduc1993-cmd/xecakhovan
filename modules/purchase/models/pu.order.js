@@ -255,10 +255,15 @@ class PurchaseOrder extends Model {
     async write(data, options){
         const Line = this.db.getModel('pu.order.line', this.context);
         const Sequence = this.db.getModel('res.sequence', this.context);
+        const Product = this.db.getModel('product');
         let lines = data.lines.filter(l => l.quantity > 0);
         for(let line of lines){
             if (line.discount_rate > 0){
                 line.discount = utils.round(line.discount_rate * line.price / 100, 2);
+            }
+            let product = await Product.findById(line.product);
+            if (!product.purchasable){
+                throw new Error(`Sản phẩm ${product.code}.${product.name} không mua được.`);
             }
         }
         let current_lines = [];
