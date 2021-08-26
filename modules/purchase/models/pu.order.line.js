@@ -47,6 +47,7 @@ class PurchaseOrderLine extends Model {
         let results = await super.search(domains, opts);
         for(let r of results){
             r.discount_rate = parseFloat(r.discount_rate);
+            r.vat = parseFloat(r.vat);
         }
         return results;
     }
