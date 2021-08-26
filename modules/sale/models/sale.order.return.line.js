@@ -33,10 +33,6 @@ class SaleOrderReturnLine extends Model {
     }
     async search(domains, opts){
         let results = await super.search(domains, opts);
-        for(let r of results){
-            r.vat = parseFloat(r.vat);
-            r.discount_rate = parseFloat(r.discount_rate);
-        }
         return results;
     }
 }

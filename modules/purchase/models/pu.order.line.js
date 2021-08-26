@@ -45,10 +45,6 @@ class PurchaseOrderLine extends Model {
             opts.orderBy = 'pu_order_line.id ASC';
         }
         let results = await super.search(domains, opts);
-        for(let r of results){
-            r.discount_rate = parseFloat(r.discount_rate);
-            r.vat = parseFloat(r.vat);
-        }
         return results;
     }
 }
