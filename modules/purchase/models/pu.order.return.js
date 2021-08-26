@@ -115,7 +115,7 @@ class PurchaseOrderReturn extends Model {
         const Payment = this.db.getModel('lia.supplier.payment', this.context);
         const Detail = this.db.getModel('lia.supplier.payment_detail');
         let rs = await Payment.write({
-            amount: order.paid,
+            amount: -order.paid,
             owner: order.owner,
             supplier: order.supplier,
             payment_method: -1,
