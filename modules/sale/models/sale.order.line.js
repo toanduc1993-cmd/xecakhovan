@@ -61,6 +61,10 @@ class SaleOrderLine extends Model {
             opts.orderBy = 'sale_order_line.id ASC';
         }
         let results = await super.search(domains, opts);
+        for(let r of results){
+            r.vat = parseFloat(r.vat);
+            r.discount_rate = parseFloat(r.discount_rate);
+        }
         return results;
     }
 }
