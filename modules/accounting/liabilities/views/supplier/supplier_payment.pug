@@ -7,7 +7,7 @@ script(type="text/x-template", id="tpl-supplier-payment")
           input.form-control.text-right(readonly, :value="lib.liabilities | number")
         label.col-md-2.col-form-label Ngày chứng từ
         .col-md-4
-          date-picker(type='text', v-model.number="model.effective_date")
+          date-picker(type='text', v-model="model.effective_date")
       .form-group.row
         label.col-md-2.col-form-label Chi cho nhà cung cấp
         .col-md-4
