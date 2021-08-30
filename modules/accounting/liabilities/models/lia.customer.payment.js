@@ -203,6 +203,65 @@ class LiaFundTransfer extends Model {
         }
     }
 
+    /**
+     * Thanh toán đặt cọc
+     * @param {*} args 
+     */
+    async pay_order(args){
+        const Order = this.db.getModel('sale.order', this.context);
+        const History = this.db.getModel('sale.order.history');
+        const Detail = this.db.getModel('lia.customer.payment_detail');
+        if (args.amount <= 0){
+            throw new Error('Đặt cọc phải lớn hơn 0');
+        }
+        let sale_order = await Order.findById(args.order_id);
+        if (args.amount > sale_order.total_receivable - sale_order.received){
+            throw new Error('Không thể đặt cọc nhiều hơn giá trị đơn hàng');
+        }
+        args.value = 0;
+        args.deleted = false;
+        args.owner = sale_order.owner;
+        args.customer = sale_order.customer;
+        let _client = await this.pool.connect();
+        await _client.query("BEGIN");
+        try {
+            if (args.effective_date){
+                if (moment(args.effective_date).diff(moment(), 'day') == 0){
+                    args.effective_date = new Date();
+                }else{
+                    args.effective_date = moment(args.effective_date).endOf('date').toDate();
+                }
+            }else{
+                args.effective_date = new Date();
+            }
+            let rs = await this.write(args, {_client});
+            await Order._increase_payment(_client, sale_order.id, args.amount);
+            await History.write({
+                order_id: sale_order.id,
+                category: 'payment.confirm',
+                action: `Thanh toán trước bằng phiếu thu ${this.code(rs.id)}: ` + numeral(args.amount).format('0,0.00') + '₫',
+                who: this.user.username,
+                info: {amount: args.amount, payment: rs.id}
+            }, {_client});
+            await Detail.write({
+                payment: rs.id, 
+                amount: args.amount, 
+                order_id: sale_order.id, 
+                sale_liability: 0,
+                reference: sale_order.code
+            }, {_client});
+            await _client.query("COMMIT");
+            _client.emit('committed');
+            await this.db.log(this.user.username, 'Lập phiếu thu', 'lia.customer.pay', args, rs.id);
+            return rs;
+        } catch (e) {
+            await _client.query("ROLLBACK");
+            throw e;
+        } finally {
+            _client.release();
+        }
+    }
+
     async pay_return(args) {
         const Detail = this.db.getModel('lia.customer.payment_detail');
         const OrderReturn = this.db.getModel('sale.order.return', this.context);

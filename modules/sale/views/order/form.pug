@@ -24,9 +24,10 @@ block subheader
           i.fa.fa-file-upload
         button.btn.btn-secondary(@click="dlreceivable_show")
           | Thu khác
-        button.btn.btn-success(@click="dlsplit_show()", v-if="model.status != 31")
-          | Tách
-        
+
+        button.btn.btn-primary(@click="dlpay_show")
+          | Thanh toán 
+
         print-dialog(title="In đơn hàng", 
           model="sale.order", recordid=record, :category="print_category")
         |&nbsp;&nbsp;&nbsp;&nbsp;
@@ -50,6 +51,11 @@ block subheader
                 a.kt-nav__link(href='?copy=' + record)
                   i.kt-nav__link-icon.fa.fa-copy
                   span.kt-nav__link-text Nhân đôi
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="dlsplit_show()", v-if="model.status != 31")
+                  i.kt-nav__link-icon.fa.fa-cut
+                  span.kt-nav__link-text Tách
+              li.kt-nav__separator
               li.kt-nav__item
                 a.kt-nav__link(href='#', @click="cancel")
                   i.kt-nav__link-icon.fa.fa-ban
@@ -306,6 +312,7 @@ block main
   include ./dl-split
   include ./dl-receivable
   include ./dl-pending
+  include ./dl-payment
   #dl_upload.modal(data-backdrop='static', aria-hidden='false')
     .modal-dialog.modal-lg
       .modal-content
@@ -467,6 +474,7 @@ block script
   script(src="/themes/metronic/app/components.js")
   script(src="/themes/metronic/vendors/custom/vue/common.js")
   include ./com-receivable
+  include ./com-payment
   script(type="text/x-template", id="tpl-row")
     tr(v-if="item.edit === true")
       td
@@ -775,6 +783,14 @@ block script
         //this.check();
       },
       methods: {
+        dlpay_show(){
+          $('#dl_payment').modal('show');
+          this.$refs.dlpay.refresh();
+        },
+        dlpay_pay(){
+          this.$refs.dlpay.pay();
+        },
+
         show_pending_detail(data){
           this.dlpending.rows = data.pending_detail;
           $('#dl_pending').modal('show');
