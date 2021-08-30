@@ -446,6 +446,7 @@ class PurchaseOrder extends Model {
         const Supplier = this.db.getModel('product.supplier');
         const LiabilityLine = this.db.getModel('pu.liability.line');
         const Liability = this.db.getModel('pu.liability', this.context);
+        const Payment = this.db.getModel('lia.supplier.payment_detail');
 
         let blackhole = await Warehouse.search([['type', '=', 'blackhole']]);
         if (blackhole.length){
@@ -523,13 +524,40 @@ class PurchaseOrder extends Model {
                     })
                 }
             }
-            await Liability.write({
+            let lia = await Liability.write({
                 owner: order.owner,
                 notes: '',
                 purchase_order: order.id,
                 inventory: inv.id,
                 lines,
             }, {_client});
+
+            //tim dat coc.
+            let lia_amount = Liability._calc_cost(lines);
+            let prepaid = await Payment.search([['order_id', '=', order.id], ['liability', '=', 0], ['amount', '>', 0]]);
+            for(let p of prepaid){
+                if (lia_amount < p.amount){
+                    await Liability._increase_payment(_client, lia.id, lia_amount);
+                    await Payment.write({id: p.id, amount: p.amount - lia_amount}, {_client});
+                    await Payment.write({
+                        order_id: order.id,
+                        liability: lia.id,
+                        amount: lia_amount,
+                        reference: order.code,
+                        payment: p.payment,
+                        obj_class: 'pu.order',
+                        obj_id: order.id,
+                    }, {_client});
+                    break;
+                }else{
+                    await Liability._increase_payment(_client, lia.id, p.amount);
+                    await Payment.write({id: p.id, liability: lia.id}, {_client});
+                    lia_amount -= p.amount;
+                    if (lia_amount <= 0){
+                        break;
+                    }
+                }
+            }
             
             if (opts.create_tporder){
                 const InvLine = this.db.getModel('wh.inventory.line', this.context);

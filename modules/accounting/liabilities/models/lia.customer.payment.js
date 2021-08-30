@@ -28,6 +28,7 @@ class LiaFundTransfer extends Model {
             pay: auth.PAYMENT,
             pay_return: auth.PAYMENT,
             cancel: auth.PAYMENT_CANCEL,
+            pay_order: auth.PAYMENT,
         }
     }
 

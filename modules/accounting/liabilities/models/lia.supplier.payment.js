@@ -28,6 +28,7 @@ class LiaFundTransfer extends Model {
             pay: auth.PAYMENT,
             pay_return: auth.PAYMENT,
             cancel: auth.PAYMENT_CANCEL,
+            pay_order: auth.PAYMENT,
         }
     }
 
@@ -199,7 +200,54 @@ class LiaFundTransfer extends Model {
             _client.release();
         }
     }
-
+    async pay_order(args) {
+        const Order = this.db.getModel('pu.order', this.context);
+        const Detail = this.db.getModel('lia.supplier.payment_detail');
+        if (args.amount < 0){
+            throw new Error('Đặt cọc phải lớn hơn 0');
+        }
+        let pu_order = await Order.findById(args.order_id);
+        if (pu_order.total_cost < args.amount){
+            throw new Error("Đặt cọc vượt quá giá trị đơn mua");
+        }
+        //move all unsed balance to this payment notes.
+        args.value = 0;
+        args.deleted = false;
+        args.owner = pu_order.owner;
+        args.supplier = pu_order.supplier;
+        let _client = await this.pool.connect();
+        await _client.query("BEGIN");
+        try {
+            if (args.effective_date){
+                if (moment(args.effective_date).diff(moment(), 'day') == 0){
+                    args.effective_date = new Date();
+                }else{
+                    args.effective_date = moment(args.effective_date).endOf('date').toDate();
+                }
+            }else{
+                args.effective_date = new Date();
+            }
+            let rs = await this.write(args, {_client});
+            await Detail.write({
+                payment: rs.id, 
+                amount: args.amount, 
+                order_id: pu_order.id, 
+                liability: 0,
+                reference: pu_order.code,
+                obj_class: 'pu.order',
+                obj_id: pu_order.id,
+            }, {_client});
+            await _client.query("COMMIT");
+            _client.emit('committed');
+            await this.db.log(this.user.username, 'Lập phiếu thu', 'lia.supplier.pay', args, rs.id);
+            return rs;
+        } catch (e) {
+            await _client.query("ROLLBACK");
+            throw e;
+        } finally {
+            _client.release();
+        }
+    }
     async pay_return(args) {
         if (args.amount < 0){
             throw new Error('Không thể thu số nhỏ hơn 0');

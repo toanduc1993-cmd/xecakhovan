@@ -23,18 +23,26 @@ block subheader
         button.btn.btn-warning(@click="dllimit_show", title="Thêm từ hàng tồn kho thấp", :disabled="!editable") TK thấp
         button.btn.btn-secondary(@click="dlspendable_show")
           | Chi khác
+        button.btn.btn-primary(@click="dlpay_show")
+          | Thanh toán
         print-dialog(title="In đơn hàng", 
           model="pu.order", recordid=record, :category="print_category")
         |&nbsp;&nbsp;
-        button.btn.btn-success(v-for="s in model.next_status", @click="set_status(s)", v-if="s.id != 90") {{s.text}}
+        .dropdown.dropdown-inline()
+          a.btn.btn-success.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Chuyển trạng thái
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item(v-for="s in model.next_status", @click="set_status(s)", v-if="s.id != 90")
+                a.kt-nav__link(href='javascript:;')
+                  i.kt-nav__link-icon.flaticon2-checkmark
+                  span.kt-nav__link-text {{s.text}}
+        |&nbsp;&nbsp;
+        button.btn.btn-success(@click="dl_req_show", :disabled='!can_request', title="Tạo yêu cầu nhập kho")
+          | Y/c nhập kho
         |&nbsp;&nbsp;
         button.btn.btn-icon.btn-danger(@click="line_delete()", title="Xóa dòng", :disabled="!editable")
           i.flaticon2-trash
-        
-        |&nbsp;&nbsp;
-        button.btn.btn-success(@click="dl_req_show", :disabled='editable', title="Tạo yêu cầu nhập kho")
-          | Y/c nhập kho
-        |&nbsp;&nbsp;
         a.btn.btn-icon.btn-primary(:href="url_th(model)", title="Trả hàng", v-show="check_status_th(model)")
           i.fa.fa-undo
         |&nbsp;&nbsp;
@@ -212,6 +220,7 @@ block main
   include ./dl-sale
   include ./dl-limit
   include ./dl-spendables
+  include ./dl-payment
   #dl_upload.modal(data-backdrop='static', aria-hidden='false')
     .modal-dialog.modal-lg
       .modal-content
@@ -331,6 +340,7 @@ block script
   include /components/addressInput
   include /components/searchBox
   include /components/notes
+  include ./com-payment
   //- include ./dl-inventory
   script(src="/vendors/vue-element/element.min.js")
   script(src="/vendors/perfect-scrollbar/perfect-scrollbar.min.js")
@@ -428,6 +438,9 @@ block script
         sum_spendables(){
           return this.model.spendables.reduce((prev, item) => { return prev + item.amount }, 0);
         },
+        can_request(){
+          return this.model._status && this.model._status.can_request;
+        },
       },
       created: function(){
       },
@@ -442,6 +455,14 @@ block script
         //this.check();
       },
       methods: {
+        dlpay_show(){
+          $('#dl_payment').modal('show');
+          this.$refs.dlpay.refresh();
+        },
+        dlpay_pay(){
+          this.$refs.dlpay.pay();
+        },
+
         dl_upload_open(){
           document.getElementById("importline").reset();
           $('#dl_upload').modal('show');
