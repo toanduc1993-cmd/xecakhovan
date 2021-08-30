@@ -1,0 +1,106 @@
+script(type="text/x-template", id="tpl-customer-payment-direct")
+  div.row
+    .col-md-8 
+      .form-group.row
+        label.col-md-2.col-form-label Chủ hàng
+        .col-md-4
+          model-select(model="wh.storer", v-model="model.owner", label="name", @change="refresh()")
+        label.col-md-2.col-form-label Khách hàng
+        .col-md-4
+          model-search(model="wh.customer", v-model="model.customer", label="name", @change="refresh()")
+      .form-group.row
+        label.col-md-2.col-form-label Nợ hiện tại
+        .col-md-4
+          input.form-control.text-right(readonly, :value="lib.liabilities | number")
+        label.col-md-2.col-form-label Ngày chứng từ
+        .col-md-4
+          date-picker(type='text', v-model.number="model.effective_date")
+      .form-group.row
+        label.col-md-2.col-form-label Thu từ khách 
+        .col-md-4
+          cleave.form-control.text-right(numeral="true", v-model.number="model.amount")
+        label.col-md-2.col-form-label Còn tài khoản
+        .col-md-4
+          input.form-control.text-right(readonly, :value="lib.balance | number")
+      .form-group.row
+        label.col-md-2.col-form-label Còn nợ 
+        .col-md-4
+          input.form-control.text-right(readonly, :value="remain | number")
+        label.col-md-2.col-form-label Phương thức TT
+        .col-md-4
+          select.form-control(v-model="model.payment_method")
+            option(value="1") Chuyển khoản/UNC
+            option(value="2") Tiền mặt
+            option(value="3") Séc
+    .col-md-4
+      .form-group
+        textarea.form-control(rows="5", placeholder="Ghi chú", v-model="model.notes")
+script.
+  Vue.component('customer-payment-direct', {
+    template: '#tpl-customer-payment-direct',
+    props: {
+    },
+    data: function(){
+      return {
+        options: {
+          orderBy: 'created_at ASC'
+        },
+        orders: [],
+        lib: {liabilities: 0},
+        model: {
+          effective_date: new Date(),
+          amount: 0, 
+          payment_method: 1,
+          notes: '',
+          owner: '',
+          customer: ''},
+      }
+    },
+    computed: {
+      add_to_balance(){
+        return this.model.amount;
+      },
+      remain(){
+        return this.lib.liabilities - this.model.amount;
+      },
+    },
+    methods: {
+      pay(){
+        if (!(this.model.customer > 0 && this.model.owner > 0)){
+          toastr.error('Phải chọn đủ khách hàng và chủ hàng');
+          return;
+        }
+        this.model.orders = [];
+        this.$execute('lia.customer.payment', 'pay', [this.model]).then(res => {
+          if (res.body.ok){
+            toastr.success("Thành công");
+            this.refresh();
+            //hide?
+          }else{
+            toastr.error(res.body.message);
+          }
+        }).catch(res => {
+          toastr.error(res.body.message);
+        })
+      },
+      load(customer, owner){
+        this.model.amount = 0;
+        this.model.notes = '';
+        this.lib.balance = 0;
+        console.log('loading', customer, owner);
+        if (customer > 0 && owner > 0){
+          this.get_liabilities(customer, owner);
+        }
+      },
+      refresh(){
+        this.load(this.model.customer, this.model.owner);
+      },
+      get_liabilities(customer, owner){
+        this.$execute('lia.customer', 'liabilities', [customer, owner]).then(res => {
+          if (res.body.ok){
+            this.lib = res.body.result;
+          }
+        })
+      },
+    }
+  })

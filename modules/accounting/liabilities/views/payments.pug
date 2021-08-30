@@ -15,10 +15,15 @@ block subheader
           .dropdown-menu.dropdown-menu-right
             ul.kt-nav
               li.kt-nav__item
+                a.kt-nav__link(href='#', @click="dlpay_show")
+                  i.kt-nav__link-icon.flaticon2-download-symbol
+                  span.kt-nav__link-text Tạo phiếu TT
+              li.kt-nav__separator
+              li.kt-nav__item
                 a.kt-nav__link(href='#', @click="_export")
                   i.kt-nav__link-icon.flaticon2-download-symbol
                   span.kt-nav__link-text Export
-              li.kt-nav__separator
+              
 
 block main
   .row
@@ -77,7 +82,17 @@ block main
         .modal-footer
           button.btn.btn-danger(type='button', @click="cancel") Hủy phiếu
           button.btn.btn-default(type='button', data-dismiss='modal') Đóng
-
+  #dl_payment.modal(data-backdrop='static', aria-hidden='false')
+    .modal-dialog.modal-xl
+      .modal-content
+        .modal-header
+          h5.modal-title Tạo phiếu Thanh toán
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+          customer-payment-direct(ref="dlpayment")          
+        .modal-footer
+          button.btn.btn-success(type='button', @click="dlpay_pay") Thanh toán
+          button.btn.btn-default(type='button', data-dismiss='modal') Đóng
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   link(rel='stylesheet', href='/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.css')
@@ -88,7 +103,7 @@ block script
   script(src="/themes/metronic/app/components.js")
   script(src="/themes/metronic/vendors/custom/vue/common.js")
   include ./customer
-  include ./customer_payment
+  include ./customer_payment_direct
   include ./return_payment
   script.
     var templateModel = { };
@@ -118,6 +133,13 @@ block script
         this.search();
       },
       methods: {
+        dlpay_show(){
+          $('#dl_payment').modal('show');
+        },
+        dlpay_pay(){
+          this.$refs.dlpayment.pay();
+        },
+
         dlview_show(item){
           this.dlview.domains = [['payment', '=', item.id]];
           this.dlview.item = item;
