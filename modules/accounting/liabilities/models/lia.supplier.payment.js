@@ -119,10 +119,13 @@ class LiaFundTransfer extends Model {
         const Detail = this.db.getModel('lia.supplier.payment_detail');
         const OrderLia = this.db.getModel('pu.liability');
 
+        args.orders = args.orders.filter(o => o.amount > 0);
         if (args.amount < 0 && args.orders.length > 0){
             throw new Error('Không thể thu số nhỏ hơn 0');
         }
-        args.orders = args.orders.filter(o => o.amount > 0);
+        if (args.amount <= 0 && args.orders.length == 0){
+            throw new Error('Không thể thu số nhỏ hơn 0');
+        }
         let unused = await this.unused(args.supplier, args.owner);
         let remain_balance = unused.reduce((prev, item) => { return prev + item.value}, 0);
         let total_used = args.orders.reduce((prev, item) => { return prev + item.amount}, 0);
