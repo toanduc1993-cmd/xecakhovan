@@ -16,7 +16,7 @@ const status = {
     COMPLETED: 80,
     CANCELED: 90,
     _properties: {
-        1:  { text: 'Mới', update: true, prepaid: true},
+        1:  { text: 'Mới', update: true},
         10: { text: 'Đã xác nhận', update: true, prepaid: true},
         20: { text: 'Đã duyệt', prepaid: true},
         30: { text: 'Đã đặt mua', can_request: true, prepaid: true},

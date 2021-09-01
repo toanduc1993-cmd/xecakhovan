@@ -23,7 +23,7 @@ const status = {
     COMPLETED: 80,
     CANCELED: 90,
     _properties: {
-        1:  { text: 'Mới', update: true, split: true, prepaid: true},
+        1:  { text: 'Mới', update: true, split: true},
         10: { text: 'Cần gom hàng', payment: true, prepaid: true},
         20: { text: 'Đã xác nhận', update: true, split: true, prepaid: true},
         30: { text: 'Đã duyệt', payment: true, prepaid: true},
