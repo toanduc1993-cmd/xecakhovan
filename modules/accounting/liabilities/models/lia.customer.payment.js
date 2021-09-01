@@ -125,7 +125,7 @@ class LiaFundTransfer extends Model {
         if (args.orders.length == 0 && args.amount <= 0){
             throw new Error('Không thể thu số nhỏ hơn 0');
         }
-        
+
         let unused = await this.unused(args.customer, args.owner);
         let remain_balance = unused.reduce((prev, item) => { return prev + item.value}, 0);
         let total_used = args.orders.reduce((prev, item) => { return prev + item.amount}, 0);
@@ -222,6 +222,9 @@ class LiaFundTransfer extends Model {
         let sale_order = await Order.findById(args.order_id);
         if (args.amount > sale_order.total_receivable - sale_order.received){
             throw new Error('Không thể đặt cọc nhiều hơn giá trị đơn hàng');
+        }
+        if (sale_order._status.prepaid !== true){
+            throw new Error('Không thể đặt cọc ở trạng thái ' + sale_order._status.text);
         }
         args.value = 0;
         args.deleted = false;

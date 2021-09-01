@@ -213,6 +213,10 @@ class LiaFundTransfer extends Model {
         if (pu_order.total_cost < args.amount){
             throw new Error("Đặt cọc vượt quá giá trị đơn mua");
         }
+
+        if (pu_order._status.prepaid !== true){
+            throw new Error('Không thể đặt cọc ở trạng thái ' + pu_order._status.text);
+        }
         //move all unsed balance to this payment notes.
         args.value = 0;
         args.deleted = false;
