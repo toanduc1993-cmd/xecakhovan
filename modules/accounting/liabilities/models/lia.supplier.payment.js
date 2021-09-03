@@ -35,7 +35,13 @@ class LiaFundTransfer extends Model {
     code(id){
         return "TT"+numeral(id).format('000000');
     }
-
+    search(domains, opts){
+        if (!domains){
+            domains = [];
+        }
+        domains.unshift(['deleted', '=', false]);
+        return this._search(domains, opts);
+    }
     async write(args, options){
         if (!args.id){
             const Sequence = this.db.getModel('res.sequence');
