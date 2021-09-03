@@ -73,7 +73,7 @@ class LiaFundTransfer extends Model {
         let _client = await this.pool.connect();
         try {
             _client.query('BEGIN');
-            if (payment.amount > 0){
+            if (payment.amount >= 0){
                 let lines = await Paydetail.search([['payment', '=', id]], {_client});
                 let remain = payment.amount;
                 for(let line of lines){
@@ -101,6 +101,14 @@ class LiaFundTransfer extends Model {
                         if (remain <= 0){
                             break;
                         }
+                    }
+                }
+                //cộng lại vào tk
+                remain -= payment.value;
+                if (remain < 0){
+                    let p = await this.first([['customer', '=', payment.customer], ['owner', '=', payment.owner], ['id', '<>', payment.id]], {_client});
+                    if (p){
+                        await this._increase_value(_client, p.id, -remain);
                     }
                 }
             }
