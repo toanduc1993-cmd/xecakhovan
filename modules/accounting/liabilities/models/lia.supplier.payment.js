@@ -220,7 +220,7 @@ class LiaFundTransfer extends Model {
     async pay_order(args) {
         const Order = this.db.getModel('pu.order', this.context);
         const Detail = this.db.getModel('lia.supplier.payment_detail');
-        if (args.amount < 0){
+        if (args.amount <= 0){
             throw new Error('Đặt cọc phải lớn hơn 0');
         }
         let pu_order = await Order.findById(args.order_id);
