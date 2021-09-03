@@ -4,21 +4,21 @@ script(type="text/x-template", id="tpl-customer-payment")
       .form-group.row
         label.col-md-2.col-form-label Nợ hiện tại
         .col-md-4
-          input.form-control.text-right(readonly, :value="lib.liabilities | number")
+          input.form-control.text-right(readonly, :value="$fn.format.money(lib.liabilities)")
         label.col-md-2.col-form-label Ngày chứng từ
         .col-md-4
           date-picker(type='text', v-model="model.effective_date")
       .form-group.row
         label.col-md-2.col-form-label Thu từ khách 
         .col-md-4
-          cleave.form-control.text-right(numeral="true", v-model.number="model.amount", @input="amount_change")
+          cleave.form-control.text-right(numeral="true", vnstyle="true", v-model.number="model.amount", @input="amount_change")
         label.col-md-2.col-form-label Còn tài khoản
         .col-md-4
-          input.form-control.text-right(readonly, :value="lib.balance | number")
+          input.form-control.text-right(readonly, :value="$fn.format.money(lib.balance)")
       .form-group.row
         label.col-md-2.col-form-label Còn nợ 
         .col-md-4
-          input.form-control.text-right(readonly, :value="remain | number")
+          input.form-control.text-right(readonly, :value="$fn.format.money(remain)")
         label.col-md-2.col-form-label Phương thức TT
         .col-md-4
           select.form-control(v-model="model.payment_method")
