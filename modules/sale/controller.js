@@ -139,7 +139,7 @@ ctrl.order_return_form = async function (req, res, next){
         let settings = await Setting.read_to_object('sale.default');
         const operation = Inventory.operations['SHIP'];
 
-        let status_allow = [50, 60, 61, 80];
+        let status_allow = [40, 50, 60, 61, 80];
         let oid = req.query.order;
         if(req.query.order) {
             try {
