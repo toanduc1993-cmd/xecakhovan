@@ -72,9 +72,9 @@ class LiaFundTransfer extends Model {
                 let remain = payment.amount;
                 for(let line of lines){
                     if (line.amount <= 0) continue;
-                    remain -= line.amount;
                     if (line.order_id > 0){
                         await Order._increase_payment(_client, line.order_id, -line.amount);
+                        remain -= line.amount;
                     }
                     if (line.sale_liability > 0){
                         await OrderLia._increase_payment(_client, line.sale_liability, -line.amount);
