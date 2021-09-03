@@ -22,6 +22,14 @@ class LiaFundTransferDetail extends Model {
             write: auth.PAYMENT,
         }
     }
+
+    async get_prepaid(order_id){
+        return this.search([['order_id', '=', order_id], ['sale_liability', '=', 0], ['amount', '>', 0], ['payment.deleted', '=', false]], {
+            joins: [
+                {to: 'lia.supplier.payment', by: 'payment', as: 'payment'}
+            ]
+        });
+    }
 }
 
 module.exports = LiaFundTransferDetail;

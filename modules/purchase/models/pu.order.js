@@ -534,7 +534,7 @@ class PurchaseOrder extends Model {
 
             //tim dat coc.
             let lia_amount = Liability._calc_cost(lines);
-            let prepaid = await Payment.search([['order_id', '=', order.id], ['liability', '=', 0], ['amount', '>', 0]]);
+            let prepaid = await Payment.get_prepaid(order.id);
             for(let p of prepaid){
                 if (lia_amount < p.amount){
                     await Liability._increase_payment(_client, lia.id, lia_amount);
