@@ -88,18 +88,20 @@ class PurchaseLiability extends Model {
             values: [id, amount]
         })
         let row = rs.rows[0];
-        if (row.paid_amount > row.amount){
-            throw new Error('Không thể thanh toán nhiều hơn số còn nợ');
-        }else if (row.paid_amount == row.amount){
-            await this._write({id, status: status.PAID}, {_client: client});
+        if (row){
+            if (row.paid_amount > row.amount){
+                throw new Error('Không thể thanh toán nhiều hơn số còn nợ');
+            }else if (row.paid_amount == row.amount){
+                await this._write({id, status: status.PAID}, {_client: client});
+            }
+            if (row.paid_amount < 0){
+                throw new Error('Số đã trả nhỏ hơn 0');
+            }
+            if (amount < 0 && row.paid_amount < row.amount){
+                await this._write({id, status: status.UNPAID}, {_client: client});
+            }
         }
-        if (row.paid_amount < 0){
-            throw new Error('Số đã trả nhỏ hơn 0');
-        }
-        if (amount < 0 && row.paid_amount < row.amount){
-            await this._write({id, status: status.UNPAID}, {_client: client});
-        }
-        return rs.rows[0];
+        return row;
     }
 
     async write(data, options){
