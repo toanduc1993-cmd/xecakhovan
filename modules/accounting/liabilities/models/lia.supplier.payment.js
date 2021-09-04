@@ -90,7 +90,7 @@ class LiaFundTransfer extends Model {
                             reversed += line.amount;
                         }
                     }
-                    balance_moved = reversed + payment.value - payment.amount;
+                    let balance_moved = reversed + payment.value - payment.amount;
                     if (balance_moved > 0){
                         let p = await this.first([['supplier', '=', payment.supplier], ['owner', '=', payment.owner], ['id', '<>', payment.id]], {_client});
                         if (p){
