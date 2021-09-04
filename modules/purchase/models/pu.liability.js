@@ -203,6 +203,14 @@ class PurchaseLiability extends Model {
         }
         return rs;
     }
+
+    async search_effective(domains, opts){
+        if (!domains){
+            domains = [];
+        }
+        domains.push(['status', '<>', status.CANCELED]);
+        return this.search(domains, opts);
+    }
 }
 
 module.exports = PurchaseLiability;
