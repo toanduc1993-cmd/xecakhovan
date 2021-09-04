@@ -76,41 +76,45 @@ class LiaFundTransfer extends Model {
             _client.query('BEGIN');
             if (payment.amount >= 0){
                 let lines = await Paydetail.search([['payment', '=', id]], {_client});
-                let reversed = 0;
-                for(let line of lines){
-                    if (line.amount <= 0) continue;
-                    if (line.liability > 0){
-                        reversed += line.amount;
-                        await OrderLia._increase_payment(_client, line.liability, -line.amount);
-                    }else if (line.obj_class == 'pu.order.return'){
-                        reversed += line.amount;
-                        await OrderRet._increase_payment(_client, line.obj_id, -line.amount);
-                    }
-                }
-                let remain = payment.amount - reversed;
-                if (remain > 0){
-                    //tru vao so du tai khoan.
-                    let unused = await this.unused(payment.supplier, payment.owner, {_client});
-                    let remain_balance = unused.reduce((prev, item) => { return prev + item.value}, 0);
-                    if (remain > remain_balance){
-                        throw new Error('Không thể hủy phiếu thanh toán này.');
-                    }
-                    for(let p of unused){
-                        let c = Math.min(remain, p.value);
-                        if (c <= 0){continue}
-                        await this._increase_value(_client, p.id, -c);
-                        remain -= c;
-                        if (remain <= 0){
-                            break;
+                if (lines.length > 0){
+                    let reversed = 0;
+                    for(let line of lines){
+                        if (line.amount <= 0) continue;
+                        if (line.liability > 0){
+                            reversed += line.amount;
+                            await OrderLia._increase_payment(_client, line.liability, -line.amount);
+                        }else if (line.obj_class == 'pu.order.return'){
+                            reversed += line.amount;
+                            await OrderRet._increase_payment(_client, line.obj_id, -line.amount);
+                        }else if (line.order_id > 0){
+                            reversed += line.amount;
                         }
                     }
-                }
-                //cộng lại vào tk
-                remain -= payment.value;
-                if (remain < 0){
-                    let p = await this.first([['supplier', '=', payment.supplier], ['owner', '=', payment.owner], ['id', '<>', payment.id]], {_client});
-                    if (p){
-                        await this._increase_value(_client, p.id, -remain);
+                    balance_moved = reversed + payment.value - payment.amount;
+                    if (balance_moved > 0){
+                        let p = await this.first([['supplier', '=', payment.supplier], ['owner', '=', payment.owner], ['id', '<>', payment.id]], {_client});
+                        if (p){
+                            await this._increase_value(_client, p.id, balance_moved);
+                        }else{
+                            //throw new Error('Không thể hủy phiếu này');
+                        }
+                    }else if (balance_moved < 0){
+                        let remain = -balance_moved;
+                        //tru vao so du tai khoan.
+                        let unused = await this.unused(payment.supplier, payment.owner, {_client});
+                        let remain_balance = unused.reduce((prev, item) => { return prev + item.value}, 0);
+                        if (remain > remain_balance){
+                            throw new Error('Không thể hủy phiếu thanh toán này.');
+                        }
+                        for(let p of unused){
+                            let c = Math.min(remain, p.value);
+                            if (c <= 0){continue}
+                            await this._increase_value(_client, p.id, -c);
+                            remain -= c;
+                            if (remain <= 0){
+                                break;
+                            }
+                        }
                     }
                 }
             }

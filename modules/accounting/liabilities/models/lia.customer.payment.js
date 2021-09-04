@@ -75,42 +75,44 @@ class LiaFundTransfer extends Model {
             _client.query('BEGIN');
             if (payment.amount >= 0){
                 let lines = await Paydetail.search([['payment', '=', id]], {_client});
-                let remain = payment.amount;
-                for(let line of lines){
-                    if (line.amount <= 0) continue;
-                    if (line.order_id > 0){
-                        await Order._increase_payment(_client, line.order_id, -line.amount);
-                        remain -= line.amount;
+                if (lines.length > 0){
+                    let remain = payment.amount;
+                    for(let line of lines){
+                        if (line.amount <= 0) continue;
+                        if (line.order_id > 0){
+                            await Order._increase_payment(_client, line.order_id, -line.amount);
+                            remain -= line.amount;
+                        }
+                        if (line.sale_liability > 0){
+                            await OrderLia._increase_payment(_client, line.sale_liability, -line.amount);
+                        }
                     }
-                    if (line.sale_liability > 0){
-                        await OrderLia._increase_payment(_client, line.sale_liability, -line.amount);
-                    }
-                }
-                if (remain > 0){
-                    //tru vao so du tai khoan.
-                    let unused = await this.unused(payment.customer, payment.owner, {_client});
-                    let remain_balance = unused.reduce((prev, item) => { return prev + item.value}, 0);
-                    if (remain > remain_balance){
-                        throw new Error('Không thể hủy phiếu thanh toán này.');
-                    }
-                    for(let p of unused){
-                        let c = Math.min(remain, p.value);
-                        if (c <= 0){continue}
-                        await this._increase_value(_client, p.id, -c);
-                        remain -= c;
-                        if (remain <= 0){
-                            break;
+                    //cộng lại vào tk
+                    remain -= payment.value;
+                    if (remain > 0){
+                        //tru vao so du tai khoan.
+                        let unused = await this.unused(payment.customer, payment.owner, {_client});
+                        let remain_balance = unused.reduce((prev, item) => { return prev + item.value}, 0);
+                        if (remain > remain_balance){
+                            throw new Error('Không thể hủy phiếu thanh toán này.');
+                        }
+                        for(let p of unused){
+                            let c = Math.min(remain, p.value);
+                            if (c <= 0){continue}
+                            await this._increase_value(_client, p.id, -c);
+                            remain -= c;
+                            if (remain <= 0){
+                                break;
+                            }
+                        }
+                    }else if (remain < 0){
+                        let p = await this.first([['customer', '=', payment.customer], ['owner', '=', payment.owner], ['id', '<>', payment.id]], {_client});
+                        if (p){
+                            await this._increase_value(_client, p.id, -remain);
                         }
                     }
                 }
-                //cộng lại vào tk
-                remain -= payment.value;
-                if (remain < 0){
-                    let p = await this.first([['customer', '=', payment.customer], ['owner', '=', payment.owner], ['id', '<>', payment.id]], {_client});
-                    if (p){
-                        await this._increase_value(_client, p.id, -remain);
-                    }
-                }
+                
             }
             await super.write({id, deleted: true}, {_client});
             this.db.log(this.user.username, 'Hủy phiếu thanh toán ' + payment.code, 'lia.customer.payment.cancel', {code: payment.code}, payment.id)
