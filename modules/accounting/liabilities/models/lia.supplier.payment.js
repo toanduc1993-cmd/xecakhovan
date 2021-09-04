@@ -231,7 +231,7 @@ class LiaFundTransfer extends Model {
         
         //tinh cong no cua don nay trong phieu cong no.
         const Lia = this.db.getModel('pu.liability');
-        let liabilities = await Lia.search([['order_id', '=', pu_order.id]]);
+        let liabilities = await Lia.search([['purchase_order', '=', pu_order.id]]);
         const amount = liabilities.reduce((prev, l) => { return prev + l.amount; }, 0);
         
         if (pu_order.total_cost - amount < args.amount){
