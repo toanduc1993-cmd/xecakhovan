@@ -195,14 +195,16 @@ class PurchaseOrderReturn extends Model {
                         const PuLia = this.db.getModel('pu.liability');
                         let remain = order.amount - order.paid;
                         let lia = await PuLia.first([['inventory', '=', order.inventory]]);
-                        let can_be_use = Math.min(remain, lia.amount - lia.paid_amount);
-                        if (can_be_use > 0) {
-                            await PuLia._increase_payment(_client, lia.id, can_be_use);
-                            await super.write({
-                                id: order.id,
-                                paid: order.paid + can_be_use,
-                                subtract_amount: can_be_use,
-                            }, { _client });
+                        if (lia){
+                            let can_be_use = Math.min(remain, lia.amount - lia.paid_amount);
+                            if (can_be_use > 0) {
+                                await PuLia._increase_payment(_client, lia.id, can_be_use);
+                                await super.write({
+                                    id: order.id,
+                                    paid: order.paid + can_be_use,
+                                    subtract_amount: can_be_use,
+                                }, { _client });
+                            }
                         }
                     }
                 }
