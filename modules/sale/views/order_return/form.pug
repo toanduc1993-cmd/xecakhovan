@@ -19,7 +19,7 @@ block subheader
         button.btn.btn-primary(@click="dlpayment_show(true)", title="Xác nhận thanh toán", :disabled="!disabled")
           | Trả tiền
         |&nbsp;&nbsp;
-        button.btn.btn-success(@click="_save", title="Trả hàng")
+        button.btn.btn-success(v-if="disabled", @click="_save", title="Trả hàng")
           | Trả hàng
         |&nbsp;&nbsp;
         button.btn.btn-success(@click="dl_req_show", :disabled='disabled', title="Tạo yêu cầu nhập kho")
@@ -55,6 +55,11 @@ block main
                     model-search(v-model="order_return.order_id", model="sale.order", label="code", :domains="order_domains", @change="change_order", v-if="disabled && disabled_search")
                     input.form-control(v-if="!disabled", type="text", v-model="model.code", disabled)
                     input.form-control(v-if="disabled && !disabled_search", type="text", v-model="model.code", disabled)
+                  .form-group
+                    label Phiếu xuất kho
+                    el-select(v-if="disabled", v-model="out_id", filterable, placeholder="Chọn phiếu xuất", clearable="true", @change="change_out")
+                      el-option(v-for="item in out_list" :key="item.id" :label="item.code" :value="item.id")
+                    input.form-control(v-if="!disabled", type="text", v-model="out_code", disabled)
                   .form-group
                     label Ghi chú
                     textarea.form-control(v-if="disabled", type='text', v-model="order_return.notes", rows="5")
@@ -272,7 +277,11 @@ block script
         modelId: '#{modelId}',
         return_recordId: #{record || 0},
         recordId: 0,
-        order_domains: [['status', 'IN', [50, 60, 61, 80]]],
+        order_domains: [['status', 'IN', [40, 50, 60, 61, 80]]],
+        out_list: [],
+        out_id: '',
+        out_code: '',
+        _order_lines: [],
         title: 'Thêm mới',
         order_id: #{order_id || 0},
         order_return: {
@@ -302,6 +311,7 @@ block script
           },
           source_domains: [['type', '=', 'warehouse']],
         },
+        operation: !{JSON.stringify(operation)}
       },
       computed: {
         editable(){
@@ -404,17 +414,7 @@ block script
             if (res.body.ok){
               toastr.success('Thành công');
               $('#dl_req').modal('hide');
-              let d = {
-                id: this.order_return.id,
-                code: this.order_return.code,
-                order_code: this.order_return.order_code,
-                created_by: this.order_return.created_by,
-                status: 20
-              }
-              let r = await $fn.model.write(this.modelId, d);
-              if(r.ok) {
-                this.order_return.status = 20;
-              }
+              this.order_return.status = 20;
             }else{
               toastr.error(res.body.message);
             }
@@ -459,13 +459,38 @@ block script
           this.recordId = order.id;
           this.model = order;
           this.order_return.order_id = order.id;
+          this.out_id = '';
           this._read();
+        },
+        async change_out(item) {
+          var self = this;
+
+          let selected_item = self.out_list.find(i => i.id == item);
+          item = selected_item;
+          let real_lines = item.lines;
+          let apply_lines = [];
+          self.model.lines = [];
+          real_lines.map(function(e){
+            for(let i in self._order_lines) {
+              if(self._order_lines[i].product == e.product) {
+                self._order_lines[i].quantity = e.quantity;
+                self._order_lines[i].quantity_return = 0;
+                self._order_lines[i].quantity_returned = 0;
+                self._order_lines[i].inventory = item.id;
+                apply_lines.push(self._order_lines[i]);
+              }
+            }
+          });
+          self.out_id = item.id;
+          self.model.lines = apply_lines;
+          self.model.inventory = item.id;
+          self._read_return_before(this.recordId);
         },
         cost(item){
           if (item.discount_rate > 0){
             item.discount = Math.floor(item.price * item.discount_rate * 100) / 10000;
           }
-          return item.quantity_return * (item.price - item.discount) * (1+item.vat/100) ;
+          return item.quantity_return * (item.price - item.discount) * (1+item.vat/100);
         },
         execute(model, method, args){
           return this.$http.post(resources.EXECUTE, {model, method, args});
@@ -507,12 +532,16 @@ block script
         _read_return: function(id){
           var self = this;
           if (id) {
-            $fn.model.read(this.modelId, id).then(res => {
+            $fn.model.read(this.modelId, id).then(async res => {
 
               self._read(id);
               self.order_return = res.data;
               self.recordId = res.data.order_id;
               self.title = self.order_return.code;
+
+              await self.execute('wh.inventory', 'read', [[['id', '=', res.data.inventory]]]).then(async res2 => {
+                self.out_code = res2.body.result[0].code || '';
+              });
             }).catch(res => {
               console.log(res);
             })
@@ -544,7 +573,7 @@ block script
           }
 
           if (this.recordId) {
-            await $fn.model.read('sale.order', this.recordId).then(res => {
+            await $fn.model.read('sale.order', this.recordId).then(async res => {
               res.data.fee = [];
               res.data.lines = res.data.lines.map(l => {
                 l.selected = false;
@@ -552,33 +581,45 @@ block script
                 l.quantity_returned = 0;
                 return l;
               })
+
+              self._order_lines = res.data.lines;
+              if(!id) {
+                res.data.lines = [];
+              } else {
+                res.data.lines = temp;
+                for(let i in self._order_lines) {
+                  temp.map(function(e) {
+                    if(e.product == self._order_lines[i].product
+                    && e.price == self._order_lines[i].price
+                    && e.discount == self._order_lines[i].discount) {
+                      e.product_name = self._order_lines[i].product_name;
+                      e.unit_display_name = self._order_lines[i].unit_display_name;
+                      e.product_code = self._order_lines[i].product_code;
+                    }
+                  });
+                }
+              }
               
               res.data.fee = temp_fee;
               self.model = res.data;
 
-              for(let i in self.model.lines) {
-                temp.map(function(e) {
-                  if(e.product == self.model.lines[i].product
-                  && e.price == self.model.lines[i].price
-                  && e.discount == self.model.lines[i].discount) {
-                    e.product_name = self.model.lines[i].product_name;
-                    e.unit_display_name = self.model.lines[i].unit_display_name;
-                    e.product_code = self.model.lines[i].product_code;
-                    e.order_id = self.model.id;
-                  }
-                });
-              }
-              if(id) {
-                self.model.lines = temp;
-              }
-
-              self._read_return_before(this.recordId);
+              await $fn.model.execute('wh.inventory', 'read', [[['reference', '=', self.model.code], ['operation', '=', self.operation.id]]]).then(res2 => {
+                if(res2.ok) {
+                  let d = res2.result;
+                  self.out_list = d;
+                } else {
+                  toastr.error(res2.message);
+                  return;
+                }
+              });
             }).catch(res => {
               console.log(res);
             })
           }
         },
         _save: async function(){
+          //TODO: kiem tra xem khach hang nay con cong no khong,
+          //neu con cong no thi hien canh bao nhu Kiotviet.
           Swal.fire({
             title: 'Bạn có chắc chắn muốn trả hàng',
             text: 'Hành động sẽ này không thể bị đảo ngược.',
@@ -589,20 +630,40 @@ block script
           }).then(async (rw) => {
             if (rw.value) {
               if(!this.order_return.id) {
+                if (!this.model.lines || this.model.lines.length <= 0) {
+                  toastr.error('Chọn phiếu xuất để lấy thông tin sản phẩm cần trả lại');
+                  return;
+                }
                 this.order_return.lines = this.model.lines;
                 this.order_return.order_code = this.model.code;
                 this.order_return.order_id = this.model.id;
-                this.order_return.amount = this.total_cost;
+                this.order_return.amount = this.total_cost - this.total_discount_return;
                 this.order_return.shipping_name = this.model.shipping_name;
                 this.order_return.shipping_mobile = this.model.shipping_mobile;
                 this.order_return.fee = this.model.fee;
+                this.order_return.inventory = this.model.inventory;
 
                 if (this.order_return.paid > this.total_cost - this.total_discount_return) {
                   toastr.error('Số tiền thu không thể lớn hơn giá trị cần thu');
                   return;
                 }
 
-                if(this.order_return.lines.length <= 0) {
+                if(this.model.lines.length == 1) {
+                  if(this.model.lines.find(e => e.quantity_return <= 0)) {
+                    toastr.error('Số lượng trả cần lớn hơn 0');
+                    return;
+                  }
+                }
+
+                if(this.model.lines.find(e => e.quantity_return < 0)) {
+                  toastr.error('Số lượng trả cần lớn hơn 0');
+                  return;
+                }
+                
+                let valid_lines = this.model.lines.filter(l => l.quantity_return && l.quantity_return > 0);
+                this.order_return.lines = valid_lines;
+
+                if(valid_lines.length <= 0) {
                   toastr.error('Không tìm thấy sản phẩm có số lượng trả lại');
                   return;
                 }
@@ -633,7 +694,7 @@ block script
               vm.busy = false;
               if (res && res.ok){
                 toastr.success(res.message);
-                if (vm.recordId) {
+                if (vm.return_recordId) {
                   vm._read_return(res.result.id);
                   vm.return_recordId = res.result.id
                 }else{
@@ -654,31 +715,23 @@ block script
           }).then(async (rw) => {
             if (rw.value) {
               if(!this.order_return.id) {
-                toastr.error(r.message || "failed");
+                toastr.error("Something wrong");
                 return;
               }
-
-              let to_cancel = this.order_return;
-              to_cancel.status = 2;
-              to_cancel.lines = false;
-
               if (this.busy) return;
               this.busy = true;
-              var vm = this;
-              var res = await $fn.model.write(this.modelId, to_cancel).catch(function(body, text, res){
-                var r = body.responseJSON;
-                toastr.error(r.message || "failed");
-              });
-              vm.busy = false;
-              if (res && res.ok){
-                toastr.success(res.message);
-                if (vm.recordId) {
-                  vm._read_return(res.result.id);
-                  vm.return_recordId = res.result.id;
+              this.$execute(this.modelId, 'cancel', [this.order_return.id]).then(res => {
+                this.busy = false;
+                if (res.body.ok){
+                  toastr.success('Thành công');
+                  this._read_return(this.order_return.id);
                 }else{
-                  location.href = "?id=" + res.result.id;
+                  toastr.error(res.body.message);
                 }
-              }
+              }).catch(res => {
+                this.busy = false;
+                toastr.error(res.body.message || 'failed');
+              })
             }
           });
         },
@@ -686,7 +739,7 @@ block script
           var self = this;
           let temp = [];
 
-          let domains = [['order_id', '=', order_id], ['o.status', '<>', 2]];
+          let domains = [['order_id', '=', order_id], ['inventory', '=', self.model.inventory], ['o.status', '<>', 2]];
           
           let opts = {
             includes: ['sale_order_return'],

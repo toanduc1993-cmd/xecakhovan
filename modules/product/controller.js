@@ -6,13 +6,14 @@ ctrl.list = async function (req, res, next) {
     try {
         req.required(_actions.VIEW);
         let unit_category = await req.db.search('res.unit.category', [['code', '=', 'unit']]);
+        unit_category = unit_category[0] || {id: 0};
         if (req.query.id){
             res.render('product:product-detail', {
                 recordId: req.query.id,
             });
         }else{
             res.render('product:products', {
-                unit_category: unit_category[0].id || 0
+                unit_category: unit_category.id
             });
         }
     } catch (e) {

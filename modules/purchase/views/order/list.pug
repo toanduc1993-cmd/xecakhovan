@@ -29,6 +29,11 @@ block subheader
                   span.kt-nav__link-text Import
               li.kt-nav__separator
               li.kt-nav__item
+                a.kt-nav__link(href='#', @click="do_return")
+                  i.kt-nav__link-icon.flaticon-reply
+                  span.kt-nav__link-text Trả hàng
+              li.kt-nav__separator
+              li.kt-nav__item
                 a.kt-nav__link(href='#', @click="remove")
                   i.kt-nav__link-icon.flaticon2-trash
                   span.kt-nav__link-text Delete
@@ -67,7 +72,6 @@ block main
                         th.text-right Giá trị hàng
                         th(is="sorting-cell", title="Người tạo", field="created_by", @sorting="data.sort")
                         th(v-show="setting.columns.updated_at !== false", is="sorting-cell", title="Ngày cập nhật", field="updated_at", @sorting="data.sort")
-                        th Trả hàng
                         th(is="sorting-cell", title="Ngày tạo ", field="created_at", @sorting="data.sort")
                         th Mã trả hàng
                     tbody
@@ -89,9 +93,6 @@ block main
                         td {{item.created_by}}
                         td(v-show="setting.columns.updated_at !== false")
                           | {{item.updated_at | datetime}} 
-                        td
-                          a.btn.btn-icon.btn-primary.btn-sm(v-if="url_th(item)", :href="url_th(item)", title="Trả hàng")
-                            i.fa.fa-undo
                         td
                           | {{item.created_at | datetime}} 
                         td 
@@ -183,19 +184,21 @@ block script
         edit: function(item){
           location.href = '#{url("pu-orders-form")}?id=' + item.id;
         },
-        url_th(item){
-          let check = this.check_status_th(item);
-          if(check) return '#{url("pu-return-form")}?order=' + item.id;
-          return check;
+        do_return(){
+          let selected = this.$refs.datasource.selected();
+          if (selected.length != 1){
+            return toastr.error('Vui lòng chọn 1 đơn hàng để thực hiện');
+          }
+          selected = selected[0];
+          if (selected._status.can_return == true){
+            //redirect to return page
+            window.open('#{url("pu-return-form")}?order=' + selected.id, '_blank');
+          }else{
+            toastr.error('Không thể trả hàng ở trạng thái này');
+          }
         },
         url_th_form(item){
           return '#{url("pu-return-form")}?id=' + item.id;
         },
-        check_status_th(item) {
-          if([40, 50, 80].indexOf(item.status) >= 0) {
-            return true;
-          }
-          return false;
-        }
       }
     });

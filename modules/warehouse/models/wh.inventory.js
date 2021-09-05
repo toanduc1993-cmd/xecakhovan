@@ -137,13 +137,8 @@ class WhInventory extends Model {
     buyers(){
         return this.db.getModel('wh.inventory.buyer');
     }
-    async init(){
-        await super.init();
-        await this._create_view();
-    }
     async sync(){
         await super.sync();
-        await this._create_view();
         const Enum = this.db.getModel('res.enum');
         await Enum.write({
             id: 'wh.printable.receive',
@@ -203,16 +198,6 @@ class WhInventory extends Model {
         })
     }
 
-    _create_view(){
-        let text = `DROP VIEW IF EXISTS vw_inventory_instock;
-        CREATE VIEW vw_inventory_instock AS
-        SELECT id, qty_approved as quantity, product, location, inventory, 1 as status, receive_date as effective_date, owner
-        FROM ${this.lines().tableName} WHERE location IS NOT NULL AND status=3
-        UNION
-        SELECT id, -qty_approved as quantity, product, loc_from as location, inventory, status, ship_date as effective_date, owner 
-        FROM ${this.lines().tableName} WHERE loc_from IS NOT NULL AND status IN (2,3,9)`
-        return this.pool.query(text);
-    }
     async _count_inbound(product, location){
         let sql = `SELECT SUM(qty_approved) as quantity FROM ${this.lines().tableName} WHERE product=$1 AND location=$2 AND status=$3`;
         let result = await this.pool.query({
@@ -591,10 +576,10 @@ class WhInventory extends Model {
                 throw e;
             }
         }
+        _client.release();
         //update status to shipped or partly shipped
         await this._update_status(inv);
         await History.write(history);
-        _client.release();
         //trong truong hop xuat doi chu hang
         if (inv.type == 24){
             try {
@@ -1284,7 +1269,13 @@ class WhInventory extends Model {
         }
         return rows;
     }
-
+    status_text(status){
+        let map = {};
+        for(let s of Object.values(this.statuses)){
+            map[s.id] = s;
+        }
+        return map[status] ? map[status].text : '-';
+    }
     async read(domains, options){
         let records = await super.search(domains, options);
         const Product = this.db.getModel("product");
@@ -1456,11 +1447,21 @@ class WhInventory extends Model {
             }
             if (options.get_order){
                 const WhOrder = this.db.getModel('sale.order.inventory');
-                let map = await WhOrder.first([['inventory', '=', record.id]]);
+                const SaleLia = this.db.getModel('sale.liability');
+                let map = await SaleLia.first([['inventory', '=', record.id]]);
+                let order_id;
                 if (map){
+                    order_id = map.sale_order;
+                }else{
+                    map = await WhOrder.first([['inventory', '=', record.id]]);
+                    if (map){
+                        order_id = map.id;
+                    }
+                }
+                if (order_id){
                     const Order = this.db.getModel('sale.order', this.context);
                     const Party = this.db.getModel('res.party');
-                    let order = await Order._read_for_print([['id', '=', map.id]]);
+                    let order = await Order._read_for_print([['id', '=', order_id]]);
                     record.order = order[0];
                     record.support = (await Party.findById(record.order.support).catch(e => {})) || {};
                     for(let line of record.lines){

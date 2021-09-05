@@ -38,6 +38,12 @@ Auth.prototype.authenticated = function (req, res, next) {
         }
         return res.redirect("/system/login");
     } else {
+        let url_profile = req._url('user-profile');
+        if (req.user.force_change_password == true 
+            && req.originalUrl != req._url('user-update-my-password')
+            && url_profile != req.originalUrl){
+            return res.redirect(url_profile);
+        }
         next();
     }
 }

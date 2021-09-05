@@ -20,6 +20,7 @@ class SaleOrderReturnLine extends Model {
             issued: {datatype: DATATYPES.FLOAT, label: 'Đã xuất', default: 0},
             owner: {datatype: DATATYPES.INTEGER, required, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
             unit: {datatype: DATATYPES.INTEGER, required, label: "Đơn vị tính", relationship: {model: 'res.unit'}},
+            inventory: {datatype: DATATYPES.INTEGER, label: 'Phiếu xuất kho', required},
         }, db);
     }
 
@@ -29,6 +30,10 @@ class SaleOrderReturnLine extends Model {
             write: auth.CREATE_ORDER.id,
             delete: auth.DELETE_ORDER.id,
         }
+    }
+    async search(domains, opts){
+        let results = await super.search(domains, opts);
+        return results;
     }
 }
 

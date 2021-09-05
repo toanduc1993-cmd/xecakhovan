@@ -66,7 +66,17 @@
 
     fn.format = {
         number(source, format){
-            format = format || '0,0';
+            if (typeof source === 'string'){
+                source = parseFloat(source);
+            }
+            format = format || '0,0.[00]';
+            return numeral(source).format(format);
+        },
+        money(source, format){
+            if (typeof source === 'string'){
+                source = parseFloat(source);
+            }
+            format = format || '0,0.00';
             return numeral(source).format(format);
         },
         date(input, format){
@@ -94,6 +104,13 @@
             hash |= 0; // Convert to 32bit integer
         }
         return hash;
+    }
+
+    fn.round = function(value, decimals) {
+        if (!decimals){
+            decimals = 2;
+        }
+        return Number(Math.round(value+'e'+decimals)+'e-'+decimals);
     }
 
 	exports.default = fn;

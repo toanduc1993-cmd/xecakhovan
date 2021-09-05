@@ -1,0 +1,46 @@
+script(type="text/x-template", id="tpl-single-customer-lia")
+  .my-datatable
+    datasource(model="lia.supplier.liabilities", :domains="domains", ref="datasource", :options="options")
+      template(v-slot:default="data")
+        table.table.table-striped.table-hover
+          thead.my-datatable__head
+            tr.heading(role='row')
+              th(is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
+              th(is="sorting-cell", title="Thời gian", field="effective_date", @sorting="data.sort")
+              th(is="sorting-cell", title="Loại", field="type", @sorting="data.sort")
+              th.text-right Giá trị
+              th.text-right Dư nợ 
+          tbody
+            tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+              td {{item.code}}
+              td {{item.effective_date | date}}
+              td {{item.type}}
+              td.text-right 
+                label-money(:value="item.amount")
+              td.text-right {{$fn.format.money(item.liabilities)}}
+script.
+  Vue.component('supplier-liabilities', {
+    template: '#tpl-single-customer-lia',
+    props: {
+      supplier: {type: Number},
+      owner: {type: Number},
+    },
+    data: function(){
+      return {
+        options: {
+          orderBy: 'effective_date DESC',
+          calculate_liabilities: true,
+        },
+      }
+    },
+    computed: {
+      domains(){
+        return [['supplier', '=', this.supplier], ['owner', '=', this.owner]];
+      }
+    },
+    methods: {
+      refresh(){
+        this.$refs.datasource.read();
+      }
+    }
+  })

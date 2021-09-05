@@ -381,7 +381,9 @@ class Model {
                 sql.text += ` GROUP BY ${escapeIdentifier(options.groupby)}`;
             }
         }
-        if (options.orderBy) {
+        if (options.orderBy == ''){
+            //do not order by
+        }else if (options.orderBy) {
             if (options.orderBy != 'none'){
                 if (Array.isArray(options.orderBy)){
                     let direction = options.orderBy.pop();
@@ -514,7 +516,7 @@ class Model {
         }
     }
 
-    async write(args, options) {
+    async _write(args, options) {
         let self = this;
         options = options || {};
         delete args.created_at;
@@ -564,7 +566,7 @@ class Model {
             sql.values = fields.map(f => args[f]);
             //check if someone else modified the record
             if (this.fields.id) { //this.fields.updated_at
-                let dbrecord = await this.findOne(_domains);
+                let dbrecord = await this.findOne(_domains, {_client: options._client});
                 //should await?
                 this.beforeUpdate(args, dbrecord);
                 let updated_fields = [];
@@ -653,7 +655,9 @@ class Model {
         }
         return r;
     }
-
+    async write(args, options){
+        return this._write(args, options);
+    }
     _publish_change(result){
         if (result.meta.row_count > 0){
             result.model = this.name;

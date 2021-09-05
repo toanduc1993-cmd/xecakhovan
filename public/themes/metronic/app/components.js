@@ -40,6 +40,7 @@ Vue.component('search-box', {
       domains: [],
       dates,
       busy: false,
+      all_time: false,
       fav: {
         name: '',
         saving: false,
@@ -126,6 +127,7 @@ Vue.component('search-box', {
         if (this.fav.items.find(i => i.name == this.fav.name)) return;
         this.fav.items.push({
           name: this.fav.name,
+          all_time: this.all_time,
           domains: this.domains
         });
         let key = 'searchbox.fav.' + location.pathname;  
@@ -141,6 +143,7 @@ Vue.component('search-box', {
     },
     fav_set(item){
       this.domains = item.domains.slice();
+      this.all_time = item.all_time || false;
       this.search();
     },
     fav_rm(item, event){
@@ -211,7 +214,7 @@ Vue.component('search-box', {
       if (custom.length > 0){
         domains = domains.concat(custom);
       }
-      if (this.daterange){
+      if (this.daterange && this.all_time != true){
         let f = ''
         if (typeof this.daterange === 'string'){
           f = this.daterange;
@@ -458,7 +461,7 @@ Vue.component('model-search', {
 
 Vue.component('model-view', {
   template: '<input type="text" :value="displaytext" readonly />',
-  props: ['value', 'modelid', 'label'],
+  props: ['value', 'modelid', 'model', 'label'],
   data: function () {
       var model = {};
       if (this.value) {
@@ -468,6 +471,7 @@ Vue.component('model-view', {
           busy: false,
           displaytext: "",
           disabled: this.disabled,
+          model_id: this.model || this.modelid,
       }
   },
   mounted: function () {
@@ -484,7 +488,7 @@ Vue.component('model-view', {
     remoteSearch: function(query, domains){
         var vm = this;
         let payload = {
-            model: vm.modelid,
+            model: vm.model_id,
             domains,
         }
         $fn.model.search(payload).then(function (res) {
@@ -1518,6 +1522,7 @@ Vue.component('cleave', {
       default: () => ({})
     },
     numeral: {type: Boolean, default: false},
+    vnstyle: {type: Boolean, default: false},
     raw: {
       type: Boolean,
       default: true
@@ -1533,6 +1538,10 @@ Vue.component('cleave', {
     if (this.cleave) return;
     if (this.numeral){
       this.options.numeral = true;
+    }
+    if (this.vnstyle){
+      this.options.numeralDecimalMark = ',';
+      this.options.delimiter = '.';
     }
     this.cleave = new Cleave(this.$el, this.getOptions(this.options));
   },
@@ -1605,6 +1614,27 @@ Vue.component("file-input", {
         vm.onchange();
       })
     }
+    //end of methods
+  }
+})
+Vue.component("label-money", {
+  template: '<span :class="_cls">{{$fn.format.money(value)}}</span>',
+  props: {
+    value: {type: Number}
+  },
+  data: function(){
+    return {
+    }
+  },
+  computed: {
+    _cls: function(){
+      return {
+        'text-success': this.value >= 0,
+        'text-danger': this.value < 0,
+      }
+    }
+  },
+  methods: {
     //end of methods
   }
 })

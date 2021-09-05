@@ -26,6 +26,8 @@ var root = {
         'pu.order.return.fee',
         'pu.order.return.inventory',
         'pu.order.return.tp.order',
+        'pu.liability',
+        'pu.liability.line',
     ]
 };
 root.install = async function(db){
@@ -123,6 +125,7 @@ nav.register([
     {parent: 'root', id: 'pu-product-fo', url: "pu-from-sale", text: 'Hàng cần gom', p: p.VIEW_ORDER},
     {parent: 'root', id: 'pu-product-info', url: "pu-product", text: 'Tra cứu SP', p: p.VIEW_ORDER},
     {parent: 'root', id: 'pu-returns', url: "pu-returns", text: 'Trả hàng', p: p.VIEW_ORDER},
+    {parent: 'root', id: 'pu-liability', url: "pu-get", params: {folder: 'liabilities', file: 'list'}, text: 'Công nợ', p: p.VIEW_ORDER},
     {parent: 'root', id: 'pu-report', url: "#", text: 'Báo cáo', p: p.VIEW_ORDER, children: [
             // {text: 'Nhân viên vận chuyển', id: 'tp-report-shipper', url: 'tp-get', params: {folder: 'report', file: 'shipper'}, p: p.REPORT_SHIPPER},
         ]

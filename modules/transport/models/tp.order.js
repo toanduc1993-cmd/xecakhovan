@@ -65,9 +65,6 @@ class TpOrder extends Model {
     async sync(){
         await super.sync();
     }
-    async _write(data, options){
-        return super.write(data, options)
-    }
     async _update_status_forced(id, target, options){
         let deliver_time = null;
         if (target == this.statuses.DELIVERED.id){
@@ -249,13 +246,12 @@ class TpOrder extends Model {
             }
             await _client.query("COMMIT");
             _client.emit('committed');
-            _client.release();
             return order;
         }catch(e){
             await _client.query("ROLLBACK");
-            _client.release();
             throw e;
         } finally {
+            _client.release();
         }
     }
 

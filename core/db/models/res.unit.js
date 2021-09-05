@@ -1,6 +1,7 @@
 const {Model, DATATYPES} = require('./base');
 const UnitCategory = require('./res.unit.category');
 const utils = require('../../lib/utils');
+const core = require('template-core');
 
 class ResourceUnit extends Model {
     constructor(db){

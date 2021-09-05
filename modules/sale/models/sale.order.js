@@ -2,6 +2,7 @@ const { ControlScrollOrientation } = require('aspose.cells');
 const core = require('template-core'), 
       numeral = require('numeral');
 const {DATATYPES, Model} = core.models;
+const utils = core.utils;
 
 const auth = require('../auth');
 const required = true;
@@ -13,23 +14,27 @@ const status = {
     APPROVED: 30,
     SPLITTED: 31,
     REQUESTED: 32,
+    ISSUED_PARTLY: 40,
     ISSUED: 50,
     SHIP_STARTED: 60,
     SHIP_COMPLETED: 61,
     SHIP_RETURNED: 62,
+    SHIP_PARTLY: 63,
     COMPLETED: 80,
     CANCELED: 90,
     _properties: {
         1:  { text: 'Mới', update: true, split: true},
-        10: { text: 'Cần gom hàng', payment: true},
-        20: { text: 'Đã xác nhận', update: true, split: true},
-        30: { text: 'Đã duyệt', payment: true},
-        31: { text: 'Đã tách', payment: true},
-        32: { text: 'Đã yêu cầu XK', payment: true},
+        10: { text: 'Cần gom hàng', payment: true, prepaid: true},
+        20: { text: 'Đã xác nhận', update: true, split: true, prepaid: true},
+        30: { text: 'Đã duyệt', payment: true, prepaid: true},
+        31: { text: 'Đã tách', payment: true, prepaid: true},
+        32: { text: 'Đã yêu cầu XK', payment: true, prepaid: true},
+        40: { text: 'Đã xuất một phần', payment: true},
         50: { text: 'Đã xuất kho', payment: true},
         60: { text: 'Đang giao', payment: true},
         61: { text: 'Đã giao', payment: true},
         62: { text: 'Bị trả lại', payment: true},
+        63: { text: 'Đã giao một phần', payment: true},
         80: { text: 'Hoàn thành', payment: true},
         90: { text: 'Hủy'},
     }
@@ -49,10 +54,14 @@ const status_flow = [
     //{from: status.APPROVED, to: status.REQUESTED, perm: auth.ORDER_COMPLETE},
     {from: status.SPLITTED, to: status.APPROVED, perm: auth.ORDER_APPROVE},
     {from: status.REQUESTED, to: status.ISSUED, perm: auth.ORDER_COMPLETE},
+    {from: status.REQUESTED, to: status.ISSUED_PARTLY, perm: auth.ORDER_COMPLETE},
+    {from: status.ISSUED_PARTLY, to: status.ISSUED, perm: auth.ORDER_COMPLETE},
     {from: status.ISSUED, to: status.SHIP_STARTED, perm: auth.ORDER_COMPLETE},
     {from: status.ISSUED, to: status.SHIP_COMPLETED, perm: auth.ORDER_COMPLETE},
     {from: status.SHIP_STARTED, to: status.SHIP_COMPLETED, perm: auth.ORDER_COMPLETE},
     {from: status.SHIP_STARTED, to: status.SHIP_RETURNED, perm: auth.ORDER_COMPLETE},
+    {from: status.SHIP_STARTED, to: status.SHIP_PARTLY, perm: auth.ORDER_COMPLETE},
+    {from: status.SHIP_PARTLY, to: status.SHIP_COMPLETED, perm: auth.ORDER_COMPLETE},
     {from: status.SHIP_COMPLETED, to: status.COMPLETED, perm: auth.ORDER_COMPLETE},
     {from: status.SHIP_RETURNED, to: status.COMPLETED, perm: auth.ORDER_COMPLETE},
     {from: status.REQUESTED, to: status.CANCELED, perm: auth.ORDER_CANCEL},
@@ -192,10 +201,21 @@ class SaleOrder extends Model {
             text: `UPDATE sale_order SET received=received+$2 WHERE id=$1 RETURNING received, total_receivable`,
             values: [id, amount]
         })
+        let r = rs.rows[0];
+        if (r.received < 0){
+            throw new Error('Không thể thanh toán âm');
+        }else if (r.received > r.total_receivable){
+            throw new Error('Không thể thanh toán nhiều hơn giá trị đơn hàng');
+        }else if (r.received == r.total_receivable){
+            await this._write({id, payment_status: payment_status.COMPLETED}, {_client: client});
+        }else {
+            await this._write({id, payment_status: payment_status.PARTIALLY_PAID}, {_client: client});
+        }
         return rs.rows[0];
     }
 
     async payment_complete(id, args){
+        throw new Error("Hãy dùng tính năng thanh toán công nợ.");
         const {amount, notes} = args;
         if (amount && amount > 0){
             let order = await this.findById(id);
@@ -365,11 +385,11 @@ class SaleOrder extends Model {
     }
     _calc_cost(lines){
         return lines.reduce((prev, cur) => {
-            cur.vat = Math.floor(cur.vat * 100) / 100;
+            cur.vat = utils.round(cur.vat, 2);
             if (cur.discount_rate > 0){
-                cur.discount = Math.floor(cur.discount_rate * 100) * cur.price / 10000
+                cur.discount = utils.round(cur.discount_rate * cur.price / 100, 2);
             }
-            return prev + (cur.price - cur.discount) * cur.quantity * (1 + cur.vat / 100);
+            return utils.round(prev + (cur.price - cur.discount) * cur.quantity * (1 + cur.vat / 100), 2);
         }, 0);
     }
     async update_receivables(data){
@@ -443,14 +463,14 @@ class SaleOrder extends Model {
         //before discount
         data.total_cost = this._calc_cost(lines);
         if (data.discount_rate > 0){
-            data.discount = data.total_cost * Math.floor(data.discount_rate * 100) / 10000
+            data.discount = data.total_cost * utils.round(data.discount_rate / 100, 2);
         }else if (!data.discount){
             data.discount = 0;
         }
         if (data.discount > data.total_cost){
             throw new Error('Giá trị khuyến mại lớn hơn đơn hàng');
         }
-        data.total_receivable = data.total_cost + data.receivables.reduce((prev, item) => { return prev + item.amount}, 0) - data.discount;
+        data.total_receivable = utils.round(data.total_cost + data.receivables.reduce((prev, item) => { return prev + item.amount}, 0) - data.discount, 2);
 
         //prepare lines
         let unchanged_ids = lines.filter(l => l.id).map(l => l.id);
@@ -584,6 +604,7 @@ class SaleOrder extends Model {
             if (record.status){
                 let _status = status._properties[record.status];
                 record.status_text = _status ? _status.text : record.status;
+                record._status = _status;
             }
             if (record.payment_method){
                 record.payment_method_text = payment_method._properties[record.payment_method].text;
@@ -651,23 +672,44 @@ class SaleOrder extends Model {
                 });
             }
             record.receivables = await Receivable.search([['order_id', '=', record.id]]);
-            record.next_status = status_flow.filter(s => s.from == record.status && s.to != status.DRAFT).map(s => {
+            record.next_status = status_flow.filter(s => s.from == record.status 
+                && s.to != status.DRAFT
+                && s.to != status.ISSUED_PARTLY).map(s => {
                 return {
                     id: s.to,
                     text: status._properties[s.to].text
                 }
             })
-            let invmap = await OrderInv.first([['id', '=', record.id]]);
-            if (invmap){
-                record.inventories = await Inv.search([['id', '=', invmap.inventory]]);
-                for(let i of record.inventories){
-                    let d = await Inv.get_effective_date(i.id);
-                    i.ship_date = d.ship_date;
-                    i.receive_date = d.receive_date;
-                }
-            }
+            record.inventories = await this._get_inventory(record.id);
         }
         return records;
+    }
+
+    async _get_inventory(order){
+        const OrderInv = this.db.getModel('sale.order.inventory');
+        const Inv = this.db.getModel('wh.inventory', {user: {username: 'system', admin: true}});
+        let rs = await this.pool.query({
+            text: `SELECT inv.* FROM
+            wh_inventory inv 
+            JOIN sale_liability lia ON lia.inventory = inv.id
+            WHERE lia.sale_order = $1`,
+            values: [order]
+        })
+        let inv = rs.rows;
+        let invmap = await OrderInv.first([['id', '=', order]]);
+        if (invmap){
+            let more = await Inv.first([['id', '=', invmap.inventory]]);
+            if (more){
+                inv.push(more);
+            }
+        }
+        for(let i of inv){
+            let d = await Inv.get_effective_date(i.id);
+            i.status_text = Inv.status_text(i.status);
+            i.ship_date = d.ship_date;
+            i.receive_date = d.receive_date;
+        }
+        return inv;
     }
 
     async _split_write(data, options){
@@ -870,6 +912,9 @@ class SaleOrder extends Model {
         const OrderInv = this.db.getModel("sale.order.inventory", this.context);
         const StorerUser = this.db.getModel('wh.storer.user', this.context);
         const History = this.db.getModel('sale.order.history');
+        const Liability = this.db.getModel('sale.liability', this.context);
+        const LiabilityLine = this.db.getModel('sale.liability.line');
+        const Payment = this.db.getModel('lia.customer.payment_detail');
 
         let blackhole = await Warehouse.search([['type', '=', 'blackhole']]);
         if (blackhole.length){
@@ -893,6 +938,21 @@ class SaleOrder extends Model {
             throw new Error('Đơn hàng đã tạo yêu cầu xuất kho');
         }
 
+        let lines = opts.lines;
+        if (!lines || !lines.length){
+            throw new Error('Chưa chọn sản phẩm')
+        }
+        
+        let created = await LiabilityLine.count_created(order.id);
+        for(let line of lines){
+            //parse number and round to 2 digits
+            line.quantity = utils.round(line.quantity, 2);
+            let c = created.find(l => l.id == line.order_line_id);
+            if (c && c.quantity + line.quantity > c.qty_max){
+                throw new Error('Số lượng vượt quá số lượng trong đơn hàng');
+            }
+        }
+
         let _client = opts._client || (await this.pool.connect());
         try{
             await _client.query("BEGIN");
@@ -902,8 +962,8 @@ class SaleOrder extends Model {
                 notes: order.notes,
                 destination: blackhole,
                 source: opts.source,
-                lines: order.lines.map(l => {
-                  return {status: 1, product: l.product, unit: l.unit, quantity: l.quantity, price: l.price}
+                lines: lines.map(l => {
+                  return {status: 1, product: l.product, unit: l.unit_id, quantity: l.quantity, price: l.price}
                 }),
                 type: 20,
                 carrier:{"driver":"","phone":""},
@@ -915,7 +975,55 @@ class SaleOrder extends Model {
                 operation: Inventory.operations.SHIP.id,
                 delivery_date: order.expected_delivery,
             }, {_client});
-            await OrderInv.write({id, inventory: inv.id}, {_client});
+            //await OrderInv.write({id, inventory: inv.id}, {_client});
+            if (order.discount_rate){
+                let discount = utils.round(order.discount_rate * Liability._calc_cost(lines) / 100, 2);
+                lines.push({
+                    code: 'CK', name: `Chiết khấu ${order.discount_rate}%`, quantity: 1, unit: '', price: -discount, vat: 0, discount: 0, discount_rate: 0
+                });
+            }
+            //neu la phieu dau tien, lay thu khac vao day
+            let lcount = await Liability.count([['sale_order', '=', order.id]], {_client});
+            if (lcount < 1){
+                for(let r of order.receivables){
+                    lines.push({
+                        code: r.category, name: r.reason, quantity: 1, unit: '', price: r.amount, vat: 0, discount: 0, discount_rate: 0
+                    })
+                }
+            }
+            //kiem tra xem đơn này còn đặt cọc không.
+            let lia = await Liability.write({
+                owner: order.owner,
+                notes: '',
+                sale_order: order.id,
+                inventory: inv.id,
+                lines,
+            }, {_client});
+            let lia_amount = Liability._calc_cost(lines);
+
+            let prepaid = await Payment.get_prepaid(order.id);
+            for(let p of prepaid){
+                if (lia_amount < p.amount){
+                    await Liability._increase_payment(_client, lia.id, lia_amount);
+                    await Payment.write({id: p.id, amount: p.amount - lia_amount}, {_client});
+                    await Payment.write({
+                        order_id: order.id,
+                        sale_liability: lia.id,
+                        amount: lia_amount,
+                        reference: order.code,
+                        payment: p.payment,
+                    }, {_client});
+                    break;
+                }else{
+                    await Liability._increase_payment(_client, lia.id, p.amount);
+                    await Payment.write({id: p.id, sale_liability: lia.id}, {_client});
+                    lia_amount -= p.amount;
+                    if (lia_amount <= 0){
+                        break;
+                    }
+                }
+            }
+
             if (opts.create_tporder){
                 const InvLine = this.db.getModel('wh.inventory.line', this.context);
                 const SaleTpOrder = this.db.getModel('sale.tp.order');
@@ -962,9 +1070,13 @@ class SaleOrder extends Model {
                     lines
                 }, {_client});
                 //map
-                await SaleTpOrder.write({id: tpo.id, sale_order: order.id}, {_client});
+                await SaleTpOrder.write({tp_order: tpo.id, sale_order: order.id}, {_client});
             }
-            await super.write({id: id, status: status.REQUESTED}, {_client});
+            if (order.status != status.REQUESTED 
+                && order.status != status.ISSUED_PARTLY
+                && order.status != status.ISSUED){
+                await super.write({id: id, status: status.REQUESTED}, {_client});
+            }
             await History.write({
                 order_id: id,
                 category: 'update-status',

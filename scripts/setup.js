@@ -108,6 +108,7 @@ const database = {
                     if (models.length){
                         for(let m of models){
                             await app.db.getModel(m).sync();
+                            console.log('Sync', m, 'OK');
                         }
                     }else{
                         await app.db.sync();

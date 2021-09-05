@@ -26,6 +26,11 @@ block main
             h3.kt-portlet__head-title #{title}
 
         .kt-portlet__body
+          if user.force_change_password
+            .alert.alert-warning(role="alert")
+              .alert-icon 
+                i.flaticon-warning
+              .alert-text Bạn cần đổi mật khẩu để tiếp tục sử dụng hệ thống. Chọn "Acctions &gt; Đổi mật khẩu" để thực hiện.
           .kt-form.kt-form--label-right
             .form-group
               label Tên đăng nhập

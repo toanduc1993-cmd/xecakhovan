@@ -1,0 +1,12 @@
+#dl_payment.modal(data-backdrop='static', aria-hidden='false')
+  .modal-dialog.modal-xl
+    .modal-content
+      .modal-header
+        h5.modal-title Thanh toán
+        button.close(type='button', data-dismiss='modal', aria-hidden='true')
+      .modal-body
+        supplier-payment(:supplier="model.supplier", :owner="model.owner", :order_id="model.id", ref="dlpay")
+                      
+      .modal-footer
+        button.btn.btn-primary(type='button', @click="dlpay_pay") Xác nhận
+        button.btn.btn-default(type='button', data-dismiss='modal') Đóng

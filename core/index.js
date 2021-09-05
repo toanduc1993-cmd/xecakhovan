@@ -156,15 +156,17 @@ SagaApp.prototype.start = async function () {
         let server = this.startExpress(db, _modules.router)
         server.listen(this.config.port);
         function shutDown() {
-            console.log("closing server");
+            db.emit('effects:close', {});//fire signal to end all server sent event so we can restart
             server.close(e => {
+                console.log("http server closed");
                 if (e){
-                    console.log("error while shutdown")
+                    console.log("error while shutdown", e)
                     process.exit(1);
                 }else{
-                    console.log("closing database");
-                    db.disconnect();
-                    process.exit(0);
+                    db.disconnect().then(e => {
+                        console.log("database closed", e);
+                        process.exit(0);
+                    });
                 }
             })
         }

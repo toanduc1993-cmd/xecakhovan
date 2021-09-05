@@ -29,7 +29,12 @@ class WhWarehouse extends Model {
             write: auth.MANAGE.id
         }
     }
-    
+    /**
+     * Return the first blackhole store
+     */
+    async get_blackhole(){
+        return this.first([['type', '=', this.Types.BLACKHOLE.id]]);
+    }
     async write(args, options){
         return super.write(args, options);
     }

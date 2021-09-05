@@ -15,6 +15,7 @@ class User extends Model {
             last_login: {datatype: "TIMESTAMP"},
             party_id: {datatype: DATATYPES.INTEGER, relationship: {model: party}, required: true, unique: true},
             is_external: {datatype: DATATYPES.BOOLEAN, required: true, label: "Portal User"},
+            force_change_password: {datatype: "BOOLEAN", label: "Phải đổi mật khẩu", default: false},
         }, db)
         this.roles = new Model("account_role", {
             role_id: {pk: true, datatype: 'integer', relationship: {model: 'role', ondelete: 'CASCADE'}},
@@ -67,7 +68,23 @@ class User extends Model {
     last_login(id){
         return super.write({id: id, last_login: new Date()})
     }
-    
+    async check_password_policy(pass){
+        const Settings = this.db.getModel('res.setting');
+        let settings = await Settings.read_to_object('sys.password.policy');
+        settings = Object.assign({
+            'sys.password.policy.length': 10,
+            'sys.password.policy.blacklist': '12345'
+        }, settings);
+        if (pass.length < parseInt(settings['sys.password.policy.length'])){
+            throw new Error("Mật khẩu phải dài ít nhất 10 ký tự");
+        }
+        const blacklist = settings['sys.password.policy.blacklist'].split(';').filter(i => i != '');
+        for(let b of blacklist){
+            if (pass.indexOf(b) >= 0){
+                throw new Error('Mật khẩu chứa cụm từ không an toàn');
+            }
+        }
+    }
     async write(args, options){
         options = options || {};
         if (!options.create_admin){
@@ -78,6 +95,7 @@ class User extends Model {
             delete args.admin;
         }
         if (args.password){
+            await this.check_password_policy(args.password);
             args.password = this.auth.hash(args.password);
         }else{
             delete args.password;
@@ -121,6 +139,7 @@ class User extends Model {
             return user;
         }catch(e){
             await _client.query("ROLLBACK");
+            console.log(e);
             throw e;
         }finally {
             _client.release();
