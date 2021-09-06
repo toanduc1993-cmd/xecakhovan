@@ -206,6 +206,16 @@ block main
                     td.text-right
                       strong {{$fn.format.money(total_cost + sum_spendables)}}
                     td
+                  tr
+                    td
+                    td(colspan="6")
+                      strong Đã chi
+                    td
+                    td
+                    td
+                    td.text-right
+                      strong {{$fn.format.money(model.payment_total || 0)}}
+                    td
             .row
               .col-4 
                 .form-group

@@ -375,7 +375,7 @@ class PurchaseOrder extends Model {
         let records = await this.search(domains, options);
         const Line = this.db.getModel('pu.order.line');
         const Spendable = this.db.getModel('pu.spendable');
-        const Inv = this.db.getModel('wh.inventory', {user: {username: 'system', admin: true}});
+        const PaymentDetail = this.db.getModel('lia.supplier.payment_detail');
         for(let i=0; i<records.length; i++){
             let record = records[i];
             record._editable = status._properties[record.status].update;
@@ -394,6 +394,8 @@ class PurchaseOrder extends Model {
                 orderBy: 'id ASC'
             });
             record.inventories = await this._get_inventory(record.id);
+            record.payments = await PaymentDetail.get_order_payment(record.id);
+            record.payment_total = record.payments.reduce((prev, p) => { return prev + p.amount}, 0);
         }
         return records;
     }

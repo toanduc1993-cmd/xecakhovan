@@ -30,6 +30,14 @@ class LiaFundTransferDetail extends Model {
             ]
         });
     }
+
+    async get_order_payment(order_id){
+        return this.search([['order_id', '=', order_id], ['amount', '>', 0], ['payment.deleted', '=', false]], {
+            joins: [
+                {to: 'lia.supplier.payment', by: 'payment', as: 'payment'}
+            ]
+        });
+    }
 }
 
 module.exports = LiaFundTransferDetail;

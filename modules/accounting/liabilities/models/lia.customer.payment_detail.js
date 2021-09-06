@@ -18,11 +18,20 @@ class LiaFundTransferDetail extends Model {
         return {
             read: auth.VIEW,
             write: auth.PAYMENT,
+            get_order_payment: auth.VIEW,
         }
     }
 
     async get_prepaid(order_id){
         return this.search([['order_id', '=', order_id], ['sale_liability', '=', 0], ['amount', '>', 0], ['payment.deleted', '=', false]], {
+            joins: [
+                {to: 'lia.customer.payment', by: 'payment', as: 'payment'}
+            ]
+        });
+    }
+
+    async get_order_payment(order_id){
+        return this.search([['order_id', '=', order_id], ['amount', '>', 0], ['payment.deleted', '=', false]], {
             joins: [
                 {to: 'lia.customer.payment', by: 'payment', as: 'payment'}
             ]

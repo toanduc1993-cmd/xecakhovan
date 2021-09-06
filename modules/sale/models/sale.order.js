@@ -629,8 +629,7 @@ class SaleOrder extends Model {
         const Line = this.db.getModel('sale.order.line');
         const Parent = this.db.getModel('sale.order.parent');
         const Receivable = this.db.getModel('sale.receivable');
-        const OrderInv = this.db.getModel('sale.order.inventory');
-        const Inv = this.db.getModel('wh.inventory', {user: {username: 'system', admin: true}});
+        const PaymentDetail = this.db.getModel('lia.customer.payment_detail');
         for(let i=0; i<records.length; i++){
             let record = records[i];
             record._editable = status._properties[record.status].update;
@@ -681,6 +680,8 @@ class SaleOrder extends Model {
                 }
             })
             record.inventories = await this._get_inventory(record.id);
+            record.payments = await PaymentDetail.get_order_payment(record.id);
+            record.payment_total = record.payments.reduce((prev, p) => { return prev + p.amount}, 0);
         }
         return records;
     }
