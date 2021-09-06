@@ -33,17 +33,33 @@ block main
     .col-md-12
       datasource(model=modelId, ref="datasource", :domains="domains", :options="options")
         template(v-slot:default="data")
-          .kt-portlet#table_main
+          each group in groups
+            .kt-portlet
+              .kt-portlet__head
+                .kt-portlet__head-label
+                  h3.kt-portlet__head-title #{group}
+                .kt-portlet__head-toolbar 
+                  .kt-portlet__head-actions
+              .kt-portlet__body
+                .kt-section
+                  .kt-section__content
+                    .row
+                      .col(v-for="item in rplist(data.items, '"+group+"')")
+                        a.kt-app-grid(:href="url(item)")
+                          .kt-app__icon
+                            i(class='fa fa-chart-bar')
+                          .kt-app__name {{item.name}}
+          .kt-portlet
             .kt-portlet__head
               .kt-portlet__head-label
-                h3.kt-portlet__head-title #{title}
+                h3.kt-portlet__head-title #{group || 'Báo cáo khác'}
               .kt-portlet__head-toolbar 
                 .kt-portlet__head-actions
             .kt-portlet__body
               .kt-section
                 .kt-section__content
                   .row
-                    .col(v-for="item in data.items")
+                    .col(v-for="item in rplist(data.items, null)")
                       a.kt-app-grid(:href="url(item)")
                         .kt-app__icon
                           i(class='fa fa-chart-bar')
@@ -91,6 +107,7 @@ block script
       data: {
         busy: false,
         options: {
+          orderBy: 'display_index ASC'
         },
         domains: [],
         modelId: '#{modelId}',
@@ -104,6 +121,10 @@ block script
         this.search();
       },
       methods: {
+        rplist(data, group){
+          console.log(data, group);
+          return data.filter(d => d.group_label == group);
+        },
         search: function(){
           this.$refs.datasource.read();
         },

@@ -16,6 +16,8 @@ class PurchaseTpOrder extends Model {
             fields: {datatype: DATATYPES.JSON, label: "Trường", required},
             joins: {datatype: DATATYPES.JSON, label: "Join", required},
             domains: {datatype: DATATYPES.JSON, label: "Điều kiện", required},
+            group_label: {datatype: DATATYPES.STRING, label: "Nhóm"},
+            display_index: {datatype: DATATYPES.INTEGER, label: "Thứ tự", default: 0},
         }, db);
     }
 
@@ -28,13 +30,16 @@ class PurchaseTpOrder extends Model {
     }
 
     models(){
-        console.log(this.db.models);
         return this.db.models.map(m => {
             return {
                 id: m,
                 text: m
             }
         });
+    }
+
+    groups(){
+        return this.search([], {fields: ['group_label'], distinct: true, orderBy: ''});
     }
 }
 

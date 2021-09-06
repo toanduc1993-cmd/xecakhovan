@@ -5,7 +5,11 @@ const _actions = require('./auth');
 ctrl.startpage = async function (req, res, next) {
     try {
         req.required(_actions.VIEW);
-        res.render('report:basic/list');
+
+        const Basic = req.db.getModel('rp.basic');
+        const groups = await Basic.groups();
+
+        res.render('report:basic/list', {groups: groups.map(g => g.group_label).filter(g => !!g)});
     } catch (e) {
         next(e)
     }

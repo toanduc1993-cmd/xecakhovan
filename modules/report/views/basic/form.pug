@@ -52,12 +52,17 @@ block main
             ul.nav.nav-tabs.nav-tabs-line(role='tablist')
               li.nav-item
                 a.nav-link.active(data-toggle='tab', href='#kt_tabs_1', role='tab') Chung
+              li.nav-item
+                a.nav-link(data-toggle='tab', href='#kt_tabs_2', role='tab') Khác
             .sidebar.scrollbar
               .tab-content
                 #kt_tabs_1.tab-pane.active(role='tabpanel')
                   .form-group 
                     label Tên 
                     input.form-control(type="text", v-model="model.name")
+                  .form-group 
+                    label Nhóm 
+                    input.form-control(type="text", v-model="model.group_label")
                   .form-group
                     label Main Model
                     model-select(model="rp.basic", method="models", v-model="model.model", label="text", @change="model_change")
@@ -76,6 +81,10 @@ block main
                   .form-group
                     label Trường thời gian
                     input.form-control(type="text", v-model="model.timestamp")
+                #kt_tabs_2.tab-pane(role='tabpanel')
+                  .form-group 
+                    label Thứ tự 
+                    input.form-control(type="text", v-model.number="model.display_index")
           .col
             .my-datatable#lines
               datasource(:model="model.model", ref="datasource", :domains="domains", :options="ds_options")
@@ -530,6 +539,8 @@ block script
             timestamp: this.model.timestamp,
             name: this.model.name,
             model: this.model.model,
+            group_label: this.model.group_label,
+            display_index: this.model.display_index,
           };
           if (save_as){
             args.id = 0;
