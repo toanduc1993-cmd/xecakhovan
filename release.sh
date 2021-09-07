@@ -1,6 +1,5 @@
 #!/bin/bash
 
-set -x
 set -e
 
 release_type=${1}

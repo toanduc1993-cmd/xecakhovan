@@ -1486,6 +1486,9 @@ class WhInventory extends Model {
         const SOMap = this.db.getModel('sale.order.inventory');
         const History = this.db.getModel('wh.invt.history');
         const Customer = this.db.getModel('wh.customer');
+        const SaleLia = this.db.getModel('sale.liability');
+        const POLia = this.db.getModel('pu.liability');
+
         let inventories = await this.search(domains, {
             includes: ['supplier', 'support', 'source', 'destination'],
             fields: ['wh_inventory.*', 
@@ -1495,6 +1498,10 @@ class WhInventory extends Model {
             ]
         });
         let rows = [];
+        const PO = this.db.getModel('pu.order', this.context);
+        const PLine = this.db.getModel('pu.order.line');
+        const SO = this.db.getModel('sale.order', this.context);
+        const SLine = this.db.getModel('sale.order.line');
         for(let inv of inventories){
             let buyer = await this.buyers().first([['wh_inventory_buyer.id', '=', inv.id]]);
             let customer = {};
@@ -1507,19 +1514,27 @@ class WhInventory extends Model {
             }
             let order = {}, order_lines = [];
             try{
-                let pomap = await POMap.first([['inventory', '=', inv.id]]);
-                if (pomap){
-                    const PO = this.db.getModel('pu.order', this.context);
-                    const Line = this.db.getModel('pu.order.line');
-                    order = await PO.findById(pomap.id);
-                    order_lines = await Line.search([['order_id', '=', order.id]]);
+                let polia = await POLia.first([['inventory', '=', inv.id]]);
+                if (polia){
+                    order = await PO.findById(polia.purchase_order);
+                    order_lines = await PLine.search([['order_id', '=', order.id]]);
                 }else{
-                    let somap = await SOMap.first([['inventory', '=', inv.id]]);
-                    if (somap){
-                        const SO = this.db.getModel('sale.order', this.context);
-                        const Line = this.db.getModel('sale.order.line');
-                        order = await SO.findById(somap.id);
-                        order_lines = await Line.search([['order_id', '=', order.id]]);
+                    let solia = await SaleLia.first([['inventory', '=', inv.id]]);
+                    if (solia){
+                        order = await SO.findById(solia.sale_order);
+                        order_lines = await SLine.search([['order_id', '=', order.id]]);
+                    }else{
+                        let pomap = await POMap.first([['inventory', '=', inv.id]]);
+                        if (pomap){
+                            order = await PO.findById(pomap.id);
+                            order_lines = await PLine.search([['order_id', '=', order.id]]);
+                        }else{
+                            let somap = await SOMap.first([['inventory', '=', inv.id]]);
+                            if (somap){
+                                order = await SO.findById(somap.id);
+                                order_lines = await SLine.search([['order_id', '=', order.id]]);
+                            }
+                        }
                     }
                 }
             }catch(e){
