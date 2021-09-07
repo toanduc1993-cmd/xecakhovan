@@ -365,6 +365,7 @@ block script
         export_excel(){
           let vm = this;
           if (vm.busy) return;
+          toastr.info('Đang xử lý...', '', {timeOut: 0, extendedTimeOut: 0})
           vm.busy = true;
           this.$http.post('#{url("common-export-excel")}', {
               model: this.model.model, 
@@ -379,9 +380,11 @@ block script
                 link.download = this.model.name + '.xlsx';
                 link.click();
               })
+              toastr.clear();
           }).catch(function(res){
               toastr.error("failed");
               vm.busy = false;
+              toastr.clear();
           });
         },
         field_options(){

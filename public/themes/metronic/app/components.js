@@ -1327,6 +1327,7 @@ Vue.component("print-dialog", {
       this.dialog = true;
     },
     _print: function(f){
+      toastr.info('Đang tải file, vui lòng chờ...')
       if (this.onprint && typeof this.onprint == 'function'){
         return this.onprint(this.template, f == 2 ? 'pdf' : 'excel');
       }
