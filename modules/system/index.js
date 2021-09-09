@@ -110,6 +110,9 @@ const logs = require('./logs');
 rt.get('sys-log', '/logs', logs.list);
 rt.get('sys-import', '/import', user.import);
 
+const controller = require('./controller');
+rt.get('sys-my-notification', '/my/notifications', controller.notifications);
+
 const fs = require('fs');
 rt.get('sys-get', '/:folder/:file', function(req, res, next){
     try {

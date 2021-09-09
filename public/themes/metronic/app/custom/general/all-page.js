@@ -54,16 +54,10 @@ var app = new Vue({
         },
         load(){
             var vm = this;
-            this.$http.post(resources.EXECUTE, {
-                model: 'sys.notification',
-                method: 'mine',
-                args: [],
-            }).then(res => {
-                if (res.body.ok){
-                    vm.notifications = res.body.result.notifications;
-                    vm.new_count = res.body.result.new_count;
-                    __event.emit('notification_loaded', res.body.result);
-                }
+            this.$http.get('/system/my/notifications').then(res => {
+                vm.notifications = res.body.notifications;
+                vm.new_count = res.body.new_count;
+                __event.emit('notification_loaded', res.body);
             }, res => {
 
             })

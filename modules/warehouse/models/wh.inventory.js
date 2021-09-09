@@ -615,6 +615,23 @@ class WhInventory extends Model {
                 let rs = await this.write(inv_receive);
                 let lines = await this.lines().search([['inventory', '=', rs.id]]);
                 await this.receive(rs.id, lines);
+                inv_receive = await this.findById(rs.id);
+                //create notification
+                const Map = this.db.getModel('wh.warehouse.user');
+                const Noti = this.db.getModel('sys.notification');
+                let users = await Map.users(inv_receive.destination, inv_receive.owner);
+                for(let user of users){
+                    await Noti.write({
+                        message: `Kho ${user.wh_name} phát sinh đơn đổi chủ hàng: ${inv_receive.code}`,
+                        receiver: user.u_id,
+                        is_read: false,
+                        target_url: '#',
+                        meta: {
+                            oid: 'wh.warehouse.' + inv_receive.destination,
+                            url: {name: 'wh-inv-form', params: {operation: 'auto', id: inv_receive.id}}
+                        }
+                    })
+                }
             } catch (error) {
                 console.log(error);
             }

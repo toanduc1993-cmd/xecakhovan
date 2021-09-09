@@ -35,6 +35,24 @@ class WhWarehouseUser extends Model {
         return false;
     }
 
+    /**
+     * Lay cac user duoc gan vao chu hang va kho
+     * @param {Integer} warehouse Warehouse ID
+     * @param {Integer} owner Owner ID
+     * @returns {Array<Object>}
+     */
+    async users(warehouse, owner){
+        let users = await this.search([['warehouse', '=', warehouse], ['s.storer', '=', owner]], {
+            joins: [
+                {to: 'wh.storer.user', by: 'party', column: 'party', as: 's'},
+                {to: 'user', by: 'party', column: 'party_id', as: 'u'},
+                {to: 'wh.warehouse', by: 'warehouse', as: 'wh'},
+            ],
+            fields: ['u.id', 'wh.name']
+        });
+        return users;
+    }
+
     async mine(){
         if (this._user_can(auth.ALL_WAREHOUSE)){
             const Warehouse = this.db.getModel('wh.warehouse');
