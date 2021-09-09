@@ -2,11 +2,11 @@ Vue.filter('number', function (value) {
     if (!value || isNaN(value)){
         return '-';
     }
-    if (typeof source === 'string'){
-        source = parseFloat(source);
+    if (typeof value === 'string'){
+        value = parseFloat(value);
     }
     var format = '0,0.[00]';
-    return numeral(source).format(format);
+    return numeral(value).format(format);
 });
 Vue.filter('date', function (value) {
     if (!value){ return ""; }
