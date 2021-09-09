@@ -108,7 +108,7 @@ block script
           fields: ['sale_quotation.*', 'owner.name', 'customer.name'],
         },
         domains: [],
-        search_fields: ['sale_quotation.code', 'sale_quotation.customer_name'],
+        search_fields: ['sale_quotation.code', 'customer.name'],
         modelId: '#{modelId}',
         modal: {
           title: "",
