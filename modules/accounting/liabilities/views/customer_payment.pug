@@ -45,7 +45,7 @@ script(type="text/x-template", id="tpl-customer-payment")
               td.text-right {{item.total_receivable | number}}
               td.text-right {{item.remain | number}}
               td.editable 
-                cleave(numeral="true", v-model.number="item.amount").text-right
+                cleave(numeral="true", vnstyle="true", v-model.number="item.amount").text-right
             tr
               td(colspan=4) 
                 strong Tổng trả đơn hàng

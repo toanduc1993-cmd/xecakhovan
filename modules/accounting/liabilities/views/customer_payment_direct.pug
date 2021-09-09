@@ -18,7 +18,7 @@ script(type="text/x-template", id="tpl-customer-payment-direct")
       .form-group.row
         label.col-md-2.col-form-label Thu từ khách 
         .col-md-4
-          cleave.form-control.text-right(numeral="true", v-model.number="model.amount")
+          cleave.form-control.text-right(numeral="true", vnstyle="true", v-model.number="model.amount")
         label.col-md-2.col-form-label Còn tài khoản
         .col-md-4
           input.form-control.text-right(readonly, :value="lib.balance | number")

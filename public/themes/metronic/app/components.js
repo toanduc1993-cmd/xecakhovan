@@ -1527,7 +1527,7 @@ Vue.component('cleave', {
       default: () => ({})
     },
     numeral: {type: Boolean, default: false},
-    vnstyle: {type: Boolean, default: false},
+    vnstyle: {type: Boolean, default: true},
     raw: {
       type: Boolean,
       default: true

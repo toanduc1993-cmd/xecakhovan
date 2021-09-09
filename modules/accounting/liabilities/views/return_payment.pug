@@ -9,7 +9,7 @@ script(type="text/x-template", id="tpl-return-payment")
       .form-group.row
         label.col-md-2.col-form-label Số tiền chi
         .col-md-4
-          cleave.form-control.text-right(numeral="true", v-model.number="model.amount", @input="amount_change")
+          cleave.form-control.text-right(numeral="true", vnstyle="true", v-model.number="model.amount", @input="amount_change")
         label.col-md-2.col-form-label Phương thức TT
         .col-md-4
           select.form-control(v-model="model.payment_method")
@@ -36,7 +36,7 @@ script(type="text/x-template", id="tpl-return-payment")
               td.text-right {{item.total_receivable | number}}
               td.text-right {{item.remain | number}}
               td.editable 
-                cleave(numeral="true", v-model.number="item.amount").text-right
+                cleave(numeral="true", vnstyle="true", v-model.number="item.amount").text-right
             tr
               td(colspan=4) 
                 strong Tổng chi
