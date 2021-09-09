@@ -5,7 +5,7 @@ Vue.filter('number', function (value) {
     if (typeof source === 'string'){
         source = parseFloat(source);
     }
-    format = format || '0,0.[00]';
+    var format = '0,0.[00]';
     return numeral(source).format(format);
 });
 Vue.filter('date', function (value) {
