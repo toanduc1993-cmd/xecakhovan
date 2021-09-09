@@ -159,6 +159,9 @@ Vue.component('search-box', {
       var f = this.cols.find(f => f.name == args.field) || {
         label: args.field
       };
+      if (typeof args.value == 'string'){
+        args.value = args.value.trim();
+      }
       this.domains.push({
         label: f.label || f.name,
         field: args.field,
@@ -225,6 +228,7 @@ Vue.component('search-box', {
         domains.unshift([f, '<', this.dates.end]);
       }
       if (this.keyword){
+        this.keyword = this.keyword.trim();
         for(var i=0; i<this.searchFields.length-1; i++){
           domains.push("|")
         }
