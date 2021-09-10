@@ -60,10 +60,10 @@ block main
                         td {{item.code}}
                         td {{item.name}}
                         td.text-right {{item.instock | number}}
-                        td.text-right.pointer(@click="dlorder_show(item)") {{item.qty_base}}
+                        td.text-right.pointer(@click="dlorder_show(item)") {{$fn.format.number(item.qty_base)}}
                         td {{item.unit_name}}
-                        td {{item.purchasing.qty_base}}
-                          span(v-for="o in item.purchasing.orders") <br/> {{o.code}} ({{o.quantity}})
+                        td {{$fn.format.number(item.purchasing.qty_base)}}
+                          span(v-for="o in item.purchasing.orders") <br/> {{o.code}} ({{$.format.number(o.quantity)}})
 
   el-dialog(title="Đơn hàng", :visible.sync="dlorder.visible")
     table.table.table-striped
