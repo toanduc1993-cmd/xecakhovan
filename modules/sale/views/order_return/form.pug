@@ -113,7 +113,7 @@ block main
                     td.text-right {{item.quantity | number}}
                     td(v-if="disabled").text-right {{item.quantity_returned | number}}
                     td(v-if="disabled").text-right.editable
-                      cleave(v-model.number="item.quantity_return", :options="{numeral: true}", v-if="disabled").text-right
+                      cleave(v-model.number="item.quantity_return", numeral="true", v-if="disabled").text-right
                     td(v-if="!disabled").text-right {{item.quantity_return | number}}
                     td {{item.unit_display_name}}
                     td.text-right {{item.price | number}}

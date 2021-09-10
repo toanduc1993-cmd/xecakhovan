@@ -81,15 +81,15 @@ block main
       .form-group.row
         label.col-2.col-form-label Tối thiểu
         .col-10
-          cleave.form-control(:options="{numeral: true}", vnstyle='true', v-model="fdialog.form.lower_limit")
+          cleave.form-control(numeral="true", vnstyle='true', v-model="fdialog.form.lower_limit")
       .form-group.row
         label.col-2.col-form-label Tối đa
         .col-10
-          cleave.form-control(:options="{numeral: true}", vnstyle='true', v-model="fdialog.form.upper_limit")
+          cleave.form-control(numeral="true", vnstyle='true', v-model="fdialog.form.upper_limit")
       .form-group.row
         label.col-2.col-form-label Số tháng bán hàng
         .col-10
-          cleave.form-control(:options="{numeral: true}", v-model="fdialog.form.min_mos")
+          cleave.form-control(numeral="true", v-model="fdialog.form.min_mos")
     span(slot="footer")
       button.btn.btn-secondary(@click="fdialog.visible=false") Đóng
       |  

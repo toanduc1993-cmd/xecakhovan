@@ -69,7 +69,7 @@ block main
       .form-group.row
         label.col-2.col-form-label Giá
         .col-10
-          cleave.form-control(:options="{numeral: true}", v-model="fdialog.form.price")
+          cleave.form-control(numeral="true", v-model="fdialog.form.price")
         
     span(slot="footer")
       button.btn.btn-secondary(@click="fdialog.visible=false") Đóng

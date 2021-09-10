@@ -116,7 +116,7 @@ block main
                         model-select(model="product", v-model="item.unit", :domains="item.product", 
                           method="get_units", label="name")
                       td.editable
-                        cleave(v-model.number="item.price", :options="{numeral: true}")
+                        cleave(v-model.number="item.price", numeral="true")
                       td.editable
                         input(v-model.number="item.vat")
                       td.text-right {{cost(item) | number}}
