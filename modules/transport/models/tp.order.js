@@ -242,7 +242,10 @@ class TpOrder extends Model {
                 await Notes.write({
                     oid: 'tp.order:' + order.id,
                     content: changes,
-                }, {_client});
+                }, {
+                    _client,
+                    url: {name: 'tp-orders-form', params: {id: order.id}}
+                });
             }
             await _client.query("COMMIT");
             _client.emit('committed');
@@ -400,7 +403,9 @@ class TpOrder extends Model {
                 await Notes.write({
                     oid: 'tp.order:' + order.id,
                     content: changes,
-                }, {_client});
+                }, {_client, 
+                    url: {name: 'tp-orders-form', params: {id: order.id}}
+                });
             }
             if (should_commit){
                 await _client.query("COMMIT");
