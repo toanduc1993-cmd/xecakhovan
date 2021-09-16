@@ -85,8 +85,8 @@ class WhReport extends Model {
         let owner = 0;
         let own = {};
 
-        if(!isNaN(req.query.owner)) {
-            owner = parseInt(req.query.owner);
+        if(!isNaN(req.query.storer)) {
+            owner = parseInt(req.query.storer);
             const Storer = this.db.getModel('wh.storer', this.context);
             own = await Storer.findById(owner);
         }
@@ -140,7 +140,19 @@ class WhReport extends Model {
                 items: [], warehouse: {}
             }]
         }
-        let arr = [3, warehouse];
+        let params = [3];
+        let _domains = [];
+        _domains.push(['w.warehouse', '=', warehouse]);
+        if (owner > 0){
+            _domains.push('l.owner', '=', owner);
+        }
+        if (req.query.location){
+            _domains.push('w.code', 'STARTS', req.query.location);
+        }
+        if (req.query.product){
+            _domains.push('l.product', '=', parseInt(req.query.product));
+        }
+        let _where = this.db.utils.evalPrefix(_domains, params);
         let sql = `
         WITH l AS (
             SELECT l.owner, l.product, l.location, l.expired_date, SUM(l.qty_instock) as qty_instock 
@@ -154,29 +166,10 @@ class WhReport extends Model {
         JOIN wh_location w ON l.location = w.id
         LEFT JOIN product p ON l.product=p.id
         LEFT JOIN wh_storer s ON s.id = l.owner
-        WHERE w.warehouse=$2 
-        ORDER BY l.product, l.expired_date`
-
-        if(owner > 0) {
-            sql = `
-            WITH l AS (
-                SELECT l.owner, l.product, l.location, l.expired_date, SUM(l.qty_instock) as qty_instock 
-                FROM wh_inventory_line l 
-                WHERE l.qty_instock > 0 AND l.status=$1
-                GROUP BY l.owner, l.product, l.location, l.expired_date
-                )
-            SELECT 
-                l.product, p.name, p.code, qty_instock, l.expired_date, w.code as location, s.name as owner 
-            FROM l
-            JOIN wh_location w ON l.location = w.id
-            LEFT JOIN product p ON l.product=p.id
-            LEFT JOIN wh_storer s ON s.id = l.owner
-            WHERE w.warehouse=$2 AND l.owner = $3
-            ORDER BY l.product, l.expired_date`
-            arr = [3, warehouse, owner];
-        }
+        WHERE ${_where.text} 
+        ORDER BY l.product, l.expired_date`;
         
-        let rows = await this._query(sql, arr);
+        let rows = await this._query(sql, params);
         rows.map(r => {
             r.warehouse = wh.name;
             return r;
