@@ -86,6 +86,7 @@ class ResNotes extends Model {
                 });
             }
         }
+        opts = opts || {};
         args._url = opts.url;
         this.might_follow(args, this.user);
         this.notify_thread_follower(args, this.user)
