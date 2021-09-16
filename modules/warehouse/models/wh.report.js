@@ -144,13 +144,13 @@ class WhReport extends Model {
         let _domains = [];
         _domains.push(['w.warehouse', '=', warehouse]);
         if (owner > 0){
-            _domains.push('l.owner', '=', owner);
+            _domains.push(['l.owner', '=', owner]);
         }
         if (req.query.location){
-            _domains.push('w.code', 'STARTS', req.query.location);
+            _domains.push(['w.code', 'STARTS', req.query.location]);
         }
         if (req.query.product){
-            _domains.push('l.product', '=', parseInt(req.query.product));
+            _domains.push(['l.product', '=', parseInt(req.query.product)]);
         }
         let _where = this.db.utils.evalPrefix(_domains, params);
         let sql = `
