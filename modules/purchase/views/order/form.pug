@@ -584,7 +584,7 @@ block script
           if (!this.dl_req.form.destination){
             return toastr.error('Chưa chọn kho')
           }
-          if (!this.dl_req.form.address){
+          if (this.dl_req.form.create_tporder && !this.dl_req.form.address){
             return toastr.error('Chưa chọn địa chỉ')
           }
 
