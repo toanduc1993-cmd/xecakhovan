@@ -1539,14 +1539,19 @@ Vue.component('cleave', {
       onValueChangedFn: null,
     }
   },
+  created(){
+    if (this.vnstyle){
+      this.options.numeralDecimalMark = ',';
+      this.options.delimiter = '.';
+      if (typeof this.value == 'number'){
+        this.value = $fn.format.number(this.value, '0,0.[000000]')
+      }
+    }
+  },
   mounted() {
     if (this.cleave) return;
     if (this.numeral){
       this.options.numeral = true;
-    }
-    if (this.vnstyle){
-      this.options.numeralDecimalMark = ',';
-      this.options.delimiter = '.';
     }
     this.cleave = new Cleave(this.$el, this.getOptions(this.options));
   },
