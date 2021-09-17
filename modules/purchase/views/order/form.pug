@@ -553,7 +553,7 @@ block script
             let created = res.body.result;
             this.dl_req.form.lines = this.model.lines.map(l => {
               let c = created.find(line => line.id == l.id);
-              let quantity = l.quantity;
+              let quantity = parseFloat(l.quantity);
               if (c){
                 quantity = $fn.round(quantity - c.quantity, 2);
               }
