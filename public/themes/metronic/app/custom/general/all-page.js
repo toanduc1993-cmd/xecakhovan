@@ -69,6 +69,7 @@ var app = new Vue({
     data: {
         busy: false,
         new_noti: false,
+        noti_count: 0,
         _keyup_timeout: null,
         qs_keyword: '',
         qs_result: {
@@ -79,6 +80,7 @@ var app = new Vue({
         var vm = this;
         __event.on('notification_loaded', function(data){
             vm.new_noti = data.new_count > 0;
+            vm.noti_count = data.new_count;
         })
     },
     computed: {

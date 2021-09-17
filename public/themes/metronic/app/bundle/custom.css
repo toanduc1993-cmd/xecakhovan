@@ -55,3 +55,4 @@ td.editable .input-group-text{border: none;}
     padding: 10px 20px;
     line-height: 19px;
 }
+.kt-header__topbar .kt-badge { position: absolute; top: 15px; right: 0;}
