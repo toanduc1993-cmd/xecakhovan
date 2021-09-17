@@ -205,6 +205,7 @@ class SaleQuotation extends Model {
     async read(domains, options){
         let records = await this.search(domains, options);
         const Line = this.db.getModel('sale.quotation.line');
+        const SaleOrder = this.db.getModel('sale.order.quotation');
         for(let i=0; i<records.length; i++){
             let record = records[i];
             record._editable = this.status(record.status).update;
@@ -219,6 +220,10 @@ class SaleQuotation extends Model {
                     text: status._properties[s.to].text
                 }
             })
+            record.orders = await SaleOrder.search([['quotation', '=', record.id]], {
+                includes: ['id'],
+                fields: ['id.code', 'id.id']
+            });
         }
         return records;
     }

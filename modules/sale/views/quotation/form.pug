@@ -153,6 +153,10 @@ block main
                 .form-group
                   h3 Ghi chú 
                   textarea.form-control(type='text', v-model="model.notes", rows="5")
+                .form-group 
+                  span(v-for="order in model.orders")
+                    a(:href="order_url(order.id_id)", target="_blank") {{order.id_code}}
+                    br
               .col-8
                 if record
                   notes(oid=modelId + ':' + record, ref='notes')      
