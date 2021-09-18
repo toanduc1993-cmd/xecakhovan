@@ -1544,7 +1544,7 @@ Vue.component('cleave', {
       this.options.numeralDecimalMark = ',';
       this.options.delimiter = '.';
       if (typeof this.value == 'number'){
-        this.value = $fn.format.number(this.value, '0,0.[000000]')
+        this.value = $fn.format.number(this.value, '0.[000000]')
       }
     }
   },
