@@ -197,6 +197,7 @@ class SaleOrder extends Model {
     }
 
     async _increase_payment(client, id, amount){
+        amount = utils.round(amount, 2);
         let rs = await client.query({
             text: `UPDATE sale_order SET received=received+$2 WHERE id=$1 RETURNING received, total_receivable`,
             values: [id, amount]

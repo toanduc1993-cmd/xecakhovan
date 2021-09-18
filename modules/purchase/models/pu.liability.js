@@ -83,6 +83,7 @@ class PurchaseLiability extends Model {
      * @returns 
      */
     async _increase_payment(client, id, amount){
+        amount = utils.round(amount, 2);
         let rs = await client.query({
             text: `UPDATE ${this.tableName} SET paid_amount=paid_amount+$2 WHERE id=$1 RETURNING paid_amount, amount`,
             values: [id, amount]

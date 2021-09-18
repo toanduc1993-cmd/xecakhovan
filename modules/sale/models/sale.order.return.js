@@ -233,7 +233,7 @@ class SaleOrderReturn extends Model {
                     //from data.amount and data.paid
                     let remain = data.amount - data.paid;
                     let lia = await SaleLia.first([['inventory', '=', data.inventory]]);
-                    let can_be_use = Math.min(remain, lia.amount - lia.collected_amount);
+                    let can_be_use = Math.min(remain, core.utils.round(lia.amount - lia.collected_amount, 2));
                     if (can_be_use > 0) {
                         await Order._increase_payment(_client, data.order_id, can_be_use);
                         await SaleLia._increase_payment(_client, lia.id, can_be_use);
