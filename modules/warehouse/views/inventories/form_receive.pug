@@ -173,7 +173,7 @@ block main
                     td.editable(v-if="editable")
                       model-search(model="product", v-model="item.product", label="display_name", @change="product_change")
                     td.editable(v-if="editable")
-                      input(v-model.number="item.quantity", :readonly="!editable")
+                      cleave(numeral="true", v-model.number="item.quantity", :readonly="!editable")
                     td(v-if="!editable") 
                       a(:href="url_product(item.product)", target="_blank") {{item.product_code}} - {{item.product_name}}
                     td(v-if="!editable").text-right {{convert_quantity(item.unit, item.qty_base, item.quantity) | number}}
@@ -182,7 +182,7 @@ block main
                         @change="unit_change",
                         method="get_units", label="name")
                     td.editable
-                      input(v-model.number="item._approved")
+                      cleave(numeral="true", v-model.number="item._approved")
                     td
                     td.editable(v-if="!(cols.expired_date && cols.expired_date.hide)")
                       date-picker(v-model="item.expired_date")

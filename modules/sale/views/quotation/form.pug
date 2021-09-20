@@ -107,7 +107,7 @@ block main
                       td {{index+1}}
                       td(is="product", v-model="item.product", @change="product_change", :text="item.product_display_name", :product_args="product_args")
                       td.editable
-                        input(v-model.number="item.quantity")
+                        cleave(v-model.number="item.quantity", numeral="true")
                       td.text-right
                         span.pointer(@click="show_instock_data(availability[item.product])") {{avail(item, 'instock') | number}}
                       td.text-right 
@@ -118,10 +118,10 @@ block main
                       td.editable
                         cleave(v-model.number="item.price", numeral="true")
                       td.editable
-                        input(v-model.number="item.vat")
+                        cleave(v-model.number="item.vat", numeral="true")
                       td.text-right {{cost(item) | number}}
                       td.editable
-                        input(v-model.number="item.notes")
+                        input(v-model="item.notes")
                       td
                         
                     tr(v-if="item.edit !== true")

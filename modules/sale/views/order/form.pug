@@ -494,7 +494,7 @@ block script
       td {{index+1}}
       td(is="product", v-model="item.product", @change="product_change", :text="item.product_name", :product_args="product_args")
       td.editable
-        input(v-model.number="item.quantity").text-right
+        cleave(v-model.number="item.quantity", numeral="true").text-right
       td.text-right
         span(:class="cls", @click="instock_click").pointer {{$fn.format.number(instock)}}
       td.text-right 
