@@ -30,8 +30,9 @@ changes=$(git log -1 --merges --pretty=format:%as%n%s)
 echo "Pushing detached tag of new version"
 #git add ${version_file}
 #git commit -m "Release version ${version}"
-git tag  -a ${version} -m "Release version ${version} tag"
-git push origin ${version}
+#git tag  -a ${version} -m "Release version ${version} tag"
+#git push origin ${version}
+npm version ${version}
 
 echo "Pushing new version to ${branch}"
 git fetch origin "${branch}:${branch}" || git pull
