@@ -285,6 +285,9 @@ class LiaFundTransfer extends Model {
         }
         let _client = await this.pool.connect();
         args.orders = args.orders.filter(o => o.amount > 0);
+        if (args.orders.length < 1){
+            throw new Error('Hãy chọn ít nhất một phiếu để thanh toán');
+        }
         await _client.query("BEGIN");
         try {
             let rs = await this._pay_return(args, _client);
