@@ -362,6 +362,9 @@ class PurchaseOrder extends Model {
             if (record.payment_method){
                 record.payment_method_text = payment_method._properties[record.payment_method].text;
             }
+            if (record.payment_status){
+                record._payment_status = payment_status._properties[record.payment_status] || {};
+            }
             if(options.get_return_orders) {
                 let orders = await PuOrderReturn.search([['order_id', '=', record.id]], {
                     fields: ['id', 'code']

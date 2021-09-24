@@ -67,6 +67,7 @@ block main
                         th(v-show="setting.columns.owner !== false", ) Nhà cung cấp
                         th(is="sorting-cell", title="PTTT", field="payment_method", @sorting="data.sort")
                         th(v-show="setting.columns.notes !== false", ) Ghi chú
+                        th() Trạng thái TT
                         th(v-show="setting.columns.status !== false", is="sorting-cell", title="Trạng thái", field="status", @sorting="data.sort")
                         th(v-show="setting.columns.expected_delivery !== false", is="sorting-cell", title="Giao hàng dự kiến", field="expected_delivery", @sorting="data.sort")
                         th.text-right Giá trị hàng
@@ -86,6 +87,7 @@ block main
                         td(v-show="setting.columns.owner !== false") {{item.supplier_name}}
                         td() {{item.payment_method_text}}
                         td(v-show="setting.columns.notes !== false") {{item.notes}}
+                        td {{item._payment_status.text}}
                         td(v-show="setting.columns.status !== false", @click="edit(item)").cursor-pointer 
                           span {{item.status_text}}
                         td(v-show="setting.columns.drop_point !== false", @click="edit(item)").cursor-pointer {{item.expected_delivery | date}}
