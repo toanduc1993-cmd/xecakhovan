@@ -32,7 +32,7 @@ const arr = {
     MANAGE_CUSTOMER: {text: "Quản lý khách hàng", id: "sale_customer"},
     PRICE: {text: "QL bảng giá", id: "sale_price"},
 
-    LIA_VIEW: {text: "Xem công nợ", id: "sale_lia_view"},
+    LIA_VIEW: {text: "Xem công nợ", id: "sale_liabilities_list"},
     LIA_UPDATE: {text: "Cập nhật công nợ", id: "sale_lia_update"},
     LIA_PAID: {text: "Thanh toán công nợ", id: "sale_lia_paid"},
     LIA_CANCEL: {text: "Hủy công nợ", id: "sale_lia_cancel"},

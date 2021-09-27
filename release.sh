@@ -34,6 +34,9 @@ echo "Pushing detached tag of new version"
 #git push origin ${version}
 npm version ${version}
 
+#npm convention is v0.0.0
+git push origin "v${version}"
+
 echo "Pushing new version to ${branch}"
 git fetch origin "${branch}:${branch}" || git pull
 git checkout "${branch}"
