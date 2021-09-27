@@ -56,6 +56,7 @@ block main
                     th(is="sorting-cell", title="Giá niêm yết", field="list_price", @sorting="_sort").text-right
                     th.text-right Tồn kho
                     th Mô tả
+                    th
                 tbody
                   tr(v-for="item in items", :class="{'table-primary': item.selected}")
                     td 
@@ -72,7 +73,17 @@ block main
                     td().text-right
                       a(href="javascript:;", @click="dlinstock_show(item.instock_data)") {{item.instock | number}}
                     td(@click="edit(item)").cursor-pointer 
-              
+                    td.editable
+                      .dropdown.dropdown-inline
+                        button.btn.btn-hover-secondary.btn-elevate-hover.btn-icon.btn-sm.btn-icon-md(
+                          title="Hành động",
+                          type='button' data-toggle='dropdown' aria-haspopup='true' aria-expanded='false')
+                          i.flaticon-more-1
+                        .dropdown-menu.dropdown-menu-right
+                          a.dropdown-item(:href='product_limit_url(item.id)', target="_blank")
+                            | Hạn mức tồn kho
+                          //-.dropdown-divider
+                                     
               el-pagination(background, 
                 layout="sizes, prev, pager, next", :total="total", 
                 :current-page.sync="page", :page-size.sync="perpage", 
@@ -259,6 +270,9 @@ block script
       methods: {
         product_url(id){
           return `#{url("product-view")}?id=${id}`;
+        },
+        product_limit_url(id){
+          return `#{url("pu-get", {folder: "settings", file: "limit"})}?product=${id}`;
         },
         dlinstock_show(data){
           this.dlinstock.instocks = data;

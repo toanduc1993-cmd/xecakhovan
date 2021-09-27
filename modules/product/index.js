@@ -6,7 +6,7 @@ const p = require('./auth');
 var root = {
     id: 'product',
     prefix: "/admin/product",
-    name: 'Products',
+    name: 'Sản phẩm',
     permissions: p,
     startpage: 'product-list',
     router: core.Router(),

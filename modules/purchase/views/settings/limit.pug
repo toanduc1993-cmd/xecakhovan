@@ -117,11 +117,19 @@ block script
         search_fields: ['product.code', 'product.name'],
         modelId: 'pu.inventory.limit',
         filters: {q: ""},
+        product: 0,
+      },
+      mounted: function(){
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.get('product')){
+          this.product = parseInt(urlParams.get('product'));
+          this.domains.push(['product', '=', urlParams.get('product')]);
+        }
       },
       methods: {
         create: function(){
           this.fdialog.title = "Thêm sản phẩm";
-          this.fdialog.form = { product: 0, lower_limit: 0, upper_limit: 0, min_mos: 0, warehouse: 0 };
+          this.fdialog.form = { product: this.product, lower_limit: 0, upper_limit: 0, min_mos: 0, warehouse: 0 };
           this.fdialog.visible = true;
         },
         save: function(){
