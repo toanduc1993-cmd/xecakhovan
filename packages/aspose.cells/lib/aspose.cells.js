@@ -3601,3 +3601,6 @@ exports.WorkbookRender.toImageStream = function(workbookRender, writeStream) {
 	}
 	writeStream.end();
 };
+exports.newChar = function(s){
+	return java.newChar(s);
+}

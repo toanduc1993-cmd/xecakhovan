@@ -1,6 +1,7 @@
 const {Model, DATATYPES} = require('./base');
 const Cell = require('aspose.cells');
 const moment = require('moment');
+//const java = require('java');
 
 /**
  * Chưa hỗ trợ trường hợp dùng []
@@ -66,6 +67,9 @@ class Printable extends Model {
             return 0;
         })
         let wb = model.workbook ? model.workbook : new Cell.Workbook(model.template);
+        //this is setting?
+        wb.getSettings().setNumberDecimalSeparator(Cell.newChar(','));
+        wb.getSettings().setNumberGroupSeparator(Cell.newChar('.'));
         let ws = wb.getWorksheets().get(model.sheet);
         let cells = ws.getCells();
 
