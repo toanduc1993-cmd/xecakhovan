@@ -46,7 +46,7 @@ SagaApp.prototype.startExpress = function(db, router){
     app.set('view', View);
     app.set('views', [path.join(__dirname, '../views', config.views), path.join(__dirname, '../modules/:module/views')]);
     app.set('view engine', 'pug');
-    app.use(bodyParser.json());
+    app.use(express.bodyParser.json({limit: '10mb'}));
     app.use(bodyParser.urlencoded({ extended: true }));
     app.use(cookieParser());
     app.use(express.static(path.join(__dirname, '../public')));
