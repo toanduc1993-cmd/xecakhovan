@@ -864,9 +864,9 @@ block script
           return lines.concat(shipped);
         },
         async ship(){
-          var lines = this.selected_lines.filter(l => l.selected && l.status == 11);
+          var lines = this.selected_lines().filter(l => l.selected && l.status == 11);
           if (this.model.operation == 5){
-            lines = this.selected_lines.filter(l => l.selected && l.status == 1);
+            lines = this.selected_lines().filter(l => l.selected && l.status == 1);
           }
           if (lines.length == 0) 
           {
