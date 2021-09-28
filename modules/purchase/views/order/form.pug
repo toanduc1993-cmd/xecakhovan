@@ -400,10 +400,11 @@ block script
           domains: [['order_id', '=', #{record || 0}]],
         },
         dlsale: {
-          domains: {supplier: 0},
+          domains: [],
           options: {
             client_paging: true,
           },
+          search_fields: ['code'],
         },
         dllimit: {
           domains: {supplier: 0},
@@ -612,10 +613,19 @@ block script
           $('#dl_limit').modal('show');
         },
         dlsale_show(){
-          this.dlsale.domains.supplier = this.model.supplier;
+          let domains = [];
+          if (this.model.supplier){
+            domains.push(['supplier', '=', this.model.supplier]);
+          }
+          if (this.model.owner){
+            domains.push(['owner', '=', this.model.owner]);
+          }
+          this.dlsale.domains = domains;
+          //this.$refs.source_sale.read();
           $('#dl_sale').modal('show');
         },
         dlsale_select(item){
+          if (item.qty_base <= item.instock) return;
           this.model.lines.push({
             price: 0, selected: false, product: item.product, 
             quantity: item.qty_base - item.instock,
@@ -625,6 +635,15 @@ block script
             vat: #{default_vat},
             edit: false,
           })
+        },
+        dlsale_badge(item){
+          if (item.qty_base <= item.instock){
+            return 'kt-badge--success';
+          }
+          if (item.qty_base <= item.instock + item.purchasing.qty_base){
+            return 'kt-badge--warning';
+          }
+          return 'kt-badge--danger';
         },
         dl_history_show(){
           this.$refs.history.read();

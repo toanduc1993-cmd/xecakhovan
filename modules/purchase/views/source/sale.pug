@@ -1,13 +1,11 @@
 extends /layout 
 block vars
   - var title  = "Hàng cần gom"
-  - var modelId = "pu.source"
+  - var modelId = "pu.source.sale"
 block subheader
   #kt_subheader.kt-subheader.kt-grid__item
     .kt-subheader__main
-      model-select(model="product.supplier", label="name", v-model="domains.supplier")
-      | &nbsp;
-      button.btn.btn-primary(@click="search") Xem
+      search-box(model=modelId, v-model="domains", :search-fields="search_fields", ref="searchbox")
     .kt-subheader__toolbar
       .kt-subheader__wrapper
         .dropdown.dropdown-inline()
@@ -24,7 +22,7 @@ block subheader
 block main
   .row
     .col-md-12
-      datasource(model=modelId, ref="datasource", :domains="domains", :options="options", method="from_sale")
+      datasource(model=modelId, ref="datasource", :domains="domains", :options="options")
         template(v-slot:default="data")
           .kt-portlet#table_main
             .kt-portlet__head
@@ -46,9 +44,12 @@ block main
                             input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
                             span
                         th(v-show="setting.columns.code !== false", is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
-                        th(v-show="setting.columns.owner !== false", ) Sản phẩm 
-                        th.text-right(v-show="setting.columns.customer !== false", is="sorting-cell", title="Tồn kho", field="instock", @sorting="data.sort")
-                        th.text-right(v-show="setting.columns.notes !== false", is="sorting-cell", title="Trong đơn hàng", field="qty_base", @sorting="data.sort" )
+                        th() Sản phẩm
+                        th() Chủ hàng
+                        th() Đơn hàng 
+                        th() Dự kiến giao hàng
+                        th.text-right(is="sorting-cell", title="Số lượng", field="qty_base", @sorting="data.sort")
+                        th.text-right(is="sorting-cell", title="Tồn kho", field="instock", @sorting="data.sort")
                         th ĐVT
                         th Đang mua
                     tbody
@@ -59,8 +60,13 @@ block main
                             span
                         td {{item.code}}
                         td {{item.name}}
-                        td.text-right {{item.instock | number}}
-                        td.text-right.pointer(@click="dlorder_show(item)") {{$fn.format.number(item.qty_base)}}
+                        td {{item.owner_name}}
+                        td {{item.order_code}}
+                        td {{item.expected_delivery | date}}
+                        td.text-right {{item.qty_base | number}}
+                        td.text-right 
+                          span(class="kt-badge kt-badge--inline", :class="dlsale_badge(item)")
+                            | {{item.instock | number}}
                         td {{item.unit_name}}
                         td {{$fn.format.number(item.purchasing.qty_base)}}
                           span(v-for="o in item.purchasing.orders") <br/> {{o.code}} ({{$fn.format.number(o.quantity)}})
@@ -107,8 +113,8 @@ block script
         options: {
           client_paging: true,
         },
-        domains: {owner: null, supplier: 0},
-        search_fields: [],
+        domains: [],
+        search_fields: ['code', 'owner_name', 'product_name'],
         modal: {
           title: "",
           _origin: null,
@@ -134,6 +140,15 @@ block script
         dlorder_show(item){
           this.dlorder.rows = item.orders;
           this.dlorder.visible = true;
+        },
+        dlsale_badge(item){
+          if (item.qty_base <= item.instock){
+            return 'kt-badge--success';
+          }
+          if (item.qty_base <= item.instock + item.purchasing.qty_base){
+            return 'kt-badge--warning';
+          }
+          return 'kt-badge--danger';
         },
         save_setting(){
         },
