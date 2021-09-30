@@ -35,11 +35,12 @@ echo "Pushing detached tag of new version"
 npm version ${version}
 
 #npm convention is v0.0.0
+echo "Pushing new version to ${branch}"
 git push origin "v${version}"
 
-echo "Pushing new version to ${branch}"
-git fetch origin "${branch}:${branch}" || git pull
-git checkout "${branch}"
+
+# git fetch origin "${branch}:${branch}" || git pull
+# git checkout "${branch}"
 ./scripts/version.py inc-${release_type}
 
 next_working_version=$(./scripts/version.py get --with-pre-release-placeholder)
