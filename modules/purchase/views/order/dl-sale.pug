@@ -20,7 +20,7 @@
                     th() Sản phẩm
                     th() Chủ hàng
                     th() Đơn hàng 
-                    th() Dự kiến giao hàng
+                    th(is="sorting-cell", title="Dự kiến giao hàng", field="expected_delivery", @sorting="data.sort") 
                     th.text-right(is="sorting-cell", title="Số lượng", field="qty_base", @sorting="data.sort")
                     th.text-right(is="sorting-cell", title="Tồn kho", field="instock", @sorting="data.sort")
                     th ĐVT
