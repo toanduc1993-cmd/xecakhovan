@@ -1167,11 +1167,13 @@ class SaleOrder extends Model {
         const LiaLine = this.db.getModel('sale.liability.line');
         const Lia = this.db.getModel('sale.liability', this.context);
         const OrderLine = this.db.getModel('sale.order.line');
+        const Notes = this.db.getModel('res.notes', this.context);
 
         let _client = await this.pool.connect();
         try {
             await _client.query("BEGIN");
             let liability_ids = new Set();
+            let order_id = '';
             for(let line of lines){
                 let inv_line = await InvLine.findById(line.id, {_client});
                 let lia = await Lia.findOne([['inventory', '=', inv_line.inventory]], {_client});
@@ -1184,6 +1186,7 @@ class SaleOrder extends Model {
                 if (inv_line.quantity < line.quantity){
                     throw new Error('Số lượng không hợp lệ');
                 }
+                order_id = lia.sale_order;
                 let tpmap = await TpMap.first([['inventory_line', '=', line.id]]);
                 let lia_line, order_line_id;
                 if (inv_line.order_line_id){
@@ -1205,7 +1208,7 @@ class SaleOrder extends Model {
                     await InvLine.remove([['id', '=', line.id]], {_client});
                     if (tpmap){
                         //cap nhat cod?
-                        await TpLine.remove([['id', '=', map.torder_line]], {_client});
+                        await TpLine.remove([['id', '=', tpmap.torder_line]], {_client});
                     }
                     await LiaLine.remove([['id', '=', lia_line.id]]);
                 }else{
@@ -1229,7 +1232,9 @@ class SaleOrder extends Model {
                 let cost = Lia._calc_cost(lines);
                 await Lia._write({id: l, amount: cost}, {_client});
             }
-            
+            //log
+            this.db.log(this.user.username, 'Điều chỉnh yêu cầu xk', 'sale.order.update-request', {lines});
+            await Notes.write({oid: 'sale.order:' + order_id, content: 'Điều chỉnh yêu cầu xuất kho'}, {_client});
             await _client.query("COMMIT");
             _client.emit('committed');
             return;
