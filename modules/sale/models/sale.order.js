@@ -139,6 +139,8 @@ class SaleOrder extends Model {
             split: auth.SPLIT.id,
             prepare_misa: auth.VIEW_ORDER.id,
             update_receivables: auth.CREATE_ORDER.id,
+            get_unissued_lines: auth.VIEW_ORDER.id,
+            cancel_request: auth.CANCEL_REQUEST.id,
         }
     }
 
@@ -965,7 +967,14 @@ class SaleOrder extends Model {
                 destination: blackhole,
                 source: opts.source,
                 lines: lines.map(l => {
-                  return {status: 1, product: l.product, unit: l.unit_id, quantity: l.quantity, price: l.price}
+                  return {
+                      status: 1, 
+                      product: l.product, 
+                      unit: l.unit_id, 
+                      quantity: l.quantity, 
+                      price: l.price,
+                      order_line_id: l.order_line_id,
+                    }
                 }),
                 type: 20,
                 carrier:{"driver":"","phone":""},
@@ -1124,6 +1133,111 @@ class SaleOrder extends Model {
                 let ps = item[pre+"_payment_status"];
                 item[pre+"_payment_status_text"] = payment_status._properties[ps] ? payment_status._properties[ps].text : ps;
             }
+        }
+    }
+
+    async get_unissued_lines(order){
+        let sql = `SELECT line.*, product.name as product_name, product.code as product_code,
+            u.display_name as unit_name,
+            inv.code as inventory_code
+         FROM wh_inventory_line line 
+        JOIN sale_liability lia ON line.inventory = lia.inventory
+        JOIN product ON line.product = product.id
+        JOIN res_unit u ON line.unit = u.id
+        JOIN wh_inventory inv ON line.inventory = inv.id
+        WHERE lia.sale_order = $1 AND (line.status = $2 OR line.status = $3)`;
+
+        let rs = await this.pool.query({text: sql, values: [order, 1, 11]});
+        return rs.rows;
+    }
+
+    /**
+     * Hủy yêu cầu xuất kho
+     * Yêu cầu: hang hóa phải chưa xuất kho
+     */
+    async cancel_request(lines){
+        //for each line, find the product in liability and delete
+        //update quantity in inventory
+        //update quantity in transport order
+
+        const InvLine = this.db.getModel('wh.inventory.line');
+        const Unit = this.db.getModel('res.unit');
+        const TpLine = this.db.getModel('tp.order.line');
+        const TpMap = this.db.getModel('tp.order.wh');
+        const LiaLine = this.db.getModel('sale.liability.line');
+        const Lia = this.db.getModel('sale.liability', this.context);
+        const OrderLine = this.db.getModel('sale.order.line');
+
+        let _client = await this.pool.connect();
+        try {
+            await _client.query("BEGIN");
+            let liability_ids = new Set();
+            for(let line of lines){
+                let inv_line = await InvLine.findById(line.id, {_client});
+                let lia = await Lia.findOne([['inventory', '=', inv_line.inventory]], {_client});
+                if (lia.collected_amount > 0){
+                    throw new Error('Công nợ đã thanh toán');
+                }
+                if (!InvLine.can_cancel(inv_line)){
+                    throw new Error('Không thể hủy yêu cầu: Trạng thái không hợp lệ');
+                }
+                if (inv_line.quantity < line.quantity){
+                    throw new Error('Số lượng không hợp lệ');
+                }
+                let tpmap = await TpMap.first([['inventory_line', '=', line.id]]);
+                let lia_line, order_line_id;
+                if (inv_line.order_line_id){
+                    order_line_id = inv_line.order_line_id;
+                }else{
+                    let order_line = await OrderLine.first([
+                        ['product', '=', inv_line.product], 
+                        ['unit', '=', inv_line.unit], 
+                        ['price', '=', inv_line.price],
+                        ['quantity', '>=', inv_line.quantity]
+                    ]);
+                    order_line_id = order_line.id;
+                }
+                lia_line = await LiaLine.first([['liability', '=', lia.id], ['order_line_id', '=', order_line_id]], {_client});
+                liability_ids.add(lia_line.liability);
+                
+                //xoa trong phieu xuat
+                if (inv_line.quantity == line.quantity){
+                    await InvLine.remove([['id', '=', line.id]], {_client});
+                    if (tpmap){
+                        //cap nhat cod?
+                        await TpLine.remove([['id', '=', map.torder_line]], {_client});
+                    }
+                    await LiaLine.remove([['id', '=', lia_line.id]]);
+                }else{
+                    let unit = await Unit.findById(inv_line.unit);
+                    let quantity = core.utils.round(inv_line.quantity - line.quantity, 2);
+                    let qty_base = Unit.to_base_quantity(unit, quantity);
+                    await InvLine._write({
+                        id: line.id,
+                        quantity,
+                        qty_base,
+                    }, {_client});
+                    if (tpmap){
+                        await TpLine._write({id: tpmap.torder_line, quantity}, {_client});
+                    }
+                    await LiaLine._write({id: lia_line.id, quantity}, {_client});
+                }
+            }
+            //update cost of lia
+            for(let l of Array.from(liability_ids)){
+                let lines = await LiaLine.search([['liability', '=', l]], {_client});
+                let cost = Lia._calc_cost(lines);
+                await Lia._write({id: l, amount: cost}, {_client});
+            }
+            
+            await _client.query("COMMIT");
+            _client.emit('committed');
+            return;
+        } catch(e){
+            await _client.query("ROLLBACK");
+            throw e;
+        } finally {
+            _client.release();
         }
     }
 }
