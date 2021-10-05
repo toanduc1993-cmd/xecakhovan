@@ -1170,7 +1170,6 @@ class SaleOrder extends Model {
         const Lia = this.db.getModel('sale.liability', this.context);
         const OrderLine = this.db.getModel('sale.order.line');
         const Notes = this.db.getModel('res.notes', this.context);
-        const Order = this.db.getModel('sale.order');
 
         let _client = await this.pool.connect();
         try {
@@ -1242,7 +1241,7 @@ class SaleOrder extends Model {
                 let lines = await LiaLine.search([['liability', '=', l]], {_client});
                 let cost = Lia._calc_cost(lines);
                 let lia = await Lia.findById(l);
-                let order = await Order.findById(lia.sale_order);
+                let order = await this.findById(lia.sale_order);
                 await Lia._write({id: l, amount: cost}, {_client});
                 //tinh lai chiet khau
                 if (order.discount_rate > 0){
