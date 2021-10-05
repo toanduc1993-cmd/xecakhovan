@@ -1161,7 +1161,7 @@ class SaleOrder extends Model {
         //update quantity in inventory
         //update quantity in transport order
 
-        const Inv = this.db.getModel('wh.inventory');
+        const Inv = this.db.getModel('wh.inventory', this.context);
         const InvLine = this.db.getModel('wh.inventory.line');
         const Unit = this.db.getModel('res.unit');
         const TpLine = this.db.getModel('tp.order.line');
