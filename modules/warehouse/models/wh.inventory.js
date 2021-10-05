@@ -733,10 +733,11 @@ class WhInventory extends Model {
                         text: `UPDATE ${this.lines().tableName} SET qty_instock=0 WHERE id=$1`,
                         values: [candidate.id]
                     });
+                    result.instock = 0;
                 }
                 if (result.instock < 0){
                     //try to refine the number at most 3 times
-                    let change = result.instock;
+                    let change = round(result.instock, 4);
                     for(let i=0; i<3; i++){
                         let retry_rs = await options._client.query({
                             text: `UPDATE ${this.lines().tableName} SET qty_instock=qty_instock - $1 WHERE id=$2 RETURNING qty_instock as instock`,
