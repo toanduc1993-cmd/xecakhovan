@@ -717,6 +717,9 @@ class WhInventory extends Model {
             let total = line.qty_approved;
             for(let candidate of candidates){
                 let take = round(Math.min(candidate.qty_instock, total), 4);
+                if (isNaN(take) || take == null || take == '' || take <= 0){
+                    throw new Error('E1003 Invalid take number');
+                }
                 let result = await options._client.query({
                     text: `UPDATE ${this.lines().tableName} SET qty_instock=qty_instock - $1 WHERE id=$2 RETURNING qty_instock as instock`,
                     values: [take, candidate.id]
@@ -748,6 +751,9 @@ class WhInventory extends Model {
                     if (change < 0){
                         throw new Error('E1002 Có lỗi khi xuất kho. Vui lòng thử lại');
                     }
+                }
+                if (isNaN(take) || take == null || take == ''){
+                    throw new Error('E1003 Invalid take number');
                 }
                 await this.lines_out().write({
                     line: line.id, line_source: candidate.id, quantity: take
