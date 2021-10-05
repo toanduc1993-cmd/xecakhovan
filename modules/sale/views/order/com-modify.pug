@@ -7,6 +7,7 @@ script(type="text/x-template", id="tpl-modify")
           button.close(type='button', data-dismiss='modal', aria-hidden='true')
         .modal-body
           h3.kt-section__title Chọn hàng hóa và số lượng
+          p Chỉ phép giảm trừ số lượng hàng hóa chưa yêu cầu xuất kho.
           table.table.table-striped.table-hover.table-bordered
             thead.my-datatable__head
               tr.heading(role='row')
@@ -87,7 +88,7 @@ script.
               product_code: l.product_code,
               product_name: l.product_name,
               vat: l.vat,
-              quantity,
+              quantity: 0,
               price: l.price,
               discount: l.discount,
               discount_rate: l.discount_rate,
@@ -96,7 +97,7 @@ script.
               id: l.id,
               max: quantity,
             }
-          }).filter(l => l.quantity > 0);
+          });
         }).catch(res => {
           toastr.error(res.body.message);
         })
