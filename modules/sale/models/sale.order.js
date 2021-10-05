@@ -1204,9 +1204,10 @@ class SaleOrder extends Model {
                     order_line_id = order_line.id;
                 }
                 lia_line = await LiaLine.first([['liability', '=', lia.id], ['order_line_id', '=', order_line_id]], {_client});
-                liability_ids.add(lia_line.liability);
+                if (lia_line){
+                    liability_ids.add(lia_line.liability);
+                }
                 inv_ids.add(inv_line.inventory);
-                
                 //xoa trong phieu xuat
                 if (inv_line.quantity == line.quantity){
                     await InvLine.remove([['id', '=', line.id]], {_client});
@@ -1214,7 +1215,9 @@ class SaleOrder extends Model {
                         //cap nhat cod?
                         await TpLine.remove([['id', '=', tpmap.torder_line]], {_client});
                     }
-                    await LiaLine.remove([['id', '=', lia_line.id]]);
+                    if (lia_line){
+                        await LiaLine.remove([['id', '=', lia_line.id]], {_client});
+                    }
                 }else{
                     let unit = await Unit.findById(inv_line.unit);
                     let quantity = core.utils.round(inv_line.quantity - line.quantity, 2);
@@ -1227,7 +1230,9 @@ class SaleOrder extends Model {
                     if (tpmap){
                         await TpLine._write({id: tpmap.torder_line, quantity}, {_client});
                     }
-                    await LiaLine._write({id: lia_line.id, quantity}, {_client});
+                    if (lia_line){
+                        await LiaLine._write({id: lia_line.id, quantity}, {_client});
+                    }
                 }
             }
             //update cost of lia
