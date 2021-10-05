@@ -59,6 +59,10 @@ block subheader
                 a.kt-nav__link(href='#', @click="dl_cancel_request_show()")
                   i.kt-nav__link-icon.fa.fa-edit
                   span.kt-nav__link-text Sửa yêu cầu XK
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="dl_modify_show()")
+                  i.kt-nav__link-icon.fa.fa-edit
+                  span.kt-nav__link-text Điều chỉnh
               li.kt-nav__separator
               li.kt-nav__item
                 a.kt-nav__link(href='#', @click="cancel")
@@ -328,6 +332,7 @@ block main
   include ./dl-pending
   include ./dl-payment
   dl-cancel-request(:order_id="model.id", ref="dl_cancel_request")
+  dl-modify(:order="model", ref="dl_modify")
   #dl_upload.modal(data-backdrop='static', aria-hidden='false')
     .modal-dialog.modal-lg
       .modal-content
@@ -491,6 +496,7 @@ block script
   include ./com-receivable
   include ./com-payment
   include ./com-cancel-request
+  include ./com-modify
   script(type="text/x-template", id="tpl-row")
     tr(v-if="item.edit === true")
       td
@@ -801,6 +807,9 @@ block script
       methods: {
         dl_cancel_request_show(){
           this.$refs.dl_cancel_request.show();
+        },
+        dl_modify_show(){
+          this.$refs.dl_modify.show();
         },
         dlpay_show(){
           $('#dl_payment').modal('show');

@@ -1,0 +1,148 @@
+script(type="text/x-template", id="tpl-modify")
+  .modal(aria-hidden='false', ref="modal")
+    .modal-dialog.modal-xl
+      .modal-content
+        .modal-header
+          h5.modal-title Điều chỉnh đơn hàng
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+          h3.kt-section__title Chọn hàng hóa và số lượng
+          table.table.table-striped.table-hover.table-bordered
+            thead.my-datatable__head
+              tr.heading(role='row')
+                th(rowspan="2") STT
+                th(rowspan="2", style="min-width: 230px;") Sản phẩm
+                th(colspan="2") Số lượng
+                th(rowspan="2") ĐVT 
+                th(rowspan="2") Đơn giá
+                th(colspan="2") Khuyến mãi
+                th(rowspan="2") Thuế VAT (%)
+                th(rowspan="2", data-toggle="kt-tooltip", title="= [Số lượng] * ([Đơn giá] - [Khuyến mãi]) * VAT") Thành tiền 
+              tr.heading(role='row')
+                th Max
+                th Giảm trừ
+                th Giá trị
+                th %
+            tbody()
+              template(v-for="item,index in lines")
+                tr()
+                  td {{index+1}}
+                  td 
+                    a(:href="product_url(item.product)", target="_blank") {{item.product_code}}.{{item.product_name}}
+                  td.text-right {{$fn.format.number(item.max)}}
+                  td.editable   
+                    cleave(numeral="true", v-model.number="item.quantity").text-right
+                  td {{item.unit}}
+                  td.text-right {{$fn.format.money(item.price )}}
+                  td.text-right {{$fn.format.money(item.discount)}}
+                  td.text-right {{$fn.format.number(item.discount_rate)}}
+                  td.text-right {{$fn.format.number(item.vat)}}
+                  td.text-right {{$fn.format.money(cost(item))}}
+                    
+            //- total
+            tbody
+              tr
+                td(colspan="5")
+                  strong Tổng giá trị hàng hóa
+                td
+                td
+                td
+                td
+                td.text-right
+                  strong {{ $fn.format.money(0) }}
+
+        .modal-footer
+          button.btn.btn-primary(type='button', @click="do_cancel") Điều chỉnh
+          button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+script.
+  Vue.component('dl-modify', {
+    template: '#tpl-modify',
+    props: {
+      order: {type: Object},
+    },
+    data: function(){
+      return {
+        lines: [],
+        model: {},
+      }
+    },
+    computed: {
+    },
+    methods: {
+      get_lines(order_id){
+        this.$execute('sale.liability.line', 'count_created', [order_id]).then(res =>{
+          if (!res.body.ok){
+            return toastr.error(res.body.message);
+          }
+          let created = res.body.result;
+          this.lines = this.order.lines.map(l => {
+            let c = created.find(line => line.id == l.id);
+            let quantity = parseFloat(l.quantity);
+            if (c){
+              quantity = $fn.round(quantity - c.quantity, 2);
+            }
+            return {
+              selected: false,
+              product: l.product,
+              product_code: l.product_code,
+              product_name: l.product_name,
+              vat: l.vat,
+              quantity,
+              price: l.price,
+              discount: l.discount,
+              discount_rate: l.discount_rate,
+              unit: l.unit_display_name,
+              unit_id: l.unit,
+              id: l.id,
+              max: quantity,
+            }
+          }).filter(l => l.quantity > 0);
+        }).catch(res => {
+          toastr.error(res.body.message);
+        })
+      },
+      toggle(){},
+      show(){
+        this.lines = [];
+        this.get_lines(this.order.id);
+        $(this.$refs.modal).modal('show');
+      },
+      do_cancel(){
+        let lines = this.lines.filter(l => l.quantity > 0).map(l => {
+          return {
+            id: l.id,
+            quantity: l.quantity,
+            max: l.max,
+          }
+        });
+        if (lines.length < 1){
+          return toastr.error('Hãy chọn ít nhất một sản phẩm');
+        }
+        if (lines.find(l => l.quantity > l.max)){
+          return toastr.error('Không thể hủy nhiều hơn số lượng yêu cầu');
+        }
+        this.$execute('sale.order', 'modify', [this.order.id, lines]).then(res => {
+          if (res.body.ok){
+            //update
+            toastr.success('Thành công');
+            $(this.$refs.modal).modal('hide');
+          }else{
+            toastr.error(res.body.message)
+          }
+        }).catch(res => {
+          toastr.error(res.body.message);
+        })
+      },
+      refresh(){
+      },
+      product_url(id){
+        return `#{url("product-view")}?id=${id}`;
+      },
+      cost(item){
+        if (item.discount_rate > 0){
+          item.discount = $fn.round(item.price * item.discount_rate / 100, 2);
+        }
+        return item.quantity * (item.price - item.discount) * (1+item.vat/100) ;
+      },
+    }
+  })

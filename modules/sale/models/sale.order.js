@@ -141,6 +141,7 @@ class SaleOrder extends Model {
             update_receivables: auth.CREATE_ORDER.id,
             get_unissued_lines: auth.VIEW_ORDER.id,
             cancel_request: auth.CANCEL_REQUEST.id,
+            modify: auth.CANCEL_REQUEST.id,
         }
     }
 
@@ -1160,6 +1161,7 @@ class SaleOrder extends Model {
         //update quantity in inventory
         //update quantity in transport order
 
+        const Inv = this.db.getModel('wh.inventory');
         const InvLine = this.db.getModel('wh.inventory.line');
         const Unit = this.db.getModel('res.unit');
         const TpLine = this.db.getModel('tp.order.line');
@@ -1173,6 +1175,7 @@ class SaleOrder extends Model {
         try {
             await _client.query("BEGIN");
             let liability_ids = new Set();
+            let inv_ids = new Set();
             let order_id = '';
             for(let line of lines){
                 let inv_line = await InvLine.findById(line.id, {_client});
@@ -1202,6 +1205,7 @@ class SaleOrder extends Model {
                 }
                 lia_line = await LiaLine.first([['liability', '=', lia.id], ['order_line_id', '=', order_line_id]], {_client});
                 liability_ids.add(lia_line.liability);
+                inv_ids.add(inv_line.inventory);
                 
                 //xoa trong phieu xuat
                 if (inv_line.quantity == line.quantity){
@@ -1232,9 +1236,94 @@ class SaleOrder extends Model {
                 let cost = Lia._calc_cost(lines);
                 await Lia._write({id: l, amount: cost}, {_client});
             }
+            for(let id of Array.from(inv_ids)){
+                let inv = await Inv.findById(id, {_client});
+                await Inv._update_status(inv, {_client});
+            }
             //log
             this.db.log(this.user.username, 'Điều chỉnh yêu cầu xk', 'sale.order.update-request', {lines});
             await Notes.write({oid: 'sale.order:' + order_id, content: 'Điều chỉnh yêu cầu xuất kho'}, {_client});
+            await _client.query("COMMIT");
+            _client.emit('committed');
+            return;
+        } catch(e){
+            await _client.query("ROLLBACK");
+            throw e;
+        } finally {
+            _client.release();
+        }
+    }
+
+    /**
+     * Điều chỉnh đơn hàng ở trạng thái bất kì miễn là chưa yêu cầu xuất kho.
+     * @param {*} lines 
+     * @returns 
+     */
+    async modify(order_id, lines){
+        const Unit = this.db.getModel('res.unit');
+        const LiaLine = this.db.getModel('sale.liability.line');
+        const OrderLine = this.db.getModel('sale.order.line');
+        const Notes = this.db.getModel('res.notes', this.context);
+
+        let order = await this.findById(order_id);
+        const requested = await LiaLine.count_created(order.id)
+        for(let line of lines){
+            //parse number and round to 2 digits
+            let _line = await OrderLine.findById(line.id);
+            if (_line.order_id != order_id){
+                throw new Error("Invalid data");
+            }
+            line.quantity = utils.round(line.quantity, 2);
+            if (line.quantity > _line.quantity){
+                throw new Error('Không thể điều chỉnh quá ' + _line.quantity);
+            }
+            let c = requested.find(l => l.id == line.id);
+            if (c && c.quantity > (_line.quantity - line.quantity)){
+                throw new Error('Không thể điều chỉnh quá ' + (_line.quantity - c.quantity));
+            }
+            line.quantity = core.utils.round(_line.quantity - line.quantity, 2);
+            let unit = await Unit.findById(_line.unit);
+            line.qty_base = Unit.to_base_quantity(unit, line.quantity);
+        }
+
+        let _client = await this.pool.connect();
+        try {
+            await _client.query("BEGIN");
+            for(let line of lines){
+                await OrderLine._write({id: line.id, quantity: line.quantity, qty_base: line.qty_base}, {_client});
+            }
+            let current_lines = await OrderLine.search([['order_id', '=', order.id]], {_client});
+            //before discount
+            let total_cost = this._calc_cost(current_lines);
+            if (order.discount_rate > 0){
+                order.discount = total_cost * utils.round(order.discount_rate / 100, 2);
+                //discount changed.
+                let ck = await LiaLine.first([
+                    ['code', '=', 'CK'], 
+                    ['lia.sale_order', '=', order.id], 
+                    ['name', '=', `Chiết khấu ${order.discount_rate}%`]
+                ], {
+                    joins: [{to: 'sale.liability', by: 'liability', as: 'lia'}]
+                });
+                if (ck){
+                    ck.price = -order.discount;
+                    await LiaLine._write(ck, {_client});
+                }
+            }
+            if (order.discount > total_cost){
+                throw new Error('Giá trị khuyến mại lớn hơn đơn hàng');
+            }
+            let changes = order.total_cost - total_cost;
+            await this._write({
+                id: order.id,
+                total_cost,
+                discount: order.discount,
+                total_receivable: order.total_receivable - changes,
+            }, {_client});
+
+            //log
+            this.db.log(this.user.username, 'Điều chỉnh đơn hàng', 'sale.order.modify', {lines});
+            await Notes.write({oid: 'sale.order:' + order.id, content: 'Điều chỉnh đơn hàng'}, {_client});
             await _client.query("COMMIT");
             _client.emit('committed');
             return;
