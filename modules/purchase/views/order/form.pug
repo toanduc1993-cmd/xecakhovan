@@ -629,7 +629,9 @@ block script
           this.model.lines.push({
             price: 0, selected: false, product: item.product, 
             quantity: item.qty_base - item.instock,
-            product_name: item.name, product_code: item.code,
+            product_name: item.name, 
+            product_code: item.code,
+            product_cogs: item.cogs,
             unit: item.unit,
             unit_display_name: item.unit_name,
             vat: #{default_vat},
