@@ -1239,24 +1239,20 @@ class SaleOrder extends Model {
             for(let l of Array.from(liability_ids)){
                 //chi lay cac dong tuong ung voi san pham de tinh lai gia.
                 let lines = await LiaLine.search([['liability', '=', l]], {_client});
-                let cost = Lia._calc_cost(lines);
                 let lia = await Lia.findById(l);
                 let order = await this.findById(lia.sale_order);
-                await Lia._write({id: l, amount: cost}, {_client});
                 //tinh lai chiet khau
                 if (order.discount_rate > 0){
                     let product_cost = Lia._calc_cost(lines.filter(l => l.order_line_id > 0));
                     let discount = utils.round(order.discount_rate * product_cost / 100, 2);
-                    let ck = await LiaLine.first([
-                        ['code', '=', 'CK'], 
-                        ['liability', '=', l], 
-                        ['name', '=', `Chiết khấu ${order.discount_rate}%`]
-                    ]);
+                    let ck = lines.find(l => l.code == 'CK' && l.name == `Chiết khấu ${order.discount_rate}%`);
                     if (ck){
                         ck.price = -discount;
                         await LiaLine._write(ck, {_client});
                     }
                 }
+                let cost = Lia._calc_cost(lines);
+                await Lia._write({id: l, amount: cost}, {_client});
             }
             for(let id of Array.from(inv_ids)){
                 let inv = await Inv.findById(id, {_client});
