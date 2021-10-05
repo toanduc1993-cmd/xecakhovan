@@ -1170,6 +1170,7 @@ class SaleOrder extends Model {
         const Lia = this.db.getModel('sale.liability', this.context);
         const OrderLine = this.db.getModel('sale.order.line');
         const Notes = this.db.getModel('res.notes', this.context);
+        const Order = this.db.getModel('sale.order');
 
         let _client = await this.pool.connect();
         try {
@@ -1237,9 +1238,26 @@ class SaleOrder extends Model {
             }
             //update cost of lia
             for(let l of Array.from(liability_ids)){
+                //chi lay cac dong tuong ung voi san pham de tinh lai gia.
                 let lines = await LiaLine.search([['liability', '=', l]], {_client});
                 let cost = Lia._calc_cost(lines);
+                let lia = await Lia.findById(l);
+                let order = await Order.findById(lia.sale_order);
                 await Lia._write({id: l, amount: cost}, {_client});
+                //tinh lai chiet khau
+                if (order.discount_rate > 0){
+                    let product_cost = Lia._calc_cost(lines.filter(l => l.order_line_id > 0));
+                    let discount = utils.round(order.discount_rate * product_cost / 100, 2);
+                    let ck = await LiaLine.first([
+                        ['code', '=', 'CK'], 
+                        ['liability', '=', l], 
+                        ['name', '=', `Chiết khấu ${order.discount_rate}%`]
+                    ]);
+                    if (ck){
+                        ck.price = -discount;
+                        await LiaLine._write(ck, {_client});
+                    }
+                }
             }
             for(let id of Array.from(inv_ids)){
                 let inv = await Inv.findById(id, {_client});
@@ -1300,21 +1318,6 @@ class SaleOrder extends Model {
             let current_lines = await OrderLine.search([['order_id', '=', order.id]], {_client});
             //before discount
             let total_cost = this._calc_cost(current_lines);
-            if (order.discount_rate > 0){
-                order.discount = total_cost * utils.round(order.discount_rate / 100, 2);
-                //discount changed.
-                let ck = await LiaLine.first([
-                    ['code', '=', 'CK'], 
-                    ['lia.sale_order', '=', order.id], 
-                    ['name', '=', `Chiết khấu ${order.discount_rate}%`]
-                ], {
-                    joins: [{to: 'sale.liability', by: 'liability', as: 'lia'}]
-                });
-                if (ck){
-                    ck.price = -order.discount;
-                    await LiaLine._write(ck, {_client});
-                }
-            }
             if (order.discount > total_cost){
                 throw new Error('Giá trị khuyến mại lớn hơn đơn hàng');
             }
