@@ -1,5 +1,5 @@
 const {Model, DATATYPES} = require('template-core').models;
-const {moneyToText} = require('template-core').utils;
+const {moneyToText, round} = require('template-core').utils;
 const moment = require('moment');
 const auth = require('../auth');
 
@@ -704,7 +704,7 @@ class WhInventory extends Model {
         try{
             candidates = await this.lines().search([['owner', '=', line.owner],
                                                     ['product', '=', line.product], 
-                                                    ['qty_instock', '>', 0], 
+                                                    ['qty_instock', '>=', 0.00001], 
                                                     ['location', '=', line.loc_from]], 
                 {
                     orderBy: ['expired_date', 'receive_date', 'asc']
@@ -716,7 +716,7 @@ class WhInventory extends Model {
             }
             let total = line.qty_approved;
             for(let candidate of candidates){
-                let take = Math.min(candidate.qty_instock, total);
+                let take = round(Math.min(candidate.qty_instock, total), 4);
                 let result = await options._client.query({
                     text: `UPDATE ${this.lines().tableName} SET qty_instock=qty_instock - $1 WHERE id=$2 RETURNING qty_instock as instock`,
                     values: [take, candidate.id]
@@ -724,6 +724,12 @@ class WhInventory extends Model {
                 result = result.rows[0];
                 if (!result){
                     throw new Error('E101: Có lỗi xảy ra, vui lòng thử lại sau.');
+                }
+                if (Math.abs(result.instock) <= 0.00001){
+                    await options._client.query({
+                        text: `UPDATE ${this.lines().tableName} SET qty_instock=0 WHERE id=$1`,
+                        values: [candidate.id]
+                    });
                 }
                 if (result.instock < 0){
                     //try to refine the number at most 3 times
