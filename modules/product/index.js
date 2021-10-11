@@ -42,7 +42,7 @@ var rt = new RouteBuilder(root.prefix);
 root.router.use(core.auth.authenticated);
 root.router.use(function(req, res, next){
     res.locals.moduleNavigations = nav.build(req);
-    res.locals.moduleName = 'Product';
+    res.locals.moduleName = 'Sản phẩm';
     next();    
 })
 
