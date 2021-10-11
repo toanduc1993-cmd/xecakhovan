@@ -65,18 +65,18 @@ nav.register([
         parent: 'root', 
         id: 'product-list',
         url: 'product-list', 
-        text: 'Products', 
+        text: 'Sản phẩm', 
         p: p.VIEW
     },
+    {parent: 'root', id: 'product-supplier', url: 'product-supplier', text: 'Nhà cung cấp', p: p.MANAGE},
     {parent: 'root',id: 'product-other',url: '#', text: 'Khác', p: p.VIEW},
     {parent: 'product-other', id: 'product-price-history', url: 'product-price-history', text: 'Lịch sử giá', p: p.VIEW_PRICE_HISTORY},
-    {parent: 'root',id: 'product-setting',url: '#', text: 'Settings', p: p.VIEW},
-    {parent: 'product-setting', id: 'product-supplier', url: 'product-supplier', text: 'Nhà cung cấp', p: p.MANAGE},
-    {parent: 'product-setting', id: 'product-unit', url: 'resource-unit', text: 'Units', p: p.VIEW_UNIT},
-    {parent: 'product-setting', id: 'product-unit-category', url: 'resource-unit-category', text: 'Units Categories', p: p.VIEW_UNIT},
-    {parent: 'product-setting', id: 'product-manufacturer', url: 'product-manufacturer', text: 'Manufacturers', p: p.VIEW_MANUFACTURER},
-    {parent: 'product-setting', id: 'product-category', url: 'product-category', text: 'Categories', p: p.VIEW_CATEGORY},
-    {parent: 'product-setting', id: 'product-attribute', url: 'product-attribute', text: 'Attributes', p: p.VIEW_ATTRIBUTE},
+    {parent: 'root',id: 'product-setting',url: '#', text: 'Cài đặt', p: p.VIEW},
+    {parent: 'product-setting', id: 'product-unit', url: 'resource-unit', text: 'Đơn vị tính', p: p.VIEW_UNIT},
+    {parent: 'product-setting', id: 'product-unit-category', url: 'resource-unit-category', text: 'Danh mục đơn vị tính', p: p.VIEW_UNIT},
+    {parent: 'product-setting', id: 'product-manufacturer', url: 'product-manufacturer', text: 'Hãng sản xuất', p: p.VIEW_MANUFACTURER},
+    {parent: 'product-setting', id: 'product-category', url: 'product-category', text: 'Danh mục sản phẩm', p: p.VIEW_CATEGORY},
+    {parent: 'product-setting', id: 'product-attribute', url: 'product-attribute', text: 'Thuộc tính sản phẩm', p: p.VIEW_ATTRIBUTE},
 
 ])
 
