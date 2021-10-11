@@ -123,6 +123,7 @@ class WhInventory extends Model {
             prepare_misa: auth.VIEW.id,
             check_availability: auth.VIEW.id,
             suggest_location: auth.VIEW.id,
+            write_itf: auth.INV_CREATE_ITF.id,
         }
     }
     lines(){
@@ -1088,6 +1089,10 @@ class WhInventory extends Model {
         return this.write(data);
     }
 
+    async write_itf(data, options){
+        return this.write(data, Object.assign({}, options, {_allow_operation: this.operations.INTERNAL.id}));
+    }
+
     async write(data, options){
         let lines = data.lines;
         options = options || {};
@@ -1161,6 +1166,11 @@ class WhInventory extends Model {
             source = data.source;
             destination = data.destination;
         }
+
+        if (options._allow_operation && options._allow_operation != operation_id){
+            throw new Error('Invalid operation');
+        }
+
         //khi điều chuyển nội bộ, kho đến có thể là kho đi.
         if (operation_id != this.operations.INTERNAL.id){
             if (source == destination){
