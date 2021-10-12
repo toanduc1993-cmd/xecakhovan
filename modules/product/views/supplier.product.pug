@@ -126,10 +126,26 @@ block script
           this.$refs.vehicles.export();
         },
         remove: function(){
-          this.$refs.vehicles.remove();
+          let selected = this.$refs.vehicles.selected().map(i => {
+            return {product: i.product_id, supplier: this.supplier_id}
+          });
+          this.$execute(this.modelId, 'delete_list', [selected], {confirm: {}}).then(res => {
+            if (res == undefined){
+              return;
+            }
+            if (res.body.ok){
+              toastr.success('Đã xóa: ' + res.body.result.count);
+              this.search();
+            }else{
+              toastr.error('Thất bại');
+            }
+          }).catch(e => {
+            console.log(e);
+            toastr.error('Thất bại');
+          })
         },
         search: function(){
-          this.$refs.datasource.read();
+          this.$refs.vehicles.read();
         },
       }
     });
