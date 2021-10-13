@@ -332,7 +332,7 @@ block main
   include ./dl-pending
   include ./dl-payment
   dl-cancel-request(:order_id="model.id", ref="dl_cancel_request")
-  dl-modify(:order="model", ref="dl_modify")
+  dl-modify(:order="model", ref="dl_modify", @change="_read")
   #dl_upload.modal(data-backdrop='static', aria-hidden='false')
     .modal-dialog.modal-lg
       .modal-content

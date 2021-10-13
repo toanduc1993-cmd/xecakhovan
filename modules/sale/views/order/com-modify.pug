@@ -127,6 +127,7 @@ script.
             //update
             toastr.success('Thành công');
             $(this.$refs.modal).modal('hide');
+            this.$emit('change', res.body.result);
           }else{
             toastr.error(res.body.message)
           }
