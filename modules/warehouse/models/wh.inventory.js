@@ -1146,12 +1146,15 @@ class WhInventory extends Model {
                 owner = inv.owner;
             }
             //effective_date?
+            delete data.operation;
             if (inv.status != this.statuses.DRAFT.id){
                 delete data.source;
                 delete data.destination;
-                delete data.operation;
                 delete data.owner;
                 delete data.type;
+            }else{
+                source = data.source;
+                description = data.destination;
             }
         }else{
             let operations = Object.values(this.operations);
