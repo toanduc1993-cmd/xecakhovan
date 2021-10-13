@@ -1154,7 +1154,7 @@ class WhInventory extends Model {
                 delete data.type;
             }else{
                 source = data.source;
-                description = data.destination;
+                destination = data.destination;
             }
         }else{
             let operations = Object.values(this.operations);
