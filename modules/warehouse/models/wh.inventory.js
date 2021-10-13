@@ -1202,8 +1202,7 @@ class WhInventory extends Model {
             }
             //dest must be a blackhole
         }else if (operation_id == this.operations.INTERNAL.id){
-            if (! await this._check_permission(source, [auth.INV_CREATE, auth.INV_CREATE_ITF]) && 
-                ! await this._check_permission(destination, [auth.INV_CREATE, auth.INV_CREATE_ITF])){
+            if (! await this._check_permission(source, [auth.INV_CREATE, auth.INV_CREATE_ITF])){
                 throw new Error('E003: Bạn không có quyền thực hiện');
             }
         }else {
