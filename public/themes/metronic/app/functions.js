@@ -119,8 +119,22 @@
 
 VuePlugin = {
     install(v, options){
-        v.prototype.$execute = function(model, method, args){
-            return this.$http.post(resources.EXECUTE, {model, method, args});
+        v.prototype.$execute = function(model, method, args, opts){
+            let _opts = Object.assign({}, opts);
+            if (_opts.confirm){
+                return Swal.fire(Object.assign({
+                    title: 'Bạn có chắc chắn?',
+                    showCancelButton: true,
+                    confirmButtonText: 'Đồng ý',
+                    cancelButtonText: 'Hủy bỏ',
+                  }, _opts.confirm)).then((result) => {
+                    if (result.value === true) {
+                        return this.$http.post(resources.EXECUTE, {model, method, args});
+                    }
+                  })
+            }else{
+                return this.$http.post(resources.EXECUTE, {model, method, args});
+            }
         }
     }
 }

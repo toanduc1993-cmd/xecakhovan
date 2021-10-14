@@ -29,6 +29,7 @@ class WhInventoryLine extends Model {
             discount: {datatype: DATATYPES.FLOAT, label: 'Chiết khẩu'},
             discount_rate: {datatype: DATATYPES.PERCENT, label: 'Chiết khấu (%)'},
             vat: {datatype: DATATYPES.PERCENT, label: 'VAT', default: 0},
+            order_line_id: {datatype: DATATYPES.INTEGER, label: 'Order Line'},
         }, db);
         this.statuses = {
             NEW: {id: 1, text: 'Mới'},
@@ -43,6 +44,9 @@ class WhInventoryLine extends Model {
         return {
             read: auth.VIEW.id
         }
+    }
+    can_cancel(line){
+        return line.status == this.statuses.NEW.id || line.status == this.statuses.SHIPPABLE.id;
     }
     _create_view(){
         let text = `DROP VIEW IF EXISTS vw_inventory_instock;

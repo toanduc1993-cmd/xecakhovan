@@ -1,5 +1,5 @@
 const {Model, DATATYPES} = require('template-core').models;
-const {moneyToText} = require('template-core').utils;
+const {moneyToText, round} = require('template-core').utils;
 const moment = require('moment');
 const auth = require('../auth');
 
@@ -123,6 +123,7 @@ class WhInventory extends Model {
             prepare_misa: auth.VIEW.id,
             check_availability: auth.VIEW.id,
             suggest_location: auth.VIEW.id,
+            write_itf: auth.INV_CREATE_ITF.id,
         }
     }
     lines(){
@@ -704,7 +705,7 @@ class WhInventory extends Model {
         try{
             candidates = await this.lines().search([['owner', '=', line.owner],
                                                     ['product', '=', line.product], 
-                                                    ['qty_instock', '>', 0], 
+                                                    ['qty_instock', '>=', 0.00001], 
                                                     ['location', '=', line.loc_from]], 
                 {
                     orderBy: ['expired_date', 'receive_date', 'asc']
@@ -716,7 +717,10 @@ class WhInventory extends Model {
             }
             let total = line.qty_approved;
             for(let candidate of candidates){
-                let take = Math.min(candidate.qty_instock, total);
+                let take = round(Math.min(candidate.qty_instock, total), 4);
+                if (isNaN(take) || take == null || take == '' || take <= 0){
+                    throw new Error('E1003 Invalid take number');
+                }
                 let result = await options._client.query({
                     text: `UPDATE ${this.lines().tableName} SET qty_instock=qty_instock - $1 WHERE id=$2 RETURNING qty_instock as instock`,
                     values: [take, candidate.id]
@@ -725,9 +729,16 @@ class WhInventory extends Model {
                 if (!result){
                     throw new Error('E101: Có lỗi xảy ra, vui lòng thử lại sau.');
                 }
+                if (Math.abs(result.instock) <= 0.00001){
+                    await options._client.query({
+                        text: `UPDATE ${this.lines().tableName} SET qty_instock=0 WHERE id=$1`,
+                        values: [candidate.id]
+                    });
+                    result.instock = 0;
+                }
                 if (result.instock < 0){
                     //try to refine the number at most 3 times
-                    let change = result.instock;
+                    let change = round(result.instock, 4);
                     for(let i=0; i<3; i++){
                         let retry_rs = await options._client.query({
                             text: `UPDATE ${this.lines().tableName} SET qty_instock=qty_instock - $1 WHERE id=$2 RETURNING qty_instock as instock`,
@@ -742,6 +753,9 @@ class WhInventory extends Model {
                     if (change < 0){
                         throw new Error('E1002 Có lỗi khi xuất kho. Vui lòng thử lại');
                     }
+                }
+                if (isNaN(take) || take == null || take == ''){
+                    throw new Error('E1003 Invalid take number');
                 }
                 await this.lines_out().write({
                     line: line.id, line_source: candidate.id, quantity: take
@@ -1075,6 +1089,10 @@ class WhInventory extends Model {
         return this.write(data);
     }
 
+    async write_itf(data, options){
+        return this.write(data, Object.assign({}, options, {_allow_operation: this.operations.INTERNAL.id}));
+    }
+
     async write(data, options){
         let lines = data.lines;
         options = options || {};
@@ -1128,12 +1146,15 @@ class WhInventory extends Model {
                 owner = inv.owner;
             }
             //effective_date?
+            delete data.operation;
             if (inv.status != this.statuses.DRAFT.id){
                 delete data.source;
                 delete data.destination;
-                delete data.operation;
                 delete data.owner;
                 delete data.type;
+            }else{
+                source = data.source;
+                destination = data.destination;
             }
         }else{
             let operations = Object.values(this.operations);
@@ -1148,6 +1169,11 @@ class WhInventory extends Model {
             source = data.source;
             destination = data.destination;
         }
+
+        if (options._allow_operation && options._allow_operation != operation_id){
+            throw new Error('Invalid operation');
+        }
+
         //khi điều chuyển nội bộ, kho đến có thể là kho đi.
         if (operation_id != this.operations.INTERNAL.id){
             if (source == destination){
@@ -1175,6 +1201,10 @@ class WhInventory extends Model {
                 delete line.location;
             }
             //dest must be a blackhole
+        }else if (operation_id == this.operations.INTERNAL.id){
+            if (! await this._check_permission(source, [auth.INV_CREATE, auth.INV_CREATE_ITF])){
+                throw new Error('E003: Bạn không có quyền thực hiện');
+            }
         }else {
             if (! await this._check_permission(source, auth.INV_CREATE) && ! await this._check_permission(destination, auth.INV_CREATE)){
                 throw new Error('E002: Bạn không có quyền thực hiện');

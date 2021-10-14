@@ -15,7 +15,8 @@ class SupplierProduct extends Model {
     permissions(){
         return {
             write: auth.MANAGE.id,
-            read: auth.VIEW.id
+            read: auth.VIEW.id,
+            delete_list: auth.MANAGE.id,
         }
     }
 
@@ -39,6 +40,21 @@ class SupplierProduct extends Model {
             args.product = p.id;
         }
         return this.write(args, options);
+    }
+
+    async delete_list(map){
+        let count = 0;
+        try {
+            for(let m of map){
+                await this.remove([['product', '=', m.product], ['supplier', '=', m.supplier]])
+                count++;
+            }    
+        } catch (error) {
+            
+        }
+        return {
+            count
+        }
     }
 }
 

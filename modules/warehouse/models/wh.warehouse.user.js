@@ -28,8 +28,16 @@ class WhWarehouseUser extends Model {
         let map = await this.search([['party', '=', party], ['warehouse', '=', warehouse]]);
         const Role = this.db.getModel('role');
         for(let m of map){
-            if (await Role.can(m.role, auth)){
-                return true;
+            if (Array.isArray(auth)){
+                for(let a of auth){
+                    if (await Role.can(m.role, a)){
+                        return true;
+                    }
+                }
+            }else{
+                if (await Role.can(m.role, auth)){
+                    return true;
+                }
             }
         }
         return false;
