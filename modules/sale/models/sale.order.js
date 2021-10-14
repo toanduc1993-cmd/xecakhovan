@@ -993,6 +993,10 @@ class SaleOrder extends Model {
                 lines.push({
                     code: 'CK', name: `Chiết khấu ${order.discount_rate}%`, quantity: 1, unit: '', price: -discount, vat: 0, discount: 0, discount_rate: 0
                 });
+            }else if (order.discount > 0){
+                lines.push({
+                    code: 'CK', name: `Chiết khấu`, quantity: 1, unit: '', price: -order.discount, vat: 0, discount: 0, discount_rate: 0
+                });
             }
             //neu la phieu dau tien, lay thu khac vao day
             let lcount = await Liability.count([['sale_order', '=', order.id]], {_client});
@@ -1259,6 +1263,10 @@ class SaleOrder extends Model {
             }
             for(let id of Array.from(inv_ids)){
                 let inv = await Inv.findById(id, {_client});
+                let inv_line_count = await InvLine.count([['inventory', '=', id]], {_client});
+                if (inv_line_count == 0){
+                    await Lia.remove([['inventory', '=', id]], {_client});
+                }
                 await Inv._update_status(inv, {_client});
             }
             //log
