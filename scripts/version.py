@@ -36,13 +36,13 @@ def inc_patch():
 def inc_minor():
     version = get()
     major, minor, patch = version.split('.')
-    write_version_file(major, int(minor) + 1, patch)
+    write_version_file(major, int(minor) + 1, 0)
 
 
 def inc_major():
     version = get()
     major, minor, patch = version.split('.')
-    write_version_file(int(major) + 1, minor, patch)
+    write_version_file(int(major) + 1, 0, 0)
 
 
 if __name__ == "__main__":
