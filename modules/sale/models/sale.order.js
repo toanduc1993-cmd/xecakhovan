@@ -178,7 +178,7 @@ class SaleOrder extends Model {
                 ['order_id', '<>', order_id], 
                 ['product', '=', product],
                 ['o.status', '>', 1],
-                ['o.status', '<=', 30],
+                ['o.status', '<=', 32],
             ], {
                 joins: [{to: 'sale.order', by: 'order_id', as: 'o'}],
                 orderBy: 'none',
