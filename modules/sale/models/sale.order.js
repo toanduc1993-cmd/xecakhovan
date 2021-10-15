@@ -993,10 +993,6 @@ class SaleOrder extends Model {
                 lines.push({
                     code: 'CK', name: `Chiết khấu ${order.discount_rate}%`, quantity: 1, unit: '', price: -discount, vat: 0, discount: 0, discount_rate: 0
                 });
-            }else if (order.discount > 0){
-                lines.push({
-                    code: 'CK', name: `Chiết khấu`, quantity: 1, unit: '', price: -order.discount, vat: 0, discount: 0, discount_rate: 0
-                });
             }
             //neu la phieu dau tien, lay thu khac vao day
             let lcount = await Liability.count([['sale_order', '=', order.id]], {_client});
@@ -1005,6 +1001,11 @@ class SaleOrder extends Model {
                     lines.push({
                         code: r.category, name: r.reason, quantity: 1, unit: '', price: r.amount, vat: 0, discount: 0, discount_rate: 0
                     })
+                }
+                if (!order.discount_rate && order.discount > 0){
+                    lines.push({
+                        code: 'CK', name: `Chiết khấu`, quantity: 1, unit: '', price: -order.discount, vat: 0, discount: 0, discount_rate: 0
+                    });
                 }
             }
             //kiem tra xem đơn này còn đặt cọc không.
