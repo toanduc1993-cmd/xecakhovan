@@ -155,6 +155,9 @@ block main
                     label Số điện thoại
                     input.form-control(type="text", v-model="model.shipping_mobile")
                   .form-group 
+                    label Giá trị COD
+                    cleave.form-control(numeral="true", v-model.number="model.cod_amount")
+                  .form-group 
                     label Ghi chú 
                     textarea.form-control(type="text", v-model="model.shipping_notes")
 
@@ -456,18 +459,9 @@ block main
                     | Tạo vận đơn
                     span
           .form-group.row
-            label.col-lg-3.col-form-label
+            label.col-lg-3.col-form-label COD
             .col-lg-6
-              label
-                div
-                  label.kt-checkbox.kt-checkbox--brand
-                    input.form-control(type="checkbox", v-model="dl_req.form.is_cod")
-                    | COD?
-                    span
-          .form-group.row
-            label.col-lg-3.col-form-label Thu hộ
-            .col-lg-6
-              cleave.form-control(numeral="true", vnstyle="true", v-model="dl_req.form.cod_amount")
+              cleave.form-control(numeral="true", vnstyle="true", v-model="dl_req.form.cod_amount", disabled)
                         
         .modal-footer
           button.btn.btn-primary(type='button', @click="dl_req_create") Tạo 
@@ -908,7 +902,8 @@ block script
                 max: quantity,
               }
             }).filter(l => l.quantity > 0);
-
+            this.dl_req.form.cod_amount = this.model.cod_amount;
+            this.dl_req.form.is_cod = this.model.cod_amount > 0;
             $('#dl_req').modal('show');
           }).catch(res => {
             toastr.error(res.body.message);

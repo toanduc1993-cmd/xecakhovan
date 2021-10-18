@@ -120,6 +120,7 @@ class SaleOrder extends Model {
             total_cost: {datatype: DATATYPES.FLOAT, label: 'Giá trị', default: 0},
             total_receivable: {datatype: DATATYPES.FLOAT, label: 'Phải thu', default: 0},
             received: {datatype: DATATYPES.FLOAT, label: 'Đã thu', default: 0},
+            cod_amount: {datatype: DATATYPES.FLOAT, label: 'Giá trị COD', default: 0},
         }, db);
         this.STATUS = status;
         this.fields.status.options = this.statuses();
