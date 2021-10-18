@@ -320,11 +320,20 @@ ctrl.export_excel = async function(req, res, next){
         if (!columns){
             columns = Object.keys(record[0]);
         }
-        let wb = Print.print_table({columns}, record);
-        Print.printWorkbook(res, wb, {
-            format: payload.format,
-            filename: `${encodeURIComponent(payload.filename)}-${moment().unix()}`
-        })
+        if (payload.template){
+            let template = await Print.findById(payload.template);
+            template.template = path.resolve(path.join("./", template.template));
+            Print.printToRes(res, template, {rows: record}, {
+                format: 'excel',
+                filename: `${encodeURIComponent(payload.filename)}-${moment().unix()}`
+            })
+        }else{
+            let wb = Print.print_table({columns}, record);
+            Print.printWorkbook(res, wb, {
+                format: payload.format,
+                filename: `${encodeURIComponent(payload.filename)}-${moment().unix()}`
+            })
+        }
     } catch (error) {
         req.core.logger.error(error, "export excel error");
         next(error);

@@ -15,8 +15,9 @@ block subheader
       .kt-subheader__wrapper
         button.btn.btn-icon.btn-success(@click="_save(false)", title="Lưu", v-show="edit")
           i.fa.fa-save
-        button.btn.btn-icon.btn-success(@click="export_excel", title="Export excel")
+        button.btn.btn-icon.btn-success(@click="export_excel()", title="Export excel", v-show="!model.print_category")
           i.fa.fa-print
+        print-dialog(:category="model.print_category", :onprint="export_excel", title="Print", v-show="model.print_category")
         button.btn.btn-success(@click="read")
           | Làm mới
         button.btn.btn-success(@click="dldomain_show", v-show="edit")
@@ -85,6 +86,9 @@ block main
                   .form-group 
                     label Thứ tự 
                     input.form-control(type="text", v-model.number="model.display_index")
+                  .form-group 
+                    label Mẫu in 
+                    input.form-control(type="text", v-model.number="model.print_category")
           .col
             .my-datatable#lines
               datasource(:model="model.model", ref="datasource", :domains="domains", :options="ds_options")
@@ -362,14 +366,20 @@ block script
             }
           })
         },
-        export_excel(){
+        export_excel(template, format){
           let vm = this;
           if (vm.busy) return;
-          toastr.info('Đang xử lý...', '', {timeOut: 0, extendedTimeOut: 0})
+          if (!template){
+            toastr.info('Đang xử lý...', '', {timeOut: 0, extendedTimeOut: 0})
+            template = undefined;
+          }else{
+
+          }
           vm.busy = true;
           this.$http.post('#{url("common-export-excel")}', {
               model: this.model.model, 
               method: 'search', 
+              template,
               columns: this.model.fields.filter(f => f.order > 0).map(f => {return {label: f.label, col: f.as}}),
               args: [this.domains, this.ds_options], 
             }, {responseType: 'blob'}).then(function(res){
@@ -544,6 +554,7 @@ block script
             model: this.model.model,
             group_label: this.model.group_label,
             display_index: this.model.display_index,
+            print_category: this.model.print_category,
           };
           if (save_as){
             args.id = 0;

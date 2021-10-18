@@ -18,6 +18,7 @@ class PurchaseTpOrder extends Model {
             domains: {datatype: DATATYPES.JSON, label: "Điều kiện", required},
             group_label: {datatype: DATATYPES.STRING, label: "Nhóm"},
             display_index: {datatype: DATATYPES.INTEGER, label: "Thứ tự", default: 0},
+            print_category: {datatype: DATATYPES.STRING, label: "Nhóm in"},
         }, db);
     }
 
