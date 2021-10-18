@@ -511,7 +511,14 @@ class SaleOrder extends Model {
             }
             if (data.receivables){
                 const Receivable = this.db.getModel('sale.receivable');
-                let db_receivables = await Receivable.search([['order_id', '=', order.id]]);
+                let db_receivables = await Receivable.search([['order_id', '=', order.id]], {_client});
+                //fix loi khi copy. vi khi copy thi receivable co id cua don hang goc.
+                for(let r of data.receivables){
+                    let indb = db_receivables.find(re => re.id == r.id);
+                    if (!indb){
+                        delete r.id;
+                    }
+                }
                 for(let r of db_receivables){
                     if (!data.receivables.find(re => re.id == r.id)){
                         await Receivable.remove([['id', '=', r.id]], {_client});
