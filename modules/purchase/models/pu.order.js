@@ -313,6 +313,13 @@ class PurchaseOrder extends Model {
             if (data.spendables){
                 const Spendable = this.db.getModel('pu.spendable');
                 let db_spendable = await Spendable.search([['order_id', '=', order.id]]);
+                //fix loi khi copy. vi khi copy thi receivable co id cua don hang goc.
+                for(let r of data.spendables){
+                    let indb = db_spendable.find(re => re.id == r.id);
+                    if (!indb){
+                        delete r.id;
+                    }
+                }
                 for(let r of db_spendable){
                     if (!data.spendables.find(re => re.id == r.id)){
                         await Spendable.remove([['id', '=', r.id]], {_client});
