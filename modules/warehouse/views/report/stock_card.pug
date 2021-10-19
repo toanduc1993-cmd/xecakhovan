@@ -6,11 +6,11 @@ block subheader
   #kt_subheader.kt-subheader.kt-grid__item
     .kt-subheader__main
       daterange-subheader(v-model="dates")
-      model-select(model="wh.warehouse.user", method="mine", label="name", v-model="domains.warehouse")
+      model-select(model="wh.warehouse.user", method="mine", label="name", v-model="domains.warehouse", placeholder="Chọn kho")
       |  &nbsp;
-      model-search(model="product", label="name", v-model="domains.product", @change="product_change")
+      model-search(model="product", label="name", v-model="domains.product", @change="product_change", placeholder="Sản phẩm")
       |  &nbsp;
-      model-search(model="wh.storer", label="name", v-model="domains.owner", @change="storer_change")
+      model-search(model="wh.storer", label="name", v-model="domains.owner", @change="storer_change", placeholder="Chủ hàng")
       |  &nbsp;
       button.btn.btn-primary(@click="search") Xem
       //-search-box(:model='modelId')
