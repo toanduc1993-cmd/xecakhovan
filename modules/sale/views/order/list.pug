@@ -86,7 +86,7 @@ block main
                         td(v-show="setting.columns.customer !== false") {{item.customer_name}}
                         td(v-show="setting.columns.notes !== false") {{item.notes}}
                         td(v-show="setting.columns.status !== false", @click="edit(item)").cursor-pointer 
-                          span {{item.status_text}} 
+                          span.kt-badge.kt-badge--inline(:class="status_color(item.status)") {{item.status_text}} 
                         td {{item.payment_status_text}}
                         td(v-show="setting.columns.payment_method !== false", @click="edit(item)").cursor-pointer {{item.payment_method_text}}
                         td(v-show="setting.columns.payment_method !== false", @click="edit(item)").cursor-pointer {{item.discount | number}}
@@ -119,6 +119,8 @@ block main
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   link(rel='stylesheet', href='/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.css')
+  style.
+    .kt-badge.kt-badge--inline.height-auto {height: auto;}
 block script
   include /components/searchBox
   script(src="/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.js")
@@ -162,6 +164,25 @@ block script
       mounted: function(){
       },
       methods: {
+        status_color(status){
+          switch(status){
+            case 1: return 'kt-badge--danger';
+            case 10: return 'kt-badge--info';
+            case 20: return 'kt-badge--info';
+            case 30: return 'kt-badge--warning';
+            case 31: return 'kt-badge--warning';
+            case 32: return 'kt-badge--primary';
+            case 40: return 'kt-badge--primary height-auto';
+            case 50: return 'kt-badge--success';
+            case 60: return 'kt-badge--info';
+            case 61: return 'kt-badge--success';
+            case 62: return 'kt-badge--dark';
+            case 63: return 'kt-badge--success';
+            case 80: return 'kt-badge--success';
+            case 90: return 'kt-badge--dark';
+            default: return '';
+          }
+        },
         onprint(template, format){
           if (this.busy) {
             return;

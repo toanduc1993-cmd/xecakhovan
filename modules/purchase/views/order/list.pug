@@ -87,9 +87,10 @@ block main
                         td(v-show="setting.columns.owner !== false") {{item.supplier_name}}
                         td() {{item.payment_method_text}}
                         td(v-show="setting.columns.notes !== false") {{item.notes}}
-                        td {{item._payment_status.text}}
+                        td 
+                          span {{item._payment_status.text}}
                         td(v-show="setting.columns.status !== false", @click="edit(item)").cursor-pointer 
-                          span {{item.status_text}}
+                          span.kt-badge.kt-badge--inline(:class="status_color(item.status)") {{item.status_text}}
                         td(v-show="setting.columns.drop_point !== false", @click="edit(item)").cursor-pointer {{item.expected_delivery | date}}
                         td.text-right {{item.total_cost | number}}
                         td {{item.created_by}}
@@ -100,17 +101,6 @@ block main
                         td 
                           div(v-for="r in item.order_return")
                             a(title="Xem", :href="url_th_form(r)", target="_blank") {{r.code}}
-
-  el-dialog(title="Cài đặt", :visible.sync="setting.visible")
-    .form-group 
-      label Cột hiện thị
-      .kt-checkbox-inline 
-        label.kt-checkbox.kt-checkbox--brand(v-for="col in setting.columns.list") 
-          input(type="checkbox", v-model="setting.columns[col.key]") 
-          | {{col.label}}
-          span
-    span.dialog-footer(slot="footer")
-      button.btn.btn-primary(@click="save_setting") Lưu 
 
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
@@ -165,7 +155,18 @@ block script
         
       },
       methods: {
-        save_setting(){
+        status_color(status){
+          switch(status){
+            case 1: return 'kt-badge--danger';
+            case 10: return 'kt-badge--info';
+            case 20: return 'kt-badge--info';
+            case 30: return 'kt-badge--warning';
+            case 40: return 'kt-badge--primary';
+            case 50: return 'kt-badge--success';
+            case 80: return 'kt-badge--success';
+            case 90: return 'kt-badge--dark';
+            default: return '';
+          }
         },
         open_setting(){
         },
