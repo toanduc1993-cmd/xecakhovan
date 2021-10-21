@@ -68,8 +68,10 @@ block main
                         th(is="sorting-cell", title="PTTT", field="payment_method", @sorting="data.sort")
                         th(v-show="setting.columns.notes !== false", ) Ghi chú
                         th() Trạng thái TT
-                        th(v-show="setting.columns.status !== false", is="sorting-cell", title="Trạng thái", field="status", 
+                        th(is="sorting-cell", title="Trạng thái", field="status", 
                           style="width: 106px",
+                          :column="data.column('status')",
+                          @filter="data.onfilter"
                           @sorting="data.sort")
                         th(v-show="setting.columns.expected_delivery !== false", is="sorting-cell", title="Giao hàng dự kiến", field="expected_delivery", @sorting="data.sort")
                         th.text-right Giá trị hàng
@@ -122,7 +124,8 @@ block script
         options: {
           includes: ['owner', 'supplier'],
           fields: ['pu_order.*', 'owner.name', 'supplier.name'],
-          get_return_orders: true
+          get_return_orders: true,
+          get_columns: true,
         },
         domains: [],
         search_fields: ['pu_order.code', 'owner.name'],

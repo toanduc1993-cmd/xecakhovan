@@ -49,13 +49,19 @@ ctrl.search = async function (req, res, next) {
             count = await model.count(data.domains, data.options);
         }
 
+        let columns;
+        if (data.options.get_columns){
+            columns = model.get_fields();
+        }
+
         res.json({
             data: items,
             meta: {
                 page: data.page,
                 pages: parseInt(Math.ceil(count/data.perpage)),
                 perpage: data.perpage,
-                total: parseInt(count)
+                total: parseInt(count),
+                columns,
             }
         });
     } catch (e) {

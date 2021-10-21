@@ -56,3 +56,5 @@ td.editable .input-group-text{border: none;}
     line-height: 19px;
 }
 .kt-header__topbar .kt-badge { position: absolute; top: 15px; right: 0;}
+.cell-filter {display: none; position: absolute;}
+.my-datatable__cell:hover .cell-filter {display: inline-block;}
