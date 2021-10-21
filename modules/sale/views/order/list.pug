@@ -62,7 +62,9 @@ block main
                         th(v-show="setting.columns.owner !== false", ) Chủ hàng 
                         th(v-show="setting.columns.customer !== false", ) Khách hàng
                         th(v-show="setting.columns.notes !== false", ) Ghi chú
-                        th(v-show="setting.columns.status !== false", is="sorting-cell", title="Trạng thái", field="status", @sorting="data.sort")
+                        th(v-show="setting.columns.status !== false", 
+                          style="width: 130px",
+                          is="sorting-cell", title="Trạng thái", field="status", @sorting="data.sort")
                         th(is="sorting-cell", title="TTTT", field="payment_status", @sorting="data.sort")
                         th(v-show="setting.columns.payment_method !== false", is="sorting-cell", title="PTTT", field="payment_method", @sorting="data.sort")
                         th(v-show="setting.columns.discount !== false", is="sorting-cell", title="KM", field="discount", @sorting="data.sort")
@@ -119,8 +121,6 @@ block main
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   link(rel='stylesheet', href='/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.css')
-  style.
-    .kt-badge.kt-badge--inline.height-auto {height: auto;}
 block script
   include /components/searchBox
   script(src="/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.js")
@@ -172,7 +172,7 @@ block script
             case 30: return 'kt-badge--warning';
             case 31: return 'kt-badge--warning';
             case 32: return 'kt-badge--primary';
-            case 40: return 'kt-badge--primary height-auto';
+            case 40: return 'kt-badge--primary';
             case 50: return 'kt-badge--success';
             case 60: return 'kt-badge--info';
             case 61: return 'kt-badge--success';
