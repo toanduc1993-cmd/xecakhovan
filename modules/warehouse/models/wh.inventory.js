@@ -1249,6 +1249,7 @@ class WhInventory extends Model {
             _client = await this.pool.connect();
         }
         let inventories;
+        let should_log = false;
         try{
             //start transaction
             if (should_commit){
@@ -1256,11 +1257,13 @@ class WhInventory extends Model {
             }
             inventories = await super.write(data, {_client});
             for(let line of should_removed){
+                should_log = true;
                 await this.lines().remove([['id', '=', line.id]], {_client});
             }
             for(let line of new_lines){
                 line.inventory = inventories.id;
                 line.owner = owner;
+                should_log = true;
                 await this.lines().write(line, {_client});
             }
             if (data.carrier && data.carrier.driver){
@@ -1283,7 +1286,7 @@ class WhInventory extends Model {
                 _client.emit('committed');
             }
             //TODO: add more information to return
-            if (inventories.meta.row_count > 0){
+            if (inventories.meta.row_count > 0 || should_log){
                 this.db.log(this.user.username, inventories.meta.is_update ? 'cập nhật' : 'tạo mới', 'wh.inventory', data, inventories.id);
             }
             return inventories;
