@@ -32,6 +32,8 @@ var root = {
         'sale.order.return.tp.order',
         'sale.liability',
         'sale.liability.line',
+        'sale.promo',
+        'sale.promo.customer',
     ]
 };
 root.install = async function(db){

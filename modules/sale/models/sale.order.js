@@ -476,12 +476,27 @@ class SaleOrder extends Model {
             throw new Error('Giá trị khuyến mại lớn hơn đơn hàng');
         }
         data.total_receivable = utils.round(data.total_cost + data.receivables.reduce((prev, item) => { return prev + item.amount}, 0) - data.discount, 2);
-
+        //cac san pham khuyen mai tu dong se co price + discount = 0 va discount = 0;
+        //loai bo cac dong nay de tinh toan lai.
+        lines = lines.filter(l => l.price != l.discount || l.discount_rate > 0);
+        const Promo = this.db.getModel('sale.promo');
+        await Promo.find_and_apply(data, lines);
+        lines = lines.concat(data._promotion_lines);
         //prepare lines
         let unchanged_ids = lines.filter(l => l.id).map(l => l.id);
         let should_removed = new Set(current_lines.map(l => l.id).filter(l => {
             return !unchanged_ids.includes(l);
         }));
+        let reuse_ids = should_removed.values();
+        for(let line of lines){
+            if (!line.id){
+                let id = reuse_ids.next();
+                if (id.value){
+                    line.id = id.value;
+                    should_removed.delete(id.value);
+                }
+            }
+        }
         should_removed = Array.from(should_removed);
         let new_lines = lines.filter(l => l.quantity > 0);
         
