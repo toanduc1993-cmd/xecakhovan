@@ -53,6 +53,7 @@ block main
                             span
                         th(is="sorting-cell", title="Chủ hàng", field="owner_name", @sorting="data.sort")
                         th(is="sorting-cell", title="Tên", field="name", @sorting="data.sort")
+                        th Ghi chú
                         th(is="sorting-cell", title="Hoạt động", field="active", @sorting="data.sort")
                         th(is="sorting-cell", title="Ngày bắt đầu", field="effective_date", @sorting="data.sort")
                         th(is="sorting-cell", title="Ngày kết thúc", field="expires_date", @sorting="data.sort")
@@ -65,7 +66,9 @@ block main
                             input(type="checkbox", v-model="item.selected")
                             span
                         td {{item.owner_name}}
-                        td {{item.name}}
+                        td 
+                          a(:href="url(item)") {{item.name}}
+                        td {{item.notes}}
                         td {{item.active}}
                         td {{item.effective_date | date}}
                         td {{item.expires_date | date}}
@@ -114,8 +117,11 @@ block script
         remove: function(){
           this.$refs.datasource.remove();
         },
+        url(item){
+          return '#{url("sale-get", {folder: "promotion", file: "form"})}?id=' + item.id;
+        },
         edit: function(item){
-          location.href = '#{url("sale-orders-form")}?id=' + item.id;
+          location.href = this.url(item);
         },
       }
     });
