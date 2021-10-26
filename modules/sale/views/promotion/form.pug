@@ -5,11 +5,10 @@ block vars
 block subheader
   #kt_subheader.kt-subheader.kt-grid__item
     .kt-subheader__main
-      a.btn.btn-secondary(href=url("sale-orders"))
+      a.btn.btn-secondary(href=url("sale-get", {folder: 'promotion', file: 'list'}))
         i.flaticon2-back
         | Quay lại
-      h3.kt-subheader__title #{title}: {{model.code}}
-        span(v-if="model.payment_status == 80") &nbsp; (đã thanh toán)
+      h3.kt-subheader__title {{model.name}}
       
     .kt-subheader__toolbar
       .kt-subheader__wrapper
@@ -111,6 +110,7 @@ block script
   script(src="/vendors/perfect-scrollbar/perfect-scrollbar.min.js")
   script(src="/themes/metronic/app/components.js")
   script(src="/themes/metronic/vendors/custom/vue/common.js")
+  include ./provider_sp2
   script(type="text/x-tempalte", id="mua_sp_tang_sp")
     .row 
       .col 

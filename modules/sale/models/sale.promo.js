@@ -17,7 +17,7 @@ class PromoProvider{
          */
         switch(name){
             case 'mua_sp_tang_sp': return new BuyOneGetOne(opts);
-            case 'giam_gia_sp': return new BuyOneGetOne(opts);
+            case 'giam_gia_sp': return new DiscountLine(opts);
             case 'tang_sp': return new BuyOneGetOne(opts);
             case 'giam_tong_don': return new BuyOneGetOne(opts);
             default:
@@ -111,11 +111,74 @@ class BuyOneGetOne extends PromoProvider{
     }
 }
 
+class DiscountLine extends PromoProvider{
+    constructor(opts){
+        super(opts)
+        this.opts = opts;
+    }
+    /**
+     * products: [],
+        product: 0,
+        unit: 0,
+        domain: 'value',
+        promo: 'rate',
+        steps: [{step: 0, quantity: 1}],
+        rate_buy: 1,
+        rate_get: 0,
+     * @param {*} order 
+     */
+    async apply(order, lines, db){
+        let val = 0;
+        if (this.opts.domain == 'value'){
+            val = lines.filter(l => l.discount < l.price).reduce((prev, item) => {
+                if (this.opts.products.find(p => p.id == item.product)){
+                    return prev + item.quantity * item.price;
+                }else{
+                    return prev;
+                }
+            }, 0)
+        }else{
+            val = lines.filter(l => l.discount < l.price).reduce((prev, item) => {
+                if (this.opts.products.find(p => p.id == item.product)){
+                    return prev + item.qty_base;
+                }else{
+                    return prev;
+                }
+            }, 0)
+        }
+        if (val <= 0){
+            return false;
+        }
+        this.opts.steps.sort((a, b) => b.step - a.step);
+        let selected_step;
+        for(let step of this.opts.steps){
+            if (val >= step.step){
+                selected_step = step;
+                break;
+            }
+        }
+        for(let line of lines.filter(l => l.discount < l.price)){
+            if (this.opts.products.find(p => p.id == line.product)){
+                switch(this.opts.promo){
+                    case 'rate':
+                        line.discount_rate = selected_step.value;
+                        break;
+                    case 'price': 
+                        line.price = selected_step.value;
+                        break;
+                    case 'value':
+                        line.discount = selected_step.value;
+                }
+            }
+        }
+    }
+}
+
 class SalePromo extends Model {
     constructor(db) {
         super("sale_promo", {
             id: { pk: true, datatype: 'serial', label: 'ID' },
-            name: { datatype: DATATYPES.STRING, required, label: 'Tên', unique: true },
+            name: { datatype: DATATYPES.STRING, required, label: 'Tên'},
             effective_date: { datatype: DATATYPES.TIMESTAMPTZ, required, label: 'Ngày bắt đầu' },
             expires_date: { datatype: DATATYPES.TIMESTAMPTZ, required, label: 'Ngày hết hạn' },
             active: { datatype: DATATYPES.BOOLEAN, required, default: true, label: 'Áp dụng' },
@@ -151,10 +214,16 @@ class SalePromo extends Model {
         order.promotions = [];
         order._promotion_lines = [];
         for(let promo of promos){
+            if (promo.opt_exclusive && order.promotions.length > 0){
+                continue;
+            }
             let p = PromoProvider.create(promo.provider, promo.config);
             let applied = await p.apply(order, lines, this.db);
             if (applied){
                 order.promotions.push(promo.id);
+                if (promo.opt_exclusive){
+                    break;
+                }
             }
         }
     }
@@ -164,11 +233,17 @@ class SalePromo extends Model {
         moment(data.expires_date).endOf('day').isBefore(moment())){
             throw new Error('Ngày áp dụng không đúng');
         }
+        const Map = this.db.getModel('sale.promo.customer');
         let _client = await this.pool.connect();
         try {
             //start transaction
             await _client.query("BEGIN");
             let model = await super.write(data, { _client });
+
+            if (data.customers){
+                await Map._update(_client, model.id, data.customers);
+            }
+
             await _client.query("COMMIT");
             _client.emit('committed');
             if (model.meta.row_count > 0) {
@@ -181,6 +256,26 @@ class SalePromo extends Model {
         } finally {
             _client.release();
         }
+    }
+
+    async read(domains, opts){
+        let records = await this.search(domains, opts);
+        const Map = this.db.getModel('sale.promo.customer');
+        for(let record of records){
+            let customers = await Map.search([['promo', '=', record.id]], {
+                includes: ['customer'],
+                fields: ['customer.code', 'customer.name', 'customer.id']
+            });
+            record.customers = customers.map(c => {
+                return {
+                    id: c.customer_id,
+                    code: c.customer_code,
+                    name: c.customer_name,
+                }
+            })
+
+        }
+        return records;
     }
 }
 

@@ -22,6 +22,20 @@ class SalePromoCustomer extends Model {
             delete: auth.MANAGE.id,
         }
     }
+
+    async _update(client, promo_id, customers){
+        let current = await this.search([['promo', '=', promo_id]], {_client: client});
+        for(let c of current){
+            if (!customers.find(c1 => c1.id == c.customer)){
+                await this.remove([['id', '=', c.id]], {_client: client});
+            }
+        }
+        for(let c of customers){
+            if (!current.find(c1 => c1.customer == c.id)){
+                await this.write({customer: c.id, promo: promo_id}, {_client: client});
+            }
+        }
+    }
 }
 
 module.exports = SalePromoCustomer;
