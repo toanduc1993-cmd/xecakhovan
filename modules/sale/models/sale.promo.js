@@ -18,8 +18,8 @@ class PromoProvider{
         switch(name){
             case 'mua_sp_tang_sp': return new BuyOneGetOne(opts);
             case 'giam_gia_sp': return new DiscountLine(opts);
-            case 'tang_sp': return new BuyOneGetOne(opts);
-            case 'giam_tong_don': return new BuyOneGetOne(opts);
+            case 'tang_sp': return new FreeProduct(opts);
+            case 'giam_tong_don': return new DiscountOrder(opts);
             default:
                 throw new Error("invalid class name");
         }
@@ -157,6 +157,7 @@ class DiscountLine extends PromoProvider{
                 break;
             }
         }
+        if (!selected_step) return false;
         for(let line of lines.filter(l => l.discount < l.price)){
             if (this.opts.products.find(p => p.id == line.product)){
                 switch(this.opts.promo){
@@ -171,6 +172,115 @@ class DiscountLine extends PromoProvider{
                 }
             }
         }
+        return true;
+    }
+}
+
+class FreeProduct extends PromoProvider{
+    constructor(opts){
+        super(opts)
+        this.opts = opts;
+    }
+    /**
+     * products: [],
+        product: 0,
+        unit: 0,
+        domain: 'value',
+        promo: 'rate',
+        steps: [{step: 0, quantity: 1}],
+        rate_buy: 1,
+        rate_get: 0,
+     * @param {*} order 
+     */
+    async apply(order, lines, db){
+        let val = total_cost;
+        if (val <= 0){
+            return false;
+        }
+
+        const Product = db.getModel('product');
+        const product = await Product.findById(this.opts.product);
+
+        if (this.opts.promo == 'rate'){
+            let r = Math.floor(val / this.opts.rate_buy);
+            let quantity = Math.floor(r * this.opts.rate_get);
+            order._promotion_lines.push({
+                order_id: order.id,
+                product: this.opts.product,
+                quantity,
+                qty_base: 0,
+                price: product.list_price,
+                discount: product.list_price,
+                discount_rate: 0,
+                vat: 0,
+                issued: 0,
+                owner: order.owner,
+                unit: this.opts.unit,
+            });
+            return true;
+        }else{
+            this.opts.steps.sort((a, b) => b.step - a.step);
+            for(let step of this.opts.steps){
+                if (val >= step.step){
+                    //step.quantity;
+                    order._promotion_lines.push({
+                        order_id: order.id,
+                        product: this.opts.product,
+                        quantity: step.quantity,
+                        qty_base: 0,
+                        price: product.list_price,
+                        discount: product.list_price,
+                        discount_rate: 0,
+                        vat: 0,
+                        issued: 0,
+                        owner: order.owner,
+                        unit: this.opts.unit,
+                    });
+                    return true;
+                }
+            }
+        }
+    }
+}
+
+class DiscountOrder extends PromoProvider{
+    constructor(opts){
+        super(opts)
+        this.opts = opts;
+    }
+    /**
+     * products: [],
+        product: 0,
+        unit: 0,
+        domain: 'value',
+        promo: 'rate',
+        steps: [{step: 0, quantity: 1}],
+        rate_buy: 1,
+        rate_get: 0,
+     * @param {*} order 
+     */
+    async apply(order, lines, db){
+        let val = order.total_cost;
+        if (val <= 0){
+            return false;
+        }
+        this.opts.steps.sort((a, b) => b.step - a.step);
+        let selected_step;
+        for(let step of this.opts.steps){
+            if (val >= step.step){
+                selected_step = step;
+                break;
+            }
+        }
+        if (!selected_step) return false;
+        switch(this.opts.promo){
+            case 'rate':
+                order.discount_rate = selected_step.value;
+                break;
+            case 'value':
+                order.discount = selected_step.value;
+        }
+        return true;
     }
 }
 
