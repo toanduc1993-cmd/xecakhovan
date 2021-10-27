@@ -171,7 +171,7 @@ class FreeProduct extends PromoProvider{
      * @param {*} order 
      */
     async apply(order, lines, db){
-        let val = total_cost;
+        let val = order.total_cost;
         if (val <= 0){
             return false;
         }
