@@ -26,6 +26,29 @@ class PromoProvider{
     }
     static FREE_PRODUCT = 1;
     static DISCOUNT = 2;
+
+    async calc_value(db, domain, lines){
+        const Unit = db.getModel('res.unit');
+        if (domain == 'value'){
+            return lines.filter(l => l.promotion_status != PromoProvider.FREE_PRODUCT).reduce((prev, item) => {
+                if (this.opts.products.find(p => p.id == item.product)){
+                    return prev + item.quantity * item.price;
+                }else{
+                    return prev;
+                }
+            }, 0)
+        }else{
+            return lines.filter(l => l.promotion_status != PromoProvider.FREE_PRODUCT).reduce(async (prev, item) => {
+                if (this.opts.products.find(p => p.id == item.product)){
+                    const unit = await Unit.findById(item.unit);
+                    item.qty_base = Unit.to_base_quantity(unit, item.quantity);
+                    return prev + item.qty_base;
+                }else{
+                    return prev;
+                }
+            }, 0)
+        }
+    }
 }
 
 class BuyOneGetOne extends PromoProvider{
@@ -46,23 +69,7 @@ class BuyOneGetOne extends PromoProvider{
      */
     async apply(order, lines, db){
         let val = 0;
-        if (this.opts.domain == 'value'){
-            val = lines.filter(l => l.promotion_status != PromoProvider.FREE_PRODUCT).reduce((prev, item) => {
-                if (this.opts.products.find(p => p.id == item.product)){
-                    return prev + item.quantity * item.price;
-                }else{
-                    return prev;
-                }
-            }, 0)
-        }else{
-            val = lines.filter(l => l.promotion_status != PromoProvider.FREE_PRODUCT).reduce((prev, item) => {
-                if (this.opts.products.find(p => p.id == item.product)){
-                    return prev + item.qty_base;
-                }else{
-                    return prev;
-                }
-            }, 0)
-        }
+        val = await this.calc_value(db, this.opts.domain, lines);
         if (val <= 0){
             return false;
         }
@@ -118,23 +125,7 @@ class DiscountLine extends PromoProvider{
      */
     async apply(order, lines, db){
         let val = 0;
-        if (this.opts.domain == 'value'){
-            val = lines.filter(l => l.promotion_status != PromoProvider.FREE_PRODUCT).reduce((prev, item) => {
-                if (this.opts.products.find(p => p.id == item.product)){
-                    return prev + item.quantity * item.price;
-                }else{
-                    return prev;
-                }
-            }, 0)
-        }else{
-            val = lines.filter(l => l.promotion_status != PromoProvider.FREE_PRODUCT).reduce((prev, item) => {
-                if (this.opts.products.find(p => p.id == item.product)){
-                    return prev + item.qty_base;
-                }else{
-                    return prev;
-                }
-            }, 0)
-        }
+        val = await this.calc_value(db, this.opts.domain, lines);
         if (val <= 0){
             return false;
         }
@@ -157,13 +148,13 @@ class DiscountLine extends PromoProvider{
                 line.promotion_status = PromoProvider.DISCOUNT;
                 switch(this.opts.promo){
                     case 'rate':
-                        line.discount_rate += selected_step.value;
+                        line.discount_rate += parseFloat(selected_step.value);
                         break;
                     case 'price': 
                         line.discount = core.utils.round(line.price - selected_step.value, 0);
                         break;
                     case 'value':
-                        line.discount += selected_step.value;
+                        line.discount += parseFloat(selected_step.value);
                 }
             }
         }
@@ -255,10 +246,10 @@ class DiscountOrder extends PromoProvider{
         if (!selected_step) return false;
         switch(this.opts.promo){
             case 'rate':
-                order.discount_rate += selected_step.value;
+                order.discount_rate += parseFloat(selected_step.value);
                 break;
             case 'value':
-                order.discount += selected_step.value;
+                order.discount += parseFloat(selected_step.value);
         }
         return true;
     }
@@ -329,6 +320,7 @@ class SalePromo extends Model {
                 }
             }
         }
+        order._promotion_lines = order._promotion_lines.filter(l => l.quantity > 0);
     }
 
     async write(data, opts) {

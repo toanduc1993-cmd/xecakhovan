@@ -471,9 +471,11 @@ class SaleOrder extends Model {
         //cac san pham khuyen mai tu dong se co price + discount = 0 va discount = 0;
         //loai bo cac dong nay de tinh toan lai.
         lines = lines.filter(l => l.promotion_status != 1);
+        console.log(lines);
         const Promo = this.db.getModel('sale.promo');
         await Promo.find_and_apply(data, lines);
         lines = lines.concat(data._promotion_lines);
+        console.log(data);
 
         //calculate discount and total receivable after promotion.
         if (data.discount_rate > 0){
