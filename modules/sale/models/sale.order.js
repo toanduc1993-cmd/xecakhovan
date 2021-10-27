@@ -121,6 +121,7 @@ class SaleOrder extends Model {
             total_receivable: {datatype: DATATYPES.FLOAT, label: 'Phải thu', default: 0},
             received: {datatype: DATATYPES.FLOAT, label: 'Đã thu', default: 0},
             cod_amount: {datatype: DATATYPES.FLOAT, label: 'Giá trị COD', default: 0},
+            promotion_status: {datatype: DATATYPES.INTEGER, label: 'TTKM', default: 0},
         }, db);
         this.STATUS = status;
         this.fields.status.options = this.statuses();
@@ -467,6 +468,15 @@ class SaleOrder extends Model {
         
         //before discount
         data.total_cost = this._calc_cost(lines);
+        //cac san pham khuyen mai tu dong se co price + discount = 0 va discount = 0;
+        //loai bo cac dong nay de tinh toan lai.
+        lines = lines.filter(l => l.promotion_status != 1);
+        console.log(lines);
+        const Promo = this.db.getModel('sale.promo');
+        await Promo.find_and_apply(data, lines);
+        lines = lines.concat(data._promotion_lines);
+
+        //calculate discount and total receivable after promotion.
         if (data.discount_rate > 0){
             data.discount = data.total_cost * utils.round(data.discount_rate / 100, 2);
         }else if (!data.discount){
@@ -476,12 +486,7 @@ class SaleOrder extends Model {
             throw new Error('Giá trị khuyến mại lớn hơn đơn hàng');
         }
         data.total_receivable = utils.round(data.total_cost + data.receivables.reduce((prev, item) => { return prev + item.amount}, 0) - data.discount, 2);
-        //cac san pham khuyen mai tu dong se co price + discount = 0 va discount = 0;
-        //loai bo cac dong nay de tinh toan lai.
-        lines = lines.filter(l => l.price != l.discount || l.discount_rate > 0);
-        const Promo = this.db.getModel('sale.promo');
-        await Promo.find_and_apply(data, lines);
-        lines = lines.concat(data._promotion_lines);
+
         //prepare lines
         let unchanged_ids = lines.filter(l => l.id).map(l => l.id);
         let should_removed = new Set(current_lines.map(l => l.id).filter(l => {
