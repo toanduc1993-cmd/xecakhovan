@@ -5,7 +5,7 @@ block vars
 block subheader
   #kt_subheader.kt-subheader.kt-grid__item
     .kt-subheader__main
-      a.btn.btn-label-success.btn-bold(href=url('sale-orders-form'))
+      a.btn.btn-label-success.btn-bold(href=url('sale-get', {folder: "promotion", file: 'form'}))
         | Thêm
       search-box(model=modelId, v-model="domains", 
         :search-fields="search_fields", 
