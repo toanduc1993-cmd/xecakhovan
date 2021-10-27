@@ -475,7 +475,6 @@ class SaleOrder extends Model {
         const Promo = this.db.getModel('sale.promo');
         await Promo.find_and_apply(data, lines);
         lines = lines.concat(data._promotion_lines);
-        console.log(data);
 
         //calculate discount and total receivable after promotion.
         if (data.discount_rate > 0){
