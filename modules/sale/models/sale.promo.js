@@ -28,6 +28,9 @@ class PromoProvider{
     static DISCOUNT = 2;
 
     async calc_value(db, domain, lines){
+        if (!this.opts.products || this.opts.products.length == 0){
+            return 0;
+        }
         const Unit = db.getModel('res.unit');
         if (domain == 'value'){
             return lines.filter(l => l.promotion_status != PromoProvider.FREE_PRODUCT).reduce((prev, item) => {
