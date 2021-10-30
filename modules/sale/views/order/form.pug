@@ -1096,7 +1096,12 @@ block script
           let vm = this;
           this.execute('sale.quotation', 'read', [
             [['id', '=', id]], 
-            {includes: ['customer'], fields: ['sale_quotation.*', 'customer.name', 'customer.address']}]).then(res => {
+            {includes: ['customer'], fields: [
+              'sale_quotation.*', 
+              'customer.name', 
+              'customer.address',
+              'customer.contact_number',
+            ]}]).then(res => {
             if (res.body.ok){
               //set everything.
               let quote = res.body.result[0];
@@ -1110,7 +1115,7 @@ block script
                 "shipping_name":quote.customer_name,
                 "shipping_address":quote.customer_address,
                 "shipping_notes":null,
-                "shipping_mobile":"",
+                "shipping_mobile":quote.customer_contact_number,
                 "owner":quote.owner,
                 "notes":quote.notes,
                 sale_price: quote.sale_price,
@@ -1126,6 +1131,7 @@ block script
                 _editable: true,
                 quotation: id,
                 payment_status: 1,
+                support: #{user.party_id},
               }
               this.check_availability();
             }
