@@ -114,7 +114,7 @@ class SaleOrder extends Model {
             created_by: {datatype: DATATYPES.STRING, required, label: 'Người tạo'},
             expected_delivery: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Giao hàng dự kiến'},
             planned_time: {datatype: DATATYPES.STRING, label: 'Thời gian giao'},
-            support: {datatype: DATATYPES.INTEGER, label: 'Support', relationship: {model: 'res.party'}},
+            support: {datatype: DATATYPES.INTEGER, label: 'Phụ trách', relationship: {model: 'res.party'}},
             owner: {datatype: DATATYPES.INTEGER, required, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
             notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú'},
             total_cost: {datatype: DATATYPES.FLOAT, label: 'Giá trị', default: 0},
