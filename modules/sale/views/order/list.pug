@@ -97,7 +97,7 @@ block main
                         td.text-right {{( item.total_receivable - item.received) | number}}
                         td(v-show="setting.columns.pickup !== false", @click="edit(item)").cursor-pointer {{item.created_by}}
                         td(v-show="setting.columns.drop_point !== false", @click="edit(item)").cursor-pointer {{item.expected_delivery | date}}
-                        td(v-show="setting.columns.cod_collected !== false") {{item.support}}
+                        td(v-show="setting.columns.cod_collected !== false") {{item.support_name}}
                         td {{item.created_at | datetime}}
                         td(v-if="url_th(item)")
                           a.btn.btn-icon.btn-primary.btn-sm(:href="url_th(item)", title="Trả hàng")
