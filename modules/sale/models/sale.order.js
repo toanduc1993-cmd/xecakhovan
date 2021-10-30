@@ -180,6 +180,7 @@ class SaleOrder extends Model {
                 ['product', '=', product],
                 ['o.status', '>', 1],
                 ['o.status', '<=', 32],
+                ['o.status', '<>', 31], //khong don da bi tach
             ], {
                 joins: [{to: 'sale.order', by: 'order_id', as: 'o'}],
                 orderBy: 'none',
