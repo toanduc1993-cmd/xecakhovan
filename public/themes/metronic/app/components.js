@@ -1140,7 +1140,7 @@ Vue.component("datasource", {
     },
     export: function(){
       if (this.busy) return;
-      var params = {model: this.model}
+      var params = {model: this.model, options: this.options}
       if (this.all_checked){
         params.domains = this.domains;
       }else{
