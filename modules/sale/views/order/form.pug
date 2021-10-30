@@ -1118,12 +1118,15 @@ block script
                 "shipping_mobile":quote.customer_contact_number,
                 "owner":quote.owner,
                 "notes":quote.notes,
+                discount: quote.discount,
+                discount_rate: quote.discount_rate,
                 sale_price: quote.sale_price,
                 "lines":quote.lines.map(l => {
                   return {
                     product_code: l.product_code,
                     product_name: l.product_name,
-                    discount: 0,
+                    discount: l.discount,
+                    discount_rate: l.discount_rate,
                     product: l.product, price: l.price, quantity: l.quantity, vat: l.vat, unit: l.unit, selected: false, edit: false}
                 }),
                 next_status: [],
