@@ -471,11 +471,9 @@ class SaleOrder extends Model {
         //cac san pham khuyen mai tu dong se co price + discount = 0 va discount = 0;
         //loai bo cac dong nay de tinh toan lai.
         lines = lines.filter(l => l.promotion_status != 1);
-        console.log(lines);
         const Promo = this.db.getModel('sale.promo');
         await Promo.find_and_apply(data, lines);
         lines = lines.concat(data._promotion_lines);
-
         //calculate discount and total receivable after promotion.
         if (data.discount_rate > 0){
             data.discount = data.total_cost * utils.round(data.discount_rate / 100, 2);
@@ -498,6 +496,10 @@ class SaleOrder extends Model {
                 let id = reuse_ids.next();
                 if (id.value){
                     line.id = id.value;
+                    //NOTES: co the can reset nhung truong khac khi su dung lai id.
+                    if (line.promotion_status == null){
+                        line.promotion_status = 0;
+                    }
                     should_removed.delete(id.value);
                 }
             }
