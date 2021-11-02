@@ -46,7 +46,7 @@ const status_flow = [
     {from: status.NEED_PURCHASE, to: status.ISSUED, perm: auth.ORDER_COMPLETE},
     {from: status.NEED_PURCHASE, to: status.CANCELED, perm: auth.ORDER_CANCEL},
     {from: status.NEED_PURCHASE, to: status.APPROVED, perm: auth.ORDER_APPROVE},
-    {from: status.CONFIRMED, to: status.NEED_PURCHASE, perm: auth.ORDER_COMPLETE},
+    {from: status.CONFIRMED, to: status.NEED_PURCHASE, perm: auth.ORDER_APPROVE},
     {from: status.CONFIRMED, to: status.CANCELED, perm: auth.ORDER_CANCEL},
     {from: status.CONFIRMED, to: status.APPROVED, perm: auth.ORDER_APPROVE},
     {from: status.CONFIRMED, to: status.DRAFT, perm: auth.ORDER_CONFIRM},
