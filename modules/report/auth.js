@@ -10,7 +10,7 @@
  */
 const arr = {
     MANAGE: {text: "Quản trị", id: "rp_manage"},
-    VIEW: {text: "Xem", id: "rp_view"},
+    VIEW: {text: "Xem", id: "rp_basic_form"},
 };
 
 module.exports = arr;
