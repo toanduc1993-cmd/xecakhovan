@@ -327,8 +327,10 @@ class SalePromo extends Model {
     }
 
     async write(data, opts) {
-        if (moment(data.expires_date).isBefore(moment(data.effective_date)) || 
-        moment(data.expires_date).endOf('day').isBefore(moment())){
+        if (!data.id && moment(data.expires_date).endOf('day').isBefore(moment())){
+            throw new Error('Ngày áp dụng không đúng');
+        }
+        if (moment(data.expires_date).isBefore(moment(data.effective_date))){
             throw new Error('Ngày áp dụng không đúng');
         }
         const Map = this.db.getModel('sale.promo.customer');
