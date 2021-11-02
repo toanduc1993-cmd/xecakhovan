@@ -82,6 +82,7 @@ class BuyOneGetOne extends PromoProvider{
         const product = await Product.findById(this.opts.product);
         const unit = this.opts.unit;
         function add_product(quantity){
+            quantity = parseFloat(quantity);
             let pr = order._promotion_lines.find(p => p.product == product.id);
             if (pr){
                 pr.quantity += quantity;
@@ -184,6 +185,7 @@ class FreeProduct extends PromoProvider{
         const product = await Product.findById(this.opts.product);
         const unit = this.opts.unit;
         function add_product(quantity){
+            quantity = parseFloat(quantity);
             let pr = order._promotion_lines.find(p => p.product == product.id);
             if (pr){
                 pr.quantity += quantity;
