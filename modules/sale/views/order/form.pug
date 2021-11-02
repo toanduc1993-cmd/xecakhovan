@@ -1136,6 +1136,11 @@ block script
                 payment_status: 1,
                 support: #{user.party_id},
               }
+              if (vm.model.discount_rate > 0){
+
+              }else if (vm.model.discount > 0){
+                vm.show_discount_percent = false;
+              }
               this.check_availability();
             }
           })
