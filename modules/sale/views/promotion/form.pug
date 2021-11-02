@@ -257,6 +257,9 @@ block script
           this.onchange();
         },
         step_add(){
+          if (!this.config.steps){
+            this.config.steps = [];
+          }
           this.config.steps.push({step: 0, quantity: 1});
           this.onchange();
         },
