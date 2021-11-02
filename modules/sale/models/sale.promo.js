@@ -41,15 +41,16 @@ class PromoProvider{
                 }
             }, 0)
         }else{
-            return lines.filter(l => l.promotion_status != PromoProvider.FREE_PRODUCT).reduce(async (prev, item) => {
+            let _lines = lines.filter(l => l.promotion_status != PromoProvider.FREE_PRODUCT);
+            let total = 0;
+            for(let item of _lines){
                 if (this.opts.products.find(p => p.id == item.product)){
                     const unit = await Unit.findById(item.unit);
                     item.qty_base = Unit.to_base_quantity(unit, item.quantity);
-                    return prev + item.qty_base;
-                }else{
-                    return prev;
+                    total += item.qty_base;
                 }
-            }, 0)
+            }
+            return total;
         }
     }
 }
