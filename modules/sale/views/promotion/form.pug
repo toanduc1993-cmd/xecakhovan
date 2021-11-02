@@ -223,7 +223,16 @@ block script
       },
       watch: {
         value: function(val){
-          this.config = val;
+          this.config = Object.assign({
+            products: [],
+            product: 0,
+            unit: 0,
+            domain: 'value',
+            promo: 'rate',
+            steps: [{step: 0, quantity: 1}],
+            rate_buy: 1,
+            rate_get: 0,
+          }, val);
         }
       },
       computed: {
