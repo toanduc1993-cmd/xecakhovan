@@ -239,6 +239,9 @@ block script
         },
         product_add(){
           if (!this._product_obj) return;
+          if (!this.config.products){
+            this.config.products = [];
+          }
           if (this.config.products.find(p => p.code == this._product_obj.code)) return;
           this.config.products.push({code: this._product_obj.code, name: this._product_obj.name, id: this._product_obj.id});
           this.b_product = null;
