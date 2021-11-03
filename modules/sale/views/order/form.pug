@@ -677,6 +677,7 @@ block script
           lines: [],
           discount: 0,
           discount_rate: 0,
+          promotion_status: 0,
           support: #{user.party_id},
           next_status: [],
           receivables: [],
@@ -1114,6 +1115,7 @@ block script
                 "owner":quote.owner,
                 "notes":quote.notes,
                 sale_price: quote.sale_price,
+                promotion_status: 0,
                 "lines":quote.lines.map(l => {
                   return {
                     product_code: l.product_code,
@@ -1167,7 +1169,6 @@ block script
               delete l.id;
               return l;
             })
-            console.log(res.data.lines)
             res.data.id = 0;
             res.data._editable = true;
             res.data.code = 'Mới';

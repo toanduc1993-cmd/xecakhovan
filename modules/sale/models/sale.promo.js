@@ -205,6 +205,7 @@ class FreeProduct extends PromoProvider{
                     promotion_status: PromoProvider.FREE_PRODUCT,
                 });
             }
+            order.promotion_status = PromoProvider.FREE_PRODUCT;
         }
 
         if (this.opts.promo == 'rate'){
@@ -257,6 +258,7 @@ class DiscountOrder extends PromoProvider{
             case 'value':
                 order.discount += parseFloat(selected_step.value);
         }
+        order.promotion_status = PromoProvider.DISCOUNT;
         return true;
     }
 }
@@ -308,11 +310,11 @@ class SalePromo extends Model {
                 line.discount_rate = 0;
             }
         }
-        if (order.promotion_status != 0){
+        if (!order.promotion_status){
             order.discount = 0;
             order.discount_rate = 0;
         }
-
+        order.promotion_status = 0;
         for(let promo of promos){
             if (promo.opt_exclusive && order.promotions.length > 0){
                 continue;
