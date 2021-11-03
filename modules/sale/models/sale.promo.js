@@ -310,7 +310,7 @@ class SalePromo extends Model {
                 line.discount_rate = 0;
             }
         }
-        if (!order.promotion_status){
+        if (order.promotion_status){
             order.discount = 0;
             order.discount_rate = 0;
         }
