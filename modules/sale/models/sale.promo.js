@@ -161,6 +161,9 @@ class DiscountLine extends PromoProvider{
                     case 'value':
                         line.discount += parseFloat(selected_step.value);
                 }
+                if (line.discount > line.price || line.discount_rate > 100){
+                    throw new Error('Khuyến mãi lơn hơn giá trị sản phẩm');
+                }
             }
         }
         return true;
