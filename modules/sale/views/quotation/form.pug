@@ -534,6 +534,10 @@ block script
             res.data.code = 'Mới';
             self.model = res.data;
             self.recordId = 0;
+            if (self.model.discount_rate > 0){
+            }else if (self.model.discount > 0){
+              self.show_discount_percent = false;
+            }
           }).catch(res => {
             
           })
