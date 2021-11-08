@@ -58,10 +58,14 @@ block main
                   .form-group
                     label Loại
                     el-select(v-model="model.provider", filterable, allow-create)
-                      el-option(value="mua_sp_tang_sp", label="Mua SP tặng SP")
-                      el-option(value="giam_gia_sp", label="Giảm giá sản phẩm")
-                      el-option(value="tang_sp", label="Tặng SP")
-                      el-option(value="giam_tong_don", label="Giảm toàn đơn")
+                      el-option-group(label="Khuyến mại trên sản phẩm", key="01")
+                        el-option(value="mua_sp_tang_sp", label="Mua SP tặng SP")
+                        el-option(value="mua_sp_tang_sp_02", label="Mua SP tặng SP theo từng bậc")
+                        el-option(value="giam_gia_sp", label="Giảm giá sản phẩm")
+                      el-option-group(label="Khuyến mại trên đơn hàng", key="02")
+                        el-option(value="tang_sp", label="Tặng SP")
+                        el-option(value="giam_tong_don", label="Giảm toàn đơn")
+                        el-option(value="tang_sp_02", label="Tặng SP theo từng bậc")
                   .form-group
                     label Ghi chú 
                     textarea.form-control(type='text', v-model="model.notes", rows="5")
@@ -113,6 +117,8 @@ block script
   include ./provider_sp2
   include ./provider_od1
   include ./provider_od2
+  include ./provider_od3
+  include ./provider_sp3
   script(type="text/x-tempalte", id="mua_sp_tang_sp")
     .row 
       .col 

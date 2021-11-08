@@ -17,9 +17,11 @@ class PromoProvider{
          */
         switch(name){
             case 'mua_sp_tang_sp': return new BuyOneGetOne(opts);
+            case 'mua_sp_tang_sp_02': return new BuyXGetY(opts);
             case 'giam_gia_sp': return new DiscountLine(opts);
             case 'tang_sp': return new FreeProduct(opts);
             case 'giam_tong_don': return new DiscountOrder(opts);
+            case 'tang_sp_02': return new FreeProductTable(opts);
             default:
                 throw new Error("invalid class name");
         }
@@ -113,6 +115,65 @@ class BuyOneGetOne extends PromoProvider{
             for(let step of this.opts.steps){
                 if (val >= step.step){
                     add_product(step.quantity);
+                    return true;
+                }
+            }
+        }
+    }
+}
+
+class BuyXGetY extends PromoProvider{
+    constructor(opts){
+        super(opts)
+        this.opts = opts;
+    }
+    /**
+     * products: [],
+        product: 0,
+        unit: 0,
+        domain: 'value',
+        promo: 'rate',
+        steps: [{step: 0, quantity: 1}],
+        rate_buy: 1,
+        rate_get: 0,
+     * @param {*} order 
+     */
+    async apply(order, lines, db){
+        let val = 0;
+        val = await this.calc_value(db, this.opts.domain, lines);
+        if (val <= 0){
+            return false;
+        }
+
+        const Product = db.getModel('product');
+        async function add_product(product_id, unit, quantity){
+            const product = await Product.findById(product_id);
+            quantity = parseFloat(quantity);
+            let pr = order._promotion_lines.find(p => p.product == product.id);
+            if (pr){
+                pr.quantity += quantity;
+            }else{
+                order._promotion_lines.push({
+                    order_id: order.id,
+                    product: product.id,
+                    quantity,
+                    qty_base: 0,
+                    price: product.list_price,
+                    discount: product.list_price,
+                    discount_rate: 0,
+                    vat: 0,
+                    issued: 0,
+                    owner: order.owner,
+                    unit,
+                    promotion_status: PromoProvider.FREE_PRODUCT,
+                });
+            }
+        }
+        {
+            this.opts.steps.sort((a, b) => b.step - a.step);
+            for(let step of this.opts.steps){
+                if (val >= step.step){
+                    await add_product(step.product, step.unit, step.quantity);
                     return true;
                 }
             }
@@ -263,6 +324,56 @@ class DiscountOrder extends PromoProvider{
         }
         order.promotion_status = PromoProvider.DISCOUNT;
         return true;
+    }
+}
+
+class FreeProductTable extends PromoProvider{
+    constructor(opts){
+        super(opts)
+        this.opts = opts;
+    }
+    /**
+     * @param {*} order 
+     */
+    async apply(order, lines, db){
+        let val = order.total_cost;
+        if (val <= 0){
+            return false;
+        }
+
+        const Product = db.getModel('product');
+        async function add_product(product_id, unit, quantity){
+            const product = await Product.findById(product_id);
+            quantity = parseFloat(quantity);
+            let pr = order._promotion_lines.find(p => p.product == product.id);
+            if (pr){
+                pr.quantity += quantity;
+            }else{
+                order._promotion_lines.push({
+                    order_id: order.id,
+                    product: product.id,
+                    quantity,
+                    qty_base: 0,
+                    price: product.list_price,
+                    discount: product.list_price,
+                    discount_rate: 0,
+                    vat: 0,
+                    issued: 0,
+                    owner: order.owner,
+                    unit,
+                    promotion_status: PromoProvider.FREE_PRODUCT,
+                });
+            }
+            order.promotion_status = PromoProvider.FREE_PRODUCT;
+        }
+
+        this.opts.steps.sort((a, b) => b.step - a.step);
+        for(let step of this.opts.steps){
+            if (val >= step.step){
+                await add_product(step.product, step.unit, step.quantity);
+                return true;
+            }
+        }
     }
 }
 
