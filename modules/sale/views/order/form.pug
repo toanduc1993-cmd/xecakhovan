@@ -274,11 +274,11 @@ block main
                     td(colspan="7")
                       strong Tổng giá trị hàng hóa
                     td.text-right 
-                      strong {{$fn.format.money(total_discount)}}
+                      strong
                     td
                     td
                     td.text-right
-                      strong {{$fn.format.money(total_cost)}}
+                      strong {{$fn.format.money(total_cost_include_discount)}}
                     td
                   tr(v-for="item,i in model.receivables")
                     td
@@ -290,7 +290,7 @@ block main
                     td
                   tr
                     td
-                    td(colspan="7") Tổng Khuyến mãi
+                    td(colspan="7") Khuyến mãi
                     td
                     td
                     td
@@ -304,7 +304,7 @@ block main
                     td
                     td
                     td.text-right
-                      strong {{$fn.format.money(total_cost + sum_receivable - sum_discount)}}
+                      strong {{$fn.format.money(total_cost_include_discount + sum_receivable - sum_discount)}}
                     td
                   tr
                     td
@@ -733,6 +733,13 @@ block script
           }, 0);
           return $fn.round(cost, 2);
         },
+        total_cost_include_discount(){
+          let cost = this.model.lines.reduce((prev, item) => { 
+            let t = item.quantity * (item.price - item.discount) * (1+item.vat/100);
+            return prev + (isNaN(t) ? 0 : t);
+          }, 0);
+          return $fn.round(cost, 2);
+        },
         sum_discount(){
           if (this.model.discount_rate > 0){
             let cost = this.model.lines.reduce((prev, item) => { 
@@ -744,15 +751,7 @@ block script
             }, 0);
             this.model.discount = $fn.round(this.model.discount_rate * cost / 100, 2);
           }
-          let sd = (parseFloat(this.model.discount) || 0)+ 
-            this.model.lines.reduce((prev, item) => { 
-              let t = item.quantity * (item.discount) * (1+item.vat/100);
-              if (isNaN(t)){
-                return prev;
-              }
-              return prev + t
-            }, 0);
-          return $fn.round(sd, 2);
+          return $fn.round(this.model.discount, 2);
         },
         sum_receivable(){
           let total = 0;
