@@ -46,6 +46,8 @@ class SaleQuotation extends Model {
             notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú'},
             effective_days: {datatype: DATATYPES.SMALLINT, label: 'Hiệu lực'},
             sale_price: {datatype: DATATYPES.INTEGER, relationship: {model: 'sale.price'}, required, label: 'Bảng giá'},
+            discount: {datatype: DATATYPES.FLOAT, label: 'Khuyến mãi', default: 0},
+            discount_rate: {datatype: DATATYPES.PERCENT, label: 'Khuyến mãi (%)', default: 0},
         }, db);
         this.STATUS = status;
     }

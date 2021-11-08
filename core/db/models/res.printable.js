@@ -162,7 +162,7 @@ class Printable extends Model {
 
         for(let j=0; j < model.columns.length; j++){
             let col = model.columns[j];
-            if (col == null || col == undefined || col.label == null){
+            if (col == null || col == undefined){
                 continue;
             }
             let cell = cells.get(0, j);
@@ -182,10 +182,12 @@ class Printable extends Model {
                 if (val == null || val == undefined){
                     continue;
                 }
-                let cell = cells.get(i+1, j);
                 if (val instanceof Date){
                     val = moment(val).format('YYYY-MM-DD HH:mm');
+                }else if (typeof val == 'object'){
+                    continue;
                 }
+                let cell = cells.get(i+1, j);
                 cell.putValue(val);
             }
         }

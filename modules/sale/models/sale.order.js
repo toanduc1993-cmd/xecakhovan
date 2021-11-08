@@ -46,7 +46,7 @@ const status_flow = [
     {from: status.NEED_PURCHASE, to: status.ISSUED, perm: auth.ORDER_COMPLETE},
     {from: status.NEED_PURCHASE, to: status.CANCELED, perm: auth.ORDER_CANCEL},
     {from: status.NEED_PURCHASE, to: status.APPROVED, perm: auth.ORDER_APPROVE},
-    {from: status.CONFIRMED, to: status.NEED_PURCHASE, perm: auth.ORDER_COMPLETE},
+    {from: status.CONFIRMED, to: status.NEED_PURCHASE, perm: auth.ORDER_APPROVE},
     {from: status.CONFIRMED, to: status.CANCELED, perm: auth.ORDER_CANCEL},
     {from: status.CONFIRMED, to: status.APPROVED, perm: auth.ORDER_APPROVE},
     {from: status.CONFIRMED, to: status.DRAFT, perm: auth.ORDER_CONFIRM},
@@ -114,7 +114,7 @@ class SaleOrder extends Model {
             created_by: {datatype: DATATYPES.STRING, required, label: 'Người tạo'},
             expected_delivery: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Giao hàng dự kiến'},
             planned_time: {datatype: DATATYPES.STRING, label: 'Thời gian giao'},
-            support: {datatype: DATATYPES.INTEGER, label: 'Support', relationship: {model: 'res.party'}},
+            support: {datatype: DATATYPES.INTEGER, label: 'Phụ trách', relationship: {model: 'res.party'}},
             owner: {datatype: DATATYPES.INTEGER, required, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
             notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú'},
             total_cost: {datatype: DATATYPES.FLOAT, label: 'Giá trị', default: 0},
@@ -181,6 +181,7 @@ class SaleOrder extends Model {
                 ['product', '=', product],
                 ['o.status', '>', 1],
                 ['o.status', '<=', 32],
+                ['o.status', '<>', 31], //khong don da bi tach
             ], {
                 joins: [{to: 'sale.order', by: 'order_id', as: 'o'}],
                 orderBy: 'none',

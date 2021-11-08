@@ -1096,7 +1096,12 @@ block script
           let vm = this;
           this.execute('sale.quotation', 'read', [
             [['id', '=', id]], 
-            {includes: ['customer'], fields: ['sale_quotation.*', 'customer.name', 'customer.address']}]).then(res => {
+            {includes: ['customer'], fields: [
+              'sale_quotation.*', 
+              'customer.name', 
+              'customer.address',
+              'customer.contact_number',
+            ]}]).then(res => {
             if (res.body.ok){
               //set everything.
               let quote = res.body.result[0];
@@ -1110,16 +1115,19 @@ block script
                 "shipping_name":quote.customer_name,
                 "shipping_address":quote.customer_address,
                 "shipping_notes":null,
-                "shipping_mobile":"",
+                "shipping_mobile":quote.customer_contact_number,
                 "owner":quote.owner,
                 "notes":quote.notes,
+                discount: quote.discount,
+                discount_rate: quote.discount_rate,
                 sale_price: quote.sale_price,
                 promotion_status: 0,
                 "lines":quote.lines.map(l => {
                   return {
                     product_code: l.product_code,
                     product_name: l.product_name,
-                    discount: 0,
+                    discount: l.discount,
+                    discount_rate: l.discount_rate,
                     product: l.product, price: l.price, quantity: l.quantity, vat: l.vat, unit: l.unit, selected: false, edit: false}
                 }),
                 next_status: [],
@@ -1127,6 +1135,12 @@ block script
                 _editable: true,
                 quotation: id,
                 payment_status: 1,
+                support: #{user.party_id},
+              }
+              if (vm.model.discount_rate > 0){
+
+              }else if (vm.model.discount > 0){
+                vm.show_discount_percent = false;
               }
               this.check_availability();
             }

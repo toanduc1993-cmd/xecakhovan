@@ -871,7 +871,7 @@ Vue.component("daterange-subheader", {
       startDate: start,
       endDate: end,
       maxDate: moment(),
-      dateLimit: { days: 120 },
+      dateLimit: { days: 365 },
       opens: this.placement,
       ranges: {
         'Hôm nay': [moment(), moment()],
@@ -935,7 +935,7 @@ Vue.component("daterange-future", {
       direction: KTUtil.isRTL(),
       startDate: start,
       endDate: end,
-      dateLimit: { days: 60 },
+      dateLimit: { days: 365 },
       opens: this.placement,
       ranges: {
         '7 Ngày': [moment(), moment().add(6, 'days')],
@@ -1140,7 +1140,7 @@ Vue.component("datasource", {
     },
     export: function(){
       if (this.busy) return;
-      var params = {model: this.model}
+      var params = {model: this.model, options: this.options}
       if (this.all_checked){
         params.domains = this.domains;
       }else{

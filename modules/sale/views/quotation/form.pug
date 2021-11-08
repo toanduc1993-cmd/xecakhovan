@@ -68,6 +68,13 @@ block main
                   .form-group
                     label Hiệu lực trong vòng (ngày)
                     input.form-control(type="text", v-model.number="model.effective_days")
+                  .form-group 
+                    label Chiết khấu
+                    .input-group
+                      cleave.form-control(numeral="true", vnstyle="true", v-model="model.discount", v-if='!show_discount_percent')
+                      cleave.form-control(numeral="true", vnstyle="true", v-model="model.discount_rate", v-if='show_discount_percent')
+                      .input-group-append.pointer(@click="show_discount_percent = !show_discount_percent") 
+                        span.input-group-text {{show_discount_percent ? '%': '₫'}}
                   .form-group
                     label Trạng thái
                     select.form-control(type='text', v-model="model.status", disabled)
@@ -89,6 +96,7 @@ block main
                     th(colspan="3") Số lượng
                     th(rowspan="2") ĐVT 
                     th(rowspan="2") Đơn giá
+                    th(colspan="2") Khuyến mãi
                     th(rowspan="2") Thuế VAT (%)
                     th(rowspan="2", data-toggle="kt-tooltip", title="= [Số lượng] * [Đơn giá] * VAT") Thành tiền 
                     th(rowspan="2") Ghi chú
@@ -97,6 +105,8 @@ block main
                     th Đặt
                     th TK
                     th(data-toggle="kt-tooltip", title="Số lượng trong đơn hàng khác") Chờ
+                    th Giá trị
+                    th %
                 tbody
                   template(v-for="item, index in model.lines")
                     tr(v-if="item.edit===true")
@@ -117,6 +127,10 @@ block main
                           method="get_units", label="name")
                       td.editable
                         cleave(v-model.number="item.price", numeral="true")
+                      td.editable
+                        cleave(v-model.number="item.discount", numeral="true", vnstyle="true").text-right
+                      td.editable
+                        cleave(v-model.number="item.discount_rate", numeral="true", vnstyle="true").text-right
                       td.editable
                         cleave(v-model.number="item.vat", numeral="true")
                       td.text-right {{cost(item) | number}}
@@ -139,6 +153,8 @@ block main
                         a(href="javascript:;", @click="show_pending_detail(availability[item.product])") {{avail(item, 'pending') | number}}
                       td {{item.unit_display_name}}
                       td.text-right {{item.price | number}}
+                      td.text-right {{item.discount | number}}
+                      td.text-right {{item.discount_rate | number}}
                       td.text-right {{item.vat}}
                       td.text-right {{cost(item) | number}}
                       td.text-right {{item.notes}}
@@ -265,6 +281,7 @@ block script
         availability: {},
         sale_price: {},
         showAddLine: false,
+        show_discount_percent: true,
       },
       computed: {
         editable(){
@@ -385,7 +402,10 @@ block script
           this.sale_price = sp;
         },
         cost(item){
-          return item.quantity * (item.price) * (1+item.vat/100) ;
+          if (item.discount_rate > 0){
+            item.discount = $fn.round(item.price * item.discount_rate / 100, 2);
+          }
+          return item.quantity * (item.price - item.discount) * (1+item.vat/100) ;
         },
         avail(item, what){
           let d = this.availability[item.product] || {pending: '', instock: ''};
@@ -545,6 +565,11 @@ block script
               })
               res.data.lines = res.data.lines;
               self.model = res.data;
+              if (self.model.discount_rate > 0){
+
+              }else if (self.model.discount > 0){
+                self.show_discount_percent = false;
+              }
               self.check_availability();
             }).catch(res => {
               console.log(res);
@@ -568,6 +593,10 @@ block script
             res.data.code = 'Mới';
             self.model = res.data;
             self.recordId = 0;
+            if (self.model.discount_rate > 0){
+            }else if (self.model.discount > 0){
+              self.show_discount_percent = false;
+            }
           }).catch(res => {
             
           })
