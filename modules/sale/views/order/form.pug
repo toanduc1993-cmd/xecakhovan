@@ -95,12 +95,13 @@ block main
                 #kt_tabs_1.tab-pane.active(role='tabpanel')
                   .form-group
                     label Chủ hàng
-                    model-select(model="wh.storer", v-model="model.owner", label="name", default="only")
+                    model-select(model="wh.storer", v-model="model.owner", label="name", default="only", @change="update_liabilities")
                   .form-group
                     label Bảng giá
                     model-select(model="sale.price", v-model="model.sale_price", method="for_owner", label="name", :domains="sale_price_domains", @change="on_saleprice_change")
                   .form-group
-                    label Khách hàng
+                    label Khách hàng  
+                      span(v-show="customer_lia !== false") (Công nợ: {{customer_lia | number}}₫)
                     customer-quick-create(model="wh.customer", v-model="model.customer", label="name", @change="customer_change", :disabled="!editable")
                   .form-group 
                     label Địa chỉ
@@ -708,6 +709,7 @@ block script
         dlpayment: {amount: 0, notes: ''},
         sale_price: {},
         dlpending: {rows: [], instocks: []},
+        customer_lia: false,
       },
       computed: {
         sale_price_domains(){
@@ -929,12 +931,20 @@ block script
             vm.busy = false;
           })
         },
+        update_liabilities(){
+          this.$execute('lia.customer', 'liabilities', [this.model.customer, this.model.owner]).then(res => {
+          if (res.body.ok){
+            this.customer_lia = res.body.result.liabilities;
+          }
+        })
+        },
         customer_change(customer){
           this.model.billing_name = customer.name;
           this.model.billing_address = customer.address;
           this.model.shipping_name = customer.name;
           this.model.shipping_address = customer.address;
           this.model.shipping_mobile = customer.contact_number;
+          this.update_liabilities();
         },
         cost(item){
           if (item.discount_rate > 0){
@@ -1165,6 +1175,7 @@ block script
                 self.show_discount_percent = false;
               }
               self.check_availability();
+              self.update_liabilities();
             }).catch(res => {
               console.log(res);
             })
