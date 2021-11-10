@@ -1199,6 +1199,7 @@ block script
             res.data.status = 1;
             self.model = res.data;
             self.recordId = 0;
+            self.update_liabilities();
           }).catch(res => {
             
           })
