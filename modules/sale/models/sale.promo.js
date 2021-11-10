@@ -82,7 +82,7 @@ class BuyOneGetOne extends PromoProvider{
         if (val <= 0){
             return false;
         }
-
+        if (!this.opts.product) return false;
         const Product = db.getModel('product');
         const product = await Product.findById(this.opts.product);
         const unit = this.opts.unit;
@@ -153,6 +153,7 @@ class BuyXGetY extends PromoProvider{
 
         const Product = db.getModel('product');
         async function add_product(product_id, unit, quantity){
+            if (!product_id) return;
             const product = await Product.findById(product_id);
             quantity = parseFloat(quantity);
             let pr = order._promotion_lines.find(p => p.product == product.id);
@@ -256,6 +257,8 @@ class FreeProduct extends PromoProvider{
         if (val <= 0){
             return false;
         }
+
+        if (!this.opts.product) return false;
 
         const Product = db.getModel('product');
         const product = await Product.findById(this.opts.product);
@@ -361,6 +364,7 @@ class FreeProductTable extends PromoProvider{
 
         const Product = db.getModel('product');
         async function add_product(product_id, unit, quantity){
+            if (!product_id) return;
             const product = await Product.findById(product_id);
             quantity = parseFloat(quantity);
             let pr = order._promotion_lines.find(p => p.product == product.id);
