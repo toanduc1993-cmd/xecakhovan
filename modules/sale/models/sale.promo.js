@@ -61,6 +61,9 @@ class BuyOneGetOne extends PromoProvider{
     constructor(opts){
         super(opts)
         this.opts = opts;
+        if (!this.opts.steps){
+            this.opts.steps = [];
+        }
     }
     /**
      * products: [],
@@ -126,6 +129,9 @@ class BuyXGetY extends PromoProvider{
     constructor(opts){
         super(opts)
         this.opts = opts;
+        if (!this.opts.steps){
+            this.opts.steps = [];
+        }
     }
     /**
      * products: [],
@@ -185,6 +191,9 @@ class DiscountLine extends PromoProvider{
     constructor(opts){
         super(opts)
         this.opts = opts;
+        if (!this.opts.steps){
+            this.opts.steps = [];
+        }
     }
     /**
      * @param {*} order 
@@ -235,6 +244,9 @@ class FreeProduct extends PromoProvider{
     constructor(opts){
         super(opts)
         this.opts = opts;
+        if (!this.opts.steps){
+            this.opts.steps = [];
+        }
     }
     /**
      * @param {*} order 
@@ -293,6 +305,9 @@ class DiscountOrder extends PromoProvider{
     constructor(opts){
         super(opts)
         this.opts = opts;
+        if (!this.opts.steps){
+            this.opts.steps = [];
+        }
     }
     /**
      * @param {*} order 
@@ -331,6 +346,9 @@ class FreeProductTable extends PromoProvider{
     constructor(opts){
         super(opts)
         this.opts = opts;
+        if (!this.opts.steps){
+            this.opts.steps = [];
+        }
     }
     /**
      * @param {*} order 
