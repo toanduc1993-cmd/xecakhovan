@@ -68,6 +68,8 @@ class WhInventory extends Model {
                     {id: 11, text: 'Nhập điều chỉnh'},
                     {id: 12, text: 'Nhập trả lại'},
                     {id: 14, text: 'Nhập từ chủ hàng khác'},
+                    {id: 15, text: 'Nhập thành phẩm'},
+                    {id: 16, text: 'Nhập lại từ xuất mẫu/mượn'},
                 ]
             },
             SHIP: {
@@ -83,6 +85,8 @@ class WhInventory extends Model {
                     {id: 22, text: 'Xuất hủy'},
                     {id: 23, text: 'Xuất trả lại'},
                     {id: 24, text: 'Xuất đổi chủ hàng'},
+                    {id: 25, text: 'Xuất mẫu/mượn'},
+                    {id: 26, text: 'Xuất nguyên liệu'},
                 ]
             },
             INTERNAL: {
