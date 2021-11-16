@@ -35,7 +35,7 @@ script(type="text/x-tempalte", id="mua_sp_tang_sp_02")
         table.table.table-striped.table-hover
           thead.my-datatable__head
             tr.heading(role='row')
-              th Mua &gt;= 
+              th Mua &gt;= ({{domain_unit}})
               th Tặng Sản phẩm
               th Số lượng 
               th Đơn vị tính
@@ -94,11 +94,10 @@ script.
       }
     },
     computed: {
-      promo_unit(){
-        switch(this.config.promo){
-          case 'rate': return '%';
-          case 'value': return 'giảm giá';
-          case 'price': return 'giá';
+      domain_unit(){
+        switch(this.config.domain){
+          case 'quantity': return 'Chiếc/cái';
+          case 'value': return 'vnđ';
         }
       }
     },
