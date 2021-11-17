@@ -126,6 +126,7 @@ class SaleOrder extends Model {
         this.fields.status.options = this.statuses();
         this.fields.payment_status.options = this.payment_statuses();
         this.fields.payment_method.options = this.payment_methods();
+        this._query_search_fields = ['code'];
     }
 
     permissions(){

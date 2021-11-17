@@ -255,6 +255,9 @@ Vue.component('search-box', {
         vm.cols = res.body.result.map(c => {
           c.name = c.fullname;
           c.display_field = c.relationship == 'res.address' ? 'display_text' : 'name';
+          if (c.relationship_label){
+            c.display_field = c.relationship_label;
+          }
           return c;
         });
         cb && cb();
