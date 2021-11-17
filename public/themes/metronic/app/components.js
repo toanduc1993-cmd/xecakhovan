@@ -207,7 +207,7 @@ Vue.component('search-box', {
         }
         return [d.field, d.operator, d.value]
       });
-      let custom = this.customFields.filter(d => d.value).map(d => {
+      let custom = this.customFields.filter(d => d.value !== null && d.value !== '').map(d => {
         if (d.field == '|' || d.field == '&') return d.field;
         if (d.relationship && !d.value){
           d.value = 'NULL';
@@ -255,9 +255,6 @@ Vue.component('search-box', {
         vm.cols = res.body.result.map(c => {
           c.name = c.fullname;
           c.display_field = c.relationship == 'res.address' ? 'display_text' : 'name';
-          if (c.relationship_label){
-            c.display_field = c.relationship_label;
-          }
           return c;
         });
         cb && cb();
