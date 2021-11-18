@@ -30,8 +30,8 @@ class SaleLiability extends Model {
             status: {datatype: DATATYPES.SMALLINT, required, label: "Trạng thái"},
             notes: {datatype: DATATYPES.TEXT, label: "Ghi chú"},
             effective_date: {datatype: DATATYPES.TIMESTAMPTZ, label: "Ngày chứng từ"},
-            sale_order: {datatype: DATATYPES.INTEGER, required, label: 'Đơn hàng', relationship: {model: 'sale.order', ondelete: "CASCADE"}},
-            inventory: {datatype: DATATYPES.INTEGER, required, label: 'Phiếu xuất/nhập', relationship: {model: 'wh.inventory', ondelete: "CASCADE"}},
+            sale_order: {datatype: DATATYPES.INTEGER, required, label: 'Đơn hàng', relationship: {model: 'sale.order', ondelete: "CASCADE", label: 'code'}},
+            inventory: {datatype: DATATYPES.INTEGER, required, label: 'Phiếu xuất/nhập', relationship: {model: 'wh.inventory', ondelete: "CASCADE", label: 'code'}},
             owner: {datatype: DATATYPES.INTEGER, required, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
         }, db);
     }

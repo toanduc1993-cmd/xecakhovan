@@ -207,7 +207,7 @@ Vue.component('search-box', {
         }
         return [d.field, d.operator, d.value]
       });
-      let custom = this.customFields.filter(d => d.value).map(d => {
+      let custom = this.customFields.filter(d => d.value !== null && d.value !== '').map(d => {
         if (d.field == '|' || d.field == '&') return d.field;
         if (d.relationship && !d.value){
           d.value = 'NULL';

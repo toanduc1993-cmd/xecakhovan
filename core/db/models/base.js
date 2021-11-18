@@ -94,6 +94,7 @@ class Model {
             }
             if (f.relationship && f.relationship.model) {
                 r.relationship = f.relationship.model.name;
+                r.relationship_label = f.relationship.label || 'name';
             }
             return r;
         });
