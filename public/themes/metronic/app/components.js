@@ -1097,7 +1097,12 @@ Vue.component("datasource", {
     sort: function(e){
       if (!this.options_.client_paging){
         if (e.direction != 'none'){
-          this.options.orderBy = e.field + " " + e.direction
+          if (Array.isArray(e.field)){
+            this.options.orderBy = e.field.slice();
+            this.options.orderBy[0] += ' ' + e.direction;
+          }else{
+            this.options.orderBy = e.field + " " + e.direction;
+          }
         }else{
           delete this.options.orderBy;
         }

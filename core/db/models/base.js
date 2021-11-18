@@ -388,7 +388,26 @@ class Model {
             if (options.orderBy != 'none'){
                 if (Array.isArray(options.orderBy)){
                     let direction = options.orderBy.pop();
-                    sql.text += ` ORDER BY ${options.orderBy.map(b => escapeIdentifier(b)).join(",")} ${direction.toLowerCase() == 'asc' ? 'ASC' : 'DESC'}`
+                    if (direction){
+                        let d = direction.toLowerCase().trim();
+                        if (d == 'asc' || d == 'desc'){
+                            options.orderBy[options.orderBy.length - 1] += ' ' + d;
+                        }else{
+                            options.orderBy.push(direction);
+                        }
+                    }
+                    sql.text += ` ORDER BY ${options.orderBy.map(b => {
+                        let p = b.split(' ');
+                        let f = escapeIdentifier(p[0]);
+                        if (p[1]){
+                            if (p[1].toLowerCase() == 'asc'){
+                                f += ' ASC'
+                            }else if (p[1].toLowerCase() == 'desc'){
+                                f += ' DESC'
+                            }
+                        }
+                        return f;
+                    }).join(",")}`
                 }else{
                     let s = options.orderBy.split(' ');
                     let d = (s[1] || 'ASC').toLowerCase() == 'asc' ? 'ASC' : 'DESC';
