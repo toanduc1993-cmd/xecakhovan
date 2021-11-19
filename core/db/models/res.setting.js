@@ -63,6 +63,13 @@ class ResourceSetting extends Model {
         }
     }
 
+    async readBool(id){
+        let val = await this.readStr(id);
+        if (!val) return false;
+        val = val.toLowerCase();
+        return val == 'true' || val == '1';
+    }            
+
     /**
      * 
      * @param {String} category 
