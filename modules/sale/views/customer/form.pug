@@ -1,0 +1,468 @@
+extends /layout 
+block vars
+  - var title = 'Chương trình khuyến mãi'
+  - var modelId = "sale.promo"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      a.btn.btn-secondary(href=url("sale-get", {folder: 'promotion', file: 'list'}))
+        i.flaticon2-back
+        | Quay lại
+      h3.kt-subheader__title {{model.name}}
+      
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        button.btn.btn-icon.btn-success(@click="_save", title="Lưu")
+          i.fa.fa-save
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='?copy=' + record)
+                  i.kt-nav__link-icon.fa.fa-copy
+                  span.kt-nav__link-text Nhân đôi
+              li.kt-nav__separator
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="remove")
+                  i.kt-nav__link-icon.flaticon2-trash
+                  span.kt-nav__link-text Delete
+
+block main
+  .kt-portlet.kt-portlet--height-fluid
+    .kt-portlet__body
+      .kt-form
+        .row
+          .col-md-3
+            ul.nav.nav-tabs.nav-tabs-line(role='tablist')
+              li.nav-item
+                a.nav-link.active(data-toggle='tab', href='#kt_tabs_1', role='tab') Chung
+              li.nav-item
+                a.nav-link(data-toggle='tab', href='#kt_tabs_2', role='tab') Khách hàng
+            .sidebar.scrollbar
+              .tab-content
+                #kt_tabs_1.tab-pane.active(role='tabpanel')
+                  .form-group
+                    label Tên 
+                    input.form-control(type="text", v-model="model.name")
+                  .form-group
+                    label Chủ hàng
+                    model-select(model="wh.storer", v-model="model.owner", label="name", default="only")
+                  .form-group
+                    label Ngày bắt đầu
+                    date-picker(v-model="model.effective_date")
+                  .form-group
+                    label Ngày kết thúc
+                    date-picker(v-model="model.expires_date")
+                  .form-group
+                    label Loại
+                    el-select(v-model="model.provider", filterable, allow-create)
+                      el-option-group(label="Khuyến mại trên sản phẩm", key="01")
+                        el-option(value="mua_sp_tang_sp", label="Mua SP tặng SP")
+                        el-option(value="mua_sp_tang_sp_02", label="Mua SP tặng SP theo từng bậc")
+                        el-option(value="giam_gia_sp", label="Giảm giá sản phẩm")
+                      el-option-group(label="Khuyến mại trên đơn hàng", key="02")
+                        el-option(value="tang_sp", label="Tặng SP")
+                        el-option(value="giam_tong_don", label="Giảm toàn đơn")
+                        el-option(value="tang_sp_02", label="Tặng SP theo từng bậc")
+                  .form-group
+                    label Ghi chú 
+                    textarea.form-control(type='text', v-model="model.notes", rows="5")
+                  .form-group 
+                    label 
+                    label.kt-checkbox.kt-checkbox--brand()
+                      input(type="checkbox", v-model="model.opt_exclusive")
+                      span
+                      | Không áp dụng chung với CTKM khác
+                  .form-group 
+                    label 
+                    label.kt-checkbox.kt-checkbox--brand()
+                      input(type="checkbox", v-model="model.active")
+                      span
+                      | Hoạt động
+                #kt_tabs_2.tab-pane(role='tabpanel')
+                  .form-group 
+                    .input-group 
+                      model-search.form-control(model="wh.customer", label="name", v-model="temp_customer_id", @change="customer_change")
+                      .input-group-append
+                        button.btn.btn-primary(@click="customer_add") Thêm
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th Tên      
+                        th       
+                    tbody
+                      tr(v-for="item in model.customers")
+                        td {{item.code}} {{item.name}}
+                        td 
+                          a(href="javascript:;", @click="customer_del(item)") Xóa
+          .col-md-9
+            div(:is="model.provider", v-model="model.config")
+             
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  link(rel='stylesheet', href='/vendors/perfect-scrollbar/perfect-scrollbar.css')
+  style.
+    .sidebar { max-height: 660px; position: relative; padding-right: 10px;}
+    .form-group {margin-bottom: 0.5rem;}
+    #lines .heading th {vertical-align: top;}
+    td .actions .btn {padding: 0.2rem 1rem;}
+block script
+  include /components/searchBox
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/vendors/perfect-scrollbar/perfect-scrollbar.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  include ./provider_sp2
+  include ./provider_od1
+  include ./provider_od2
+  include ./provider_od3
+  include ./provider_sp3
+  script(type="text/x-tempalte", id="mua_sp_tang_sp")
+    .row 
+      .col 
+        table.table.table-striped.table-hover
+          thead.my-datatable__head
+            tr.heading(role='row')
+              th Mã Sản phẩm 
+              th Tên      
+              th       
+          tbody
+            tr 
+              td(colspan="3")
+                .input-group 
+                  model-search.form-control(model="product", label="display_name", @change="product_select", v-model="b_product")
+                  .input-group-append
+                    button.btn.btn-primary(@click="product_add") Thêm
+            tr(v-for="item in config.products")
+              td {{item.code}}
+              td {{item.name}}
+              td 
+                a(href="javascript:;", @click="product_del(item)") Xóa
+      .col
+        .form-group
+          label Tặng sản phẩm
+          model-search(model="product", label="display_name", v-model="config.product", @change="onchange")
+        .form-group 
+          label Đơn vị tính
+          model-select(model="product", v-model="config.unit", :domains="config.product", 
+            @change="unit_change",
+            method="get_units", label="name")
+        .form-group 
+          label Điều kiện hưởng khuyến mãi
+          div(class="kt-radio-inline")
+            label.kt-radio
+              input(type="radio", name="domain", v-model="config.domain", value="value", @change="onchange")
+              | Mua đủ giá trị 
+              span
+            label.kt-radio
+              input(type="radio", name="domain", v-model="config.domain", value="quantity", @change="onchange")
+              | Mua đủ số lượng 
+              span
+        .form-group 
+          label Giá trị khuyến mãi
+          div(class="kt-radio-inline")
+            label.kt-radio
+              input(type="radio", name="promo", v-model="config.promo", value="rate", @change="onchange")
+              | Theo tỉ lệ  
+              span
+            label.kt-radio
+              input(type="radio", name="promo", v-model="config.promo", value="step", @change="onchange")
+              | Theo bậc 
+              span
+        .form-group(v-show="config.promo == 'rate'") 
+          .row 
+            .col 
+              .input-group 
+                .input-group-prepend 
+                  span.input-group-text Tặng
+                input.form-control(type="text", v-model="config.rate_get", @change="onchange")
+                .input-group-append
+                  span.input-group-text {{unit_name}}
+            .col
+              .input-group 
+                .input-group-prepend 
+                  span.input-group-text Khi mua
+                input.form-control(type="text", v-model="config.rate_buy", @change="onchange")
+                .input-group-append
+                  span.input-group-text {{buy_unit}}
+        .form-group(v-show="config.promo == 'step'") 
+          table.table.table-striped.table-hover
+            thead.my-datatable__head
+              tr.heading(role='row')
+                th Mua &gt;= 
+                th Tặng      
+                th       
+            tbody
+              tr(v-for="item,i in config.steps")
+                td.editable 
+                  input.form-control(type="text", v-model="item.step", @change="onchange")
+                td.editable 
+                  input.form-control(type="text", v-model="item.quantity", @change="onchange")
+                td 
+                  a(href="javascript:;", @click="step_del(i)") Xóa
+          button.btn.btn-primary(@click="step_add") Thêm
+
+  script.
+    Vue.component('mua_sp_tang_sp', {
+      template: '#mua_sp_tang_sp',
+      props: {
+        value: {type: Object},
+      },
+      data: function(){
+        return {
+          b_product: 0,
+          _product_obj: null,
+          unit_name: 'Cái',
+          config: Object.assign({
+            products: [],
+            product: 0,
+            unit: 0,
+            domain: 'value',
+            promo: 'rate',
+            steps: [{step: 0, quantity: 1}],
+            rate_buy: 1,
+            rate_get: 0,
+          }, this.value),
+        }
+      },
+      watch: {
+        value: function(val){
+          this.config = Object.assign({
+            products: [],
+            product: 0,
+            unit: 0,
+            domain: 'value',
+            promo: 'rate',
+            steps: [{step: 0, quantity: 1}],
+            rate_buy: 1,
+            rate_get: 0,
+          }, val);
+        }
+      },
+      computed: {
+        buy_unit(){
+          return this.config.domain == 'value' ? 'vnđ' : 'Cái/Chiếc'
+        }
+      },
+      mounted(){
+      },
+      methods: {
+        product_select(p, b){
+          this._product_obj = p;
+        },
+        product_add(){
+          if (!this._product_obj) return;
+          if (!this.config.products){
+            this.config.products = [];
+          }
+          if (this.config.products.find(p => p.code == this._product_obj.code)) return;
+          this.config.products.push({code: this._product_obj.code, name: this._product_obj.name, id: this._product_obj.id});
+          this.b_product = null;
+          this._product_obj = null;
+          this.onchange();
+        },
+        product_del(item){
+          this.config.products = this.config.products.filter(p => p.code != item.code);
+          this.onchange();
+        },
+        unit_change(unit){
+          this.unit_name = unit.name;
+          this.onchange();
+        },
+        step_add(){
+          if (!this.config.steps){
+            this.config.steps = [];
+          }
+          this.config.steps.push({step: 0, quantity: 1});
+          this.onchange();
+        },
+        step_del(i){
+          this.config.steps.splice(i, 1);
+          this.onchange();
+        },
+        onchange(){
+          this.$emit('input', this.config);
+        },
+        onclick(ev){
+          this.$emit('click', ev);
+        }
+      }
+    })
+
+    function blockTable(text){
+      text = text || "Please wait..."
+      KTApp.block("#table_main", {
+          overlayColor: "#000000",
+          type: "v2",
+          state: "success",
+          message: text
+      })
+    }
+    function unblock(){
+      KTApp.unblock("#table_main");
+    }
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        dummy: {},
+        busy: false,
+        options: {},
+        domains: [],
+        modelId: '#{modelId}',
+        recordId: 0,
+        copyId: 0,
+        model: {
+          name: 'CTKM Chưa đặt tên',
+          provider: 'mua_sp_tang_sp',
+          config: {},
+          active: true, 
+          opt_exclusive: false,
+          customers: [],
+        },
+        temp_customer_id: 0,
+        temp_customer: null,
+      },
+      computed: {
+        
+      },
+      created: function(){
+        const urlParams = new URLSearchParams(window.location.search);
+        this.recordId = urlParams.get('id') || 0;
+        
+      },
+      mounted: function(){
+        this._read();
+        //- if (qid){
+        //-   this.from_quotation(qid)
+        //- }else if (this.copyId){
+        //-   this._copy(this.copyId)
+        //- }else{
+        //-   this._read();
+        //- }
+      },
+      methods: {
+        customer_add(){
+          if (this.model.customers.find(c => c.id == this.temp_customer.id)){
+            return;
+          }
+          this.model.customers.push({id: this.temp_customer.id, code: this.temp_customer.code, name: this.temp_customer.name});
+        },
+        customer_del(item){
+          this.model.customers = this.model.customers.filter(c => c.id != item.id);
+        },
+        customer_change(c){
+          this.temp_customer = c;
+        },
+        execute(model, method, args){
+          return this.$http.post(resources.EXECUTE, {model, method, args});
+        },
+        remove: function(){
+          //remove selected
+          var vm = this;
+          Swal.fire({
+            title: 'Bạn có chắc chắn muốn xóa?',
+            text: 'Hành động sẽ này không thể bị đảo ngược.',
+            type: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Xóa!',
+            cancelButtonText: 'Hủy'
+          }).then((result) => {
+            if (result.value) {
+              if (vm.busy) return;
+              vm.busy = true;
+              vm.$http.post('#{url("common-model-delete")}', {model: vm.modelId, ids: [vm.recordId]}).then(function(res){
+                toastr.success("Đã xóa");
+                vm.busy = false;
+                location.href="?";
+              }, function(res){
+                vm.busy = false;
+                toastr.error("Cannot delete selected records!");
+              });
+            }
+          })
+        },
+        _method: function(method, action, args){
+          //remove selected
+          var vm = this;
+          Swal.fire({
+            title: 'Bạn có chắc chắn muốn ' + action + '?',
+            type: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Đồng ý!',
+            cancelButtonText: 'Hủy'
+          }).then((result) => {
+            if (result.value) {
+              if (vm.busy) return;
+              vm.busy = true;
+              vm.$http.post(resources.EXECUTE, {
+                model: vm.modelId, method, args
+                }).then(function(res){
+                  if (res.body.ok){
+                    toastr.success("Thành công!");
+                  }else{
+                    toastr.error(res.body.message);
+                  }
+                vm.busy = false;
+                vm._read();
+              }, function(res){
+                vm.busy = false;
+                toastr.error("Lỗi khi thực hiện");
+              });
+            }
+          })
+        },
+        _read: function(id){
+          var self = this;
+          if (this.recordId){
+            $fn.model.read(this.modelId, this.recordId).then(res => {
+              if (!res.data.customers){
+                res.data.customers = [];
+              }
+              self.model = res.data;
+            }).catch(res => {
+              console.log(res);
+            })
+          }
+        },
+        _copy: function(id){
+          var self = this;
+          $fn.model.read(this.modelId, id).then(res => {
+            res.data.lines = res.data.lines.map(l => {
+              l.selected = false;
+              l.edit = false;
+              l.vat = parseFloat(l.vat);
+              delete l.id;
+              return l;
+            })
+            res.data.id = 0;
+            res.data.code = 'Mới';
+            res.data.status = 1;
+            self.model = res.data;
+            self.recordId = 0;
+          }).catch(res => {
+            
+          })
+        },
+        _save: async function(){
+          if (this.busy) return;
+          this.busy = true;
+          var vm = this;
+          var res = await $fn.model.write(this.modelId, this.model).catch(function(body, text, res){
+            var r = body.responseJSON;
+            toastr.error(r.message || "failed");
+          });
+          vm.busy = false;
+          if (res && res.ok){
+            toastr.success(res.message);
+              if (this.recordId){
+              this._read();
+            }else{
+              location.href = "?id=" + res.result.id; 
+            }
+          }
+        },
+        //end methods
+      }
+    });
