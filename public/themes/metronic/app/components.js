@@ -266,7 +266,7 @@ Vue.component('search-box', {
 
 var __select_cached = {};
 Vue.component('model-select', {
-  template: '<el-select v-model="val" filterable :loading="busy" :placeholder="placeholder" clearable="true" :value-key="valueKey" :disabled="readonly" @change="onChange"><el-option v-for="item in items" :key="item[valueKey]" :label="item[label]" :value="item"></el-option></el-select>',
+  template: '<el-select v-model="val" filterable :multiple="multiple" :loading="busy" :placeholder="placeholder" clearable="true" :value-key="valueKey" :disabled="readonly" @change="onChange"><el-option v-for="item in items" :key="item[valueKey]" :label="item[label]" :value="item"></el-option></el-select>',
   props: {
     value: {},
     model: {},
@@ -278,6 +278,7 @@ Vue.component('model-select', {
     valueKey: {default: 'id'},
     domains: {default: []},
     options: {default: {}},
+    multiple: {type: Boolean, default: false},
   },
   data: function () {
       var val = {};
@@ -367,7 +368,7 @@ Vue.component('model-select', {
   }
 })
 Vue.component('model-search', {
-  template: '<el-select v-model="val" ref="el" :disabled="disabled" clearable="true" @blur="onblur" filterable remote :remote-method="remoteSearch" :loading="busy" :placeholder="placeholder" value-key="id" @change="onChange"><el-option v-for="item in items" :key="item.id" :label="item[label]" :value="item"></el-option></el-select>',
+  template: '<el-select v-model="val" ref="el" :multiple="multiple" :disabled="disabled" clearable="true" @blur="onblur" filterable remote :remote-method="remoteSearch" :loading="busy" :placeholder="placeholder" value-key="id" @change="onChange"><el-option v-for="item in items" :key="item.id" :label="item[label]" :value="item"></el-option></el-select>',
   props: {
     value: {},
     model: {},
@@ -379,6 +380,7 @@ Vue.component('model-search', {
     valueKey: {default: 'id'},
     domains: {default: []},
     args: {type: Array, default: []},
+    multiple: {type: Boolean, default: false},
   },
   data: function () {
     var val = {};

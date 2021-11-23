@@ -12,6 +12,7 @@ class SaleCustomerGroup extends Model {
             code: { datatype: DATATYPES.STRING, required, label: 'Mã', unique: true},
             name: { datatype: DATATYPES.STRING, required, label: 'Tên'},
         }, db);
+        this._query_search_fields=['code', 'name'];
     }
 
     permissions() {

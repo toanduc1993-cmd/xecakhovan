@@ -92,6 +92,9 @@ block main
               label SĐT 
               input.form-control(type='text', v-model="modal.form.contact_number")
             .form-group
+              label Nhóm Khách hàng 
+              model-select(model='sale.customer.group', label='name', v-model="modal.form.groups", multiple)
+            .form-group
               label Địa chỉ thô
               .input-group
                 input.form-control(type='text', v-model="modal.form.address_raw")
@@ -158,7 +161,7 @@ block script
   script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
   script.
-    var templateModel = { name: '', code: '', email: '', address: 0};
+    var templateModel = { name: '', code: '', email: '', address: 0, groups: []};
     var app = new Vue({
       el: '#vueapp',
       data: {
@@ -210,12 +213,14 @@ block script
           var vm = this;
           this.$refs.datasource.get(item.id).then(function(res){
             vm.modal._origin = _.cloneDeep(res.body.data);
-            vm.modal.form = res.body.data;
+            vm.modal.form = Object.assign({groups: []},res.body.data);
+            console.log(vm.modal.form);
             vm.modal.title = "Cập nhật: " + vm.modal.form.name;
             $('#form_modal').modal('show');
           });
         },
         _save: function(){
+          console.log(this.modal.form);
           this.$refs.datasource.save(this.modal.form, (err) => {
             if (err){
             }else{
