@@ -93,10 +93,12 @@ class TpTrip extends Model {
         let check_inventory = await Setting.readBool('transport.force_pick_inventory_shipped');
         if (check_inventory){
             //2 = da xuat kho
-            let unissued = await TpOrderLine.count([['tporder', '=', line.tporder], ['l.status', '<>', 2]], {
+            //khong kiem tra doi voi don nhap kho.
+            let unissued = await TpOrderLine.count([['tporder', '=', line.tporder], ['inv.operation', '<>', 1], ['l.status', '<>', 2]], {
                 joins: [
                     {to: 'tp.order.wh', by: 'id', column: 'torder_line', as: 'wh'},
-                    {to: 'wh.inventory.line', by: 'wh.inventory_line', column: 'id', as: 'l'}
+                    {to: 'wh.inventory.line', by: 'wh.inventory_line', column: 'id', as: 'l'},
+                    {to: 'wh.inventory', by: 'l.inventory', column: 'id', as: 'inv'},
                 ]
             });
             if (unissued > 0){
