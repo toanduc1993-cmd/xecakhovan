@@ -36,6 +36,7 @@ var root = {
         'sale.promo.customer',
         'sale.customer.group',
         'sale.customer.group.member',
+        'sale.promo.customer.group',
     ]
 };
 root.install = async function(db){

@@ -83,6 +83,10 @@ block main
                       | Hoạt động
                 #kt_tabs_2.tab-pane(role='tabpanel')
                   .form-group 
+                    label Nhóm khách hàng 
+                    model-select(model="sale.customer.group", v-model="model.customer_groups", label='name', multiple)
+                  .form-group 
+                    label Khách hàng lẻ
                     .input-group 
                       model-search.form-control(model="wh.customer", label="name", v-model="temp_customer_id", @change="customer_change")
                       .input-group-append
@@ -320,6 +324,7 @@ block script
           active: true, 
           opt_exclusive: false,
           customers: [],
+          customer_groups: [],
         },
         temp_customer_id: 0,
         temp_customer: null,

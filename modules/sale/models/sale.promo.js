@@ -430,12 +430,18 @@ class SalePromo extends Model {
             ['active', '=', true],
             ['effective_date', '<=', date],
             ['expires_date', '>', date],
-            '|', ['cust.customer', '=', 'NULL'], ['cust.customer', '=', order.customer]
+            '|', ['m.customer', '=', order.customer],
+            '|', ['cust.customer', '=', order.customer],
+            '&', ['cust.customer', '=', 'NULL'], ['m.customer', '=', 'NULL']
         ], {
-            joins: [{to: 'sale.promo.customer', by: 'id', column: 'promo', as: 'cust'}],
+            joins: [
+                {to: 'sale.promo.customer', by: 'id', column: 'promo', as: 'cust'}, 
+                {to: 'sale.promo.customer.group', by: 'id', column: 'promo', as: 'g'},
+                {to: 'sale.customer.group.member', by: 'g.customer_group', column: 'customer_group', as: 'm'}
+            ],
+            distinct_on: 'id',
             fields: ['*']
         });
-        
         order.promotions = [];
         order._promotion_lines = [];
 
@@ -475,6 +481,7 @@ class SalePromo extends Model {
             throw new Error('Ngày áp dụng không đúng');
         }
         const Map = this.db.getModel('sale.promo.customer');
+        const MapGroup = this.db.getModel('sale.promo.customer.group');
         let _client = await this.pool.connect();
         try {
             //start transaction
@@ -483,6 +490,10 @@ class SalePromo extends Model {
 
             if (data.customers){
                 await Map._update(_client, model.id, data.customers);
+            }
+
+            if (data.customer_groups){
+                await MapGroup._update(_client, model.id, data.customer_groups);
             }
 
             await _client.query("COMMIT");
@@ -502,6 +513,7 @@ class SalePromo extends Model {
     async read(domains, opts){
         let records = await this.search(domains, opts);
         const Map = this.db.getModel('sale.promo.customer');
+        const MapGroup = this.db.getModel('sale.promo.customer.group');
         for(let record of records){
             let customers = await Map.search([['promo', '=', record.id]], {
                 includes: ['customer'],
@@ -512,6 +524,17 @@ class SalePromo extends Model {
                     id: c.customer_id,
                     code: c.customer_code,
                     name: c.customer_name,
+                }
+            })
+            let groups = await MapGroup.search([['promo', '=', record.id]], {
+                includes: ['customer_group'],
+                fields: ['customer_group.code', 'customer_group.name', 'customer_group.id']
+            });
+            record.customer_groups = groups.map(c => {
+                return {
+                    id: c.customer_group_id,
+                    code: c.customer_group_code,
+                    name: c.customer_group_name,
                 }
             })
 
