@@ -18,8 +18,8 @@ class SaleCustomerGroup extends Model {
     permissions() {
         return {
             read: auth.VIEW_ORDER.id,
-            write: auth.MANAGE.id,
-            delete: auth.MANAGE.id,
+            write: auth.CUST_MANAGE.id,
+            delete: auth.CUST_MANAGE.id,
         }
     }
 }

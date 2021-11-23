@@ -39,6 +39,7 @@ const arr = {
     LIA_CANCEL: {text: "Hủy công nợ", id: "sale_lia_cancel"},
 
     PRO_MANAGE: {text: "Quản lý khuyến mãi", id: "sale_promotion"},
+    CUST_MANAGE: {text: "Quản lý nhóm khách hàng", id: "sale_customer_group"},
 };
 
 module.exports = arr;

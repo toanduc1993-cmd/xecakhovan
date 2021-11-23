@@ -133,6 +133,7 @@ nav.register([
             {text: 'Bảng giá', id: 'sale-price', url: 'sale-price', p: p.PRICE},
             {text: 'Chung', id: 'sale-setting-general', url: 'sale-get', params: {folder: 'settings', file: 'general'}, p: p.MANAGE},
             {text: 'CT Khuyến mãi', id: 'sale-promotion', url: 'sale-get', params: {folder: 'promotion', file: 'list'}, p: p.PRO_MANAGE},
+            {text: 'Nhóm khách hàng', id: 'sale-customer-group', url: 'sale-get', params: {folder: 'customer', file: 'group'}, p: p.CUST_MANAGE},
             // {text: 'Lái Xe', id: 'tp-setting-driver', url: 'tp-get', params: {folder: 'settings', file: 'drivers'}},
         ]
     },
