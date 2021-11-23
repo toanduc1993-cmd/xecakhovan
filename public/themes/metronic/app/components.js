@@ -282,7 +282,9 @@ Vue.component('model-select', {
   },
   data: function () {
       var val = {};
-      if (this.value) {
+      if (this.multiple){
+        val = this.value;
+      }else if (this.value) {
           val.id = parseInt(this.value);
       }
       return {
@@ -297,9 +299,13 @@ Vue.component('model-select', {
   },
   watch: {
       value: function(val){
-        var v = {};
-        v[this.valueKey] = val;
-        this.val = v;
+        if (this.multiple){
+          this.val = val;
+        }else{
+          var v = {};
+          v[this.valueKey] = val;
+          this.val = v;  
+        }
       },
       domains: function(val){
         //bo check vi neu check thi cho chon dia chi k chay
@@ -312,7 +318,12 @@ Vue.component('model-select', {
   },
   methods: {
       onChange: function () {
-        this.$emit('input', this.val[this.valueKey]);
+        if (this.multiple){
+          this.$emit('input', this.val);
+        }else{
+          this.$emit('input', this.val[this.valueKey]);
+        }
+        
         this.$emit('change', this.val, this.model);
       },
       remoteSearch: function(query){
