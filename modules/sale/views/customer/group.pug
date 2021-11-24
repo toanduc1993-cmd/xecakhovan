@@ -11,6 +11,8 @@ block subheader
           
     .kt-subheader__toolbar
       .kt-subheader__wrapper
+        a.btn.btn-success(href=url("sale-get", {folder: 'customer', file: 'group_member'}))
+          | Quản lí thành viên
         .dropdown.dropdown-inline()
           a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
             | Actions

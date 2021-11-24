@@ -1139,7 +1139,12 @@ Vue.component("datasource", {
         if (result.value) {
           if (vm.busy) return;
           vm.busy = true;
-          var ids = selected.map(function(e){ return e.id});
+          var ids = selected.map(function(e){ 
+            if (e.id){
+              return e.id
+            }
+            return e;
+          });
           $fn.model.delete(vm.model, ids).then(function(res){
             toastr.success("Records deleted");
             vm.busy = false;

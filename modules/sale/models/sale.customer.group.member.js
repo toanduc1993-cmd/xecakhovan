@@ -20,6 +20,25 @@ class SaleCustomerGroupMember extends Model {
             delete: auth.CUST_MANAGE.id,
         }
     }
+
+    async remove(domains, options){
+        if (domains[0][0] == 'id'){
+            let ids = domains[0][2];
+            let rowCount = 0;
+            try {
+                for(let id of ids){
+                    await super.remove([['customer', '=', id.customer], ['customer_group', '=', id.customer_group]]);
+                    rowCount++;
+                }    
+            } catch (error) {
+                
+            }
+            return {
+                rowCount
+            }
+        }
+        return super.remove(domains, options)
+    }
 }
 
 module.exports = SaleCustomerGroupMember;
