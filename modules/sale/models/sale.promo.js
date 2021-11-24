@@ -22,6 +22,7 @@ class PromoProvider{
             case 'tang_sp': return new FreeProduct(opts);
             case 'giam_tong_don': return new DiscountOrder(opts);
             case 'tang_sp_02': return new FreeProductTable(opts);
+            case 'chinh_sach_gia': return new ProductPrice(opts);
             default:
                 throw new Error("invalid class name");
         }
@@ -220,6 +221,63 @@ class DiscountLine extends PromoProvider{
                     //this line does not have promotion but have discount
                     //do not apply promotion.
                     continue;
+                }
+                line.promotion_status = PromoProvider.DISCOUNT;
+                switch(this.opts.promo){
+                    case 'rate':
+                        line.discount_rate += parseFloat(selected_step.value);
+                        break;
+                    case 'price': 
+                        line.discount = core.utils.round(line.price - selected_step.value, 0);
+                        break;
+                    case 'value':
+                        line.discount += parseFloat(selected_step.value);
+                }
+                if (line.discount > line.price || line.discount_rate > 100){
+                    throw new Error('Khuyến mãi lơn hơn giá trị sản phẩm');
+                }
+            }
+        }
+        return true;
+    }
+}
+
+class ProductPrice extends PromoProvider{
+    constructor(opts){
+        super(opts)
+        this.opts = opts;
+        if (!this.opts.steps){
+            this.opts.steps = [];
+        }
+    }
+    /**
+     * @param {*} order 
+     */
+    async apply(order, lines, db){
+        let val = 0;
+        val = await this.calc_value(db, this.opts.domain, lines);
+        if (val <= 0){
+            return false;
+        }
+        this.opts.steps.sort((a, b) => b.step - a.step);
+        let selected_step;
+        for(let step of this.opts.steps){
+            if (val >= step.step){
+                selected_step = step;
+                break;
+            }
+        }
+        if (!selected_step) return false;
+        for(let line of lines.filter(l => l.promotion_status != PromoProvider.FREE_PRODUCT)){
+            let promo_product = this.opts.products.find(p => p.id == line.product)
+            if (promo_product){
+                if (line.promotion_status != PromoProvider.DISCOUNT && (line.discount_rate > 0 || line.discount > 0)){
+                    //this line does not have promotion but have discount
+                    //do not apply promotion.
+                    continue;
+                }
+                if (!isNaN(promo_product.price)){
+                    line.price = parseFloat(promo_product.price);
                 }
                 line.promotion_status = PromoProvider.DISCOUNT;
                 switch(this.opts.promo){

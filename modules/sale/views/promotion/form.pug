@@ -62,6 +62,7 @@ block main
                         el-option(value="mua_sp_tang_sp", label="Mua SP tặng SP")
                         el-option(value="mua_sp_tang_sp_02", label="Mua SP tặng SP theo từng bậc")
                         el-option(value="giam_gia_sp", label="Giảm giá sản phẩm")
+                        el-option(value="chinh_sach_gia", label="Chính sách giá")
                       el-option-group(label="Khuyến mại trên đơn hàng", key="02")
                         el-option(value="tang_sp", label="Tặng SP")
                         el-option(value="giam_tong_don", label="Giảm toàn đơn")
@@ -123,6 +124,7 @@ block script
   include ./provider_od2
   include ./provider_od3
   include ./provider_sp3
+  include ./provider_sp4
   script(type="text/x-tempalte", id="mua_sp_tang_sp")
     .row 
       .col 
