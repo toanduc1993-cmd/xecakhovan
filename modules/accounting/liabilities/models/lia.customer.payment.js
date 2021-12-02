@@ -134,7 +134,7 @@ class LiaFundTransfer extends Model {
         const Detail = this.db.getModel('lia.customer.payment_detail');
         const OrderLia = this.db.getModel('sale.liability');
 
-        args.orders = args.orders.filter(o => o.amount > 0);
+        args.orders = args.orders.filter(o => o.amount > 0 || o.remain == 0);
         if (args.orders.length > 0 && args.amount < 0){
             throw new Error('Không thể thu số nhỏ hơn 0');
         }
