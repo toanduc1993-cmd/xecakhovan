@@ -112,6 +112,22 @@ block main
           label.col-2.col-form-label Địa chỉ 
           .col-10
             address-input(v-model="fdialog.form.address")
+        .form-group.row
+          label.col-2.col-form-label Tên ngân hàng 
+          .col-10
+            input.form-control(type='text', v-model="fdialog.form.bank_account_bank")
+        .form-group.row
+          label.col-2.col-form-label Số tài khoản 
+          .col-10
+            input.form-control(type='text', v-model="fdialog.form.bank_account_number")
+        .form-group.row
+          label.col-2.col-form-label Tên tài khoản  
+          .col-10
+            input.form-control(type='text', v-model="fdialog.form.bank_account_name")
+        .form-group.row
+          label.col-2.col-form-label Chi nhánh
+          .col-10
+            input.form-control(type='text', v-model="fdialog.form.bank_account_branch")
         
         .form-group.row
           label.col-2

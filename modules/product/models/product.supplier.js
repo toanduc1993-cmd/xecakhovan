@@ -14,6 +14,10 @@ class Supplier extends Model {
             phone: {datatype: DATATYPES.SHORT_STRING, label: 'Số điện thoại'},
             tax_id: {datatype: DATATYPES.STRING, label: 'Mã số thuế'},
             address: {datatype: DATATYPES.INTEGER, relationship: {model: 'res.address'}, label: 'Địa chỉ'},
+            bank_account_number: {datatype: DATATYPES.STRING, label: 'Số tài khoản'},
+            bank_account_name: {datatype: DATATYPES.STRING, label: 'Tên tài khoản'},
+            bank_account_bank: {datatype: DATATYPES.STRING, label: 'Ngân hàng'},
+            bank_account_branch: {datatype: DATATYPES.STRING, label: 'Chi nhánh'},
         }, db);
         this._query_search_fields = ['name', 'code', 'fullname'];
     }
