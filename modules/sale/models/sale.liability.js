@@ -132,6 +132,9 @@ class SaleLiability extends Model {
         }
         //before discount
         data.amount = this._calc_cost(lines);
+        if (data.amount == 0){
+            data.status = status.PAID;
+        }
 
         //prepare lines
         let unchanged_ids = lines.filter(l => l.id).map(l => l.id);
