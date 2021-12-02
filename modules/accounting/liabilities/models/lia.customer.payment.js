@@ -191,7 +191,12 @@ class LiaFundTransfer extends Model {
                 if (sale_order.owner != args.owner){
                     throw new Error('Chủ hàng không hợp lệ');
                 }
-                
+                if (_order.amount == 0){
+                    _order.status = 20;//da thanh toan
+                    await OrderLia._write(_order);
+                    //khong can log gi vi day la pcn khong dong.
+                    continue;
+                }
                 if (_order.amount > _order.collected_amount){
                     await OrderLia._increase_payment(_client, _order.id, order.amount);
                     await Order._increase_payment(_client, _order.sale_order, order.amount);
