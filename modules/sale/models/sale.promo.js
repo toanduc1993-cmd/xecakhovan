@@ -215,6 +215,7 @@ class DiscountLine extends PromoProvider{
             }
         }
         if (!selected_step) return false;
+        let applied = false;
         for(let line of lines.filter(l => l.promotion_status != PromoProvider.FREE_PRODUCT)){
             if (this.opts.products.find(p => p.id == line.product)){
                 if (line.promotion_status != PromoProvider.DISCOUNT && (line.discount_rate > 0 || line.discount > 0)){
@@ -222,6 +223,11 @@ class DiscountLine extends PromoProvider{
                     //do not apply promotion.
                     continue;
                 }
+                if (line.promotion_priority && this.opts.priority > line.promotion_priority){
+                    continue;
+                }
+                applied = true;
+                line.promotion_priority = this.opts.priority;
                 line.promotion_status = PromoProvider.DISCOUNT;
                 switch(this.opts.promo){
                     case 'rate':
@@ -238,7 +244,7 @@ class DiscountLine extends PromoProvider{
                 }
             }
         }
-        return true;
+        return applied;
     }
 }
 
@@ -268,6 +274,7 @@ class ProductPrice extends PromoProvider{
             }
         }
         if (!selected_step) return false;
+        let applied = false;
         for(let line of lines.filter(l => l.promotion_status != PromoProvider.FREE_PRODUCT)){
             let promo_product = this.opts.products.find(p => p.id == line.product)
             if (promo_product){
@@ -276,6 +283,11 @@ class ProductPrice extends PromoProvider{
                     //do not apply promotion.
                     continue;
                 }
+                if (line.promotion_priority && this.opts.priority > line.promotion_priority){
+                    continue;
+                }
+                applied = true;
+                line.promotion_priority = this.opts.priority;
                 if (!isNaN(promo_product.price)){
                     line.price = parseFloat(promo_product.price);
                 }
@@ -295,7 +307,7 @@ class ProductPrice extends PromoProvider{
                 }
             }
         }
-        return true;
+        return applied;
     }
 }
 
@@ -362,6 +374,7 @@ class FreeProduct extends PromoProvider{
     }
 }
 
+//Khuyen mai toan do dua tren gia trị
 class DiscountOrder extends PromoProvider{
     constructor(opts){
         super(opts)
@@ -403,6 +416,7 @@ class DiscountOrder extends PromoProvider{
     }
 }
 
+//tăng sản phẩm dựa trên giá trị toàn đơn
 class FreeProductTable extends PromoProvider{
     constructor(opts){
         super(opts)
@@ -498,7 +512,7 @@ class SalePromo extends Model {
                 {to: 'sale.customer.group.member', by: 'g.customer_group', column: 'customer_group', as: 'm'}
             ],
             distinct_on: 'id',
-            fields: ['*']
+            fields: ['*', 'cust.id', 'g.id']
         });
         order.promotions = [];
         order._promotion_lines = [];
@@ -516,6 +530,14 @@ class SalePromo extends Model {
         }
         order.promotion_status = 0;
         for(let promo of promos){
+            //cho nghiep vu de xem do uu tien
+            if (promo.cust_id > 0){
+                promo.config.priority = 1;
+            }else if (promo.g_id > 0){
+                promo.config.priority = 10;
+            }else{
+                promo.config.priority = 20;//?
+            }
             if (promo.opt_exclusive && order.promotions.length > 0){
                 continue;
             }
