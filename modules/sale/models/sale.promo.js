@@ -512,7 +512,7 @@ class SalePromo extends Model {
                 {to: 'sale.customer.group.member', by: 'g.customer_group', column: 'customer_group', as: 'm'}
             ],
             distinct_on: 'id',
-            fields: ['*', 'cust.id', 'g.id']
+            fields: ['*', 'cust.id', 'm.customer']
         });
         order.promotions = [];
         order._promotion_lines = [];
@@ -533,7 +533,7 @@ class SalePromo extends Model {
             //cho nghiep vu de xem do uu tien
             if (promo.cust_id > 0){
                 promo.config.priority = 1;
-            }else if (promo.g_id > 0){
+            }else if (promo.m_member > 0){
                 promo.config.priority = 10;
             }else{
                 promo.config.priority = 20;//?
