@@ -258,6 +258,9 @@ class Model {
      async _search(domains, options, extra) {
         let field = this.tableName + '.*';
         options = options || {};
+        if (options.order_by){
+            options.orderBy = options.order_by;
+        }
         extra = extra || {}
         if (extra.select){
             field = extra.select;
