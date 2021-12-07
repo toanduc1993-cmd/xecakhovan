@@ -579,7 +579,7 @@ class SalePromo extends Model {
 
             await _client.query("COMMIT");
             _client.emit('committed');
-            if (model.meta.row_count > 0) {
+            if (model.meta && model.meta.row_count > 0) {
                 this.db.log(this.user.username, model.meta.is_update ? 'cập nhật' : 'tạo mới', 'sale.promo', data, model.id);
             }
             return model;

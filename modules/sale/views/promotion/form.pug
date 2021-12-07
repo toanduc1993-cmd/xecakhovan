@@ -20,7 +20,7 @@ block subheader
           .dropdown-menu.dropdown-menu-right
             ul.kt-nav
               li.kt-nav__item
-                a.kt-nav__link(href='?copy=' + record)
+                a.kt-nav__link(:href='copy_url')
                   i.kt-nav__link-icon.fa.fa-copy
                   span.kt-nav__link-text Nhân đôi
               li.kt-nav__separator
@@ -332,22 +332,22 @@ block script
         temp_customer: null,
       },
       computed: {
-        
+        copy_url: function(){
+          return '?copy=' + this.recordId;
+        }
       },
       created: function(){
         const urlParams = new URLSearchParams(window.location.search);
         this.recordId = urlParams.get('id') || 0;
-        
+        this.copyId = urlParams.get('copy') || 0;
       },
       mounted: function(){
-        this._read();
-        //- if (qid){
-        //-   this.from_quotation(qid)
-        //- }else if (this.copyId){
-        //-   this._copy(this.copyId)
-        //- }else{
-        //-   this._read();
-        //- }
+        if (this.copyId){
+          this.recordId = 0;
+          this._copy(this.copyId);
+        }else{
+          this._read();
+        }
       },
       methods: {
         customer_add(){
@@ -436,18 +436,11 @@ block script
         _copy: function(id){
           var self = this;
           $fn.model.read(this.modelId, id).then(res => {
-            res.data.lines = res.data.lines.map(l => {
-              l.selected = false;
-              l.edit = false;
-              l.vat = parseFloat(l.vat);
-              delete l.id;
-              return l;
-            })
-            res.data.id = 0;
-            res.data.code = 'Mới';
-            res.data.status = 1;
+            if (!res.data.customers){
+              res.data.customers = [];
+            }
+            delete res.data.id;
             self.model = res.data;
-            self.recordId = 0;
           }).catch(res => {
             
           })
