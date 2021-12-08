@@ -1339,18 +1339,21 @@ class SaleOrder extends Model {
             for(let line of lines){
                 await OrderLine._write({id: line.id, quantity: line.quantity, qty_base: line.qty_base}, {_client});
             }
+            let receivable = order.total_receivable - order.total_cost + order.discount;
             let current_lines = await OrderLine.search([['order_id', '=', order.id]], {_client});
             //before discount
             let total_cost = this._calc_cost(current_lines);
+            if (order.discount_rate){
+                order.discount = utils.round(total_cost * data.discount_rate / 100, 2);
+            }
             if (order.discount > total_cost){
                 throw new Error('Giá trị khuyến mại lớn hơn đơn hàng');
             }
-            let changes = order.total_cost - total_cost;
             await this._write({
                 id: order.id,
                 total_cost,
                 discount: order.discount,
-                total_receivable: order.total_receivable - changes,
+                total_receivable: total_cost + receivable - order.discount,
             }, {_client});
 
             //log
