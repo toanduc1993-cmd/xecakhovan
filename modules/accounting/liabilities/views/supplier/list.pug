@@ -166,6 +166,10 @@ block script
           this.$refs.datasource.read();
         },
         _export: function(){
+          if (!this.$refs.datasource.all_checked){
+            toastr.error('Không thể xuất lẻ');
+            return;
+          }
           this.$refs.datasource.export();
         },
       }
