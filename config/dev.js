@@ -1,39 +1,35 @@
 var path = require('path');
 const config = {
     env: "development", //production
-    port: 3403,
+    port: 3406,
     log: {
         path: "console",
         rotate: false,
         level: 'debug', //One of 'fatal', 'error', 'warn', 'info', 'debug', 'trace' or 'silent'.
     },
-    app_name: "Web 2020.01",
+    app_name: "Liberico Logistic",
     node: "localnode",
     media_dir: path.resolve('./media'),
     database: {
         pg: {
-            user: 'postgres',
-            host: 'localhost',
-            //host: '/var/run/postgresql', //for ident authentication
-            database: 'webtemplate',
-            password: 'skrillexno1'
+            user: 'quantv',
+            host: '/var/run/postgresql',
+            database: 'lilog',
         },
-        redis: {host: '127.0.0.1', port: 6379} //use for locking
+        redis: {host: '127.0.0.1', port: 6379}
     },
     pages: {
         views: path.resolve("./views/metronic"),
         folders: ["frontend"]
     },
     security: {
-        sessiondb: {host: '127.0.0.1', port: 6379},
         secret: 'Un8VRSXQpbK123TQ3GfaM',
         iterations: 92,
         permissionsize: 128,
-        prefix: 'sess:'
     },
     session: {
-        store: "redis", //pg
-        options: {prefix: 'sess:'} //tableName
+        store: "redis", //redis,pg
+        options: {prefix: 'sess:'}
     },
     i18n: {
         locales: ['en', 'vi'],
@@ -43,12 +39,10 @@ const config = {
     },
     views: 'metronic',
     theme: 'metronic',
-    modules: ['system', 'portal', 'product', 'warehouse', 'transport', 'api', 
-              'telegram',
-                    'sale',
-                    'purchase',
-                    'accounting/liabilities',
-                    'report',
-                    'nofrontend'] //frontend module must alway be loaded last
+    modules: ['system', 'portal', 'product', 'warehouse', 'transport', 'api', 'telegram',
+        'sale',
+        'purchase',
+        'report',
+        'nofrontend'] //frontend module must alway be loaded last
 }
 module.exports = config;
