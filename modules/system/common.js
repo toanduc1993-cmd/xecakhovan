@@ -41,19 +41,21 @@ ctrl.search = async function (req, res, next) {
             }
         }
 
-        if (data.fetchall){
+        /**
+         * fix bug phân trang
+         * 
+         */
+        if (data.fetchall || data.options.client_paging == true){
             count = items.length;
         }else if (data.options.limit > items.length){
             count = items.length + data.options.offset;
         }else{
             count = await model.count(data.domains, data.options);
         }
-
         let columns;
         if (data.options.get_columns){
             columns = model.get_fields();
         }
-
         res.json({
             data: items,
             meta: {
