@@ -23,7 +23,7 @@ script(type="text/x-template", id="dlorder")
                       th(is="sorting-cell", title="Ngày dự kiến", field="planned_date", @sorting="data.sort")
                       th Thời gian
                       th(is="sorting-cell", title="Từ", field="pickup", @sorting="data.sort")
-                      th(is="sorting-cell", title="Đến", field="drop_point.district", @sorting="data.sort")
+                      th(is="sorting-cell", title="Đến", :field="['drop_point.district', 'id ASC']", @sorting="data.sort")
                       th Ghi chú
                       th Trạng thái
                       th Chuyến 
@@ -71,7 +71,7 @@ script.
         options: {
           read: true,
           includes: ['pickup', 'drop_point'],
-          orderBy: "drop_point.district DESC",
+          orderBy: ["drop_point.district DESC", "id", "ASC"],
           fields: ['tp_order.*', 'pickup.line1', 'pickup.province', 'pickup.district', 'pickup.ward'
           , 'drop_point.line1', 'drop_point.province', 'drop_point.district', 'drop_point.ward']}
       }
