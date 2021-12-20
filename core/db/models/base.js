@@ -5,6 +5,7 @@ const DATATYPES = {
     SERIAL: "serial",
     INTEGER: "integer",
     SMALLINT: "SMALLINT",
+    BIGINT: "int8",
     TEXT: "TEXT",
     TIMESTAMPTZ: "timestamptz",
     SHORT_STRING: "VARCHAR(50)",
