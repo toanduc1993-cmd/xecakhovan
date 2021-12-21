@@ -1344,7 +1344,7 @@ class SaleOrder extends Model {
             //before discount
             let total_cost = this._calc_cost(current_lines);
             if (order.discount_rate){
-                order.discount = utils.round(total_cost * data.discount_rate / 100, 2);
+                order.discount = utils.round(total_cost * order.discount_rate / 100, 2);
             }
             if (order.discount > total_cost){
                 throw new Error('Giá trị khuyến mại lớn hơn đơn hàng');
