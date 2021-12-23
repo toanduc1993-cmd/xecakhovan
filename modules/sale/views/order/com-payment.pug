@@ -9,7 +9,9 @@ script(type="text/x-template", id="tpl-customer-payment")
         .col-md-4
           date-picker(type='text', v-model="model.effective_date")
       .form-group.row
-        label.col-md-2.col-form-label Thu từ khách 
+        label.col-md-2.col-form-label 
+          span(v-if="!prepaid_payback") Thu từ khách 
+          span(v-if="prepaid_payback") Trả cho khách
         .col-md-4
           cleave.form-control.text-right(numeral="true", vnstyle="true", v-model.number="model.amount", @input="amount_change")
         label.col-md-2.col-form-label Còn tài khoản
@@ -79,6 +81,7 @@ script.
         orders: [],
         lib: {liabilities: 0},
         prepaid: false,
+        prepaid_payback: false,
         model: {
           effective_date: new Date(),
           amount: 0, 
@@ -151,7 +154,13 @@ script.
         this.get_orders(customer, owner, order_id);
       },
       refresh(){
+        this.prepaid_payback = false;
         this.load(this.customer, this.owner, this.order_id);
+      },
+      payback(amount){
+        this.refresh();
+        this.model.amount = amount;
+        this.prepaid_payback = true;
       },
       get_liabilities(customer, owner){
         this.$execute('lia.customer', 'liabilities', [customer, owner]).then(res => {
