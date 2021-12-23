@@ -183,10 +183,14 @@ class SaleOrder extends Model {
                 ['o.status', '<=', 32],
                 ['o.status', '<>', 31], //khong don da bi tach
             ], {
-                joins: [{to: 'sale.order', by: 'order_id', as: 'o'}],
+                joins: [
+                    {to: 'sale.order', by: 'order_id', as: 'o'},
+                    {to: 'wh.storer', by: 'o.owner', as: 's'}
+                ],
                 orderBy: 'none',
-            }, {select: 'o.code, o.id, qty_base, COALESCE(issued, 0) as issued'});
-            let pending = pending_orders.reduce((prev, item) => { return prev + item.qty_base - item.issued}, 0)
+            }, {select: 'o.code, o.id, o.owner, s.name as owner_name, qty_base, COALESCE(issued, 0) as issued'});
+            let pending = pending_orders.filter(p => p.owner == owner)
+                                        .reduce((prev, item) => { return prev + item.qty_base - item.issued}, 0)
             
             let instock_data = await Inventory.instock_by_warehouse(product);
             
