@@ -130,6 +130,7 @@ script.
         let method = 'pay';
         if (this.prepaid_payback){
           method = 'pay_order_back';
+          this.model.order_id = this.order_id;
         }else if (!this.prepaid){
           method = 'pay';
         }else{
