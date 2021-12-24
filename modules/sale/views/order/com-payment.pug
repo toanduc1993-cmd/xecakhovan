@@ -128,7 +128,9 @@ script.
         this.model.customer = this.customer;
         this.model.owner = this.owner;
         let method = 'pay';
-        if (!this.prepaid){
+        if (this.prepaid_payback){
+          method = 'pay_order_back';
+        }else if (!this.prepaid){
           method = 'pay';
         }else{
           method = 'pay_order';
