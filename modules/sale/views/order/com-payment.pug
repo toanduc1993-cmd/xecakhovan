@@ -141,6 +141,7 @@ script.
           if (res.body.ok){
             toastr.success("Thành công");
             this.refresh();
+            this.$emit('payment-success');
             //hide?
           }else{
             toastr.error(res.body.message);
