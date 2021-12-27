@@ -192,7 +192,7 @@ class WhReport extends Model {
         }];
     }
     async by_expires(args, opts){
-        const {warehouse, product, location, storer} = args;
+        const {warehouse, product, location, storer, category} = args;
         if (!warehouse){
             // return {
             //     items: [], meta: {total: 0}
@@ -217,6 +217,9 @@ class WhReport extends Model {
         }
         if (warehouse){
             _domains.push(['w.warehouse', '=', warehouse]);
+        }
+        if (category > 0){
+            _domains.push(['p.category_id', '=', category]);
         }
         let _where = this.db.utils.evalPrefix(_domains, params);
         if (args.by_location == true){
@@ -263,11 +266,13 @@ class WhReport extends Model {
                     COUNT(*) as total
                 FROM l
                 JOIN wh_location w ON l.location = w.id
+                LEFT JOIN product p ON l.product=p.id
                 WHERE ${_where.text}
                 `
             }else{
                 sql_count = `SELECT COUNT(*) as total FROM wh_inventory_line l
             JOIN wh_location w ON l.location = w.id
+            LEFT JOIN product p ON l.product=p.id
             WHERE l.status=$1 AND l.qty_instock>0 AND ${_where.text} ${product > 0 ? ' AND l.product = $4': ''}`
             }
             let rscount = await this._query(sql_count, params);
