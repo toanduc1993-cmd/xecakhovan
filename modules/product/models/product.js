@@ -46,7 +46,7 @@ class Product extends Model {
             weight: {datatype: DATATYPES.FLOAT, label: "Trọng lượng"},
             default_uom: {datatype: DATATYPES.INTEGER, relationship: {model: unitModel}, label: "Đơn vị tính mặc định"},
             description: {datatype: DATATYPES.TEXT, label: "Mô tả"},
-            tsv: {datatype: DATATYPES.TSVECTOR, label: "Text search"},
+            tsv: {datatype: DATATYPES.TSVECTOR, label: "Text search", computed: true, importable: false},
         }, db)
     }
     async init(){
