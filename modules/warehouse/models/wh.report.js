@@ -96,7 +96,7 @@ class WhReport extends Model {
         }
 
         if (opts.xnt){
-            let {warehouse, start, end} = req.query;
+            let {warehouse, start, end, category} = req.query;
             if (!warehouse || !start || !end){
                 return [{
                     items: []
@@ -104,8 +104,8 @@ class WhReport extends Model {
             }
             start = moment.unix(start).toDate();
             end = moment.unix(end).toDate();
-            let pre = await this.instock_to_date(warehouse, start, owner);
-            let bet = await this.inventory_between(warehouse, start, end, owner);
+            let pre = await this.instock_to_date(warehouse, start, owner, category);
+            let bet = await this.inventory_between(warehouse, start, end, owner, category);
 
             let result = {};
             for(let line of pre){
@@ -155,6 +155,9 @@ class WhReport extends Model {
         }
         if (req.query.product){
             _domains.push(['l.product', '=', parseInt(req.query.product)]);
+        }
+        if (req.query.category){
+            _domains.push(['p.category_id', '=', parseInt(req.query.category)]);
         }
         let _where = this.db.utils.evalPrefix(_domains, params);
         let sql = `
