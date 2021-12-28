@@ -263,7 +263,7 @@ block script
             unit: 0,
             domain: 'value',
             promo: 'rate',
-            steps: [{step: 0, quantity: 1}],
+            steps: [{step: 0, quantity: 1, quantity_buy: 1}],
             rate_buy: 1,
             rate_get: 0,
           }, val);
@@ -303,7 +303,7 @@ block script
           if (!this.config.steps){
             this.config.steps = [];
           }
-          this.config.steps.push({step: 0, quantity: 1});
+          this.config.steps.push({step: 0, quantity: 1, quantity_buy: 1});
           this.onchange();
         },
         step_del(i){
