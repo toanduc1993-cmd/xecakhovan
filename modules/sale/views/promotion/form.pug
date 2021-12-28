@@ -177,6 +177,10 @@ block script
               input(type="radio", name="promo", v-model="config.promo", value="step", @change="onchange")
               | Theo bậc 
               span
+            label.kt-radio
+              input(type="radio", name="promo", v-model="config.promo", value="step_rate", @change="onchange")
+              | Theo bậc có tỉ lệ
+              span
         .form-group(v-show="config.promo == 'rate'") 
           .row 
             .col 
@@ -206,6 +210,24 @@ block script
                   input.form-control(type="text", v-model="item.step", @change="onchange")
                 td.editable 
                   input.form-control(type="text", v-model="item.quantity", @change="onchange")
+                td 
+                  a(href="javascript:;", @click="step_del(i)") Xóa
+        .form-group(v-show="config.promo == 'step_rate'") 
+          table.table.table-striped.table-hover
+            thead.my-datatable__head
+              tr.heading(role='row')
+                th Mua &gt;= 
+                th Tặng
+                th Khi mua      
+                th       
+            tbody
+              tr(v-for="item,i in config.steps")
+                td.editable 
+                  input.form-control(type="text", v-model="item.step", @change="onchange")
+                td.editable 
+                  input.form-control(type="text", v-model="item.quantity", @change="onchange")
+                td.editable 
+                  input.form-control(type="text", v-model="item.quantity_buy", @change="onchange")
                 td 
                   a(href="javascript:;", @click="step_del(i)") Xóa
           button.btn.btn-primary(@click="step_add") Thêm

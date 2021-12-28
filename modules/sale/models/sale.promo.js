@@ -58,6 +58,9 @@ class PromoProvider{
     }
 }
 
+/**
+ * Cac step tang chung 1 san pham
+ */
 class BuyOneGetOne extends PromoProvider{
     constructor(opts){
         super(opts)
@@ -114,6 +117,16 @@ class BuyOneGetOne extends PromoProvider{
             let quantity = Math.floor(r * this.opts.rate_get);
             add_product(quantity);
             return true;
+        } else if (this.opts.promo == 'step_rate'){
+            this.opts.steps.sort((a, b) => b.step - a.step);
+            for(let step of this.opts.steps){
+                if (val >= step.step){
+                    let r = Math.floor(val / step.quantity_buy);
+                    let quantity = Math.floor(r * step.quantity);
+                    add_product(quantity);
+                    return true;
+                }
+            }
         }else{
             this.opts.steps.sort((a, b) => b.step - a.step);
             for(let step of this.opts.steps){
@@ -126,6 +139,7 @@ class BuyOneGetOne extends PromoProvider{
     }
 }
 
+/** Mua san pham x thi tang san pham y moi step 1 sp */
 class BuyXGetY extends PromoProvider{
     constructor(opts){
         super(opts)
