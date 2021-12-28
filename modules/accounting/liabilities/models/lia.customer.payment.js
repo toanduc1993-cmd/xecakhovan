@@ -316,6 +316,7 @@ class LiaFundTransfer extends Model {
         args.deleted = false;
         args.owner = sale_order.owner;
         args.customer = sale_order.customer;
+        args.amount = -args.amount;
         let _client = await this.pool.connect();
         await _client.query("BEGIN");
         try {
@@ -329,11 +330,11 @@ class LiaFundTransfer extends Model {
                 args.effective_date = new Date();
             }
             let rs = await this.write(args, {_client});
-            await Order._increase_payment(_client, sale_order.id, -args.amount);
+            await Order._increase_payment(_client, sale_order.id, args.amount);
             await History.write({
                 order_id: sale_order.id,
                 category: 'payment.confirm.payback',
-                action: `Trả lại tiền đặt cọc ${this.code(rs.id)}: ` + numeral(args.amount).format('0,0.00') + '₫',
+                action: `Trả lại tiền đặt cọc ${this.code(rs.id)}: ` + numeral(Math.abs(args.amount)).format('0,0.00') + '₫',
                 who: this.user.username,
                 info: {amount: args.amount, payment: rs.id}
             }, {_client});
