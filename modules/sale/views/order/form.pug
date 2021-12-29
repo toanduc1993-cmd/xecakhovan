@@ -63,6 +63,10 @@ block subheader
                 a.kt-nav__link(href='#', @click="dl_modify_show()")
                   i.kt-nav__link-icon.fa.fa-edit
                   span.kt-nav__link-text Điều chỉnh
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="dlpay_back_show(false)")
+                  i.kt-nav__link-icon.flaticon-reply
+                  span.kt-nav__link-text Trả lại tiền đặt cọc
               li.kt-nav__separator
               li.kt-nav__item
                 a.kt-nav__link(href='#', @click="cancel")
@@ -520,7 +524,7 @@ block script
         cleave(v-model.number="item.vat", numeral="true", vnstyle="true").text-right
       td.text-right {{$fn.format.money(cost)}}
       td
-     
+  //- TODO: Goi API check xem co the tra lai tien coc hay khong va an/hien nut tra lai.   
   script.
     var cols = {
     }
@@ -811,10 +815,10 @@ block script
           $('#dl_payment').modal('show');
           this.$refs.dlpay.refresh();
         },
-        dlpay_back_show(){
+        dlpay_back_show(auto){
           this.dlpayment.title = 'Trả lại tiền cọc';
           $('#dl_payment').modal('show');
-          this.$refs.dlpay.payback(this.model.received - this.model.total_receivable);
+          this.$refs.dlpay.payback(auto !== false ? this.model.received - this.model.total_receivable : 0);
         },
         dlpay_pay(){
           this.$refs.dlpay.pay();
