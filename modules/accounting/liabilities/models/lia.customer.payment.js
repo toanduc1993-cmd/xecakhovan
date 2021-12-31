@@ -349,7 +349,7 @@ class LiaFundTransfer extends Model {
             }, {_client});
             await Detail.write({
                 payment: rs.id, 
-                amount: args.amount, 
+                amount: Math.abs(args.amount), 
                 order_id: sale_order.id, 
                 sale_liability: 0,
                 reference: sale_order.code
