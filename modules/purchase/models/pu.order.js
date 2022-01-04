@@ -259,8 +259,13 @@ class PurchaseOrder extends Model {
         const Product = this.db.getModel('product');
         let lines = data.lines.filter(l => l.quantity > 0);
         for(let line of lines){
+            if (!line.discount){
+                line.discount = 0;
+            }
             if (line.discount_rate > 0){
                 line.discount = utils.round(line.discount_rate * line.price / 100, 2);
+            }else{
+                line.discount_rate = 0;
             }
             let product = await Product.findById(line.product);
             if (!product.purchasable){
