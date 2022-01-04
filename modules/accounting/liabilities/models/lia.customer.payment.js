@@ -206,7 +206,7 @@ class LiaFundTransfer extends Model {
                     await History.write({
                         order_id: _order.sale_order,
                         category: 'payment.confirm',
-                        action: `Thanh toán từ phiếu thu ${args.code}: ${numeral(order.amount).format('0,0.00')}₫ (${args.notes})`,
+                        action: `Thanh toán từ phiếu thu ${args.code}: ${numeral(order.amount).format('0,0.00')}₫`,
                         who: this.user.username,
                         info: {amount: order.amount, payment: rs.id, notes: args.notes}
                     }, {_client});
