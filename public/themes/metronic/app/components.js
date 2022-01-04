@@ -879,7 +879,9 @@ Vue.component("daterange-subheader", {
         '7 Ngày': [moment().subtract(6, 'days'), moment()],
         '30 Ngày': [moment().subtract(29, 'days'), moment()],
         'Tháng này': [moment().startOf('month'), moment().endOf('month')],
-        'Tháng trước': [moment().subtract(1, 'month').startOf('month'), moment().subtract(1, 'month').endOf('month')]
+        'Tháng trước': [moment().subtract(1, 'month').startOf('month'), moment().subtract(1, 'month').endOf('month')],
+        '6 Tháng': [moment(), moment().subtract(6, 'month')],
+        '1 Năm': [moment(), moment().subtract(12, 'month')],
       },
       locale: {
         applyLabel: 'Chọn',
