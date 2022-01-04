@@ -353,7 +353,7 @@ class LiaFundTransfer extends Model {
                 category: 'payment.confirm.payback',
                 action: `Trả lại tiền đặt cọc ${args.code}: ` + numeral(Math.abs(args.amount)).format('0,0.00') + '₫',
                 who: this.user.username,
-                info: {amount: args.amount, payment: rs.id}
+                info: {amount: args.amount, payment: rs.id, notes: args.notes}
             }, {_client});
             await Detail.write({
                 payment: rs.id, 
