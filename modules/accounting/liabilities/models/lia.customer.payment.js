@@ -322,6 +322,7 @@ class LiaFundTransfer extends Model {
         args.customer = sale_order.customer;
         args.amount = -args.amount;
         let _client = await this.pool.connect();
+        let amount = Math.abs(args.amount);
         await _client.query("BEGIN");
         try {
             if (args.effective_date){
@@ -336,14 +337,21 @@ class LiaFundTransfer extends Model {
             let rs = await this.write(args, {_client});
             //set amount=0 de tranh no bi dung cho viec thanh toan.
             for(let line of payment_lines){
-                line.amount = 0;
+                if (amount <= 0) break;
+                if (line.amount > amount){
+                    line.amount -= amount;
+                    amount = 0;
+                }else{
+                    line.amount = 0;
+                    amount -= line.amount;
+                }
                 await Detail.write(line, {_client});
             }
             await Order._increase_payment(_client, sale_order.id, args.amount);
             await History.write({
                 order_id: sale_order.id,
                 category: 'payment.confirm.payback',
-                action: `Trả lại tiền đặt cọc ${this.code(rs.id)}: ` + numeral(Math.abs(args.amount)).format('0,0.00') + '₫',
+                action: `Trả lại tiền đặt cọc ${args.code}: ` + numeral(Math.abs(args.amount)).format('0,0.00') + '₫',
                 who: this.user.username,
                 info: {amount: args.amount, payment: rs.id}
             }, {_client});
@@ -351,7 +359,7 @@ class LiaFundTransfer extends Model {
                 payment: rs.id, 
                 amount: Math.abs(args.amount), 
                 order_id: sale_order.id, 
-                sale_liability: 0,
+                sale_liability: -1,
                 reference: sale_order.code
             }, {_client});
             await _client.query("COMMIT");
