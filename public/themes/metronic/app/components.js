@@ -861,7 +861,7 @@ Vue.component("daterange-subheader", {
         that.range = start.format('DD/MM');
       } else {
         that.title = "";
-        that.range = start.format('DD/MM') + ' - ' + end.format('DD/MM');
+        that.range = start.format('DD/MM/YYYY') + ' - ' + end.format('DD/MM/YYYY');
       }
       that.$emit('input', { start: start.startOf('day').toDate(), end: end.endOf('day').toDate() });
     }
@@ -880,8 +880,8 @@ Vue.component("daterange-subheader", {
         '30 Ngày': [moment().subtract(29, 'days'), moment()],
         'Tháng này': [moment().startOf('month'), moment().endOf('month')],
         'Tháng trước': [moment().subtract(1, 'month').startOf('month'), moment().subtract(1, 'month').endOf('month')],
-        '6 Tháng': [moment(), moment().subtract(6, 'month')],
-        '1 Năm': [moment(), moment().subtract(12, 'month')],
+        '6 Tháng': [moment().subtract(6, 'month'), moment()],
+        '1 Năm': [moment().subtract(12, 'month'), moment()],
       },
       locale: {
         applyLabel: 'Chọn',
