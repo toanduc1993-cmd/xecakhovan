@@ -49,7 +49,7 @@ class WhReport extends Model {
     async inventory_between(warehouse, from, to, owner, category){
         let domains = []
         if (owner > 0){
-            domains.push(['v.owner', '=', owner]);
+            domains.push(['i.owner', '=', owner]);
         }
         if (category > 0){
             domains.push(['p.category_id', '=', category]);
