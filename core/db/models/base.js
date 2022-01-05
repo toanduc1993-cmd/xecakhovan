@@ -71,7 +71,7 @@ class Model {
     }
 
     importable_fields() {
-        return this.columns.map(c => {
+        return this.columns.filter(c => !c.computed).map(c => {
             if (this.fields[c].importable !== false) {
                 return {
                     field: c, label: this.fields[c].label || c,
@@ -83,7 +83,7 @@ class Model {
     }
 
     get_fields(opts) {
-        let fields = this.columns.map(c => {
+        let fields = this.columns.filter(c => !c.computed).map(c => {
             let f = this.fields[c];
             let r = {
                 name: c,

@@ -23,48 +23,52 @@ class WhReport extends Model {
     /**
      * Ton kho tinh den thoi diem
      */
-    async instock_to_date(warehouse, date, owner){
+    async instock_to_date(warehouse, date, owner, category){
         //status = 9: Proposal
-        let query = {
-            text: `SELECT v.product, SUM(quantity) as quantity 
-            FROM vw_inventory_instock v JOIN wh_location l ON v.location = l.id
-            WHERE l.warehouse=$1 AND v.effective_date<$2 AND status != 9
-            GROUP BY v.product`,
-            values: [warehouse, date]
-        }
+        let domains = [
+            ['l.warehouse', '=', warehouse],
+            ['v.effective_date', '<', date],
+            ['status', '<>', 9],
+        ]
         if (owner > 0){
-            query = {
-                text: `SELECT v.product, SUM(quantity) as quantity 
-                FROM vw_inventory_instock v JOIN wh_location l ON v.location = l.id
-                WHERE l.warehouse=$1 AND v.effective_date<$2 AND v.owner=$3 AND status != 9
-                GROUP BY v.product`,
-                values: [warehouse, date, owner]
-            }
+            domains.push(['v.owner', '=', owner]);
         }
-        let rs = await this.pool.query(query);
+        if (category > 0){
+            domains.push(['p.category_id', '=', category]);
+        }
+        let _where = this.db.utils.evalPrefix(domains, []);
+        let sql = `SELECT v.product, SUM(quantity) as quantity 
+        FROM vw_inventory_instock v JOIN wh_location l ON v.location = l.id
+        JOIN product p ON v.product = p.id
+        WHERE ${_where.text}
+        GROUP BY v.product`
+        let rs = await this.pool.query({text: sql, values: _where.values});
         return rs.rows;
     }
 
-    async inventory_between(warehouse, from, to, owner){
-        let query_in = {
-            text: `SELECT i.id, i.product, i.qty_approved as quantity FROM wh_inventory_line i JOIN wh_location l ON i.location = l.id
-            WHERE l.warehouse=$1 AND i.receive_date >= $2 AND i.receive_date <= $3 AND status=3
-            UNION
-            SELECT i.id, i.product, -i.qty_approved as quantity FROM wh_inventory_line i JOIN wh_location l ON i.loc_from = l.id
-            WHERE l.warehouse=$1 AND i.ship_date >= $2 AND i.ship_date <= $3 AND (status=3 OR status=2)
-            `,
-            values: [warehouse, from, to]
-        }
+    async inventory_between(warehouse, from, to, owner, category){
+        let domains = []
         if (owner > 0){
-            query_in = {
-                text: `SELECT i.id, i.product, i.qty_approved as quantity FROM wh_inventory_line i JOIN wh_location l ON i.location = l.id
-                WHERE l.warehouse=$1 AND i.receive_date >= $2 AND i.receive_date <= $3 AND status=3 AND i.owner=$4
-                UNION
-                SELECT i.id, i.product, -i.qty_approved as quantity FROM wh_inventory_line i JOIN wh_location l ON i.loc_from = l.id
-                WHERE l.warehouse=$1 AND i.ship_date >= $2 AND i.ship_date <= $3 AND (status=3 OR status=2) AND i.owner=$4
-                `,
-                values: [warehouse, from, to, owner]
-            }
+            domains.push(['v.owner', '=', owner]);
+        }
+        if (category > 0){
+            domains.push(['p.category_id', '=', category]);
+        }
+        let params = [warehouse, from, to]
+        let _where = this.db.utils.evalPrefix(domains, params);
+
+        let query_in = {
+            text: `SELECT i.id, i.product, i.qty_approved as quantity FROM wh_inventory_line i 
+            JOIN wh_location l ON i.location = l.id
+            JOIN product p ON i.product = p.id
+            WHERE l.warehouse=$1 AND i.receive_date >= $2 AND i.receive_date <= $3 AND status=3 AND ${_where.text}
+            UNION
+            SELECT i.id, i.product, -i.qty_approved as quantity FROM wh_inventory_line i 
+            JOIN wh_location l ON i.loc_from = l.id
+            JOIN product p ON i.product = p.id
+            WHERE l.warehouse=$1 AND i.ship_date >= $2 AND i.ship_date <= $3 AND (status=3 OR status=2) AND ${_where.text}
+            `,
+            values: params
         }
         let rs = await this.pool.query(query_in);
         return rs.rows;
@@ -92,7 +96,7 @@ class WhReport extends Model {
         }
 
         if (opts.xnt){
-            let {warehouse, start, end} = req.query;
+            let {warehouse, start, end, category} = req.query;
             if (!warehouse || !start || !end){
                 return [{
                     items: []
@@ -100,8 +104,8 @@ class WhReport extends Model {
             }
             start = moment.unix(start).toDate();
             end = moment.unix(end).toDate();
-            let pre = await this.instock_to_date(warehouse, start, owner);
-            let bet = await this.inventory_between(warehouse, start, end, owner);
+            let pre = await this.instock_to_date(warehouse, start, owner, category);
+            let bet = await this.inventory_between(warehouse, start, end, owner, category);
 
             let result = {};
             for(let line of pre){
@@ -152,6 +156,9 @@ class WhReport extends Model {
         if (req.query.product){
             _domains.push(['l.product', '=', parseInt(req.query.product)]);
         }
+        if (req.query.category){
+            _domains.push(['p.category_id', '=', parseInt(req.query.category)]);
+        }
         let _where = this.db.utils.evalPrefix(_domains, params);
         let sql = `
         WITH l AS (
@@ -188,7 +195,7 @@ class WhReport extends Model {
         }];
     }
     async by_expires(args, opts){
-        const {warehouse, product, location, storer} = args;
+        const {warehouse, product, location, storer, category} = args;
         if (!warehouse){
             // return {
             //     items: [], meta: {total: 0}
@@ -213,6 +220,9 @@ class WhReport extends Model {
         }
         if (warehouse){
             _domains.push(['w.warehouse', '=', warehouse]);
+        }
+        if (category > 0){
+            _domains.push(['p.category_id', '=', category]);
         }
         let _where = this.db.utils.evalPrefix(_domains, params);
         if (args.by_location == true){
@@ -259,11 +269,13 @@ class WhReport extends Model {
                     COUNT(*) as total
                 FROM l
                 JOIN wh_location w ON l.location = w.id
+                LEFT JOIN product p ON l.product=p.id
                 WHERE ${_where.text}
                 `
             }else{
                 sql_count = `SELECT COUNT(*) as total FROM wh_inventory_line l
             JOIN wh_location w ON l.location = w.id
+            LEFT JOIN product p ON l.product=p.id
             WHERE l.status=$1 AND l.qty_instock>0 AND ${_where.text} ${product > 0 ? ' AND l.product = $4': ''}`
             }
             let rscount = await this._query(sql_count, params);
@@ -376,15 +388,15 @@ class WhReport extends Model {
      * Bao cao xuat nhap ton theo kho
      */
     async xnt(args){
-        let {warehouse, start, end, owner} = args;
+        let {warehouse, start, end, owner, category} = args;
         if (!warehouse || !start || !end){
             return {
                 items: [], meta: {total: 0}
             }
         }
 
-        let pre = await this.instock_to_date(warehouse, start, owner);
-        let bet = await this.inventory_between(warehouse, start, end, owner);
+        let pre = await this.instock_to_date(warehouse, start, owner, category);
+        let bet = await this.inventory_between(warehouse, start, end, owner, category);
 
         let result = {};
         for(let line of pre){
