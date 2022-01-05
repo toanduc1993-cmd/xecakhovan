@@ -8,11 +8,9 @@ block subheader
     .kt-subheader__main
       button.btn.btn-label-success.btn-bold(@click="create")
         | Create
-      .kt-input-icon.kt-input-icon--right.kt-subheader__search
-        input.form-control(type='text', placeholder='Search...', @keyup.enter="search", v-model="filters.q")
-        span.kt-input-icon__icon.kt-input-icon__icon--right
-          span
-            i.flaticon2-search-1
+      search-box(model="product.category", 
+        v-model="domains",
+        :search-fields='["code", "name"]')
     .kt-subheader__toolbar
       .kt-subheader__wrapper
         .dropdown.dropdown-inline()
@@ -45,32 +43,29 @@ block main
         .kt-portlet__body.kt-portlet__body--fit
           .kt-section
             .kt-section__content.my-datatable
-              table.table.table-striped.table-hover
-                thead.my-datatable__head
-                  tr.heading(role='row')
-                    th(width="50px")
-                      label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
-                        input(type="checkbox", v-model="allChecked", @change="checkall")
-                        span
-                    th(is="sorting-cell", title="ID", field="id", @sorting="_sort")
-                    th(is="sorting-cell", title="Parent", field="parent_id", @sorting="_sort")
-                    th(is="sorting-cell", title="Tên", field="name", @sorting="_sort")
-                    th(is="sorting-cell", title="Code", field="code", @sorting="_sort")
-                tbody
-                  tr(v-for="item in items", :class="{'table-primary': item.selected}")
-                    td 
-                      label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
-                        input(type="checkbox", v-model="item.selected")
-                        span
-                    td(@click="edit(item)").cursor-pointer {{item.id}}
-                    td(@click="edit(item)").cursor-pointer {{item.ancestor_path}}
-                    td(@click="edit(item)").cursor-pointer {{item.name}}
-                    td(@click="edit(item)").cursor-pointer {{item.code}}
-              
-              el-pagination(background, 
-                layout="sizes, prev, pager, next", :total="total", 
-                :current-page.sync="page", :page-size.sync="perpage", 
-                @current-change="_read", @size-change="_read")
+              datasource(model=modelId, :domains="domains", ref="datasource", :options="options")
+                template(v-slot:default="data")
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th(width="50px")
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
+                            span
+                        th(is="sorting-cell", title="ID", field="id", @sorting="data.sort")
+                        th(is="sorting-cell", title="Danh mục cha", field="parent_id", @sorting="data.sort")
+                        th(is="sorting-cell", title="Tên", field="name", @sorting="data.sort")
+                        th(is="sorting-cell", title="Code", field="code", @sorting="data.sort")
+                    tbody
+                      tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                        td 
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="item.selected")
+                            span
+                        td(@click="edit(item)").cursor-pointer {{item.id}}
+                        td(@click="edit(item)").cursor-pointer {{item.parent_name}}
+                        td(@click="edit(item)").cursor-pointer {{item.name}}
+                        td(@click="edit(item)").cursor-pointer {{item.code}}
 
     //- 
     #form_modal.modal(data-backdrop='static', aria-hidden='false')
@@ -81,11 +76,11 @@ block main
             button.close(type='button', data-dismiss='modal', aria-hidden='true')
           .modal-body
             .form-group
-              label Parent
+              label Danh mục cha
               model-select(v-model="modal.form.parent_id", model="product.category", 
                 label="fullpath", :default="rootCategory", method="list")
             .form-group
-              label Code
+              label Mã
               input.form-control(type='text', required='required', autocomplete='off', v-model="modal.form.code")
             .form-group
               label Tên
@@ -95,11 +90,11 @@ block main
               input.form-control(type='text', v-model.number="modal.form.ordering")
             .form-group.row
               .col-md-5
-                label Attribute
+                label Thuộc tính
                 model-select(v-model="modal.formAttribute.attribute_id", model="product.attribute", 
                   @change="onSelectorChange", placeholder="Thuộc tính", label="display_name")
               .col-md-5
-                label Unit
+                label Đơn vị
                 model-select(v-model="modal.formAttribute.unit_id", model="res.unit", placeholder="Unit", 
                   @change="onSelectorChange", label="display_name")
                 
@@ -122,6 +117,7 @@ block main
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
 block script
+  include /components/searchBox
   script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
   script.
@@ -154,7 +150,13 @@ block script
         total: 0,
         page: 1,
         perpage: 20,
-        options: {path: true},
+        options: {
+          path: false,
+          joins: [
+            {to: 'product.category', by: 'parent_id', as: 'parent'}
+          ],
+          fields: ['*', 'parent.name']
+        },
         domains: [],
         allChecked: false,
         modelId: '#{modelId}',
@@ -312,30 +314,7 @@ block script
           this._read();
         },
         _read: function(){
-          if (this.busy) return;
-          this.busy = true;
-          blockTable();
-          var vm = this;
-          this.$http.post('#{url("common-model-search")}', {
-            model: vm.modelId, 
-            domains: vm.domains, 
-            options: vm.options,
-            page: vm.page,
-            perpage: vm.perpage
-          }).then(function(res){
-            vm.allChecked = false;
-            vm.busy = false;
-            vm.items = res.body.data.map(i => {
-              i.selected = false;
-              return i;
-            })
-            vm.total = res.body.meta.total;
-            vm.options.page = res.body.meta.page;
-            unblock();
-          }, function(res){
-            vm.busy = false;
-            unblock();
-          })
+          this.$refs.datasource.read();
         }
       }
     });
