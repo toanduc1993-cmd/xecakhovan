@@ -16,6 +16,7 @@ var root = {
         'product.units',
         'product.attribute.values',
         'product.instock',
+        'product.category.tree',
     'product.crawlmap']
 };
 root.install = async function(db){
