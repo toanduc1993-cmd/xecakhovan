@@ -484,7 +484,9 @@ class Model {
             let field = this.fields[column];
             let label = field.label || column;
             let raw = data[column];
-
+            if (typeof raw == 'string'){
+                data[column] = raw = raw.trim();
+            }
             if (insert && field.required && !field.computed && (raw === undefined || raw === "" || raw === null)) {
                 throw new Error(`Trường "${label}" là bắt buộc`);
             }

@@ -211,30 +211,7 @@ block script
           }
         },
         _export: function(){
-          if (this.busy) return;
-          var params = {model: this.modelId}
-          if (this.allChecked){
-            params.domains = this.domains;
-          }else{
-            params.ids = this.selected.map(function(e){ return e.id });
-            if (params.ids.length < 1){
-              toastr.warning("Please select at least one record");
-              return;
-            }
-          }
-          this.busy = true;
-          this.$http.post('#{url("common-model-export")}', params).then(function(res){
-            var headers = res.headers;
-            var blob = new Blob([res.data],{type:headers['content-type']});
-            var link = document.createElement('a');
-            link.href = window.URL.createObjectURL(blob);
-            link.download = "download.csv";
-            link.click();
-            this.busy = false;
-          }, function(res){
-            this.busy = false;
-            toastr.error(res.body.message || "failed");
-          });
+          this.$refs.datasource.export();
         },
         remove: function(){
           this.$refs.datasource.remove();
