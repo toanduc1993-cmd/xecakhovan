@@ -841,7 +841,10 @@ block script
           this.model.receivables.splice(i, 1);
         },
         dlreceivable_add(){
-          if (this.dlreceivable.form.amount > 0){
+          //this.dlreceivable.form.amount > 0
+          //khong chan so nho hon 0 nua
+          this.dlreceivable.form.amount = parseInt(this.dlreceivable.form.amount);
+          if (this.dlreceivable.form.amount != 0){
             if (!this.dlreceivable.form.reason){
               let cat = this.dlreceivable.categories.find(c => c.evalue == this.dlreceivable.form.category);
               this.dlreceivable.form.reason = cat.name;
