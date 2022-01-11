@@ -47,9 +47,11 @@ block main
                           .alert.alert-dark(role="alert")
                             .alert-text
                               ul
-                                li Hỗ trợ file excel (.xslx)
+                                li Hỗ trợ file excel (.xlsx)
                                 li Bỏ trống trường id để tạo mới, nếu trường id có giá trị, sẽ cập nhật bản ghi tương ứng.
                                 li (*) Trường bắt buộc khi thêm mới bản ghi
+                                li Tải file mẫu 
+                                  a(href="javascript:;", @click="sample") tại đây
                         .col-4
                           table.table.table-bordered
                             thead
@@ -133,7 +135,8 @@ block script
         columns: [],
         rowcount: 0,
         file: '',
-        state: 1
+        state: 1,
+        available_columns: !{JSON.stringify(columns)}
       },
       mounted: function(){
         var vm = this;
@@ -209,6 +212,28 @@ block script
           return this.$http.post('#{url("common-import-preview")}', formData, {headers: {
               'Content-Type': 'multipart/form-data'
           }});
-        }
+        },
+        sample(){
+          let vm = this;
+          this.$http.post('#{url("common-export-excel")}', {
+              model: this.model, 
+              method: 'search', 
+              columns: this.available_columns.map(c => c.field),
+              args: [[], {limit: 1}], 
+            }, {responseType: 'blob'}).then(function(res){
+              vm.busy = false;
+              res.blob().then((blob, e) => {
+                var link = document.createElement('a');
+                link.href = window.URL.createObjectURL(blob);
+                link.download = this.model + '-sample.xlsx';
+                link.click();
+              })
+              toastr.clear();
+          }).catch(function(res){
+              toastr.error("failed");
+              vm.busy = false;
+              toastr.clear();
+          });
+        },
       }
     });

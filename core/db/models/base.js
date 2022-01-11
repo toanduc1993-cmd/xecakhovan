@@ -71,7 +71,7 @@ class Model {
     }
 
     importable_fields() {
-        return this.columns.map(c => {
+        return this.columns.filter(c => !c.computed).map(c => {
             if (this.fields[c].importable !== false) {
                 return {
                     field: c, label: this.fields[c].label || c,
@@ -83,7 +83,7 @@ class Model {
     }
 
     get_fields(opts) {
-        let fields = this.columns.map(c => {
+        let fields = this.columns.filter(c => !c.computed).map(c => {
             let f = this.fields[c];
             let r = {
                 name: c,
@@ -484,7 +484,9 @@ class Model {
             let field = this.fields[column];
             let label = field.label || column;
             let raw = data[column];
-
+            if (typeof raw == 'string'){
+                data[column] = raw = raw.trim();
+            }
             if (insert && field.required && !field.computed && (raw === undefined || raw === "" || raw === null)) {
                 throw new Error(`Trường "${label}" là bắt buộc`);
             }

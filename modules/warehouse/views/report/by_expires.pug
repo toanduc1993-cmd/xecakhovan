@@ -9,6 +9,8 @@ block subheader
       |  &nbsp;
       model-search(model="product", label="display_name", v-model="domains.product")
       |  &nbsp;
+      model-select(v-model="domains.category", model="product.category", method="list", label="fullpath", placeholder="Chọn danh mục")
+      |  &nbsp;
       button.btn.btn-primary(@click="search") Xem
       //-search-box(:model='modelId')
     .kt-subheader__toolbar

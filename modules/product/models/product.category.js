@@ -56,9 +56,16 @@ class ProductCategory extends Model {
         return all.filter(c => !c.parent_id);
     }
 
+    validate(data, insert){
+        if (data.id && data.id == data.parent_id){
+            throw new Error("Invalid parent");
+        }
+        super.validate(data, insert);
+    }
+
     async write(args, options){
-        if (args.parent_id == ""){
-            delete args.parent_id;
+        if (args.parent_id === 0){
+            args.parent_id = "";
         }
         //TODO: all this should be in one transaction
         let rs = await super.write(args, options);
@@ -70,6 +77,14 @@ class ProductCategory extends Model {
                     attribute.category_id = rs.id;
                     await this.attributes.write(attribute, {return: false})
                 }
+            }
+        }
+        if (rs.meta.row_count > 0){
+            const tree = this.db.getModel('product.category.tree');
+            if (args.id){
+                tree.parent_change(args.id, args.parent_id);
+            }else{
+                tree.new_category(rs.id, args.parent_id);
             }
         }
         return rs;

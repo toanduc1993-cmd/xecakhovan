@@ -23,7 +23,7 @@ block subheader
         button.btn.btn-icon.btn-success(@click="dl_upload_open", title="Upload file", v-if="editable")
           i.fa.fa-file-upload
         button.btn.btn-secondary(@click="dlreceivable_show")
-          | Thu khác
+          | Thu/Chi khác
 
         button.btn.btn-primary(@click="dlpay_show")
           | Thanh toán 
@@ -63,6 +63,10 @@ block subheader
                 a.kt-nav__link(href='#', @click="dl_modify_show()")
                   i.kt-nav__link-icon.fa.fa-edit
                   span.kt-nav__link-text Điều chỉnh
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="dlpay_back_show(false)")
+                  i.kt-nav__link-icon.flaticon-reply
+                  span.kt-nav__link-text Trả lại tiền đặt cọc
               li.kt-nav__separator
               li.kt-nav__item
                 a.kt-nav__link(href='#', @click="cancel")
@@ -316,6 +320,7 @@ block main
                     td.text-right
                       strong {{$fn.format.money(model.received)}}
                     td
+                      a(href="javascript:;", @click="dlpay_back_show", v-if="model.received > model.total_receivable") Trả lại tiền cọc
             .row
               .col-4 
                 .form-group
@@ -519,7 +524,7 @@ block script
         cleave(v-model.number="item.vat", numeral="true", vnstyle="true").text-right
       td.text-right {{$fn.format.money(cost)}}
       td
-     
+  //- TODO: Goi API check xem co the tra lai tien coc hay khong va an/hien nut tra lai.   
   script.
     var cols = {
     }
@@ -704,7 +709,7 @@ block script
           form: {category: '', amount: 0, reason: ''},
           categories: !{JSON.stringify(receivable_categories)}
         },
-        dlpayment: {amount: 0, notes: ''},
+        dlpayment: {amount: 0, notes: '', title: 'Thanh toán'},
         sale_price: {},
         dlpending: {rows: [], instocks: []},
       },
@@ -806,8 +811,14 @@ block script
           this.$refs.dl_modify.show();
         },
         dlpay_show(){
+          this.dlpayment.title = 'Thanh toán';
           $('#dl_payment').modal('show');
           this.$refs.dlpay.refresh();
+        },
+        dlpay_back_show(auto){
+          this.dlpayment.title = 'Trả lại tiền cọc';
+          $('#dl_payment').modal('show');
+          this.$refs.dlpay.payback(auto !== false ? this.model.received - this.model.total_receivable : 0);
         },
         dlpay_pay(){
           this.$refs.dlpay.pay();
@@ -830,7 +841,10 @@ block script
           this.model.receivables.splice(i, 1);
         },
         dlreceivable_add(){
-          if (this.dlreceivable.form.amount > 0){
+          //this.dlreceivable.form.amount > 0
+          //khong chan so nho hon 0 nua
+          this.dlreceivable.form.amount = parseInt(this.dlreceivable.form.amount);
+          if (this.dlreceivable.form.amount != 0){
             if (!this.dlreceivable.form.reason){
               let cat = this.dlreceivable.categories.find(c => c.evalue == this.dlreceivable.form.category);
               this.dlreceivable.form.reason = cat.name;

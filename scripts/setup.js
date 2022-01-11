@@ -137,6 +137,11 @@ const database = {
                     const address = app.db.getModel("res.address");
                     await script.run(address.entities);
                     break;
+                case "build-category-tree": 
+                    const category = app.db.getModel('product.category.tree');
+                    await category.update_all();
+                    console.log('done');
+                    break;
                 case "test":
                     const _address = app.db.getModel("res.address");
                     let rs = await _address.write({

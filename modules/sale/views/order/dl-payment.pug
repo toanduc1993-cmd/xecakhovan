@@ -2,10 +2,10 @@
   .modal-dialog.modal-xl
     .modal-content
       .modal-header
-        h5.modal-title Thanh toán
+        h5.modal-title {{dlpayment.title || 'Thanh toán'}}
         button.close(type='button', data-dismiss='modal', aria-hidden='true')
       .modal-body
-        customer-payment(:customer="model.customer", :owner="model.owner", :order_id="model.id", ref="dlpay")
+        customer-payment(:customer="model.customer", :owner="model.owner", :order_id="model.id", ref="dlpay", @payment-success="_read")
                       
       .modal-footer
         button.btn.btn-primary(type='button', @click="dlpay_pay") Xác nhận

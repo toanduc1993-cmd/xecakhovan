@@ -149,6 +149,11 @@ class SaleQuotation extends Model {
         if (!(await StorerUser.has_access(data.owner))){
             throw new Error('E001: Bạn không có quyền thực hiện với chủ hàng này');
         }
+
+        //khong nhan discount neu co discount_rate
+        if (data.discount_rate > 0){
+            data.discount = 0;
+        }
         
         //prepare lines
         let unchanged_ids = lines.filter(l => l.id).map(l => l.id);
