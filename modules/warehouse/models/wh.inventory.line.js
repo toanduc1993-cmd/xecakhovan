@@ -15,6 +15,7 @@ class WhInventoryLine extends Model {
             qty_base: {datatype: DATATYPES.FLOAT, required: true, label: 'Số lượng dự kiến (đơn vị cơ bản)'},
             qty_approved: {datatype: DATATYPES.FLOAT, required: true, label: 'Xác nhận'}, //so luong thuc nhan, tinh theo don vi co ban
             qty_instock: {datatype: DATATYPES.FLOAT, required: true, label: ''}, //số lượng hàng còn lại
+            qty_box: {datatype: DATATYPES.FLOAT, required: false, label: 'Số kiện'}, //số kiện v3.btcom
             ship_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày chuyển hàng'},
             receive_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày nhận'},
             best_before_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Best before'},
