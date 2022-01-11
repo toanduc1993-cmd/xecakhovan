@@ -2,6 +2,8 @@ const { ControlScrollOrientation } = require('aspose.cells');
 const core = require('template-core');
 const {DATATYPES, Model} = core.models;
 const utils = core.utils;
+const {moneyToText, round} = require('template-core').utils;
+
 
 const auth = require('../auth');
 const required = true;
@@ -399,6 +401,12 @@ class PurchaseOrder extends Model {
                 includes: ['product', 'unit'],
                 fields: ['pu_order_line.*', 'product.code', 'product.name', 'unit.display_name', 'product.cogs']
             });
+            let total_amount = 0;
+            for(let item of items){
+                total_amount += item.quantity * (item.price - item.discount) * ( 1 + item.vat / 100);
+            }
+            record.total_text = moneyToText(round(total_amount, 2) || 0);
+            
             record.lines = items;
             record.next_status = status_flow.filter(s => s.from == record.status && s.to != status.DRAFT).map(s => {
                 return {
