@@ -23,6 +23,7 @@ class PromoProvider{
             case 'giam_tong_don': return new DiscountOrder(opts);
             case 'tang_sp_02': return new FreeProductTable(opts);
             case 'chinh_sach_gia': return new ProductPrice(opts);
+            case 'chinh_sach_ck': return new ProductDiscount(opts);
             default:
                 throw new Error("invalid class name");
         }
@@ -324,6 +325,48 @@ class ProductPrice extends PromoProvider{
         return applied;
     }
 }
+
+/** Chiet khau san pham */
+class ProductDiscount extends PromoProvider{
+    constructor(opts){
+        super(opts)
+        this.opts = opts;
+        if (!this.opts.steps){
+            this.opts.steps = [];
+        }
+    }
+    /**
+     * @param {*} order 
+     */
+    async apply(order, lines, db){
+        let applied = false;
+        for(let line of lines.filter(l => l.promotion_status != PromoProvider.FREE_PRODUCT)){
+            let promo_product = this.opts.products.find(p => p.id == line.product)
+            if (promo_product){
+                if (line.promotion_status != PromoProvider.DISCOUNT && (line.discount_rate > 0 || line.discount > 0)){
+                    //this line does not have promotion but have discount
+                    //do not apply promotion.
+                    continue;
+                }
+                if (line.promotion_priority && this.opts.priority > line.promotion_priority){
+                    continue;
+                }
+                applied = true;
+                line.promotion_priority = this.opts.priority;
+                // if (!isNaN(promo_product.price)){
+                //     line.price = parseFloat(promo_product.price);
+                // }
+                line.discount_rate = promo_product.discount_rate;
+                line.promotion_status = PromoProvider.DISCOUNT;
+                if (line.discount > line.price || line.discount_rate > 100){
+                    throw new Error('Khuyến mãi lơn hơn giá trị sản phẩm');
+                }
+            }
+        }
+        return applied;
+    }
+}
+
 
 class FreeProduct extends PromoProvider{
     constructor(opts){

@@ -307,7 +307,9 @@ block main
                     td(colspan="7") Khuyến mãi
                       div(v-if="model.meta && model.meta.promotions")
                         | (
-                        a(v-for="p in model.meta.promotions", :href="promo_url(p)", target="_blank") {{p.name}}
+                        span(v-for="p,i in model.meta.promotions")
+                          span(v-if="i>0") , &nbsp;
+                          a(:href="promo_url(p)", target="_blank") {{p.name}}
                         | )
                     td
                     td
