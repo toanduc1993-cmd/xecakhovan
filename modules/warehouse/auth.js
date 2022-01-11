@@ -28,6 +28,7 @@ const arr = {
     ALL_STORER: {text: "Gắn tất cả chủ hàng", id: "wh_all_storer"},
     GEN_BARCODE: {text: "Sinh mã barcode", id: "wh_gen_barcode"},
     CUST_WRITE: {text: "Thêm khách hàng", id: "wh_customer"},
+    CUST_VIEW: {text: "Xem khách hàng", id: "wh_customer_view"},
 };
 
 module.exports = arr;
