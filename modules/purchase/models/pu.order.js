@@ -400,13 +400,8 @@ class PurchaseOrder extends Model {
             let items = await Line.search([['order_id', '=', record.id]], {
                 includes: ['product', 'unit'],
                 fields: ['pu_order_line.*', 'product.code', 'product.name', 'unit.display_name', 'product.cogs']
-            });
-            let total_amount = 0;
-            for(let item of items){
-                total_amount += item.quantity * (item.price - item.discount) * ( 1 + item.vat / 100);
-            }
-            record.total_text = moneyToText(round(total_amount, 2) || 0);
-            
+            });            
+            record.total_text = moneyToText(record.total_cost || 0);
             record.lines = items;
             record.next_status = status_flow.filter(s => s.from == record.status && s.to != status.DRAFT).map(s => {
                 return {
