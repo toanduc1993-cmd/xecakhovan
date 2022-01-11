@@ -87,6 +87,25 @@ class TpTrip extends Model {
                 throw new Error('Bạn không phải là lái hoặc phụ xe');
             }
         }
+        //make sure all line are issued
+        const TpOrderLine = this.db.getModel('tp.order.line');
+        const Setting = this.db.getModel('res.setting');
+        let check_inventory = await Setting.readBool('transport.force_pick_inventory_shipped');
+        if (check_inventory){
+            //2 = da xuat kho
+            //khong kiem tra doi voi don nhap kho.
+            let unissued = await TpOrderLine.count([['tporder', '=', line.tporder], ['inv.operation', '<>', 1], ['l.status', '<>', 2]], {
+                joins: [
+                    {to: 'tp.order.wh', by: 'id', column: 'torder_line', as: 'wh'},
+                    {to: 'wh.inventory.line', by: 'wh.inventory_line', column: 'id', as: 'l'},
+                    {to: 'wh.inventory', by: 'l.inventory', column: 'id', as: 'inv'},
+                ]
+            });
+            if (unissued > 0){
+                throw new Error('Hàng chưa xuất kho');
+            }
+        }
+
         let _client = await this.pool.connect();
         try {
             _client.query("BEGIN");

@@ -108,6 +108,7 @@ class WhInventory extends Model {
                                         .concat(this.operations.SHIP.types)
                                         .concat(this.operations.INTERNAL.types);
         this.sequence = db.getModel("res.sequence");
+        this._query_search_fields = ['code'];
     }
 
     permissions(){

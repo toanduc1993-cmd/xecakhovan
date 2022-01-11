@@ -7,7 +7,11 @@ block subheader
     .kt-subheader__main
       button.btn.btn-label-success.btn-bold(@click="create")
         | Thêm
-      search-box(model="product", @change="search", :search-fields='["code", "name", "tsv"]', :fields='{manufacturer_id: {select: true}}')
+      search-box(model="product", 
+        v-model="domains",
+        @change="search", 
+        :custom-fields="customFields"
+        :search-fields='["code", "name", "tsv"]', :fields='{manufacturer_id: {select: true}}')
           
     .kt-subheader__toolbar
       .kt-subheader__wrapper
@@ -54,7 +58,7 @@ block main
                     th(is="sorting-cell", title="Mã sản phẩm", field="manufacturer_code", @sorting="_sort")
                     th(is="sorting-cell", title="Giá vốn", field="cogs", @sorting="_sort").text-right
                     th(is="sorting-cell", title="Giá niêm yết", field="list_price", @sorting="_sort").text-right
-                    th.text-right Tồn kho
+                    th(is="sorting-cell", title="Tồn kho", field="instock_quantity", @sorting="_sort").text-right
                     th Mô tả
                     th
                 tbody
@@ -243,8 +247,21 @@ block script
         total: 0,
         page: 1,
         perpage: 20,
-        options: {get_instock: true},
+        options: {
+          get_instock: true,
+          joins: [
+            {to: 'product.instock', by: 'id', column: 'id', as: 'instock'}
+          ],
+          fields: ['*', 'instock.quantity']
+        },
         domains: [],
+        customFields: [
+          {
+            label: 'Tồn kho', ops: ['>', '<', '=', '<>'], operator: '>', value: '', ops_type: 'number',
+            domains: [],
+            field: 'instock.quantity'
+          }
+        ],
         unitDomains: [['category_id', '=', #{unit_category}]],
         roles: [],
         allChecked: false,

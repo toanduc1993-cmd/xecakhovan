@@ -430,7 +430,11 @@ block script
           return this.model._editable === true;
         },
         print_category(){
-          return 'pu.order';
+          let start = 'pu.order';
+          if (this.model.owner){
+            start += '.' + this.model.owner;
+          }
+          return start;
         },
         total_discount(){
           return this.model.lines.reduce((prev, curr) => { 

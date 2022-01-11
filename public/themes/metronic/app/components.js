@@ -207,7 +207,7 @@ Vue.component('search-box', {
         }
         return [d.field, d.operator, d.value]
       });
-      let custom = this.customFields.filter(d => d.value).map(d => {
+      let custom = this.customFields.filter(d => d.value !== null && d.value !== '').map(d => {
         if (d.field == '|' || d.field == '&') return d.field;
         if (d.relationship && !d.value){
           d.value = 'NULL';
@@ -874,7 +874,7 @@ Vue.component("daterange-subheader", {
         that.range = start.format('DD/MM');
       } else {
         that.title = "";
-        that.range = start.format('DD/MM') + ' - ' + end.format('DD/MM');
+        that.range = start.format('DD/MM/YYYY') + ' - ' + end.format('DD/MM/YYYY');
       }
       that.$emit('input', { start: start.startOf('day').toDate(), end: end.endOf('day').toDate() });
     }
@@ -892,7 +892,9 @@ Vue.component("daterange-subheader", {
         '7 Ngày': [moment().subtract(6, 'days'), moment()],
         '30 Ngày': [moment().subtract(29, 'days'), moment()],
         'Tháng này': [moment().startOf('month'), moment().endOf('month')],
-        'Tháng trước': [moment().subtract(1, 'month').startOf('month'), moment().subtract(1, 'month').endOf('month')]
+        'Tháng trước': [moment().subtract(1, 'month').startOf('month'), moment().subtract(1, 'month').endOf('month')],
+        '6 Tháng': [moment().subtract(6, 'month'), moment()],
+        '1 Năm': [moment().subtract(12, 'month'), moment()],
       },
       locale: {
         applyLabel: 'Chọn',
@@ -1110,7 +1112,12 @@ Vue.component("datasource", {
     sort: function(e){
       if (!this.options_.client_paging){
         if (e.direction != 'none'){
-          this.options.orderBy = e.field + " " + e.direction
+          if (Array.isArray(e.field)){
+            this.options.orderBy = e.field.slice();
+            this.options.orderBy[0] += ' ' + e.direction;
+          }else{
+            this.options.orderBy = e.field + " " + e.direction;
+          }
         }else{
           delete this.options.orderBy;
         }

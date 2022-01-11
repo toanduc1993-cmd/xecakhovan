@@ -468,19 +468,33 @@ block script
           let selected_item = self.out_list.find(i => i.id == item);
           item = selected_item;
           let real_lines = item.lines;
-          let apply_lines = [];
           self.model.lines = [];
-          real_lines.map(function(e){
-            for(let i in self._order_lines) {
-              if(self._order_lines[i].product == e.product) {
-                self._order_lines[i].quantity = e.quantity;
-                self._order_lines[i].quantity_return = 0;
-                self._order_lines[i].quantity_returned = 0;
-                self._order_lines[i].inventory = item.id;
-                apply_lines.push(self._order_lines[i]);
-              }
+          let order_id = self._order_lines[0].order_id;
+          let apply_lines = real_lines.map(l => {
+            let order_line = self._order_lines.find(o => o.id == l.order_line_id);
+            if (!order_line){
+              order_line = self._order_lines.find(o => o.product == l.product);
             }
-          });
+            if (!order_line) return;
+            return {
+              order_id,
+              product: l.product,
+              quantity: l.quantity,
+              quantity_return: 0,
+              quantity_returned: 0,
+              qty_base: l.qty_base,
+              price: order_line.price,
+              discount: order_line.discount,
+              discount_rate: order_line.discount_rate,
+              vat: order_line.vat,
+              issued: 0,
+              owner: order_line.owner,
+              unit: l.unit,
+              inventory: l.inventory,
+              product_name: order_line.product_name,
+              product_code: order_line.product_code,
+            }
+          })
           self.out_id = item.id;
           self.model.lines = apply_lines;
           self.model.inventory = item.id;

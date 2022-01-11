@@ -10,6 +10,8 @@ block subheader
       |  &nbsp;
       .col 
         model-select(model="wh.storer", label="name", v-model="domains.owner", placeholder="Chủ hàng")
+      .col
+        model-select(v-model="domains.category", model="product.category", method="list", label="fullpath", placeholder="Chọn danh mục")
       button.btn.btn-primary(@click="search") Xem
       //-search-box(:model='modelId')
     .kt-subheader__toolbar
@@ -83,7 +85,7 @@ block script
           client_paging: true
         },
         products: {},
-        domains: { warehouse: '', owner: 0, start: moment().startOf('month').toDate(), end: new Date()},
+        domains: { warehouse: '', owner: 0, category: 0, start: moment().startOf('month').toDate(), end: new Date()},
         modelId: '#{modelId}',
       },
       mounted: function(){
@@ -95,7 +97,8 @@ block script
             warehouse: this.domains.warehouse,
             start: moment(this.dates.start).unix(),
             end: moment(this.dates.end).unix(),
-            owner: this.domains.owner
+            owner: this.domains.owner,
+            category: this.domains.category,
           }
         }
       },

@@ -28,7 +28,7 @@ const status = {
         20: { text: 'Đã xác nhận', update: true, split: true, prepaid: true},
         30: { text: 'Đã duyệt', payment: true, prepaid: true},
         31: { text: 'Đã tách', payment: true, prepaid: true},
-        32: { text: 'Đã yêu cầu XK', payment: true, prepaid: true},
+        32: { text: 'Đã yêu cầu XK', payment: true, prepaid: false},
         40: { text: 'Đã xuất một phần', payment: true},
         50: { text: 'Đã xuất kho', payment: true},
         60: { text: 'Đang giao', payment: true},
@@ -127,6 +127,7 @@ class SaleOrder extends Model {
         this.fields.status.options = this.statuses();
         this.fields.payment_status.options = this.payment_statuses();
         this.fields.payment_method.options = this.payment_methods();
+        this._query_search_fields = ['code'];
     }
 
     permissions(){
@@ -183,10 +184,14 @@ class SaleOrder extends Model {
                 ['o.status', '<=', 32],
                 ['o.status', '<>', 31], //khong don da bi tach
             ], {
-                joins: [{to: 'sale.order', by: 'order_id', as: 'o'}],
+                joins: [
+                    {to: 'sale.order', by: 'order_id', as: 'o'},
+                    {to: 'wh.storer', by: 'o.owner', as: 's'}
+                ],
                 orderBy: 'none',
-            }, {select: 'o.code, o.id, qty_base, COALESCE(issued, 0) as issued'});
-            let pending = pending_orders.reduce((prev, item) => { return prev + item.qty_base - item.issued}, 0)
+            }, {select: 'o.code, o.id, o.owner, s.name as owner_name, qty_base, COALESCE(issued, 0) as issued'});
+            let pending = pending_orders.filter(p => p.owner == owner)
+                                        .reduce((prev, item) => { return prev + item.qty_base - item.issued}, 0)
             
             let instock_data = await Inventory.instock_by_warehouse(product);
             
@@ -485,7 +490,9 @@ class SaleOrder extends Model {
             throw new Error('Giá trị khuyến mại lớn hơn đơn hàng');
         }
         data.total_receivable = utils.round(data.total_cost + data.receivables.reduce((prev, item) => { return prev + item.amount}, 0) - data.discount, 2);
-
+        if (data.total_receivable < 0){
+            throw new Error('Giá trị đơn hàng nhỏ hơn 0');
+        }
         //prepare lines
         let unchanged_ids = lines.filter(l => l.id).map(l => l.id);
         let should_removed = new Set(current_lines.map(l => l.id).filter(l => {
@@ -1360,18 +1367,21 @@ class SaleOrder extends Model {
             for(let line of lines){
                 await OrderLine._write({id: line.id, quantity: line.quantity, qty_base: line.qty_base}, {_client});
             }
+            let receivable = order.total_receivable - order.total_cost + order.discount;
             let current_lines = await OrderLine.search([['order_id', '=', order.id]], {_client});
             //before discount
             let total_cost = this._calc_cost(current_lines);
+            if (order.discount_rate){
+                order.discount = utils.round(total_cost * order.discount_rate / 100, 2);
+            }
             if (order.discount > total_cost){
                 throw new Error('Giá trị khuyến mại lớn hơn đơn hàng');
             }
-            let changes = order.total_cost - total_cost;
             await this._write({
                 id: order.id,
                 total_cost,
                 discount: order.discount,
-                total_receivable: order.total_receivable - changes,
+                total_receivable: total_cost + receivable - order.discount,
             }, {_client});
 
             //log

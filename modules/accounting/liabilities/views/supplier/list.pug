@@ -37,6 +37,10 @@ block main
                   table.table.table-striped.table-hover
                     thead.my-datatable__head
                       tr.heading(role='row')
+                        th(width="50px")
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
+                            span
                         th(is="sorting-cell", title="Chủ hàng", field="owner_name", @sorting="data.sort")
                         th(is="sorting-cell", title="Tên NCC", field="supplier_name", @sorting="data.sort")
                         th(is="sorting-cell", title="Mã NCC", field="supplier_code", @sorting="data.sort")
@@ -45,6 +49,10 @@ block main
                         th
                     tbody
                       tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                        td 
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="item.selected")
+                            span
                         td(@click="dlview_show(item)") {{item.owner_name}}
                         td(@click="dlview_show(item)") {{item.supplier_name}}
                         td(@click="dlpayment_show(item)") {{item.supplier_code}}
@@ -158,6 +166,10 @@ block script
           this.$refs.datasource.read();
         },
         _export: function(){
+          if (!this.$refs.datasource.all_checked){
+            toastr.error('Không thể xuất lẻ');
+            return;
+          }
           this.$refs.datasource.export();
         },
       }

@@ -72,7 +72,7 @@ class Model {
     }
 
     importable_fields() {
-        return this.columns.map(c => {
+        return this.columns.filter(c => !c.computed).map(c => {
             if (this.fields[c].importable !== false) {
                 return {
                     field: c, label: this.fields[c].label || c,
@@ -84,7 +84,7 @@ class Model {
     }
 
     get_fields(opts) {
-        let fields = this.columns.map(c => {
+        let fields = this.columns.filter(c => !c.computed).map(c => {
             let f = this.fields[c];
             let r = {
                 name: c,
@@ -95,6 +95,7 @@ class Model {
             }
             if (f.relationship && f.relationship.model) {
                 r.relationship = f.relationship.model.name;
+                r.relationship_label = f.relationship.label || 'name';
             }
             return r;
         });
@@ -391,7 +392,26 @@ class Model {
             if (options.orderBy != 'none'){
                 if (Array.isArray(options.orderBy)){
                     let direction = options.orderBy.pop();
-                    sql.text += ` ORDER BY ${options.orderBy.map(b => escapeIdentifier(b)).join(",")} ${direction.toLowerCase() == 'asc' ? 'ASC' : 'DESC'}`
+                    if (direction){
+                        let d = direction.toLowerCase().trim();
+                        if (d == 'asc' || d == 'desc'){
+                            options.orderBy[options.orderBy.length - 1] += ' ' + d;
+                        }else{
+                            options.orderBy.push(direction);
+                        }
+                    }
+                    sql.text += ` ORDER BY ${options.orderBy.map(b => {
+                        let p = b.split(' ');
+                        let f = escapeIdentifier(p[0]);
+                        if (p[1]){
+                            if (p[1].toLowerCase() == 'asc'){
+                                f += ' ASC'
+                            }else if (p[1].toLowerCase() == 'desc'){
+                                f += ' DESC'
+                            }
+                        }
+                        return f;
+                    }).join(",")}`
                 }else{
                     let s = options.orderBy.split(' ');
                     let d = (s[1] || 'ASC').toLowerCase() == 'asc' ? 'ASC' : 'DESC';
@@ -468,7 +488,9 @@ class Model {
             let field = this.fields[column];
             let label = field.label || column;
             let raw = data[column];
-
+            if (typeof raw == 'string'){
+                data[column] = raw = raw.trim();
+            }
             if (insert && field.required && !field.computed && (raw === undefined || raw === "" || raw === null)) {
                 throw new Error(`Trường "${label}" là bắt buộc`);
             }
