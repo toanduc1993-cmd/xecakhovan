@@ -76,6 +76,11 @@ block main
                       input(type="checkbox", v-model="model.opt_exclusive")
                       span
                       | Không áp dụng chung với CTKM khác
+                  .form-group
+                    label Ưu tiên 
+                    el-select(v-model="model.priority", filterable, allow-create)
+                      el-option(v-for="opt in priorities", :value="opt.value", :label="opt.label")
+                    em Số càng nhỏ ưu tiên càng cao
                   .form-group 
                     label 
                     label.kt-checkbox.kt-checkbox--brand()
@@ -349,9 +354,15 @@ block script
           opt_exclusive: false,
           customers: [],
           customer_groups: [],
+          priority: "9",
         },
         temp_customer_id: 0,
         temp_customer: null,
+        priorities: [
+          {label: 'Cao (9)', value: 9},
+          {label: 'Nhóm nhỏ (21)', value: 21},
+          {label: 'Nhóm to (31)', value: 31},
+        ]
       },
       computed: {
         copy_url: function(){

@@ -498,6 +498,7 @@ class SalePromo extends Model {
             owner: {datatype: DATATYPES.INTEGER, required, relationship: {model: 'wh.storer', ondelete: 'CASCADE'}},
             config: {datatype: DATATYPES.JSON, label: "Cấu hình"},
             notes: {datatype: DATATYPES.TEXT, label: 'Ghi chú'},
+            priority: {datatype: DATATYPES.SMALLINT, label: 'Ưu tiên', default: 9},
         }, db);
     }
 
@@ -527,7 +528,7 @@ class SalePromo extends Model {
             ],
             distinct_on: 'id',
             fields: ['*', 'cust.id', 'm.customer'],
-            order_by: 'id asc',
+            order_by: 'priority asc, id asc',
         });
         order.promotions = [];
         order._promotion_lines = [];
