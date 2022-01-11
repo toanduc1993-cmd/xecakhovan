@@ -131,7 +131,9 @@ block main
                   .form-group
                     label SĐT 
                     input.form-control(type="text", v-model="model.buyer.phone")
-            
+                  .form-group
+                    label Email 
+                    input.form-control(type="text", v-model="model.buyer.email")
           .col-md-9
             .my-datatable#lines
               table.table.table-striped.table-hover.table-bordered
@@ -360,7 +362,7 @@ block script
             driver: '', phone: ''
           },
           buyer: {
-            party: '', shipto: '', phone: ''
+            party: '', shipto: '', phone: '', email: '',
           }
         },
         showAddLine: false,
@@ -775,6 +777,9 @@ block script
           }
           if (!this.model.buyer.shipto && p.address){
             this.model.buyer.shipto = p.address;
+          }
+          if (!this.model.buyer.email && p.email){
+            this.model.buyer.email = p.email;
           }
         },
         toggle(v){
