@@ -305,6 +305,10 @@ block main
                   tr
                     td
                     td(colspan="7") Khuyến mãi
+                      div(v-if="model.meta && model.meta.promotions")
+                        | (
+                        a(v-for="p in model.meta.promotions", :href="promo_url(p)", target="_blank") {{p.name}}
+                        | )
                     td
                     td
                     td
@@ -1266,6 +1270,9 @@ block script
         },
         inv_url(item){
           return `#{url("wh-inv-form", {operation: "auto"})}?id=${item.id}`;
+        },
+        promo_url(item){
+          return `#{url("sale-get", {folder: "promotion", file: "form"})}?id=${item.id}`;
         },
         dl_upload_open(){
           document.getElementById("importline").reset();

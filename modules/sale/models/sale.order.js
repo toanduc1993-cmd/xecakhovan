@@ -122,6 +122,8 @@ class SaleOrder extends Model {
             received: {datatype: DATATYPES.FLOAT, label: 'Đã thu', default: 0},
             cod_amount: {datatype: DATATYPES.FLOAT, label: 'Giá trị COD', default: 0},
             promotion_status: {datatype: DATATYPES.INTEGER, label: 'TTKM', default: 0},
+
+            meta: {datatype: DATATYPES.JSON, label: "Meta"},
         }, db);
         this.STATUS = status;
         this.fields.status.options = this.statuses();

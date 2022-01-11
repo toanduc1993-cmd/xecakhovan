@@ -526,11 +526,9 @@ class SalePromo extends Model {
                 {to: 'sale.promo.customer.group', by: 'id', column: 'promo', as: 'g'},
                 {to: 'sale.customer.group.member', by: 'g.customer_group', column: 'customer_group', as: 'm'}
             ],
-            distinct_on: 'id',
             fields: ['*', 'cust.id', 'm.customer'],
             order_by: 'priority asc, id asc',
         });
-        order.promotions = [];
         order._promotion_lines = [];
 
         //reset
@@ -545,7 +543,19 @@ class SalePromo extends Model {
             order.discount_rate = 0;
         }
         order.promotion_status = 0;
+        if (!order.meta){
+            order.meta = {promotions: []}
+        }else{
+            order.meta.promotions = [];
+        }
+        let _used = {};
         for(let promo of promos){
+            //apply each programe only once.
+            if (_used[promo.id]){
+                continue;
+            }
+            _used[promo.id] = true;
+
             //cho nghiep vu de xem do uu tien
             if (promo.cust_id > 0){
                 promo.config.priority = 1;
@@ -554,13 +564,13 @@ class SalePromo extends Model {
             }else{
                 promo.config.priority = 20;//?
             }
-            if (promo.opt_exclusive && order.promotions.length > 0){
+            if (promo.opt_exclusive && order.meta.promotions.length > 0){
                 continue;
             }
             let p = PromoProvider.create(promo.provider, promo.config);
             let applied = await p.apply(order, lines, this.db);
             if (applied){
-                order.promotions.push(promo.id);
+                order.meta.promotions.push({id: promo.id, name: promo.name});
                 if (promo.opt_exclusive){
                     break;
                 }
