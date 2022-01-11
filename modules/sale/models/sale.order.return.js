@@ -1,5 +1,6 @@
 const core = require('template-core');
 const { DATATYPES, Model } = core.models;
+const numeral = require('numeral');
 
 const auth = require('../auth');
 const required = true;
@@ -158,6 +159,7 @@ class SaleOrderReturn extends Model {
         const Order = this.db.getModel('sale.order', this.context);
         const Payment = this.db.getModel('lia.customer.payment');
         const PaymentDetail = this.db.getModel('lia.customer.payment_detail');
+        const History = this.db.getModel('sale.order.history');
         let lines = data.lines;
         if (!data.paid) data.paid = 0;
         data.amount = core.utils.round(data.amount, 2);
@@ -235,7 +237,14 @@ class SaleOrderReturn extends Model {
                     let lia = await SaleLia.first([['inventory', '=', data.inventory]]);
                     let can_be_use = Math.min(remain, core.utils.round(lia.amount - lia.collected_amount, 2));
                     if (can_be_use > 0) {
-                        await Order._increase_payment(_client, data.order_id, can_be_use);
+                        await History.write({
+                            order_id: data.order_id,
+                            category: 'order.return',
+                            action: 'Trả hàng trị giá ' + numeral(can_be_use).format('0,0.00') + '₫',
+                            who: this.user.username,
+                            info: {amount: can_be_use, notes: data.code}
+                        }, {_client});
+                        await Order._increase_receivable(_client, data.order_id, -can_be_use);
                         await SaleLia._increase_payment(_client, lia.id, can_be_use);
                         await super.write({
                             id: order_return.id,

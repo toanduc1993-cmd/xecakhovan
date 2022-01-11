@@ -222,7 +222,26 @@ class SaleOrder extends Model {
             throw new Error('Không thể thanh toán nhiều hơn giá trị đơn hàng');
         }else if (r.received == r.total_receivable){
             await this._write({id, payment_status: payment_status.COMPLETED}, {_client: client});
-        }else {
+        }else if (r.received > 0){
+            await this._write({id, payment_status: payment_status.PARTIALLY_PAID}, {_client: client});
+        }
+        return rs.rows[0];
+    }
+
+    async _increase_receivable(client, id, amount){
+        amount = utils.round(amount, 2);
+        let rs = await client.query({
+            text: `UPDATE sale_order SET total_receivable=total_receivable+$2 WHERE id=$1 RETURNING received, total_receivable`,
+            values: [id, amount]
+        })
+        let r = rs.rows[0];
+        if (r.total_receivable < 0){
+            throw new Error('Giá trị thay đổi không hợp lệ (E239');
+        }else if (r.received > r.total_receivable){
+            throw new Error('Giá trị thay đổi không hợp lệ');
+        }else if (r.received == r.total_receivable){
+            await this._write({id, payment_status: payment_status.COMPLETED}, {_client: client});
+        }else if (r.received > 0){
             await this._write({id, payment_status: payment_status.PARTIALLY_PAID}, {_client: client});
         }
         return rs.rows[0];
