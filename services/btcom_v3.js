@@ -4,7 +4,7 @@ class BtcomV3 {
     constructor(config){
         this.config = config;
     }
-    confirm_issue(order){
+    async confirm_issue(order){
         try {
             if (!token){
                 return;
