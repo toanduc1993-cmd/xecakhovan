@@ -157,6 +157,7 @@ block main
                     th(style="min-width: 120px;", v-if="!(cols.loc_from && cols.loc_from.hide)") Từ Vị trí
                     th Trọng lượng (kg)
                     th Số kiện 
+                    th Mã vụ việc
                     th(style="min-width: 140px;", v-if="!(cols.ship_date && cols.ship_date.hide)") Ngày xuất thực tế
                     th(style="min-width: 140px;") Ngày nhận thực tế
                     th Mã Thùng
@@ -204,6 +205,10 @@ block main
                         v-model="item.loc_from", style="height: 100%")
                     td {{item.qty_base * item.product_weight}} 
                     td {{item.qty_box | number}}
+                    td.editable 
+                      select.form-control(v-model="item.issue_code", style="width: 75px")
+                        option(value=0) Bán
+                        option(value=1) KM
                     td.editable(v-if="!(cols.ship_date && cols.ship_date.hide)")
                       date-picker(v-model="item.ship_date")
                     td.editable
@@ -236,6 +241,7 @@ block main
                     td(v-if="!(cols.loc_from && cols.loc_from.hide)") {{item.loc_from_name}}
                     td {{item.qty_base * item.product_weight}} 
                     td {{item.qty_box | number}}
+                    td {{item.issue_code == 1 ? "KM" : "Bán"}}
                     td(v-if="!(cols.ship_date && cols.ship_date.hide)") {{item.ship_date | date}}
                     td {{item.receive_date | date}}
                     td {{item.container_box}}
@@ -593,7 +599,8 @@ block script
                 _allocated: [{id: barcode.line_id, qty_select: qty}],
                 _approved: qty,
                 selected: false, 
-                status: 1
+                status: 1,
+                issue_code: 0,
               });
               this.used_barcode[code] = true;
             }
@@ -620,7 +627,8 @@ block script
                   unit: product.default_uom,
                   quantity: qty,
                   selected: false, 
-                  status: 1
+                  status: 1,
+                  issue_code: 0,
                 });
               }
             }else{
@@ -759,6 +767,9 @@ block script
           }}).then(res => {
             for(let row of res.body.rows){
               row.selected = false;
+              if (!row.issue_code){
+                row.issue_code = 0;
+              }
               vm.model.lines.push(row);
             }
           }).catch(res => {
@@ -836,7 +847,7 @@ block script
           $('#dl_history').modal('show');
         },
         add_blank(){
-          this.model.lines.push({price: 0, selected: false, status: 1});
+          this.model.lines.push({price: 0, selected: false, status: 1, issue_code: 0});
         },
         line_delete(){
           this.model.lines = this.model.lines.filter(l => !l.selected);

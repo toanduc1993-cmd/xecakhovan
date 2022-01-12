@@ -31,6 +31,7 @@ class WhInventoryLine extends Model {
             discount_rate: {datatype: DATATYPES.PERCENT, label: 'Chiết khấu (%)'},
             vat: {datatype: DATATYPES.PERCENT, label: 'VAT', default: 0},
             order_line_id: {datatype: DATATYPES.INTEGER, label: 'Order Line'},
+            issue_code: {datatype: DATATYPES.SMALLINT, label: 'Mã vụ việc', default: 0},
         }, db);
         this.statuses = {
             NEW: {id: 1, text: 'Mới'},
@@ -40,6 +41,7 @@ class WhInventoryLine extends Model {
             PROPOSAL: {id: 9, text: '_PROPOSAL'},
             CANCELED: {id: 8, text: 'Hủy'},
         }
+        this.ISSUE_PROMOTION = 1;
     }
     permissions(){
         return {
@@ -73,6 +75,11 @@ class WhInventoryLine extends Model {
     }
     async search(domains, opts){
         let lines = await super.search(domains, opts);
+        lines.map(l => {
+            if (!l.issue_code){
+                l.issue_code = 0;
+            }
+        })
         let cached = {}
         if (opts && opts.instock){
             const Inv = this.db.getModel('wh.inventory', this.context);
