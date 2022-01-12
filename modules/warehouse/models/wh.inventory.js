@@ -1107,7 +1107,7 @@ class WhInventory extends Model {
             }
         }
         const Product = this.db.getModel('product');
-        for(line of data.lines){
+        for(let line of data.lines){
             if (!line.product && line.product_code){
                 let product = await Product.first([['code', '=', line.product_code]], {include_base_unit: true});
                 if (product){
