@@ -576,7 +576,7 @@ class SalePromo extends Model {
                 {to: 'sale.customer.group.member', by: 'g.customer_group', column: 'customer_group', as: 'm'}
             ],
             fields: ['*', 'cust.id', 'm.customer'],
-            order_by: 'priority asc, id asc',
+            order_by: ['priority asc', 'id asc'],
         });
         order._promotion_lines = [];
 
