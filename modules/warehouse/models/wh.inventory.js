@@ -34,6 +34,7 @@ class WhInventory extends Model {
             supplier: {datatype: DATATYPES.INTEGER, relationship: {model: 'product.supplier'}, label: 'Nhà cung cấp'},
             createdby: {datatype: DATATYPES.SHORT_STRING, label: 'Người lập', required: true},
             type: {datatype: DATATYPES.SMALLINT, required: true, label: 'Loại'},
+            meta: {datatype: DATATYPES.JSON, label: 'Meta'},
         }, db)
         
         const warehouse = db.getModel('wh.warehouse');
@@ -1075,6 +1076,17 @@ class WhInventory extends Model {
         let blh = await Warehouse.search([['type', '=', 'blackhole']]);
         data.destination = blh[0].id;
         delete data.carrier;
+        if (data.meta){
+            data.meta = {
+                prs_code: data.meta.prs_code,
+                btcom_v3_code: data.reference,
+            }
+        }else{
+            data.meta = {
+                prs_code: '', 
+                btcom_v3_code: data.reference,
+            };
+        }
         //handle customer, address in case of api call
         if (data.buyer && !data.buyer.id){
             if (!data.buyer.shipto){
