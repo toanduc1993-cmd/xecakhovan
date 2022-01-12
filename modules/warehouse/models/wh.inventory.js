@@ -1082,12 +1082,25 @@ class WhInventory extends Model {
             }
             if (!data.buyer.customer){
                 const Customer = this.db.getModel('wh.customer');
-                let party = await Customer.search([['contact_number', '=', data.buyer.phone]]);
-                if (party && party[0]){
-                    data.buyer.customer = party[0].id;
-                    data.buyer.shipto = party[0].address || 1;
+                let party = await Customer.first([['code', '=', data.buyer.code]]);
+                if (!party){
+                    party = await Customer.first([['contact_number', '=', data.buyer.phone]]);
+                }
+                if (party){
+                    data.buyer.customer = party.id;
+                    data.buyer.shipto = party.address || 1;
                 }else{
                     data.buyer.customer = 1;
+                }
+            }
+        }
+        const Product = this.db.getModel('product');
+        for(line of data.lines){
+            if (!line.product && line.product_code){
+                let product = await Product.first([['code', '=', line.product_code]], {include_base_unit: true});
+                if (product){
+                    line.product = product.id;
+                    line.unit = product.base_unit.id;
                 }
             }
         }
