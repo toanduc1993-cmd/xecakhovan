@@ -79,6 +79,7 @@ class WhInventoryLine extends Model {
             if (!l.issue_code){
                 l.issue_code = 0;
             }
+            l.issue_text = l.issue_code == 1 ? 'KM' : 'Bán';
         })
         let cached = {}
         if (opts && opts.instock){

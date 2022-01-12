@@ -183,6 +183,7 @@ block main
                     th(colspan="2") Khuyến mãi
                     th(rowspan="2") Thuế VAT (%)
                     th(rowspan="2", data-toggle="kt-tooltip", title="= [Số lượng] * ([Đơn giá] - [Khuyến mãi]) * VAT") Thành tiền 
+                    th(rowspan="2", style="width: 45px;") Mã vụ việc
                     th(rowspan="2")
                   tr.heading(role='row')
                     th Đặt
@@ -219,10 +220,12 @@ block main
                     td.text-right {{$fn.format.number(item.discount_rate )}}
                     td.text-right {{$fn.format.number(item.vat)}}
                     td.text-right {{$fn.format.money(cost(item))}}
+                    td {{item.promotion_status == 1 ? 'KM' : "Bán"}}
                     td
                   tr(v-for="item,i in child.receivables")
                     td
                     td(colspan="6") {{item.reason}}
+                    td
                     td
                     td
                     td 
@@ -231,6 +234,7 @@ block main
                   tr
                     td
                     td(colspan="6") Khuyến mãi
+                    td
                     td
                     td
                     td
@@ -267,6 +271,7 @@ block main
                       td.text-right {{$fn.format.number(item.discount_rate)}}
                       td.text-right {{$fn.format.number(item.vat)}}
                       td.text-right {{$fn.format.money(cost(item))}}
+                      td {{item.promotion_status == 1 ? 'KM' : "Bán"}}
                       td.editable(style="vertical-align: middle")
                         button(class="btn btn-sm btn-clean btn-icon btn-icon-md", 
                         v-if="editable"
@@ -285,6 +290,7 @@ block main
                     td.text-right
                       strong {{$fn.format.money(total_cost_no_vat)}}
                     td
+                    td
                   tr
                     td
                     td(colspan="7") VAT
@@ -294,6 +300,7 @@ block main
                     td
                     td.text-right {{$fn.format.money(total_vat)}}
                     td
+                    td
                   tr(v-for="item,i in model.receivables")
                     td
                     td(colspan="7") {{item.reason}}
@@ -301,6 +308,7 @@ block main
                     td
                     td 
                     td.text-right {{$fn.format.money(item.amount)}}
+                    td
                     td
                   tr
                     td
@@ -316,6 +324,7 @@ block main
                     td
                     td.text-right {{$fn.format.money(-sum_discount)}}
                     td
+                    td
                   tr
                     td
                     td(colspan="7")
@@ -326,6 +335,7 @@ block main
                     td.text-right
                       strong {{$fn.format.money(total_cost_include_discount + sum_receivable - sum_discount)}}
                     td
+                    td
                   tr
                     td
                     td(colspan="7")
@@ -335,6 +345,7 @@ block main
                     td
                     td.text-right
                       strong {{$fn.format.money(model.received)}}
+                    td
                     td
                       a(href="javascript:;", @click="dlpay_back_show", v-if="model.received > model.total_receivable") Trả lại tiền cọc
             .row
@@ -539,6 +550,7 @@ block script
       td.editable
         cleave(v-model.number="item.vat", numeral="true", vnstyle="true").text-right
       td.text-right {{$fn.format.money(cost)}}
+      td {{item.promotion_status == 1 ? 'KM' : "Bán"}} dsfsdf
       td
   //- TODO: Goi API check xem co the tra lai tien coc hay khong va an/hien nut tra lai.   
   script.
