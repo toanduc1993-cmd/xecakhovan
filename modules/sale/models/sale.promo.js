@@ -326,7 +326,7 @@ class ProductPrice extends PromoProvider{
     }
 }
 
-/** Chiet khau san pham */
+/** Bang Chiet khau san pham */
 class ProductDiscount extends PromoProvider{
     constructor(opts){
         super(opts)
@@ -334,11 +334,17 @@ class ProductDiscount extends PromoProvider{
         if (!this.opts.steps){
             this.opts.steps = [];
         }
+        this.provider = 'chinh_sach_ck';
     }
     /**
      * @param {*} order 
      */
     async apply(order, lines, db){
+        //loai km nay chi ap dung 1 lan duy nhat
+        let used = order.meta.promotions.find(p => p.provider == this.provider);
+        if (used){
+            return false;
+        }
         let applied = false;
         for(let line of lines.filter(l => l.promotion_status != PromoProvider.FREE_PRODUCT)){
             let promo_product = this.opts.products.find(p => p.id == line.product)
@@ -613,7 +619,7 @@ class SalePromo extends Model {
             let p = PromoProvider.create(promo.provider, promo.config);
             let applied = await p.apply(order, lines, this.db);
             if (applied){
-                order.meta.promotions.push({id: promo.id, name: promo.name});
+                order.meta.promotions.push({id: promo.id, name: promo.name, provider: promo.provider});
                 if (promo.opt_exclusive){
                     break;
                 }
