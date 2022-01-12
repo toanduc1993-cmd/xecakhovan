@@ -14,6 +14,7 @@ const root = {
                     if (inv.status == Inv.statuses.SHIPPED.id){
                         btcomv3.confirm_issue({
                             order: inv.code,
+                            notes: inv.notes,
                             meta: {
                                 user: '' //currently no info
                             }
