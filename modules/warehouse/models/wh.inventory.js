@@ -1115,6 +1115,10 @@ class WhInventory extends Model {
                     line.unit = product.base_unit.id;
                 }
             }
+            if (!line.unit){
+                let product = await Product.first([['id', '=', line.product]], {include_base_unit: true});
+                line.unit = product.base_unit.id;
+            }
         }
         return this.write(data);
     }
