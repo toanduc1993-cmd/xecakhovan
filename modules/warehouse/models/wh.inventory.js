@@ -1120,7 +1120,9 @@ class WhInventory extends Model {
                 line.unit = product.base_unit.id;
             }
         }
-        return this.write(data);
+        return this.write(data, {
+            _shippable: true //dat trạng thái của các dòng là "chờ xuất kho" ngay khi mới tạo
+        });
     }
 
     async write_itf(data, options){
@@ -1264,10 +1266,13 @@ class WhInventory extends Model {
             return l;
         });
         const Unit = this.db.getModel("res.unit");
+        //tự động chuyển sang chờ xuất kho?
         for(let line of new_lines){
             let unit = await Unit.findById(line.unit);
             line.qty_base = Unit.to_base_quantity(unit, line.quantity);
-            if (line.status == this.line_status.SHIPPABLE.id){
+            if (options._shippable){
+                line.status = this.line_status.SHIPPABLE.id
+            }else if (line.status == this.line_status.SHIPPABLE.id){
                 delete line.product;
             }else{
                 line.status = this.line_status.NEW.id;
