@@ -265,11 +265,14 @@ block main
                       th Bởi
                       th Thời gian
                       th
+                      th
                   tbody
                     tr(v-for="item in data.items")
                       td {{item.action}}
                       td {{item.who}}
                       td {{item.created_at | datetime}}
+                      td 
+                        span(v-if="item.info && item.info.notes") {{item.info.notes}}
                       td
                         a(href="javascript:;", @click="print_history(item)", title="In", v-if="item.category!='inventory.return'")
                           i.fa.fa-print
