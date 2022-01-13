@@ -14,7 +14,7 @@ class BtcomV3 {
             }).json();
             return resp;
         } catch (error) {
-            console.log(error);
+            console.log(error.message);
         }
     }
 }
