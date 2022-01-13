@@ -6,10 +6,10 @@ class BtcomV3 {
     }
     async confirm_issue(order){
         try {
-            if (!token){
+            if (!this.config.token){
                 return;
             }
-            const resp = await got.post(`${this.config.url}/${token}/issue/confirm`, {
+            const resp = await got.post(`${this.config.url}/${this.config.token}/issue/confirm`, {
                 json: order
             }).json();
             return resp;
