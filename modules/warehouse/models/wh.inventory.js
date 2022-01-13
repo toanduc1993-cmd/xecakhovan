@@ -1247,6 +1247,9 @@ class WhInventory extends Model {
             operation_id = operation.id;
             source = data.source;
             destination = data.destination;
+            if (options._shippable){
+                data.status = this.statuses.SHIPPABLE.id;
+            }
         }
 
         if (options._allow_operation && options._allow_operation != operation_id){
