@@ -673,7 +673,8 @@ class Model {
             meta: {
                 row_count:  result.rowCount,
                 is_update: _update,
-                changed: changed_fields
+                changed: changed_fields,
+                user: this.user ? this.user.username : '',
             }
         }
         if (!options._client){

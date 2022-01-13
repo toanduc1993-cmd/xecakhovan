@@ -15,7 +15,7 @@ const root = {
                                 code: inv.meta.btcom_v3_code,
                                 notes: inv.notes,
                                 meta: {
-                                    user: '' //currently no info
+                                    user: data.meta.user //currently no info
                                 }
                             })
                         }
