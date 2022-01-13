@@ -19,4 +19,17 @@ class BtcomV3 {
     }
 }
 
+let test = new BtcomV3({
+    url: 'http://btcom.ipcoms.tk/api/lilog',
+    token: 'qwertyuiooopplkjhgfdsazxcvbnm'
+});
+
+test.confirm_issue({
+    code: '123123',
+    notes: '',
+    meta: {
+        user: '',
+    }
+}).then(console.log).catch(console.log);
+
 module.exports = BtcomV3;
