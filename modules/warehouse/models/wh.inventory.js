@@ -1131,8 +1131,8 @@ class WhInventory extends Model {
      * @param {*} data 
      */
     async o_cancel(data){
-        let inv = await this.findOne([['reference', '=', data.reference]]);
-        if (inv && inv.meta.btcom_v3_code == data.reference){
+        let inv = await this.findOne([['reference', '=', data.code]]);
+        if (inv && inv.meta.btcom_v3_code == data.code){
             //check ownership
             const StorerUser = this.db.getModel('wh.storer.user', this.context);
             if (!(await StorerUser.has_access(inv.owner))){
