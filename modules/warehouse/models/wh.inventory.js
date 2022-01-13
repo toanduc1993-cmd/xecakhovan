@@ -1149,7 +1149,7 @@ class WhInventory extends Model {
                 who: this.user.username, 
                 category: 'inventory.ship.cancel', 
                 action: 'Hủy yêu cầu xuất kho', 
-                inventory: id,
+                inventory: inv.id,
                 info: {notes: data.notes}
             };
             await this._write({id: inv.id, status: this.statuses.CANCELLED.id});
