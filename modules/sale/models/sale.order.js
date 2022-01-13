@@ -1041,6 +1041,7 @@ class SaleOrder extends Model {
                       quantity: l.quantity, 
                       price: l.price,
                       order_line_id: l.order_line_id,
+                      issue_code: l.promotion_status == 1 ? 1 : 0,
                     }
                 }),
                 type: 20,
