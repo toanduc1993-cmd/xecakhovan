@@ -21,6 +21,7 @@ const arr = {
     INV_RECEIVE: {text: "Xác nhận nhập kho", id: "wh_inv_receive"},
     INV_INTERNAL_SHIP: {text: "Chuyển kho nội bộ", id: 'wh_inv_internal_ship'},
     INV_SELECT_DATE: {text: "Chọn ngày xuất/nhập", id: 'wh_inv_select_date'},
+    INV_CANCEL: {text: "Hủy phiếu (cho chủ hàng)", id: 'wh_inv_cancel'},
     ALL_WAREHOUSE: {text: "Gắn tất cả các kho", id: 'wh_all_warehouse'},
     INV_INSTOCK: {text: "Xem tồn kho", id: 'wh_view_instock'},
     REPORT_XNT: {text: "Báo cáo xuất nhập tồn", id: 'wh_report_xnt'},

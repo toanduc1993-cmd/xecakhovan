@@ -125,6 +125,7 @@ class WhInventory extends Model {
             get_instock: auth.INV_INSTOCK.id,
             get_instock_details: auth.INV_INSTOCK.id,
             o_ship: auth.INV_SHIP.id,
+            o_cancel: auth.INV_CANCEL.id,
             history_return: auth.INV_RECEIVE.id,
             prepare_misa: auth.VIEW.id,
             check_availability: auth.VIEW.id,
@@ -1123,6 +1124,48 @@ class WhInventory extends Model {
         return this.write(data, {
             _shippable: true //dat trạng thái của các dòng là "chờ xuất kho" ngay khi mới tạo
         });
+    }
+
+    /**
+     * Chủ hàng tự hủy phiếu xuất
+     * @param {*} data 
+     */
+    async o_cancel(data){
+        let inv = await this.findOne([['reference', '=', data.reference]]);
+        if (inv && inv.meta.btcom_v3_code == data.reference){
+            //check ownership
+            const StorerUser = this.db.getModel('wh.storer.user', this.context);
+            if (!(await StorerUser.has_access(inv.owner))){
+                throw new Error('E001: Bạn không có quyền thực hiện với chủ hàng này');
+            }
+            //check status
+            if (inv.status != this.statuses.NEW.id){
+                throw new Error('Không thể hủy phiếu xuất kho');
+            }
+
+            const Line = this.db.getModel('wh.inventory.line');
+            const History = this.db.getModel('wh.invt.history');
+            let history = {
+                who: this.user.username, 
+                category: 'inventory.ship.cancel', 
+                action: 'Hủy yêu cầu xuất kho', 
+                inventory: id,
+                info: {notes: data.notes}
+            };
+            await this._write({id: inv.id, status: this.statuses.CANCELLED.id});
+            await History.write(history);
+            let lines = await Line.search([['inventory', '=', inv.id]]);
+            for(let line of lines){
+                await Line._write({id: line.id, status: this.line_status.CANCELED.id});
+            }
+            return {
+                ok: true,
+            }
+        }
+        return {
+            ok: false,
+            message: 'Order not found'
+        }
     }
 
     async write_itf(data, options){
