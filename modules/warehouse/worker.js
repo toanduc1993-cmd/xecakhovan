@@ -12,7 +12,7 @@ const root = {
                     if (inv.status == Inv.statuses.SHIPPED.id){
                         if (inv.meta && inv.meta.btcom_v3_code){
                             btcomv3.confirm_issue({
-                                order: inv.meta.btcom_v3_code,
+                                code: inv.meta.btcom_v3_code,
                                 notes: inv.notes,
                                 meta: {
                                     user: '' //currently no info
