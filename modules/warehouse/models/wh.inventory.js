@@ -1139,7 +1139,8 @@ class WhInventory extends Model {
                 throw new Error('E001: Bạn không có quyền thực hiện với chủ hàng này');
             }
             //check status
-            if (inv.status != this.statuses.DRAFT.id){
+            if (inv.status != this.statuses.DRAFT.id &&
+                inv.status != this.statuses.SHIPPABLE.id){
                 throw new Error('Không thể hủy phiếu xuất kho');
             }
 
