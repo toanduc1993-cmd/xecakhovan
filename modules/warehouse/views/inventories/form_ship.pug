@@ -205,7 +205,7 @@ block main
                         @allocated="on_allocated($event, item)",
                         :base-unit="item.base_unit",
                         v-model="item.loc_from", style="height: 100%")
-                    td {{item.qty_base * item.product_weight}} 
+                    td {{item.qty_base * item.product_weight | number}} 
                     td {{item.qty_box | number}}
                     td.editable 
                       select.form-control(v-model="item.issue_code", style="width: 75px")
@@ -241,7 +241,7 @@ block main
                     td(v-if="!(cols.expired_date && cols.expired_date.hide)") {{item.mfg_date | date}}
                     td.text-right {{item.price | number}}
                     td(v-if="!(cols.loc_from && cols.loc_from.hide)") {{item.loc_from_name}}
-                    td {{item.qty_base * item.product_weight}} 
+                    td {{item.qty_base * item.product_weight | number}} 
                     td {{item.qty_box | number}}
                     td {{item.issue_code == 1 ? "KM" : "Bán"}}
                     td(v-if="!(cols.ship_date && cols.ship_date.hide)") {{item.ship_date | date}}
