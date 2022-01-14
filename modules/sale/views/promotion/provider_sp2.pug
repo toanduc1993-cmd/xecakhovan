@@ -46,6 +46,13 @@ script(type="text/x-tempalte", id="giam_gia_sp")
             input(type="radio", name="promo", v-model="config.promo", value="price", @change="onchange")
             | Đặt giá xác định
             span
+        .form-group 
+          label Nâng cao
+          div(class="kt-radio-inline")
+            label.kt-checkbox
+              input(type="checkbox", v-model="config.overwrite", @change="onchange")
+              | Không cộng dồn
+              span
       .form-group
         table.table.table-striped.table-hover
           thead.my-datatable__head
@@ -80,6 +87,7 @@ script.
           unit: 0,
           domain: 'value',
           promo: 'rate',
+          overwrite: false,
           steps: [{step: 0, quantity: 1}],
           rate_buy: 1,
           rate_get: 0,
@@ -94,6 +102,7 @@ script.
           unit: 0,
           domain: 'value',
           promo: 'rate',
+          overwrite: false,
           steps: [{step: 0, quantity: 1}],
           rate_buy: 1,
           rate_get: 0,

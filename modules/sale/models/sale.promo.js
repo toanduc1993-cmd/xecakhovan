@@ -247,12 +247,18 @@ class DiscountLine extends PromoProvider{
                 switch(this.opts.promo){
                     case 'rate':
                         line.discount_rate += parseFloat(selected_step.value);
+                        if (this.opts.overwrite){
+                            line.discount_rate = parseFloat(selected_step.value);
+                        }
                         break;
                     case 'price': 
                         line.discount = core.utils.round(line.price - selected_step.value, 0);
                         break;
                     case 'value':
                         line.discount += parseFloat(selected_step.value);
+                        if (this.opts.overwrite){
+                            line.discount = parseFloat(selected_step.value);
+                        }
                 }
                 if (line.discount > line.price || line.discount_rate > 100){
                     throw new Error('Khuyến mãi lơn hơn giá trị sản phẩm');
