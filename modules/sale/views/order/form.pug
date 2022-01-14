@@ -128,7 +128,7 @@ block main
                         span.input-group-text {{show_discount_percent ? '%': '₫'}}
                   .form-group
                     label Phương thức thanh toán
-                    select.form-control(type='text', v-model="model.payment_method")
+                    select.form-control(type='text', v-model="model.payment_method", @change="payment_method_change")
                       each t in payment_methods
                         option(value=t.id) #{t.text}
                   .form-group 
@@ -743,6 +743,13 @@ block script
         dlpending: {rows: [], instocks: []},
         customer_lia: false,
       },
+      watch: {
+        total_cost: function(val){
+          if (this.model.payment_method == 1){
+            this.model.cod_amount = this.total_cost;
+          }
+        }
+      },
       computed: {
         sale_price_domains(){
           return this.model.owner;
@@ -843,6 +850,13 @@ block script
         //this.check();
       },
       methods: {
+        payment_method_change(e){
+          if (this.model.payment_method == 1){
+            this.model.cod_amount = this.total_cost;
+          }else{
+            this.model.cod_amount = 0;
+          }
+        },
         dl_cancel_request_show(){
           this.$refs.dl_cancel_request.show();
         },
