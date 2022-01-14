@@ -744,9 +744,9 @@ block script
         customer_lia: false,
       },
       watch: {
-        total_cost: function(val){
+        total_receivable: function(val){
           if (this.model.payment_method == 1){
-            this.model.cod_amount = this.total_cost;
+            this.model.cod_amount = this.total_receivable;
           }
         }
       },
@@ -831,6 +831,9 @@ block script
             return $fn.round(this.req_total_cost * this.model.discount_rate /100, 2);
           }
           return 0;
+        },
+        total_receivable(){
+          return this.total_cost_include_discount + this.sum_receivable - this.sum_discount;
         }
       },
       created: function(){
@@ -852,7 +855,7 @@ block script
       methods: {
         payment_method_change(e){
           if (this.model.payment_method == 1){
-            this.model.cod_amount = this.total_cost;
+            this.model.cod_amount = this.total_receivable;
           }else{
             this.model.cod_amount = 0;
           }
