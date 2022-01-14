@@ -42,7 +42,7 @@ class WhReport extends Model {
         let sql = `SELECT v.product, SUM(quantity) as quantity 
         FROM vw_inventory_instock v JOIN wh_location l ON v.location = l.id
         JOIN product p ON v.product = p.id
-        LEFT JOIN product_category_tree c ON p.category_id = c.category_id
+        ${ category > 0 ? 'LEFT JOIN product_category_tree c ON p.category_id = c.category_id' : '' }
         WHERE ${_where.text}
         GROUP BY v.product`
         let rs = await this.pool.query({text: sql, values: _where.values});
@@ -66,13 +66,13 @@ class WhReport extends Model {
             text: `SELECT i.id, i.product, i.qty_approved as quantity FROM wh_inventory_line i 
             JOIN wh_location l ON i.location = l.id
             JOIN product p ON i.product = p.id
-            LEFT JOIN product_category_tree c ON p.category_id = c.category_id
+            ${ category > 0 ? 'LEFT JOIN product_category_tree c ON p.category_id = c.category_id' : ''}
             WHERE l.warehouse=$1 AND i.receive_date >= $2 AND i.receive_date <= $3 AND status=3 AND ${_where.text}
             UNION
             SELECT i.id, i.product, -i.qty_approved as quantity FROM wh_inventory_line i 
             JOIN wh_location l ON i.loc_from = l.id
             JOIN product p ON i.product = p.id
-            LEFT JOIN product_category_tree c ON p.category_id = c.category_id
+            ${ category > 0 ? 'LEFT JOIN product_category_tree c ON p.category_id = c.category_id' : ''}
             WHERE l.warehouse=$1 AND i.ship_date >= $2 AND i.ship_date <= $3 AND (status=3 OR status=2) AND ${_where.text}
             `,
             values: params
@@ -181,7 +181,7 @@ class WhReport extends Model {
         FROM l
         JOIN wh_location w ON l.location = w.id
         LEFT JOIN product p ON l.product=p.id
-        LEFT JOIN product_category_tree c ON p.category_id = c.category_id
+        ${req.query.category ? 'LEFT JOIN product_category_tree c ON p.category_id = c.category_id' : ''}
         LEFT JOIN wh_storer s ON s.id = l.owner
         WHERE ${_where.text} 
         ORDER BY l.product, l.expired_date`;
@@ -250,7 +250,7 @@ class WhReport extends Model {
             FROM l
             JOIN wh_location w ON l.location = w.id
             LEFT JOIN product p ON l.product=p.id
-            LEFT JOIN product_category_tree c ON p.category_id = c.category_id
+            ${category > 0 ? 'LEFT JOIN product_category_tree c ON p.category_id = c.category_id': ''}
             LEFT JOIN wh_storer s ON s.id = l.owner
             WHERE ${_where.text}
             ORDER BY l.product, l.expired_date
@@ -260,7 +260,7 @@ class WhReport extends Model {
             l.id, l.product, p.name, p.code, l.qty_instock, l.expired_date, w.code as location, w.warehouse FROM wh_inventory_line l
         JOIN wh_location w ON l.location = w.id
         LEFT JOIN product p ON l.product=p.id
-        LEFT JOIN product_category_tree c ON p.category_id = c.category_id
+        ${category > 0 ? 'LEFT JOIN product_category_tree c ON p.category_id = c.category_id': ''}
         WHERE l.status=$1 AND l.qty_instock>0 AND ${_where.text} ${product > 0 ? ' AND l.product = $4': ''}
         ORDER BY l.product, l.expired_date
         OFFSET $2 LIMIT $3`
@@ -284,14 +284,14 @@ class WhReport extends Model {
                 FROM l
                 JOIN wh_location w ON l.location = w.id
                 LEFT JOIN product p ON l.product=p.id
-                LEFT JOIN product_category_tree c ON p.category_id = c.category_id
+                ${category > 0 ? 'LEFT JOIN product_category_tree c ON p.category_id = c.category_id' : ''}
                 WHERE ${_where.text}
                 `
             }else{
                 sql_count = `SELECT COUNT(*) as total FROM wh_inventory_line l
             JOIN wh_location w ON l.location = w.id
             LEFT JOIN product p ON l.product=p.id
-            LEFT JOIN product_category_tree c ON p.category_id = c.category_id
+            ${category > 0 ? 'LEFT JOIN product_category_tree c ON p.category_id = c.category_id' : ''}
             WHERE l.status=$1 AND l.qty_instock>0 AND ${_where.text} ${product > 0 ? ' AND l.product = $4': ''}`
             }
             let rscount = await this._query(sql_count, params);
