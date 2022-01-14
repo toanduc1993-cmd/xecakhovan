@@ -341,10 +341,10 @@ class ProductDiscount extends PromoProvider{
      */
     async apply(order, lines, db){
         //loai km nay chi ap dung 1 lan duy nhat
-        let used = order.meta.promotions.find(p => p.provider == this.provider);
-        if (used){
-            return false;
-        }
+        // let used = order.meta.promotions.find(p => p.provider == this.provider);
+        // if (used){
+        //     return false;
+        // }
         let applied = false;
         for(let line of lines.filter(l => l.promotion_status != PromoProvider.FREE_PRODUCT)){
             let promo_product = this.opts.products.find(p => p.id == line.product)
@@ -576,7 +576,7 @@ class SalePromo extends Model {
                 {to: 'sale.customer.group.member', by: 'g.customer_group', column: 'customer_group', as: 'm'}
             ],
             fields: ['*', 'cust.id', 'm.customer'],
-            order_by: ['priority asc', 'id asc'],
+            order_by: ['priority desc', 'id asc'],
         });
         order._promotion_lines = [];
 
