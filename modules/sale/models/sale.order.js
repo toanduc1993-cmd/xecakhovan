@@ -499,7 +499,7 @@ class SaleOrder extends Model {
         if (!is_sale_price_ok){
             throw new Error('E500: Vui lòng chọn bảng giá còn hạn sử dụng');
         }
-        //
+
         if (!(await StorerUser.has_access(data.owner))){
             throw new Error('E504: Bạn không có quyền thực hiện với chủ hàng này');
         }
