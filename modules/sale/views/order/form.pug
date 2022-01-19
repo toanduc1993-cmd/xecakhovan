@@ -102,7 +102,9 @@ block main
                     model-select(model="wh.storer", v-model="model.owner", label="name", default="only", @change="update_liabilities")
                   .form-group
                     label Bảng giá
-                    model-select(model="sale.price", v-model="model.sale_price", method="for_owner", label="name", :domains="sale_price_domains", @change="on_saleprice_change")
+                    model-select(model="sale.price", v-model="model.sale_price", method="for_owner", label="name", :domains="sale_price_domains", 
+                      @change="on_saleprice_change", v-if="editable")
+                    model-view.form-control(model="sale.price", :value="model.sale_price", label="name", v-else)
                   .form-group
                     label Khách hàng  
                       span(v-show="customer_lia !== false") (Công nợ: {{customer_lia | number}}₫)
