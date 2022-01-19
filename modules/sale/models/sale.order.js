@@ -464,7 +464,12 @@ class SaleOrder extends Model {
         const Sequence = this.db.getModel('res.sequence', this.context);
         const StorerUser = this.db.getModel('wh.storer.user', this.context);
 
-        let lines = data.lines.filter(l => l.quantity > 0);
+        let lines = data.lines.filter(l => l.quantity > 0).map(l => {
+            if (l.promotion_status === 'null'){
+                delete l.promotion_status;
+            }
+            return l;
+        });
         let current_lines = [];
         
         if (data.id){
@@ -495,7 +500,7 @@ class SaleOrder extends Model {
         
         //before discount
         data.total_cost = this._calc_cost(lines);
-        //cac san pham khuyen mai tu dong se co price + discount = 0 va discount = 0;
+        
         //loai bo cac dong nay de tinh toan lai.
         lines = lines.filter(l => l.promotion_status != 1);
         const Promo = this.db.getModel('sale.promo');

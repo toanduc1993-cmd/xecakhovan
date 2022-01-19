@@ -113,6 +113,30 @@
         return Number(Math.round(value+'e'+decimals)+'e-'+decimals);
     }
 
+    fn.to_base_quantity = function (unit, quantity){
+        if (unit.factor > 1){
+            return fn.round(quantity * unit.factor, 2);
+        }else{
+            return fn.round(quantity / unit.rate, 2);
+        }
+    }
+    fn.to_unit_quantity = function(unit, base_quantity){
+        let q;
+        if (unit.rate > 1){
+            q = base_quantity * unit.rate;
+        }else{
+            q = base_quantity / unit.factor;
+        }
+        //TODO: precision is differ for each unit.
+        q = fn.round(q, 2);
+        //make sure when convert back to base quantity, it will be the same.
+        let b = fn.to_base_quantity(unit, q)
+        if (b != base_quantity){
+            let delta = fn.round((b - base_quantity) / unit.factor, 3);
+            q = fn.round(q - delta, 3);
+        }
+        return q;
+    }
 	exports.default = fn;
 	module.exports = exports['default'];
 });

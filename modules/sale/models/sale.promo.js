@@ -30,6 +30,13 @@ class PromoProvider{
     }
     static FREE_PRODUCT = 1;
     static DISCOUNT = 2;
+    static MANUAL_PROMO = 3; //sản phẩm KM tự thêm bằng tay
+
+    applicable_lines(lines){
+        return lines.filter(l => 
+            l.promotion_status != PromoProvider.FREE_PRODUCT &&
+            l.promotion_status != PromoProvider.MANUAL_PROMO);
+    }
 
     async calc_value(db, domain, lines){
         if (!this.opts.products || this.opts.products.length == 0){
@@ -37,7 +44,7 @@ class PromoProvider{
         }
         const Unit = db.getModel('res.unit');
         if (domain == 'value'){
-            return lines.filter(l => l.promotion_status != PromoProvider.FREE_PRODUCT).reduce((prev, item) => {
+            return this.applicable_lines(lines).reduce((prev, item) => {
                 if (this.opts.products.find(p => p.id == item.product)){
                     return prev + item.quantity * item.price;
                 }else{
@@ -45,7 +52,7 @@ class PromoProvider{
                 }
             }, 0)
         }else{
-            let _lines = lines.filter(l => l.promotion_status != PromoProvider.FREE_PRODUCT);
+            let _lines = this.applicable_lines(lines);
             let total = 0;
             for(let item of _lines){
                 if (this.opts.products.find(p => p.id == item.product)){
@@ -231,7 +238,7 @@ class DiscountLine extends PromoProvider{
         }
         if (!selected_step) return false;
         let applied = false;
-        for(let line of lines.filter(l => l.promotion_status != PromoProvider.FREE_PRODUCT)){
+        for(let line of this.applicable_lines(lines)){
             if (this.opts.products.find(p => p.id == line.product)){
                 if (line.promotion_status != PromoProvider.DISCOUNT && (line.discount_rate > 0 || line.discount > 0)){
                     //this line does not have promotion but have discount
@@ -296,7 +303,7 @@ class ProductPrice extends PromoProvider{
         }
         if (!selected_step) return false;
         let applied = false;
-        for(let line of lines.filter(l => l.promotion_status != PromoProvider.FREE_PRODUCT)){
+        for(let line of this.applicable_lines(lines)){
             let promo_product = this.opts.products.find(p => p.id == line.product)
             if (promo_product){
                 if (line.promotion_status != PromoProvider.DISCOUNT && (line.discount_rate > 0 || line.discount > 0)){
@@ -352,7 +359,7 @@ class ProductDiscount extends PromoProvider{
         //     return false;
         // }
         let applied = false;
-        for(let line of lines.filter(l => l.promotion_status != PromoProvider.FREE_PRODUCT)){
+        for(let line of this.applicable_lines(lines)){
             let promo_product = this.opts.products.find(p => p.id == line.product)
             if (promo_product){
                 if (line.promotion_status != PromoProvider.DISCOUNT && (line.discount_rate > 0 || line.discount > 0)){
