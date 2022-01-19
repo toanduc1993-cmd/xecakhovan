@@ -130,6 +130,7 @@ class BuyOneGetOne extends PromoProvider{
                 });
             }
         }
+        let applied = false;
         if (this.opts.promo == 'rate'){
             let r = Math.floor(val / this.opts.rate_buy);
             let quantity = Math.floor(r * this.opts.rate_get);
@@ -142,9 +143,15 @@ class BuyOneGetOne extends PromoProvider{
                     let r = Math.floor(val / step.quantity_buy);
                     let quantity = Math.floor(r * step.quantity);
                     add_product(quantity);
-                    return true;
+                    applied = true;
+                    if (this.opts.use_last_step == true){
+                        break;
+                    }else{
+                        val = val - r * step.quantity_buy;
+                    }
                 }
             }
+            return applied;
         }else{
             this.opts.steps.sort((a, b) => b.step - a.step);
             for(let step of this.opts.steps){
