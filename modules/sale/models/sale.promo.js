@@ -589,7 +589,7 @@ class SalePromo extends Model {
         }
     }
 
-    to_promo_code(val){
+    to_issue_code(val){
         return PromoProvider.to_issue_code(val);
     }
 
