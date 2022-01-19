@@ -32,6 +32,16 @@ class PromoProvider{
     static DISCOUNT = 2;
     static MANUAL_PROMO = 3; //sản phẩm KM tự thêm bằng tay
 
+    static to_issue_code(val){
+        switch(val){
+            case 1:
+            case 3:
+                return 1;
+            default:
+                return 0;
+        }
+    }
+
     applicable_lines(lines){
         return lines.filter(l => 
             l.promotion_status != PromoProvider.FREE_PRODUCT &&
@@ -570,6 +580,10 @@ class SalePromo extends Model {
             write: auth.MANAGE.id,
             delete: auth.MANAGE.id,
         }
+    }
+
+    to_promo_code(val){
+        return PromoProvider.to_issue_code(val);
     }
 
     async find_and_apply(order, lines){

@@ -991,6 +991,7 @@ class SaleOrder extends Model {
         const Liability = this.db.getModel('sale.liability', this.context);
         const LiabilityLine = this.db.getModel('sale.liability.line');
         const Payment = this.db.getModel('lia.customer.payment_detail');
+        const SalePromo = this.db.getModel('sale.promo');
 
         let blackhole = await Warehouse.search([['type', '=', 'blackhole']]);
         if (blackhole.length){
@@ -1046,7 +1047,7 @@ class SaleOrder extends Model {
                       quantity: l.quantity, 
                       price: l.price,
                       order_line_id: l.order_line_id,
-                      issue_code: l.promotion_status == 1 ? 1 : 0,
+                      issue_code: SalePromo.to_issue_code(l.promotion_status),
                     }
                 }),
                 type: 20,
