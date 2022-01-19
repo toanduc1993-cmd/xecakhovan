@@ -493,9 +493,15 @@ class SaleOrder extends Model {
             data.created_by = this.user.username;
             data.payment_status = payment_status.AWAIT;
         }
+        //kiem tra bang gia
+        const SalePrice = this.db.getModel('sale.price');
+        let is_sale_price_ok = await SalePrice.is_available(data.sale_price, data.owner);
+        if (!is_sale_price_ok){
+            throw new Error('E500: Vui lòng chọn bảng giá còn hạn sử dụng');
+        }
         //
         if (!(await StorerUser.has_access(data.owner))){
-            throw new Error('E001: Bạn không có quyền thực hiện với chủ hàng này');
+            throw new Error('E504: Bạn không có quyền thực hiện với chủ hàng này');
         }
         
         //before discount

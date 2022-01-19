@@ -182,6 +182,21 @@ class SalePrice extends Model {
         });
         return rs.rows;
     }
+
+    async is_available(id, owner){
+        let sp = await this.first([['id', '=', id]]);
+        if (!sp){
+            return false;
+        }
+        if (sp.storer && storer != owner) {
+            return false;
+        }
+        let now = moment();
+        if (moment(sp.effective_date).isAfter(now) || moment(sp.expires_date).isBefore(now)){
+            return false;
+        }
+        return true;
+    }
 }
 
 module.exports = SalePrice;
