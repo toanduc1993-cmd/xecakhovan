@@ -725,7 +725,12 @@ class SaleOrder extends Model {
                 for(let child of children){
                     let child_lines = await Line.search([['order_id', '=', child.id]], {
                         includes: ['product', 'unit'],
-                        fields: ['sale_order_line.*', 'product.code', 'product.name', 'unit.display_name', 'unit.rate', 'unit.factor']
+                        fields: ['sale_order_line.*', 
+                            'product.code', 'product.name', 
+                            'unit.display_name', 
+                            'unit.rate', 
+                            'unit.precision',
+                            'unit.factor']
                     });
                     record.children.push({
                         id: child.id,
@@ -736,7 +741,7 @@ class SaleOrder extends Model {
                         discount: child.o_discount,
                         _status: status._properties[child.o_status],
                         lines: child_lines.map(l => {
-                        l.unit_obj = {rate: l.unit_rate, factor: l.unit_factor}
+                        l.unit_obj = {rate: l.unit_rate, factor: l.unit_factor, precision: l.unit_precision}
                         return l;
                     })});
                     record.lines = record.lines.concat(child_lines);
@@ -744,10 +749,13 @@ class SaleOrder extends Model {
             }else{
                 let items = await Line.search([['order_id', '=', record.id]], {
                     includes: ['product', 'unit'],
-                    fields: ['sale_order_line.*', 'product.code', 'product.name', 'unit.display_name', 'unit.rate', 'unit.factor']
+                    fields: ['sale_order_line.*', 'product.code', 'product.name', 
+                        'unit.display_name', 
+                        'unit.precision', 
+                        'unit.rate', 'unit.factor']
                 });
                 record.lines = items.map(l => {
-                    l.unit_obj = {rate: l.unit_rate, factor: l.unit_factor}
+                    l.unit_obj = {rate: l.unit_rate, factor: l.unit_factor, precision: l.unit_precision}
                     return l;
                 });
             }

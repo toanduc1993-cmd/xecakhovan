@@ -107,13 +107,16 @@
     }
 
     fn.round = function(value, decimals) {
-        if (!decimals){
+        if (decimals != 0 && !decimals){
             decimals = 2;
         }
         return Number(Math.round(value+'e'+decimals)+'e-'+decimals);
     }
 
     fn.to_base_quantity = function (unit, quantity){
+        if (unit.factor == 1) {
+            return quantity;
+        }
         if (unit.factor > 1){
             return fn.round(quantity * unit.factor, 2);
         }else{
@@ -128,7 +131,11 @@
             q = base_quantity / unit.factor;
         }
         //TODO: precision is differ for each unit.
-        q = fn.round(q, 2);
+        let r = 2;
+        if (unit.precision || unit.precision == 0){
+            r = unit.precision;
+        }
+        q = fn.round(q, r);
         //make sure when convert back to base quantity, it will be the same.
         let b = fn.to_base_quantity(unit, q)
         if (b != base_quantity){

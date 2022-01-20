@@ -650,9 +650,12 @@ block script
         },
         unit_change: function(unit){
           if (this.unit.factor != unit.factor){
+            if (unit.precision != 0 && !unit.precision){
+              unit.precision = 2;
+            }
             let qty_base = $fn.to_base_quantity(this.unit, this.item.quantity);
             if (unit.factor == 1){
-              this.item.quantity = qty_base;
+              this.item.quantity = $fn.round(qty_base, unit.precision);
             }else{
               this.item.quantity = $fn.to_unit_quantity(unit, qty_base);
             }

@@ -175,14 +175,16 @@ tsvector_update_trigger(tsv, 'public.vn', name);
         }
         let units = await this.units().search([['product', '=', product]], {
             includes: ['unit'],
-            fields: ['unit.id', 'unit.display_name', 'unit.factor', 'unit.rate']
+            fields: ['unit.id', 'unit.display_name', 'unit.factor', 'unit.rate', 'unit.precision']
         });
         return units.map(u => {
-            u.id = u.unit_id;
-            u.name = u.unit_display_name;
-            u.factor = u.unit_factor;
-            u.rate = u.unit_rate;
-            return u;
+            return {
+                id: u.unit_id,
+                name: u.unit_display_name,
+                factor: u.unit_factor,
+                rate: u.unit_rate,
+                precision: u.unit_precision,
+            };
         })
     }
 
