@@ -13,7 +13,8 @@ class ResourceUnit extends Model {
             symbol: {datatype: "VARCHAR(10)", required: true},
             factor: {datatype: DATATYPES.FLOAT, required: true},
             rate: {datatype: DATATYPES.FLOAT, required: true},
-            category_id: {datatype: DATATYPES.INTEGER, relationship: {to: 'res_unit_category', model: categories, ondelete: "CASCADE"}}
+            category_id: {datatype: DATATYPES.INTEGER, relationship: {to: 'res_unit_category', model: categories, ondelete: "CASCADE"}},
+            precision: {datatype: DATATYPES.SMALLINT, label: 'Số thập phân', default: 2},
         }, db)
         this.categories = categories;
         this._query_search_fields = ['code', 'display_name'];
