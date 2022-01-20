@@ -649,14 +649,15 @@ block script
           }
         },
         unit_change: function(unit){
-          let q = this.item.quantity;
-          if (this.unit.factor > 1){
-              q = q * this.unit.factor;
-          }else{
-              q = q / this.unit.rate;
+          if (this.unit.factor != unit.factor){
+            let qty_base = $fn.to_base_quantity(this.unit, this.item.quantity);
+            if (unit.factor == 1){
+              this.item.quantity = qty_base;
+            }else{
+              this.item.quantity = $fn.to_unit_quantity(unit, qty_base);
+            }
           }
           this.unit = unit;
-          this.item.quantity = to_unit_quantity(unit, q);
           if (this.item.base_price){
             if (unit.factor != 1){
               this.item.price = $fn.round(this.item.base_price * unit.factor, 2);
