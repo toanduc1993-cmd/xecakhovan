@@ -657,10 +657,11 @@ block script
           }
           this.unit = unit;
           this.item.quantity = to_unit_quantity(unit, q);
-          if (unit.factor != 1){
-            //convert price
-            if (this.item.base_price){
+          if (this.item.base_price){
+            if (unit.factor != 1){
               this.item.price = $fn.round(this.item.base_price * unit.factor, 2);
+            }else{
+              this.item.price = this.item.base_price;
             }
           }
         },
