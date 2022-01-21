@@ -117,8 +117,8 @@ class SaleOrder extends Model {
             support: {datatype: DATATYPES.INTEGER, label: 'Phụ trách', relationship: {model: 'res.party'}},
             owner: {datatype: DATATYPES.INTEGER, required, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
             notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú'},
-            total_cost: {datatype: DATATYPES.FLOAT, label: 'Giá trị', default: 0},
-            total_receivable: {datatype: DATATYPES.FLOAT, label: 'Phải thu', default: 0},
+            total_cost: {datatype: DATATYPES.FLOAT, label: 'Giá trị', default: 0, required},
+            total_receivable: {datatype: DATATYPES.FLOAT, label: 'Phải thu', default: 0, required},
             received: {datatype: DATATYPES.FLOAT, label: 'Đã thu', default: 0},
             cod_amount: {datatype: DATATYPES.FLOAT, label: 'Giá trị COD', default: 0},
         }, db);
