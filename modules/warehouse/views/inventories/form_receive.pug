@@ -156,6 +156,8 @@ block main
                     th(style="min-width: 80px;") Đơn giá
                     th(style="min-width: 120px;", v-if="!(cols.loc_from && cols.loc_from.hide)") Từ Vị trí
                     th(style="min-width: 100px;", v-if="!(cols.location && cols.location.hide)") Vị trí 
+                    th Trọng lượng (kg)
+                    th Số kiện 
                     th(style="min-width: 140px;", v-if="!(cols.ship_date && cols.ship_date.hide)") Ngày xuất thực tế
                     th(style="min-width: 140px;") Ngày nhận thực tế
                     th Mã Thùng
@@ -201,6 +203,8 @@ block main
                         v-model="item.loc_from", style="height: 100%")
                     td.editable(v-if="!(cols.location && cols.location.hide)")
                       model-select(model="wh.location", v-model="item.location", label="name", :domains="locationDomains")
+                    td {{item.qty_base * item.product_weight | number}} 
+                    td {{item.qty_box | number}}
                     td.editable(v-if="!(cols.ship_date && cols.ship_date.hide)")
                       date-picker(v-model="item.ship_date")
                     td.editable
@@ -232,6 +236,8 @@ block main
                     td(v-if="!(cols.location && cols.location.hide)", :class='{editable: item.status==2}')
                       span(v-if="item.status!=2") {{item.location_name}}
                       model-select(model="wh.location", v-model="item.location", label="name", :domains="locationDomains", v-if="item.status==2")
+                    td {{item.qty_base * item.product_weight | number}} 
+                    td {{item.qty_box | number}}
                     td(v-if="!(cols.ship_date && cols.ship_date.hide)") {{item.ship_date | date}}
                     td {{item.receive_date | date}}
                     td {{item.container_box}}
