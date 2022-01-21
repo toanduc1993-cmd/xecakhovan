@@ -35,8 +35,6 @@ block subheader
           i.flaticon2-lorry
           | Xuất kho
         |&nbsp;&nbsp;&nbsp;&nbsp;
-        button.btn.btn-icon.btn-danger(@click="line_cancel", title="Hủy")
-          i.fa.fa-ban
         button.btn.btn-icon.btn-danger(@click="line_delete()", title="Xóa dòng", :disabled="!editable")
           i.flaticon2-trash
         .dropdown.dropdown-inline()
@@ -48,6 +46,10 @@ block subheader
                 a.kt-nav__link(href='#', @click="dl_genbarcode_show")
                   i.kt-nav__link-icon.fa.fa-barcode
                   span.kt-nav__link-text Barcode
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="line_cancel")
+                  i.kt-nav__link-icon.fa.fa-ban
+                  span.kt-nav__link-text Hủy dòng đã chọn
               li.kt-nav__item
                 a.kt-nav__link(href='#', @click="remove")
                   i.kt-nav__link-icon.flaticon2-trash
@@ -784,7 +786,8 @@ block script
           }
           if (this.busy) return;
           this.busy = true;
-          var res = await $fn.model.execute(this.modelId, 'cancel', [this.model.id, lines]);
+          var res = await this.$execute(this.modelId, 'cancel', [this.model.id, lines], {confirm: {title: 'Hủy dòng đã chọn?'}});
+          res = res.body;
           this.busy = false;
           if (res.ok){
             toastr.success(res.message);
