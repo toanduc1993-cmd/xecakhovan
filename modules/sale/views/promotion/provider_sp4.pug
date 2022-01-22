@@ -61,9 +61,9 @@ script(type="text/x-tempalte", id="chinh_sach_gia")
           tbody
             tr(v-for="item,i in config.steps")
               td.editable 
-                input.form-control(type="text", v-model="item.step", @change="onchange")
+                cleave.form-control(numeral="true", v-model="item.step", @change="onchange")
               td.editable 
-                input.form-control(type="text", v-model="item.value", @change="onchange")
+                cleave.form-control(numeral="true", v-model="item.value", @change="onchange")
               td 
                 a(href="javascript:;", @click="step_del(i)") Xóa
         button.btn.btn-primary(@click="step_add") Thêm

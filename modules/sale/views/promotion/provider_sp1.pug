@@ -67,14 +67,14 @@ script(type="text/x-tempalte", id="mua_sp_tang_sp")
             .input-group 
               .input-group-prepend 
                 span.input-group-text Tặng
-              input.form-control(type="text", v-model="config.rate_get", @change="onchange")
+              cleave.form-control(numeral="true", v-model="config.rate_get", @change="onchange")
               .input-group-append
                 span.input-group-text {{unit_name}}
           .col
             .input-group 
               .input-group-prepend 
                 span.input-group-text Khi mua
-              input.form-control(type="text", v-model="config.rate_buy", @change="onchange")
+              cleave.form-control(numeral="true", v-model="config.rate_buy", @change="onchange")
               .input-group-append
                 span.input-group-text {{buy_unit}}
       .form-group(v-show="config.promo == 'step'") 
@@ -87,9 +87,9 @@ script(type="text/x-tempalte", id="mua_sp_tang_sp")
           tbody
             tr(v-for="item,i in config.steps")
               td.editable 
-                input.form-control(type="text", v-model="item.step", @change="onchange")
+                cleave.form-control(numeral="true", v-model="item.step", @change="onchange")
               td.editable 
-                input.form-control(type="text", v-model="item.quantity", @change="onchange")
+                cleave.form-control(numeral="true", v-model="item.quantity", @change="onchange")
               td 
                 a(href="javascript:;", @click="step_del(i)") Xóa
       .form-group(v-show="config.promo == 'step_rate'") 
@@ -103,11 +103,11 @@ script(type="text/x-tempalte", id="mua_sp_tang_sp")
           tbody
             tr(v-for="item,i in config.steps")
               td.editable 
-                input.form-control(type="text", v-model="item.step", @change="onchange")
+                cleave.form-control(numeral="true", v-model="item.step", @change="onchange")
               td.editable 
-                input.form-control(type="text", v-model="item.quantity", @change="onchange")
+                cleave.form-control(numeral="true", v-model="item.quantity", @change="onchange")
               td.editable 
-                input.form-control(type="text", v-model="item.quantity_buy", @change="onchange")
+                cleave.form-control(numeral="true", v-model="item.quantity_buy", @change="onchange")
               td 
                 a(href="javascript:;", @click="step_del(i)") Xóa
         button.btn.btn-primary(@click="step_add") Thêm

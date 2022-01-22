@@ -43,11 +43,11 @@ script(type="text/x-tempalte", id="mua_sp_tang_sp_02")
           tbody
             tr(v-for="item,i in config.steps")
               td.editable 
-                input.form-control(type="text", v-model="item.step", @change="onchange")
+                cleave.form-control(numeral="true", v-model="item.step", @change="onchange")
               td.editable 
                 model-search(model="product", label="display_name", v-model="item.product", @change="onchange")
               td.editable 
-                input.form-control(type="text", v-model="item.quantity", @change="onchange")
+                cleave.form-control(numeral="true", v-model="item.quantity", @change="onchange")
               td.editable 
                  model-select(model="product", v-model="item.unit", :domains="item.product", 
                   @change="unit_change",
