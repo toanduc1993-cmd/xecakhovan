@@ -156,7 +156,7 @@ block main
                     th(style="min-width: 140px;", v-if="!(cols.expired_date && cols.expired_date.hide)") HSD
                     th(style="min-width: 140px;", v-if="!(cols.expired_date && cols.expired_date.hide)") NSX
                     th(style="min-width: 80px;") Đơn giá
-                    th(style="min-width: 120px;", v-if="!(cols.loc_from && cols.loc_from.hide)") Từ Vị trí
+                    th(v-if="!(cols.loc_from && cols.loc_from.hide)") Từ Vị trí
                     th Trọng lượng (kg)
                     th Số kiện 
                     th Mã vụ việc
@@ -200,10 +200,11 @@ block main
                       date-picker(v-model="item.mfg_date")
                     td.editable
                       cleave(v-model.number="item.price", numeral="true").text-right
-                    td.editable(v-if="!(cols.loc_from && cols.loc_from.hide)")
+                    td(v-if="!(cols.loc_from && cols.loc_from.hide)")
                       location-picker(:warehouse="model.source", :product="item.product", 
                         @allocated="on_allocated($event, item)",
                         :base-unit="item.base_unit",
+                        :quantity="item.qty_base",
                         v-model="item.loc_from", style="height: 100%")
                     td {{item.qty_base * item.product_weight | number}} 
                     td {{item.qty_box | number}}
