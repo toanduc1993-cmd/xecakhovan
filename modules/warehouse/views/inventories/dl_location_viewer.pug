@@ -12,12 +12,14 @@ script(type="text/x-template", id="tpl-location-viewer")
               th Số lượng
               th DVT
               th Hạn sử dụng
+              th Ngày nhập kho
           tbody
             tr(v-for="l in allocated")
               td {{l.id}}
               td {{l.qty_select}}
               td {{baseUnit.name}}
               td {{l.expired_date | date}}
+              td {{l.receive_date | datetime}}
       
       span(slot="footer")
         button.btn.btn-secondary(@click="visible = false") Đóng
