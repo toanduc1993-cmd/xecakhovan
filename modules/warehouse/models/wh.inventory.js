@@ -1417,6 +1417,7 @@ class WhInventory extends Model {
         const Product = this.db.getModel("product");
         const Unit = this.db.getModel('res.unit');
         const statuses = Object.values(this.statuses);
+        
         for(let i=0; i<records.length; i++){
             let record = records[i];
             let items = await this.lines().search([['inventory', '=', records[i].id]], {
@@ -1432,7 +1433,28 @@ class WhInventory extends Model {
                 item.qty_approved_unit = Unit.to_unit_quantity({factor: item.unit_factor, rate: item.unit_rate}, item.qty_approved);
                 item.base_unit = await Product.get_base_unit(item.product);
                 item.total = item.qty_approved * item.price;
+                item.shipped_from = [];
                 total_amount += item.qty_approved * item.price;
+                if (item.status == this.line_status.SHIPPED.id){
+                    let shipped_info = await this.lines().search(
+                        [['source.line', '=', item.id]], 
+                        {
+                            joins: [
+                                {to: 'wh.inventory.line.out', by: 'id', as: 'source', column: 'line_source'}
+                            ],
+                            fields: ['*', 'source.quantity']
+                        });
+                    console.log(shipped_info);
+                    item.shipped_from = shipped_info.map(line => {
+                        return {
+                            location: line.location,
+                            id: line.id,
+                            receive_date: line.receive_date,
+                            expired_date: line.expired_date,
+                            qty_select: line.source_quantity,
+                        }
+                    })
+                }
             }
             record.total_amount = total_amount;
             record.total_text = moneyToText(total_amount || 0);

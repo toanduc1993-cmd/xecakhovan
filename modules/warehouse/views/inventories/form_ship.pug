@@ -241,7 +241,13 @@ block main
                     td(v-if="!(cols.expired_date && cols.expired_date.hide)") {{item.expired_date | date}}
                     td(v-if="!(cols.expired_date && cols.expired_date.hide)") {{item.mfg_date | date}}
                     td.text-right {{item.price | number}}
-                    td(v-if="!(cols.loc_from && cols.loc_from.hide)") {{item.loc_from_name}}
+                    td
+                      location-viewer(
+                        :base-unit="item.base_unit",
+                        :quantity="item.qty_base",
+                        :location="item.loc_from_name",
+                        :allocated="item.shipped_from",
+                        )
                     td {{item.qty_base * item.product_weight | number}} 
                     td {{item.qty_box | number}}
                     td {{item.issue_code == 1 ? "KM" : "Bán"}}
@@ -324,6 +330,7 @@ block script
   include /components/partyInput
   include /components/addressInput
   include ./dl_location
+  include ./dl_location_viewer
   script(src="/vendors/vue-element/element.min.js")
   script(src="/vendors/perfect-scrollbar/perfect-scrollbar.min.js")
   script(src="/themes/metronic/app/components.js")
