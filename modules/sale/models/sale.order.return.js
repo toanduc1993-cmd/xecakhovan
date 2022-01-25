@@ -286,7 +286,10 @@ class SaleOrderReturn extends Model {
 
             if (order_return.subtract_amount > 0){
                 let lia = await SaleLia.first([['inventory', '=', order_return.inventory]]);
-                await Order._increase_payment(_client, order_return.order_id, -order_return.subtract_amount);
+                //tăng lại giá trị phải thu của đơn hàng
+                //vì khi trả hàng thì giảm giá trị phải thu.
+                //trước đây là thay đổi số tiền đã thu.
+                await Order._increase_receivable(_client, order_return.order_id, order_return.subtract_amount);
                 await SaleLia._increase_payment(_client, lia.id, -order_return.subtract_amount);
             }
             await _client.query("COMMIT");
