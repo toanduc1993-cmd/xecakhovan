@@ -880,7 +880,7 @@ block script
         async ship(){
           var lines = this.selected_lines().filter(l => l.selected && l.status == 11);
           if (this.model.operation == 5){
-            lines = this.selected_lines().filter(l => l.selected && l.status == 1);
+            lines = this.selected_lines().filter(l => l.selected && (l.status == 1 || l.status == 11));
           }
           if (lines.length == 0) 
           {
