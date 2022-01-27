@@ -196,7 +196,7 @@ block main
                       date-picker(v-model="item.mfg_date")
                     td.editable
                       cleave(v-model.number="item.price", numeral="true")
-                    td.editable(v-if="!(cols.loc_from && cols.loc_from.hide)")
+                    td
                       location-picker(:warehouse="model.source", :product="item.product", 
                         @allocated="on_allocated($event, item)",
                         :base-unit="item.base_unit",

@@ -15,12 +15,22 @@ const root = {
                                 code: inv.meta.btcom_v3_code,
                                 notes: inv.notes,
                                 meta: {
-                                    user: data.meta.user //currently no info
+                                    user: data.meta.user
                                 }
                             })
                         }
-                        
+                    }else if (inv.status == Inv.statuses.COMPLETED.id){
+                        if (inv.meta && inv.meta.btcom_v3_code){
+                            btcomv3.confirm_received({
+                                code: inv.meta.btcom_v3_code,
+                                notes: inv.notes,
+                                meta: {
+                                    user: data.meta.user
+                                }
+                            })
+                        }
                     }
+
                 } catch (error) {
                     console.log(error);
                 }
