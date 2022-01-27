@@ -125,6 +125,8 @@ class WhInventory extends Model {
             get_instock: auth.INV_INSTOCK.id,
             get_instock_details: auth.INV_INSTOCK.id,
             o_ship: auth.INV_SHIP.id,
+            o_transfer: auth.INV_SHIP.id,
+            o_receive: auth.INV_RECEIVE.id,
             o_cancel: auth.INV_CANCEL.id,
             history_return: auth.INV_RECEIVE.id,
             prepare_misa: auth.VIEW.id,
@@ -1088,6 +1090,118 @@ class WhInventory extends Model {
                 btcom_v3_code: data.reference,
             };
         }
+        //handle customer, address in case of api call
+        if (data.buyer && !data.buyer.id){
+            if (!data.buyer.shipto){
+                data.buyer.shipto = 1;
+            }
+            if (!data.buyer.customer){
+                const Customer = this.db.getModel('wh.customer');
+                let party = await Customer.first([['code', '=', data.buyer.code]]);
+                if (!party){
+                    party = await Customer.first([['contact_number', '=', data.buyer.phone]]);
+                }
+                if (party){
+                    data.buyer.customer = party.id;
+                    data.buyer.shipto = party.address || 1;
+                }else{
+                    data.buyer.customer = 1;
+                }
+            }
+        }
+        const Product = this.db.getModel('product');
+        for(let line of data.lines){
+            if (!line.product && line.product_code){
+                let product = await Product.first([['code', '=', line.product_code]], {include_base_unit: true});
+                if (product){
+                    line.product = product.id;
+                    line.unit = product.base_unit.id;
+                }
+            }
+            if (!line.unit){
+                let product = await Product.first([['id', '=', line.product]], {include_base_unit: true});
+                line.unit = product.base_unit.id;
+            }
+        }
+        return this.write(data, {
+            _shippable: true //dat trạng thái của các dòng là "chờ xuất kho" ngay khi mới tạo
+        });
+    }
+
+    //limitation with api call
+    //1. source and dest of each operation //check o ham write binh thuong
+    //2. note type
+    //3. owner
+    //4. status
+    /**
+     * Owner do it himself
+     * @param {*} data 
+     */
+     async o_receive(data){
+        data.operation = this.operations.RECEIVE.id;
+        data.type = 12;//Nhập trả lại
+        const Warehouse = this.db.getModel('wh.warehouse');
+        let blh = await Warehouse.search([['type', '=', 'blackhole']]);
+        data.source = blh[0].id;
+        delete data.carrier;
+        data.meta = {
+            prs_code: '', 
+            btcom_v3_code: data.reference,
+        };
+        //handle customer, address in case of api call
+        if (data.buyer && !data.buyer.id){
+            if (!data.buyer.shipto){
+                data.buyer.shipto = 1;
+            }
+            if (!data.buyer.customer){
+                const Customer = this.db.getModel('wh.customer');
+                let party = await Customer.first([['code', '=', data.buyer.code]]);
+                if (!party){
+                    party = await Customer.first([['contact_number', '=', data.buyer.phone]]);
+                }
+                if (party){
+                    data.buyer.customer = party.id;
+                    data.buyer.shipto = party.address || 1;
+                }else{
+                    data.buyer.customer = 1;
+                }
+            }
+        }
+        const Product = this.db.getModel('product');
+        for(let line of data.lines){
+            if (!line.product && line.product_code){
+                let product = await Product.first([['code', '=', line.product_code]], {include_base_unit: true});
+                if (product){
+                    line.product = product.id;
+                    line.unit = product.base_unit.id;
+                }
+            }
+            if (!line.unit){
+                let product = await Product.first([['id', '=', line.product]], {include_base_unit: true});
+                line.unit = product.base_unit.id;
+            }
+        }
+        return this.write(data);
+    }
+
+    //limitation with api call
+    //1. source and dest of each operation //check o ham write binh thuong
+    //2. note type
+    //3. owner
+    //4. status
+    /**
+     * Owner do it himself
+     * @param {*} data 
+     */
+     async o_transfer(data){
+        data.operation = this.operations.INTERNAL.id;
+        data.type = 50;//xuat dieu chuyen noi bo
+        //TODO: destination and source
+        delete data.carrier;
+        data.meta = {
+            btcom_v3_code: data.reference,
+        };
+        
         //handle customer, address in case of api call
         if (data.buyer && !data.buyer.id){
             if (!data.buyer.shipto){
