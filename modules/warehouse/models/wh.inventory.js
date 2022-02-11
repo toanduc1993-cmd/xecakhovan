@@ -1549,7 +1549,7 @@ class WhInventory extends Model {
                 item.total = item.qty_approved * item.price;
                 item.shipped_from = [];
                 total_amount += item.qty_approved * item.price;
-                if (item.status == this.line_status.SHIPPED.id){
+                if (item.loc_from){
                     let shipped_info = await this.lines().search(
                         [['source.line', '=', item.id]], 
                         {
@@ -1558,7 +1558,6 @@ class WhInventory extends Model {
                             ],
                             fields: ['*', 'source.quantity']
                         });
-                    console.log(shipped_info);
                     item.shipped_from = shipped_info.map(line => {
                         return {
                             location: line.location,
