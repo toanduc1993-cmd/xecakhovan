@@ -102,7 +102,12 @@ class SaleLiability extends Model {
         }
         return rs.rows[0];
     }
-
+    validate(data, insert){
+        if (data.amount < 0){
+            throw new Error('Không thể tạo phiếu công nợ âm');
+        }
+        return super.validate(data, insert);
+    }
     async write(data, options){
         const Line = this.db.getModel('sale.liability.line', this.context);
         const Sequence = this.db.getModel('res.sequence', this.context);
