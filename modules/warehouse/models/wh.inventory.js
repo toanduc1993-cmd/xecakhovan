@@ -520,76 +520,78 @@ class WhInventory extends Model {
         let changes = [];
         //try to ship each line. _fifo will make sure the instock is sufficient
         let _client = await this.pool.connect();
-        for(let line of lines){
-            try{
-                await _client.query("BEGIN");
-                let _line = line;
-                //need to read again from database to make sure data integrity
-                let _current = await this.lines().findById(line.id);
-                //let unit = await Unit.findById(line.unit);
-                //line.qty_approved = Unit.to_base_quantity(unit, line._approved);
-                if (line.qty_approved == _current.qty_base){
-                    await this.lines().write({
-                        id: line.id, 
-                        status: this.line_status.SHIPPED.id,
-                        qty_approved: line.qty_approved,
-                        loc_from: line.loc_from,
-                        ship_date: line.ship_date || effective_date,
-                    }, {_client});
-                    _line = _current;
-                    _line.loc_from = line.loc_from;
-                    _line.qty_approved = line.qty_approved;
-                }else if (line.qty_approved < _current.qty_base){
-                    let remain = _current.qty_base - line.qty_approved;
-                    let planned_unit = await Unit.findById(_current.unit);
-                    //update old row quantity
-                    await this.lines().write({
-                        id: line.id, 
-                        //status: line.status, do not change.
-                        qty_approved: 0,
-                        qty_base: remain, 
-                        quantity: Unit.to_unit_quantity(planned_unit, remain)}, {_client});
-                    let _new_line = Object.assign({}, _current);
-                    delete _new_line.id;
-                    _new_line.unit = line.unit;
-                    _new_line.qty_base = line.qty_approved;
-                    _new_line.qty_approved = line.qty_approved;
-                    _new_line.quantity = line._approved;
-                    _new_line.status = this.line_status.SHIPPED.id;
-                    _new_line.loc_from = line.loc_from;
-                    _new_line.ship_date = line.ship_date || effective_date;
-                    let rs = await this.lines().write(_new_line, {_client});
-                    _line = _new_line;
-                    _line.id = rs.id;
-                }else{
-                    throw new Error('Invalid quantity');
+        try {
+            for(let line of lines){
+                try{
+                    await _client.query("BEGIN");
+                    let _line = line;
+                    //need to read again from database to make sure data integrity
+                    let _current = await this.lines().findById(line.id);
+                    //let unit = await Unit.findById(line.unit);
+                    //line.qty_approved = Unit.to_base_quantity(unit, line._approved);
+                    if (line.qty_approved == _current.qty_base){
+                        await this.lines().write({
+                            id: line.id, 
+                            status: this.line_status.SHIPPED.id,
+                            qty_approved: line.qty_approved,
+                            loc_from: line.loc_from,
+                            ship_date: line.ship_date || effective_date,
+                        }, {_client});
+                        _line = _current;
+                        _line.loc_from = line.loc_from;
+                        _line.qty_approved = line.qty_approved;
+                    }else if (line.qty_approved < _current.qty_base){
+                        let remain = _current.qty_base - line.qty_approved;
+                        let planned_unit = await Unit.findById(_current.unit);
+                        //update old row quantity
+                        await this.lines().write({
+                            id: line.id, 
+                            //status: line.status, do not change.
+                            qty_approved: 0,
+                            qty_base: remain, 
+                            quantity: Unit.to_unit_quantity(planned_unit, remain)}, {_client});
+                        let _new_line = Object.assign({}, _current);
+                        delete _new_line.id;
+                        _new_line.unit = line.unit;
+                        _new_line.qty_base = line.qty_approved;
+                        _new_line.qty_approved = line.qty_approved;
+                        _new_line.quantity = line._approved;
+                        _new_line.status = this.line_status.SHIPPED.id;
+                        _new_line.loc_from = line.loc_from;
+                        _new_line.ship_date = line.ship_date || effective_date;
+                        let rs = await this.lines().write(_new_line, {_client});
+                        _line = _new_line;
+                        _line.id = rs.id;
+                    }else{
+                        throw new Error('Invalid quantity');
+                    }
+                    //neu được chỉ định trước.
+                    if (line._allocated && line._allocated.length){
+                        _line._allocated = line._allocated;
+                        await this._allocated(inv, _line, {_client});
+                    }else{
+                        //tu động lấy theo FIFO
+                        await this._fifo(inv, _line, {_client});
+                    }
+                    history.info.lines.push({id: _line.id, quantity: _line.qty_approved});
+                    changes.push(_line);
+                    await _client.query("COMMIT");
+                    _client.emit('committed');
+                }catch(e){
+                    await _client.query("ROLLBACK");
+                    //save history in case some lines are shipped.
+                    if (history.info.lines.length > 0){
+                        await History.write(history);
+                    }
+                    //push product back in queue?
+                    throw e;
                 }
-                //neu được chỉ định trước.
-                if (line._allocated && line._allocated.length){
-                    _line._allocated = line._allocated;
-                    await this._allocated(inv, _line, {_client});
-                }else{
-                    //tu động lấy theo FIFO
-                    await this._fifo(inv, _line, {_client});
-                }
-                history.info.lines.push({id: _line.id, quantity: _line.qty_approved});
-                changes.push(_line);
-                await _client.query("COMMIT");
-                _client.emit('committed');
-            }catch(e){
-                await _client.query("ROLLBACK");
-                //save history in case some lines are shipped.
-                if (history.info.lines.length > 0){
-                    await History.write(history);
-                }
-                //push product back in queue?
-                throw e;
-            }
-            finally{
-                _client.release();
-            }
+            }    
+        } catch (error) {
+            throw error;
+        } finally {
+            _client.release();
         }
-        _client.release();
         //update status to shipped or partly shipped
         await this._update_status(inv);
         await History.write(history);
