@@ -585,6 +585,9 @@ class WhInventory extends Model {
                 //push product back in queue?
                 throw e;
             }
+            finally{
+                _client.release();
+            }
         }
         _client.release();
         //update status to shipped or partly shipped
