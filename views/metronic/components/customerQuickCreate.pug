@@ -38,7 +38,7 @@ script(type="text/x-template" id="tplCustomerQuickCreate")
             button.btn.btn-default(type='button' data-dismiss='modal') Đóng
             button.btn.btn-primary(type='button', @click="_save") Lưu lại
 script.
-  var templateModel = { name: '', code: '', email: '', address: 0, contact_number: '' };
+  var templateModel = { name: '', code: '', email: '', address: null, contact_number: '' };
   Vue.component('customer-quick-create', {
     template: '#tplCustomerQuickCreate',
     props: ['value', 'readonly'],
