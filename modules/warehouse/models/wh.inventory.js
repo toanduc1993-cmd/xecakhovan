@@ -1671,7 +1671,45 @@ class WhInventory extends Model {
                         first_receive_date = item.receive_date;
                     }
                 }
+                
+                if (item.loc_from){
+                    let shipped_info = await this.lines().search(
+                        [['source.line', '=', item.id]], 
+                        {
+                            joins: [
+                                {to: 'wh.inventory.line.out', by: 'id', as: 'source', column: 'line_source'}
+                            ],
+                            fields: ['*', 'source.quantity']
+                        });
+                    item.shipped_from = shipped_info.map(line => {
+                        return {
+                            location: line.location,
+                            id: line.id,
+                            receive_date: line.receive_date,
+                            expired_date: line.expired_date,
+                            qty_select: line.source_quantity,
+                        }
+                    })
+                }                
+                
             }
+
+            // khai trien
+            let new_lines = [];
+            for(let line of items){
+                if (line.shipped_from.length > 0){
+                    for(let loc of line.shipped_from){
+                        new_lines.push(Object.assign({}, line, {     
+                            source_expired_date: loc.expired_date,
+                            source_qty_select: loc.qty_select,
+                            source_receive_date: loc.receive_date
+                        }));
+                    }
+                }else{
+                    new_lines.push(line);
+                }
+            }
+            items = new_lines;
             record.last_ship_date = last_ship_date;
             record.first_ship_date = first_ship_date;
             record.last_receive_date = last_receive_date;
