@@ -1,6 +1,5 @@
 const {Model, DATATYPES} = require('template-core').models;
 const {moneyToText, round} = require('template-core').utils;
-const { ControlScrollOrientation } = require('aspose.cells');
 const moment = require('moment');
 const auth = require('../auth');
 
