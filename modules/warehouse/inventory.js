@@ -78,8 +78,18 @@ ctrl.form = async function (req, res, next){
             blackhole = 0;
         }
         let view = 'warehouse:inventories/form';
-        if (operation_key == 'SHIP'){
-            view = 'warehouse:inventories/form_ship';
+        switch(operation.id){
+            case Inventory.operations.SHIP.id: 
+                view = 'warehouse:inventories/form_ship';
+                break;
+            case Inventory.operations.RECEIVE.id: 
+                view = 'warehouse:inventories/form_receive';
+                break;
+            case Inventory.operations.INTERNAL.id: 
+                view = 'warehouse:inventories/form_internal';
+                break;
+            default:
+                break;
         }
         res.render(view, {
             operation,

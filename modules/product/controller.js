@@ -6,15 +6,25 @@ ctrl.list = async function (req, res, next) {
     try {
         req.required(_actions.VIEW);
         let unit_category = await req.db.search('res.unit.category', [['code', '=', 'unit']]);
+        unit_category = unit_category[0] || {id: 0};
         if (req.query.id){
             res.render('product:product-detail', {
                 recordId: req.query.id,
             });
         }else{
             res.render('product:products', {
-                unit_category: unit_category[0].id || 0
+                unit_category: unit_category.id
             });
         }
+    } catch (e) {
+        next(e)
+    }
+}
+
+ctrl.view = async function (req, res, next) {
+    try {
+        req.required(_actions.VIEW);
+        res.render('product:product');
     } catch (e) {
         next(e)
     }
@@ -33,7 +43,7 @@ ctrl.price_history = async function (req, res, next){
 ctrl.unit = async function (req, res, next){
     try{
         req.required(_actions.VIEW_UNIT);
-        let units = await req.db.search('res.unit', [], {fields: ['id', 'code', 'name']})
+        let units = await req.db.search('res.unit', [])
         res.render('system:resources/unit', {
             units
         })
@@ -54,9 +64,7 @@ ctrl.unit_category = async function (req, res, next){
 ctrl.manufacturer = async function (req, res, next){
     try{
         req.required(_actions.VIEW_MANUFACTURER);
-        let units = await req.db.search('product.manufacturer', [], {fields: ['id', 'code', 'name']})
         res.render('product:manufacturer', {
-            units
         })
     }catch(e){
         next(e)
@@ -105,7 +113,7 @@ ctrl.supplier_products = async function(req, res, next){
     try{
         if (req.query.import){
             let model = req.db.getModel('supplier.product');
-            return res.render('system/import', {
+            return res.render('system:import', {
                 model: 'supplier.product',
                 columns: model.importable_fields()
             });

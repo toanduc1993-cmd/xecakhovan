@@ -49,3 +49,14 @@ td.editable .input-group-text{border: none;}
 .discussion img{
     max-width: 100%; max-height: 400px;
 }
+
+.product-search .el-select-dropdown__item {
+    height: 64px;
+    padding: 10px 20px;
+    line-height: 19px;
+}
+.kt-header__topbar .kt-badge { position: absolute; top: 15px; right: 0;}
+.cell-filter {display: none; position: absolute;}
+.my-datatable__cell:hover .cell-filter {display: inline-block;}
+.kt-badge.kt-badge--1{background: #72d0d2;}
+.kt-badge.kt-badge--2{background: #9aabff;}

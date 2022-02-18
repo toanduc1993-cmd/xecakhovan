@@ -6,7 +6,8 @@ class ProductCategory extends Model {
         super("product_manufacturer", {
             id: {pk: true, datatype: "serial"},
             name: {datatype: "VARCHAR(100)", required: true, label: "Tên"}
-        }, db)
+        }, db);
+        this._query_search_fields = ['name'];
     }
 
     permissions(){

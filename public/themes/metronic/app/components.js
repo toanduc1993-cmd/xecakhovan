@@ -15,7 +15,7 @@ Vue.component('search-box', {
   },
   data: function () {
     var dates = {
-      start: moment().add(-6, 'day').startOf('day').toDate(),
+      start: moment().add(-30, 'day').startOf('day').toDate(),
       end: moment().endOf('day').toDate()
     };
     if (this.daterange && typeof this.daterange === 'object'){
@@ -40,6 +40,7 @@ Vue.component('search-box', {
       domains: [],
       dates,
       busy: false,
+      all_time: false,
       fav: {
         name: '',
         saving: false,
@@ -126,6 +127,7 @@ Vue.component('search-box', {
         if (this.fav.items.find(i => i.name == this.fav.name)) return;
         this.fav.items.push({
           name: this.fav.name,
+          all_time: this.all_time,
           domains: this.domains
         });
         let key = 'searchbox.fav.' + location.pathname;  
@@ -141,6 +143,7 @@ Vue.component('search-box', {
     },
     fav_set(item){
       this.domains = item.domains.slice();
+      this.all_time = item.all_time || false;
       this.search();
     },
     fav_rm(item, event){
@@ -156,6 +159,9 @@ Vue.component('search-box', {
       var f = this.cols.find(f => f.name == args.field) || {
         label: args.field
       };
+      if (typeof args.value == 'string'){
+        args.value = args.value.trim();
+      }
       this.domains.push({
         label: f.label || f.name,
         field: args.field,
@@ -201,7 +207,7 @@ Vue.component('search-box', {
         }
         return [d.field, d.operator, d.value]
       });
-      let custom = this.customFields.filter(d => d.value).map(d => {
+      let custom = this.customFields.filter(d => d.value !== null && d.value !== '').map(d => {
         if (d.field == '|' || d.field == '&') return d.field;
         if (d.relationship && !d.value){
           d.value = 'NULL';
@@ -211,7 +217,7 @@ Vue.component('search-box', {
       if (custom.length > 0){
         domains = domains.concat(custom);
       }
-      if (this.daterange){
+      if (this.daterange && this.all_time != true){
         let f = ''
         if (typeof this.daterange === 'string'){
           f = this.daterange;
@@ -222,11 +228,13 @@ Vue.component('search-box', {
         domains.unshift([f, '<', this.dates.end]);
       }
       if (this.keyword){
+        this.keyword = this.keyword.trim();
         for(var i=0; i<this.searchFields.length-1; i++){
           domains.push("|")
         }
         for(var i=0; i<this.searchFields.length; i++){
-          domains.push([this.searchFields[i], 'ilike', this.keyword]);
+          let op = this.searchFields[i].indexOf('tsv') >= 0 ? 'tsplain' : 'ilike'
+          domains.push([this.searchFields[i], op, this.keyword]);
         }
       }
       if (this.dialog.field && this.dialog.value){
@@ -421,8 +429,8 @@ Vue.component('model-search', {
       var vm = this;
       if (this.busy) return;
       this.busy = true;
-      if (domains && domains != this.domains){
-        this.domains = domains;
+      if (!domains){
+        domains = this.domains;
       }
       let method = this.method;
       let payload = {
@@ -457,7 +465,7 @@ Vue.component('model-search', {
 
 Vue.component('model-view', {
   template: '<input type="text" :value="displaytext" readonly />',
-  props: ['value', 'modelid', 'label'],
+  props: ['value', 'modelid', 'model', 'label'],
   data: function () {
       var model = {};
       if (this.value) {
@@ -467,6 +475,7 @@ Vue.component('model-view', {
           busy: false,
           displaytext: "",
           disabled: this.disabled,
+          model_id: this.model || this.modelid,
       }
   },
   mounted: function () {
@@ -483,7 +492,7 @@ Vue.component('model-view', {
     remoteSearch: function(query, domains){
         var vm = this;
         let payload = {
-            model: vm.modelid,
+            model: vm.model_id,
             domains,
         }
         $fn.model.search(payload).then(function (res) {
@@ -852,7 +861,7 @@ Vue.component("daterange-subheader", {
         that.range = start.format('DD/MM');
       } else {
         that.title = "";
-        that.range = start.format('DD/MM') + ' - ' + end.format('DD/MM');
+        that.range = start.format('DD/MM/YYYY') + ' - ' + end.format('DD/MM/YYYY');
       }
       that.$emit('input', { start: start.startOf('day').toDate(), end: end.endOf('day').toDate() });
     }
@@ -862,7 +871,7 @@ Vue.component("daterange-subheader", {
       startDate: start,
       endDate: end,
       maxDate: moment(),
-      dateLimit: { days: 120 },
+      dateLimit: { days: 365 },
       opens: this.placement,
       ranges: {
         'Hôm nay': [moment(), moment()],
@@ -870,7 +879,9 @@ Vue.component("daterange-subheader", {
         '7 Ngày': [moment().subtract(6, 'days'), moment()],
         '30 Ngày': [moment().subtract(29, 'days'), moment()],
         'Tháng này': [moment().startOf('month'), moment().endOf('month')],
-        'Tháng trước': [moment().subtract(1, 'month').startOf('month'), moment().subtract(1, 'month').endOf('month')]
+        'Tháng trước': [moment().subtract(1, 'month').startOf('month'), moment().subtract(1, 'month').endOf('month')],
+        '6 Tháng': [moment().subtract(6, 'month'), moment()],
+        '1 Năm': [moment().subtract(12, 'month'), moment()],
       },
       locale: {
         applyLabel: 'Chọn',
@@ -926,7 +937,7 @@ Vue.component("daterange-future", {
       direction: KTUtil.isRTL(),
       startDate: start,
       endDate: end,
-      dateLimit: { days: 60 },
+      dateLimit: { days: 365 },
       opens: this.placement,
       ranges: {
         '7 Ngày': [moment(), moment().add(6, 'days')],
@@ -1044,7 +1055,7 @@ Vue.component("date-picker", {
 })
 
 Vue.component("datasource", {
-  template: '<div ref="self"><slot v-bind:items="display_items" :meta="meta" :sort="sort" :toggle_all="toggle_all" :all_checked="all_checked"></slot>' + 
+  template: '<div ref="self"><slot v-bind:items="display_items" :onfilter="onfilter" :column="column" :meta="meta" :sort="sort" :toggle_all="toggle_all" :all_checked="all_checked"></slot>' + 
   '<slot name="pager" :paging="paging" :read="read"><el-pagination layout="sizes, prev, pager, next" :total="paging.total" :current-page.sync="paging.page" :page-size.sync="paging.perpage" @current-change="page_change()" @size-change="page_change()"></el-pagination></slot>' + 
   '</div>',
   props: ['model', 'domains', 'options', 'perpage', 'url-read', 'method', 'readOnMount', 'onread'],
@@ -1088,7 +1099,12 @@ Vue.component("datasource", {
     sort: function(e){
       if (!this.options_.client_paging){
         if (e.direction != 'none'){
-          this.options.orderBy = e.field + " " + e.direction
+          if (Array.isArray(e.field)){
+            this.options.orderBy = e.field.slice();
+            this.options.orderBy[0] += ' ' + e.direction;
+          }else{
+            this.options.orderBy = e.field + " " + e.direction;
+          }
         }else{
           delete this.options.orderBy;
         }
@@ -1131,7 +1147,7 @@ Vue.component("datasource", {
     },
     export: function(){
       if (this.busy) return;
-      var params = {model: this.model}
+      var params = {model: this.model, options: this.options}
       if (this.all_checked){
         params.domains = this.domains;
       }else{
@@ -1142,24 +1158,40 @@ Vue.component("datasource", {
         }
       }
       this.busy = true;
-      var filename = this.model + "-" + moment().format("YYYYMMDD-HHmmss") + ".csv";
+      var filename = this.model + "-" + moment().format("YYYYMMDD-HHmmss") + ".xlsx";
       var vm = this;
       if (this.method){
         params.method = this.method;
       }
-      this.$http.post(resources.EXPORT, params).then(function(res){
-          var blob = new Blob([res.body], {type: 'text/csv'});
-          var link = document.createElement('a');
-          link.href = window.URL.createObjectURL(blob);
-          link.download = filename;
-          link.click();
+      params.filetype = 'xlsx';
+      this.$http.post(resources.EXPORT, params, {responseType: 'blob'}).then(function(res){
           vm.busy = false;
+          res.blob().then((blob, e) => {
+            var link = document.createElement('a');
+            link.href = window.URL.createObjectURL(blob);
+            link.download = filename;
+            link.click();
+          })
           return true;
       }).catch(function(res){
           toastr.error(res.message || "failed");
           vm.busy = false;
           return false;
       });
+    },
+    column(name){
+      if (!Array.isArray(this.meta.columns)) return null;
+      return this.meta.columns.find(c => c.name == name)
+    },
+    onfilter(column, value){
+      let domain = this.domains.find(d => d[0] == column);
+      if (domain){
+        domain[1] = '=';
+        domain[2] = value;
+        this.read();
+      }else{
+        this.domains.push([column, '=', value])
+      }
     },
     select_all(val){
       this.all_checked = val;
@@ -1209,6 +1241,7 @@ Vue.component("datasource", {
       })
     },
     read: function(domains){
+      if (!this.model) return;
       if (this.busy) return;
       this.busy = true;
       this._block();
@@ -1284,12 +1317,13 @@ Vue.component("datasource", {
 })
 
 Vue.component("print-dialog", {
-  template: '<span v-if="hastemplate"><button class="btn btn-icon btn-secondary" :title="title" @click="dialog=true"><i class="fa fa-print"></i></button>'+
-  '<el-dialog append-to-body :title="title" :visible.sync="dialog" width="30%"><div class="form-group"><select class="form-control" v-model="template">'+
-  '<option v-for="t in templates" :value="t.id">{{t.name}}</option></select></div><span class="dialog-footer" slot="footer">'+
-  '<button class="btn btn-secondary" @click="cancel">Cancel</button><button class="btn btn-primary kt-margin-l-10" @click="_print(1)">Excel</button>'+
-  '<button class="btn btn-primary kt-margin-l-10" @click="_print(2)">PDF</button></span></el-dialog>'+
-  '</span>',
+  template: `<span v-if="hastemplate"><button class="btn btn-icon btn-secondary" :title="title" @click="dialog=true"><i class="fa fa-print"></i></button>
+  <el-dialog append-to-body :title="title" :visible.sync="dialog" width="30%"><div class="form-group"><select class="form-control" v-model="template">
+  <option v-for="t in templates" :value="t.id">{{t.name}}</option></select></div><span class="dialog-footer" slot="footer">
+  <button class="btn btn-secondary" @click="cancel">Cancel</button><button class="btn btn-primary kt-margin-l-10" @click="_print(1)">Excel</button>
+  <button class="btn btn-primary kt-margin-l-10" @click="_print(2)">PDF</button>
+  <button class="btn btn-primary kt-margin-l-10" @click="_print(3)">Print</button></span></el-dialog>
+  </span>`,
   props: ['model', 'title', 'category', 'recordid', 'onprint', 'args'],
   data: function(){
     return {
@@ -1318,32 +1352,40 @@ Vue.component("print-dialog", {
       this.dialog = true;
     },
     _print: function(f){
-      this.dialog = false;
+      toastr.info('Đang tải file, vui lòng chờ...')
       if (this.onprint && typeof this.onprint == 'function'){
         return this.onprint(this.template, f == 2 ? 'pdf' : 'excel');
       }
-
       if (!this.recordid){return}
       var format = "excel";
-      const link = document.createElement('a');
-      if (f == 2) {
-        format = "print";
-        link.setAttribute('target', '_blank');
-      }else{
-        link.setAttribute('download', '');
-      }
-      link.href = "/system/model/print?model=" + this.model + "&id=" + this.recordid + "&template=" + this.template + "&format=" + format;
+      var base_url = "/system/model/print?model=" + this.model + "&id=" + this.recordid + "&template=" + this.template;
       if (this.args){
         let extra = [];
         for(let arg in this.args){
           extra.push(arg + '=' + this.args[arg]);
         }
         if (extra.length > 0){
-          link.href += '&' + extra.join('&');
+          base_url += '&' + extra.join('&');
         }
       }
+      const link = document.createElement('a');
+      switch(f){
+        case 3: 
+        printJS(base_url + "&format=pdf");
+        return;
+        break;
+        case 2: 
+        format = "pdf";
+        break;
+        default:
+          format="excel";
+          link.setAttribute('download', '');
+          break;
+      }
+      link.href = base_url + "&format=" + format;
       document.body.appendChild(link)
       link.click();
+      this.dialog = false;
     },
     read: function(domains){
       var vm = this;
@@ -1506,6 +1548,7 @@ Vue.component('cleave', {
       default: () => ({})
     },
     numeral: {type: Boolean, default: false},
+    vnstyle: {type: Boolean, default: true},
     raw: {
       type: Boolean,
       default: true
@@ -1515,6 +1558,15 @@ Vue.component('cleave', {
     return {
       cleave: null,
       onValueChangedFn: null,
+    }
+  },
+  created(){
+    if (this.vnstyle){
+      this.options.numeralDecimalMark = ',';
+      this.options.delimiter = '.';
+      if (typeof this.value == 'number'){
+        this.value = $fn.format.number(this.value, '0.[000000]')
+      }
     }
   },
   mounted() {
@@ -1593,6 +1645,27 @@ Vue.component("file-input", {
         vm.onchange();
       })
     }
+    //end of methods
+  }
+})
+Vue.component("label-money", {
+  template: '<span :class="_cls">{{$fn.format.money(value)}}</span>',
+  props: {
+    value: {type: Number}
+  },
+  data: function(){
+    return {
+    }
+  },
+  computed: {
+    _cls: function(){
+      return {
+        'text-success': this.value >= 0,
+        'text-danger': this.value < 0,
+      }
+    }
+  },
+  methods: {
     //end of methods
   }
 })

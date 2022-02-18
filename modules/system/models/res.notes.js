@@ -52,7 +52,7 @@ class ResNotes extends Model {
                 receiver: follower.userid,
                 is_read: false,
                 target_url: note.ref_url,
-                meta: { model: 'res.note', from_oid: id}
+                meta: { model: 'res.note', from_oid: id, url: note._url}
             }).catch(e => {
                 console.log(e);
             });
@@ -86,6 +86,8 @@ class ResNotes extends Model {
                 });
             }
         }
+        opts = opts || {};
+        args._url = opts.url;
         this.might_follow(args, this.user);
         this.notify_thread_follower(args, this.user)
         //lets find mentions

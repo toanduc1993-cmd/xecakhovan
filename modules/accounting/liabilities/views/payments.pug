@@ -1,0 +1,188 @@
+extends /layout 
+block vars
+  - var title  = "Phiếu thanh toán"
+  - var modelId = "lia.customer.payment"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      search-box(model=modelId, v-model="domains", :search-fields="search_fields", ref="searchbox")
+      button.btn.btn-primary(@click="search") Xem
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="dlpay_show")
+                  i.kt-nav__link-icon.flaticon-add
+                  span.kt-nav__link-text Tạo phiếu TT
+              li.kt-nav__separator
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="_export")
+                  i.kt-nav__link-icon.flaticon2-download-symbol
+                  span.kt-nav__link-text Export
+              
+
+block main
+  .row
+    .col
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title #{title}
+          .kt-portlet__head-toolbar 
+            .kt-portlet__head-actions
+        .kt-portlet__body.kt-portlet__body--fit
+          .kt-section
+            .kt-section__content.my-datatable
+              datasource(model=modelId, :domains="domains", ref="datasource", :options="options")
+                template(v-slot:default="data")
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th(is="sorting-cell", title="ID", field="id", @sorting="data.sort")
+                        th(is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
+                        th(is="sorting-cell", title="Chủ hàng", field="owner", @sorting="data.sort")
+                        th(is="sorting-cell", title="Tên KH", field="customer_name", @sorting="data.sort")
+                        th(is="sorting-cell", title="Mã KH", field="customer_code", @sorting="data.sort")
+                        th(is="sorting-cell", title="Số tiền", field="amount", @sorting="data.sort").text-right
+                        th(is="sorting-cell", title="Ghi chú", field="notes", @sorting="data.sort")
+                        th
+                    tbody
+                      tr(v-for="item in data.items", :class="{'table-primary': item.selected}", @click="dlview_show(item)").pointer
+                        td {{item.id}}
+                        td {{item.code}}
+                        td {{item.owner_name}}
+                        td {{item.customer_name}}
+                        td {{item.customer_code}}
+                        td.text-right {{$fn.format.number(item.amount)}}
+                        td {{item.notes}}
+    
+  #dl_view.modal(data-backdrop='static', aria-hidden='false')
+    .modal-dialog.modal-lg
+      .modal-content
+        .modal-header
+          h5.modal-title Chi tiết phiếu thanh toán {{dlview.item ? dlview.item.code : ''}}
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+          .my-datatable
+            datasource(model="lia.customer.payment_detail", :domains="dlview.domains", ref="dlview_datasource", :options="dlview.options")
+              template(v-slot:default="data")
+                table.table.table-striped.table-hover
+                  thead.my-datatable__head
+                    tr.heading(role='row')
+                      th(is="sorting-cell", title="Tham chiếu", field="reference", @sorting="data.sort")
+                      th(is="sorting-cell", title="Giá trị", field="amount", @sorting="data.sort").text-right
+                  tbody
+                    tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                      td {{item.reference}}
+                      td.text-right {{$fn.format.number(item.amount)}}
+        .modal-footer
+          button.btn.btn-danger(type='button', @click="cancel") Hủy phiếu
+          button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+  #dl_payment.modal(data-backdrop='static', aria-hidden='false')
+    .modal-dialog.modal-xl
+      .modal-content
+        .modal-header
+          h5.modal-title Tạo phiếu Thanh toán
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+          customer-payment-direct(ref="dlpayment")          
+        .modal-footer
+          button.btn.btn-success(type='button', @click="dlpay_pay") Thanh toán
+          button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  link(rel='stylesheet', href='/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.css')
+block script
+  include /components/searchBox
+  script(src="/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.js")
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  include ./customer
+  include ./customer_payment_direct
+  include ./return_payment
+  script.
+    var templateModel = { };
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        search_fields: ['customer.name', 'customer.code'],
+        domains: [['deleted', '=', false]],
+        options: {
+          joins: [
+            {to: 'wh.customer', as: 'customer', by: 'customer'},
+            {to: 'wh.storer', as: 'owner', by: 'owner'},
+          ],
+          fields: ['*', 'customer.name', 'customer.code', 'customer.contact_number', 'owner.name']
+        },
+        customer: 0,
+        dlview: {
+          domains: [],
+          options: {},
+          item: null,
+        }
+      },
+      computed: {
+      },
+      mounted: function(){
+        this.search();
+      },
+      methods: {
+        dlpay_show(){
+          $('#dl_payment').modal('show');
+        },
+        dlpay_pay(){
+          this.$refs.dlpayment.pay();
+        },
+
+        dlview_show(item){
+          this.dlview.domains = [['payment', '=', item.id]];
+          this.dlview.item = item;
+          $('#dl_view').modal('show');
+        },
+        cancel(){
+          let vm = this;
+          Swal.fire({
+            title: 'Chắc chắn hủy?',
+            text: 'Bạn đang thực hiện hủy phiếu thanh toán ' + this.dlview.item.code,
+            type: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Đồng ý!',
+            cancelButtonText: 'Hủy'
+          }).then((result) => {
+            if (result.value) {
+              vm.$execute('lia.customer.payment', 'cancel', [vm.dlview.item.id]).then(res => {
+                if (res.body.ok){
+                  toastr.success('Thành công');
+                  $('#dl_view').modal('hide');
+                  vm.search();
+                }else{
+                  toastr.error(res.body.message);
+                }
+              }).catch(res => {
+                  toastr.error(res.body.message);
+              })
+            }
+          })
+        },
+        search: function(){
+          this.$refs.datasource.read();
+        },
+        _export: function(){
+          this.$refs.datasource.export();
+        },
+        url_po(item){
+          return `#{url("pu-orders-form")}?id=${item.order_id}`;
+        },
+        url_order(item){
+          return `#{url("sale-orders-form")}?id=${item.order_id}`;
+        },
+        edit: function(item){
+        },
+      }
+    });

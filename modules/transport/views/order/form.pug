@@ -111,7 +111,7 @@ block main
                           span
                   .form-group
                     label Thu hộ
-                    cleave.form-control(:options="{numeral: true}", v-model="model.cod_amount")
+                    cleave.form-control(numeral="true", v-model="model.cod_amount")
                   .form-group 
                     label Đã thu: 
                       strong {{model.cod_collected | number}}
@@ -145,9 +145,9 @@ block main
                     td.editable
                       input(v-model="item.product", :readonly="!!item.wh_sources")
                     td.editable
-                      input(v-model.number="item.quantity", :readonly="!!item.wh_sources")
+                      cleave(v-model.number="item.quantity", numeral="true", :readonly="!!item.wh_sources")
                     td.editable
-                      input(v-model.number="item.price", :readonly="!!item.wh_sources")
+                      cleave(v-model.number="item.price", numeral="true", :readonly="!!item.wh_sources")
                     td.editable
                       input(v-model.number="item.weight")
                     td.editable

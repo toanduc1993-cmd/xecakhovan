@@ -1,6 +1,5 @@
 const utils = require('../utils');
 const moment = require('moment');
-const { option } = require('yargs');
 
 const DATATYPES = {
     SERIAL: "serial",
@@ -16,6 +15,7 @@ const DATATYPES = {
     FLOAT: "FLOAT",
     JSON: "JSON",
     PERCENT: "NUMERIC(4,2)",
+    TSVECTOR: "TSVECTOR",
 }
 /**
  * Copy from pg source code
@@ -25,6 +25,9 @@ const DATATYPES = {
 function escapeIdentifier(str) {
     return utils.escapeIdentifier(str);
 }
+
+const ALLOW_FUNCTIONS = ['max', 'min', 'sum', 'avg', 'count'];
+
 class Model {
     constructor(tableName, fields, db) {
         this.pool = db.pool;
@@ -35,9 +38,11 @@ class Model {
         this.fields.updated_at = { datatype: DATATYPES.TIMESTAMPTZ, required: true, importable: false, label: "Ngày cập nhật", default: 'NOW()' }
         this.fields.created_at = { datatype: DATATYPES.TIMESTAMPTZ, required: true, importable: false, label: "Ngày tạo", default: 'NOW()' }
         this.columns = Object.keys(fields);
-        this.selectable = Object.keys(fields);
         this.primaryKeys = [];
 
+        //selectable is deprecated.
+        //planned removed in next 3 version.
+        this.selectable = Object.keys(fields);
         this.selectable.push(`${tableName}.*`);
         for (let c of this.columns) {
             let field = this.fields[c];
@@ -66,7 +71,7 @@ class Model {
     }
 
     importable_fields() {
-        return this.columns.map(c => {
+        return this.columns.filter(c => !c.computed).map(c => {
             if (this.fields[c].importable !== false) {
                 return {
                     field: c, label: this.fields[c].label || c,
@@ -78,7 +83,7 @@ class Model {
     }
 
     get_fields(opts) {
-        let fields = this.columns.map(c => {
+        let fields = this.columns.filter(c => !c.computed).map(c => {
             let f = this.fields[c];
             let r = {
                 name: c,
@@ -89,6 +94,7 @@ class Model {
             }
             if (f.relationship && f.relationship.model) {
                 r.relationship = f.relationship.model.name;
+                r.relationship_label = f.relationship.label || 'name';
             }
             return r;
         });
@@ -258,30 +264,54 @@ class Model {
             field = extra.select;
         }else{
             if (options.fields) {
-                let select_fields = this.selectable.filter(c => options.fields.includes(c) && (!options.includes || !options.includes.includes(c)))
-                    .map(c => {
-                        if (c == `${this.tableName}.*`) {
-                            return c;
+                let select_fields = options.fields.map(field => {
+                    if (field == "*"){
+                        return this.tableName + ".*";
+                    }
+                    if (typeof field == "string"){
+                        let _f = escapeIdentifier(field);
+                        if (field.indexOf(this.tableName + ".") == 0){
+                            let as = field.replace(`${this.tableName}.`, '');
+                            if (as == '*'){
+                                return this.tableName + ".*";
+                            }
+                            return `${_f} as ${ utils.escapeAs(field.replace(`${this.tableName}.`, ''))}`
                         }
-                        if (c.indexOf(`${this.tableName}.`) == 0) {
-                            c = `${c} as ${c.replace(`${this.tableName}.`, '')}`;
-                        } else if (c.indexOf('.') >= 0) {
-                            c = `${c} as ${c.replace('_id.id', '_id').replace('.', '_')}`;
+                        if (field.indexOf('.') > 0){
+                            return `${_f} as ${ utils.escapeAs(field.replace('_id.id', '_id').replace('.', '_'))}`
                         }
-                        return c;
-                    });
+                        return _f;
+                    }else if (typeof field == "object"){
+                        let _f = escapeIdentifier(field.col);
+                        if (_f.indexOf(".") < 0){
+                            _f = this.tableName + "." + _f;
+                        }
+                        if (field.func && ALLOW_FUNCTIONS.includes(field.func.toLowerCase())){
+                            _f = `${field.func}(${_f})`;
+                        }
+                        if (field.as){
+                            _f = _f + ' AS ' + utils.escapeAs(field.as);
+                        }else{
+                            _f = _f + ' AS ' + utils.escapeAs(field.col.replace(/\./g, '_'));
+                        }
+                        return _f;
+                    }else{
+                        return undefined;
+                    }
+                })
+
                 //should validate fields of join table?
                 if (options.joins) {
-                    for(let join of options.joins){
-                        for(let f of options.fields){
-                            if (!join.as){
-                                join.as = join.by;
-                            }
-                            if (f.indexOf(join.as + '.') == 0){
-                                select_fields.push(`${escapeIdentifier(f)} AS ${escapeIdentifier(f.replace('.', '_'))}`);
-                            }
-                        }    
-                    }
+                    // for(let join of options.joins){
+                    //     for(let f of options.fields){
+                    //         if (!join.as){
+                    //             join.as = join.by;
+                    //         }
+                    //         // if (f.indexOf(join.as + '.') == 0){
+                    //         //     select_fields.push(`${escapeIdentifier(f)} AS ${escapeIdentifier(f.replace('.', '_'))}`);
+                    //         // }
+                    //     }    
+                    // }
                 }
                 field = select_fields.join(',');
             }
@@ -345,12 +375,44 @@ class Model {
             }
         }
         sql.text += ` WHERE ${where}`;
-
-        if (options.orderBy) {
+        if (options.groupby){
+            if (Array.isArray(options.groupby)){
+                sql.text += ` GROUP BY ${options.groupby.map(c => escapeIdentifier(c)).join(',')}`;
+            }else{
+                sql.text += ` GROUP BY ${escapeIdentifier(options.groupby)}`;
+            }
+        }
+        if (options.orderBy == ''){
+            //do not order by
+        }else if (options.orderBy) {
             if (options.orderBy != 'none'){
-                let s = options.orderBy.split(' ');
-                let d = (s[1] || 'ASC').toLowerCase() == 'asc' ? 'ASC' : 'DESC';
-                sql.text += ` ORDER BY ${escapeIdentifier(s[0])} ${d}`;
+                if (Array.isArray(options.orderBy)){
+                    let direction = options.orderBy.pop();
+                    if (direction){
+                        let d = direction.toLowerCase().trim();
+                        if (d == 'asc' || d == 'desc'){
+                            options.orderBy[options.orderBy.length - 1] += ' ' + d;
+                        }else{
+                            options.orderBy.push(direction);
+                        }
+                    }
+                    sql.text += ` ORDER BY ${options.orderBy.map(b => {
+                        let p = b.split(' ');
+                        let f = escapeIdentifier(p[0]);
+                        if (p[1]){
+                            if (p[1].toLowerCase() == 'asc'){
+                                f += ' ASC'
+                            }else if (p[1].toLowerCase() == 'desc'){
+                                f += ' DESC'
+                            }
+                        }
+                        return f;
+                    }).join(",")}`
+                }else{
+                    let s = options.orderBy.split(' ');
+                    let d = (s[1] || 'ASC').toLowerCase() == 'asc' ? 'ASC' : 'DESC';
+                    sql.text += ` ORDER BY ${escapeIdentifier(s[0])} ${d}`;
+                }
             }
         } else {
             if (this.fields.id) {
@@ -373,8 +435,13 @@ class Model {
         let result = await pool.query(sql);
         return result.rows;
     }
-    search(domains, opts){
-        return this._search(domains, opts)
+    async search(domains, opts){
+        try{
+            return this._search(domains, opts)
+        }catch(e){
+            //throw error here for easy track
+            throw e;
+        }
     }
     async count(domains, options) {
         options = options || {};
@@ -382,15 +449,25 @@ class Model {
         delete options.limit;
         delete options.offset;
         delete options.lock_update;
-        let s = 'COUNT(*) AS total';
+
+        let over = '';
+        if (options.groupby){
+            over = ' OVER()';
+            options.limit = 1;
+        }
+
+        let s = `COUNT(*)${over} AS total`;
         if (options.distinct === true){
-            s = `COUNT(DISTINCT id) AS total`;
+            s = `COUNT(DISTINCT id)${over} AS total`;
         }else if (options.distinct){
-            s = `COUNT(DISTINCT ${escapeIdentifier(options.distinct)}) AS total`;
+            s = `COUNT(DISTINCT ${escapeIdentifier(options.distinct)})${over} AS total`;
         }else if (options.distinct_on){
-            s = `COUNT(DISTINCT ${escapeIdentifier(options.distinct_on)}) AS total`;
+            s = `COUNT(DISTINCT ${escapeIdentifier(options.distinct_on)})${over} AS total`;
         }
         let result = await this._search(domains, options, {select: s});
+        if (!result || !result.length){
+            return 0;
+        }
         return parseInt(result[0].total);
     }
     beforeUpdate(args, model) {
@@ -407,7 +484,9 @@ class Model {
             let field = this.fields[column];
             let label = field.label || column;
             let raw = data[column];
-
+            if (typeof raw == 'string'){
+                data[column] = raw = raw.trim();
+            }
             if (insert && field.required && !field.computed && (raw === undefined || raw === "" || raw === null)) {
                 throw new Error(`Trường "${label}" là bắt buộc`);
             }
@@ -459,7 +538,7 @@ class Model {
         }
     }
 
-    async write(args, options) {
+    async _write(args, options) {
         let self = this;
         options = options || {};
         delete args.created_at;
@@ -509,7 +588,7 @@ class Model {
             sql.values = fields.map(f => args[f]);
             //check if someone else modified the record
             if (this.fields.id) { //this.fields.updated_at
-                let dbrecord = await this.findOne(_domains);
+                let dbrecord = await this.findOne(_domains, {_client: options._client});
                 //should await?
                 this.beforeUpdate(args, dbrecord);
                 let updated_fields = [];
@@ -598,7 +677,9 @@ class Model {
         }
         return r;
     }
-
+    async write(args, options){
+        return this._write(args, options);
+    }
     _publish_change(result){
         if (result.meta.row_count > 0){
             result.model = this.name;
@@ -653,6 +734,7 @@ class Model {
     _user_can(action) {
         return this.db.app.auth.user_can(this.user, action);
     }
+    on_registered(db){}
 }
 
 module.exports = {

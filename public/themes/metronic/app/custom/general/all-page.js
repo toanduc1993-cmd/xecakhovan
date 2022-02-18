@@ -41,24 +41,23 @@ var app = new Vue({
             }).then(res => {
                 if (res.body.ok){
                     vm.new_count--;
+                    if (item.id == 0){
+                        vm.new_count = 0
+                    }
                     __event.emit('notification_loaded', {new_count: vm.new_count});
                 }
             }, res => {
-
             })
+        },
+        mark_all_read(){
+            this.mark_read({id: 0});
         },
         load(){
             var vm = this;
-            this.$http.post(resources.EXECUTE, {
-                model: 'sys.notification',
-                method: 'mine',
-                args: [],
-            }).then(res => {
-                if (res.body.ok){
-                    vm.notifications = res.body.result.notifications;
-                    vm.new_count = res.body.result.new_count;
-                    __event.emit('notification_loaded', res.body.result);
-                }
+            this.$http.get('/system/my/notifications').then(res => {
+                vm.notifications = res.body.notifications;
+                vm.new_count = res.body.new_count;
+                __event.emit('notification_loaded', res.body);
             }, res => {
 
             })
@@ -70,6 +69,7 @@ var app = new Vue({
     data: {
         busy: false,
         new_noti: false,
+        noti_count: 0,
         _keyup_timeout: null,
         qs_keyword: '',
         qs_result: {
@@ -80,6 +80,7 @@ var app = new Vue({
         var vm = this;
         __event.on('notification_loaded', function(data){
             vm.new_noti = data.new_count > 0;
+            vm.noti_count = data.new_count;
         })
     },
     computed: {

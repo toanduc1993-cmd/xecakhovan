@@ -1,12 +1,16 @@
 const { ControlScrollOrientation } = require('aspose.cells');
 const core = require('template-core');
 const {DATATYPES, Model} = core.models;
+const utils = core.utils;
+const {moneyToText, round} = require('template-core').utils;
+
 
 const auth = require('../auth');
 const required = true;
 
 const status = {
     DRAFT: 1,
+    CONFIRMED: 10,
     APPROVED: 20,
     ORDERED: 30,
     ARRIVED: 40,
@@ -15,16 +19,18 @@ const status = {
     CANCELED: 90,
     _properties: {
         1:  { text: 'Mới', update: true},
-        20: { text: 'Đã duyệt'},
-        30: { text: 'Đã đặt mua', can_request: true},
-        40: { text: 'Hàng đã về', can_request: true},
-        50: { text: 'Đã nhập kho'},
-        80: { text: 'Hoàn thành'},
+        10: { text: 'Đã xác nhận', update: true, prepaid: true},
+        20: { text: 'Đã duyệt', prepaid: true},
+        30: { text: 'Đã đặt mua', can_request: true, prepaid: true},
+        40: { text: 'Hàng đã về', can_request: true, can_return: true},
+        50: { text: 'Đã nhập kho', can_return: true},
+        80: { text: 'Hoàn thành', can_return: true},
         90: { text: 'Hủy'},
     }
 }
 const status_flow = [
-    {from: status.DRAFT, to: status.APPROVED, perm: auth.ORDER_APPROVE},
+    {from: status.DRAFT, to: status.CONFIRMED, perm: auth.ORDER_CONFIRM},
+    {from: status.CONFIRMED, to: status.APPROVED, perm: auth.ORDER_APPROVE},
     {from: status.DRAFT, to: status.CANCELED, perm: auth.ORDER_CANCEL},
     {from: status.APPROVED, to: status.ORDERED, perm: auth.ORDER_COMPLETE},
     {from: status.APPROVED, to: status.CANCELED, perm: auth.ORDER_CANCEL},
@@ -68,9 +74,15 @@ class PurchaseOrder extends Model {
             notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú'},
             payment_method: {datatype: DATATYPES.SMALLINT, required, label: 'Phương thức thanh toán', default: 0},
             payment_status: {datatype: DATATYPES.SMALLINT, required, label: 'Trạng thái thanh toán', default: 1},
+            created_by: {datatype: DATATYPES.STRING, required, label: 'Người tạo'},
+            destination: {datatype: DATATYPES.INTEGER, relationship: {model: 'wh.warehouse'}, label: 'Kho Nhập'},
+            total_cost: {datatype: DATATYPES.FLOAT, label: 'Giá trị', default: 0},
         }, db);
         this.STATUS = status;
         this.fields.status.options = this.statuses();
+        this.fields.payment_method.options = this.payment_methods();
+        this.fields.payment_status.options = this.payment_statuses();
+        this._query_search_fields = ['code'];
     }
 
     permissions(){
@@ -80,6 +92,7 @@ class PurchaseOrder extends Model {
             delete: auth.DELETE_ORDER.id,
             set_status: true, //trang thai se duoc check cu the sau
             create_request: auth.CREATE_REQUEST.id,
+            get_price: auth.VIEW_ORDER.id,
         }
     }
 
@@ -110,6 +123,31 @@ class PurchaseOrder extends Model {
     flow(order, target){
         return status_flow.find(s => s.from == order.status && s.to == target);
     }
+
+    async get_price(product, supplier){
+        const Line = this.db.getModel('pu.order.line');
+        let price = 0;
+        let line = await Line.first([
+            ['product', '=', product], 
+            ['po.status', 'IN', [status.ORDERED, status.RECEIVED, status.COMPLETED, status.ARRIVED]],
+            ['po.supplier', '=', supplier]], {
+            joins: [{to: 'pu.order', by: 'order_id', as: 'po'}],
+            orderBy: 'pu_order_line.id DESC'
+        });
+        if (line){
+            price = line.price;
+        }else{
+            const ProductSup = this.db.getModel('supplier.product');
+            let map = await ProductSup.first([['product', '=', product], ['supplier', '=', supplier]]);
+            if (map){
+                price = map.price;
+            }
+        }
+        return {
+            price
+        }
+    }
+
     async _map_product_to_supplier(id){
         try {
             const Line = this.db.getModel('pu.order.line');
@@ -220,10 +258,20 @@ class PurchaseOrder extends Model {
     async write(data, options){
         const Line = this.db.getModel('pu.order.line', this.context);
         const Sequence = this.db.getModel('res.sequence', this.context);
+        const Product = this.db.getModel('product');
         let lines = data.lines.filter(l => l.quantity > 0);
         for(let line of lines){
+            if (!line.discount){
+                line.discount = 0;
+            }
             if (line.discount_rate > 0){
-                line.discount = Math.floor(line.discount_rate * 100) * line.price / 10000
+                line.discount = utils.round(line.discount_rate * line.price / 100, 2);
+            }else{
+                line.discount_rate = 0;
+            }
+            let product = await Product.findById(line.product);
+            if (!product.purchasable){
+                throw new Error(`Sản phẩm ${product.code}.${product.name} không mua được.`);
             }
         }
         let current_lines = [];
@@ -240,15 +288,17 @@ class PurchaseOrder extends Model {
             let sequence = await Sequence.findById('pu.order');
             data.code = await Sequence.generate(sequence, data);
             data.status = status.DRAFT;
+            data.created_by = this.user.username;
         }
         
         //prepare lines
-        let unchanged_ids = lines.filter(l => l.id).map(l => l.id);
-        let should_removed = new Set(current_lines.map(l => l.id).filter(l => {
-            return !unchanged_ids.includes(l);
-        }));
-        should_removed = Array.from(should_removed);
+        let {to_remove} = utils.prepare_lines(lines, current_lines);
         let new_lines = lines.filter(l => l.quantity > 0);
+        
+
+        data.total_cost = new_lines.reduce((prev, item) => { 
+            return prev + utils.round(item.quantity * (item.price -item.discount) * ( 1 + item.vat / 100), 2); 
+        }, 0);
         
         let _client = await this.pool.connect();
         try{
@@ -256,7 +306,7 @@ class PurchaseOrder extends Model {
             //start transaction
             await _client.query("BEGIN");
             let order = await super.write(data, {_client});
-            for(let line of should_removed){
+            for(let line of to_remove){
                 await Line.remove([['id', '=', line]], {_client});
             }
             for(let line of new_lines){
@@ -271,6 +321,13 @@ class PurchaseOrder extends Model {
             if (data.spendables){
                 const Spendable = this.db.getModel('pu.spendable');
                 let db_spendable = await Spendable.search([['order_id', '=', order.id]]);
+                //fix loi khi copy. vi khi copy thi receivable co id cua don hang goc.
+                for(let r of data.spendables){
+                    let indb = db_spendable.find(re => re.id == r.id);
+                    if (!indb){
+                        delete r.id;
+                    }
+                }
                 for(let r of db_spendable){
                     if (!data.spendables.find(re => re.id == r.id)){
                         await Spendable.remove([['id', '=', r.id]], {_client});
@@ -283,7 +340,6 @@ class PurchaseOrder extends Model {
             }
 
             await _client.query("COMMIT");
-            _client.release();
             if (order.meta.row_count > 0 || lines_changed){
                 //username, action, category, info, objectid
                 this.db.log(this.user.username, order.meta.is_update ? 'cập nhật' : 'tạo đơn', 'pu.order', data, order.id);
@@ -291,9 +347,9 @@ class PurchaseOrder extends Model {
             return order;
         }catch(e){
             await _client.query("ROLLBACK");
-            _client.release();
             throw e;
         } finally {
+            _client.release();
         }
     }
     async search(domains, options){
@@ -312,12 +368,23 @@ class PurchaseOrder extends Model {
             domains.splice(domains.indexOf(search_by_product), 1);
         }
         let records = await super.search(domains, options);
+        const PuOrderReturn = this.db.getModel('pu.order.return');
         for(let record of records){
             if (record.status){
                 record.status_text = status._properties[record.status].text;
+                record._status = status._properties[record.status];
             }
             if (record.payment_method){
                 record.payment_method_text = payment_method._properties[record.payment_method].text;
+            }
+            if (record.payment_status){
+                record._payment_status = payment_status._properties[record.payment_status] || {};
+            }
+            if(options.get_return_orders) {
+                let orders = await PuOrderReturn.search([['order_id', '=', record.id]], {
+                    fields: ['id', 'code']
+                });
+                record.order_return = orders;
             }
         }
         return records;
@@ -326,15 +393,15 @@ class PurchaseOrder extends Model {
         let records = await this.search(domains, options);
         const Line = this.db.getModel('pu.order.line');
         const Spendable = this.db.getModel('pu.spendable');
-        const OrderInv = this.db.getModel('pu.order.inventory');
-        const Inv = this.db.getModel('wh.inventory', {user: {username: 'system', admin: true}});
+        const PaymentDetail = this.db.getModel('lia.supplier.payment_detail');
         for(let i=0; i<records.length; i++){
             let record = records[i];
             record._editable = status._properties[record.status].update;
             let items = await Line.search([['order_id', '=', record.id]], {
                 includes: ['product', 'unit'],
                 fields: ['pu_order_line.*', 'product.code', 'product.name', 'unit.display_name', 'product.cogs']
-            });
+            });            
+            record.total_text = moneyToText(record.total_cost || 0);
             record.lines = items;
             record.next_status = status_flow.filter(s => s.from == record.status && s.to != status.DRAFT).map(s => {
                 return {
@@ -345,12 +412,37 @@ class PurchaseOrder extends Model {
             record.spendables = await Spendable.search([['order_id', '=', record.id]], {
                 orderBy: 'id ASC'
             });
-            let invmap = await OrderInv.first([['id', '=', record.id]]);
-            if (invmap){
-                record.inventories = await Inv.search([['id', '=', invmap.inventory]]);
-            }
+            record.inventories = await this._get_inventory(record.id);
+            record.payments = await PaymentDetail.get_order_payment(record.id);
+            record.payment_total = record.payments.reduce((prev, p) => { return prev + p.amount}, 0);
         }
         return records;
+    }
+    async _get_inventory(order){
+        const OrderInv = this.db.getModel('pu.order.inventory');
+        const Inv = this.db.getModel('wh.inventory', {user: {username: 'system', admin: true}});
+        let rs = await this.pool.query({
+            text: `SELECT inv.* FROM
+            wh_inventory inv 
+            JOIN pu_liability lia ON lia.inventory = inv.id
+            WHERE lia.purchase_order = $1`,
+            values: [order]
+        })
+        let inv = rs.rows;
+        let invmap = await OrderInv.first([['id', '=', order]]);
+        if (invmap){
+            let more = await Inv.first([['id', '=', invmap.inventory]]);
+            if (more){
+                inv.push(more);
+            }
+        }
+        for(let i of inv){
+            let d = await Inv.get_effective_date(i.id);
+            i.status_text = Inv.status_text(i.status);
+            i.ship_date = d.ship_date;
+            i.receive_date = d.receive_date;
+        }
+        return inv;
     }
 
     async _read_for_print(domains, options){
@@ -373,6 +465,9 @@ class PurchaseOrder extends Model {
         const Warehouse = this.db.getModel("wh.warehouse");
         const OrderInv = this.db.getModel("pu.order.inventory", this.context);
         const Supplier = this.db.getModel('product.supplier');
+        const LiabilityLine = this.db.getModel('pu.liability.line');
+        const Liability = this.db.getModel('pu.liability', this.context);
+        const Payment = this.db.getModel('lia.supplier.payment_detail');
 
         let blackhole = await Warehouse.search([['type', '=', 'blackhole']]);
         if (blackhole.length){
@@ -385,13 +480,33 @@ class PurchaseOrder extends Model {
         if (s.can_request !== true){
             throw new Error('Không thể tạo yêu cầu nhập kho ở trạng thái ' + s.text);
         }
+        //
+        const StorerUser = this.db.getModel('wh.storer.user', this.context);
+        if (!(await StorerUser.has_access(order.owner))){
+            throw new Error('E001: Bạn không có quyền thực hiện với chủ hàng này');
+        }
+        //van giu doan nay vi compatibility
         let exist = await OrderInv.count([['id', '=', id]]);
         if (exist > 0){
             throw new Error('Đơn hàng đã tạo yêu cầu nhập kho');
         }
+
+        let lines = opts.lines;
+        if (!lines || !lines.length){
+            throw new Error('Chưa chọn sản phẩm')
+        }
+        let created = await LiabilityLine.count_created(order.id);
+        for(let line of lines){
+            //parse number and round to 2 digits
+            line.quantity = utils.round(line.quantity, 2);
+            let c = created.find(l => l.id == line.order_line_id);
+            if (c && c.quantity + line.quantity > c.qty_max){
+                throw new Error('Số lượng vượt quá số lượng trong đơn hàng');
+            }
+        }
         let supplier = await Supplier.findById(order.supplier);
 
-        let _client = opts._client || (await this.pool.connect());
+        let _client = await this.pool.connect();
         try{
             await _client.query("BEGIN");
             let inv = await Inventory.write({
@@ -401,16 +516,70 @@ class PurchaseOrder extends Model {
                 destination: opts.destination,
                 source: blackhole,
                 supplier: order.supplier,
-                lines: order.lines.map(l => {
-                  return {status: 1, product: l.product, unit: l.unit, quantity: l.quantity, price: l.price}
+                lines: lines.map(l => {
+                    return {status: 1, 
+                        product: l.product, 
+                        unit: l.unit_id, 
+                        quantity: l.quantity, 
+                        price: l.price,
+                        vat: l.vat,
+                        discount: l.discount,
+                        discount_rate: l.discount_rate,
+                    }
                 }),
                 type: 10,
                 carrier:{"driver":"","phone":""},
                 buyer:{ "party":"", "phone":"",  customer: ""},
                 operation: Inventory.operations.RECEIVE.id,
-                planned_date: order.expected_delivery,
+                planned_date: opts.expected_delivery,
             }, {_client});
-            await OrderInv.write({id, inventory: inv.id}, {_client});
+            
+            //don mua khong co discount ca don.
+
+            //neu la phieu dau tien, lay thu khac vao day
+            let lcount = await Liability.count([['purchase_order', '=', order.id]], {_client});
+            if (lcount < 1){
+                for(let r of order.spendables){
+                    lines.push({
+                        code: r.category, name: r.reason, quantity: 1, unit: '', price: r.amount, vat: 0, discount: 0, discount_rate: 0
+                    })
+                }
+            }
+            let lia = await Liability.write({
+                owner: order.owner,
+                notes: '',
+                purchase_order: order.id,
+                inventory: inv.id,
+                lines,
+            }, {_client});
+
+            //tim dat coc.
+            let lia_amount = Liability._calc_cost(lines);
+            let prepaid = await Payment.get_prepaid(order.id);
+            for(let p of prepaid){
+                if (lia_amount < p.amount){
+                    await Liability._increase_payment(_client, lia.id, lia_amount);
+                    await Payment.write({id: p.id, amount: p.amount - lia_amount}, {_client});
+                    await Payment.write({
+                        order_id: order.id,
+                        liability: lia.id,
+                        amount: lia_amount,
+                        reference: order.code,
+                        payment: p.payment,
+                        obj_class: 'pu.order',
+                        obj_id: order.id,
+                    }, {_client});
+                    break;
+                }else{
+                    await Liability._increase_payment(_client, lia.id, p.amount);
+                    await Payment.write({id: p.id, liability: lia.id}, {_client});
+                    lia_amount -= p.amount;
+                    if (lia_amount <= 0){
+                        break;
+                    }
+                }
+            }
+            
             if (opts.create_tporder){
                 const InvLine = this.db.getModel('wh.inventory.line', this.context);
                 const SaleTpOrder = this.db.getModel('pu.tp.order');
@@ -442,7 +611,7 @@ class PurchaseOrder extends Model {
                     pickup: opts.address, //get supplier address
                     drop_point: destination.address,
                     reference: order.code,
-                    planned_date: order.expected_delivery,
+                    planned_date: opts.expected_delivery,
                     planned_time: opts.planned_time,
                     notes: order.notes,
                     receiver_name: supplier.name,
@@ -464,9 +633,7 @@ class PurchaseOrder extends Model {
             throw e;
         } finally {
             //if the client is from options, do not release.
-            if (!opts._client){
-                _client.release();
-            }
+            _client.release();
         }
     }
 }

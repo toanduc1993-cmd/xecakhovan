@@ -1,7 +1,20 @@
+script(type="text/x-template", id="tpl-product-search")
+  el-select(v-model="val" ref="el" :disabled="disabled" clearable="true" @blur="onblur" 
+    filterable remote :remote-method="remoteSearch" :loading="busy" :placeholder="placeholder",
+    popper-class="product-search",
+    value-key="id", @change="onChange")
+    el-option(v-for="item in items" :key="item.id" :label="item[label]" :value="item")
+      strong {{item[label]}}
+      p 
+        | Tồn kho: 
+        span.kt-font-success {{item.instock}} - 
+        | KH đặt: 
+        span.kt-font-warning {{item.pending}}
+
 script(type="text/x-template", id="tpl-product-selector")
   td(@click="edit=true", :class="cls") 
-    span(v-show="!edit") {{display_name}}
-    model-search(v-show="edit", model="sale.price", @input="oninput", 
+    span(v-show="!edit") {{text}}
+    product-search(v-show="edit", model="sale.price", @input="oninput", 
       method="products", :args="product_args", 
       v-model="value", 
       label="display_name", @change="onchange", @blur="onblur")
@@ -16,7 +29,6 @@ script.
     data: function(){
       return {
         edit: !this.value,
-        display_name: this.text,
       }
     },
     computed: {
@@ -42,3 +54,100 @@ script.
       }
     }
   })
+  Vue.component('product-search', {
+    template: '#tpl-product-search',
+    props: {
+      value: {},
+      model: {},
+      label: {},
+      placeholder: {default: 'Tìm kiếm'},
+      default: {},
+      method: {default: 'search'},
+      disabled: {default: false},
+      valueKey: {default: 'id'},
+      domains: {default: []},
+      args: {type: Array, default: []},
+    },
+    data: function () {
+      var val = {};
+      if (this.value) {
+          val.id = this.value;
+      }
+      return {
+          busy: false,
+          val,
+          items: []
+      }
+    },
+    mounted: function () {
+      if (this.value){
+        this.remoteSearch("", [[this.valueKey, "=", this.value]]);
+      }
+    },
+    watch: {
+      value: function(val){
+        if (this.val.id == val) return;
+        this.remoteSearch("", [[this.valueKey, "=", val]]);
+        this.val = {id: val}
+      },
+      domains: function(val){
+        if (this.domains == val) return;
+        this.domains = val;
+        this.model = {id: 0};
+        this.remoteSearch();
+      },
+      args: function(val){
+        if (this.args == val) return;
+        this.model = {id: 0};
+        this.remoteSearch();
+      },
+    },
+    methods: {
+      onblur(ev){
+        this.$emit('blur', ev);
+      },
+      onChange: function () {
+        this.$emit('input', this.val.id);
+        this.$emit('change', this.val, this.model);
+      },
+      focus(){
+        this.$refs.el.focus();
+      },
+      remoteSearch: function(query, domains){
+        var vm = this;
+        if (this.busy) return;
+        this.busy = true;
+        if (!domains){
+          domains = this.domains;
+        }
+        let method = this.method;
+        let payload = {
+          model: vm.model,
+          method,
+          args: [domains || [], {limit: 25, q: query}],
+        }
+        if (this.args.length){
+          payload.args = JSON.parse(JSON.stringify(this.args));
+          if (!payload.args[1]) {payload.args[1] = {limit: 25}}
+          payload.args[1].q = query;
+          if (domains){
+            payload.args[0] = domains;
+          }
+        }
+        this.$http.post(resources.EXECUTE, payload).then(function (res) {
+          vm.busy = false;
+          if (res.body.ok){
+            vm.items = res.body.result;
+          }else{
+            vm.items = [];
+          }
+          if (vm.default){
+            vm.items.unshift(vm.default);
+          }
+        }, function (res) {
+          vm.busy = false;
+        })
+      }
+    }
+  })
+  

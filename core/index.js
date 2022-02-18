@@ -46,7 +46,7 @@ SagaApp.prototype.startExpress = function(db, router){
     app.set('view', View);
     app.set('views', [path.join(__dirname, '../views', config.views), path.join(__dirname, '../modules/:module/views')]);
     app.set('view engine', 'pug');
-    app.use(bodyParser.json());
+    app.use(bodyParser.json({limit: '10mb'}));
     app.use(bodyParser.urlencoded({ extended: true }));
     app.use(cookieParser());
     app.use(express.static(path.join(__dirname, '../public')));
@@ -156,15 +156,17 @@ SagaApp.prototype.start = async function () {
         let server = this.startExpress(db, _modules.router)
         server.listen(this.config.port);
         function shutDown() {
-            console.log("closing server");
+            db.emit('effects:close', {});//fire signal to end all server sent event so we can restart
             server.close(e => {
+                console.log("http server closed");
                 if (e){
-                    console.log("error while shutdown")
+                    console.log("error while shutdown", e)
                     process.exit(1);
                 }else{
-                    console.log("closing database");
-                    db.disconnect();
-                    process.exit(0);
+                    db.disconnect().then(e => {
+                        console.log("database closed", e);
+                        process.exit(0);
+                    });
                 }
             })
         }

@@ -7,7 +7,11 @@ block subheader
     .kt-subheader__main
       button.btn.btn-label-success.btn-bold(@click="create")
         | Thêm
-      search-box(model="product", @change="search", :search-fields='["code", "name"]', :fields='{manufacturer_id: {select: true}}')
+      search-box(model="product", 
+        v-model="domains",
+        @change="search", 
+        :custom-fields="customFields"
+        :search-fields='["code", "name", "tsv"]', :fields='{manufacturer_id: {select: true}}')
           
     .kt-subheader__toolbar
       .kt-subheader__wrapper
@@ -51,8 +55,12 @@ block main
                     th(is="sorting-cell", title="ID", field="id", @sorting="_sort")
                     th(is="sorting-cell", title="Mã", field="code", @sorting="_sort")
                     th(is="sorting-cell", title="Tên", field="name", @sorting="_sort")
+                    th(is="sorting-cell", title="Mã sản phẩm", field="manufacturer_code", @sorting="_sort")
+                    th(is="sorting-cell", title="Giá vốn", field="cogs", @sorting="_sort").text-right
+                    th(is="sorting-cell", title="Giá niêm yết", field="list_price", @sorting="_sort").text-right
+                    th(is="sorting-cell", title="Tồn kho", field="instock_quantity", @sorting="_sort").text-right
+                    th Mô tả
                     th
-                      label Mô tả
                 tbody
                   tr(v-for="item in items", :class="{'table-primary': item.selected}")
                     td 
@@ -60,10 +68,26 @@ block main
                         input(type="checkbox", v-model="item.selected")
                         span
                     td(@click="edit(item)").cursor-pointer {{item.id}}
-                    td(@click="edit(item)").cursor-pointer {{item.code}}
-                    td(@click="edit(item)").cursor-pointer {{item.name}}
+                    td
+                      a(:href="product_url(item.id)") {{item.code}}
+                    td(@click="edit(item)").cursor-pointer {{item.name}} {{item.salable ? '':" (ngừng kinh doanh)"}}
+                    td(@click="edit(item)").cursor-pointer {{item.manufacturer_code}}
+                    td(@click="edit(item)").cursor-pointer.text-right {{item.cogs | number}}
+                    td(@click="edit(item)").cursor-pointer.text-right {{item.list_price | number}}
+                    td().text-right
+                      a(href="javascript:;", @click="dlinstock_show(item.instock_data)") {{item.instock | number}}
                     td(@click="edit(item)").cursor-pointer 
-              
+                    td.editable
+                      .dropdown.dropdown-inline
+                        button.btn.btn-hover-secondary.btn-elevate-hover.btn-icon.btn-sm.btn-icon-md(
+                          title="Hành động",
+                          type='button' data-toggle='dropdown' aria-haspopup='true' aria-expanded='false')
+                          i.flaticon-more-1
+                        .dropdown-menu.dropdown-menu-right
+                          a.dropdown-item(:href='product_limit_url(item.id)', target="_blank")
+                            | Hạn mức tồn kho
+                          //-.dropdown-divider
+                                     
               el-pagination(background, 
                 layout="sizes, prev, pager, next", :total="total", 
                 :current-page.sync="page", :page-size.sync="perpage", 
@@ -99,6 +123,10 @@ block main
               label.col-2.col-form-label Hãng sản xuất 
               .col-10
                 model-select(v-model="modal.form.manufacturer_id", model="product.manufacturer", label="name")
+            .form-group.row
+              label.col-2.col-form-label Mã Sản phẩm (NSX)
+              .col-10
+                input.form-control(type='text', v-model="modal.form.manufacturer_code")
             .form-group.row
               label.col-2.col-form-label ĐVT mặc định 
               .col-10
@@ -154,7 +182,30 @@ block main
         button.btn.btn-default(type='button', @click="modal.visible=false") Đóng
         |  
         button.btn.btn-primary(type='button', @click="_save") Lưu lại
-
+  #dl_instock.modal(data-backdrop='static', aria-hidden='false')
+    .modal-dialog.modal-lg
+      .modal-content
+        .modal-header
+          h5.modal-title Chi tiết tồn kho
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+          .my-datatable
+            table.table.table-striped.table-hover    
+              thead.my-datatable__head
+                tr.heading(role='row')
+                  th Kho
+                  th Chủ hàng
+                  th.text-right Tồn (DVCB)
+                  th
+              tbody
+                tr(v-for="item in dlinstock.instocks")
+                  td 
+                    a(href="#") {{item.name}}
+                  td {{item.owner}}
+                  td.text-right {{item.quantity | number}}
+                  td 
+        .modal-footer
+          button.btn.btn-default(type='button', data-dismiss='modal') Đóng
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
 block script
@@ -196,8 +247,21 @@ block script
         total: 0,
         page: 1,
         perpage: 20,
-        options: {},
+        options: {
+          get_instock: true,
+          joins: [
+            {to: 'product.instock', by: 'id', column: 'id', as: 'instock'}
+          ],
+          fields: ['*', 'instock.quantity']
+        },
         domains: [],
+        customFields: [
+          {
+            label: 'Tồn kho', ops: ['>', '<', '=', '<>'], operator: '>', value: '', ops_type: 'number',
+            domains: [],
+            field: 'instock.quantity'
+          }
+        ],
         unitDomains: [['category_id', '=', #{unit_category}]],
         roles: [],
         allChecked: false,
@@ -209,7 +273,8 @@ block script
           _origin: null,
           form: Object.assign({}, templateModel)
         },
-        unit_options: []
+        unit_options: [],
+        dlinstock: {instocks: []},
       },
       computed: {
         selected: function(){
@@ -220,6 +285,16 @@ block script
         this._read();
       },
       methods: {
+        product_url(id){
+          return `#{url("product-view")}?id=${id}`;
+        },
+        product_limit_url(id){
+          return `#{url("pu-get", {folder: "settings", file: "limit"})}?product=${id}`;
+        },
+        dlinstock_show(data){
+          this.dlinstock.instocks = data;
+          $("#dl_instock").modal('show')
+        },
         unitSearch(query){
           if (query !== '') {
             this.loading = true;

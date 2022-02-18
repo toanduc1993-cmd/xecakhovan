@@ -10,12 +10,14 @@
             thead.my-datatable__head
               tr.heading(role='row')
                 th Mã Đơn
+                th Chủ hàng
                 th SL (DVCB)
                 th
             tbody
               tr(v-for="item in dlpending.rows")
                 td 
                   a(:href="order_url(item.id)", target="_blank") {{item.code}}
+                td {{item.owner_name}}
                 td {{item.qty_base - item.issued}}
                 td 
       .modal-footer
@@ -32,13 +34,15 @@
             thead.my-datatable__head
               tr.heading(role='row')
                 th Kho
-                th Tồn (DVCB)
+                th Chủ hàng
+                th.text-right Tồn (DVCB)
                 th
             tbody
               tr(v-for="item in dlpending.instocks")
                 td 
                   a(href="#") {{item.name}}
-                td {{item.quantity}}
+                td {{item.owner}}
+                td.text-right {{item.quantity | number}}
                 td 
       .modal-footer
         button.btn.btn-default(type='button', data-dismiss='modal') Đóng

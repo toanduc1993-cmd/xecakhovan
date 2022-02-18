@@ -23,6 +23,7 @@ html(lang='en')
     link(rel='stylesheet', type='text/css', href='//cdnjs.cloudflare.com/ajax/libs/jqueryui/1.12.1/themes/smoothness/jquery-ui.css')
     link(href='/vendors/elfinder/css/elfinder.min.css', rel='stylesheet', type='text/css')
     link(href='/vendors/elfinder/css/theme.css', rel='stylesheet', type='text/css')
+    link(href='/vendors/printjs/print.min.css', rel='stylesheet', type='text/css')
     link(href=`/themes/${app.theme}/app/bundle/all.min.css`, rel='stylesheet', type='text/css')
     link(href=`/themes/${app.theme}/app/bundle/custom.css`, rel='stylesheet', type='text/css')
     link(href=`/themes/${app.theme}/vendors/general/socicon/css/socicon.css`, rel='stylesheet', type='text/css')
@@ -89,7 +90,15 @@ html(lang='en')
       .kt-quick-panel__content
         .tab-content
           #kt_quick_panel_tab_notifications.tab-pane.fade.show.kt-scroll.active(role='tabpanel')
-            div(class="kt-notification kt-margin-t-10 kt-margin-b-10 kt-scroll", data-scroll="true", data-height="300", data-mobile-height="200")
+            .pull-right(style="padding: 0 1.5rem")
+              .dropdown 
+                button.btn.btn-clean.btn-sm.btn-icon.btn-icon-md(type="button", data-toggle="dropdown", aria-haspopup="true", aria-expanded="false")
+                  i.flaticon-more-1
+                .dropdown-menu
+                  a.dropdown-item(href="javascript:;", @click="mark_all_read")
+                    i.la.la-check
+                    | Đánh dấu đã đọc
+            div(class="kt-notification kt-margin-t-10 kt-margin-b-10 kt-scroll")
               a.kt-notification__item(
                 :href='item.target_url', 
                 v-for="item in notifications", 
@@ -158,6 +167,7 @@ html(lang='en')
     script(src='/vendors/lodash.min.js')
     script(src=`/themes/${app.theme}/app/bundle/all.min.js`, type='text/javascript')
     //- include in bundle once dev is complete?
+    script(src=`/vendors/printjs/print.min.js`, type="text/javascript")
     script(src=`/themes/${app.theme}/app/functions.js`, type="text/javascript")
     script(src=`/themes/${app.theme}/app/custom/general/all-page.js`, type="text/javascript")
     script(src="/vendors/util.js")

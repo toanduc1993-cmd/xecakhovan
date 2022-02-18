@@ -1,0 +1,210 @@
+script(type="text/x-template", id="tpl-customer-payment")
+  div.row
+    .col-md-8 
+      .form-group.row
+        label.col-md-2.col-form-label Nợ hiện tại
+        .col-md-4
+          input.form-control.text-right(readonly, :value="$fn.format.money(lib.liabilities)")
+        label.col-md-2.col-form-label Ngày chứng từ
+        .col-md-4
+          date-picker(type='text', v-model="model.effective_date")
+      .form-group.row
+        label.col-md-2.col-form-label 
+          span(v-if="!prepaid_payback") Thu từ khách 
+          span(v-if="prepaid_payback") Trả cho khách
+        .col-md-4
+          cleave.form-control.text-right(numeral="true", vnstyle="true", v-model.number="model.amount", @input="amount_change")
+        label.col-md-2.col-form-label Còn tài khoản
+        .col-md-4
+          input.form-control.text-right(readonly, :value="$fn.format.money(lib.balance)")
+      .form-group.row
+        label.col-md-2.col-form-label Còn nợ 
+        .col-md-4
+          input.form-control.text-right(readonly, :value="$fn.format.money(remain)")
+        label.col-md-2.col-form-label Phương thức TT
+        .col-md-4
+          select.form-control(v-model="model.payment_method")
+            option(value="1") Chuyển khoản/UNC
+            option(value="2") Tiền mặt
+            option(value="3") Séc
+      .form-group.row
+        label.col-md-2.col-form-label Đặt cọc 
+        .col-md-4
+          label.kt-checkbox.kt-checkbox--brand()
+            input(type="checkbox", v-model="prepaid")
+            span
+        
+    .col-md-4
+      .form-group
+        textarea.form-control(rows="5", placeholder="Ghi chú", v-model="model.notes")
+
+    .col-md-12.my-datatable(v-show="!prepaid")
+        table.table.table-striped.table-hover
+          thead.my-datatable__head
+            tr.heading(role='row')
+              th Mã Đơn 
+              th Thời gian
+              th.text-right Giá trị đơn 
+              th.text-right Còn cần thu
+              th.text-right Tiền thu
+          tbody
+            tr(v-for="item in orders", :class="{'table-primary': item.selected}")
+              td {{item.code}}
+              td {{item.effective_date | datetime}}
+              td.text-right {{item.total_receivable | number}}
+              td.text-right {{item.remain | number}}
+              td.editable 
+                cleave(numeral="true", v-model.number="item.amount").text-right
+            tr
+              td(colspan=4) 
+                strong Tổng trả đơn hàng
+              td.text-right 
+                strong {{total_pay | number}}
+            tr
+              td(colspan=4)
+                strong Cộng vào tài khoản
+              td.text-right 
+                strong {{ add_to_balance | number}}
+script.
+  Vue.component('customer-payment', {
+    template: '#tpl-customer-payment',
+    props: {
+      customer: {type: Number},
+      owner: {type: Number},
+      order_id: {type: Number},
+    },
+    data: function(){
+      return {
+        options: {
+          orderBy: 'created_at ASC'
+        },
+        orders: [],
+        lib: {liabilities: 0},
+        prepaid: false,
+        prepaid_payback: false,
+        model: {
+          effective_date: new Date(),
+          amount: 0, 
+          payment_method: 1,
+          notes: '',
+          owner: this.owner,
+          customer: this.customer},
+      }
+    },
+    computed: {
+      add_to_balance(){
+        if (this.lib.balance > this.total_pay){
+          return this.model.amount;
+        }
+        let remain = this.model.amount + this.lib.balance - this.total_pay;
+        return remain > 0 ? remain : 0;
+      },
+      remain(){
+        return this.lib.liabilities - this.model.amount;
+      },
+      total_pay(){
+        return this.orders.reduce((prev, order) => {return prev + order.amount}, 0);
+      }
+    },
+    methods: {
+      amount_change(){
+        //split amount to orders
+        let remain = parseFloat(this.model.amount) + this.lib.balance;
+        for(let order of this.orders){
+          let need_to_pay = order.total_receivable - order.received;
+          if (remain > need_to_pay){
+            order.amount = need_to_pay;
+            remain -= need_to_pay;
+          }else if (remain > 0){
+            order.amount = remain;
+            remain = 0;
+          }else{
+            order.amount = 0;
+          }
+        }
+      },
+      pay(){
+        this.model.orders = this.orders;
+        this.model.customer = this.customer;
+        this.model.owner = this.owner;
+        let method = 'pay';
+        if (this.prepaid_payback){
+          method = 'pay_order_back';
+          this.model.order_id = this.order_id;
+        }else if (!this.prepaid){
+          method = 'pay';
+        }else{
+          method = 'pay_order';
+          this.model.order_id = this.order_id;
+        }
+        this.$execute('lia.customer.payment', method, [this.model]).then(res => {
+          if (res.body.ok){
+            toastr.success("Thành công");
+            this.refresh();
+            this.$emit('payment-success');
+            //hide?
+          }else{
+            toastr.error(res.body.message);
+          }
+        }).catch(res => {
+          toastr.error(res.body.message);
+        })
+      },
+      load(customer, owner, order_id){
+        this.model.amount = 0;
+        this.model.notes = '';
+        this.lib.balance = 0;
+        this.get_liabilities(customer, owner);
+        this.get_orders(customer, owner, order_id);
+      },
+      refresh(){
+        this.prepaid_payback = false;
+        this.load(this.customer, this.owner, this.order_id);
+      },
+      payback(amount){
+        this.refresh();
+        this.model.amount = amount;
+        this.prepaid_payback = true;
+      },
+      get_liabilities(customer, owner){
+        this.$execute('lia.customer', 'liabilities', [customer, owner]).then(res => {
+          if (res.body.ok){
+            this.lib = res.body.result;
+            if (this.lib.balance > 0){
+              this.amount_change();
+            }
+          }
+        })
+      },
+      get_orders(customer, owner, order){
+        this.$execute('sale.liability', 'search', [
+            [['status', '=', 10], 
+             ['sale_order.customer', '=', customer],
+             ['sale_order.owner', '=', owner],
+             ['sale_order.id', '=', order],
+             ['effective_date', '<>', 'NULL']],
+            {
+              joins: [
+                {to: 'sale.order', as: 'sale_order', by: 'sale_order'}],
+              orderBy: ['id', 'asc']
+            }
+          ]).then(res => {
+          if (res.body.ok){
+            this.orders = res.body.result.map(r => {
+              r.total_receivable = r.amount;
+              r.received = r.collected_amount;
+              r.remain = r.amount - r.collected_amount;
+              r.amount = 0;
+              return r;
+            });
+            this.prepaid = this.orders.length == 0;
+            if (this.lib.balance > 0){
+              this.amount_change();
+            }
+          }
+        }).catch(res => {
+
+        })
+      }
+    }
+  })

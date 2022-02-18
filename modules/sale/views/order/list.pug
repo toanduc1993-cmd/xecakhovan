@@ -62,17 +62,21 @@ block main
                         th(v-show="setting.columns.owner !== false", ) Chủ hàng 
                         th(v-show="setting.columns.customer !== false", ) Khách hàng
                         th(v-show="setting.columns.notes !== false", ) Ghi chú
-                        th(v-show="setting.columns.status !== false", is="sorting-cell", title="Trạng thái", field="status", @sorting="data.sort")
+                        th(style="width: 130px",
+                          :column="data.column('status')",
+                          @filter="data.onfilter",
+                          is="sorting-cell", title="Trạng thái", field="status", @sorting="data.sort")
                         th(is="sorting-cell", title="TTTT", field="payment_status", @sorting="data.sort")
                         th(v-show="setting.columns.payment_method !== false", is="sorting-cell", title="PTTT", field="payment_method", @sorting="data.sort")
                         th(v-show="setting.columns.discount !== false", is="sorting-cell", title="KM", field="discount", @sorting="data.sort")
                         th(is="sorting-cell", title="Phải thu", field="total_receivable", @sorting="data.sort")
-                        th(is="sorting-cell", title="Đã thu", field="received", @sorting="data.sort")
                         th Còn phải thu
                         th(v-show="setting.columns.created_by !== false", is="sorting-cell", title="Người tạo", field="created_by", @sorting="data.sort")
                         th(v-show="setting.columns.expected_delivery !== false", is="sorting-cell", title="Giao hàng dự kiến", field="expected_delivery", @sorting="data.sort")
                         th(v-show="setting.columns.support !== false", is="sorting-cell", title="Phụ trách", field="support", @sorting="data.sort")
                         th(is="sorting-cell", title="Ngày tạo", field="created_at", @sorting="data.sort")
+                        th Trả hàng
+                        th Mã trả hàng
                     tbody
                       tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
                         td 
@@ -85,17 +89,23 @@ block main
                         td(v-show="setting.columns.customer !== false") {{item.customer_name}}
                         td(v-show="setting.columns.notes !== false") {{item.notes}}
                         td(v-show="setting.columns.status !== false", @click="edit(item)").cursor-pointer 
-                          span {{item.status_text}} 
+                          span.kt-badge.kt-badge--inline(:class="status_color(item.status)") {{item.status_text}} 
                         td {{item.payment_status_text}}
                         td(v-show="setting.columns.payment_method !== false", @click="edit(item)").cursor-pointer {{item.payment_method_text}}
                         td(v-show="setting.columns.payment_method !== false", @click="edit(item)").cursor-pointer {{item.discount | number}}
                         td.text-right {{item.total_receivable | number}}
-                        td.text-right {{item.received | number}}
                         td.text-right {{( item.total_receivable - item.received) | number}}
                         td(v-show="setting.columns.pickup !== false", @click="edit(item)").cursor-pointer {{item.created_by}}
                         td(v-show="setting.columns.drop_point !== false", @click="edit(item)").cursor-pointer {{item.expected_delivery | date}}
-                        td(v-show="setting.columns.cod_collected !== false") {{item.support}}
+                        td(v-show="setting.columns.cod_collected !== false") {{item.support_name}}
                         td {{item.created_at | datetime}}
+                        td(v-if="url_th(item)")
+                          a.btn.btn-icon.btn-primary.btn-sm(:href="url_th(item)", title="Trả hàng")
+                            i.fa.fa-undo
+                        td(v-if="!url_th(item)")
+                        td 
+                          div(v-for="r in item.order_return")
+                            a(title="Xem", :href="url_th_form(r)", target="_blank") {{r.code}}
                         
   dl-complete(:visible.sync="dlcomplete.visible", :order="dlcomplete.order", @confirmed="search")
   el-dialog(title="Cài đặt", :visible.sync="setting.visible")
@@ -127,6 +137,8 @@ block script
         options: {
           includes: ['owner', 'customer', 'support'],
           fields: ['sale_order.*', 'owner.name', 'customer.name', 'support.name'],
+          get_return_orders: true,
+          get_columns: true,
         },
         domains: [],
         search_fields: ['sale_order.code', 'customer.name'],
@@ -154,6 +166,25 @@ block script
       mounted: function(){
       },
       methods: {
+        status_color(status){
+          switch(status){
+            case 1: return 'kt-badge--danger';
+            case 10: return 'kt-badge--info';
+            case 20: return 'kt-badge--1';
+            case 30: return 'kt-badge--warning';
+            case 31: return 'kt-badge--warning';
+            case 32: return 'kt-badge--primary';
+            case 40: return 'kt-badge--primary';
+            case 50: return 'kt-badge--success';
+            case 60: return 'kt-badge--info';
+            case 61: return 'kt-badge--success';
+            case 62: return 'kt-badge--dark';
+            case 63: return 'kt-badge--success';
+            case 80: return 'kt-badge--success';
+            case 90: return 'kt-badge--dark';
+            default: return '';
+          }
+        },
         onprint(template, format){
           if (this.busy) {
             return;
@@ -202,8 +233,22 @@ block script
         url(item){
           return '#{url("sale-orders-form")}?id=' + item.id;
         },
+        url_th(item){
+          let check = this.check_status_th(item);
+          if(check) return '#{url("sale-return-form")}?order=' + item.id;
+          return check;
+        },
+        url_th_form(item){
+          return '#{url("sale-return-form")}?id=' + item.id;
+        },
         edit: function(item){
           location.href = '#{url("sale-orders-form")}?id=' + item.id;
         },
+        check_status_th(item) {
+          if([40, 50, 60, 61, 80].indexOf(item.status) >= 0) {
+            return true;
+          }
+          return false;
+        }
       }
     });

@@ -46,9 +46,13 @@ class ResourceSetting extends Model {
         return records;
     }
 
-    async readInt(id){
-        let item = await this.findById(id);
-        return parseInt(item._value);
+    async readInt(id, def){
+        try {
+            let item = await this.findById(id);
+            return parseInt(item._value);    
+        } catch (error) {
+            return def || null;
+        }
     }
     async readStr(id){
         try{
@@ -58,6 +62,13 @@ class ResourceSetting extends Model {
             return null;
         }
     }
+
+    async readBool(id){
+        let val = await this.readStr(id);
+        if (!val) return false;
+        val = val.toLowerCase();
+        return val == 'true' || val == '1';
+    }            
 
     /**
      * 

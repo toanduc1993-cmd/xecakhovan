@@ -1,6 +1,12 @@
 Vue.filter('number', function (value) {
-    if (value) return value.toLocaleString()
-    return "0";
+    if (!value || isNaN(value)){
+        return '-';
+    }
+    if (typeof value === 'string'){
+        value = parseFloat(value);
+    }
+    var format = '0,0.[00]';
+    return numeral(value).format(format);
 });
 Vue.filter('date', function (value) {
     return moment(value).format('DD/MM/YYYY h:mm:ss a');

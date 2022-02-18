@@ -52,6 +52,7 @@ block main
                         th(is="sorting-cell", title="Mã SP", field="product.code", @sorting="data.sort")
                         th(is="sorting-cell", title="Tên SP", field="product.name", @sorting="data.sort")
                         th.text-right(is="sorting-cell", title="Tối thiểu", field="lower_limit", @sorting="data.sort")
+                        th.text-right(is="sorting-cell", title="Tối đa", field="upper_limit", @sorting="data.sort")
                         th.text-right(is="sorting-cell", title="Số tháng bán hàng", field="min_mos", @sorting="data.sort")
                         
                     tbody
@@ -63,6 +64,7 @@ block main
                         td(@click="edit(item)").cursor-pointer {{item.product_code}}
                         td(@click="edit(item)").cursor-pointer {{item.product_name}}
                         td(@click="edit(item)").cursor-pointer.text-right {{item.lower_limit | number}}
+                        td(@click="edit(item)").cursor-pointer.text-right {{item.upper_limit | number}}
                         td(@click="edit(item)").cursor-pointer.text-right {{item.min_mos | number}}
                         td(@click="edit(item)").cursor-pointer.text-right {{item.unit_display_name}}
   
@@ -79,11 +81,15 @@ block main
       .form-group.row
         label.col-2.col-form-label Tối thiểu
         .col-10
-          cleave.form-control(:options="{numeral: true}", v-model="fdialog.form.lower_limit")
+          cleave.form-control(numeral="true", vnstyle='true', v-model="fdialog.form.lower_limit")
+      .form-group.row
+        label.col-2.col-form-label Tối đa
+        .col-10
+          cleave.form-control(numeral="true", vnstyle='true', v-model="fdialog.form.upper_limit")
       .form-group.row
         label.col-2.col-form-label Số tháng bán hàng
         .col-10
-          cleave.form-control(:options="{numeral: true}", v-model="fdialog.form.min_mos")
+          cleave.form-control(numeral="true", v-model="fdialog.form.min_mos")
     span(slot="footer")
       button.btn.btn-secondary(@click="fdialog.visible=false") Đóng
       |  
@@ -104,18 +110,26 @@ block script
         fdialog: {visible: false, title:"Thêm sản phẩm", form: {}},
         options: {
           includes: ['product'],
-          fields: ['pu_inventory_limit.*', 'product.id', 'product.code', 'product.name', 'price']
+          fields: ['pu_inventory_limit.*', 'product.id', 'product.code', 'product.name']
         },
         domains: [],
         wh_domains: [['type', '=', 'warehouse']],
         search_fields: ['product.code', 'product.name'],
         modelId: 'pu.inventory.limit',
         filters: {q: ""},
+        product: 0,
+      },
+      mounted: function(){
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.get('product')){
+          this.product = parseInt(urlParams.get('product'));
+          this.domains.push(['product', '=', urlParams.get('product')]);
+        }
       },
       methods: {
         create: function(){
           this.fdialog.title = "Thêm sản phẩm";
-          this.fdialog.form = { product: 0, lower_limit: 0, min_mos: 0, warehouse: 0 };
+          this.fdialog.form = { product: this.product, lower_limit: 0, upper_limit: 0, min_mos: 0, warehouse: 0 };
           this.fdialog.visible = true;
         },
         save: function(){
@@ -136,6 +150,7 @@ block script
             id: item.id, 
             product: item.product, 
             lower_limit: item.lower_limit, 
+            upper_limit: item.upper_limit, 
             min_mos: item.min_mos, 
             warehouse: item.warehouse,
           };

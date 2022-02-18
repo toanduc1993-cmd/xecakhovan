@@ -2,13 +2,18 @@ extends /layout
 block vars
   - subheaderEnabled = false
 block main
-  .row
+  .row#vueapp
+    .col-12
+      announcement(oid="system:announcement", :createmode="add_announcement")
     .col-md-12
       .kt-portlet#table_main
         .kt-portlet__head
           .kt-portlet__head-label
             h3.kt-portlet__head-title Modules
-          
+          .kt-portlet__head-toolbar
+            .kt-portlet__head-actions
+              if can_create_announcement
+                button.btn.btn-primary(@click="add_announcement = !add_announcement") Tạo thông báo
         .kt-portlet__body
           .kt-section
             .kt-section__content
@@ -21,6 +26,7 @@ block main
                       .kt-app__name
                         | #{nav.text}
                       //-.kt-badge.kt-badge--brand 2
+              
 block css 
   style.
     .kt-app-grid .kt-app__icon {
@@ -49,4 +55,20 @@ block css
       font-weight: 400;
     }
 block script
+  include /components/announcement
   script(src=`/themes/${app.theme}/app/custom/general/dashboard.js`, type='text/javascript')
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        add_announcement: false,
+      },
+      computed: {
+        
+      },
+      created: function(){
+      },
+      methods: {
+      }
+    });

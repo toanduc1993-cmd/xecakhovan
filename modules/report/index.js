@@ -1,0 +1,78 @@
+const core = require('template-core'), 
+    NavigationBuilder = core.NavigationBuilder,
+    RouteBuilder = core.RouteBuilder;
+
+const p = require('./auth');
+var root = {
+    id: 'report',
+    //icon: 'fa fa-shopping-cart',
+    prefix: "/admin/report",
+    name: 'Báo cáo',
+    permissions: p,
+    startpage: 'rp-startpage',
+    router: core.Router(),
+    models: [
+        'rp.basic',
+    ]
+};
+root.install = async function(db){
+    const Setting = db.getModel('res.setting');
+    const Enum = db.getModel('res.enum');
+    const enums = [
+        //{id: 'pu.order.seq',name: 'Đơn mua',module: 'pu',category: Enum.categories.SEQUENCE,evalue: 'pu.order',description: ""},
+    ]
+    const settings = [
+        //{id: 'pu.default_vat', name: 'VAT mặc định (%)', description: '', category: 'pu.default', module: 'pu',datatype:'number', _value: '10'},
+    ]
+    for(let setting of settings){
+        await Setting.write(setting, {write_only: true});
+    }
+    for(let e of enums){
+        await Enum.write(e, {write_only: true});
+    }
+}
+//const worker = require('./worker');
+root.init = function(app){
+    //worker.listen(app.db);
+}
+/**
+ * TODO: navigation are currently shared among all instances
+ */
+var nav = new NavigationBuilder();
+var rt = new RouteBuilder(root.prefix);
+root.router.use(core.auth.authenticated);
+root.router.use(function(req, res, next){
+    res.locals.moduleNavigations = nav.build(req);
+    res.locals.moduleName = root.name;
+    next();    
+})
+
+const controller = require('./controller');
+rt.get('rp-startpage', '/', controller.startpage);
+
+const fs = require('fs');
+rt.get('rp-get', '/:folder/:file', function(req, res, next){
+    try {
+        req.required('rp_manage', 'rp_' + req.params.folder, `rp_${req.params.folder}_${req.params.file}`);
+        let file = path.join(__dirname, 'views', req.params.folder, req.params.file + '.pug');
+        if (!fs.existsSync(file)){
+            var e = new Error('Not Found');
+            e.code = 404;
+            throw e;
+        }
+        res.render(`report:${req.params.folder}/${req.params.file}`);
+    } catch (error) {
+        next(error);
+    }
+});
+
+rt.build(root.router);
+nav.register([
+    {parent: 'root', id: 'rp-reports', url: "rp-startpage", text: 'Báo cáo', p: p.VIEW_ORDER},
+    // {parent: 'root', id: 'pu-setting', url: "#", text: 'Cài đặt', p: p.MANAGE, children: [
+    //         {text: 'Định mức tồn kho', id: 'pu-setting-limit', url: 'pu-get', params: {folder: 'settings', file: 'limit'}},
+    //     ]
+    // },
+])
+
+module.exports = root;

@@ -68,6 +68,13 @@ block main
                   .form-group
                     label Hiệu lực trong vòng (ngày)
                     input.form-control(type="text", v-model.number="model.effective_days")
+                  .form-group 
+                    label Chiết khấu
+                    .input-group
+                      cleave.form-control(numeral="true", vnstyle="true", v-model="model.discount", v-if='!show_discount_percent')
+                      cleave.form-control(numeral="true", vnstyle="true", v-model="model.discount_rate", v-if='show_discount_percent')
+                      .input-group-append.pointer(@click="show_discount_percent = !show_discount_percent") 
+                        span.input-group-text {{show_discount_percent ? '%': '₫'}}
                   .form-group
                     label Trạng thái
                     select.form-control(type='text', v-model="model.status", disabled)
@@ -89,6 +96,7 @@ block main
                     th(colspan="3") Số lượng
                     th(rowspan="2") ĐVT 
                     th(rowspan="2") Đơn giá
+                    th(colspan="2") Khuyến mãi
                     th(rowspan="2") Thuế VAT (%)
                     th(rowspan="2", data-toggle="kt-tooltip", title="= [Số lượng] * [Đơn giá] * VAT") Thành tiền 
                     th(rowspan="2") Ghi chú
@@ -97,6 +105,8 @@ block main
                     th Đặt
                     th TK
                     th(data-toggle="kt-tooltip", title="Số lượng trong đơn hàng khác") Chờ
+                    th Giá trị
+                    th %
                 tbody
                   template(v-for="item, index in model.lines")
                     tr(v-if="item.edit===true")
@@ -105,9 +115,9 @@ block main
                           input(type="checkbox", v-model="item.selected")
                           span
                       td {{index+1}}
-                      td(is="product", v-model="item.product", @change="product_change", :text="item.product_name", :product_args="product_args")
+                      td(is="product", v-model="item.product", @change="product_change", :text="item.product_display_name", :product_args="product_args")
                       td.editable
-                        input(v-model.number="item.quantity")
+                        cleave(v-model.number="item.quantity", numeral="true")
                       td.text-right
                         span.pointer(@click="show_instock_data(availability[item.product])") {{avail(item, 'instock') | number}}
                       td.text-right 
@@ -116,12 +126,16 @@ block main
                         model-select(model="product", v-model="item.unit", :domains="item.product", 
                           method="get_units", label="name")
                       td.editable
-                        cleave(v-model.number="item.price", :options="{numeral: true}")
+                        cleave(v-model.number="item.price", numeral="true")
                       td.editable
-                        input(v-model.number="item.vat")
+                        cleave(v-model.number="item.discount", numeral="true", vnstyle="true").text-right
+                      td.editable
+                        cleave(v-model.number="item.discount_rate", numeral="true", vnstyle="true").text-right
+                      td.editable
+                        cleave(v-model.number="item.vat", numeral="true")
                       td.text-right {{cost(item) | number}}
                       td.editable
-                        input(v-model.number="item.notes")
+                        input(v-model="item.notes")
                       td
                         
                     tr(v-if="item.edit !== true")
@@ -130,7 +144,8 @@ block main
                           input(type="checkbox", v-model="item.selected")
                           span
                       td {{index+1}}
-                      td {{item.product_code}}.{{item.product_name}}
+                      td 
+                        a(:href="product_url(item.product)", target="_blank") {{item.product_code}}.{{item.product_name}}
                       td.text-right {{item.quantity | number}}
                       td.text-right 
                         span.pointer(@click="show_instock_data(availability[item.product])") {{avail(item, 'instock') | number}}
@@ -138,6 +153,8 @@ block main
                         a(href="javascript:;", @click="show_pending_detail(availability[item.product])") {{avail(item, 'pending') | number}}
                       td {{item.unit_display_name}}
                       td.text-right {{item.price | number}}
+                      td.text-right {{item.discount | number}}
+                      td.text-right {{item.discount_rate | number}}
                       td.text-right {{item.vat}}
                       td.text-right {{cost(item) | number}}
                       td.text-right {{item.notes}}
@@ -152,6 +169,10 @@ block main
                 .form-group
                   h3 Ghi chú 
                   textarea.form-control(type='text', v-model="model.notes", rows="5")
+                .form-group 
+                  span(v-for="order in model.orders")
+                    a(:href="order_url(order.id_id)", target="_blank") {{order.id_code}}
+                    br
               .col-8
                 if record
                   notes(oid=modelId + ':' + record, ref='notes')      
@@ -231,6 +252,7 @@ block script
         availability: {},
         sale_price: {},
         showAddLine: false,
+        show_discount_percent: true,
       },
       computed: {
         editable(){
@@ -247,9 +269,9 @@ block script
           return start;
         },
         product_args(){
-          let args = [[], {limit: 25}];
+          let args = [[['salable', '=', true]], {limit: 25, owner: this.model.owner}];
           if (this.model.sale_price){
-            return [[], {sale_price: this.model.sale_price, limit: 25}]
+            return [[['salable', '=', true]], {sale_price: this.model.sale_price, limit: 25, owner: this.model.owner}]
           }
           return args;
         },
@@ -287,10 +309,14 @@ block script
             let total = res.body.rows.length;
             let rows = res.body.rows;
             let codes = res.body.rows.map(r => r.product);
-            vm.execute('sale.price', 'products', [[['code', 'IN', codes]], {sale_price: this.model.sale_price}]).then(res => {
+            if (rows.length > 2000){
+              return toastr.error('File Quá dài');
+            }
+            vm.execute('sale.price', 'products', [[['code', 'IN', codes]], {sale_price: this.model.sale_price, limit: 2000}]).then(res => {
               if (res.body.ok){
                 for(let row of rows){
                   let product = res.body.result.find(p => p.code == row.product);
+                  if (!product) continue;
                   vm.model.lines.push({
                     product_code: product.code,
                     product_name: product.name,
@@ -317,7 +343,10 @@ block script
           this.sale_price = sp;
         },
         cost(item){
-          return item.quantity * (item.price) * (1+item.vat/100) ;
+          if (item.discount_rate > 0){
+            item.discount = $fn.round(item.price * item.discount_rate / 100, 2);
+          }
+          return item.quantity * (item.price - item.discount) * (1+item.vat/100) ;
         },
         avail(item, what){
           let d = this.availability[item.product] || {pending: '', instock: ''};
@@ -360,6 +389,9 @@ block script
               }
               l.price = product.price || product.list_price;
               l.vat = product.vat;
+              l.product_code = product.code;
+              l.product_name = product.name;
+              l.product_display_name = product.display_name;
             }
           }
           let empty = this.model.lines.filter(l => !l.product);
@@ -469,10 +501,16 @@ block script
               res.data.lines = res.data.lines.map(l => {
                 l.selected = false;
                 l.edit = false;
+                l.product_display_name = l.product_code + "." + l.product_name;
                 return l;
               })
               res.data.lines = res.data.lines;
               self.model = res.data;
+              if (self.model.discount_rate > 0){
+
+              }else if (self.model.discount > 0){
+                self.show_discount_percent = false;
+              }
               self.check_availability();
             }).catch(res => {
               console.log(res);
@@ -496,6 +534,10 @@ block script
             res.data.code = 'Mới';
             self.model = res.data;
             self.recordId = 0;
+            if (self.model.discount_rate > 0){
+            }else if (self.model.discount > 0){
+              self.show_discount_percent = false;
+            }
           }).catch(res => {
             
           })
@@ -523,6 +565,9 @@ block script
         },
         order_url(id){
           return `#{url("sale-orders-form")}?id=${id}`;
+        },
+        product_url(id){
+          return `#{url("product-view")}?id=${id}`;
         }
         //end methods
       }

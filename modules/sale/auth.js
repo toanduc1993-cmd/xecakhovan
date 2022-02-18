@@ -12,6 +12,7 @@ const arr = {
     MANAGE: {text: "Quản trị", id: "sale_manage"},
 
     CREATE_REQUEST: {text: "Tạo yêu cầu xuất kho", id: "sale_create_request"},
+    CANCEL_REQUEST: {text: "Sửa yêu cầu xuất kho", id: "sale_cancel_request"},
 
     VIEW_ORDER: {text: "Xem đơn hàng", id: "sale_order_list"},
     CREATE_ORDER: {text: "Tạo đơn", id: "sale_create_order"},
@@ -31,6 +32,11 @@ const arr = {
     SPLIT: {text: "Tách đơn hàng", id: 'sale_split'},
     MANAGE_CUSTOMER: {text: "Quản lý khách hàng", id: "sale_customer"},
     PRICE: {text: "QL bảng giá", id: "sale_price"},
+
+    LIA_VIEW: {text: "Xem công nợ", id: "sale_liabilities_list"},
+    LIA_UPDATE: {text: "Cập nhật công nợ", id: "sale_lia_update"},
+    LIA_PAID: {text: "Thanh toán công nợ", id: "sale_lia_paid"},
+    LIA_CANCEL: {text: "Hủy công nợ", id: "sale_lia_cancel"},
 };
 
 module.exports = arr;

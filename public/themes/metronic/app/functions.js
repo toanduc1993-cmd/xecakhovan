@@ -66,7 +66,17 @@
 
     fn.format = {
         number(source, format){
-            format = format || '0,0';
+            if (typeof source === 'string'){
+                source = parseFloat(source);
+            }
+            format = format || '0,0.[00]';
+            return numeral(source).format(format);
+        },
+        money(source, format){
+            if (typeof source === 'string'){
+                source = parseFloat(source);
+            }
+            format = format || '0,0.00';
             return numeral(source).format(format);
         },
         date(input, format){
@@ -96,7 +106,36 @@
         return hash;
     }
 
+    fn.round = function(value, decimals) {
+        if (!decimals){
+            decimals = 2;
+        }
+        return Number(Math.round(value+'e'+decimals)+'e-'+decimals);
+    }
+
 	exports.default = fn;
 	module.exports = exports['default'];
 });
 
+VuePlugin = {
+    install(v, options){
+        v.prototype.$execute = function(model, method, args, opts){
+            let _opts = Object.assign({}, opts);
+            if (_opts.confirm){
+                return Swal.fire(Object.assign({
+                    title: 'Bạn có chắc chắn?',
+                    showCancelButton: true,
+                    confirmButtonText: 'Đồng ý',
+                    cancelButtonText: 'Hủy bỏ',
+                  }, _opts.confirm)).then((result) => {
+                    if (result.value === true) {
+                        return this.$http.post(resources.EXECUTE, {model, method, args});
+                    }
+                  })
+            }else{
+                return this.$http.post(resources.EXECUTE, {model, method, args});
+            }
+        }
+    }
+}
+Vue.use(VuePlugin);

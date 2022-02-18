@@ -1,23 +1,12 @@
 #dl_payment.modal(data-backdrop='static', aria-hidden='false')
-  .modal-dialog.modal-lg
+  .modal-dialog.modal-xl
     .modal-content
       .modal-header
-        h5.modal-title Xác nhận thanh toán
+        h5.modal-title {{dlpayment.title || 'Thanh toán'}}
         button.close(type='button', data-dismiss='modal', aria-hidden='true')
       .modal-body
-        .form-group
-          label Cần thu
-          input.form-control(type="text", :value="model.total_receivable | number", readonly)
-        .form-group
-          label Đã thu 
-          input.form-control(type="text", :value="model.received | number", readonly)
-        .form-group
-          label Số tiền thu 
-          cleave.form-control(numeral="true", v-model.number="dlpayment.amount")
-        .form-group
-          label Ghi chú
-          input.form-control(type='text', v-model="dlpayment.notes")
+        customer-payment(:customer="model.customer", :owner="model.owner", :order_id="model.id", ref="dlpay", @payment-success="_read")
                       
       .modal-footer
-        button.btn.btn-primary(type='button', @click="dlpayment_submit") Xác nhận
+        button.btn.btn-primary(type='button', @click="dlpay_pay") Xác nhận
         button.btn.btn-default(type='button', data-dismiss='modal') Đóng

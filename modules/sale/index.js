@@ -25,6 +25,13 @@ var root = {
         'sale.tp.order',
         'sale.order.parent',
         'sale.receivable',
+        'sale.order.return',
+        'sale.order.return.line',
+        'sale.order.return.fee',
+        'sale.order.return.inventory',
+        'sale.order.return.tp.order',
+        'sale.liability',
+        'sale.liability.line',
     ]
 };
 root.install = async function(db){
@@ -38,6 +45,11 @@ root.install = async function(db){
         {id: 'sale.quotation.print',name: 'Báo giá',module: 'sale',category: Enum.categories.PRINTABLE,evalue: 'sale.quotation',description: ""},
         {id: 'sale.receivables.01',name: 'Phí vận chuyển',module: 'sale',category: 'sale.receivables',evalue: 'THK00001',description: ""},
         {id: 'sale.receivables.02',name: 'Thu Khác',module: 'sale',category: 'sale.receivables',evalue: 'THK00002',description: ""},
+        {id: 'sale.order.return.seq',name: 'Trả hàng',module: 'sale',category: Enum.categories.SEQUENCE,evalue: 'sale.order.return.seq',description: ""},
+        {id: 'sale.order.return.fee.1',name: 'Trả hàng - thu khác',module: 'sale', category: 'sale.order.return.fee', evalue: 'TH-TK00001', description: ""},
+        {id: 'sale.order.return.fee.2',name: 'Trả hàng - chi khác',module: 'sale', category: 'sale.order.return.fee', evalue: 'TH-CK00001', description: ""},
+        {id: 'sale.order.return.print',name: 'Trả hàng In phiếu trả hàng bán',module: 'sale',category: Enum.categories.PRINTABLE,evalue: 'sale.order.return',description: ""},
+        {id: 'sale.liability.seq',name: 'Công nợ',module: 'sale',category: Enum.categories.SEQUENCE,evalue: 'sale.liability',description: ""},
     ]
     const settings = [
         {id: 'sale.default_vat', name: 'VAT mặc định (%)', description: '', category: 'sale.default', module: 'sale',datatype:'number', _value: '10'},
@@ -79,6 +91,9 @@ rt.get('sale-price-products', '/price/products', controller.price_item);
 
 rt.get('sale-import', '/import', controller.import);
 
+rt.get('sale-returns', '/return/orders', controller.orders_return);
+rt.get('sale-return-form', '/return/order', controller.order_return_form);
+
 const fs = require('fs');
 rt.get('sale-get', '/:folder/:file', function(req, res, next){
     try {
@@ -103,8 +118,13 @@ nav.register([
             // {text: 'Nhân viên vận chuyển', id: 'tp-report-shipper', url: 'tp-get', params: {folder: 'report', file: 'shipper'}, p: p.REPORT_SHIPPER},
         ]
     },
+    {parent: 'root', id: 'sale-returns', url: 'sale-returns', text: 'Trả hàng', p: p.MANAGE},
     {parent: 'root', id: 'sale-customers', url: 'wh-customers', text: 'Khách hàng', p: p.MANAGE_CUSTOMER},
-    {parent: 'root', id: 'sale-setting', url: "#", text: 'Cài đặt', p: p.MANAGE, children: [
+    {parent: 'root', id: 'sale-lia', url: "#", text: 'Công nợ', children: [
+        {text: 'Phiếu công nợ', id: 'sale-lia-list', url: 'sale-get', p: p.LIA_VIEW, params: {folder: 'liabilities', file: 'list'}},
+        ]
+    },
+    {parent: 'root', id: 'sale-setting', url: "#", text: 'Cài đặt', children: [
             {text: 'Bảng giá', id: 'sale-price', url: 'sale-price', p: p.PRICE},
             {text: 'Chung', id: 'sale-setting-general', url: 'sale-get', params: {folder: 'settings', file: 'general'}, p: p.MANAGE},
             // {text: 'Lái Xe', id: 'tp-setting-driver', url: 'tp-get', params: {folder: 'settings', file: 'drivers'}},

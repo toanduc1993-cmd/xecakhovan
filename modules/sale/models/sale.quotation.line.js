@@ -16,6 +16,8 @@ class SaleQuotationLine extends Model {
             unit: {datatype: DATATYPES.INTEGER, required, label: "Đơn vị tính", relationship: {model: 'res.unit'}},
             notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú'},
             vat: {datatype: DATATYPES.SMALLINT, label: 'VAT', default: 0}, //from 0 - 10000
+            discount: {datatype: DATATYPES.FLOAT, label: 'Khuyến mãi', default: 0},
+            discount_rate: {datatype: DATATYPES.PERCENT, label: 'Khuyến mãi (%)', default: 0},
         }, db);
     }
 

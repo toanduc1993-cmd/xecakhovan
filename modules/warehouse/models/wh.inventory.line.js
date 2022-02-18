@@ -1,0 +1,105 @@
+const {Model, DATATYPES} = require('template-core').models;
+const {moneyToText} = require('template-core').utils;
+const moment = require('moment');
+const auth = require('../auth');
+
+class WhInventoryLine extends Model {
+    constructor(db){
+        super("wh_inventory_line", {
+            id: {pk: true, datatype: "serial", label: 'ID'},
+            status: {datatype: DATATYPES.INTEGER, required: true, label: 'Trạng thái', default: 1},
+            inventory: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'wh.inventory', ondelete: "CASCADE"}, label: 'Chứng từ'},
+            product: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'product'}, label: 'Sản phẩm'},
+            quantity: {datatype: DATATYPES.FLOAT, required: true, label: 'Số lượng dự kiến'},
+            unit: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'res.unit'}, label: 'Đơn vị'},
+            qty_base: {datatype: DATATYPES.FLOAT, required: true, label: 'Số lượng dự kiến (đơn vị cơ bản)'},
+            qty_approved: {datatype: DATATYPES.FLOAT, required: true, label: 'Xác nhận'}, //so luong thuc nhan, tinh theo don vi co ban
+            qty_instock: {datatype: DATATYPES.FLOAT, required: true, label: ''}, //số lượng hàng còn lại
+            ship_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày chuyển hàng'},
+            receive_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày nhận'},
+            best_before_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Best before'},
+            expired_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Hạn sử dụng'},
+            mfg_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày sản xuất'},
+            location: {datatype: DATATYPES.INTEGER, relationship: {model: 'wh.location'}, label: 'Vị trí'}, //vi tri den
+            loc_from: {datatype: DATATYPES.INTEGER, relationship: {model: 'wh.location'}, label: 'Vị trí (đi)'}, //vi tri di
+            container_box: {datatype: DATATYPES.SHORT_STRING, label: 'Mã Thùng'}, //don vi chua cap 1
+            container_pallet: {datatype: DATATYPES.SHORT_STRING, label: 'Mã Pallet'},
+            owner: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'wh.storer'}, label: 'Chủ hàng'},
+            price: {datatype: DATATYPES.FLOAT, required: true, label: 'Giá'}, //gia 1 don vi co ban
+            discount: {datatype: DATATYPES.FLOAT, label: 'Chiết khẩu'},
+            discount_rate: {datatype: DATATYPES.PERCENT, label: 'Chiết khấu (%)'},
+            vat: {datatype: DATATYPES.PERCENT, label: 'VAT', default: 0},
+            order_line_id: {datatype: DATATYPES.INTEGER, label: 'Order Line'},
+        }, db);
+        this.statuses = {
+            NEW: {id: 1, text: 'Mới'},
+            SHIPPABLE: {id: 11, text: 'Chờ xuất kho'},
+            SHIPPED: {id: 2, text: 'Đã xuất kho'},
+            RECEIVED: {id: 3, text: 'Đã nhận'},
+            PROPOSAL: {id: 9, text: '_PROPOSAL'},
+            CANCELED: {id: 8, text: 'Hủy'},
+        }
+    }
+    permissions(){
+        return {
+            read: auth.VIEW.id
+        }
+    }
+    can_cancel(line){
+        return line.status == this.statuses.NEW.id || line.status == this.statuses.SHIPPABLE.id;
+    }
+    _create_view(){
+        let text = `DROP VIEW IF EXISTS vw_inventory_instock;
+        CREATE VIEW vw_inventory_instock AS
+        SELECT id, qty_approved as quantity, product, location, inventory, 1 as status, receive_date as effective_date, owner
+        FROM ${this.tableName} WHERE location IS NOT NULL AND status=3
+        UNION
+        SELECT id, -qty_approved as quantity, product, loc_from as location, inventory, status, ship_date as effective_date, owner 
+        FROM ${this.tableName} WHERE loc_from IS NOT NULL AND status IN (2,3,9)`
+        return this.pool.query(text);
+    }
+    async init(){
+        await super.init();
+        await this._create_view();
+    }
+    async sync(){
+        await super.sync();
+        await this._create_view();
+    }
+
+    async split(line, quantity, status, options){
+
+    }
+    async search(domains, opts){
+        let lines = await super.search(domains, opts);
+        let cached = {}
+        if (opts && opts.instock){
+            const Inv = this.db.getModel('wh.inventory', this.context);
+            for(let line of lines){
+                if (!cached[line.inventory]){
+                    cached[line.inventory] = (await Inv.findById(line.inventory, {_client: opts._client})).source;
+                }
+                line.instock = await Inv.get_instock_sum(cached[line.inventory], line.product, line.owner);
+            }
+        }
+        return lines;
+    }
+    async _import(args, options){
+        //convert product_code to product id
+        const Product = this.db.getModel('product');
+        const Unit = this.db.getModel('res.unit');
+        const Inventory = this.db.getModel('wh.inventory');
+        if (!args.product && args.product_code){
+            let parent = await Product.findOne([['code', '=', args.product_code]]);
+            args.product = parent.id;
+        }
+        let unit = await Unit.findById(args.unit);
+        args.qty_base = Unit.to_base_quantity(unit, args.quantity);
+        args.status = Inventory.line_status.NEW.id;
+        args.qty_approved = 0;
+        args.qty_instock = 0;
+        return this.write(args, options);
+    }
+}
+
+module.exports = WhInventoryLine;

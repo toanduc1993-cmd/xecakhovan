@@ -108,6 +108,7 @@ const database = {
                     if (models.length){
                         for(let m of models){
                             await app.db.getModel(m).sync();
+                            console.log('Sync', m, 'OK');
                         }
                     }else{
                         await app.db.sync();
@@ -135,6 +136,11 @@ const database = {
                     const script = require('./insert_location');
                     const address = app.db.getModel("res.address");
                     await script.run(address.entities);
+                    break;
+                case "build-category-tree": 
+                    const category = app.db.getModel('product.category.tree');
+                    await category.update_all();
+                    console.log('done');
                     break;
                 case "test":
                     const _address = app.db.getModel("res.address");

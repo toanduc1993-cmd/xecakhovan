@@ -143,6 +143,7 @@ block main
                         input(type="checkbox", @change="toggle")
                         span
                     th(style="min-width: 100px;") Trạng thái
+                    th.editable(v-if="editable && recordId > 0")
                     th(style="min-width: 230px;") Sản phẩm
                     th(colspan=2, style="min-width: 120px;") Dự kiến 
                     th Xác nhận
@@ -166,18 +167,24 @@ block main
                         span
                     td 
                       span(:class='{"kt-font-success": item.status==3, "kt-font-warning": item.status==2}') {{_line_status(item)}}
+                    td.editable(v-if="editable && recordId > 0")
+                      .input-group
+                        a.custom-link(:href="url_product(item.product)", target="_blank")
+                          span#basic-addon2.input-group-text
+                            i.la.la-search
                     td.editable(v-if="editable")
                       model-search(model="product", v-model="item.product", label="display_name", @change="product_change")
                     td.editable(v-if="editable")
-                      input(v-model.number="item.quantity", :readonly="!editable")
-                    td(v-if="!editable") {{item.product_code}} - {{item.product_name}}
+                      cleave(numeral="true", v-model.number="item.quantity", :readonly="!editable")
+                    td(v-if="!editable")
+                      a(:href="url_product(item.product)", target="_blank") {{item.product_code}} - {{item.product_name}}
                     td(v-if="!editable").text-right {{convert_quantity(item.unit, item.qty_base, item.quantity) | number}}
                     td.editable
                       model-select(model="product", v-model="item.unit", :domains="item.product", 
                         @change="unit_change",
                         method="get_units", label="name")
                     td.editable
-                      input(v-model.number="item._approved")
+                      cleave(numeral="true", v-model.number="item._approved")
                     td
                     td.text-right 
                       | {{availability[item.product] && availability[item.product].instock | number}}
@@ -186,7 +193,7 @@ block main
                     td.editable(v-if="!(cols.expired_date && cols.expired_date.hide)")
                       date-picker(v-model="item.mfg_date")
                     td.editable
-                      input(v-model.number="item.price")
+                      cleave(v-model.number="item.price", numeral="true").text-right
                     td.editable(v-if="!(cols.loc_from && cols.loc_from.hide)")
                       location-picker(:warehouse="model.source", :product="item.product", 
                         @allocated="on_allocated($event, item)",
@@ -211,7 +218,9 @@ block main
                         span
                     td 
                       span(:class='{"kt-font-success": item.status==3, "kt-font-warning": item.status==2, "kt-font-info": item.status==11}') {{_line_status(item)}}
-                    td {{item.product_code}} - {{item.product_name}}
+                    td(v-if="editable && recordId > 0")
+                    td 
+                      a(:href="url_product(item.product)", target="_blank") {{item.product_code}} - {{item.product_name}}
                     td.text-right {{ $fn.format.number(item.quantity, '0,0.00')}}
                     td {{item.unit_display_name}}
                     td(:class='{editable: item.status==2 && cols.qty_approve.editable==true}')
@@ -295,6 +304,7 @@ block css
     #lines > .table {width: auto;}
     .sidebar { max-height: 660px; position: relative; padding-right: 10px;}
     .form-group {margin-bottom: 0.5rem;}
+    .input-group .custom-link {display:flex;}
 block script
   include /components/productInput
   include /components/partyInput
@@ -973,10 +983,15 @@ block script
           }
           this._ship(lines);
         },
+        selected_lines(){
+          var lines = this.model.lines.filter(l => l.selected);
+          var shipped = this.model.lines_readonly.filter(l => l.selected);
+          return lines.concat(shipped);
+        },
         async ship(){
-          var lines = this.model.lines.filter(l => l.selected && l.status == 11);
+          var lines = this.selected_lines().filter(l => l.selected && l.status == 11);
           if (this.model.operation == 5){
-            lines = this.model.lines.filter(l => l.selected && l.status == 1);
+            lines = this.selected_lines().filter(l => l.selected && l.status == 1);
           }
           if (lines.length == 0) 
           {
@@ -1107,6 +1122,9 @@ block script
               location.href = "?id=" + res.result.id; 
             }
           }
+        },
+        url_product: function(id) {
+          return "#{url('product-view')}?id=" + id;
         },
         //end methods
       }

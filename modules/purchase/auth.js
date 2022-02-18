@@ -21,6 +21,16 @@ const arr = {
 
     CREATE_REQUEST: {text: "Yêu cầu nhập kho", id: "pu_request"},
     SOURCE_LIMIT: {text: "Xem hàng tồn kho thấp", id: "pu_source_limit"},
+
+    LIA_PAID: {text: "Thanh toán công nợ", id: "pu_lia_pay"},
+    LIA_VIEW: {text: "Xem công nợ", id: "pu_liabilities_list"},
+    LIA_UPDATE: {text: "Cập nhật công nợ", id: "pu_lia_update"},
+    LIA_CANCEL: {text: "Hủy công nợ", id: "pu_lia_cancel"},
+    //xu ly hang tra lai
+    RT_CREATE: {text: "Lập phiếu trả hàng", id: "pu_rt_create"},
+    RT_COMPLETE: {text: "Hoàn thành trả hàng", id: "pu_rt_complete"},
+    RT_CANCEL: {text: "Hủy trả hàng", id: "pu_rt_cancel"},
+
 };
 
 module.exports = arr;

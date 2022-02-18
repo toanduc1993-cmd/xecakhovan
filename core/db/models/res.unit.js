@@ -1,5 +1,7 @@
 const {Model, DATATYPES} = require('./base');
 const UnitCategory = require('./res.unit.category');
+const utils = require('../../lib/utils');
+const core = require('template-core');
 
 class ResourceUnit extends Model {
     constructor(db){
@@ -61,17 +63,27 @@ class ResourceUnit extends Model {
     }
     to_base_quantity(unit, quantity){
         if (unit.factor > 1){
-            return quantity * unit.factor;
+            return utils.round(quantity * unit.factor, 2);
         }else{
-            return quantity / unit.rate;
+            return utils.round(quantity / unit.rate, 2);
         }
     }
     to_unit_quantity(unit, base_quantity){
+        let q;
         if (unit.rate > 1){
-            return base_quantity * unit.rate;
+            q = base_quantity * unit.rate;
         }else{
-            return base_quantity / unit.factor;
+            q = base_quantity / unit.factor;
         }
+        //TODO: precision is differ for each unit.
+        q = utils.round(q, 2);
+        //make sure when convert back to base quantity, it will be the same.
+        let b = this.to_base_quantity(unit, q)
+        if (b != base_quantity){
+            let delta = utils.round((b - base_quantity) / unit.factor, 3);
+            q = utils.round(q - delta, 3);
+        }
+        return q;
     }
 }
 

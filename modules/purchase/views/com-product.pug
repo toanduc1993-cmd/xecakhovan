@@ -1,7 +1,9 @@
 script(type="text/x-template", id="tpl-product-selector")
   td(@click="edit=true", :class="cls") 
     span(v-show="!edit") {{display_name}}
-    model-search(v-show="edit", model="product", @input="oninput", v-model="value", label="display_name", @blur="onblur", @change="onchange")
+    model-search(v-show="edit", model="product", @input="oninput", v-model="value", label="display_name", @blur="onblur", 
+      :domains="domains",
+      @change="onchange")
 script.
   Vue.component('product', {
     template: '#tpl-product-selector',
@@ -13,6 +15,7 @@ script.
       return {
         edit: !this.value,
         display_name: this.text,
+        domains: [['purchasable', '=', true]],
       }
     },
     computed: {

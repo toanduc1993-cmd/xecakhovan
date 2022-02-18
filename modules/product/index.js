@@ -6,16 +6,36 @@ const p = require('./auth');
 var root = {
     id: 'product',
     prefix: "/admin/product",
-    name: 'Products',
+    name: 'Sản phẩm',
     permissions: p,
     startpage: 'product-list',
     router: core.Router(),
     models: [
         'product.attribute','product.category', 'product.manufacturer', 'product', 'product.supplier', 'product.price.history',
         'supplier.product',
+        'product.units',
+        'product.attribute.values',
+        'product.instock',
+        'product.category.tree',
     'product.crawlmap']
 };
-
+root.install = async function(db){
+    const Setting = db.getModel('res.setting');
+    const Enum = db.getModel('res.enum');
+    const enums = [
+        //{id: 'sale.order.return.fee.2',name: 'Trả hàng - chi khác',module: 'sale', category: 'sale.order.return.fee', evalue: 'TH-CK00001', description: ""},
+    ]
+    const settings = [
+        {id: 'product.code.prefix', name: 'Tiền tố mã SP', description: '', category: 'product.code', module: 'product',datatype:'string', _value: '1A'},
+        {id: 'product.code.suffix-length', name: 'Độ dài hậu tố mã SP', description: '', category: 'product.code', module: 'product',datatype:'number', _value: '4'},
+    ]
+    for(let setting of settings){
+        await Setting.write(setting, {write_only: true});
+    }
+    for(let e of enums){
+        await Enum.write(e, {write_only: true});
+    }
+}
 /**
  * TODO: navigation are currently shared among all instances
  */
@@ -24,12 +44,13 @@ var rt = new RouteBuilder(root.prefix);
 root.router.use(core.auth.authenticated);
 root.router.use(function(req, res, next){
     res.locals.moduleNavigations = nav.build(req);
-    res.locals.moduleName = 'Product';
+    res.locals.moduleName = 'Sản phẩm';
     next();    
 })
 
 const controller = require('./controller');
 rt.get('product-list', '/list', controller.list);
+rt.get('product-view', '/view', controller.view);
 rt.get('resource-unit', '/units', controller.unit);
 rt.get('resource-unit-category', '/units/categories', controller.unit_category);
 rt.get('product-manufacturer', '/manufacturers', controller.manufacturer);
@@ -46,18 +67,18 @@ nav.register([
         parent: 'root', 
         id: 'product-list',
         url: 'product-list', 
-        text: 'Products', 
+        text: 'Sản phẩm', 
         p: p.VIEW
     },
+    {parent: 'root', id: 'product-supplier', url: 'product-supplier', text: 'Nhà cung cấp', p: p.MANAGE},
     {parent: 'root',id: 'product-other',url: '#', text: 'Khác', p: p.VIEW},
     {parent: 'product-other', id: 'product-price-history', url: 'product-price-history', text: 'Lịch sử giá', p: p.VIEW_PRICE_HISTORY},
-    {parent: 'root',id: 'product-setting',url: '#', text: 'Settings', p: p.VIEW},
-    {parent: 'product-setting', id: 'product-supplier', url: 'product-supplier', text: 'Nhà cung cấp', p: p.MANAGE},
-    {parent: 'product-setting', id: 'product-unit', url: 'resource-unit', text: 'Units', p: p.VIEW_UNIT},
-    {parent: 'product-setting', id: 'product-unit-category', url: 'resource-unit-category', text: 'Units Categories', p: p.VIEW_UNIT},
-    {parent: 'product-setting', id: 'product-manufacturer', url: 'product-manufacturer', text: 'Manufacturers', p: p.VIEW_MANUFACTURER},
-    {parent: 'product-setting', id: 'product-category', url: 'product-category', text: 'Categories', p: p.VIEW_CATEGORY},
-    {parent: 'product-setting', id: 'product-attribute', url: 'product-attribute', text: 'Attributes', p: p.VIEW_ATTRIBUTE},
+    {parent: 'root',id: 'product-setting',url: '#', text: 'Cài đặt', p: p.VIEW},
+    {parent: 'product-setting', id: 'product-unit', url: 'resource-unit', text: 'Đơn vị tính', p: p.VIEW_UNIT},
+    {parent: 'product-setting', id: 'product-unit-category', url: 'resource-unit-category', text: 'Danh mục đơn vị tính', p: p.VIEW_UNIT},
+    {parent: 'product-setting', id: 'product-manufacturer', url: 'product-manufacturer', text: 'Hãng sản xuất', p: p.VIEW_MANUFACTURER},
+    {parent: 'product-setting', id: 'product-category', url: 'product-category', text: 'Danh mục sản phẩm', p: p.VIEW_CATEGORY},
+    {parent: 'product-setting', id: 'product-attribute', url: 'product-attribute', text: 'Thuộc tính sản phẩm', p: p.VIEW_ATTRIBUTE},
 
 ])
 

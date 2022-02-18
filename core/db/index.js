@@ -1,4 +1,4 @@
-const {Pool, Client} = require('pg');
+const {Pool, Client, types} = require('pg');
 const EventEmitter = require('events');
 const Redis = require("ioredis");
 const RedLock = require("redlock");
@@ -20,6 +20,9 @@ class Db extends EventEmitter {
         this.utils = require('./utils');
         this._subscribe_clients = {};
         this.setMaxListeners(200);
+        types.setTypeParser(types.builtins.NUMERIC, val => {
+            return parseFloat(val);
+        });
     }
 
     _subcribe_handler(channel, data){
@@ -62,8 +65,10 @@ class Db extends EventEmitter {
 
     register(name, _class){
         this.models.push(name);
-        this[name] = new _class(this);
+        let instance = new _class(this);
+        this[name] = instance;
         this[name].name = name;
+        instance.on_registered(this);
     }
 
     register_instance(name, obj){

@@ -11,8 +11,10 @@ class PurchaseInventoryLimit extends Model {
             product: {datatype: DATATYPES.INTEGER, required, label: 'Sản phẩm', relationship: {model: 'product', ondelete: 'CASCADE'}},
             warehouse: {datatype: DATATYPES.INTEGER, required, label: 'Kho', relationship: {model: 'wh.warehouse', ondelete: 'CASCADE'}},
             lower_limit: {datatype: DATATYPES.FLOAT, required, label: 'Tối thiểu'},
+            upper_limit: {datatype: DATATYPES.FLOAT, required, label: 'Tối đa'},
             min_mos: {datatype: DATATYPES.FLOAT, required, label: 'Số tháng bán hàng ít nhất', default: 0},
         }, db);
+        this._unique = ['product', 'warehouse'];
     }
 
     permissions(){

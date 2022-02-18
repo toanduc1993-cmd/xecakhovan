@@ -46,6 +46,8 @@ class SaleQuotation extends Model {
             notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú'},
             effective_days: {datatype: DATATYPES.SMALLINT, label: 'Hiệu lực'},
             sale_price: {datatype: DATATYPES.INTEGER, relationship: {model: 'sale.price'}, required, label: 'Bảng giá'},
+            discount: {datatype: DATATYPES.FLOAT, label: 'Khuyến mãi', default: 0},
+            discount_rate: {datatype: DATATYPES.PERCENT, label: 'Khuyến mãi (%)', default: 0},
         }, db);
         this.STATUS = status;
     }
@@ -147,6 +149,11 @@ class SaleQuotation extends Model {
         if (!(await StorerUser.has_access(data.owner))){
             throw new Error('E001: Bạn không có quyền thực hiện với chủ hàng này');
         }
+
+        //khong nhan discount neu co discount_rate
+        if (data.discount_rate > 0){
+            data.discount = 0;
+        }
         
         //prepare lines
         let unchanged_ids = lines.filter(l => l.id).map(l => l.id);
@@ -175,7 +182,6 @@ class SaleQuotation extends Model {
             }
             await _client.query("COMMIT");
             _client.emit('committed');
-            _client.release();
             if (order.meta.row_count > 0 || lines_changed){
                 //username, action, category, info, objectid
                 this.db.log(this.user.username, order.meta.is_update ? 'cập nhật' : 'tạo mới', 'sale.quotation', data, order.id);
@@ -183,9 +189,9 @@ class SaleQuotation extends Model {
             return order;
         }catch(e){
             await _client.query("ROLLBACK");
-            _client.release();
             throw e;
         } finally {
+            _client.release();
         }
     }
     async search(domains, options){
@@ -206,6 +212,7 @@ class SaleQuotation extends Model {
     async read(domains, options){
         let records = await this.search(domains, options);
         const Line = this.db.getModel('sale.quotation.line');
+        const SaleOrder = this.db.getModel('sale.order.quotation');
         for(let i=0; i<records.length; i++){
             let record = records[i];
             record._editable = this.status(record.status).update;
@@ -220,6 +227,10 @@ class SaleQuotation extends Model {
                     text: status._properties[s.to].text
                 }
             })
+            record.orders = await SaleOrder.search([['quotation', '=', record.id]], {
+                includes: ['id'],
+                fields: ['id.code', 'id.id']
+            });
         }
         return records;
     }

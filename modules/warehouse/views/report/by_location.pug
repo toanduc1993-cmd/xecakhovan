@@ -9,6 +9,8 @@ block subheader
       |  &nbsp;
       model-search(model="product", label="display_name", v-model="domains.product", placeholder="Sản phẩm")
       |  &nbsp;
+      model-select(v-model="domains.category", model="product.category", method="list", label="fullpath", placeholder="Chọn danh mục")
+      |  &nbsp;
       .col 
         model-select(model="wh.storer", label="name", v-model="domains.storer", placeholder="Chủ hàng")
       .col
@@ -17,7 +19,7 @@ block subheader
       //-search-box(:model='modelId')
     .kt-subheader__toolbar
       .kt-subheader__wrapper
-        print-dialog(title="In báo cáo", model="wh.report", :recordid='domains.warehouse', category="wh.printable.stockcheck")
+        print-dialog(title="In báo cáo", model="wh.report", :recordid='domains.warehouse', :args="domains", category="wh.printable.stockcheck")
         .dropdown.dropdown-inline()
           a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
             | Actions

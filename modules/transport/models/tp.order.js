@@ -1,24 +1,7 @@
 const {Model, DATATYPES} = require('template-core').models;
-const {moneyToText} = require('template-core').utils;
+const {moneyToText, round} = require('template-core').utils;
 const moment = require('moment');
 const auth = require('../auth');
-
-class TpLine extends Model {
-    constructor(db, order){
-        super("tp_order_line", {
-            id: {pk: true, datatype: "serial", label: 'ID'},
-            tporder: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: order || 'tp.order', ondelete: "CASCADE"}, label: 'Vận đơn'},
-            quantity: {datatype: DATATYPES.FLOAT, required: true, label: 'Số lượng'},
-            price: {datatype: DATATYPES.FLOAT, label: 'Giá'},
-            product: {datatype: DATATYPES.STRING_LONG, required: true, label: 'Sản phẩm'},
-            product_code: {datatype: DATATYPES.SHORT_STRING, label: 'Mã Sản phẩm'},
-            weight: {datatype: DATATYPES.FLOAT, label: 'Trọng lượng'},
-            size_h: {datatype: DATATYPES.FLOAT, label: 'Cao'},
-            size_w: {datatype: DATATYPES.FLOAT, label: 'Rộng'},
-            size_d: {datatype: DATATYPES.FLOAT, label: 'Sâu'},
-        }, db);
-    }
-}
 
 class TpOrder extends Model {
     constructor(db){
@@ -32,7 +15,7 @@ class TpOrder extends Model {
             planned_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày dự kiến'},
             planned_time: {datatype: DATATYPES.STRING, label: 'Thời gian dự kiến'},
             status: {datatype: DATATYPES.INTEGER, required: true, label: 'Trạng thái'},
-            notes: {datatype: DATATYPES.STRING, label: 'Ghi chú'},
+            notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú'},
             is_cod: {datatype: DATATYPES.BOOLEAN, label: 'COD', required: true, default: false},
             cod_amount: {datatype: DATATYPES.INTEGER, label: 'Thu hộ', default: 0},
             cod_collected: {datatype: DATATYPES.INTEGER, label: 'Đã thu', default: 0},
@@ -43,7 +26,6 @@ class TpOrder extends Model {
             product_value: {datatype: DATATYPES.FLOAT, label: "Giá trị hàng hóa", default: 0},
         }, db)
 
-        this.lines = new TpLine(db, this);
         this.statuses = {
             DRAFT: {id: 1, text: "Mới"},
             READY: {id: 20, text: "Sẵn sàng"},
@@ -55,7 +37,10 @@ class TpOrder extends Model {
 
         this.fields.status.options = Object.values(this.statuses);
         this.sequence = db.getModel("res.sequence");
-        db.register_instance("tp.order.line", this.lines);
+    }
+
+    lines(){
+        return this.db.getModel("tp.order.line");
     }
 
     status(id){
@@ -76,13 +61,9 @@ class TpOrder extends Model {
     }
     async init(){
         await super.init();
-        await this.lines.init();
     }
     async sync(){
         await super.sync();
-    }
-    async _write(data, options){
-        return super.write(data, options)
     }
     async _update_status_forced(id, target, options){
         let deliver_time = null;
@@ -139,6 +120,8 @@ class TpOrder extends Model {
                             for(let line of lines){
                                 //update status
                                 let invline = await InvLine.findById(line.inventory_line, {_client});
+                                //lam tron tranh loi.
+                                line.quantity = round(line.quantity, 2);
                                 if (invline.status == InvLine.statuses.NEW.id){
                                     inventories.add(invline.inventory);
                                     if (invline.qty_base == line.quantity){
@@ -158,6 +141,7 @@ class TpOrder extends Model {
                                         delete invline.id;
                                         await InvLine.write(invline, {_client});
                                     }else{
+                                        this.log.info({invline, line}, 'số lượng vận chuyển nhiều hơn sl xuất kho');
                                         throw new Error('Số lượng vận chuyển lớn hơn số dự kiến xuất kho');
                                     }
                                 }
@@ -258,17 +242,19 @@ class TpOrder extends Model {
                 await Notes.write({
                     oid: 'tp.order:' + order.id,
                     content: changes,
-                }, {_client});
+                }, {
+                    _client,
+                    url: {name: 'tp-orders-form', params: {id: order.id}}
+                });
             }
             await _client.query("COMMIT");
             _client.emit('committed');
-            _client.release();
             return order;
         }catch(e){
             await _client.query("ROLLBACK");
-            _client.release();
             throw e;
         } finally {
+            _client.release();
         }
     }
 
@@ -283,7 +269,7 @@ class TpOrder extends Model {
             if (inv.status != this.statuses.DRAFT.id){
                 return this._write_after_draft(data, options);
             }
-            current_lines = await this.lines.search([['tporder', '=', data.id]], {
+            current_lines = await this.lines().search([['tporder', '=', data.id]], {
                 joins: [{to: 'tp.order.wh', by: 'id', column: 'torder_line'}],
                 fields: ['tp_order_line.*', 'id.inventory_line']
             });
@@ -301,8 +287,8 @@ class TpOrder extends Model {
         }
         //round
         for(let line of lines){
-            line.quantity = Math.floor(line.quantity * 100) / 100;
-            line.price = Math.floor(line.price * 100) / 100;
+            line.quantity = round(line.quantity, 2);
+            line.price = round(line.price, 2);
         }
         data.product_value = lines.reduce((prev, item) => { return prev + (item.quantity * item.price) }, 0);
 
@@ -338,15 +324,15 @@ class TpOrder extends Model {
             }
             order = await super.write(data, {_client});
             for(let line of should_removed){
-                await this.lines.remove([['id', '=', line]], {_client});
+                await this.lines().remove([['id', '=', line]], {_client});
             }
             for(let line of new_lines){
                 line.tporder = order.id;
-                let rs = await this.lines.write(line, {_client});
+                let rs = await this.lines().write(line, {_client});
                 if (rs.meta.row_count == 1){
                     if (rs.meta.is_update){
                         lines_changes += 'Cập nhật dòng #' + rs.id + ': ';
-                        lines_changes += rs.meta.changed.map(c => this.lines.fields[c].label + ': ' + line[c]).join(', ');
+                        lines_changes += rs.meta.changed.map(c => this.lines().fields[c].label + ': ' + line[c]).join(', ');
                         lines_changes += '  \n';
                     }else{
                         lines_changes += 'Thêm dòng #' + rs.id + '  \n';
@@ -417,7 +403,9 @@ class TpOrder extends Model {
                 await Notes.write({
                     oid: 'tp.order:' + order.id,
                     content: changes,
-                }, {_client});
+                }, {_client, 
+                    url: {name: 'tp-orders-form', params: {id: order.id}}
+                });
             }
             if (should_commit){
                 await _client.query("COMMIT");
@@ -506,7 +494,7 @@ class TpOrder extends Model {
             let record = records[i];
             record.status_text = this.status(record.status).text;
             record.trips = await TripLine.search([['tporder', '=', record.id]]);
-            let items = await this.lines.search([['tporder', '=', record.id]]);
+            let items = await this.lines().search([['tporder', '=', record.id]]);
             record.lines = items;
             record.product_desc = items.map(item => {
                 return item.product + ' SL: ' + item.quantity
@@ -522,7 +510,7 @@ class TpOrder extends Model {
     }
     async fetch(id, options){
         let record = await this.findById(id);
-        let items = await this.lines.search([['tporder', '=', record.id]]);
+        let items = await this.lines().search([['tporder', '=', record.id]]);
         record.lines = items;
         // record.pickup_address = [record.pickup_line1, record.pickup_ward, record.pickup_district, record.pickup_province].join(', ');
         // record.drop_point_address = [record.drop_point_line1, record.drop_point_ward, record.drop_point_district, record.drop_point_province].join(', ');
@@ -549,7 +537,7 @@ class TpOrder extends Model {
         let records = await super.search(domains, options);
         for(let i=0; i<records.length; i++){
             let record = records[i];
-            let items = await this.lines.search([['tporder', '=', records[i].id]], {
+            let items = await this.lines().search([['tporder', '=', records[i].id]], {
                 orderBy: 'id ASC',
             });
             record.lines = items;

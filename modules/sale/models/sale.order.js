@@ -2,6 +2,7 @@ const { ControlScrollOrientation } = require('aspose.cells');
 const core = require('template-core'), 
       numeral = require('numeral');
 const {DATATYPES, Model} = core.models;
+const utils = core.utils;
 
 const auth = require('../auth');
 const required = true;
@@ -13,23 +14,27 @@ const status = {
     APPROVED: 30,
     SPLITTED: 31,
     REQUESTED: 32,
+    ISSUED_PARTLY: 40,
     ISSUED: 50,
     SHIP_STARTED: 60,
     SHIP_COMPLETED: 61,
     SHIP_RETURNED: 62,
+    SHIP_PARTLY: 63,
     COMPLETED: 80,
     CANCELED: 90,
     _properties: {
         1:  { text: 'Mới', update: true, split: true},
-        10: { text: 'Cần gom hàng', payment: true},
-        20: { text: 'Đã xác nhận', update: true, split: true},
-        30: { text: 'Đã duyệt', payment: true},
-        31: { text: 'Đã tách', payment: true},
-        32: { text: 'Đã yêu cầu XK', payment: true},
+        10: { text: 'Cần gom hàng', payment: true, prepaid: true},
+        20: { text: 'Đã xác nhận', update: true, split: true, prepaid: true},
+        30: { text: 'Đã duyệt', payment: true, prepaid: true},
+        31: { text: 'Đã tách', payment: true, prepaid: true},
+        32: { text: 'Đã yêu cầu XK', payment: true, prepaid: false},
+        40: { text: 'Đã xuất một phần', payment: true},
         50: { text: 'Đã xuất kho', payment: true},
         60: { text: 'Đang giao', payment: true},
         61: { text: 'Đã giao', payment: true},
         62: { text: 'Bị trả lại', payment: true},
+        63: { text: 'Đã giao một phần', payment: true},
         80: { text: 'Hoàn thành', payment: true},
         90: { text: 'Hủy'},
     }
@@ -41,7 +46,7 @@ const status_flow = [
     {from: status.NEED_PURCHASE, to: status.ISSUED, perm: auth.ORDER_COMPLETE},
     {from: status.NEED_PURCHASE, to: status.CANCELED, perm: auth.ORDER_CANCEL},
     {from: status.NEED_PURCHASE, to: status.APPROVED, perm: auth.ORDER_APPROVE},
-    {from: status.CONFIRMED, to: status.NEED_PURCHASE, perm: auth.ORDER_COMPLETE},
+    {from: status.CONFIRMED, to: status.NEED_PURCHASE, perm: auth.ORDER_APPROVE},
     {from: status.CONFIRMED, to: status.CANCELED, perm: auth.ORDER_CANCEL},
     {from: status.CONFIRMED, to: status.APPROVED, perm: auth.ORDER_APPROVE},
     {from: status.CONFIRMED, to: status.DRAFT, perm: auth.ORDER_CONFIRM},
@@ -49,10 +54,14 @@ const status_flow = [
     //{from: status.APPROVED, to: status.REQUESTED, perm: auth.ORDER_COMPLETE},
     {from: status.SPLITTED, to: status.APPROVED, perm: auth.ORDER_APPROVE},
     {from: status.REQUESTED, to: status.ISSUED, perm: auth.ORDER_COMPLETE},
+    {from: status.REQUESTED, to: status.ISSUED_PARTLY, perm: auth.ORDER_COMPLETE},
+    {from: status.ISSUED_PARTLY, to: status.ISSUED, perm: auth.ORDER_COMPLETE},
     {from: status.ISSUED, to: status.SHIP_STARTED, perm: auth.ORDER_COMPLETE},
     {from: status.ISSUED, to: status.SHIP_COMPLETED, perm: auth.ORDER_COMPLETE},
     {from: status.SHIP_STARTED, to: status.SHIP_COMPLETED, perm: auth.ORDER_COMPLETE},
     {from: status.SHIP_STARTED, to: status.SHIP_RETURNED, perm: auth.ORDER_COMPLETE},
+    {from: status.SHIP_STARTED, to: status.SHIP_PARTLY, perm: auth.ORDER_COMPLETE},
+    {from: status.SHIP_PARTLY, to: status.SHIP_COMPLETED, perm: auth.ORDER_COMPLETE},
     {from: status.SHIP_COMPLETED, to: status.COMPLETED, perm: auth.ORDER_COMPLETE},
     {from: status.SHIP_RETURNED, to: status.COMPLETED, perm: auth.ORDER_COMPLETE},
     {from: status.REQUESTED, to: status.CANCELED, perm: auth.ORDER_CANCEL},
@@ -105,17 +114,19 @@ class SaleOrder extends Model {
             created_by: {datatype: DATATYPES.STRING, required, label: 'Người tạo'},
             expected_delivery: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Giao hàng dự kiến'},
             planned_time: {datatype: DATATYPES.STRING, label: 'Thời gian giao'},
-            support: {datatype: DATATYPES.INTEGER, label: 'Support', relationship: {model: 'res.party'}},
+            support: {datatype: DATATYPES.INTEGER, label: 'Phụ trách', relationship: {model: 'res.party'}},
             owner: {datatype: DATATYPES.INTEGER, required, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
             notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú'},
-            total_cost: {datatype: DATATYPES.FLOAT, label: 'Giá trị', default: 0},
-            total_receivable: {datatype: DATATYPES.FLOAT, label: 'Phải thu', default: 0},
+            total_cost: {datatype: DATATYPES.FLOAT, label: 'Giá trị', default: 0, required},
+            total_receivable: {datatype: DATATYPES.FLOAT, label: 'Phải thu', default: 0, required},
             received: {datatype: DATATYPES.FLOAT, label: 'Đã thu', default: 0},
+            cod_amount: {datatype: DATATYPES.FLOAT, label: 'Giá trị COD', default: 0},
         }, db);
         this.STATUS = status;
         this.fields.status.options = this.statuses();
         this.fields.payment_status.options = this.payment_statuses();
         this.fields.payment_method.options = this.payment_methods();
+        this._query_search_fields = ['code'];
     }
 
     permissions(){
@@ -130,6 +141,9 @@ class SaleOrder extends Model {
             split: auth.SPLIT.id,
             prepare_misa: auth.VIEW_ORDER.id,
             update_receivables: auth.CREATE_ORDER.id,
+            get_unissued_lines: auth.VIEW_ORDER.id,
+            cancel_request: auth.CANCEL_REQUEST.id,
+            modify: auth.CANCEL_REQUEST.id,
         }
     }
 
@@ -166,14 +180,22 @@ class SaleOrder extends Model {
                 ['order_id', '<>', order_id], 
                 ['product', '=', product],
                 ['o.status', '>', 1],
-                ['o.status', '<=', 30],
+                ['o.status', '<=', 32],
+                ['o.status', '<>', 31], //khong don da bi tach
             ], {
-                joins: [{to: 'sale.order', by: 'order_id', as: 'o'}],
+                joins: [
+                    {to: 'sale.order', by: 'order_id', as: 'o'},
+                    {to: 'wh.storer', by: 'o.owner', as: 's'}
+                ],
                 orderBy: 'none',
-            }, {select: 'o.code, o.id, qty_base, COALESCE(issued, 0) as issued'});
-            let pending = pending_orders.reduce((prev, item) => { return prev + item.qty_base - item.issued}, 0)
-            let instock_data = await Inventory.instock_by_warehouse(product, owner);
-            let instock = instock_data.reduce((prev, item) => {return prev + item.quantity}, 0);
+            }, {select: 'o.code, o.id, o.owner, s.name as owner_name, qty_base, COALESCE(issued, 0) as issued'});
+            let pending = pending_orders.filter(p => p.owner == owner)
+                                        .reduce((prev, item) => { return prev + item.qty_base - item.issued}, 0)
+            
+            let instock_data = await Inventory.instock_by_warehouse(product);
+            
+            let instock = instock_data.filter(t => t.owner_id == owner)
+                                      .reduce((prev, item) => {return prev + item.quantity}, 0);
             rs[product] = {
                 pending,
                 instock,
@@ -185,14 +207,26 @@ class SaleOrder extends Model {
     }
 
     async _increase_payment(client, id, amount){
+        amount = utils.round(amount, 2);
         let rs = await client.query({
             text: `UPDATE sale_order SET received=received+$2 WHERE id=$1 RETURNING received, total_receivable`,
             values: [id, amount]
         })
+        let r = rs.rows[0];
+        if (r.received < 0){
+            throw new Error('Không thể thanh toán âm');
+        }else if (r.received > r.total_receivable){
+            throw new Error('Không thể thanh toán nhiều hơn giá trị đơn hàng');
+        }else if (r.received == r.total_receivable){
+            await this._write({id, payment_status: payment_status.COMPLETED}, {_client: client});
+        }else {
+            await this._write({id, payment_status: payment_status.PARTIALLY_PAID}, {_client: client});
+        }
         return rs.rows[0];
     }
 
     async payment_complete(id, args){
+        throw new Error("Hãy dùng tính năng thanh toán công nợ.");
         const {amount, notes} = args;
         if (amount && amount > 0){
             let order = await this.findById(id);
@@ -356,17 +390,17 @@ class SaleOrder extends Model {
         if (data.discount < 0 || data.discount_rate < 0){
             throw new Error('Khuyến mãi không thể nhỏ hơn 0');
         }
-        if (!data.discount_rate){
+        if (is_insert && !data.discount_rate){
             data.discount_rate = 0;
         }
     }
     _calc_cost(lines){
         return lines.reduce((prev, cur) => {
-            cur.vat = Math.floor(cur.vat * 100) / 100;
+            cur.vat = utils.round(cur.vat, 2);
             if (cur.discount_rate > 0){
-                cur.discount = Math.floor(cur.discount_rate * 100) * cur.price / 10000
+                cur.discount = utils.round(cur.discount_rate * cur.price / 100, 2);
             }
-            return prev + (cur.price - cur.discount) * cur.quantity * (1 + cur.vat / 100);
+            return utils.round(prev + (cur.price - cur.discount) * cur.quantity * (1 + cur.vat / 100), 2);
         }, 0);
     }
     async update_receivables(data){
@@ -439,14 +473,18 @@ class SaleOrder extends Model {
         
         //before discount
         data.total_cost = this._calc_cost(lines);
-        if (!data.discount){
+        if (data.discount_rate > 0){
+            data.discount = data.total_cost * utils.round(data.discount_rate / 100, 2);
+        }else if (!data.discount){
             data.discount = 0;
         }
         if (data.discount > data.total_cost){
             throw new Error('Giá trị khuyến mại lớn hơn đơn hàng');
         }
-        data.total_receivable = data.total_cost + data.receivables.reduce((prev, item) => { return prev + item.amount}, 0) - data.discount;
-
+        data.total_receivable = utils.round(data.total_cost + data.receivables.reduce((prev, item) => { return prev + item.amount}, 0) - data.discount, 2);
+        if (data.total_receivable < 0){
+            throw new Error('Giá trị đơn hàng nhỏ hơn 0');
+        }
         //prepare lines
         let unchanged_ids = lines.filter(l => l.id).map(l => l.id);
         let should_removed = new Set(current_lines.map(l => l.id).filter(l => {
@@ -481,7 +519,14 @@ class SaleOrder extends Model {
             }
             if (data.receivables){
                 const Receivable = this.db.getModel('sale.receivable');
-                let db_receivables = await Receivable.search([['order_id', '=', order.id]]);
+                let db_receivables = await Receivable.search([['order_id', '=', order.id]], {_client});
+                //fix loi khi copy. vi khi copy thi receivable co id cua don hang goc.
+                for(let r of data.receivables){
+                    let indb = db_receivables.find(re => re.id == r.id);
+                    if (!indb){
+                        delete r.id;
+                    }
+                }
                 for(let r of db_receivables){
                     if (!data.receivables.find(re => re.id == r.id)){
                         await Receivable.remove([['id', '=', r.id]], {_client});
@@ -526,7 +571,14 @@ class SaleOrder extends Model {
                 }
                 if (data.receivables){
                     const Receivable = this.db.getModel('sale.receivable');
-                    let db_receivables = await Receivable.search([['order_id', '=', order.id]]);
+                    let db_receivables = await Receivable.search([['order_id', '=', order.id]], {_client});
+                    //fix loi khi copy. vi khi copy thi receivable co id cua don hang goc.
+                    for(let r of data.receivables){
+                        let indb = db_receivables.find(re => re.id == r.id);
+                        if (!indb){
+                            delete r.id;
+                        }
+                    }
                     for(let r of db_receivables){
                         if (!data.receivables.find(re => re.id == r.id)){
                             await Receivable.remove([['id', '=', r.id]], {_client});
@@ -574,9 +626,12 @@ class SaleOrder extends Model {
             domains.splice(domains.indexOf(search_by_product), 1);
         }
         let records = await super.search(domains, options, extra);
+        const SaleOrderReturn = this.db.getModel('sale.order.return');
         for(let record of records){
             if (record.status){
-                record.status_text = status._properties[record.status].text;
+                let _status = status._properties[record.status];
+                record.status_text = _status ? _status.text : record.status;
+                record._status = _status;
             }
             if (record.payment_method){
                 record.payment_method_text = payment_method._properties[record.payment_method].text;
@@ -587,6 +642,12 @@ class SaleOrder extends Model {
             if (!record.discount){
                 record.discount = 0;
             }
+            if(options.get_return_orders) {
+                let orders = await SaleOrderReturn.search([['order_id', '=', record.id]], {
+                    fields: ['id', 'code']
+                });
+                record.order_return = orders;
+            }
         }
         return records;
     }
@@ -595,8 +656,7 @@ class SaleOrder extends Model {
         const Line = this.db.getModel('sale.order.line');
         const Parent = this.db.getModel('sale.order.parent');
         const Receivable = this.db.getModel('sale.receivable');
-        const OrderInv = this.db.getModel('sale.order.inventory');
-        const Inv = this.db.getModel('wh.inventory', {user: {username: 'system', admin: true}});
+        const PaymentDetail = this.db.getModel('lia.customer.payment_detail');
         for(let i=0; i<records.length; i++){
             let record = records[i];
             record._editable = status._properties[record.status].update;
@@ -638,18 +698,46 @@ class SaleOrder extends Model {
                 });
             }
             record.receivables = await Receivable.search([['order_id', '=', record.id]]);
-            record.next_status = status_flow.filter(s => s.from == record.status && s.to != status.DRAFT).map(s => {
+            record.next_status = status_flow.filter(s => s.from == record.status 
+                && s.to != status.DRAFT
+                && s.to != status.ISSUED_PARTLY).map(s => {
                 return {
                     id: s.to,
                     text: status._properties[s.to].text
                 }
             })
-            let invmap = await OrderInv.first([['id', '=', record.id]]);
-            if (invmap){
-                record.inventories = await Inv.search([['id', '=', invmap.inventory]]);
-            }
+            record.inventories = await this._get_inventory(record.id);
+            record.payments = await PaymentDetail.get_order_payment(record.id);
+            record.payment_total = record.payments.reduce((prev, p) => { return prev + p.amount}, 0);
         }
         return records;
+    }
+
+    async _get_inventory(order){
+        const OrderInv = this.db.getModel('sale.order.inventory');
+        const Inv = this.db.getModel('wh.inventory', {user: {username: 'system', admin: true}});
+        let rs = await this.pool.query({
+            text: `SELECT inv.* FROM
+            wh_inventory inv 
+            JOIN sale_liability lia ON lia.inventory = inv.id
+            WHERE lia.sale_order = $1`,
+            values: [order]
+        })
+        let inv = rs.rows;
+        let invmap = await OrderInv.first([['id', '=', order]]);
+        if (invmap){
+            let more = await Inv.first([['id', '=', invmap.inventory]]);
+            if (more){
+                inv.push(more);
+            }
+        }
+        for(let i of inv){
+            let d = await Inv.get_effective_date(i.id);
+            i.status_text = Inv.status_text(i.status);
+            i.ship_date = d.ship_date;
+            i.receive_date = d.receive_date;
+        }
+        return inv;
     }
 
     async _split_write(data, options){
@@ -852,6 +940,9 @@ class SaleOrder extends Model {
         const OrderInv = this.db.getModel("sale.order.inventory", this.context);
         const StorerUser = this.db.getModel('wh.storer.user', this.context);
         const History = this.db.getModel('sale.order.history');
+        const Liability = this.db.getModel('sale.liability', this.context);
+        const LiabilityLine = this.db.getModel('sale.liability.line');
+        const Payment = this.db.getModel('lia.customer.payment_detail');
 
         let blackhole = await Warehouse.search([['type', '=', 'blackhole']]);
         if (blackhole.length){
@@ -875,6 +966,21 @@ class SaleOrder extends Model {
             throw new Error('Đơn hàng đã tạo yêu cầu xuất kho');
         }
 
+        let lines = opts.lines;
+        if (!lines || !lines.length){
+            throw new Error('Chưa chọn sản phẩm')
+        }
+        
+        let created = await LiabilityLine.count_created(order.id);
+        for(let line of lines){
+            //parse number and round to 2 digits
+            line.quantity = utils.round(line.quantity, 2);
+            let c = created.find(l => l.id == line.order_line_id);
+            if (c && c.quantity + line.quantity > c.qty_max){
+                throw new Error('Số lượng vượt quá số lượng trong đơn hàng');
+            }
+        }
+
         let _client = opts._client || (await this.pool.connect());
         try{
             await _client.query("BEGIN");
@@ -884,8 +990,15 @@ class SaleOrder extends Model {
                 notes: order.notes,
                 destination: blackhole,
                 source: opts.source,
-                lines: order.lines.map(l => {
-                  return {status: 1, product: l.product, unit: l.unit, quantity: l.quantity, price: l.price}
+                lines: lines.map(l => {
+                  return {
+                      status: 1, 
+                      product: l.product, 
+                      unit: l.unit_id, 
+                      quantity: l.quantity, 
+                      price: l.price,
+                      order_line_id: l.order_line_id,
+                    }
                 }),
                 type: 20,
                 carrier:{"driver":"","phone":""},
@@ -897,7 +1010,60 @@ class SaleOrder extends Model {
                 operation: Inventory.operations.SHIP.id,
                 delivery_date: order.expected_delivery,
             }, {_client});
-            await OrderInv.write({id, inventory: inv.id}, {_client});
+            //await OrderInv.write({id, inventory: inv.id}, {_client});
+            if (order.discount_rate){
+                let discount = utils.round(order.discount_rate * Liability._calc_cost(lines) / 100, 2);
+                lines.push({
+                    code: 'CK', name: `Chiết khấu ${order.discount_rate}%`, quantity: 1, unit: '', price: -discount, vat: 0, discount: 0, discount_rate: 0
+                });
+            }
+            //neu la phieu dau tien, lay thu khac vao day
+            let lcount = await Liability.count([['sale_order', '=', order.id]], {_client});
+            if (lcount < 1){
+                for(let r of order.receivables){
+                    lines.push({
+                        code: r.category, name: r.reason, quantity: 1, unit: '', price: r.amount, vat: 0, discount: 0, discount_rate: 0
+                    })
+                }
+                if (!order.discount_rate && order.discount > 0){
+                    lines.push({
+                        code: 'CK', name: `Chiết khấu`, quantity: 1, unit: '', price: -order.discount, vat: 0, discount: 0, discount_rate: 0
+                    });
+                }
+            }
+            //kiem tra xem đơn này còn đặt cọc không.
+            let lia = await Liability.write({
+                owner: order.owner,
+                notes: '',
+                sale_order: order.id,
+                inventory: inv.id,
+                lines,
+            }, {_client});
+            let lia_amount = Liability._calc_cost(lines);
+
+            let prepaid = await Payment.get_prepaid(order.id);
+            for(let p of prepaid){
+                if (lia_amount < p.amount){
+                    await Liability._increase_payment(_client, lia.id, lia_amount);
+                    await Payment.write({id: p.id, amount: p.amount - lia_amount}, {_client});
+                    await Payment.write({
+                        order_id: order.id,
+                        sale_liability: lia.id,
+                        amount: lia_amount,
+                        reference: order.code,
+                        payment: p.payment,
+                    }, {_client});
+                    break;
+                }else{
+                    await Liability._increase_payment(_client, lia.id, p.amount);
+                    await Payment.write({id: p.id, sale_liability: lia.id}, {_client});
+                    lia_amount -= p.amount;
+                    if (lia_amount <= 0){
+                        break;
+                    }
+                }
+            }
+
             if (opts.create_tporder){
                 const InvLine = this.db.getModel('wh.inventory.line', this.context);
                 const SaleTpOrder = this.db.getModel('sale.tp.order');
@@ -944,9 +1110,13 @@ class SaleOrder extends Model {
                     lines
                 }, {_client});
                 //map
-                await SaleTpOrder.write({id: tpo.id, sale_order: order.id}, {_client});
+                await SaleTpOrder.write({tp_order: tpo.id, sale_order: order.id}, {_client});
             }
-            await super.write({id: id, status: status.REQUESTED}, {_client});
+            if (order.status != status.REQUESTED 
+                && order.status != status.ISSUED_PARTLY
+                && order.status != status.ISSUED){
+                await super.write({id: id, status: status.REQUESTED}, {_client});
+            }
             await History.write({
                 order_id: id,
                 category: 'update-status',
@@ -975,6 +1145,235 @@ class SaleOrder extends Model {
             d = d.concat(domains);
         }
         return super.remove(d, options);
+    }
+
+    _post_join_process(items, pre){
+        for(let item of items){
+            if (item[pre+"_status"]){
+                let s = item[pre+"_status"];
+                item[pre+"_status_text"] = status._properties[s] ? status._properties[s].text : s;
+            }
+            if (item[pre+"_payment_method"]){
+                let p = item[pre+"_payment_method"];
+                item[pre+"_payment_method_text"] = payment_method._properties[p] ? payment_method._properties[p].text : p;
+            }
+
+            if (item[pre+"_payment_status"]){
+                let ps = item[pre+"_payment_status"];
+                item[pre+"_payment_status_text"] = payment_status._properties[ps] ? payment_status._properties[ps].text : ps;
+            }
+        }
+    }
+
+    async get_unissued_lines(order){
+        let sql = `SELECT line.*, product.name as product_name, product.code as product_code,
+            u.display_name as unit_name,
+            inv.code as inventory_code
+         FROM wh_inventory_line line 
+        JOIN sale_liability lia ON line.inventory = lia.inventory
+        JOIN product ON line.product = product.id
+        JOIN res_unit u ON line.unit = u.id
+        JOIN wh_inventory inv ON line.inventory = inv.id
+        WHERE lia.sale_order = $1 AND (line.status = $2 OR line.status = $3)`;
+
+        let rs = await this.pool.query({text: sql, values: [order, 1, 11]});
+        return rs.rows;
+    }
+
+    /**
+     * Hủy yêu cầu xuất kho
+     * Yêu cầu: hang hóa phải chưa xuất kho
+     */
+    async cancel_request(lines){
+        //for each line, find the product in liability and delete
+        //update quantity in inventory
+        //update quantity in transport order
+
+        const Inv = this.db.getModel('wh.inventory', this.context);
+        const InvLine = this.db.getModel('wh.inventory.line');
+        const Unit = this.db.getModel('res.unit');
+        const TpLine = this.db.getModel('tp.order.line');
+        const TpMap = this.db.getModel('tp.order.wh');
+        const LiaLine = this.db.getModel('sale.liability.line');
+        const Lia = this.db.getModel('sale.liability', this.context);
+        const OrderLine = this.db.getModel('sale.order.line');
+        const Notes = this.db.getModel('res.notes', this.context);
+
+        let _client = await this.pool.connect();
+        try {
+            await _client.query("BEGIN");
+            let liability_ids = new Set();
+            let inv_ids = new Set();
+            let order_id = '';
+            for(let line of lines){
+                let inv_line = await InvLine.findById(line.id, {_client});
+                let lia = await Lia.findOne([['inventory', '=', inv_line.inventory]], {_client});
+                if (lia.collected_amount > 0){
+                    throw new Error('Công nợ đã thanh toán');
+                }
+                if (!InvLine.can_cancel(inv_line)){
+                    throw new Error('Không thể hủy yêu cầu: Trạng thái không hợp lệ');
+                }
+                if (inv_line.quantity < line.quantity){
+                    throw new Error('Số lượng không hợp lệ');
+                }
+                order_id = lia.sale_order;
+                let tpmap = await TpMap.first([['inventory_line', '=', line.id]]);
+                let lia_line, order_line_id;
+                if (inv_line.order_line_id){
+                    order_line_id = inv_line.order_line_id;
+                }else{
+                    let order_line = await OrderLine.first([
+                        ['product', '=', inv_line.product], 
+                        ['unit', '=', inv_line.unit], 
+                        ['price', '=', inv_line.price],
+                        ['quantity', '>=', inv_line.quantity]
+                    ]);
+                    order_line_id = order_line.id;
+                }
+                lia_line = await LiaLine.first([['liability', '=', lia.id], ['order_line_id', '=', order_line_id]], {_client});
+                if (lia_line){
+                    liability_ids.add(lia_line.liability);
+                    if (lia_line.quantity > line.quantity){
+                        await LiaLine._write({id: lia_line.id, quantity: lia_line.quantity - line.quantity}, {_client});
+                    }else{
+                        await LiaLine.remove([['id', '=', lia_line.id]], {_client});
+                    }
+                }
+
+                if (tpmap){
+                    //COD thay đổi như thế nào?
+                    let tpline = await TpLine.findById(tpmap.torder_line, {_client});
+                    if (tpline.quantity > line.quantity){
+                        await TpLine._write({id: tpmap.torder_line, quantity: tpline.quantity - line.quantity}, {_client});
+                    }else{
+                        await TpLine.remove([['id', '=', tpmap.torder_line]], {_client});
+                    }
+                }
+
+                inv_ids.add(inv_line.inventory);
+                //xoa trong phieu xuat
+                if (inv_line.quantity == line.quantity){
+                    await InvLine.remove([['id', '=', line.id]], {_client});
+                }else{
+                    let unit = await Unit.findById(inv_line.unit);
+                    let quantity = core.utils.round(inv_line.quantity - line.quantity, 2);
+                    let qty_base = Unit.to_base_quantity(unit, quantity);
+                    await InvLine._write({
+                        id: line.id,
+                        quantity,
+                        qty_base,
+                    }, {_client});
+                }
+            }
+            //update cost of lia
+            for(let l of Array.from(liability_ids)){
+                //chi lay cac dong tuong ung voi san pham de tinh lai gia.
+                let lines = await LiaLine.search([['liability', '=', l]], {_client});
+                let lia = await Lia.findById(l);
+                let order = await this.findById(lia.sale_order);
+                //tinh lai chiet khau
+                if (order.discount_rate > 0){
+                    let product_cost = Lia._calc_cost(lines.filter(l => l.order_line_id > 0));
+                    let discount = utils.round(order.discount_rate * product_cost / 100, 2);
+                    let ck = lines.find(l => l.code == 'CK' && l.name == `Chiết khấu ${order.discount_rate}%`);
+                    if (ck){
+                        ck.price = -discount;
+                        await LiaLine._write(ck, {_client});
+                    }
+                }
+                let cost = Lia._calc_cost(lines);
+                await Lia._write({id: l, amount: cost}, {_client});
+            }
+            for(let id of Array.from(inv_ids)){
+                let inv = await Inv.findById(id, {_client});
+                let inv_line_count = await InvLine.count([['inventory', '=', id]], {_client});
+                if (inv_line_count == 0){
+                    await Lia.remove([['inventory', '=', id]], {_client});
+                }
+                await Inv._update_status(inv, {_client});
+            }
+            //log
+            this.db.log(this.user.username, 'Điều chỉnh yêu cầu xk', 'sale.order.update-request', {lines});
+            await Notes.write({oid: 'sale.order:' + order_id, content: 'Điều chỉnh yêu cầu xuất kho'}, {_client});
+            await _client.query("COMMIT");
+            _client.emit('committed');
+            return;
+        } catch(e){
+            await _client.query("ROLLBACK");
+            throw e;
+        } finally {
+            _client.release();
+        }
+    }
+
+    /**
+     * Điều chỉnh đơn hàng ở trạng thái bất kì miễn là chưa yêu cầu xuất kho.
+     * @param {*} lines 
+     * @returns 
+     */
+    async modify(order_id, lines){
+        const Unit = this.db.getModel('res.unit');
+        const LiaLine = this.db.getModel('sale.liability.line');
+        const OrderLine = this.db.getModel('sale.order.line');
+        const Notes = this.db.getModel('res.notes', this.context);
+
+        let order = await this.findById(order_id);
+        const requested = await LiaLine.count_created(order.id)
+        for(let line of lines){
+            //parse number and round to 2 digits
+            let _line = await OrderLine.findById(line.id);
+            if (_line.order_id != order_id){
+                throw new Error("Invalid data");
+            }
+            line.quantity = utils.round(line.quantity, 2);
+            if (line.quantity > _line.quantity){
+                throw new Error('Không thể điều chỉnh quá ' + _line.quantity);
+            }
+            let c = requested.find(l => l.id == line.id);
+            if (c && c.quantity > (_line.quantity - line.quantity)){
+                throw new Error('Không thể điều chỉnh quá ' + (_line.quantity - c.quantity));
+            }
+            line.quantity = core.utils.round(_line.quantity - line.quantity, 2);
+            let unit = await Unit.findById(_line.unit);
+            line.qty_base = Unit.to_base_quantity(unit, line.quantity);
+        }
+
+        let _client = await this.pool.connect();
+        try {
+            await _client.query("BEGIN");
+            for(let line of lines){
+                await OrderLine._write({id: line.id, quantity: line.quantity, qty_base: line.qty_base}, {_client});
+            }
+            let receivable = order.total_receivable - order.total_cost + order.discount;
+            let current_lines = await OrderLine.search([['order_id', '=', order.id]], {_client});
+            //before discount
+            let total_cost = this._calc_cost(current_lines);
+            if (order.discount_rate){
+                order.discount = utils.round(total_cost * order.discount_rate / 100, 2);
+            }
+            if (order.discount > total_cost){
+                throw new Error('Giá trị khuyến mại lớn hơn đơn hàng');
+            }
+            await this._write({
+                id: order.id,
+                total_cost,
+                discount: order.discount,
+                total_receivable: total_cost + receivable - order.discount,
+            }, {_client});
+
+            //log
+            this.db.log(this.user.username, 'Điều chỉnh đơn hàng', 'sale.order.modify', {lines});
+            await Notes.write({oid: 'sale.order:' + order.id, content: 'Điều chỉnh đơn hàng'}, {_client});
+            await _client.query("COMMIT");
+            _client.emit('committed');
+            return;
+        } catch(e){
+            await _client.query("ROLLBACK");
+            throw e;
+        } finally {
+            _client.release();
+        }
     }
 }
 

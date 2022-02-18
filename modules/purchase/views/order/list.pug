@@ -29,6 +29,11 @@ block subheader
                   span.kt-nav__link-text Import
               li.kt-nav__separator
               li.kt-nav__item
+                a.kt-nav__link(href='#', @click="do_return")
+                  i.kt-nav__link-icon.flaticon-reply
+                  span.kt-nav__link-text Trả hàng
+              li.kt-nav__separator
+              li.kt-nav__item
                 a.kt-nav__link(href='#', @click="remove")
                   i.kt-nav__link-icon.flaticon2-trash
                   span.kt-nav__link-text Delete
@@ -62,9 +67,18 @@ block main
                         th(v-show="setting.columns.owner !== false", ) Nhà cung cấp
                         th(is="sorting-cell", title="PTTT", field="payment_method", @sorting="data.sort")
                         th(v-show="setting.columns.notes !== false", ) Ghi chú
-                        th(v-show="setting.columns.status !== false", is="sorting-cell", title="Trạng thái", field="status", @sorting="data.sort")
+                        th() Trạng thái TT
+                        th(is="sorting-cell", title="Trạng thái", field="status", 
+                          style="width: 106px",
+                          :column="data.column('status')",
+                          @filter="data.onfilter"
+                          @sorting="data.sort")
                         th(v-show="setting.columns.expected_delivery !== false", is="sorting-cell", title="Giao hàng dự kiến", field="expected_delivery", @sorting="data.sort")
+                        th.text-right Giá trị hàng
+                        th(is="sorting-cell", title="Người tạo", field="created_by", @sorting="data.sort")
                         th(v-show="setting.columns.updated_at !== false", is="sorting-cell", title="Ngày cập nhật", field="updated_at", @sorting="data.sort")
+                        th(is="sorting-cell", title="Ngày tạo ", field="created_at", @sorting="data.sort")
+                        th Mã trả hàng
                     tbody
                       tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
                         td 
@@ -77,21 +91,20 @@ block main
                         td(v-show="setting.columns.owner !== false") {{item.supplier_name}}
                         td() {{item.payment_method_text}}
                         td(v-show="setting.columns.notes !== false") {{item.notes}}
+                        td 
+                          span {{item._payment_status.text}}
                         td(v-show="setting.columns.status !== false", @click="edit(item)").cursor-pointer 
-                          span {{item.status_text}}
+                          span.kt-badge.kt-badge--inline(:class="status_color(item.status)") {{item.status_text}}
                         td(v-show="setting.columns.drop_point !== false", @click="edit(item)").cursor-pointer {{item.expected_delivery | date}}
+                        td.text-right {{item.total_cost | number}}
+                        td {{item.created_by}}
                         td(v-show="setting.columns.updated_at !== false")
                           | {{item.updated_at | datetime}} 
-  el-dialog(title="Cài đặt", :visible.sync="setting.visible")
-    .form-group 
-      label Cột hiện thị
-      .kt-checkbox-inline 
-        label.kt-checkbox.kt-checkbox--brand(v-for="col in setting.columns.list") 
-          input(type="checkbox", v-model="setting.columns[col.key]") 
-          | {{col.label}}
-          span
-    span.dialog-footer(slot="footer")
-      button.btn.btn-primary(@click="save_setting") Lưu 
+                        td
+                          | {{item.created_at | datetime}} 
+                        td 
+                          div(v-for="r in item.order_return")
+                            a(title="Xem", :href="url_th_form(r)", target="_blank") {{r.code}}
 
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
@@ -111,6 +124,8 @@ block script
         options: {
           includes: ['owner', 'supplier'],
           fields: ['pu_order.*', 'owner.name', 'supplier.name'],
+          get_return_orders: true,
+          get_columns: true,
         },
         domains: [],
         search_fields: ['pu_order.code', 'owner.name'],
@@ -145,7 +160,18 @@ block script
         
       },
       methods: {
-        save_setting(){
+        status_color(status){
+          switch(status){
+            case 1: return 'kt-badge--danger';
+            case 10: return 'kt-badge--info';
+            case 20: return 'kt-badge--info';
+            case 30: return 'kt-badge--warning';
+            case 40: return 'kt-badge--primary';
+            case 50: return 'kt-badge--success';
+            case 80: return 'kt-badge--success';
+            case 90: return 'kt-badge--dark';
+            default: return '';
+          }
         },
         open_setting(){
         },
@@ -165,6 +191,22 @@ block script
         },
         edit: function(item){
           location.href = '#{url("pu-orders-form")}?id=' + item.id;
+        },
+        do_return(){
+          let selected = this.$refs.datasource.selected();
+          if (selected.length != 1){
+            return toastr.error('Vui lòng chọn 1 đơn hàng để thực hiện');
+          }
+          selected = selected[0];
+          if (selected._status.can_return == true){
+            //redirect to return page
+            window.open('#{url("pu-return-form")}?order=' + selected.id, '_blank');
+          }else{
+            toastr.error('Không thể trả hàng ở trạng thái này');
+          }
+        },
+        url_th_form(item){
+          return '#{url("pu-return-form")}?id=' + item.id;
         },
       }
     });

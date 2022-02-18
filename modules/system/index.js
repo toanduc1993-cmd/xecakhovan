@@ -65,6 +65,7 @@ rt.post('common-import-preview', '/import/preview', [upload.single('file'), comm
 rt.post('common-import', '/import', common.import);
 rt.post('common-read-file', '/import/read', [upload.single('file'), common.read_file]);
 rt.post('common-upload', '/upload', [upload.single('file'), common.upload]);
+rt.post('common-export-excel', '/export-excel', common.export_excel);
 
 const user = require('./users');
 rt.register('admin-users', '/users', rt.GET, user.list);
@@ -109,10 +110,12 @@ const logs = require('./logs');
 rt.get('sys-log', '/logs', logs.list);
 rt.get('sys-import', '/import', user.import);
 
+const controller = require('./controller');
+rt.get('sys-my-notification', '/my/notifications', controller.notifications);
+
 const fs = require('fs');
 rt.get('sys-get', '/:folder/:file', function(req, res, next){
     try {
-        console.log(req.params);
         req.required('sys_manage', 'sys_' + req.params.folder, `sys_${req.params.folder}_${req.params.file}`);
         let file = path.join(__dirname, 'views', req.params.folder, req.params.file + '.pug');
         if (!fs.existsSync(file)){
@@ -122,7 +125,6 @@ rt.get('sys-get', '/:folder/:file', function(req, res, next){
         }
         res.render(`system:${req.params.folder}/${req.params.file}`);
     } catch (error) {
-        console.log(error);
         next(error);
     }
 });

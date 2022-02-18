@@ -3,26 +3,6 @@ const DATATYPES = require('template-core').models.DATATYPES;
 const auth = require('../auth');
 const moment = require('moment');
 
-class TpTripLine extends Model {
-    constructor(db, trip) {
-        super("tp_trip_line", {
-            id: { pk: true, datatype: "serial", label: 'ID' },
-            trip: { datatype: DATATYPES.INTEGER, required: true, relationship: { model: trip || 'tp.trip', ondelete: 'CASCADE' }, label: 'Chuyến' },
-            tporder: { datatype: DATATYPES.INTEGER, required: true, relationship: { model: 'tp.order' }, label: 'Vận đơn' },
-            status: { datatype: DATATYPES.SMALLINT, required: true, label: 'Trạng thái' },
-            delivered_point: { datatype: DATATYPES.INTEGER, label: 'Điểm giao hàng' },
-            delivered_time: { datatype: DATATYPES.TIMESTAMPTZ, label: 'Thời gian giao hàng' }
-        }, db)
-
-        this.statuses = {
-            DRAFT: { id: 1, text: 'Chờ' },
-            PICKED: { id: 20, text: 'Đã lấy' },
-            REAPPOINTED: { id: 30, text: 'Hẹn giao lại' },
-            DELIVERED: { id: 80, text: 'Đã giao' }
-        }
-    }
-}
-
 class TpTrip extends Model {
     constructor(db) {
         super("tp_trip", {
@@ -42,10 +22,11 @@ class TpTrip extends Model {
             COMPLETED: { id: 80, text: 'Hoàn thành' },
             CANCELED: { id: 99, text: 'Hủy' },
         }
-
-        this.lines = new TpTripLine(db, this);
         this.fields.status.options = Object.values(this.statuses);
-        db.register_instance('tp.trip.line', this.lines);
+    }
+
+    lines(){
+        return this.db.getModel('tp.trip.line');
     }
 
     permissions() {
@@ -94,8 +75,8 @@ class TpTrip extends Model {
     }
 
     async pick(id) {
-        let line = await this.lines.findById(id);
-        if (line.status != this.lines.statuses.DRAFT.id) {
+        let line = await this.lines().findById(id);
+        if (line.status != this.lines().statuses.DRAFT.id) {
             throw new Error("Trạng thái không được phép thực hiện");
         }
         const Order = this.db.getModel("tp.order", this.context);
@@ -106,12 +87,31 @@ class TpTrip extends Model {
                 throw new Error('Bạn không phải là lái hoặc phụ xe');
             }
         }
+        //make sure all line are issued
+        const TpOrderLine = this.db.getModel('tp.order.line');
+        const Setting = this.db.getModel('res.setting');
+        let check_inventory = await Setting.readBool('transport.force_pick_inventory_shipped');
+        if (check_inventory){
+            //2 = da xuat kho
+            //khong kiem tra doi voi don nhap kho.
+            let unissued = await TpOrderLine.count([['tporder', '=', line.tporder], ['inv.operation', '<>', 1], ['l.status', '<>', 2]], {
+                joins: [
+                    {to: 'tp.order.wh', by: 'id', column: 'torder_line', as: 'wh'},
+                    {to: 'wh.inventory.line', by: 'wh.inventory_line', column: 'id', as: 'l'},
+                    {to: 'wh.inventory', by: 'l.inventory', column: 'id', as: 'inv'},
+                ]
+            });
+            if (unissued > 0){
+                throw new Error('Hàng chưa xuất kho');
+            }
+        }
+
         let _client = await this.pool.connect();
         try {
             _client.query("BEGIN");
             //
-            line.status = this.lines.statuses.PICKED.id;
-            await this.lines.write(line, { _client });
+            line.status = this.lines().statuses.PICKED.id;
+            await this.lines().write(line, { _client });
             let order = await Order.findById(line.tporder);
             if (order.status == Order.statuses.READY.id) {
                 await Order._update_status_forced(line.tporder, Order.statuses.PICKED.id, { _client });
@@ -141,8 +141,8 @@ class TpTrip extends Model {
     }
 
     async deliver(id, address) {
-        let line = await this.lines.findById(id);
-        if (line.status != this.lines.statuses.PICKED.id) {
+        let line = await this.lines().findById(id);
+        if (line.status != this.lines().statuses.PICKED.id) {
             throw new Error("Trạng thái không được phép thực hiện");
         }
         const Order = this.db.getModel("tp.order", this.context);
@@ -157,9 +157,9 @@ class TpTrip extends Model {
         try {
             _client.query("BEGIN");
             //
-            line.status = this.lines.statuses.DELIVERED.id;
+            line.status = this.lines().statuses.DELIVERED.id;
             line.delivered_time = new Date();
-            await this.lines.write(line, { _client });
+            await this.lines().write(line, { _client });
             //update status of order if it the final destination.
             let order = await Order.findById(line.tporder);
             if (order.drop_point == address || address === undefined) {
@@ -174,9 +174,9 @@ class TpTrip extends Model {
             }, { _client });
 
             //tu dong chuyen trang thai
-            let c = await this.lines.count([['trip', '=', line.trip],
-                '|', ['status', '=', this.lines.statuses.DRAFT.id],
-            ['status', '=', this.lines.statuses.PICKED.id]], { _client });
+            let c = await this.lines().count([['trip', '=', line.trip],
+                '|', ['status', '=', this.lines().statuses.DRAFT.id],
+            ['status', '=', this.lines().statuses.PICKED.id]], { _client });
             if (c == 0) {
                 await super.write({ id: line.trip, status: this.statuses.COMPLETED.id })
             }
@@ -197,8 +197,8 @@ class TpTrip extends Model {
     }
 
     async reappoint(id, data) {
-        let line = await this.lines.findById(id);
-        if (line.status != this.lines.statuses.PICKED.id) {
+        let line = await this.lines().findById(id);
+        if (line.status != this.lines().statuses.PICKED.id) {
             throw new Error("Trạng thái không được phép thực hiện");
         }
         const Order = this.db.getModel("tp.order", this.context);
@@ -213,8 +213,8 @@ class TpTrip extends Model {
         try {
             _client.query("BEGIN");
             //
-            line.status = this.lines.statuses.REAPPOINTED.id;
-            await this.lines.write(line, { _client });
+            line.status = this.lines().statuses.REAPPOINTED.id;
+            await this.lines().write(line, { _client });
             //update status of order if it the final destination.
             let order = await Order.findById(line.tporder);
             //set status back to ready
@@ -274,7 +274,7 @@ class TpTrip extends Model {
             if (inv.status != this.statuses.DRAFT.id) {
                 throw new Error('Không thể cập nhật ở trạng thái này');
             }
-            current_lines = await this.lines.search([['trip', '=', data.id]]);
+            current_lines = await this.lines().search([['trip', '=', data.id]]);
             delete data.code;
             delete data.status;
         } else {
@@ -295,11 +295,11 @@ class TpTrip extends Model {
             return l;
         });
         for (let line of new_lines) {
-            let cond = [['tporder', '=', line.tporder], ['status', '=', this.lines.statuses.DRAFT.id]];
+            let cond = [['tporder', '=', line.tporder], ['status', '=', this.lines().statuses.DRAFT.id]];
             if (line.id) {
                 cond.push(['id', '<>', line.id]);
             }
-            let exist = await this.lines.count(cond);
+            let exist = await this.lines().count(cond);
             if (exist > 0) {
                 throw new Error(`Vận đơn ${line.order.code} đã được thêm vào chuyến khác`);
             }
@@ -311,12 +311,12 @@ class TpTrip extends Model {
             let rs = await super.write(data, { _client });
             let line_changes = false;
             for (let line of should_removed) {
-                await this.lines.remove([['id', '=', line.id]], { _client });
+                await this.lines().remove([['id', '=', line.id]], { _client });
                 line_changes = true;
             }
             for (let line of new_lines) {
                 line.trip = rs.id;
-                let lr = await this.lines.write(line, { _client });
+                let lr = await this.lines().write(line, { _client });
                 if (lr.meta.row_count > 0) {
                     line_changes = true;
                 }
@@ -344,7 +344,7 @@ class TpTrip extends Model {
             const Order = this.db.getModel('tp.order');
             for (let i = 0; i < records.length; i++) {
                 let record = records[i];
-                let items = await this.lines.search([['trip', '=', record.id]]);
+                let items = await this.lines().search([['trip', '=', record.id]]);
                 record.lines = items;
                 for (let line of items) {
                     line.order = (await Order.read([['id', '=', line.tporder]], {

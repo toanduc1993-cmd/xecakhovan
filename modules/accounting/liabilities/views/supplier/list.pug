@@ -1,0 +1,176 @@
+extends /layout 
+block vars
+  - var title  = "Danh sách KH có công nợ"
+  - var modelId = "lia.supplier"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      search-box(model=modelId, v-model="domains", :search-fields="search_fields", ref="searchbox")
+      button.btn.btn-primary(@click="search") Xem
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="_export")
+                  i.kt-nav__link-icon.flaticon2-download-symbol
+                  span.kt-nav__link-text Export
+              li.kt-nav__separator
+
+block main
+  .row
+    .col
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title #{title}
+          .kt-portlet__head-toolbar 
+            .kt-portlet__head-actions
+        .kt-portlet__body.kt-portlet__body--fit
+          .kt-section
+            .kt-section__content.my-datatable
+              datasource(model=modelId, :domains="domains", ref="datasource", :options="options")
+                template(v-slot:default="data")
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th(width="50px")
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
+                            span
+                        th(is="sorting-cell", title="Chủ hàng", field="owner_name", @sorting="data.sort")
+                        th(is="sorting-cell", title="Tên NCC", field="supplier_name", @sorting="data.sort")
+                        th(is="sorting-cell", title="Mã NCC", field="supplier_code", @sorting="data.sort")
+                        th.text-right Công nợ hiện tại 
+                        th.text-right(is="sorting-cell", title="Tổng trả hàng", field="returned_amount", @sorting="data.sort")
+                        th
+                    tbody
+                      tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                        td 
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="item.selected")
+                            span
+                        td(@click="dlview_show(item)") {{item.owner_name}}
+                        td(@click="dlview_show(item)") {{item.supplier_name}}
+                        td(@click="dlpayment_show(item)") {{item.supplier_code}}
+                        td.text-right
+                          label-money(:value="item.liabilities")
+                        td.text-right {{$fn.format.money(item.returned_amount)}}
+                        td
+                          a(href='javascript:;', @click="dlpayment_show(item)") Thanh toán 
+                          |  /  
+                          a(href='javascript:;', @click="dlview_show(item)") Chi tiết
+                          |  /  
+                          a(href='javascript:;', @click="dlreturnpayment_show(item)") Thanh toán trả hàng còn phải thu
+    
+  #dl_view.modal(data-backdrop='static', aria-hidden='false')
+    .modal-dialog.modal-lg
+      .modal-content
+        .modal-header
+          h5.modal-title Chi tiết công nợ {{current.owner_name}} với NCC {{current.supplier_name}} 
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+          supplier-liabilities(:supplier="supplier", :owner="current.owner", ref="dlview")          
+        .modal-footer
+          button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+  #dl_payment.modal(data-backdrop='static', aria-hidden='false')
+    .modal-dialog.modal-xl
+      .modal-content
+        .modal-header
+          h5.modal-title Thanh toán {{current.owner_name}} -&gt; {{current.supplier_name}}
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+          supplier-payment(:supplier="supplier", :owner="current.owner", ref="dlpayment")          
+        .modal-footer
+          button.btn.btn-success(type='button', @click="dlpayment_pay") Thanh toán
+          button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+  #dl_return_payment.modal(data-backdrop='static', aria-hidden='false')
+    .modal-dialog.modal-xl
+      .modal-content
+        .modal-header
+          h5.modal-title Thanh toán trả hàng {{current.owner_name}} &lt;-  {{current.supplier_name}}
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+          return-payment(:supplier="supplier", :owner="current.owner", ref="dl_returnpayment")          
+        .modal-footer
+          button.btn.btn-success(type='button', @click="dlreturnpayment_pay") Thu
+          button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  link(rel='stylesheet', href='/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.css')
+block script
+  include /components/searchBox
+  script(src="/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.js")
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  include ./supplier
+  include ./supplier_payment
+  include ./return_payment
+  script.
+    var templateModel = { };
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        search_fields: ['supplier.name', 'supplier.code'],
+        domains: [],
+        options: {
+          joins: [
+            {to: 'product.supplier', as: 'supplier', by: 'supplier'},
+            {to: 'wh.storer', as: 'owner', by: 'owner'},
+          ],
+          fields: ['*', 'supplier.name', 'supplier.code', 'owner.name']
+        },
+        supplier: 0,
+        current: {supplier: 0, owner: 0},
+      },
+      computed: {
+      },
+      mounted: function(){
+        this.search();
+      },
+      methods: {
+        dlreturnpayment_show(item){
+          var refresh = this.current == item;
+          this.current = item;
+          this.supplier = item.supplier;
+          $('#dl_return_payment').modal('show');
+          this.$refs.dl_returnpayment.load(item.supplier, item.owner);
+        },
+        dlreturnpayment_pay(){
+          this.$refs.dl_returnpayment.pay();
+        },
+        dlview_show(item){
+          var refresh = this.current == item;
+          this.current = item;
+          this.supplier = item.supplier;
+          $('#dl_view').modal('show');
+          if (refresh){
+            this.$refs.dlview.refresh();
+          }
+        },
+        dlpayment_pay(){
+          this.$refs.dlpayment.pay();
+        },
+        dlpayment_show(item){
+          this.current = item;
+          this.supplier = item.supplier;
+          $('#dl_payment').modal('show');
+          this.$refs.dlpayment.load(item.supplier, item.owner);
+        },
+        search: function(){
+          this.$refs.datasource.read();
+        },
+        _export: function(){
+          if (!this.$refs.datasource.all_checked){
+            toastr.error('Không thể xuất lẻ');
+            return;
+          }
+          this.$refs.datasource.export();
+        },
+      }
+    });

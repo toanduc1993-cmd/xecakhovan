@@ -1,6 +1,12 @@
 Vue.filter('number', function (value) {
-    if (value) return value.toLocaleString()
-    return "0";
+    if (!value || isNaN(value)){
+        return '-';
+    }
+    if (typeof value === 'string'){
+        value = parseFloat(value);
+    }
+    var format = '0,0.[00]';
+    return numeral(value).format(format);
 });
 Vue.filter('date', function (value) {
     if (!value){ return ""; }
@@ -330,9 +336,30 @@ function normalise_alias(alias) {
     })
 })();
 
+Vue.component('filter-select', {
+    template: '<div class="cell-filter">' +
+    '<i class="la la-filter" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" style="padding: 0 10px;"></i>'+
+    '<div class="dropdown-menu" aria-labelledby="dropdownMenuButton">' +
+    '<a class="dropdown-item" href="#" v-for="opt in column.options" @click="onselect(opt)">{{opt.text}}</a>' +
+    '</div></div>',
+    props: {
+        column: {type: Object},
+    },
+    data: function(){
+        return {
+        }
+    },
+    methods: {
+        onselect(opt){
+            this.$emit('select', this.column.name, opt.id);
+        }
+    }
+});
+
 Vue.component('sorting-cell', {
-    template: '<th :class="classes" @click="_click"><span>{{title}}<i :class="icon" v-if="active"></i></span></th>',
-    props: ["field", "title"],
+    template: '<th :class="classes"><span @click="_click">{{title}}<i :class="icon" v-if="active"></i></span>' +
+    '<filter-select :column="column" @select="onfilter" v-if="column && column.options"/> </th>',
+    props: ["field", "title", "column"],
     data: function () {
         return { active: false, direction: 'asc', icon: 'flaticon2-arrow-up', classes: ['my-datatable__cell', 'my-datatable__cell--sort'] }
     },
@@ -346,6 +373,9 @@ Vue.component('sorting-cell', {
         })
     },
     methods: {
+        onfilter(domain, value){
+            this.$emit('filter', domain, value);
+        },
         _click: function () {
             if (this.active == false) {
                 this.active = true;

@@ -32,21 +32,38 @@ ctrl.search = async function (req, res, next) {
         }
         let count = 0;
         let items = await model.search(data.domains, data.options);
-        if (data.fetchall){
+        if (data.options.post_join_process && data.options.joins){
+            for(let join of data.options.joins){
+                const Model = req.db.getModel(join.to);
+                if (typeof Model._post_join_process == 'function'){
+                    await Model._post_join_process(items, join.as);
+                }
+            }
+        }
+
+        /**
+         * fix bug phân trang
+         * 
+         */
+        if (data.fetchall || data.options.client_paging == true){
             count = items.length;
         }else if (data.options.limit > items.length){
             count = items.length + data.options.offset;
         }else{
             count = await model.count(data.domains, data.options);
         }
-
+        let columns;
+        if (data.options.get_columns){
+            columns = model.get_fields();
+        }
         res.json({
             data: items,
             meta: {
                 page: data.page,
                 pages: parseInt(Math.ceil(count/data.perpage)),
                 perpage: data.perpage,
-                total: parseInt(count)
+                total: parseInt(count),
+                columns,
             }
         });
     } catch (e) {
@@ -160,7 +177,7 @@ ctrl.read = async function(req, res, next){
         });
     } catch (error) {
         console.log(error);
-        res.status(500).json({})
+        res.status(500).json({message: error.message});
     }
 }
 
@@ -197,7 +214,7 @@ ctrl.print = async function(req, res, next){
         printTemplate.template = path.resolve(path.join("./", printTemplate.template));
         print.printToRes(res, printTemplate, record, {
             format: req.query.format,
-            filename: `${encodeURIComponent(req.query.name || record.name || req.query.model)}-${req.query.id}`
+            filename: `${encodeURIComponent(req.query.name || printTemplate.name)}-${record.code || record.name || record.id}`
         })
     } catch (error) {
         res.cookie('dlid', req.query.dlid || req.query.id);
@@ -244,17 +261,89 @@ ctrl.print_post = async function(req, res, next){
         if (!printTemplate) {
             throw new Error('Missing data');
         }
-        
-        res.setHeader('x-filename', encodeURIComponent(`${printTemplate.name}-${moment().unix()}`));
+        let filename = encodeURIComponent(`${printTemplate.name}-${moment().unix()}`);
+        let ext = '';
+        switch(payload.format){
+            case "pdf": ext += '.pdf'; break;
+            case "print": ext += '.pdf'; break;
+            default:
+                ext += ".xlsx";
+                break;
+        }
+        res.setHeader('x-filename', filename + ext);
         let opts = printTemplate.read_options || {};
         args.push(opts);
         let record = await Model[method](...args);// ._read_for_print([['id', '=', req.query.id]], opts, req);
         printTemplate.template = path.resolve(path.join("./", printTemplate.template));
         Print.printToRes(res, printTemplate, record, {
             format: payload.format,
-            filename: `${encodeURIComponent(printTemplate.name)}-${moment().unix()}`
+            filename,
         })
     } catch (error) {
+        req.core.logger.error(error, "kiotviet error");
+        next(error);
+    }
+}
+
+ctrl.export_excel = async function(req, res, next){
+    try {
+        let payload = req.body;
+        const Model = req.db.getModel(payload.model, {user: req.user});
+        let method = payload.method || 'read';
+        if (method == "init" || method == "sync" || method.indexOf("_") == 0){
+            throw new Error("method not supported");
+        }
+        let permission = Model.permissions();
+        permission.search = permission.read;
+        if (permission[method] !== true){
+            req.required(permission[method]);
+        }
+        let args = payload.args || [];
+        //sanity
+        for(let arg of args){
+            for(let k of Object.keys(arg)){
+                if (k.indexOf("_") == 0) {
+                    delete arg[k];
+                }
+            }
+        }
+        const Print = req.db.getModel("res.printable", {user: req.user});
+        res.setHeader('x-filename', encodeURIComponent(`${payload.filename}-${moment().unix()}`));
+        let opts = {};
+        args.push(opts);
+        let record = await Model[method](...args);
+        if (method == 'search'){
+            let opts = args[1];
+            if (opts && opts.post_join_process && opts.joins){
+                for(let join of opts.joins){
+                    const Model = req.db.getModel(join.to);
+                    if (typeof Model._post_join_process == 'function'){
+                        await Model._post_join_process(record, join.as);
+                    }
+                }
+            }
+        }
+
+        let columns = payload.columns;
+        if (!columns){
+            columns = Object.keys(record[0]);
+        }
+        if (payload.template){
+            let template = await Print.findById(payload.template);
+            template.template = path.resolve(path.join("./", template.template));
+            Print.printToRes(res, template, {rows: record}, {
+                format: 'excel',
+                filename: `${encodeURIComponent(payload.filename)}-${moment().unix()}`
+            })
+        }else{
+            let wb = Print.print_table({columns}, record);
+            Print.printWorkbook(res, wb, {
+                format: payload.format,
+                filename: `${encodeURIComponent(payload.filename)}-${moment().unix()}`
+            })
+        }
+    } catch (error) {
+        req.core.logger.error(error, "export excel error");
         next(error);
     }
 }
@@ -293,13 +382,30 @@ ctrl.export = async function(req, res, next){
                 items = await model.search(data.domains, data.options);
             }
         }
-
+        if (data.filetype == 'xlsx'){
+            const Print = req.db.getModel("res.printable", {user: req.user});
+            let filename = model.name;
+            res.setHeader('x-filename', encodeURIComponent(`${filename}-${moment().unix()}`));
+            let columns = data.columns;
+            if (!columns){
+                columns = Object.keys(items[0]);
+            }
+            let wb = Print.print_table({columns}, items);
+            Print.printWorkbook(res, wb, {
+                format: 'excel',
+                filename: `${encodeURIComponent(filename)}-${moment().unix()}`
+            })
+            return;
+        }
         res.setHeader('Content-Type', 'text/csv');
         res.setHeader('Content-Disposition', `attachment; filename="${data.model}-${moment().unix()}.csv"`);
         res.setHeader('Cache-Control', 'no-cache');
         res.setHeader('Pragma', 'no-cache');
-
-        stringify(items, {header: true}).pipe(res);
+        stringify(items, {header: true, cast: {
+            date: function(val, context){
+                return moment(val).format('YYYY-MM-DD HH:mm:ss')
+            }
+        }}).pipe(res);
     } catch (error) {
         res.status(500).json({message: error.message});
     }
@@ -547,7 +653,10 @@ ctrl.upload = async function(req, res, next){
                     }
                     break;
             }
-            let safename = req.file.originalname.replace(/[^a-z0-9]/gi, '_').toLowerCase();
+            let ext = path.extname(req.file.originalname);
+            let name = req.file.originalname.slice(0, -1 * ext.length);
+            let safename = name.replace(/[^a-z0-9]/gi, '_').toLowerCase() + ext;
+
             let url = `/attachments/${req.file.filename.substr(0,2)}/${req.file.filename.substr(2, 2)}/${safename}`;
             res.json({
                 originalname: req.file.originalname,

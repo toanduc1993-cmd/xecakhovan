@@ -1,6 +1,7 @@
 const {Model, DATATYPES} = require('./base');
 const Cell = require('aspose.cells');
 const moment = require('moment');
+//const java = require('java');
 
 /**
  * Chưa hỗ trợ trường hợp dùng []
@@ -66,6 +67,9 @@ class Printable extends Model {
             return 0;
         })
         let wb = model.workbook ? model.workbook : new Cell.Workbook(model.template);
+        //this is setting?
+        wb.getSettings().setNumberDecimalSeparator(Cell.newChar(','));
+        wb.getSettings().setNumberGroupSeparator(Cell.newChar('.'));
         let ws = wb.getWorksheets().get(model.sheet);
         let cells = ws.getCells();
 
@@ -151,6 +155,45 @@ class Printable extends Model {
         return wb;
     }
 
+    print_table(model, data){
+        let wb = new Cell.Workbook();
+        let ws = wb.getWorksheets().get(0);
+        let cells = ws.getCells();
+
+        for(let j=0; j < model.columns.length; j++){
+            let col = model.columns[j];
+            if (col == null || col == undefined){
+                continue;
+            }
+            let cell = cells.get(0, j);
+            if (typeof col === 'object'){
+                cell.putValue(col.label);
+            }else{
+                cell.putValue(col);
+            }
+        }
+
+        for(let i=0; i<data.length; i++){
+            let row = data[i];
+            for(let j=0; j < model.columns.length; j++){
+                let col = model.columns[j];
+                let col_name = typeof col === 'object' ? col.col : col;
+                let val = parseValue(row, col_name);
+                if (val == null || val == undefined){
+                    continue;
+                }
+                if (val instanceof Date){
+                    val = moment(val).format('YYYY-MM-DD HH:mm');
+                }else if (typeof val == 'object'){
+                    continue;
+                }
+                let cell = cells.get(i+1, j);
+                cell.putValue(val);
+            }
+        }
+        return wb;
+    }
+
     printToRes(stream, template, data, opts){
         opts = opts || { format: "excel" };
         let wb = this.print(template, data, opts.prepare);
@@ -167,6 +210,7 @@ class Printable extends Model {
                 format = Cell.SaveFormat.PDF;
                 stream.writeHead(200, {
                     'Content-Type': 'application/pdf',
+                    'Content-disposition': 'inline; filename="' + opts.filename + '.pdf";'
                 });
                 break;
             default:
