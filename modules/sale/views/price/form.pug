@@ -53,6 +53,7 @@ block main
                             span
                         th(is="sorting-cell", title="ID", field="id", @sorting="data.sort")
                         th(is="sorting-cell", title="Sản phẩm", field="product", @sorting="data.sort")
+                        th(is="sorting-cell", title="Hãng", field="mfr_name", @sorting="data.sort")
                         th(is="sorting-cell", title="Giá niêm yết", field="product.list_price", @sorting="data.sort")
                         th(is="sorting-cell", title="Giá vốn", field="product.cogs", @sorting="data.sort")
                         th(is="sorting-cell", title="Giá", field="price", @sorting="data.sort")
@@ -64,6 +65,7 @@ block main
                             span
                         td.pointer(@click="edit(item)") {{item.id}}
                         td.pointer(@click="edit(item)") {{item.product_code}} {{item.product_name}}
+                        td.pointer(@click="edit(item)") {{item.mfr_name}}
                         td.pointer(@click="edit(item)") {{item.product_list_price | number}}
                         td.pointer(@click="edit(item)") {{item.product_cogs | number}}
                         td.pointer(@click="edit(item)") {{item.price | number}}
@@ -84,8 +86,14 @@ block script
       data: {
         busy: false,
         options: {
-          includes: ['product'],
-          fields: ['sale_price_item.*', 'product.code', 'product.name', 'product.list_price', 'product.cogs']
+          fields: ['sale_price_item.*', 
+            'product.code', 'product.name', 'product.list_price', 'product.cogs',
+            'mfr.name',
+          ],
+          joins: [
+            {to: 'product', by: 'product', as: 'product'},
+            {to: 'product.manufacturer', by: 'product.manufacturer_id', as: 'mfr'}
+          ]
         },
         domains: [],
         search_fields: ['product.name', 'product.code'],
