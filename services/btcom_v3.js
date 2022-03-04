@@ -36,7 +36,21 @@ class BtcomV3 {
             if (!this.config.token){
                 return;
             }
-            const resp = await got.post(`${this.config.url}/${this.config.token}/receive/create`, {
+            const resp = await got.post(`${this.config.url}/${this.config.token}/receipt/create`, {
+                json: data
+            }).json();
+            return resp;
+        } catch (error) {
+            console.log(error.message);
+        }
+    }
+
+    async modify_receive(data){
+        try {
+            if (!this.config.token){
+                return;
+            }
+            const resp = await got.post(`${this.config.url}/${this.config.token}/receipt/modify`, {
                 json: data
             }).json();
             return resp;

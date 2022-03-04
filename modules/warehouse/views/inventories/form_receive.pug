@@ -586,6 +586,9 @@ block script
             buyer: this.model.buyer,
             state: 0,
             status: 1,
+            meta: {
+              return_from: history.inventory
+            }
           }
           //don nhap
           if (this.model.operation == 1){
