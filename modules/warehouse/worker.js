@@ -28,6 +28,44 @@ const root = {
                                     user: data.meta.user
                                 }
                             })
+                        } else{
+                            //nhap ton kho
+                            if (inv.type == 10){
+                                const Setting = db.getModel("res.setting");
+                                const InvLine = db.getModel("wh.inventory.line");
+                                let owner = await Setting.readInt("btcom.v3.owner", 0);
+                                if (inv.owner == owner){
+                                    let lines = await InvLine.search([['inventory', '=', inv.id]], {
+                                        includes: ['product'],
+                                        fields: ['*', 'product.code']
+                                    });
+                                    btcomv3.create_receive({
+                                        code: inv.code,
+                                        notes: inv.notes,
+                                        destination: inv.destination,
+                                        items: lines.map(l => {
+                                            return {
+                                                product_code: l.product_code,
+                                                price: l.price,
+                                                quantity: l.qty_base
+                                            }
+                                        }),
+                                        meta: {
+                                            user: data.meta.user
+                                        }
+                                    }).then(res => {
+                                        if (res.ok){
+                                            if (!inv.meta){
+                                                inv.meta = {};
+                                            }
+                                            return Inv._write({
+                                                id: inv.id,
+                                                meta: Object.assign(inv.meta, {btcom_v3_receive_code: res.code})
+                                            })
+                                        }
+                                    })
+                                }
+                            }
                         }
                     }
 

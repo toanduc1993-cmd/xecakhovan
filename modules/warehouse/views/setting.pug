@@ -25,7 +25,18 @@ block main
             setting-item(skey='kiotviet.api.client_secret', type='string')
             setting-item(skey='kiotviet.api.host', type='string')
             setting-item(skey='kiotviet.api.login_url', type='string')
-      
+    .col-md-8.offset-md-2
+      .kt-portlet#table_main
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title BTCOM v3
+          .kt-portlet__head-toolbar
+            .kt-portlet__head-actions
+              
+        .kt-portlet__body
+          .kt-form
+            setting-item(skey='btcom.v3.owner', type='number')
+            
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
 block script
