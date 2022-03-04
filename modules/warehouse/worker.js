@@ -18,6 +18,46 @@ const root = {
                                     user: data.meta.user
                                 }
                             })
+                        } else {
+                            //xuat tra hang
+                            if (inv.type == 23){
+                                const Setting = db.getModel("res.setting");
+                                const InvLine = db.getModel("wh.inventory.line");
+                                let owner = await Setting.readInt("btcom.v3.owner", 0);
+                                if (inv.owner == owner && inv.meta.return_from){
+                                    let lines = await InvLine.search([['inventory', '=', inv.id]], {
+                                        includes: ['product'],
+                                        fields: ['*', 'product.code']
+                                    });
+                                    let oinv = await Inv.findById(inv.meta.return_from);
+                                    btcomv3.modify_receive({
+                                        code: oinv.meta.btcom_v3_receive_code,
+                                        ref: inv.code,
+                                        notes: inv.notes,
+                                        destination: inv.destination,
+                                        items: lines.map(l => {
+                                            return {
+                                                product_code: l.product_code,
+                                                price: l.price,
+                                                quantity: l.qty_base
+                                            }
+                                        }),
+                                        meta: {
+                                            user: data.meta.user
+                                        }
+                                    }).then(res => {
+                                        if (res.ok){
+                                            if (!inv.meta){
+                                                inv.meta = {};
+                                            }
+                                            return Inv._write({
+                                                id: inv.id,
+                                                meta: Object.assign(inv.meta, {btcom_v3_code: res.code})
+                                            })
+                                        }
+                                    })
+                                }
+                            }
                         }
                     }else if (inv.status == Inv.statuses.COMPLETED.id){
                         if (inv.meta && inv.meta.btcom_v3_code){
@@ -61,45 +101,6 @@ const root = {
                                             return Inv._write({
                                                 id: inv.id,
                                                 meta: Object.assign(inv.meta, {btcom_v3_receive_code: res.code})
-                                            })
-                                        }
-                                    })
-                                }
-                            }
-                            //xuat tra hang
-                            if (inv.type == 23){
-                                const Setting = db.getModel("res.setting");
-                                const InvLine = db.getModel("wh.inventory.line");
-                                let owner = await Setting.readInt("btcom.v3.owner", 0);
-                                if (inv.owner == owner && inv.meta.return_from){
-                                    let lines = await InvLine.search([['inventory', '=', inv.id]], {
-                                        includes: ['product'],
-                                        fields: ['*', 'product.code']
-                                    });
-                                    let oinv = await Inv.findById(inv.meta.return_from);
-                                    btcomv3.modify_receive({
-                                        code: oinv.meta.btcom_v3_receive_code,
-                                        ref: inv.code,
-                                        notes: inv.notes,
-                                        destination: inv.destination,
-                                        items: lines.map(l => {
-                                            return {
-                                                product_code: l.product_code,
-                                                price: l.price,
-                                                quantity: l.qty_base
-                                            }
-                                        }),
-                                        meta: {
-                                            user: data.meta.user
-                                        }
-                                    }).then(res => {
-                                        if (res.ok){
-                                            if (!inv.meta){
-                                                inv.meta = {};
-                                            }
-                                            return Inv._write({
-                                                id: inv.id,
-                                                meta: Object.assign(inv.meta, {btcom_v3_code: res.code})
                                             })
                                         }
                                     })
