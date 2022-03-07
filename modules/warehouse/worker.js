@@ -25,7 +25,10 @@ const root = {
                                 const InvLine = db.getModel("wh.inventory.line");
                                 let owner = await Setting.readInt("btcom.v3.owner", 0);
                                 if (inv.owner == owner && inv.meta.return_from){
-                                    let lines = await InvLine.search([['inventory', '=', inv.id]], {
+                                    let lines = await InvLine.search([
+                                            ['inventory', '=', inv.id],
+                                            ['status', '=', InvLine.statuses.SHIPPED.id]
+                                        ], {
                                         includes: ['product'],
                                         fields: ['*', 'product.code']
                                     });
@@ -75,7 +78,10 @@ const root = {
                                 const InvLine = db.getModel("wh.inventory.line");
                                 let owner = await Setting.readInt("btcom.v3.owner", 0);
                                 if (inv.owner == owner){
-                                    let lines = await InvLine.search([['inventory', '=', inv.id]], {
+                                    let lines = await InvLine.search([
+                                            ['inventory', '=', inv.id],
+                                            ['status', '=', InvLine.statuses.RECEIVED.id]
+                                        ], {
                                         includes: ['product'],
                                         fields: ['*', 'product.code']
                                     });
