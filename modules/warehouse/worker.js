@@ -64,6 +64,7 @@ const root = {
                         }
                     }else if (inv.status == Inv.statuses.COMPLETED.id){
                         if (inv.meta && inv.meta.btcom_v3_code){
+                            //cac đơn xuất phát từ v3
                             btcomv3.confirm_received({
                                 code: inv.meta.btcom_v3_code,
                                 notes: inv.notes,
@@ -72,8 +73,9 @@ const root = {
                                 }
                             })
                         } else{
-                            //nhap ton kho
-                            if (inv.type == 10){
+                            //các đơn không xuất phát từ v3
+                            //type == 10: chi nhap kho ton kho
+                            if (inv.operation == Inv.operations.RECEIVE.id){
                                 const Setting = db.getModel("res.setting");
                                 const InvLine = db.getModel("wh.inventory.line");
                                 let owner = await Setting.readInt("btcom.v3.owner", 0);
