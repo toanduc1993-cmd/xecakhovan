@@ -55,8 +55,9 @@ block main
                         th(is="sorting-cell", title="Sản phẩm", field="product", @sorting="data.sort")
                         th(is="sorting-cell", title="Hãng", field="mfr_name", @sorting="data.sort")
                         th(is="sorting-cell", title="Giá niêm yết", field="product.list_price", @sorting="data.sort")
-                        th(is="sorting-cell", title="Giá vốn", field="product.cogs", @sorting="data.sort")
-                        th(is="sorting-cell", title="Giá", field="price", @sorting="data.sort")
+                        th(is="sorting-cell", title="Giá vốn", field="product.cogs", @sorting="data.sort").text-right
+                        th(is="sorting-cell", title="Giá", field="price", @sorting="data.sort").text-right
+                        th(is="sorting-cell", title="VAT (%)", field="product.vat", @sorting="data.sort").text-right
                     tbody
                       tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
                         td 
@@ -67,8 +68,9 @@ block main
                         td.pointer(@click="edit(item)") {{item.product_code}} {{item.product_name}}
                         td.pointer(@click="edit(item)") {{item.mfr_name}}
                         td.pointer(@click="edit(item)") {{item.product_list_price | number}}
-                        td.pointer(@click="edit(item)") {{item.product_cogs | number}}
-                        td.pointer(@click="edit(item)") {{item.price | number}}
+                        td.pointer(@click="edit(item)").text-right {{item.product_cogs | number}}
+                        td.pointer(@click="edit(item)").text-right {{item.price | number}}
+                        td.pointer(@click="edit(item)").text-right {{item.product_vat | number}}
   include ./dl-add-product                        
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
@@ -89,6 +91,7 @@ block script
           fields: ['sale_price_item.*', 
             'product.code', 'product.name', 'product.list_price', 'product.cogs',
             'mfr.name',
+            'product.vat',
           ],
           joins: [
             {to: 'product', by: 'product', as: 'product'},
