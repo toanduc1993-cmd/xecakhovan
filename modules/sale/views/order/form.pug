@@ -3,6 +3,7 @@ block vars
   - var title = 'Đơn hàng'
   - var modelId = "sale.order"
   - var default_vat = settings['sale.default_vat'] || 0
+  - var total_colspan = 8
 block subheader
   #kt_subheader.kt-subheader.kt-grid__item
     .kt-subheader__main
@@ -183,6 +184,7 @@ block main
                     th(rowspan="2") ĐVT 
                     th(rowspan="2") Đơn giá
                     th(colspan="2") Khuyến mãi
+                    th(rowspan="2") Đơn giá sau CK
                     th(rowspan="2") Thuế VAT (%)
                     th(rowspan="2", data-toggle="kt-tooltip", title="= [Số lượng] * ([Đơn giá] - [Khuyến mãi]) * VAT") Thành tiền 
                     th(rowspan="2", style="width: 45px;") Mã vụ việc
@@ -220,6 +222,7 @@ block main
                     td.text-right {{$fn.format.money(item.price)}}
                     td.text-right {{$fn.format.money(item.discount )}}
                     td.text-right {{$fn.format.number(item.discount_rate )}}
+                    td.text-right {{$fn.format.number(price_after_discount(item))}}
                     td.text-right {{$fn.format.number(item.vat)}}
                     td.text-right {{$fn.format.money(cost(item))}}
                     td {{issue_text(item.promotion_status)}}
@@ -271,6 +274,7 @@ block main
                       td.text-right {{$fn.format.money(item.price)}}
                       td.text-right {{$fn.format.money(item.discount )}}
                       td.text-right {{$fn.format.number(item.discount_rate)}}
+                      td.text-right {{$fn.format.number(price_after_discount(item))}}
                       td.text-right {{$fn.format.number(item.vat)}}
                       td.text-right {{$fn.format.money(cost(item))}}
                       td {{issue_text(item.promotion_status)}}
@@ -283,7 +287,7 @@ block main
                 tbody
                   tr
                     td
-                    td(colspan="7")
+                    td(colspan=total_colspan)
                       strong Tổng giá trị hàng hóa (trước VAT)
                     td.text-right 
                       strong
@@ -295,7 +299,7 @@ block main
                     td
                   tr
                     td
-                    td(colspan="7") VAT
+                    td(colspan=total_colspan) VAT
                     td.text-right 
                       strong
                     td
@@ -305,7 +309,7 @@ block main
                     td
                   tr(v-for="item,i in model.receivables")
                     td
-                    td(colspan="7") {{item.reason}}
+                    td(colspan=total_colspan) {{item.reason}}
                     td
                     td
                     td 
@@ -314,7 +318,7 @@ block main
                     td
                   tr
                     td
-                    td(colspan="7") Chiết khấu
+                    td(colspan=total_colspan) Chiết khấu
                       div(v-if="model.meta && model.meta.promotions && model.meta.promotions.length")
                         | (
                         span(v-for="p,i in model.meta.promotions")
@@ -329,7 +333,7 @@ block main
                     td
                   tr
                     td
-                    td(colspan="7")
+                    td(colspan=total_colspan)
                       strong Tổng thu
                     td
                     td
@@ -340,7 +344,7 @@ block main
                     td
                   tr
                     td
-                    td(colspan="7")
+                    td(colspan=total_colspan)
                       strong Đã thu
                     td
                     td
@@ -407,6 +411,7 @@ block main
                 th(rowspan="2") ĐVT 
                 th(rowspan="2") Đơn giá
                 th(colspan="2") Khuyến mãi
+                th(rowspan="2") Đơn giá sau CK
                 th(rowspan="2") Thuế VAT (%)
                 th(rowspan="2", data-toggle="kt-tooltip", title="= [Số lượng] * ([Đơn giá] - [Khuyến mãi]) * VAT") Thành tiền 
                 th(rowspan="2")
@@ -437,6 +442,7 @@ block main
                   td.text-right {{$fn.format.money(item.price )}}
                   td.text-right {{$fn.format.money(item.discount)}}
                   td.text-right {{$fn.format.number(item.discount_rate)}}
+                  td.text-right {{$fn.format.number(price_after_discount(item))}}
                   td.text-right {{$fn.format.number(item.vat)}}
                   td.text-right {{$fn.format.money(cost(item))}}
                   td.editable(style="vertical-align: middle")
@@ -448,7 +454,7 @@ block main
             tbody
               tr
                 td
-                td(colspan="7")
+                td(colspan=total_colspan)
                   strong Tổng giá trị hàng hóa
                 td
                 td
@@ -459,7 +465,7 @@ block main
                 td
               tr(v-for="item,i in model.receivables")
                 td
-                td(colspan="7") {{item.reason}}
+                td(colspan=total_colspan) {{item.reason}}
                 td
                 td
                 td
@@ -468,7 +474,7 @@ block main
                 td
               tr
                 td
-                td(colspan="7") Chiết khấu 
+                td(colspan=total_colspan) Chiết khấu 
                   span(v-if="model.discount_rate") ({{model.discount_rate}}%)
                 td
                 td
@@ -549,6 +555,7 @@ block script
         cleave(v-model.number="item.discount", numeral="true", vnstyle="true").text-right
       td.editable
         cleave(v-model.number="item.discount_rate", numeral="true", vnstyle="true").text-right
+      td.text-right {{$fn.format.number(price_after_discount)}}
       td.editable
         cleave(v-model.number="item.vat", numeral="true", vnstyle="true").text-right
       td.text-right {{$fn.format.money(cost)}}
@@ -609,6 +616,13 @@ block script
             item.discount = $fn.round(item.price * item.discount_rate / 100, 2);
           }
           return $fn.round(item.quantity * (item.price - item.discount) * (1+item.vat/100), 2) ;
+        },
+        price_after_discount(){
+          var item = this.item;
+          if (item.discount_rate > 0){
+            return item.price - $fn.round(item.price * item.discount_rate / 100, 2);
+          }
+          return item.price - item.discount;
         },
         pending(){
           return to_unit_quantity(this.unit, this.availability.pending || 0);
@@ -1042,6 +1056,12 @@ block script
             item.discount = $fn.round(item.price * item.discount_rate / 100, 2);
           }
           return item.quantity * (item.price - item.discount) * (1+item.vat/100) ;
+        },
+        price_after_discount(item){
+          if (item.discount_rate > 0){
+            return item.price - $fn.round(item.price * item.discount_rate / 100, 2);
+          }
+          return item.price - item.discount;
         },
         avail(item, what){
           let d = this.availability[item.product] || {pending: '', instock: ''};
