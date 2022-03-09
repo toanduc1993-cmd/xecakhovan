@@ -16,5 +16,9 @@ datasource(model='pu.order.line', :domains="pu_domains", :options="pu_options")
           td.text-right {{item.quantity | number}}
           td {{item.supplier_name}}
           td {{item.unit_display_name}}
-          td.text-right {{item.price | number}}
+          td.text-right 
+            if view_purchase_price
+              | {{item.price | number}}
+            else 
+              | -
           td {{po_status(item.o_status)}}
