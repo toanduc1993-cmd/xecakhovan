@@ -7,7 +7,7 @@ block subheader
     .kt-subheader__main
       button.btn.btn-label-success.btn-bold(@click="create")
         | Create
-      search-box(model=modelId, v-model="domains", :search-fields='["code", "name"]')
+      search-box(model=modelId, v-model="domains", :search-fields='["code", "name", "contact_number"]')
     .kt-subheader__toolbar
       .kt-subheader__wrapper
         .dropdown.dropdown-inline()
