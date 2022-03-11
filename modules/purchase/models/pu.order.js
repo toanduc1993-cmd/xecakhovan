@@ -125,7 +125,7 @@ class PurchaseOrder extends Model {
     }
 
     async get_price(product, supplier){
-        const Line = this.db.getModel('pu.order.line');
+        const Line = this.db.getModel('pu.order.line', this.context);
         let price = 0;
         let line = await Line.first([
             ['product', '=', product], 
@@ -150,7 +150,7 @@ class PurchaseOrder extends Model {
 
     async _map_product_to_supplier(id){
         try {
-            const Line = this.db.getModel('pu.order.line');
+            const Line = this.db.getModel('pu.order.line', this.context);
             const ProductSup = this.db.getModel('supplier.product');
             let order = await this.findById(id);
             let lines = await Line.search([['order_id', '=', id]]);
@@ -391,7 +391,7 @@ class PurchaseOrder extends Model {
     }
     async read(domains, options){
         let records = await this.search(domains, options);
-        const Line = this.db.getModel('pu.order.line');
+        const Line = this.db.getModel('pu.order.line', this.context);
         const Spendable = this.db.getModel('pu.spendable');
         const PaymentDetail = this.db.getModel('lia.supplier.payment_detail');
         for(let i=0; i<records.length; i++){
@@ -465,7 +465,7 @@ class PurchaseOrder extends Model {
         const Warehouse = this.db.getModel("wh.warehouse");
         const OrderInv = this.db.getModel("pu.order.inventory", this.context);
         const Supplier = this.db.getModel('product.supplier');
-        const LiabilityLine = this.db.getModel('pu.liability.line', this.context);
+        const LiabilityLine = this.db.getModel('pu.liability.line');
         const Liability = this.db.getModel('pu.liability', this.context);
         const Payment = this.db.getModel('lia.supplier.payment_detail');
 
