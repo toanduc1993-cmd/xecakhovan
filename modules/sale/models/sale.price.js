@@ -161,7 +161,7 @@ class SalePrice extends Model {
             row.display_name = `${row.code}.${row.name}`;
             row.pending = avai[row.id].pending;
             row.instock = avai[row.id].instock;
-            row.vat = sp.vat_included ? 0 : sp.vat_default;
+            row.vat = sp.vat_included ? 0 : row.vat || sp.vat_default;
             row._alert = sp.opt_exclusive == OptExclusive.DISALLOW;
             return row;
         });

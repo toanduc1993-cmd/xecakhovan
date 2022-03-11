@@ -21,6 +21,7 @@ const arr = {
 
     CREATE_REQUEST: {text: "Yêu cầu nhập kho", id: "pu_request"},
     SOURCE_LIMIT: {text: "Xem hàng tồn kho thấp", id: "pu_source_limit"},
+    VIEW_PRICE: {text: "Xem giá nhập", id: "pu_view_price"},
 
     LIA_PAID: {text: "Thanh toán công nợ", id: "pu_lia_pay"},
     LIA_VIEW: {text: "Xem công nợ", id: "pu_liabilities_list"},

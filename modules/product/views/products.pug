@@ -144,6 +144,10 @@ block main
               label.col-2.col-form-label Giá vốn
               .col-10
                 cleave.form-control(numeral="true", v-model.number="modal.form.cogs")
+            .form-group.row
+              label.col-2.col-form-label VAT (%)
+              .col-10
+                cleave.form-control(numeral="true", v-model.number="modal.form.vat")
           #kt_tabs_2.tab-pane(role='tabpanel') 
             .form-group.row(v-for="attr in modal.form.attributes")
               label.col-2.col-form-label {{attr.attribute_name}}

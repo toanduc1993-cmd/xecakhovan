@@ -2,6 +2,8 @@ const { ControlScrollOrientation } = require('aspose.cells');
 const core = require('template-core');
 const {DATATYPES, Model} = core.models;
 const utils = core.utils;
+const {moneyToText, round} = require('template-core').utils;
+
 
 const auth = require('../auth');
 const required = true;
@@ -123,7 +125,7 @@ class PurchaseOrder extends Model {
     }
 
     async get_price(product, supplier){
-        const Line = this.db.getModel('pu.order.line');
+        const Line = this.db.getModel('pu.order.line', this.context);
         let price = 0;
         let line = await Line.first([
             ['product', '=', product], 
@@ -148,7 +150,7 @@ class PurchaseOrder extends Model {
 
     async _map_product_to_supplier(id){
         try {
-            const Line = this.db.getModel('pu.order.line');
+            const Line = this.db.getModel('pu.order.line', this.context);
             const ProductSup = this.db.getModel('supplier.product');
             let order = await this.findById(id);
             let lines = await Line.search([['order_id', '=', id]]);
@@ -389,7 +391,7 @@ class PurchaseOrder extends Model {
     }
     async read(domains, options){
         let records = await this.search(domains, options);
-        const Line = this.db.getModel('pu.order.line');
+        const Line = this.db.getModel('pu.order.line', this.context);
         const Spendable = this.db.getModel('pu.spendable');
         const PaymentDetail = this.db.getModel('lia.supplier.payment_detail');
         for(let i=0; i<records.length; i++){
@@ -398,7 +400,8 @@ class PurchaseOrder extends Model {
             let items = await Line.search([['order_id', '=', record.id]], {
                 includes: ['product', 'unit'],
                 fields: ['pu_order_line.*', 'product.code', 'product.name', 'unit.display_name', 'product.cogs']
-            });
+            });            
+            record.total_text = moneyToText(record.total_cost || 0);
             record.lines = items;
             record.next_status = status_flow.filter(s => s.from == record.status && s.to != status.DRAFT).map(s => {
                 return {

@@ -47,6 +47,7 @@ class Product extends Model {
             default_uom: {datatype: DATATYPES.INTEGER, relationship: {model: unitModel}, label: "Đơn vị tính mặc định"},
             description: {datatype: DATATYPES.TEXT, label: "Mô tả"},
             tsv: {datatype: DATATYPES.TSVECTOR, label: "Text search", computed: true, importable: false},
+            vat: {datatype: DATATYPES.PERCENT, label: 'VAT', default: 10},
         }, db)
     }
     async init(){

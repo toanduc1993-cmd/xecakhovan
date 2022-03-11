@@ -117,8 +117,8 @@ class SaleOrder extends Model {
             support: {datatype: DATATYPES.INTEGER, label: 'Phụ trách', relationship: {model: 'res.party'}},
             owner: {datatype: DATATYPES.INTEGER, required, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
             notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú'},
-            total_cost: {datatype: DATATYPES.FLOAT, label: 'Giá trị', default: 0},
-            total_receivable: {datatype: DATATYPES.FLOAT, label: 'Phải thu', default: 0},
+            total_cost: {datatype: DATATYPES.FLOAT, label: 'Giá trị', default: 0, required},
+            total_receivable: {datatype: DATATYPES.FLOAT, label: 'Phải thu', default: 0, required},
             received: {datatype: DATATYPES.FLOAT, label: 'Đã thu', default: 0},
             cod_amount: {datatype: DATATYPES.FLOAT, label: 'Giá trị COD', default: 0},
             promotion_status: {datatype: DATATYPES.INTEGER, label: 'TTKM', default: 0},
@@ -178,20 +178,31 @@ class SaleOrder extends Model {
         let rs = {};
         const Line = this.db.getModel('sale.order.line');
         const Inventory = this.db.getModel('wh.inventory');
+        const WhLine = this.db.getModel('wh.inventory.line');
         for(let product of product_ids){
             let pending_orders = await Line._search([
                 ['order_id', '<>', order_id], 
                 ['product', '=', product],
                 ['o.status', '>', 1],
-                ['o.status', '<=', 32],
-                ['o.status', '<>', 31], //khong don da bi tach
+                ['o.status', '<=', status.ISSUED_PARTLY], //lay ca nhung don da xuat mot phan roi se tru di so thuc xuat
+                ['o.status', '<>', 31], //khong lay don hang da bi tach
             ], {
                 joins: [
                     {to: 'sale.order', by: 'order_id', as: 'o'},
                     {to: 'wh.storer', by: 'o.owner', as: 's'}
                 ],
                 orderBy: 'none',
-            }, {select: 'o.code, o.id, o.owner, s.name as owner_name, qty_base, COALESCE(issued, 0) as issued'});
+            }, {select: 'sale_order_line.id as line_id, o.code, o.id, o.owner, s.name as owner_name, qty_base, COALESCE(issued, 0) as issued'});
+            
+            for(let line of pending_orders){
+                let issued = await WhLine._search([['order_line_id', '=', line.line_id], ['status', 'IN', [2,3]]], {
+                    orderBy: 'none',
+                }, {
+                    select: 'SUM(qty_base) as qty_base'
+                });
+                line.issued = issued[0].qty_base || 0;
+            }
+
             let pending = pending_orders.filter(p => p.owner == owner)
                                         .reduce((prev, item) => { return prev + item.qty_base - item.issued}, 0)
             
