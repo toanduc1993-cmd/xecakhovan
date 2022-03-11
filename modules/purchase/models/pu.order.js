@@ -465,7 +465,7 @@ class PurchaseOrder extends Model {
         const Warehouse = this.db.getModel("wh.warehouse");
         const OrderInv = this.db.getModel("pu.order.inventory", this.context);
         const Supplier = this.db.getModel('product.supplier');
-        const LiabilityLine = this.db.getModel('pu.liability.line');
+        const LiabilityLine = this.db.getModel('pu.liability.line', this.context);
         const Liability = this.db.getModel('pu.liability', this.context);
         const Payment = this.db.getModel('lia.supplier.payment_detail');
 
