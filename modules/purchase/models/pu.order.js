@@ -1,4 +1,3 @@
-const { ControlScrollOrientation } = require('aspose.cells');
 const core = require('template-core');
 const {DATATYPES, Model} = core.models;
 const utils = core.utils;
