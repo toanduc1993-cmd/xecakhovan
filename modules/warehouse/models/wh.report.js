@@ -269,6 +269,8 @@ class WhReport extends Model {
 
         let count = offset + rows.length;
         if (rows.length >= limit){
+            //reset params to make it correct after evaluate domains.
+            params = [3];
             _where = this.db.utils.evalPrefix(_domains, params);
             let sql_count;
             if (args.by_location){
