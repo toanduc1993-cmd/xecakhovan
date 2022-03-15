@@ -45,6 +45,12 @@ class PurchaseOrderLine extends Model {
             opts.orderBy = 'pu_order_line.id ASC';
         }
         let results = await super.search(domains, opts);
+        if (!this._user_can(auth.VIEW_PRICE)){
+            results = results.map(r => {
+                delete r.price;
+                return r;
+            })
+        }
         return results;
     }
 }
