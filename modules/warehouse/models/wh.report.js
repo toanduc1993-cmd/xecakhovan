@@ -217,7 +217,7 @@ class WhReport extends Model {
         let offset = (page - 1) * limit;
 
         let sql = ''
-        let params = [3, offset, limit];
+        let params = [3];
         if (product > 0){
             params.push(product);
         }
@@ -242,7 +242,7 @@ class WhReport extends Model {
             WITH l AS (
                 SELECT l.owner, l.product, l.location, l.expired_date, SUM(l.qty_instock) as qty_instock 
                 FROM wh_inventory_line l 
-                WHERE l.qty_instock > 0 AND l.status=$1 ${product > 0 ? ' AND l.product = $4': ''}
+                WHERE l.qty_instock > 0 AND l.status=$1 ${product > 0 ? ' AND l.product = $2': ''}
                 GROUP BY l.owner, l.product, l.location, l.expired_date
                 )
             SELECT 
@@ -254,21 +254,22 @@ class WhReport extends Model {
             LEFT JOIN wh_storer s ON s.id = l.owner
             WHERE ${_where.text}
             ORDER BY l.product, l.expired_date
-            OFFSET $2 LIMIT $3`;
+            OFFSET ${offset} LIMIT ${limit}`;
         }else{
             sql = `SELECT 
             l.id, l.product, p.name, p.code, l.qty_instock, l.expired_date, w.code as location, w.warehouse FROM wh_inventory_line l
         JOIN wh_location w ON l.location = w.id
         LEFT JOIN product p ON l.product=p.id
         ${category > 0 ? 'LEFT JOIN product_category_tree c ON p.category_id = c.category_id': ''}
-        WHERE l.status=$1 AND l.qty_instock>0 AND ${_where.text} ${product > 0 ? ' AND l.product = $4': ''}
+        WHERE l.status=$1 AND l.qty_instock>0 AND ${_where.text} ${product > 0 ? ' AND l.product = $2': ''}
         ORDER BY l.product, l.expired_date
-        OFFSET $2 LIMIT $3`
+        OFFSET ${offset} LIMIT ${limit}`
         }
         let rows = await this._query(sql, params);
 
         let count = offset + rows.length;
         if (rows.length >= limit){
+            //reset params to make it correct after evaluate domains.
             params = [3];
             _where = this.db.utils.evalPrefix(_domains, params);
             let sql_count;
@@ -276,7 +277,7 @@ class WhReport extends Model {
                 sql_count = `WITH l AS (
                     SELECT l.owner, l.product, l.location, l.expired_date, SUM(l.qty_instock) as qty_instock 
                     FROM wh_inventory_line l 
-                    WHERE l.qty_instock > 0 AND l.status=$1 ${product > 0 ? ' AND l.product = $4': ''}
+                    WHERE l.qty_instock > 0 AND l.status=$1 ${product > 0 ? ' AND l.product = $2': ''}
                     GROUP BY l.owner, l.product, l.location, l.expired_date
                     )
                 SELECT 
@@ -292,7 +293,7 @@ class WhReport extends Model {
             JOIN wh_location w ON l.location = w.id
             LEFT JOIN product p ON l.product=p.id
             ${category > 0 ? 'LEFT JOIN product_category_tree c ON p.category_id = c.category_id' : ''}
-            WHERE l.status=$1 AND l.qty_instock>0 AND ${_where.text} ${product > 0 ? ' AND l.product = $4': ''}`
+            WHERE l.status=$1 AND l.qty_instock>0 AND ${_where.text} ${product > 0 ? ' AND l.product = $2': ''}`
             }
             let rscount = await this._query(sql_count, params);
             count = parseInt(rscount[0].total);

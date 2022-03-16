@@ -43,6 +43,10 @@ ul.nav.nav-tabs.nav-tabs-line(role='tablist')
         .col-10
           cleave.form-control(numeral="true", v-model.number="model.list_price")
       .form-group.row
+        label.col-2.col-form-label VAT
+        .col-10
+          cleave.form-control(numeral="true", v-model.number="model.vat")
+      .form-group.row
         label.col-2.col-form-label Giá vốn
         .col-10
           cleave.form-control(numeral="true", v-model.number="model.cogs")

@@ -11,6 +11,19 @@ sudo yum install -y redis
 sudo systemctl enable redis
 sudo systemctl start redis
 
+apt install nginx build-essential detault-jdk
+useradd -m epg
+
+## Nodejs
+curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.38.0/install.sh | bash
+source ~/.bashrc
+
+nvm install v12
+
+npm install -g pm2
+
+pm2 startup
+
 ## configuration
 copy file ```config/template.js``` thành ```config/dev.js```
 update các tham số trong file config
