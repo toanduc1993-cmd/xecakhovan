@@ -41,6 +41,9 @@ const arr = {
 
     PRO_MANAGE: {text: "Quản lý khuyến mãi", id: "sale_promotion"},
     CUST_MANAGE: {text: "Quản lý nhóm khách hàng", id: "sale_customer"},
+
+    GT_REPORT: {text: "Báo cáo GTMT", id: "sale_gt_report"},
+
 };
 
 module.exports = arr;
