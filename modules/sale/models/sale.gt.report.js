@@ -2,13 +2,20 @@ const {Model, DATATYPES} = require('template-core').models;
 const auth = require('../auth');
 const moment = require('moment');
 
+const SaleOrder = require('./sale.order');
+
 class SaleGTReport extends Model {
     constructor(db){
         super("vw_sale_gt_report", {
             customer: {datatype: DATATYPES.INTEGER, label: 'Khách hàng', relationship: {model: 'wh.customer'}},
-            customer_group: {datatype: DATATYPES.INTEGER, label: 'Nhóm khách hàng', relationship: {model: 'sale.customer.group'}},
-            sale: {datatype: DATATYPES.INTEGER, label: 'Nhân viên', relationship: {model: 'res.party'}},
-            product_category: {datatype: DATATYPES.INTEGER, label: 'Nhóm hàng', relationship: {model: 'product.category'}},
+            support: {datatype: DATATYPES.INTEGER, label: 'Nhân viên', relationship: {model: 'res.party'}},
+            order_date: {datatype: DATATYPES.TIMESTAMPTZ, label: "Ngày tạo"},
+            order_code: {datatype: DATATYPES.STRING, label: "Mã đơn hàng"},
+            product_category: {datatype: DATATYPES.INTEGER, label: "Nhóm hàng", relationship: {model: 'product.category'}},
+            product: {datatype: DATATYPES.INTEGER, label: "Sản phẩm", relationship: {model: 'product'}},
+            product_issue_type: {datatype: DATATYPES.INTEGER, label: "Mã vụ việc"},
+            price: {datatype: DATATYPES.FLOAT, label: "Giá"},
+            price_discounted: {datatype: DATATYPES.FLOAT, label: "Giá sau CK"},
         }, db);
         this.name = "sale.gt.report";
     }
@@ -16,49 +23,36 @@ class SaleGTReport extends Model {
         let text = `DROP VIEW IF EXISTS ${this.tableName};
         CREATE VIEW ${this.tableName} AS
         SELECT 
-            c.id as customer,
-            c.code as customer_code,
-            c.name as customer_name,
-            adr.district as customer_district,
-            adr.province as customer_province,
-            cg.customer_group,
-            sp.id as sale,
-            sp.name as sale_name,
+            o.customer as customer,
+            o.support as support,
             o.created_at as order_date,
             o.code as order_code,
             p.category_id as product_category,
             cat.name as product_category_name,
+            line.product as product,
             p.code as product_code,
             p.name as product_name,
             u.display_name as product_base_unit,
             p.items_per_box as product_items_per_box,
-            line.promotion_status as product_issue_type,
+            COALESCE(line.promotion_status, 0) as product_issue_type,
             line.qty_base as quantity,
             line.price as price,
-            line.price - line.discount as discounted_price
+            line.price - COALESCE(line.discount, 0) as price_discounted,
+            o.status as status
         FROM sale_order_line line
         JOIN sale_order o ON line.order_id = o.id
         JOIN product p ON line.product = p.id
         LEFT JOIN product_category cat ON p.category_id = cat.id
-        LEFT JOIN wh_customer c ON o.customer = c.id
-        LEFT JOIN res_party sp ON o.support = sp.id
-        LEFT JOIN res_address adr ON c.address = adr.id
         LEFT JOIN res_unit u ON p.default_uom = u.id
-        LEFT JOIN sale_customer_group_member cg ON c.id = cg.customer
         UNION
         SELECT 
-            c.id as customer,
-            c.code as customer_code,
-            c.name as customer_name,
-            adr.district as customer_district,
-            adr.province as customer_province,
-            cg.customer_group,
-            sp.id as sale,
-            sp.name as sale_name,
+            o.customer as customer,
+            o.support as support,
             o.created_at as order_date,
             o.code as order_code,
             0 as product_category,
             'Thu/chi khác' as product_category_name,
+            0 as product,
             line.category as product_code,
             line.reason as product_name,
             'Item' as product_base_unit,
@@ -66,27 +60,19 @@ class SaleGTReport extends Model {
             0 as product_issue_type,
             1 as quantity,
             line.amount as price,
-            line.amount as discounted_price
+            line.amount as price_discounted,
+            o.status as status
         FROM sale_receivable line
         JOIN sale_order o ON line.order_id = o.id
-        LEFT JOIN wh_customer c ON o.customer = c.id
-        LEFT JOIN res_party sp ON o.support = sp.id
-        LEFT JOIN res_address adr ON c.address = adr.id
-        LEFT JOIN sale_customer_group_member cg ON c.id = cg.customer
         UNION
         SELECT 
-            c.id as customer,
-            c.code as customer_code,
-            c.name as customer_name,
-            adr.district as customer_district,
-            adr.province as customer_province,
-            cg.customer_group,
-            sp.id as sale,
-            sp.name as sale_name,
+            o.customer as customer,
+            o.support as support,
             o.created_at as order_date,
             o.code as order_code,
             -1 as product_category,
             'Chiết khấu' as product_category_name,
+            0 as product,
             'CK' as product_code,
             'Chiết khấu đơn' as product_name,
             'Item' as product_base_unit,
@@ -94,12 +80,9 @@ class SaleGTReport extends Model {
             0 as product_issue_type,
             1 as quantity,
             o.discount as price,
-            o.discount as discounted_price
+            o.discount as price_discounted,
+            o.status as status
         FROM sale_order o
-        LEFT JOIN wh_customer c ON o.customer = c.id
-        LEFT JOIN res_party sp ON o.support = sp.id
-        LEFT JOIN res_address adr ON c.address = adr.id
-        LEFT JOIN sale_customer_group_member cg ON c.id = cg.customer
         WHERE o.discount > 0
         `
         return this.pool.query(text);
@@ -121,6 +104,28 @@ class SaleGTReport extends Model {
             text, values: params
         });
         return rs.rows;
+    }
+    to_issue_code(type){
+        switch(type){
+            case 1:
+            case 3:
+                return 'KM';
+            default:
+                return 'Bán';
+        }
+    }
+    async _search(domains, opts, extra){
+        let rows = await super._search(domains, opts, extra);
+        for(let row of rows){
+            if (row.product_issue_type != undefined){
+                row.product_issue_code = this.to_issue_code(row.product_issue_type);
+            }
+            if (row.status != undefined){
+                let _status = SaleOrder.STATUS._properties[row.status];
+                row.status_text = _status ? _status.text : row.status;
+            }
+        }
+        return rows;
     }
 
     /**

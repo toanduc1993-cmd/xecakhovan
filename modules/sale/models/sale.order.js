@@ -147,9 +147,10 @@ class SaleOrder extends Model {
             get_unissued_lines: auth.VIEW_ORDER.id,
             cancel_request: auth.CANCEL_REQUEST.id,
             modify: auth.CANCEL_REQUEST.id,
+            statuses: true,
         }
     }
-
+    static STATUS = status;
     statuses(){
         return Object.keys(status._properties).map(s => {
             return {
