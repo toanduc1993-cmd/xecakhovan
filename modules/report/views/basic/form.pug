@@ -174,7 +174,8 @@ block main
                     option(value='<>') &lt;&gt;
                     option(value='<=') &lt;=
                     option(value='LIKE') LIKE
-                    option() iLIKE
+                    option(value="iLIKE") iLIKE
+                    option(value="IN") IN
                 td.editable
                   input.form-control(type="text", v-model="field[2]")
                 td
@@ -298,7 +299,13 @@ block script
               [this.model.timestamp, '<=', this.dates.end],
             ]
           }
-          let d = this.model.domains.filter(d => d[0] != '');
+          let d = this.model.domains.filter(d => d[0] != '').map(d => {
+            if (d[1] == 'IN'){
+              d[2] = d[2].split(',').map(v => v.trim()).filter(v => v != '')
+            }
+            console.log(d);
+            return d;
+          });
           let d2 = this.filters.filter(f => f.value != '').map(f => {
             return [f.key, f.operator, f.value]
           });
