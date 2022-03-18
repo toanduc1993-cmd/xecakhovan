@@ -39,7 +39,7 @@ class WhReport extends Model {
             domains.push(['c.ancestor_id', '=', category]);
         }
         let _where = this.db.utils.evalPrefix(domains, []);
-        let sql = `SELECT v.product, SUM(quantity) as quantity 
+        let sql = `SELECT v.product, SUM(quantity) as quantity, SUM(quantity * p.list_price) as value
         FROM vw_inventory_instock v JOIN wh_location l ON v.location = l.id
         JOIN product p ON v.product = p.id
         ${ category > 0 ? 'LEFT JOIN product_category_tree c ON p.category_id = c.category_id' : '' }
@@ -63,13 +63,15 @@ class WhReport extends Model {
         let _where = this.db.utils.evalPrefix(domains, params);
 
         let query_in = {
-            text: `SELECT i.id, i.product, i.qty_approved as quantity FROM wh_inventory_line i 
+            text: `SELECT i.id, i.product, i.qty_approved as quantity, p.list_price 
+            FROM wh_inventory_line i 
             JOIN wh_location l ON i.location = l.id
             JOIN product p ON i.product = p.id
             ${ category > 0 ? 'LEFT JOIN product_category_tree c ON p.category_id = c.category_id' : ''}
             WHERE l.warehouse=$1 AND i.receive_date >= $2 AND i.receive_date <= $3 AND status=3 AND ${_where.text}
             UNION
-            SELECT i.id, i.product, -i.qty_approved as quantity FROM wh_inventory_line i 
+            SELECT i.id, i.product, -i.qty_approved as quantity, p.list_price
+            FROM wh_inventory_line i 
             JOIN wh_location l ON i.loc_from = l.id
             JOIN product p ON i.product = p.id
             ${ category > 0 ? 'LEFT JOIN product_category_tree c ON p.category_id = c.category_id' : ''}
@@ -415,13 +417,22 @@ class WhReport extends Model {
 
         let result = {};
         for(let line of pre){
-            result[line.product] = { product: line.product, before: line.quantity, inbound: 0, outbound: 0, after: line.quantity};
+            result[line.product] = { 
+                product: line.product, 
+                before: line.quantity, 
+                before_value: line.value,
+                list_price: line.value / line.quantity,
+                inbound: 0, outbound: 0, after: line.quantity};
         }
         for(let line of bet){
             if (!result[line.product]){
-                result[line.product] = {product: line.product, before: 0, inbound: 0, outbound: 0, after: 0}
+                result[line.product] = {
+                    product: line.product, before: 0, 
+                    before_value: 0,
+                    inbound: 0, outbound: 0, after: 0}
             }
             let r = result[line.product];
+            r.list_price = line.list_price;
             if (line.quantity > 0){
                 r.inbound += line.quantity;
             }else{

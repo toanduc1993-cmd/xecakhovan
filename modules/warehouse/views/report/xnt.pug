@@ -47,9 +47,13 @@ block main
                         th(is="sorting-cell", title="Sản phẩm", field="name", @sorting="data.sort")
                         th Đơn vị tính
                         th(is="sorting-cell", title="Tồn đầu", field="before", @sorting="data.sort").text-right
+                        th.text-right Dư đầu
                         th(is="sorting-cell", title="Nhập", field="inbound", @sorting="data.sort").text-right
+                        th.text-right Tiền nhập 
                         th(is="sorting-cell", title="Xuất", field="outbound", @sorting="data.sort").text-right
+                        th.text-right Tiền xuất
                         th(is="sorting-cell", title="Tồn cuối", field="after", @sorting="data.sort").text-right
+                        th.text-right Dư cuối
                     tbody
                       tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
                         td 
@@ -61,9 +65,13 @@ block main
                         td {{product(item.product).name}}
                         td {{product(item.product).base_unit.name}}
                         td.text-right {{item.before | number}}
+                        td.text-right {{item.before_value | number}}
                         td.text-right {{item.inbound | number}}
+                        td.text-right {{item.inbound * item.list_price | number}}
                         td.text-right {{item.outbound | number}}
+                        td.text-right {{item.outbound * item.list_price | number}}
                         td.text-right {{item.before + item.inbound - item.outbound | number}}
+                        td.text-right {{(item.before + item.inbound - item.outbound) * item.list_price  | number}}
 
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
