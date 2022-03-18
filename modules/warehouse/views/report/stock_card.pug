@@ -50,9 +50,13 @@ block main
                         th Mã 
                         th Mã tham chiếu
                         th Ngày
+                        th.text-right Giá 
                         th.text-right Nhập 
+                        th.text-right Tiền nhập
                         th.text-right Xuất 
+                        th.text-right Tiền Xuất 
                         th.text-right Tồn
+                        th.text-right Giá trị
                     tbody
                       tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
                         td 
@@ -64,9 +68,13 @@ block main
                           span(v-else) {{item.inv}}
                         td {{item.reference}}
                         td {{item.date | date}}
+                        td.text-right {{format_number(item.list_price)}}
                         td.text-right.kt-font-success {{format_number(item.inbound)}}
+                        td.text-right {{format_number(item.list_price * item.inbound)}}
                         td.text-right.kt-font-danger {{format_number(item.outbound)}}
+                        td.text-right {{format_number(item.list_price * item.outbound)}}
                         td.text-right {{format_number(item.after, true)}}
+                        td.text-right {{format_number(item.list_price * item.after)}}
 
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')

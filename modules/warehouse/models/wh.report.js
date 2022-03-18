@@ -373,9 +373,13 @@ class WhReport extends Model {
         LEFT JOIN wh_customer c ON b.customer=c.id` : ''}
         WHERE l.warehouse=$1 AND i.ship_date >= $2 AND i.ship_date <= $3 AND i.product=$4 AND (i.status=3 OR i.status=2) ${owner > 0 ? 'AND i.owner=$5': ''}`;
         
+        const Product = this.db.getModel('product');
+        const product_ = await Product.findById(product);
+
         let bet = await this._query(bet_sql, bet_val);
         let result = [{
-            inv: 'Tồn đầu', reference: '', inbound: '', outbound: '', after: pre[0].quantity
+            inv: 'Tồn đầu', reference: '', inbound: '', outbound: '', after: pre[0].quantity,
+            list_price: product_.list_price,
         }];
         const _ = require("underscore");
         bet = _.sortBy(bet, 'effective_date');
@@ -383,6 +387,7 @@ class WhReport extends Model {
         for(let r of bet){
             current += r.quantity;
             result.push({
+                list_price: product_.list_price,
                 inv: r.code, 
                 inv_id: r.inventory,
                 reference: r.reference,
