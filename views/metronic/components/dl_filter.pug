@@ -51,7 +51,7 @@ script.
     },
     methods: {
       onchange(){
-        let val = this.domains.filter(d => d.value != '')
+        let val = this.domains.filter(d => d.value != '' && d.value != null && d.value != undefined)
         this.$emit('input', val);
         this.$emit('change', val);
       },
