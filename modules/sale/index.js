@@ -83,7 +83,7 @@ root.router.use(async function(req, res, next){
     //load dynamic menu
     try {
         const Report = req.db.getModel('rp.basic');
-        let reports = await Report.search([['group_label', '=', 'sale.gt']]);
+        let reports = await Report.search([['group_label', '=', 'sale.gt']], {orderBy: 'display_index DESC'});
         let pages = nav.pages.concat(reports.map(r => {
             return {
                 parent: 'sale-report-gt', text: r.name, id: 'sale-report-gt-' + r.id, url: 'sale-get', params: {folder: 'report', file: 'view', id: r.id}, p: p.GT_REPORT
@@ -140,6 +140,7 @@ nav.register([
         {text: 'Phiếu công nợ', id: 'sale-lia-list', url: 'sale-get', p: p.LIA_VIEW, params: {folder: 'liabilities', file: 'list'}},
         ]
     },
+    {parent: 'root', id: 'sale-report-gt', url: "#", text: 'Báo cáo GT', p: p.GT_REPORT, children: []},
     {parent: 'root', id: 'sale-setting', url: "#", text: 'Cài đặt', children: [
             {text: 'Bảng giá', id: 'sale-price', url: 'sale-price', p: p.PRICE},
             {text: 'Chung', id: 'sale-setting-general', url: 'sale-get', params: {folder: 'settings', file: 'general'}, p: p.MANAGE},
@@ -148,7 +149,6 @@ nav.register([
             // {text: 'Lái Xe', id: 'tp-setting-driver', url: 'tp-get', params: {folder: 'settings', file: 'drivers'}},
         ]
     },
-    {parent: 'root', id: 'sale-report-gt', url: "#", text: 'Báo cáo GT', p: p.GT_REPORT, children: []},
 ])
 
 module.exports = root;
