@@ -146,6 +146,7 @@ block main
 
         .modal-footer
           button.btn.btn-primary(type='button', @click="dlfield_add") Thêm 
+          button.btn.btn-default(type='button', @click="sort_fields") Sắp xếp 
           button.btn.btn-default(type='button', data-dismiss='modal') Đóng 
   #dldomains.modal(data-backdrop='static', aria-hidden='false')
     .modal-dialog.modal-lg
@@ -386,9 +387,13 @@ block script
           this.$execute('rp.basic', 'read', [[['id', '=',this.recordId]]]).then(res => {
             if (res.body.ok){
               this.model = res.body.result[0];
+              this.sort_fields();
               this.model_change();
             }
           })
+        },
+        sort_fields(){
+          this.model.fields.sort((a, b) => a.order - b.order);
         },
         export_excel(template, format){
           let vm = this;
