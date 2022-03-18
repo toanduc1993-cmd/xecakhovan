@@ -38,7 +38,8 @@ class SaleGTReport extends Model {
             line.qty_base as quantity,
             line.price as price,
             line.price - COALESCE(line.discount, 0) as price_discounted,
-            o.status as status
+            o.status as status,
+            o.owner as owner
         FROM sale_order_line line
         JOIN sale_order o ON line.order_id = o.id
         JOIN product p ON line.product = p.id
@@ -61,7 +62,8 @@ class SaleGTReport extends Model {
             1 as quantity,
             line.amount as price,
             line.amount as price_discounted,
-            o.status as status
+            o.status as status,
+            o.owner as owner
         FROM sale_receivable line
         JOIN sale_order o ON line.order_id = o.id
         UNION
@@ -81,7 +83,8 @@ class SaleGTReport extends Model {
             1 as quantity,
             o.discount as price,
             o.discount as price_discounted,
-            o.status as status
+            o.status as status,
+            o.owner as owner
         FROM sale_order o
         WHERE o.discount > 0
         `
