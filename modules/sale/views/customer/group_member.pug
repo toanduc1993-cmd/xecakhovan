@@ -73,7 +73,7 @@ block main
       .form-group.row
         label.col-2.col-form-label Khách hàng
         .col-10
-          model-search.form-control(v-model="modal.form.customer", model="wh.customer", label="name")
+          model-search.form-control(v-model="modal.form.customer", model="wh.customer", label="display_label")
       
       span(slot="footer")
         button.btn.btn-default(type='button', @click="modal.visible=false") Đóng
