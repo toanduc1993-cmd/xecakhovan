@@ -336,7 +336,7 @@ block script
                 return numeral(val).format(format || '0,0[.]00');
               case "date":
                 let t = moment(val, moment.ISO_8601, true);
-                return t.format("DD/MM/YYYY HH:mm:ss");
+                return t.format(format || "DD/MM/YYYY HH:mm:ss");
               default: 
                 return val;
             }
