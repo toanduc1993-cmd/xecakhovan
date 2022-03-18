@@ -61,13 +61,13 @@ script.
       },
       update_fields(){
         this.fields.filter(f => f.filter).map(f => {
-          let domain = this.domains.find(d => d.key == f.as);
+          let domain = this.domains.find(d => d.key == f.col);
           if (domain){
             domain.label = f.label;
             domain.type = f.filter;
           }else{
             this.domains.push({
-              key: f.as,
+              key: f.col,
               label: f.label,
               operator: '=',
               type: f.filter,
