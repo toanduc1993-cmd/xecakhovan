@@ -437,7 +437,14 @@ class WhInventory extends Model {
         r.expiring = expiring.rows[0].quantity;
         return r;
     }
-
+    add_meta(obj, data){
+        if (!obj.meta){
+            obj.meta = data;
+        }else{
+            obj.meta = Object.assign(obj.meta, data)
+        }
+        return obj.meta;
+    }
     async ship(id, lines, opts){
         //TODO: ship hang theo chu hang?
         //receive one or more lines.
@@ -524,6 +531,13 @@ class WhInventory extends Model {
             for(let line of lines){
                 try{
                     await _client.query("BEGIN");
+                    if (inv.type == 24){
+                        //update metadata
+                        await super.write({
+                            id: inv.id, 
+                            meta: this.add_meta(inv, {received_owner: opts.owner})
+                        }, {_client});
+                    }
                     let _line = line;
                     //need to read again from database to make sure data integrity
                     let _current = await this.lines().findById(line.id);
@@ -610,7 +624,11 @@ class WhInventory extends Model {
                     owner: opts.owner,
                     supplier: 1,
                     type: 14,   
-                    lines: [],       
+                    lines: [],     
+                    meta: {
+                        original_owner: inv.owner,
+                        original_inv: inv.id,
+                    }  
                 }
                 for(let l of changes){
                     let source = await this.lines_out().search([['line', '=', l.id]]);

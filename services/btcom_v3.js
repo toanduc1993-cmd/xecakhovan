@@ -58,6 +58,20 @@ class BtcomV3 {
             console.log(error.message);
         }
     }
+
+    async create_issue(data){
+        try {
+            if (!this.config.token){
+                return;
+            }
+            const resp = await got.post(`${this.config.url}/${this.config.token}/issue/create`, {
+                json: data
+            }).json();
+            return resp;
+        } catch (error) {
+            console.log(error.message);
+        }
+    }
 }
 
 module.exports = BtcomV3;

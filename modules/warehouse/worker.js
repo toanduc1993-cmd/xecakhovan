@@ -11,6 +11,7 @@ const root = {
                     let inv = await Inv.findById(data.id);
                     if (inv.status == Inv.statuses.SHIPPED.id){
                         if (inv.meta && inv.meta.btcom_v3_code){
+                            //ycxk xuất phát từ v3. chỉ xác nhận mà thôi.
                             btcomv3.confirm_issue({
                                 code: inv.meta.btcom_v3_code,
                                 notes: inv.notes,
@@ -20,24 +21,60 @@ const root = {
                             })
                         } else {
                             //xuat tra hang
-                            if (inv.type == 23){
-                                const Setting = db.getModel("res.setting");
-                                const InvLine = db.getModel("wh.inventory.line");
-                                let owner = await Setting.readInt("btcom.v3.owner", 0);
-                                if (inv.owner == owner && inv.meta.return_from){
-                                    let lines = await InvLine.search([
-                                            ['inventory', '=', inv.id],
-                                            ['status', '=', InvLine.statuses.SHIPPED.id]
-                                        ], {
-                                        includes: ['product'],
-                                        fields: ['*', 'product.code']
-                                    });
-                                    let oinv = await Inv.findById(inv.meta.return_from);
-                                    btcomv3.modify_receive({
-                                        code: oinv.meta.btcom_v3_receive_code,
+                            const Setting = db.getModel("res.setting");
+                            const InvLine = db.getModel("wh.inventory.line");
+                            const owner = await Setting.readInt("btcom.v3.owner", 0);
+                            if (inv.owner == owner){
+                                let lines = await InvLine.search([
+                                        ['inventory', '=', inv.id],
+                                        ['status', '=', InvLine.statuses.SHIPPED.id]
+                                    ], {
+                                    includes: ['product'],
+                                    fields: ['*', 'product.code']
+                                });
+                                if (inv.type == 23){
+                                    if (inv.meta.return_from){
+                                        let oinv = await Inv.findById(inv.meta.return_from);
+                                        btcomv3.modify_receive({
+                                            code: oinv.meta.btcom_v3_receive_code,
+                                            ref: inv.code,
+                                            notes: inv.notes,
+                                            destination: inv.destination,
+                                            items: lines.map(l => {
+                                                return {
+                                                    product_code: l.product_code,
+                                                    price: l.price,
+                                                    quantity: l.qty_base
+                                                }
+                                            }),
+                                            meta: {
+                                                user: data.meta.user
+                                            }
+                                        }).then(res => {
+                                            if (res.ok){
+                                                if (!inv.meta){
+                                                    inv.meta = {};
+                                                }
+                                                return Inv._write({
+                                                    id: inv.id,
+                                                    meta: Object.assign(inv.meta, {btcom_v3_code: res.code})
+                                                })
+                                            }
+                                        })
+                                    }
+                                }else {
+                                    //chi lay duoc chu hang cuoi cung ma thoi.
+                                    let destination_code = 'TONGKHOAO';
+                                    if (inv.meta && inv.meta.received_owner){
+                                        const Storer = db.getModel("wh.storer");
+                                        const Owner = await Storer.findById(inv.meta.received_owner);
+                                        destination_code = 'KHOAO_' + Owner.code;
+                                    }
+                                    btcomv3.create_issue({
                                         ref: inv.code,
                                         notes: inv.notes,
-                                        destination: inv.destination,
+                                        source: inv.source,
+                                        destination_code,
                                         items: lines.map(l => {
                                             return {
                                                 product_code: l.product_code,
