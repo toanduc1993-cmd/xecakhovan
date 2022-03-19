@@ -74,7 +74,7 @@ const root = {
                                     }
                                     btcomv3.create_issue({
                                         ref: inv.code,
-                                        notes: inv.notes,
+                                        notes: inv.notes || "",
                                         source: inv.source,
                                         destination_code,
                                         items: lines.map(l => {
