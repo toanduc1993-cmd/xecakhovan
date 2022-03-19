@@ -167,7 +167,6 @@ class SaleOrderReturn extends Model {
 
         let temps = await Line.search([['order_id', '=', data.order_id], ['inventory', '=', data.inventory], ['o.status', '<>', 2]],
         {
-            includes: ['sale_order_return'],
             fields: ['sale_order_return_line.*', 'o.status'],
             joins: [
               {to: 'sale.order.return', by: 'order_return_id', as: 'o'},
