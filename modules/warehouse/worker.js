@@ -68,7 +68,7 @@ const root = {
                                     //chi lay duoc chu hang cuoi cung ma thoi.
                                     let destination_code = 'TONGKHOAO';
                                     if (inv.meta && inv.meta.received_owner){
-                                        const Storer = db.getModel("wh.storer");
+                                        const Storer = db.getModel("wh.storer", {user: {username: 'system', admin: true}});
                                         const Owner = await Storer.findById(inv.meta.received_owner);
                                         destination_code = 'KHOAO_' + Owner.code;
                                     }

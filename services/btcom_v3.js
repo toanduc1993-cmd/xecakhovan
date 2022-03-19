@@ -14,7 +14,10 @@ class BtcomV3 {
             }).json();
             return resp;
         } catch (error) {
-            console.log(error.message);
+            return {
+                ok: false,
+                message: error.message
+            }
         }
     }
     async confirm_received(order){
@@ -27,7 +30,10 @@ class BtcomV3 {
             }).json();
             return resp;
         } catch (error) {
-            console.log(error.message);
+            return {
+                ok: false,
+                message: error.message
+            }
         }
     }
 
@@ -41,7 +47,10 @@ class BtcomV3 {
             }).json();
             return resp;
         } catch (error) {
-            console.log(error.message);
+            return {
+                ok: false,
+                message: error.message
+            }
         }
     }
 
@@ -55,7 +64,10 @@ class BtcomV3 {
             }).json();
             return resp;
         } catch (error) {
-            console.log(error.message);
+            return {
+                ok: false,
+                message: error.message
+            }
         }
     }
 
@@ -69,7 +81,10 @@ class BtcomV3 {
             }).json();
             return resp;
         } catch (error) {
-            console.log(error.message);
+            return {
+                ok: false,
+                message: error.message
+            }
         }
     }
 }
