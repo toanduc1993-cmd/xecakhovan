@@ -165,6 +165,15 @@ class SaleOrderReturn extends Model {
         data.amount = core.utils.round(data.amount, 2);
         data.paid = core.utils.round(data.paid, 2);
 
+        let temps = await Line.search([['order_id', '=', data.order_id], ['inventory', '=', data.inventory], ['o.status', '<>', 2]],
+        {
+            includes: ['sale_order_return'],
+            fields: ['sale_order_return_line.*', 'o.status'],
+            joins: [
+              {to: 'sale.order.return', by: 'order_return_id', as: 'o'},
+            ],
+        });
+
         if (!lines) {
             let order = await super.write(data);
             if (order.meta.row_count > 0) {
@@ -176,6 +185,24 @@ class SaleOrderReturn extends Model {
                 //dot not allow to edit
                 throw new Error("cannot edit");
             }
+            
+            // Validate lines
+            let quantity_returned = 0;
+            for(let i of lines){
+                for(let j of temps){
+                    if(i.product == j.product
+                    && i.price == j.price
+                    && i.discount == j.discount){
+                        quantity_returned += j.quantity_return;
+                    };
+                }
+                if(i.quantity_return > i.quantity - quantity_returned || i.quantity_return <=0){
+                    throw new Error('Invalid quantity_return')
+                }
+                quantity_returned = 0;
+            }
+
+
             let _client = await this.pool.connect();
             const sale_order = await Order.findById(data.order_id);
             try {
