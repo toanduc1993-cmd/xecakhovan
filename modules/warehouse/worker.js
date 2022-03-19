@@ -59,6 +59,8 @@ const root = {
                                                     id: inv.id,
                                                     meta: Object.assign(inv.meta, {btcom_v3_code: res.code})
                                                 })
+                                            }else{
+                                                db.log('system', 'Push v3.btcom Error', 'v3.btcom.error', res, inv.id);
                                             }
                                         })
                                     }
@@ -94,6 +96,8 @@ const root = {
                                                 id: inv.id,
                                                 meta: Object.assign(inv.meta, {btcom_v3_code: res.code})
                                             })
+                                        }else{
+                                            db.log('system', 'Push v3.btcom Error', 'v3.btcom.error', res, inv.id);
                                         }
                                     })
                                 }
@@ -147,6 +151,8 @@ const root = {
                                                 id: inv.id,
                                                 meta: Object.assign(inv.meta, {btcom_v3_receive_code: res.code})
                                             })
+                                        }else{
+                                            db.log('system', 'Push v3.btcom Error', 'v3.btcom.error', res, inv.id);
                                         }
                                     })
                                 }
