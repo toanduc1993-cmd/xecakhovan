@@ -109,7 +109,7 @@ class TpOrder extends Model {
 
                     let lines = await TpOrderWh.search([['torder_line.tporder', '=', id]], {
                         includes: ['torder_line'],
-                        fields: ['inventory_line', 'tp_order_wh.quantity']
+                        fields: ['inventory_line', 'tp_order_wh.quantity', 'torder_line.quantity']
                     }, {_client});
                     if (lines.length > 0){
                         let inventories = new Set();
@@ -121,7 +121,10 @@ class TpOrder extends Model {
                                 //update status
                                 let invline = await InvLine.findById(line.inventory_line, {_client});
                                 //lam tron tranh loi.
-                                line.quantity = round(line.quantity, 2);
+                                //19.3.2022 Dùng số lượng ở vận đơn thay vì số lượng ở bảng map
+                                //lỗi xảy ra khi có thu hổi yêu cầu xk
+                                //khi thu hồi thì chưa điều chỉnh ở bảng map. có thể k cần điều chỉnh.
+                                line.quantity = round(line.torder_line_quantity, 2);
                                 if (invline.status == InvLine.statuses.NEW.id){
                                     inventories.add(invline.inventory);
                                     if (invline.qty_base == line.quantity){
