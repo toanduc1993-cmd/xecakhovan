@@ -65,7 +65,7 @@ class LiaReportGt01 extends Model {
         return this.pool.query('CREATE OR REPLACE VIEW ' + this._view_sql());
     }
 
-    async liabilities_before(domains){
+    async liabilities_before(domains, opts){
         //find extract date and remote date conditions
         let _domains = domains.filter(d => d[0] != 'effective_date' && d[0] != 'vw_acc_report_gt.effective_date');
         let date_domain = domains.find(d => (d[0] == 'effective_date' || d[0] == 'vw_acc_report_gt.effective_date') && d[1] == '>=');
@@ -76,7 +76,7 @@ class LiaReportGt01 extends Model {
             date = date_domain[2];
         }
         _domains.push(['effective_date', '<', date]);
-        let result = await this._search(_domains, {}, {select: `SUM(debit -credit) as amount`});
+        let result = await this._search(_domains, opts, {select: `SUM(debit -credit) as amount`});
         if (!result[0]){
             return {
                 date,
@@ -92,7 +92,7 @@ class LiaReportGt01 extends Model {
     async search(domains, options){
         let dauky = null;
         if (options.calculate_before){
-            let before = await this.liabilities_before(domains);
+            let before = await this.liabilities_before(domains, options);
             dauky = {
                 code: 'SO_DU_DAU_KY',
                 debit: before.amount,
