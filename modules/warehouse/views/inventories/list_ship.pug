@@ -66,7 +66,7 @@ block main
                         th(is="sorting-cell", title="Ngày thực tế", field="effective_date", @sorting="data.sort")
                         th(is="sorting-cell", title="Ngày dự kiến", field="planned_date", @sorting="data.sort")
                         th(is="sorting-cell", title="Kho xuất", field="source", @sorting="data.sort")
-                        th(is="sorting-cell", title="Khách hàng", field="customer_name", @sorting="data.sort")
+                        th(is="sorting-cell", title="Khách hàng/NCC", field="customer_name", @sorting="data.sort")
                         th(is="sorting-cell", title="Trạng thái", field="status", @sorting="data.sort")
                         th(is="sorting-cell", title="Ghi chú", field="notes", @sorting="data.sort")
                         th(is="sorting-cell", title="Ngày cập nhật", field="updated_at", @sorting="data.sort")
@@ -84,7 +84,7 @@ block main
                         td(@click="edit(item)").cursor-pointer {{item.effective_date | date}}
                         td(@click="edit(item)").cursor-pointer {{item.planned_date | date}}
                         td(@click="edit(item)").cursor-pointer {{item.source_name}}
-                        td(@click="edit(item)").cursor-pointer {{item.customer_name}}
+                        td(@click="edit(item)").cursor-pointer {{str_type(item.type) === 'Xuất trả lại' ? item.supplier_name : item.customer_name}}
                         td(@click="edit(item)").cursor-pointer 
                           span(:class='{"kt-font-success": item.status==3}') {{status_text(item)}}
                         td(@click="edit(item)").cursor-pointer {{item.notes}}
@@ -105,10 +105,10 @@ block script
       el: '#vueapp',
       data: {
         busy: false,
-        search_fields: ['wh_inventory.code', 'wh_inventory.reference', 'customer.name'],
+        search_fields: ['wh_inventory.code', 'wh_inventory.reference', 'customer.name', 'supplier.name'],
         options: {
-          includes: ['source', 'destination', 'owner'],
-          fields: ['wh_inventory.*', 'source.name', 'destination.name', 'owner.name', 'customer.name'],
+          includes: ['source', 'destination', 'owner', 'supplier'],
+          fields: ['wh_inventory.*', 'source.name', 'destination.name', 'owner.name', 'customer.name', 'supplier.name'],
           joins: [
             {to: 'wh.inventory.buyer', by: 'id', as: 'buyer'},
             {to: 'wh.customer', by: 'buyer.customer', as: 'customer'}

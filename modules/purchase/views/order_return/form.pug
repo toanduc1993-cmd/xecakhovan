@@ -139,6 +139,10 @@ block main
                       i.pull-right {{order_return.shipping_notes}}
                     td.text-right 
                       strong {{$fn.format.money(order_return.paid)}}
+            .row
+              .col-8
+                if record 
+                  notes(oid=modelId + ':' + record, ref='notes')          
 
   #dl_fee.modal(data-backdrop='static', aria-hidden='false')
     .modal-dialog.modal-lg
@@ -497,6 +501,8 @@ block script
               toastr.success('Thành công');
               if (this.order_return.id){
                 this._read();
+                this.$refs.notes.refresh();
+
               }else{
                 location.href = '?id='+res.body.result.id;
               }
