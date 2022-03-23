@@ -76,7 +76,9 @@ class LiaReportGt01 extends Model {
             date = date_domain[2];
         }
         _domains.push(['effective_date', '<', date]);
-        let result = await this._search(_domains, opts, {select: `SUM(debit -credit) as amount`});
+        let _opts = Object.assign({}, opts);
+        delete _opts.orderBy;
+        let result = await this._search(_domains, _opts, {select: `SUM(debit -credit) as amount`});
         if (!result[0]){
             return {
                 date,
