@@ -369,6 +369,9 @@ block script
           this.$execute('rp.basic', 'read', [[['id', '=',this.recordId]]]).then(res => {
             if (res.body.ok){
               this.model = res.body.result[0];
+              if (this.model.read_options == null){
+                this.model.read_options = {};
+              }
               this.model_change();
             }
           })
