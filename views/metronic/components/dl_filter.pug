@@ -31,11 +31,12 @@ script.
     template: '#tplDialogFilters',
     props: {
       fields: {type: Array, default: []},
+      defaultOpen: {type: Boolean, default: false},
     },
     data: function () {
       let domains = this.fields.filter(f => f.filter).map(f => {
         return {
-            key: f.as,
+            key: f.col,
             label: f.label,
             operator: '=',
             type: f.filter,
@@ -48,6 +49,9 @@ script.
     },
     mounted: function(){
       document.body.appendChild(this.$refs.modal);
+      if (this.defaultOpen){
+        this.open();
+      }
     },
     methods: {
       onchange(){

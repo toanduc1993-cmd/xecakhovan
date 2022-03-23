@@ -5,7 +5,7 @@ block subheader
   #kt_subheader.kt-subheader.kt-grid__item
     .kt-subheader__main
       daterange-subheader(v-model="dates")
-      filter-box(:fields="model.fields", v-model="filters")
+      filter-box(:fields="model.fields", v-model="filters", :default-open="model.read_options._open_filter", v-if="model.id")
       h3.kt-subheader__title {{model.name}}
       
     .kt-subheader__toolbar
