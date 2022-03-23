@@ -92,6 +92,18 @@ class LiaReportGt01 extends Model {
     }
 
     async search(domains, options){
+        if (options.joins){
+            let join_to_gm = options.joins.find(j => j.to == 'sale.customer.group.member');
+            if (join_to_gm){
+                //dieu kien tim kiem phai co khach hang hoac nhom khach hang
+                let d = domains.find(d => d[0] == `${join_to_gm.as}.customer_group` || d[0] == 'vw_acc_report_gt.customer');
+                if (!d){
+                    return [
+                        {code: 'Vui lòng chọn 1 khách hàng hoặc 1 nhóm khách hàng'}
+                    ]
+                }
+            }
+        }
         let dauky = null;
         if (options.calculate_before){
             let before = await this.liabilities_before(domains, options);
