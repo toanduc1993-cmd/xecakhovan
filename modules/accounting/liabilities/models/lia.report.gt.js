@@ -1,0 +1,124 @@
+const core = require('template-core');
+const {DATATYPES, Model} = core.models;
+
+const auth = require('../auth');
+const required = true;
+/**
+ * Báo cáo chi tiết công nợ phải thu
+ * Dành cho GT/MT và Nội bộ
+ */
+class LiaReportGt01 extends Model {
+    constructor(db){
+        super("vw_acc_report_gt", {
+            code: {datatype: DATATYPES.STRING, label: 'Mã chứng từ'},
+            debit: {datatype: DATATYPES.FLOAT, label: 'Phát sinh tăng'},
+            credit: {datatype: DATATYPES.FLOAT, label: 'Phát sinh giảm'},
+            customer: {datatype: DATATYPES.INTEGER, label: 'Khách hàng'},
+            owner: {datatype: DATATYPES.INTEGER, label: 'Chủ hàng'},
+            type: {datatype: DATATYPES.STRING, label: 'Loại chứng từ'},
+            inventory: {datatype: DATATYPES.INTEGER, label: 'Xuất/Nhập kho'},
+            order_id: {datatype: DATATYPES.INTEGER, label: 'Đơn hàng'},
+            created_at: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày tạo'},
+            effective_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày chứng từ'},
+        }, db);
+        this.name = "lia.report.gt";
+    }
+    _view_sql(){
+        return `${this.tableName} AS
+        SELECT 
+            l.code as code,
+            l.amount as debit,
+            l.collected_amount as credit,
+            o.customer as customer,
+            o.owner,
+            'Đơn hàng' as type, 
+            inventory,
+            sale_order as order_id,
+            l.created_at,
+            l.effective_date
+        FROM sale_liability l
+        JOIN sale_order o ON l.sale_order = o.id
+        WHERE l.status <> 90 AND l.effective_date IS NOT NULL
+        UNION
+        SELECT 
+            r.code as code,
+            r.paid as debit,     
+            r.amount as credit, 
+            o.customer as customer,
+            o.owner,
+            'Trả hàng' as type, 
+            inventory,
+            r.order_id as order_id,
+            r.created_at, 
+            r.created_at as effective_date
+        FROM sale_order_return r
+        JOIN sale_order o ON r.order_id = o.id
+        WHERE r.status <> 2`;
+    }
+    async init(){
+        return this.pool.query('CREATE VIEW ' + this._view_sql());
+    }
+    async _drop(){
+        return this.pool.query(`DROP VIEW IF EXISTS ${this.tableName} CASCADE`);
+    }
+    async sync(){
+        return this.pool.query('CREATE OR REPLACE VIEW ' + this._view_sql());
+    }
+
+    async liabilities_before(domains){
+        //find extract date and remote date conditions
+        let _domains = domains.filter(d => d[0] != 'effective_date' && d[0] != 'vw_acc_report_gt.effective_date');
+        let date_domain = domains.find(d => (d[0] == 'effective_date' || d[0] == 'vw_acc_report_gt.effective_date') && d[1] == '>=');
+        let date;
+        if (!date_domain){
+            throw new Error('Invalid domain input. effective_date is missing');
+        }else{
+            date = date_domain[2];
+        }
+        _domains.push(['effective_date', '<', date]);
+        let result = await this._search(_domains, {}, {select: `SUM(debit -credit) as amount`});
+        if (!result[0]){
+            return {
+                date,
+                amount: 0
+            };
+        }
+        return {
+            date,
+            amount: result[0].amount
+        };
+    }
+
+    async search(domains, options){
+        let dauky = null;
+        if (options.calculate_before){
+            let before = await this.liabilities_before(domains);
+            dauky = {
+                code: 'SO_DU_DAU_KY',
+                debit: before.amount,
+                credit: 0,
+                customer: 0,
+                owner: 0,
+                type: 'Số dư đầu kì', 
+                order_id: 0,
+                inventory: 0,
+                created_at: before.date, 
+                effective_date: before.date,
+            };
+        }
+        let result = await this._search(domains, options);
+        if (dauky){
+            result.unshift(dauky);
+        }
+        return result;
+    }
+
+    permissions(){
+        return {
+            read: auth.VIEW,
+            write: false,
+        }
+    }
+}
+
+module.exports = LiaReportGt01;

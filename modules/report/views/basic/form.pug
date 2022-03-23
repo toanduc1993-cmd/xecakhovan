@@ -86,6 +86,9 @@ block main
                   .form-group 
                     label Mẫu in 
                     input.form-control(type="text", v-model.number="model.print_category")
+                  .form-group 
+                    label Nâng cao
+                    json-input.form-control(v-model="model.read_options")
           .col
             .my-datatable#lines
               datasource(:model="model.model", ref="datasource", :domains="domains", :options="ds_options")
@@ -239,6 +242,7 @@ block script
   include /components/notes
   include /components/filterInput
   include /components/dl_filter
+  include /components/jsonInput
   //- include ./dl-inventory
   script(src="/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.js")
   script(src="/vendors/vue-element/element.min.js")
@@ -280,6 +284,7 @@ block script
           orderby: '',
           groupby: '',
           timestamp: 'created_at',
+          read_options: {},
         },
         dlfield: {
           label: '', col: '', options: [],
@@ -339,7 +344,7 @@ block script
           if (t.groupby.length < 1){
             delete t.groupby;
           }
-          return t;
+          return Object.assign({}, this.model.read_options, t);
         },
       },
       created: function(){
@@ -592,6 +597,7 @@ block script
             group_label: this.model.group_label,
             display_index: this.model.display_index,
             print_category: this.model.print_category,
+            read_options: JSON.stringify(this.model.read_options),
           };
           if (save_as){
             args.id = 0;
