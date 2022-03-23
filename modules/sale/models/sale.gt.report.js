@@ -119,8 +119,8 @@ class SaleGTReport extends Model {
     }
     async _search(domains, opts, extra){
 
-        if (options.joins){
-            let join_to_gm = options.joins.find(j => j.to == 'sale.customer.group.member');
+        if (opts.joins){
+            let join_to_gm = opts.joins.find(j => j.to == 'sale.customer.group.member');
             if (join_to_gm){
                 //dieu kien tim kiem phai co khach hang hoac nhom khach hang
                 let d = domains.find(d => d[0] == `${join_to_gm.as}.customer_group` || d[0] == 'vw_sale_gt_report.customer');
