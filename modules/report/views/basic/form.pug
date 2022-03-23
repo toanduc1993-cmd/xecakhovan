@@ -312,7 +312,7 @@ block script
             console.log(d);
             return d;
           });
-          let d2 = this.filters.filter(f => f.value != '').map(f => {
+          let d2 = this.filters.filter(f => f.value != '' && f.value != null && f.value != undefined).map(f => {
             return [f.key, f.operator, f.value]
           });
           return domains.concat(d).concat(d2);

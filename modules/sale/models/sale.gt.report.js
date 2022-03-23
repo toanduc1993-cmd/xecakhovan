@@ -126,7 +126,6 @@ class SaleGTReport extends Model {
                 let d = domains.find(d => d[0] == `${join_to_gm.as}.customer_group` || d[0] == 'vw_sale_gt_report.customer');
                 if (!d){
                     return [
-                        {code: 'Vui lòng chọn 1 khách hàng hoặc 1 nhóm khách hàng'}
                     ]
                 }
             }
