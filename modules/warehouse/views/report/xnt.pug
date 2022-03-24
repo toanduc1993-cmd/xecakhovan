@@ -54,6 +54,7 @@ block main
                         th.text-right Tiền xuất
                         th(is="sorting-cell", title="Tồn cuối", field="after", @sorting="data.sort").text-right
                         th.text-right Dư cuối
+                        th.text-right Khả dụng
                     tbody
                       tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
                         td 
@@ -72,6 +73,7 @@ block main
                         td.text-right {{item.outbound * item.list_price | number}}
                         td.text-right {{item.before + item.inbound - item.outbound | number}}
                         td.text-right {{(item.before + item.inbound - item.outbound) * item.list_price  | number}}
+                        td.text-right {{item.after - item.pending | number}}
 
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')

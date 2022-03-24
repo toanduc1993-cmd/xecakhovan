@@ -83,6 +83,37 @@ class WhReport extends Model {
         return rs.rows;
     }
 
+    /**
+     * Đếm hàng chờ xuất kho
+     */
+     async count_pending(warehouse, date, owner, category){
+        //status = 9: Proposal
+        let domains = [
+            ['l.warehouse', '=', warehouse],
+            //['operation', '=', 2], //chi lay phieu xuat
+            '|', ['status', '=', 1], ['status', '=', 11] //moi hoac cho xuat kho
+        ]
+        if (owner > 0){
+            domains.push(['v.owner', '=', owner]);
+        }
+        if (category > 0){
+            domains.push('|')
+            domains.push(['p.category_id', '=', category]);
+            domains.push(['c.ancestor_id', '=', category]);
+        }
+        let _where = this.db.utils.evalPrefix(domains, []);
+        let sql = `SELECT i.product, SUM(qty_approved) as quantity
+        FROM 
+        wh_inventory_line i 
+        JOIN wh_location l ON i.loc_from = l.id
+        JOIN product p ON i.product = p.id
+        ${ category > 0 ? 'LEFT JOIN product_category_tree c ON p.category_id = c.category_id' : '' }
+        WHERE ${_where.text}
+        GROUP BY i.product`
+        let rs = await this.pool.query({text: sql, values: _where.values});
+        return rs.rows;
+    }
+
     async _query(text, params){
         let rs = await this.pool.query({
             text, values: params
@@ -426,6 +457,7 @@ class WhReport extends Model {
 
         let pre = await this.instock_to_date(warehouse, start, owner, category);
         let bet = await this.inventory_between(warehouse, start, end, owner, category);
+        let pending = await this.count_pending(warehouse, end, owner, category);
 
         let result = {};
         for(let line of pre){
@@ -434,6 +466,7 @@ class WhReport extends Model {
                 before: line.quantity, 
                 before_value: line.value,
                 list_price: line.value / line.quantity,
+                pending: 0,
                 inbound: 0, outbound: 0, after: line.quantity};
         }
         for(let line of bet){
@@ -441,6 +474,7 @@ class WhReport extends Model {
                 result[line.product] = {
                     product: line.product, before: 0, 
                     before_value: 0,
+                    pending: 0,
                     inbound: 0, outbound: 0, after: 0}
             }
             let r = result[line.product];
@@ -451,6 +485,12 @@ class WhReport extends Model {
                 r.outbound += line.quantity * -1;
             }
             r.after = r.before + r.inbound - r.outbound;
+            //count product in wait
+        }
+        for(let line of pending){
+            if (result[line.product]){
+                result[line.product].pending = line.quantity;
+            }
         }
         let items = Object.values(result);
         return {
