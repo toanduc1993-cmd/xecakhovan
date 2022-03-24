@@ -55,6 +55,7 @@ block main
                         th.text-right Tiền nhập
                         th.text-right Xuất 
                         th.text-right Tiền Xuất 
+                        th Hạn sử dụng
                         th.text-right Tồn
                         th.text-right Giá trị
                     tbody
@@ -73,6 +74,7 @@ block main
                         td.text-right {{format_number(item.list_price * item.inbound)}}
                         td.text-right.kt-font-danger {{format_number(item.outbound)}}
                         td.text-right {{format_number(item.list_price * item.outbound)}}
+                        td {{item.expiry | date}}
                         td.text-right {{format_number(item.after, true)}}
                         td.text-right {{format_number(item.list_price * item.after)}}
 

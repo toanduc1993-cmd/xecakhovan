@@ -356,7 +356,9 @@ class WhReport extends Model {
         let pre = await this._query(pre_sql, pre_val);
         
         let bet_sql = `SELECT 
-        i.id, i.inventory, t.code, t.reference, i.product, i.qty_approved as quantity, i.receive_date as effective_date 
+        i.id, i.inventory, t.code, t.reference, i.product, i.qty_approved as quantity, i.receive_date as effective_date,
+        i.expired_date,
+        0 as source_id
         ${args.party ? ', s.name AS party': ''}
         FROM wh_inventory_line i 
         JOIN wh_inventory t ON i.inventory = t.id
@@ -364,13 +366,17 @@ class WhReport extends Model {
         ${args.party ? 'LEFT JOIN product_supplier s ON t.supplier=s.id' : ''}
         WHERE l.warehouse=$1 AND i.receive_date >= $2 AND i.receive_date <= $3 AND i.status=3 AND i.product=$4 ${owner > 0 ? 'AND i.owner=$5': ''}
         UNION
-        SELECT i.id, i.inventory, t.code, t.reference, i.product, -i.qty_approved as quantity, i.ship_date as effective_date
+        SELECT i.id, i.inventory, t.code, t.reference, i.product, -lo.quantity as quantity, i.ship_date as effective_date,
+        ls.expired_date,
+        ls.id as source_id
         ${args.party ? ', c.name AS party': ''}
         FROM wh_inventory_line i 
         JOIN wh_inventory t ON i.inventory = t.id
         JOIN wh_location l ON i.loc_from = l.id
         ${args.party ? `LEFT JOIN wh_inventory_buyer b ON t.id=b.id
         LEFT JOIN wh_customer c ON b.customer=c.id` : ''}
+        LEFT JOIN wh_inventory_line_out lo ON i.id = lo.line
+        LEFT JOIN wh_inventory_line ls ON lo.line_source = ls.id
         WHERE l.warehouse=$1 AND i.ship_date >= $2 AND i.ship_date <= $3 AND i.product=$4 AND (i.status=3 OR i.status=2) ${owner > 0 ? 'AND i.owner=$5': ''}`;
         
         const Product = this.db.getModel('product');
@@ -394,6 +400,7 @@ class WhReport extends Model {
                 inbound: r.quantity > 0 ? r.quantity: 0,
                 outbound: r.quantity > 0 ? 0 : r.quantity * -1,
                 date: r.effective_date,
+                expiry: r.expired_date,
                 party: r.party,
                 after: current
             });
