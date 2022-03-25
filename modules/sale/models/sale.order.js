@@ -477,9 +477,6 @@ class SaleOrder extends Model {
         const StorerUser = this.db.getModel('wh.storer.user', this.context);
 
         let lines = data.lines.filter(l => l.quantity > 0).map(l => {
-            if (l.promotion_status === 'null'){
-                delete l.promotion_status;
-            }
             return l;
         });
         let current_lines = [];

@@ -561,7 +561,7 @@ block script
       td.text-right {{$fn.format.money(cost)}}
       td.editable
         select.form-control(v-model="item.promotion_status", style="width: 75px", @change="issue_change(item)")
-          option(value='null') Bán
+          option(value=0) Bán
           option(value=3) KM
       td
   //- TODO: Goi API check xem co the tra lai tien coc hay khong va an/hien nut tra lai.   
@@ -1075,7 +1075,7 @@ block script
           return this.$http.post(resources.EXECUTE, {model, method, args});
         },
         add_blank(){
-          this.model.lines.push({quantity: 0, price: 0, selected: false,  discount: 0, discount_rate: 0, status: 1, promotion_status: null, vat: #{default_vat}, edit: true});
+          this.model.lines.push({quantity: 0, price: 0, selected: false,  discount: 0, discount_rate: 0, status: 1, promotion_status: 0, vat: #{default_vat}, edit: true});
         },
         line_delete(){
           this.model.lines = this.model.lines.filter(l => !l.selected);
