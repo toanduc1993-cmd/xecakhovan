@@ -162,7 +162,7 @@ class SalePrice extends Model {
             row.pending = avai[row.id].pending;
             row.instock = avai[row.id].instock;
             row.vat = sp.vat_included ? 0 : row.vat || sp.vat_default;
-            row._alert = sp.opt_exclusive == OptExclusive.DISALLOW;
+            row._alert = sp.opt_exclusive != OptExclusive.ALLOW;
             return row;
         });
     }
