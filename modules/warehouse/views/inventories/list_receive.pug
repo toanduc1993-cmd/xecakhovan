@@ -77,13 +77,13 @@ block main
                             input(type="checkbox", v-model="item.selected")
                             span
                         td
-                          a(:href="url(item)") {{item.code}}
+                          a(:href="url(item)") {{item.code}} {{console.log(item, types.NHAP_TRA_LAI.id)}}
                         td(@click="edit(item)").cursor-pointer {{item.reference}}
                         td(@click="edit(item)").cursor-pointer {{str_type(item.type)}}
                         td(@click="edit(item)").cursor-pointer {{item.owner_name}}
                         td(@click="edit(item)").cursor-pointer {{item.effective_date | date}}
                         td(@click="edit(item)").cursor-pointer {{item.planned_date | date}}
-                        td(@click="edit(item)").cursor-pointer {{str_type(item.type) === 'Nhập trả lại' ? item.customer_name : item.supplier_name}}
+                        td(@click="edit(item)").cursor-pointer {{item.type === types.NHAP_TRA_LAI.id ? item.customer_name : item.supplier_name}}
                         td(@click="edit(item)").cursor-pointer {{item.destination_name}}
                         td(@click="edit(item)").cursor-pointer 
                           span(:class='{"kt-font-success": item.status==3}') {{status_text(item)}}
@@ -122,7 +122,10 @@ block script
           _origin: null,
           form: Object.assign({}, templateModel)
         },
-        meta: {total: 0, page: 1, display_from: 0, display_to: 0}
+        meta: {total: 0, page: 1, display_from: 0, display_to: 0},
+        types: {
+          NHAP_TRA_LAI: {text: "Nhập trả lại", id: 12}
+        }
       },
       computed: {
       },
