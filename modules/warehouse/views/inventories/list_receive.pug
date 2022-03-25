@@ -77,7 +77,7 @@ block main
                             input(type="checkbox", v-model="item.selected")
                             span
                         td
-                          a(:href="url(item)") {{item.code}} {{console.log(item, types.NHAP_TRA_LAI.id)}}
+                          a(:href="url(item)") {{item.code}}
                         td(@click="edit(item)").cursor-pointer {{item.reference}}
                         td(@click="edit(item)").cursor-pointer {{str_type(item.type)}}
                         td(@click="edit(item)").cursor-pointer {{item.owner_name}}
