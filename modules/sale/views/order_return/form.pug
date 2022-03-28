@@ -162,7 +162,10 @@ block main
                       i.pull-right {{order_return.shipping_notes}}
                     td.text-right 
                       strong {{order_return.paid | number}}
-
+            .row 
+              .col-8
+                if record
+                  notes(oid=modelId + ':' + record, ref='notes') 
   #dl_payment.modal(data-backdrop='static', aria-hidden='false')
     .modal-dialog.modal-lg
       .modal-content
@@ -425,6 +428,8 @@ block script
         },
         dl_req_show(){
           $('#dl_req').modal('show');
+          let vm = this;
+          vm.$refs.notes.refresh();
         },
         dlfee_add(){
           if (this.dlfee.form.amount > 0){
@@ -451,6 +456,7 @@ block script
           this.order_return.shipping_notes = this.dlpayment.shipping_notes;
           this.order_return.paid = this.dlpayment.paid;
           this.dlpayment_show(false);
+          this.$refs.notes.refresh();
         },
         dlpayment_show(show){
           $('#dl_payment').modal(show ? 'show' : 'hide');
@@ -739,6 +745,7 @@ block script
                 if (res.body.ok){
                   toastr.success('Thành công');
                   this._read_return(this.order_return.id);
+                  this.$refs.notes.refresh();
                 }else{
                   toastr.error(res.body.message);
                 }
