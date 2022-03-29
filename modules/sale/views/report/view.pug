@@ -313,7 +313,7 @@ block script
           if (t.groupby.length < 1){
             delete t.groupby;
           }
-          return t;
+          return Object.assign({}, this.model.read_options, t);
         },
       },
       created: function(){
