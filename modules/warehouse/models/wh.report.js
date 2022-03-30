@@ -91,9 +91,10 @@ class WhReport extends Model {
      async count_pending(warehouse, date, owner, category){
         //status = 9: Proposal
         let domains = [
-            ['l.warehouse', '=', warehouse],
+            ['l.source', '=', warehouse],
+            ['l.status', '<', 22], //trang thai truoc "Da xuat kho"
             //['operation', '=', 2], //chi lay phieu xuat
-            '|', ['status', '=', 1], ['status', '=', 11] //moi hoac cho xuat kho
+            '|', ['i.status', '=', 1], ['i.status', '=', 11] //moi hoac cho xuat kho
         ]
         if (owner > 0){
             domains.push(['v.owner', '=', owner]);
@@ -103,11 +104,12 @@ class WhReport extends Model {
             domains.push(['p.category_id', '=', category]);
             domains.push(['c.ancestor_id', '=', category]);
         }
+        //do chua xuat kho nen khong co location de ma join. phai join theo inv de lay kho xuat
         let _where = this.db.utils.evalPrefix(domains, []);
         let sql = `SELECT i.product, SUM(qty_base) as quantity
         FROM 
         wh_inventory_line i 
-        JOIN wh_location l ON i.loc_from = l.id
+        JOIN wh_inventory l ON i.inventory = l.id
         JOIN product p ON i.product = p.id
         ${ category > 0 ? 'LEFT JOIN product_category_tree c ON p.category_id = c.category_id' : '' }
         WHERE ${_where.text}
