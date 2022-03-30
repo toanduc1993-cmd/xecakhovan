@@ -67,6 +67,7 @@ ctrl.search = async function (req, res, next) {
             }
         });
     } catch (e) {
+        req.core.logger.error(req.body, e.message)
         next(e)
     }
 }
