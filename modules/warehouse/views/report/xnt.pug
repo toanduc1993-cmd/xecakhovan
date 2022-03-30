@@ -50,7 +50,9 @@ block main
                         th.text-right Dư đầu
                         th(is="sorting-cell", title="Nhập", field="inbound", @sorting="data.sort").text-right
                         th.text-right Tiền nhập 
-                        th(is="sorting-cell", title="Xuất", field="outbound", @sorting="data.sort").text-right
+                        th.text-right Xuất bán
+                        th.text-right Xuất KM
+                        th(is="sorting-cell", title="Xuất tổng", field="outbound", @sorting="data.sort").text-right
                         th.text-right Tiền xuất
                         th(is="sorting-cell", title="Tồn cuối", field="after", @sorting="data.sort").text-right
                         th.text-right Dư cuối
@@ -69,8 +71,10 @@ block main
                         td.text-right {{item.before_value | number}}
                         td.text-right {{item.inbound | number}}
                         td.text-right {{item.inbound * item.list_price | number}}
+                        td.text-right {{item.outbound - item.outbound_promotion | number}}
+                        td.text-right {{item.outbound_promotion | number}}
                         td.text-right {{item.outbound | number}}
-                        td.text-right {{item.outbound * item.list_price | number}}
+                        td.text-right {{(item.outbound - item.outbound_promotion) * item.list_price | number}}
                         td.text-right {{item.before + item.inbound - item.outbound | number}}
                         td.text-right {{(item.before + item.inbound - item.outbound) * item.list_price  | number}}
                         td.text-right {{item.after - item.pending | number}}

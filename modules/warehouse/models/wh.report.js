@@ -63,19 +63,21 @@ class WhReport extends Model {
         let _where = this.db.utils.evalPrefix(domains, params);
 
         let query_in = {
-            text: `SELECT i.id, i.product, i.qty_approved as quantity, p.list_price 
+            text: `SELECT i.product, i.issue_code, SUM(i.qty_approved) as quantity, MAX(p.list_price) as list_price 
             FROM wh_inventory_line i 
             JOIN wh_location l ON i.location = l.id
             JOIN product p ON i.product = p.id
             ${ category > 0 ? 'LEFT JOIN product_category_tree c ON p.category_id = c.category_id' : ''}
             WHERE l.warehouse=$1 AND i.receive_date >= $2 AND i.receive_date <= $3 AND status=3 AND ${_where.text}
+            GROUP BY i.product, i.issue_code
             UNION
-            SELECT i.id, i.product, -i.qty_approved as quantity, p.list_price
+            SELECT i.product, i.issue_code, SUM(-i.qty_approved) as quantity, MAX(p.list_price) as list_price
             FROM wh_inventory_line i 
             JOIN wh_location l ON i.loc_from = l.id
             JOIN product p ON i.product = p.id
             ${ category > 0 ? 'LEFT JOIN product_category_tree c ON p.category_id = c.category_id' : ''}
             WHERE l.warehouse=$1 AND i.ship_date >= $2 AND i.ship_date <= $3 AND (status=3 OR status=2) AND ${_where.text}
+            GROUP BY i.product, i.issue_code
             `,
             values: params
         }
@@ -149,17 +151,32 @@ class WhReport extends Model {
 
             let result = {};
             for(let line of pre){
-                result[line.product] = { product: line.product, before: line.quantity, inbound: 0, outbound: 0, after: line.quantity};
+                result[line.product] = { 
+                    product: line.product, 
+                    before: line.quantity, 
+                    inbound: 0, 
+                    outbound: 0, 
+                    outbound_promotion: 0,
+                    after: line.quantity};
             }
             for(let line of bet){
                 if (!result[line.product]){
-                    result[line.product] = {product: line.product, before: 0, inbound: 0, outbound: 0, after: 0}
+                    result[line.product] = {
+                        product: line.product, 
+                        before: 0, 
+                        inbound: 0, 
+                        outbound: 0,
+                        outbound_promotion: 0, 
+                        after: 0}
                 }
                 let r = result[line.product];
                 if (line.quantity > 0){
                     r.inbound += line.quantity;
                 }else{
                     r.outbound += line.quantity * -1;
+                    if (r.issue_code == 1){
+                        r.outbound_promotion += line.quantity * -1;
+                    }
                 }
                 r.after = r.before + r.inbound - r.outbound;
             }
@@ -466,7 +483,9 @@ class WhReport extends Model {
                 before_value: line.value,
                 list_price: line.value / line.quantity,
                 pending: 0,
-                inbound: 0, outbound: 0, after: line.quantity};
+                inbound: 0, outbound: 0, 
+                outbound_promotion: 0,
+                after: line.quantity};
         }
         for(let line of bet){
             if (!result[line.product]){
@@ -474,7 +493,9 @@ class WhReport extends Model {
                     product: line.product, before: 0, 
                     before_value: 0,
                     pending: 0,
-                    inbound: 0, outbound: 0, after: 0}
+                    inbound: 0, outbound: 0, 
+                    outbound_promotion: 0,
+                    after: 0}
             }
             let r = result[line.product];
             r.list_price = line.list_price;
@@ -482,6 +503,9 @@ class WhReport extends Model {
                 r.inbound += line.quantity;
             }else{
                 r.outbound += line.quantity * -1;
+                if (r.issue_code == 1){
+                    r.outbound_promotion += line.quantity * -1;
+                }
             }
             r.after = r.before + r.inbound - r.outbound;
             //count product in wait
