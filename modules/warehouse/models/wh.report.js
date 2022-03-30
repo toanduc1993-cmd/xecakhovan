@@ -104,7 +104,7 @@ class WhReport extends Model {
             domains.push(['c.ancestor_id', '=', category]);
         }
         let _where = this.db.utils.evalPrefix(domains, []);
-        let sql = `SELECT i.product, SUM(qty_approved) as quantity
+        let sql = `SELECT i.product, SUM(qty_base) as quantity
         FROM 
         wh_inventory_line i 
         JOIN wh_location l ON i.loc_from = l.id
