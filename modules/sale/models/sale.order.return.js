@@ -159,7 +159,11 @@ class SaleOrderReturn extends Model {
         const Order = this.db.getModel('sale.order', this.context);
         const Payment = this.db.getModel('lia.customer.payment');
         const PaymentDetail = this.db.getModel('lia.customer.payment_detail');
+<<<<<<< HEAD
         const History = this.db.getModel('sale.order.history');
+=======
+        const Notes = this.db.getModel('res.notes', this.context);
+>>>>>>> prod
         let lines = data.lines;
         if (!data.paid) data.paid = 0;
         data.amount = core.utils.round(data.amount, 2);
@@ -279,7 +283,11 @@ class SaleOrderReturn extends Model {
                         }, { _client });
                     }
                 }
-
+                await Notes.write({
+                    oid: 'sale.order.return:' + order_return.id,
+                    content: 'Cập nhật trạng thái:  ' + status._properties[status.COMPLETED].text
+                }, {_client});
+                
                 await _client.query("COMMIT");
                 _client.emit('committed');
                 if (order_return.meta.row_count > 0) {
@@ -298,6 +306,7 @@ class SaleOrderReturn extends Model {
     async cancel(id) {
         const SaleLia = this.db.getModel('sale.liability');
         const Order = this.db.getModel('sale.order', this.context);
+        const Notes = this.db.getModel("res.notes", this.context);
 
         let order_return = await this.findById(id);
         let _client = await this.pool.connect();
@@ -318,6 +327,11 @@ class SaleOrderReturn extends Model {
                 await Order._increase_receivable(_client, order_return.order_id, order_return.subtract_amount);
                 await SaleLia._increase_payment(_client, lia.id, -order_return.subtract_amount);
             }
+            await Notes.write({
+                oid: 'sale.order.return:' + order_return.id,
+                content: 'Cập nhật trạng thái: ' + status._properties[status.CANCELED].text
+            }, {_client});
+
             await _client.query("COMMIT");
             _client.emit('committed');
             this.db.log(this.user.username, 'Hủy trả hàng', 'sale.order.return', {id, subtract_amount: order_return.subtract_amount}, order_return.id);
@@ -338,6 +352,7 @@ class SaleOrderReturn extends Model {
         const Warehouse = this.db.getModel("wh.warehouse", this.context);
         const OrderInv = this.db.getModel("sale.order.return.inventory", this.context);
         const OrderReturnLine = this.db.getModel("sale.order.return.line", this.context);
+        const Notes = this.db.getModel("res.notes", this.context);
 
         let blackhole = await Warehouse.search([['type', '=', 'blackhole']]);
         if (blackhole.length) {
@@ -436,6 +451,10 @@ class SaleOrderReturn extends Model {
                 to_inv,
                 status: status.REQUESTED,
             });
+            await Notes.write({
+                oid: 'sale.order.return:' + order.id,
+                content: 'Cập nhật trạng thái: ' + status._properties[status.REQUESTED].text
+            }, {_client});
 
             await _client.query("COMMIT");
             _client.emit('committed');

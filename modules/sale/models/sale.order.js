@@ -82,9 +82,11 @@ const payment_method = {
     COD: 1,
     TRANSFER: 2,
     DEBT: 3,
+    TRANSFER_AFTER: 4,
     _properties: {
         1: {text: 'COD - Thu tiền khi giao hàng'},
         2: {text: 'Chuyển khoản trước'},
+        4: {text: 'Chuyển khoản sau khi giao hàng'},
         3: {text: 'Công nợ'},
     }
 }

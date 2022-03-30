@@ -239,12 +239,6 @@ class WhReport extends Model {
     }
     async by_expires(args, opts){
         const {warehouse, product, location, storer, category} = args;
-        if (!warehouse){
-            // return {
-            //     items: [], meta: {total: 0}
-            // }
-        }
-
         let limit = opts.perpage || 20;
         let page = opts.page || 1;
         let offset = (page - 1) * limit;
@@ -302,6 +296,11 @@ class WhReport extends Model {
 
         let count = offset + rows.length;
         if (rows.length >= limit){
+            //reset params to make it correct after evaluate domains.
+            params = [3];
+            if (product > 0){
+                params.push(product);
+            }
             _where = this.db.utils.evalPrefix(_domains, params);
             let sql_count;
             if (args.by_location){

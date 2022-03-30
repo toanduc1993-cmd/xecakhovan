@@ -28,6 +28,14 @@ class Supplier extends Model {
             read: auth.VIEW.id
         }
     }
+
+    async write(args, options){
+        if (!args.id && !args.code){
+            const Seq = this.db.getModel('res.sequence');
+            args.code = await Seq.gen('product.supplier.seq', args);
+        }
+        return super.write(args, options);
+    }
 }
 
 module.exports = Supplier;

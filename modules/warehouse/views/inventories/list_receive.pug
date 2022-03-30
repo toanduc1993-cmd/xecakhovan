@@ -65,7 +65,7 @@ block main
                         th(is="sorting-cell", title="Chủ hàng", field="storer", @sorting="data.sort")
                         th(is="sorting-cell", title="Ngày thực tế", field="effective_date", @sorting="data.sort")
                         th(is="sorting-cell", title="Ngày dự kiến", field="planned_date", @sorting="data.sort")
-                        th(is="sorting-cell", title="NCC", field="supplier_name", @sorting="data.sort")
+                        th(is="sorting-cell", title="Khách hàng/NCC", field="supplier_name", @sorting="data.sort")
                         th(is="sorting-cell", title="Kho nhập", field="destination", @sorting="data.sort")
                         th(is="sorting-cell", title="Trạng thái", field="status", @sorting="data.sort")
                         th(is="sorting-cell", title="Ghi chú", field="notes", @sorting="data.sort")
@@ -83,7 +83,7 @@ block main
                         td(@click="edit(item)").cursor-pointer {{item.owner_name}}
                         td(@click="edit(item)").cursor-pointer {{item.effective_date | date}}
                         td(@click="edit(item)").cursor-pointer {{item.planned_date | date}}
-                        td(@click="edit(item)").cursor-pointer {{item.supplier_name}}
+                        td(@click="edit(item)").cursor-pointer {{item.type === types.NHAP_TRA_LAI.id ? item.customer_name : item.supplier_name}}
                         td(@click="edit(item)").cursor-pointer {{item.destination_name}}
                         td(@click="edit(item)").cursor-pointer 
                           span(:class='{"kt-font-success": item.status==3}') {{status_text(item)}}
@@ -105,10 +105,14 @@ block script
       el: '#vueapp',
       data: {
         busy: false,
-        search_fields: ['wh_inventory.code', 'wh_inventory.reference', 'supplier.name'],
+        search_fields: ['wh_inventory.code', 'wh_inventory.reference', 'supplier.name', 'customer.name'],
         options: {
           includes: ['source', 'destination', 'owner', 'supplier'],
-          fields: ['wh_inventory.*', 'source.name', 'destination.name', 'owner.name', 'supplier.name']
+          fields: ['wh_inventory.*', 'source.name', 'destination.name', 'owner.name', 'supplier.name', 'customer.name'],
+          joins: [
+            {to: 'wh.inventory.buyer', by: 'id', as: 'buyer'},
+            {to: 'wh.customer', by: 'buyer.customer', as: 'customer'}
+          ]
         },
         domains: !{JSON.stringify(domains)},
         status: !{JSON.stringify(status)},
@@ -118,7 +122,10 @@ block script
           _origin: null,
           form: Object.assign({}, templateModel)
         },
-        meta: {total: 0, page: 1, display_from: 0, display_to: 0}
+        meta: {total: 0, page: 1, display_from: 0, display_to: 0},
+        types: {
+          NHAP_TRA_LAI: {text: "Nhập trả lại", id: 12}
+        }
       },
       computed: {
       },

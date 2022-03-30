@@ -109,30 +109,36 @@ class TpOrder extends Model {
 
                     let lines = await TpOrderWh.search([['torder_line.tporder', '=', id]], {
                         includes: ['torder_line'],
-                        fields: ['inventory_line', 'tp_order_wh.quantity']
+                        fields: ['inventory_line', 'tp_order_wh.quantity', 'torder_line.quantity']
                     }, {_client});
                     if (lines.length > 0){
                         let inventories = new Set();
                         const Inventory = this.db.getModel('wh.inventory', {user: this.user});
+                        const Unit = this.db.getModel('res.unit');
                         let firstline = await InvLine.findById(lines[0].inventory_line, {_client});
                         let inv = await Inventory.findById(firstline.inventory);
                         if (inv.operation == Inventory.operations.SHIP.id){
                             for(let line of lines){
                                 //update status
                                 let invline = await InvLine.findById(line.inventory_line, {_client});
+                                let unit = await Unit.findById(invline.unit);
                                 //lam tron tranh loi.
-                                line.quantity = round(line.quantity, 2);
+                                //19.3.2022 Dùng số lượng ở vận đơn thay vì số lượng ở bảng map
+                                //lỗi xảy ra khi có thu hổi yêu cầu xk
+                                //khi thu hồi thì chưa điều chỉnh ở bảng map. có thể k cần điều chỉnh.
+                                //số lượng ở vận đơn không phải số lượng cơ bản.
+                                line.quantity = round(line.torder_line_quantity, 2);
                                 if (invline.status == InvLine.statuses.NEW.id){
                                     inventories.add(invline.inventory);
-                                    if (invline.qty_base == line.quantity){
+                                    if (invline.quantity == line.quantity){
                                         await InvLine.write({id: invline.id, status: InvLine.statuses.SHIPPABLE.id}, {_client});
-                                    }else if (invline.qty_base > line.quantity){
+                                    }else if (invline.quantity > line.quantity){
                                         //split line
-                                        let qty_change = invline.quantity * line.quantity / invline.qty_base;
-                                        let qty_new = invline.quantity - qty_change;
-                                        let qty_new_base = invline.qty_base - line.quantity ;
-                                        invline.quantity = qty_change;
-                                        invline.qty_base = line.quantity;
+                                        let qty_base = Unit.to_base_quantity(unit, line.quantity);
+                                        let qty_new = invline.quantity - line.quantity;
+                                        let qty_new_base = invline.qty_base - qty_base ;
+                                        invline.quantity = line.quantity;
+                                        invline.qty_base = qty_base;
                                         invline.status = InvLine.statuses.SHIPPABLE.id;
                                         await InvLine.write(invline, {_client});
                                         invline.status = InvLine.statuses.NEW.id;
