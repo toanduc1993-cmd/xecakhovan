@@ -174,7 +174,7 @@ class WhReport extends Model {
                     r.inbound += line.quantity;
                 }else{
                     r.outbound += line.quantity * -1;
-                    if (r.issue_code == 1){
+                    if (line.issue_code == 1){
                         r.outbound_promotion += line.quantity * -1;
                     }
                 }
@@ -503,7 +503,7 @@ class WhReport extends Model {
                 r.inbound += line.quantity;
             }else{
                 r.outbound += line.quantity * -1;
-                if (r.issue_code == 1){
+                if (line.issue_code == 1){
                     r.outbound_promotion += line.quantity * -1;
                 }
             }
