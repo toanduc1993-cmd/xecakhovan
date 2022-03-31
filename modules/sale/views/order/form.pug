@@ -95,6 +95,8 @@ block main
                 a.nav-link(data-toggle='tab', href='#kt_tabs_2', role='tab') Hóa đơn
               li.nav-item
                 a.nav-link(data-toggle='tab', href='#kt_tabs_3', role='tab') Người nhận
+              li.nav-item
+                a.nav-link(data-toggle='tab', href='#kt_tabs_4', role='tab') Khác
             .sidebar.scrollbar
               .tab-content
                 #kt_tabs_1.tab-pane.active(role='tabpanel')
@@ -168,7 +170,12 @@ block main
                   .form-group 
                     label Ghi chú 
                     textarea.form-control(type="text", v-model="model.shipping_notes")
-
+                #kt_tabs_4.tab-pane(role='tabpanel')
+                  .form-group 
+                    label.kt-checkbox.kt-checkbox--brand()
+                      input(type="checkbox", v-model="model._skip_promotion")
+                      | Không áp dụng chương trình khuyến mãi
+                      span 
           .col-md-9
             .my-datatable#lines
               table.table.table-striped.table-hover.table-bordered
@@ -752,6 +759,7 @@ block script
           next_status: [],
           receivables: [],
           _editable: true,
+          _skip_promotion: false,
         },
         availability: {},
         show_discount_percent: true,

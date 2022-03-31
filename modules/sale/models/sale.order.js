@@ -153,6 +153,7 @@ class SaleOrder extends Model {
         }
     }
     static STATUS = status;
+    static PROMOTION_MANUAL = 3;
     statuses(){
         return Object.keys(status._properties).map(s => {
             return {
@@ -725,6 +726,7 @@ class SaleOrder extends Model {
         for(let i=0; i<records.length; i++){
             let record = records[i];
             record._editable = status._properties[record.status].update;
+            record._skip_promotion = record.promotion_status == SaleOrder.PROMOTION_MANUAL;
            
             let children = await Parent.search([['parent', '=', record.id]], {
                 joins: [{to: 'sale.order', by: 'id', as: 'o'}],

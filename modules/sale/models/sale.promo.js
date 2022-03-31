@@ -594,6 +594,14 @@ class SalePromo extends Model {
     }
 
     async find_and_apply(order, lines){
+        order._promotion_lines = [];
+        //skip apply for this order
+        if (order._skip_promotion){
+            order.promotion_status = PromoProvider.MANUAL_PROMO;
+        }
+        if (order.promotion_status == PromoProvider.MANUAL_PROMO){
+            return;
+        }
         const date = new Date();
         let promos = await this.search([
             ['owner', '=', order.owner],
@@ -612,7 +620,6 @@ class SalePromo extends Model {
             fields: ['*', 'cust.id', 'm.customer'],
             order_by: ['priority desc', 'id asc'],
         });
-        order._promotion_lines = [];
 
         //reset
         for(let line of lines){
