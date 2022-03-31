@@ -598,6 +598,8 @@ class SalePromo extends Model {
         //skip apply for this order
         if (order._skip_promotion){
             order.promotion_status = PromoProvider.MANUAL_PROMO;
+        }else if (order.promotion_status == PromoProvider.MANUAL_PROMO){
+            order.promotion_status = 0;
         }
         if (order.promotion_status == PromoProvider.MANUAL_PROMO){
             return;
