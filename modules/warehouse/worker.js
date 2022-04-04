@@ -2,7 +2,7 @@ const BtcomV3 = require("../../services/btcom_v3");
 
 var btcomv3;
 const V3_DA_XUAT_KHO = 14;
-const V3_DA_NHAN_HANG = 16;
+const V3_DA_NHAN_HANG = 18;
 const root = {
     listen: async function(db){
         btcomv3 = new BtcomV3(db.app.config.btcom_v3);
