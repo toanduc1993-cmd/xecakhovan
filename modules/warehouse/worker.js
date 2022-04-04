@@ -88,7 +88,7 @@ const root = {
                                      */
                                     btcomv3.create_issue({
                                         ref: inv.code,
-                                        notes: inv.code + " " + inv.notes,
+                                        notes: inv.code + " " + (inv.notes || ''),
                                         source: inv.source,
                                         destination,
                                         destination_code,
@@ -146,7 +146,7 @@ const root = {
                                     });
                                     btcomv3.create_receive({
                                         code: inv.code,
-                                        notes: inv.code + " " + inv.notes,
+                                        notes: inv.code + " " + (inv.notes || ""),
                                         destination: inv.destination,
                                         items: lines.map(l => {
                                             return {
