@@ -1,6 +1,8 @@
 const BtcomV3 = require("../../services/btcom_v3");
 
 var btcomv3;
+const V3_DA_XUAT_KHO = 14;
+const V3_DA_NHAN_HANG = 16;
 const root = {
     listen: async function(db){
         btcomv3 = new BtcomV3(db.app.config.btcom_v3);
@@ -67,16 +69,30 @@ const root = {
                                 }else {
                                     //chi lay duoc chu hang cuoi cung ma thoi.
                                     let destination_code = 'TONGKHOAO';
-                                    if (inv.meta && inv.meta.received_owner){
+                                    let destination = null;
+                                    let status = V3_DA_XUAT_KHO;
+                                    if (inv.operation == Inv.operations.INTERNAL.id){
+                                        destination = inv.destination;
+                                        destination_code = null;
+                                    }else if (inv.meta && inv.meta.received_owner){
+                                        //day la truong hop doi chu hang.
                                         const Storer = db.getModel("wh.storer", {user: {username: 'system', admin: true}});
                                         const Owner = await Storer.findById(inv.meta.received_owner);
                                         destination_code = 'KHOAO_' + Owner.code;
+                                        status = V3_DA_NHAN_HANG;
                                     }
+                                    /**
+                                     * Notes: truong hợp đổi chủ hàng thì trạng thái phiếu cần là đã nhận
+                                     * trường hợp xuất điều chuyển bt thì trạng thái là đã xuất kho hàng đi đường.
+                                     * trường hợp điều chuyển bình thường thì kho truyền cả kho đích và bên v3 sẽ lấy map
+                                     */
                                     btcomv3.create_issue({
                                         ref: inv.code,
                                         notes: inv.code + " " + inv.notes,
                                         source: inv.source,
+                                        destination,
                                         destination_code,
+                                        status,
                                         items: lines.map(l => {
                                             return {
                                                 product_code: l.product_code,
