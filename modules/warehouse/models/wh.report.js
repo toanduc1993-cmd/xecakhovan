@@ -129,7 +129,7 @@ class WhReport extends Model {
         const Warehouse = this.db.getModel('wh.warehouse');
         let warehouse = parseInt(req.query.id);
         let wh = await Warehouse.findById(warehouse);
-        
+        console.log('read for pront', opts)
         let owner = 0;
         let own = {};
 
@@ -150,6 +150,7 @@ class WhReport extends Model {
             end = moment.unix(end).toDate();
             let pre = await this.instock_to_date(warehouse, start, owner, category);
             let bet = await this.inventory_between(warehouse, start, end, owner, category);
+            let pending = await this.count_pending(warehouse, end, owner, category);
 
             let result = {};
             for(let line of pre){
@@ -158,6 +159,7 @@ class WhReport extends Model {
                     before: line.quantity, 
                     inbound: 0, 
                     outbound: 0, 
+                    pending: 0,
                     outbound_promotion: 0,
                     after: line.quantity};
             }
@@ -169,6 +171,7 @@ class WhReport extends Model {
                         inbound: 0, 
                         outbound: 0,
                         outbound_promotion: 0, 
+                        pending: 0,
                         after: 0}
                 }
                 let r = result[line.product];
@@ -181,6 +184,11 @@ class WhReport extends Model {
                     }
                 }
                 r.after = r.before + r.inbound - r.outbound;
+            }
+            for(let line of pending){
+                if (result[line.product]){
+                    result[line.product].pending = line.quantity;
+                }
             }
             let items = Object.values(result);
             //lay ten, ma va don vi tinh
@@ -229,7 +237,8 @@ class WhReport extends Model {
             GROUP BY l.owner, l.product, l.location, l.expired_date
             )
         SELECT 
-            l.product, p.name, p.code, qty_instock, l.expired_date, w.code as location, s.name as owner 
+            l.product, p.name, p.code, qty_instock, l.expired_date, w.code as location, s.name as owner,
+            p.list_price 
         FROM l
         JOIN wh_location w ON l.location = w.id
         LEFT JOIN product p ON l.product=p.id
@@ -237,7 +246,7 @@ class WhReport extends Model {
         LEFT JOIN wh_storer s ON s.id = l.owner
         WHERE ${_where.text} 
         ORDER BY l.product, l.expired_date`;
-        
+
         let rows = await this._query(sql, params);
         rows.map(r => {
             r.warehouse = wh.name;
@@ -546,6 +555,8 @@ class WhReport extends Model {
             {name: 'items.expired_date', fullname: 'items.expired_date', label: 'Ngày hết hạn'},
             {name: 'items.location', fullname: 'items.location', label: 'Vị trí'},
             {name: 'items.unit', fullname: 'items.unit', label: 'Đơn vị'},
+            {name: 'items.list_price', fullname: 'items.list_price', label: 'Giá niêm yết'},
+            {name: 'items.pending', fullname: 'items.pending', label: 'Hàng đang chờ xuất kho'},
         ]
             fields = fields.concat(items);
         }
