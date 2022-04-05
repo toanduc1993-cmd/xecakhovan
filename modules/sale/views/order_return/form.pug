@@ -339,7 +339,7 @@ block script
               item.discount = Math.floor(item.price * item.discount_rate * 100) / 10000;
             }
             let t = item.quantity_return * (item.price - item.discount) * (1+item.vat/100);
-            return prev + (isNaN(t) ? 0 : t);
+            return prev + (isNaN(t) ? 0 : $fn.round(t, 2));
           }, 0);
         },
         total_discount_return(){
