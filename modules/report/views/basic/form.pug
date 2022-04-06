@@ -85,7 +85,7 @@ block main
                     input.form-control(type="text", v-model.number="model.display_index")
                   .form-group 
                     label Mẫu in 
-                    input.form-control(type="text", v-model.number="model.print_category")
+                    model-select(model="res.enum", label="text", method="printable", v-model="model.print_category")
                   .form-group 
                     label Nâng cao
                     json-input.form-control(v-model="model.read_options")

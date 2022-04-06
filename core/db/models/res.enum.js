@@ -20,8 +20,19 @@ class ResourceEnum extends Model {
     permissions(){
         return {
             read: true,
-            write: 'unknown'
+            write: 'unknown',
+            printable: true,
         }
+    }
+
+    async printable(){
+        let list = await this.search([['category', '=', this.categories.PRINTABLE]]);
+        return list.map(item => {
+            return {
+                id: item.id,
+                text: `[${item.module}] ${item.name}`
+            }
+        })
     }
 }
 
