@@ -1610,6 +1610,7 @@ Vue.component('cleave', {
         value = parseFloat(value);
       }
       this.$emit('input', value);
+      this.$emit('change', value);
       if (typeof this.onValueChangedFn === 'function') {
         this.onValueChangedFn.call(this, event)
       }
