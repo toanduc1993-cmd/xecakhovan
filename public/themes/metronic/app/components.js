@@ -1565,7 +1565,7 @@ Vue.component('cleave', {
       type: Object,
       default: () => ({})
     },
-    numeral: {type: Boolean, default: false},
+    numeral: {type: Boolean, default: true},
     vnstyle: {type: Boolean, default: true},
     raw: {
       type: Boolean,
@@ -1582,6 +1582,9 @@ Vue.component('cleave', {
     if (this.vnstyle){
       this.options.numeralDecimalMark = ',';
       this.options.delimiter = '.';
+      if (typeof this.value == 'string'){
+        this.value = parseFloat(this.value);
+      }
       if (typeof this.value == 'number'){
         this.value = $fn.format.number(this.value, '0.[000000]')
       }
@@ -1603,6 +1606,9 @@ Vue.component('cleave', {
     },
     onValueChanged(event) {
       let value = this.raw ? event.target.rawValue : event.target.value;
+      if (this.numeral || this.options.numeral){
+        value = parseFloat(value);
+      }
       this.$emit('input', value);
       if (typeof this.onValueChangedFn === 'function') {
         this.onValueChangedFn.call(this, event)
