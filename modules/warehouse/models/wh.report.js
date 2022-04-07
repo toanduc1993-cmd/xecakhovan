@@ -127,9 +127,16 @@ class WhReport extends Model {
     async _read_for_print(domains, opts, req){
         const Product = this.db.getModel('product');
         const Warehouse = this.db.getModel('wh.warehouse');
-        let warehouse = parseInt(req.query.id);
-        let wh = await Warehouse.findById(warehouse);
-        console.log('read for pront', opts)
+        let names = [];
+        let warehouse = parseInt(req.query.warehouse);
+        let wh = {};
+        if (warehouse){
+            wh = await Warehouse.findById(warehouse);
+            names.push(wh.name);
+        }
+        if (req.query.storer){
+            req.query.owner = req.query.storer;
+        }
         let owner = 0;
         let own = {};
 
@@ -137,6 +144,7 @@ class WhReport extends Model {
             owner = parseInt(req.query.owner);
             const Storer = this.db.getModel('wh.storer', this.context);
             own = await Storer.findById(owner);
+            names.push(own.name);
         }
 
         if (opts.xnt){
@@ -206,14 +214,12 @@ class WhReport extends Model {
                 owner_name: own ? own.name : ''
             }]
         }
-        if (!warehouse){
-            return [{
-                items: [], warehouse: {}
-            }]
-        }
+        
         let params = [3];
         let _domains = [];
-        _domains.push(['w.warehouse', '=', warehouse]);
+        if (warehouse){
+            _domains.push(['w.warehouse', '=', warehouse]);
+        }
         if (owner > 0){
             _domains.push(['l.owner', '=', owner]);
         }
@@ -238,9 +244,11 @@ class WhReport extends Model {
             )
         SELECT 
             l.product, p.name, p.code, qty_instock, l.expired_date, w.code as location, s.name as owner,
-            p.list_price 
+            p.list_price,
+            wh.name as warehouse
         FROM l
         JOIN wh_location w ON l.location = w.id
+        JOIN wh_warehouse wh ON w.warehouse = wh.id
         LEFT JOIN product p ON l.product=p.id
         ${req.query.category ? 'LEFT JOIN product_category_tree c ON p.category_id = c.category_id' : ''}
         LEFT JOIN wh_storer s ON s.id = l.owner
@@ -248,21 +256,18 @@ class WhReport extends Model {
         ORDER BY l.product, l.expired_date`;
 
         let rows = await this._query(sql, params);
-        rows.map(r => {
-            r.warehouse = wh.name;
-            return r;
-        })
         let cached = {};
         for(let row of rows){
-            row.warehouse = wh.name;
             if (!cached[row.product]){
                 cached[row.product] = await Product.get_base_unit(row.product);    
             }
             row.unit = cached[row.product];
         }
+        names.push(moment().unix());
         return [{
             items: rows,
-            warehouse: wh
+            warehouse: wh,
+            name: names.join('-'), //use to create file name
         }];
     }
     async by_expires(args, opts){
