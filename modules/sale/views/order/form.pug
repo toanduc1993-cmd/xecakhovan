@@ -548,6 +548,9 @@ block script
     function unblock(){
       KTApp.unblock("#table_main");
     }
+    function calc_discount(item){
+      return $fn.round(item.price * item.discount_rate / 100, 3);
+    }
     let com_edit_row = Vue.component('row-edit', {
       template: '#tpl-row',
       props: {
@@ -577,7 +580,7 @@ block script
         cost(){
           var item = this.item;
           if (item.discount_rate > 0){
-            item.discount = $fn.round(item.price * item.discount_rate / 100, 2);
+            item.discount = calc_discount(item);
           }
           return $fn.round(item.quantity * (item.price - item.discount) * (1+item.vat/100), 2) ;
         },
@@ -746,7 +749,7 @@ block script
               }
               return prev + t;
             }, 0);
-            this.model.discount = $fn.round(this.model.discount_rate * cost / 100, 2);
+            this.model.discount = $fn.round(this.model.discount_rate * cost / 100, 3);
           }
           let sd = (parseFloat(this.model.discount) || 0)+ 
             this.model.lines.reduce((prev, item) => { 
@@ -771,7 +774,7 @@ block script
         req_total_cost(){
           return this.dl_req.form.lines.reduce((prev, item) => { 
             if (item.discount_rate){
-              item.discount = $fn.round(item.discount_rate * item.price / 100, 2); 
+              item.discount = calc_discount(item);
             }
             if (!item.selected){
               return prev;
@@ -952,9 +955,15 @@ block script
         },
         cost(item){
           if (item.discount_rate > 0){
-            item.discount = $fn.round(item.price * item.discount_rate / 100, 2);
+            item.discount = calc_discount(item);
           }
           return item.quantity * (item.price - item.discount) * (1+item.vat/100) ;
+        },
+        price_after_discount(item){
+          if (item.discount_rate > 0){
+            return item.price - calc_discount(item);
+          }
+          return item.price - item.discount;
         },
         avail(item, what){
           let d = this.availability[item.product] || {pending: '', instock: ''};

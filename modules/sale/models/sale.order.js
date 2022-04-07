@@ -6,7 +6,7 @@ const utils = core.utils;
 
 const auth = require('../auth');
 const required = true;
-
+const DISCOUNT_PRECISION = 3;
 const status = {
     DRAFT: 1,
     NEED_PURCHASE: 10,
@@ -411,7 +411,7 @@ class SaleOrder extends Model {
         return lines.reduce((prev, cur) => {
             cur.vat = utils.round(cur.vat, 2);
             if (cur.discount_rate > 0){
-                cur.discount = utils.round(cur.discount_rate * cur.price / 100, 2);
+                cur.discount = utils.round(cur.discount_rate * cur.price / 100, DISCOUNT_PRECISION);
             }
             return utils.round(prev + (cur.price - cur.discount) * cur.quantity * (1 + cur.vat / 100), 2);
         }, 0);
@@ -487,7 +487,7 @@ class SaleOrder extends Model {
         //before discount
         data.total_cost = this._calc_cost(lines);
         if (data.discount_rate > 0){
-            data.discount = data.total_cost * utils.round(data.discount_rate / 100, 2);
+            data.discount = data.total_cost * utils.round(data.discount_rate / 100, DISCOUNT_PRECISION);
         }else if (!data.discount){
             data.discount = 0;
         }
@@ -1025,7 +1025,7 @@ class SaleOrder extends Model {
             }, {_client});
             //await OrderInv.write({id, inventory: inv.id}, {_client});
             if (order.discount_rate){
-                let discount = utils.round(order.discount_rate * Liability._calc_cost(lines) / 100, 2);
+                let discount = utils.round(order.discount_rate * Liability._calc_cost(lines) / 100, DISCOUNT_PRECISION);
                 lines.push({
                     code: 'CK', name: `Chiết khấu ${order.discount_rate}%`, quantity: 1, unit: '', price: -discount, vat: 0, discount: 0, discount_rate: 0
                 });
@@ -1288,7 +1288,7 @@ class SaleOrder extends Model {
                 //tinh lai chiet khau
                 if (order.discount_rate > 0){
                     let product_cost = Lia._calc_cost(lines.filter(l => l.order_line_id > 0));
-                    let discount = utils.round(order.discount_rate * product_cost / 100, 2);
+                    let discount = utils.round(order.discount_rate * product_cost / 100, DISCOUNT_PRECISION);
                     let ck = lines.find(l => l.code == 'CK' && l.name == `Chiết khấu ${order.discount_rate}%`);
                     if (ck){
                         ck.price = -discount;
@@ -1363,7 +1363,7 @@ class SaleOrder extends Model {
             //before discount
             let total_cost = this._calc_cost(current_lines);
             if (order.discount_rate){
-                order.discount = utils.round(total_cost * order.discount_rate / 100, 2);
+                order.discount = utils.round(total_cost * order.discount_rate / 100, DISCOUNT_PRECISION);
             }
             if (order.discount > total_cost){
                 throw new Error('Giá trị khuyến mại lớn hơn đơn hàng');
