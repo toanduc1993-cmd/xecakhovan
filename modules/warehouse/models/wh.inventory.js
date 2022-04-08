@@ -562,7 +562,7 @@ class WhInventory extends Model {
                         let qty_box_remain = null;
                         if (_current.qty_box > 0){
                             let box_ratio = _current.qty_base / _current.qty_box;
-                            qty_box = round(_new_line.qty_base / box_ratio, 2);
+                            qty_box = round(line.qty_approved / box_ratio, 2);
                             qty_box_remain = _current.qty_box - qty_box;
                         }
                         
