@@ -557,12 +557,16 @@ class WhInventory extends Model {
                     }else if (line.qty_approved < _current.qty_base){
                         let remain = _current.qty_base - line.qty_approved;
                         let planned_unit = await Unit.findById(_current.unit);
+
+                        let box_ratio = _current.qty_base / _current.qty_box;
+                        let qty_box = round(_new_line.qty_base / box_ratio, 2);
                         //update old row quantity
                         await this.lines().write({
                             id: line.id, 
                             //status: line.status, do not change.
                             qty_approved: 0,
                             qty_base: remain, 
+                            qty_box: _current.qty_box - qty_box,
                             quantity: Unit.to_unit_quantity(planned_unit, remain)}, {_client});
                         let _new_line = Object.assign({}, _current);
                         delete _new_line.id;
@@ -573,6 +577,7 @@ class WhInventory extends Model {
                         _new_line.status = this.line_status.SHIPPED.id;
                         _new_line.loc_from = line.loc_from;
                         _new_line.ship_date = line.ship_date || effective_date;
+                        _new_line.qty_box = qty_box;
                         let rs = await this.lines().write(_new_line, {_client});
                         _line = _new_line;
                         _line.id = rs.id;
