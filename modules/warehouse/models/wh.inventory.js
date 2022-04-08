@@ -1723,22 +1723,6 @@ class WhInventory extends Model {
                 
             }
 
-            // khai trien
-            let new_lines = [];
-            for(let line of items){
-                if (line.shipped_from.length > 0){
-                    for(let loc of line.shipped_from){
-                        new_lines.push(Object.assign({}, line, {     
-                            source_expired_date: loc.expired_date,
-                            source_qty_select: loc.qty_select,
-                            source_receive_date: loc.receive_date
-                        }));
-                    }
-                }else{
-                    new_lines.push(line);
-                }
-            }
-            items = new_lines;
             record.last_ship_date = last_ship_date;
             record.first_ship_date = first_ship_date;
             record.last_receive_date = last_receive_date;
@@ -1757,6 +1741,23 @@ class WhInventory extends Model {
                     }
                 }
                 items = Object.values(_group);
+            }else {
+                // tach dong theo lô xuất để lấy hạn sử dụng
+                let new_lines = [];
+                for(let line of items){
+                    if (line.shipped_from && line.shipped_from.length > 0){
+                        for(let loc of line.shipped_from){
+                            new_lines.push(Object.assign({}, line, {     
+                                source_expired_date: loc.expired_date,
+                                source_qty_select: loc.qty_select,
+                                source_receive_date: loc.receive_date
+                            }));
+                        }
+                    }else{
+                        new_lines.push(line);
+                    }
+                }
+                items = new_lines;
             }
             record.total_amount = total_amount;
             record.total_after_discount = total_after_discount;
@@ -1820,6 +1821,7 @@ class WhInventory extends Model {
                 }
             }
         }
+        console.log(records[0].lines);
         return records;
     }
 
