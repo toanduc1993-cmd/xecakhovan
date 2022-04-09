@@ -93,14 +93,26 @@ class LiaReportGt01 extends Model {
     search_meta(domains){
         let meta = {};
         for(let d of domains){
-            if (d[0] == 'effective_date'){
-                if (d[1] == '>='){
-                    meta.start_date = new Date(d[2])
-                }else if (d[1] == '<='){
-                    meta.end_date = new Date(d[2])
+            try {
+                if (d[0] == 'effective_date'){
+                    if (d[1] == '>='){
+                        meta.start_date = new Date(d[2])
+                    }else if (d[1] == '<='){
+                        meta.end_date = new Date(d[2])
+                    }
+                }else if (d[0].indexOf('.customer_group') >= 0){
+                    const Group = this.db.getModel('sale.customer.group');
+                    const group = await Group.findById(d[2]);
+                    meta.group_name = group.name;
+                }else if (d[0].indexOf('.customer') >= 0){
+                    const Customer = this.db.getModel('wh.customer');
+                    const customer = await Customer.findById(d[2]);
+                    meta.customer_name = customer.name;
                 }
+            } catch (error) {
             }
         }
+        meta.party_name = meta.customer_name || meta.group_name;
         return meta;
     }
     async search(domains, options){

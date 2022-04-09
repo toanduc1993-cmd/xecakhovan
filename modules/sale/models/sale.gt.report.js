@@ -121,18 +121,30 @@ class SaleGTReport extends Model {
     search_meta(domains){
         let meta = {};
         for(let d of domains){
-            let name = d[0];
-            if (name.indexOf('vw_sale_gt_report.') == 0){
-                name = name.replace('vw_sale_gt_report.', '')
-            }
-            if (name == 'order_date'){
-                if (d[1] == '>='){
-                    meta.start_date = new Date(d[2])
-                }else if (d[1] == '<='){
-                    meta.end_date = new Date(d[2])
+            try {
+                let name = d[0];
+                if (name.indexOf('vw_sale_gt_report.') == 0){
+                    name = name.replace('vw_sale_gt_report.', '')
                 }
+                if (name == 'order_date'){
+                    if (d[1] == '>='){
+                        meta.start_date = new Date(d[2])
+                    }else if (d[1] == '<='){
+                        meta.end_date = new Date(d[2])
+                    }
+                }else if (name.indexOf('.customer_group') >= 0){
+                    const Group = this.db.getModel('sale.customer.group');
+                    const group = await Group.findById(d[2]);
+                    meta.group_name = group.name;
+                }else if (name == 'customer'){
+                    const Customer = this.db.getModel('wh.customer');
+                    const customer = await Customer.findById(d[2]);
+                    meta.customer_name = customer.name;
+                }
+            } catch (error) {
             }
         }
+        meta.party_name = meta.customer_name || meta.group_name;
         return meta;
     }
 
