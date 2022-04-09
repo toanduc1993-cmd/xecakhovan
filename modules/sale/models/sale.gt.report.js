@@ -117,6 +117,21 @@ class SaleGTReport extends Model {
                 return 'Bán';
         }
     }
+
+    search_meta(domains){
+        let meta = {};
+        for(let d of domains){
+            if (d[0] == 'order_date'){
+                if (d[1] == '>='){
+                    meta.start_date = new Date(d[2])
+                }else if (d[1] == '<='){
+                    meta.end_date = new Date(d[2])
+                }
+            }
+        }
+        return meta;
+    }
+
     async _search(domains, opts, extra){
 
         if (opts.joins){
