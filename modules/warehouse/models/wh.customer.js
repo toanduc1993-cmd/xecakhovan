@@ -14,7 +14,7 @@ class WhCustomer extends Model {
             tax_code: {datatype: DATATYPES.SHORT_STRING, label: 'Mã số thuế'},
             notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú'},
         }, db);
-        this._query_search_fields = ['code', 'name']
+        this._query_search_fields = ['code', 'name', 'contact_number'];
     }
 
     permissions(){

@@ -818,9 +818,9 @@ block script
         total_cost(){
           let cost = this.model.lines.reduce((prev, item) => { 
             let t = item.quantity * (item.price) * (1+item.vat/100);
-            return prev + (isNaN(t) ? 0 : t);
+            return prev + (isNaN(t) ? 0 : $fn.round(t, 2));
           }, 0);
-          return $fn.round(cost, 2);
+          return cost;
         },
         total_cost_include_discount(){
           let cost = this.model.lines.reduce((prev, item) => { 
