@@ -121,7 +121,11 @@ class SaleGTReport extends Model {
     search_meta(domains){
         let meta = {};
         for(let d of domains){
-            if (d[0] == 'order_date'){
+            let name = d[0];
+            if (name.indexOf('vw_sale_gt_report.') == 0){
+                name = name.replace('vw_sale_gt_report.', '')
+            }
+            if (name == 'order_date'){
                 if (d[1] == '>='){
                     meta.start_date = new Date(d[2])
                 }else if (d[1] == '<='){
