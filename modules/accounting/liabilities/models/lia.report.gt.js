@@ -95,7 +95,7 @@ class LiaReportGt01 extends Model {
         let meta = {};
         for(let d of domains){
             try {
-                if (d[0] == 'effective_date'){
+                if (d[0] == 'effective_date' || d[0].indexOf('.effective_date') >= 0){
                     if (d[1] == '>='){
                         meta.start_date = new Date(d[2])
                     }else if (d[1] == '<='){
