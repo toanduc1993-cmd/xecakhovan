@@ -118,7 +118,7 @@ class SaleGTReport extends Model {
         }
     }
 
-    search_meta(domains){
+    async search_meta(domains){
         let meta = {};
         for(let d of domains){
             try {

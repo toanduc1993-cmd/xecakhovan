@@ -335,7 +335,7 @@ ctrl.export_excel = async function(req, res, next){
 
             let meta = {};
             if (typeof Model[method + "_meta"] == 'function'){
-                meta = Model[method + "_meta"](...args);
+                meta = await Model[method + "_meta"](...args);
             }
 
             Print.printToRes(res, template, {

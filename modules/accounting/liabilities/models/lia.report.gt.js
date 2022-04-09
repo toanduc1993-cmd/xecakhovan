@@ -90,7 +90,7 @@ class LiaReportGt01 extends Model {
             amount: result[0].amount
         };
     }
-    search_meta(domains){
+    async search_meta(domains){
         let meta = {};
         for(let d of domains){
             try {
