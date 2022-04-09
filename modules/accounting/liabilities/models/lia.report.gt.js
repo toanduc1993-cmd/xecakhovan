@@ -104,15 +104,19 @@ class LiaReportGt01 extends Model {
                     const Group = this.db.getModel('sale.customer.group');
                     const group = await Group.findById(d[2]);
                     meta.group_name = group.name;
+                    meta.group_code = group.code;
                 }else if (d[0].indexOf('.customer') >= 0){
                     const Customer = this.db.getModel('wh.customer');
                     const customer = await Customer.findById(d[2]);
                     meta.customer_name = customer.name;
+                    meta.customer_code = customer.code;
                 }
             } catch (error) {
             }
         }
         meta.party_name = meta.customer_name || meta.group_name;
+        meta.party_code = meta.customer_code || meta.group_code;
+        meta.party = `${meta.party_code}.${meta.party_name}`;
         return meta;
     }
     async search(domains, options){
