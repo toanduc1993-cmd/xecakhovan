@@ -39,6 +39,7 @@ class WhInventoryLine extends Model {
             SHIPPED: {id: 2, text: 'Đã xuất kho'},
             RECEIVED: {id: 3, text: 'Đã nhận'},
             PROPOSAL: {id: 9, text: '_PROPOSAL'},
+            ON_HOLD: {id: 9, text: 'Tạm giữ'},
             CANCELED: {id: 8, text: 'Hủy'},
         }
         this.ISSUE_PROMOTION = 1;

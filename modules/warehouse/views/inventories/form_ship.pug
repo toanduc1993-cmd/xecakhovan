@@ -32,9 +32,11 @@ block subheader
         button.btn.btn-bold.btn-sm.btn-success(@click="receive", v-if="!(cols.btn_receive && cols.btn_receive.hide)")
           i.flaticon2-download-1
           | Nhận 
-        button.btn.btn-bold.btn-sm.btn-primary(@click="ship", v-if="!(cols.ship_button && cols.ship_button.hide)")
+        button.btn.btn-bold.btn-sm.btn-primary(@click="ship")
           i.flaticon2-lorry
           | Xuất kho
+        button.btn.btn-bold.btn-sm.btn-primary(@click="ship_hold")
+          | Tạm giữ
         |&nbsp;&nbsp;&nbsp;&nbsp;
         button.btn.btn-icon.btn-danger(@click="line_delete()", title="Xóa dòng", :disabled="!editable")
           i.flaticon2-trash
@@ -47,6 +49,11 @@ block subheader
                 a.kt-nav__link(href='#', @click="shippable")
                   i.kt-nav__link-icon.flaticon2-checkmark
                   span.kt-nav__link-text Chờ xuất kho
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="ship_release")
+                  i.kt-nav__link-icon.fa.fa-unlock
+                  span.kt-nav__link-text Nhả hàng
+              li.kt-nav__separator
               li.kt-nav__item
                 a.kt-nav__link(href='#', @click="line_cancel")
                   i.kt-nav__link-icon.fa.fa-ban
@@ -881,6 +888,9 @@ block script
                 l.unit = product.default_uom;
               }
               l.product_weight = product.weight;
+              if (!l.price){
+                l.price = product.list_price;
+              }
             }
           }
           this._check_availability([product.id]);
@@ -989,10 +999,10 @@ block script
             toastr.error(res.message);
           }
         },
-        async _ship(lines){
+        async _ship(lines, hold){
           if (this.busy) return;
           this.busy = true;
-          var res = await $fn.model.execute(this.modelId, 'ship', [this.model.id, lines, this.ship_opts]);
+          var res = await $fn.model.execute(this.modelId, hold ? 'hold' : 'ship', [this.model.id, lines, this.ship_opts]);
           this.busy = false;
           if (res.ok){
             toastr.success(res.message);
@@ -1006,6 +1016,10 @@ block script
           var lines = this.model.lines.filter(l => l.selected && l.status == 11);
           if (this.model.operation == 5){
             lines = this.model.lines.filter(l => l.selected && l.status == 1);
+          }else{
+            if (this.model.lines.find(l => l.selected && l.status == 1)){
+              return toastr.error('Không thể xuất kho dòng ở trạng thái mới');
+            }
           }
           if (lines.length == 0) 
           {
@@ -1022,6 +1036,10 @@ block script
           var lines = this.selected_lines().filter(l => l.selected && l.status == 11);
           if (this.model.operation == 5){
             lines = this.selected_lines().filter(l => l.selected && l.status == 1);
+          }else{
+            if (this.selected_lines().find(l => l.status == 1)){
+              return toastr.error('Không thể xuất kho dòng ở trạng thái mới');
+            }
           }
           if (lines.length == 0) 
           {
@@ -1032,6 +1050,31 @@ block script
             $("#dl_owner").modal('show');
           }else{
             this._ship(lines);
+          }
+        },
+        async ship_hold(){
+          var lines = this.selected_lines().filter(l => l.selected && l.status == 1);
+          if (lines.length == 0) 
+          {
+            return toastr.error('Hãy chọn dòng ở trạng thái mới để thực hiện');
+          }
+          this._ship(lines, true);
+        },
+        async ship_release(){
+          var lines = this.selected_lines().filter(l => l.selected && l.status == 9);
+          if (lines.length == 0) 
+          {
+            return toastr.error('Hãy chọn dòng ở trạng thái "Tạm giữ" để thực hiện');
+          }
+          if (this.busy) return;
+          this.busy = true;
+          var res = await $fn.model.execute(this.modelId, 'release', [lines]);
+          this.busy = false;
+          if (res.ok){
+            toastr.success(res.message);
+            this._read(this.model.id);
+          }else{
+            toastr.error(res.message);
           }
         },
         check: function(){
