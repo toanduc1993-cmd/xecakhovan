@@ -332,7 +332,16 @@ ctrl.export_excel = async function(req, res, next){
         if (payload.template){
             let template = await Print.findById(payload.template);
             template.template = path.resolve(path.join("./", template.template));
-            Print.printToRes(res, template, {rows: record}, {
+
+            let meta = {};
+            if (typeof Model[method + "_meta"] == 'function'){
+                meta = Model[method + "_meta"](...args);
+            }
+
+            Print.printToRes(res, template, {
+                rows: record,
+                meta
+            }, {
                 format: 'excel',
                 filename: `${encodeURIComponent(payload.filename)}-${moment().unix()}`
             })
