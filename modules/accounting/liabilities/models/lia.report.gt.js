@@ -1,5 +1,6 @@
 const core = require('template-core');
 const {DATATYPES, Model} = core.models;
+const moment = require('moment');
 
 const auth = require('../auth');
 const required = true;
@@ -73,7 +74,7 @@ class LiaReportGt01 extends Model {
         if (!date_domain){
             throw new Error('Invalid domain input. effective_date is missing');
         }else{
-            date = date_domain[2];
+            date = moment(date_domain[2]).toDate();
         }
         _domains.push(['effective_date', '<', date]);
         let _opts = Object.assign({}, opts);
