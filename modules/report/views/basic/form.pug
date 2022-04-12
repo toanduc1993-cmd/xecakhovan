@@ -309,7 +309,6 @@ block script
             if (d[1] == 'IN'){
               d[2] = d[2].split(',').map(v => v.trim()).filter(v => v != '')
             }
-            console.log(d);
             return d;
           });
           let d2 = this.filters.filter(f => f.value != '' && f.value != null && f.value != undefined).map(f => {
