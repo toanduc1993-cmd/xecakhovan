@@ -1140,6 +1140,16 @@ class WhInventory extends Model {
                 if (_line.status == this.line_status.SHIPPED.id){
                     update.qty_approved = remain;
                 }
+
+                let qty_box = null;
+                let qty_box_remain = null;
+                if (_line.qty_box > 0){
+                    let box_ratio = _line.qty_base / _line.qty_box;
+                    qty_box = round(remain / box_ratio, 2);
+                    qty_box_remain = _line.qty_box - qty_box;
+                    update.qty_box = qty_box;
+                }
+
                 lines_update.push(update);
                 let _new = Object.assign({}, _line);
                 delete _new.id;
@@ -1152,6 +1162,7 @@ class WhInventory extends Model {
                 _new.location = line.location;
                 _new.expired_date = line.expired_date;
                 _new.best_before_date = line.best_before_date;
+                _new.qty_box = qty_box_remain;
                 if (!_new.receive_date){
                     _new.receive_date = effective_date;
                 }
