@@ -397,10 +397,14 @@ block script
             }, {responseType: 'blob'}).then(function(res){
               vm.busy = false;
               res.blob().then((blob, e) => {
-                var link = document.createElement('a');
-                link.href = window.URL.createObjectURL(blob);
-                link.download = this.model.name + (format == 'pdf' ? '.pdf' : '.xlsx');
-                link.click();
+                if (format == 'print'){
+                  printJS(window.URL.createObjectURL(blob))
+                }else{
+                  var link = document.createElement('a');
+                  link.href = window.URL.createObjectURL(blob);
+                  link.download = this.model.name + (format == 'pdf' ? '.pdf' : '.xlsx');
+                  link.click();
+                }
               })
               toastr.clear();
           }).catch(function(res){

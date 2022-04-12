@@ -1338,9 +1338,9 @@ Vue.component("print-dialog", {
   template: `<span v-if="hastemplate"><button class="btn btn-icon btn-secondary" :title="title" @click="dialog=true"><i class="fa fa-print"></i></button>
   <el-dialog append-to-body :title="title" :visible.sync="dialog" width="30%"><div class="form-group"><select class="form-control" v-model="template">
   <option v-for="t in templates" :value="t.id">{{t.name}}</option></select></div><span class="dialog-footer" slot="footer">
-  <button class="btn btn-secondary" @click="cancel">Cancel</button><button class="btn btn-primary kt-margin-l-10" @click="_print(1)">Excel</button>
-  <button class="btn btn-primary kt-margin-l-10" @click="_print(2)">PDF</button>
-  <button class="btn btn-primary kt-margin-l-10" @click="_print(3)">Print</button></span></el-dialog>
+  <button class="btn btn-secondary" @click="cancel">Cancel</button><button class="btn btn-primary kt-margin-l-10" @click="_print('excel')">Excel</button>
+  <button class="btn btn-primary kt-margin-l-10" @click="_print('pdf')">PDF</button>
+  <button class="btn btn-primary kt-margin-l-10" @click="_print('print')">Print</button></span></el-dialog>
   </span>`,
   props: ['model', 'title', 'category', 'recordid', 'onprint', 'args'],
   data: function(){
@@ -1372,7 +1372,7 @@ Vue.component("print-dialog", {
     _print: function(f){
       toastr.info('Đang tải file, vui lòng chờ...')
       if (this.onprint && typeof this.onprint == 'function'){
-        return this.onprint(this.template, f == 2 ? 'pdf' : 'excel');
+        return this.onprint(this.template, f);
       }
       if (!this.recordid){return}
       var format = "excel";
@@ -1388,11 +1388,11 @@ Vue.component("print-dialog", {
       }
       const link = document.createElement('a');
       switch(f){
-        case 3: 
+        case 'print': 
         printJS(base_url + "&format=pdf");
         return;
         break;
-        case 2: 
+        case 'pdf': 
         format = "pdf";
         break;
         default:
