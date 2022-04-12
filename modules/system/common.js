@@ -342,7 +342,7 @@ ctrl.export_excel = async function(req, res, next){
                 rows: record,
                 meta
             }, {
-                format: 'excel',
+                format: payload.format,
                 filename: `${encodeURIComponent(payload.filename)}-${moment().unix()}`
             })
         }else{

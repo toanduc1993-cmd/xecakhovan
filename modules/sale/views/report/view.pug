@@ -392,6 +392,7 @@ block script
               template,
               columns: this.model.fields.filter(f => f.order > 0).map(f => {return {label: f.label, col: f.as}}),
               args: [this.domains, this.ds_options], 
+              format,
             }, {responseType: 'blob'}).then(function(res){
               vm.busy = false;
               res.blob().then((blob, e) => {
