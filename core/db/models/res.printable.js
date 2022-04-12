@@ -13,7 +13,7 @@ function parseValue(object, exp){
         while(parts.length > 0){
             let p = parts.shift();
             val = val[p];
-            if (val === undefined){
+            if (val === undefined || val === null){
                 return '';
             }
         }
