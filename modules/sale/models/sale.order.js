@@ -1251,9 +1251,9 @@ class SaleOrder extends Model {
         JOIN product ON line.product = product.id
         JOIN res_unit u ON line.unit = u.id
         JOIN wh_inventory inv ON line.inventory = inv.id
-        WHERE lia.sale_order = $1 AND (line.status = $2 OR line.status = $3)`;
+        WHERE lia.sale_order = $1 AND (line.status = $2 OR line.status = $3 OR line.status = $4)`;
 
-        let rs = await this.pool.query({text: sql, values: [order, 1, 11]});
+        let rs = await this.pool.query({text: sql, values: [order, 1, 11, 9]});
         return rs.rows;
     }
 
@@ -1402,6 +1402,9 @@ class SaleOrder extends Model {
             let _line = await OrderLine.findById(line.id);
             if (_line.order_id != order_id){
                 throw new Error("Invalid data");
+            }
+            if (_line.status == 9){
+                throw new Error('Không thể chỉnh sửa dòng đang tạm giữ hàng');
             }
             line.quantity = utils.round(line.quantity, 2);
             if (line.quantity > _line.quantity){
