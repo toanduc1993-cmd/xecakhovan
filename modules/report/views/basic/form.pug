@@ -428,12 +428,13 @@ block script
               columns: this.model.fields.filter(f => f.order > 0).map(f => {return {label: f.label, col: f.as}}),
               args: [this.domains, this.ds_options],
               format, 
+              filename: this.model.name,
             }, {responseType: 'blob'}).then(function(res){
               vm.busy = false;
               res.blob().then((blob, e) => {
                 var link = document.createElement('a');
                 link.href = window.URL.createObjectURL(blob);
-                link.download = this.model.name + '.xlsx';
+                link.download = this.model.name + (format == 'pdf' ? '.pdf' : '.xlsx');
                 link.click();
               })
               toastr.clear();
