@@ -1018,7 +1018,7 @@ Vue.component("datetime-picker", {
 })
 
 Vue.component("date-picker", {
-  template: '<div class="input-group date"><input ref="picker" :value="initial" type="text" class="form-control" readonly/><div class="input-group-append"><span class="input-group-text"><i class="la la-calendar glyphicon-th"></i></span></div></div>',
+  template: '<div class="input-group date"><input ref="picker" :value="initial" type="text" class="form-control"/><div class="input-group-append"><span class="input-group-text"><i class="la la-calendar glyphicon-th"></i></span></div></div>',
   props: ["value", "options"],
   data: function(){
     var initial = "";
