@@ -1869,7 +1869,9 @@ class WhInventory extends Model {
                 orderBy: 'id ASC',
                 includes: ['product', 'unit', 'location', 'loc_from'],
                 fields: ['wh_inventory_line.*', 'product.name', 'unit.display_name', 
-                'location.name', 'loc_from.name', 'product.code', 'unit.factor', 'unit.rate'
+                'location.name', 'loc_from.name', 'product.code', 'unit.factor', 
+                'unit.rate',
+                'product.weight',
             ]
             });
             if (record.destination_address){
