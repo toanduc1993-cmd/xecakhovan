@@ -215,7 +215,7 @@ ctrl.print = async function(req, res, next){
         printTemplate.template = path.resolve(path.join("./", printTemplate.template));
         print.printToRes(res, printTemplate, record, {
             format: req.query.format,
-            filename: `${encodeURIComponent(req.query.name || printTemplate.name)}-${record.code || record.name || record.id}`
+            filename: `${encodeURIComponent(req.query.name || printTemplate.name)}-${encodeURIComponent(record.code || record.name || record.id)}`
         })
     } catch (error) {
         res.cookie('dlid', req.query.dlid || req.query.id);

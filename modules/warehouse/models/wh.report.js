@@ -146,6 +146,16 @@ class WhReport extends Model {
             own = await Storer.findById(owner);
             names.push(own.name);
         }
+        names.push(moment().unix());
+
+        if (req.query.id == 'stockcard'){
+            let result = await this.stock_card(req.query);
+            return [{
+                items: result.items,
+                warehouse: wh,
+                name: names.join('-'), //use to create file name
+            }];
+        }
 
         if (opts.xnt){
             let {warehouse, start, end, category} = req.query;
@@ -263,7 +273,7 @@ class WhReport extends Model {
             }
             row.unit = cached[row.product];
         }
-        names.push(moment().unix());
+        
         return [{
             items: rows,
             warehouse: wh,

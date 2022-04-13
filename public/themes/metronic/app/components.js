@@ -1380,7 +1380,11 @@ Vue.component("print-dialog", {
       if (this.args){
         let extra = [];
         for(let arg in this.args){
-          extra.push(arg + '=' + this.args[arg]);
+          let val = this.args[arg];
+          if (val instanceof Date){
+            val = moment(val).format('YYYY-MM-DD HH:mm:ss')
+          }
+          extra.push(arg + '=' + val);
         }
         if (extra.length > 0){
           base_url += '&' + extra.join('&');
