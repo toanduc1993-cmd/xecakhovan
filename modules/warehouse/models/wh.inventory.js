@@ -633,7 +633,7 @@ class WhInventory extends Model {
                         _new_line.qty_base = line.qty_approved;
                         _new_line.qty_approved = line.qty_approved;
                         _new_line.quantity = line._approved;
-                        _new_line.status = this.line_status.SHIPPED.id;
+                        _new_line.status = this.line_status.PROPOSAL.id;
                         _new_line.loc_from = line.loc_from;
                         _new_line.qty_box = qty_box;
                         let rs = await this.lines().write(_new_line, {_client});
