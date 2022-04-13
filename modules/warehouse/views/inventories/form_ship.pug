@@ -1010,6 +1010,9 @@ block script
             $("#dl_owner").modal('hide');
           }else{
             toastr.error(res.message);
+            if (hold){
+              this._read(this.model.id);
+            }
           }
         },
         dlowner_ship(){
