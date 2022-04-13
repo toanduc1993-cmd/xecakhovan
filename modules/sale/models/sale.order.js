@@ -478,6 +478,7 @@ class SaleOrder extends Model {
             data.status = status.DRAFT;
             data.created_by = this.user.username;
             data.payment_status = payment_status.AWAIT;
+            data.support = this.user.party_id;
         }
         //
         if (!(await StorerUser.has_access(data.owner))){
