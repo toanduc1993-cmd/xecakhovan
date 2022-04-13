@@ -1056,10 +1056,14 @@ block script
           }
         },
         async ship_hold(){
-          var lines = this.selected_lines().filter(l => l.selected && (l.status == 1 || l.status == 11));
+          //13.4.2022: 
+          //Chỉ tạm giữ hàng chờ xuất kho.
+          //Không sửa lại
+          //http://project.ipcoms.vn/issues/6715
+          var lines = this.selected_lines().filter(l => l.selected && (l.status == 11));
           if (lines.length == 0) 
           {
-            return toastr.error('Hãy chọn dòng ở trạng thái mới hoặc chờ xuất kho để thực hiện');
+            return toastr.error('Hãy chọn dòng ở trạng thái chờ xuất kho để thực hiện');
           }
           this._ship(lines, true);
         },
