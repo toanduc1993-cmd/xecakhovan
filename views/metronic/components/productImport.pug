@@ -49,11 +49,14 @@ script.
                 row.product = products[row.code];
               }
               this.$emit('products', data.rows);
+              $(this.$refs.modal).modal('hide');
             }else{
               this.$emit('products', data.rows);
+              $(this.$refs.modal).modal('hide');
             }
           }).catch(res => {
             this.$emit('products', data.rows);
+            $(this.$refs.modal).modal('hide');
           })
         }).catch(res => {
           toastr.error('Error');
