@@ -96,6 +96,7 @@ tsvector_update_trigger(tsv, 'public.vn', name);
     permissions(){
         return {
             read: true,
+            from_codes: true,
             delete: auth.DELETE.id,
             get_units: true,
             write: auth.MANAGE.id
@@ -285,6 +286,22 @@ tsvector_update_trigger(tsv, 'public.vn', name);
             }
         }
         return records;
+    }
+
+    async from_codes(codes){
+        let result = {};
+        if (codes.length <= 100){
+            let products = await this.search([['code', 'IN', codes]]);
+            for(let p of products){
+                result[p.code] = p;
+            }
+        }else{
+            for(let code of codes){
+                let product = await this.first([['code', '=', code]]);
+                result[product.code] = product;
+            }
+        }
+        return result;
     }
 }
 

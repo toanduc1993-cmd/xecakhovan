@@ -1,3 +1,4 @@
+include /components/productImport
 script(type="text/x-tempalte", id="chinh_sach_ck")
   .row 
     .col 
@@ -18,6 +19,7 @@ script(type="text/x-tempalte", id="chinh_sach_ck")
             td 
               cleave.form-control.text-right(numeral="true", vnstyle="true", v-model.number="b_discount_rate")
             td
+              product-import(@products="on_import", message="Upload file excel với các cột sau:\n - code: Mã sản phẩm\n - discount_rate: % khuyến mãi")
           tr(v-for="item in config.products")
             td {{item.code}}
             td {{item.name}}
@@ -75,6 +77,17 @@ script.
     mounted(){
     },
     methods: {
+      on_import(products){
+        for(let product of products){
+          if (this.config.products.find(p => p.code == product.code)) continue;
+          this.config.products.push({
+            code: product.code, 
+            name: product.product.name, 
+            id: product.product.id,
+            discount_rate: product.discount_rate,
+          });
+        }
+      },
       product_select(p, b){
         this._product_obj = p;
       },

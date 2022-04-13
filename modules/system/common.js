@@ -474,7 +474,6 @@ ctrl.read_file = async function(req, res, next){
                     headers.push({field: cell, col: i});
                 }
             }
-            //read first 10 lines
             let rows = [];
             for(let i=1; i<=maxRow; i++){
                 let row = {};
