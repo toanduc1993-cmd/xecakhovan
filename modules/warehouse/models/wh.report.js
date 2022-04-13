@@ -255,7 +255,8 @@ class WhReport extends Model {
         SELECT 
             l.product, p.name, p.code, qty_instock, l.expired_date, w.code as location, s.name as owner,
             p.list_price,
-            wh.name as warehouse
+            wh.name as warehouse,
+            wh.code as warehouse_code,
         FROM l
         JOIN wh_location w ON l.location = w.id
         JOIN wh_warehouse wh ON w.warehouse = wh.id
