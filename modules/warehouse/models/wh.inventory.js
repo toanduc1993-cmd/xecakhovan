@@ -1682,7 +1682,9 @@ class WhInventory extends Model {
             line.qty_approved = 0;
             line.qty_instock = 0;
             let product = await Product.findById(line.product);
-            line.qty_box = round(line.qty_base / product.items_pre_box, 2);
+            if (product.items_pre_box > 0){
+                line.qty_box = round(line.qty_base / product.items_pre_box, 2);
+            }
         }
         let _client = options._client;
         let should_commit = true;
