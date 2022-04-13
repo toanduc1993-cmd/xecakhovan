@@ -711,6 +711,9 @@ class WhInventory extends Model {
         //try to ship each line. _fifo will make sure the instock is sufficient
         let _client = await this.pool.connect();
         try {
+            const LineOut = this.lines_out();
+            const Line = this.lines();
+            const Product = this.db.getModel('product');
             for(let line of lines){
                 try{
                     await _client.query("BEGIN");
@@ -791,6 +794,28 @@ class WhInventory extends Model {
                             //tu động lấy theo FIFO
                             await this._fifo(inv, _line, {_client});
                         }
+                    }
+
+                    //get the price.
+                    //truong hợp có nhiều giá?
+                    if (inv.operation == this.operations.INTERNAL.id &&
+                        !_line.price){
+                            //get price from sources
+                            let sources = await LineOut.search([['line', '=', _line.id]], {
+                                joins: [{
+                                    to: 'wh.inventory.line', as: 's', by: 'line_source'
+                                }],
+                                fields: ['*', 's.price']
+                            }, {_client});
+                            let cost = sources.reduce((prev, line) => {
+                                return prev + (line.quantity * line.s_price);
+                            }, 0);
+                            let price = cost / _line.qty_base;
+                            if (!price){
+                                let product = await Product.findById(_line.product);
+                                price = product.list_price;
+                            }
+                            await Line._write({id: _line.id, price}, {_client});
                     }
 
                     history.info.lines.push({id: _line.id, quantity: _line.qty_approved});
