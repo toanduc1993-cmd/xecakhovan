@@ -48,18 +48,19 @@ script.
               for(let row of data.rows){
                 row.product = products[row.code];
               }
-              this.$emit('products', data.rows);
+              if (data.rows.find(r => r.product === undefined)){
+                toastr.info('Một số dòng bị loại bỏ do không tìm được sản phẩm');
+              }
+              this.$emit('products', data.rows.filter(r => r.product));
               $(this.$refs.modal).modal('hide');
             }else{
-              this.$emit('products', data.rows);
-              $(this.$refs.modal).modal('hide');
+              toastr.error(res.body.message);
             }
           }).catch(res => {
-            this.$emit('products', data.rows);
-            $(this.$refs.modal).modal('hide');
+            toastr.error('Error: Lỗi khi lấy thông tin sản phẩm');
           })
         }).catch(res => {
-          toastr.error('Error');
+          toastr.error('Error: Lỗi khi thể tải file lên');
         });
       },
     }
