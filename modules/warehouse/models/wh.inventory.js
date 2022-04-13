@@ -1667,6 +1667,7 @@ class WhInventory extends Model {
             return l;
         });
         const Unit = this.db.getModel("res.unit");
+        const Product = this.db.getModel('product');
         //tự động chuyển sang chờ xuất kho?
         for(let line of new_lines){
             let unit = await Unit.findById(line.unit);
@@ -1680,6 +1681,8 @@ class WhInventory extends Model {
             }
             line.qty_approved = 0;
             line.qty_instock = 0;
+            let product = await Product.findById(line.product);
+            line.qty_box = round(line.qty_base / product.items_pre_box, 2);
         }
         let _client = options._client;
         let should_commit = true;
