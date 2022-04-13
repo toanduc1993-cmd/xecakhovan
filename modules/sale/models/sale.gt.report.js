@@ -16,6 +16,7 @@ class SaleGTReport extends Model {
             product_issue_type: {datatype: DATATYPES.INTEGER, label: "Mã vụ việc"},
             price: {datatype: DATATYPES.FLOAT, label: "Giá"},
             price_discounted: {datatype: DATATYPES.FLOAT, label: "Giá sau CK"},
+            owner: {datatype: DATATYPES.INTEGER, relationship: {model: 'wh.storer'}, label: "Chủ hàng"},
         }, db);
         this.name = "sale.gt.report";
     }
