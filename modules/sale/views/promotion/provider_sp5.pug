@@ -79,13 +79,17 @@ script.
     methods: {
       on_import(products){
         for(let product of products){
-          if (this.config.products.find(p => p.code == product.code)) continue;
-          this.config.products.push({
-            code: product.code, 
-            name: product.product.name, 
-            id: product.product.id,
-            discount_rate: product.discount_rate,
-          });
+          let current = this.config.products.find(p => p.code == product.code)
+          if (current){
+            current.discount_rate = product.discount_rate;
+          }else{
+            this.config.products.push({
+              code: product.code, 
+              name: product.product.name, 
+              id: product.product.id,
+              discount_rate: product.discount_rate,
+            });
+          }
         }
       },
       product_select(p, b){
