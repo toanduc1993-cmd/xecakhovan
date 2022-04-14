@@ -97,7 +97,7 @@ class WhReport extends Model {
             '|', ['i.status', '=', 1], ['i.status', '=', 11] //moi hoac cho xuat kho
         ]
         if (owner > 0){
-            domains.push(['v.owner', '=', owner]);
+            domains.push(['l.owner', '=', owner]);
         }
         if (category > 0){
             domains.push('|')
