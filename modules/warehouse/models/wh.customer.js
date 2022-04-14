@@ -53,7 +53,7 @@ class WhCustomer extends Model {
             let current_groups = await Group.search([['customer', '=', rs.id]]);
             for(let g of current_groups){
                 if (!args.groups.find(i => i.id == g.customer_group)){
-                    await Group.remove([['customer', '=', rs.id], ['customer_group', '=', p.customer_group]]);
+                    await Group.remove([['customer', '=', rs.id], ['customer_group', '=', g.customer_group]]);
                 }
             }
             for(let g of args.groups){
