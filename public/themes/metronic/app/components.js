@@ -400,6 +400,7 @@ Vue.component('model-search', {
     }
     return {
         busy: false,
+        req: null,
         val,
         items: []
     }
@@ -440,8 +441,6 @@ Vue.component('model-search', {
     },
     remoteSearch: function(query, domains){
       var vm = this;
-      if (this.busy) return;
-      this.busy = true;
       if (!domains){
         domains = this.domains;
       }
@@ -459,8 +458,13 @@ Vue.component('model-search', {
           payload.args[0] = domains;
         }
       }
-      this.$http.post(resources.EXECUTE, payload).then(function (res) {
-        vm.busy = false;
+      this.$http.post(resources.EXECUTE, payload, {
+        before: function(req){
+          if (vm.req){
+            vm.req.abort();
+          }
+          vm.req = req;
+      }}).then(function (res) {
         if (res.body.ok){
           vm.items = res.body.result;
         }else{
@@ -470,7 +474,6 @@ Vue.component('model-search', {
           vm.items.unshift(vm.default);
         }
       }, function (res) {
-        vm.busy = false;
       })
     }
   }
