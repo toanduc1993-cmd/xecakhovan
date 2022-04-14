@@ -115,6 +115,7 @@ script.
         this.$refs.el.focus();
       },
       remoteSearch: function(query, domains){
+        this.busy = true;
         var vm = this;
         if (!domains){
           domains = this.domains;
@@ -141,6 +142,7 @@ script.
             vm.req = req;
           }
         }).then(function (res) {
+          vm.busy = false;
           if (res.body.ok){
             vm.items = res.body.result;
           }else{
@@ -150,6 +152,7 @@ script.
             vm.items.unshift(vm.default);
           }
         }, function (res) {
+          vm.busy = false;
         })
       }
     }
