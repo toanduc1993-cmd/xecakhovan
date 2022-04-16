@@ -524,7 +524,7 @@ class Model {
                     data[column] = parseFloat(data[column]); break;
                 case DATATYPES.TIMESTAMPTZ:
                     if (data[column] && !moment(data[column]).isValid()) {
-                        throw new Error(`"${label}" không đúng địng dạng`);
+                        throw new Error(`"${label}" không đúng định dạng`);
                     }
                     break;
                 case DATATYPES.BOOLEAN:
