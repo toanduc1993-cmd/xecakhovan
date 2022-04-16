@@ -526,6 +526,9 @@ class Model {
                     if (data[column] && !moment(data[column]).isValid()) {
                         throw new Error(`"${label}" không đúng định dạng`);
                     }
+                    if (!data[column]){
+                        delete data[column];
+                    }
                     break;
                 case DATATYPES.BOOLEAN:
                     if (typeof data[column] === 'string'){
