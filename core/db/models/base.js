@@ -523,7 +523,7 @@ class Model {
                     }
                     data[column] = parseFloat(data[column]); break;
                 case DATATYPES.TIMESTAMPTZ:
-                    if (!moment(data[column]).isValid()) {
+                    if (data[column] && !moment(data[column]).isValid()) {
                         throw new Error(`"${label}" không đúng địng dạng`);
                     }
                     break;
