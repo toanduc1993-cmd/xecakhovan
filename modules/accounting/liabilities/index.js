@@ -21,6 +21,7 @@ var root = {
         'lia.supplier.payment_detail',
         'lia.supplier.liabilities',
         'lia.supplier',
+        'lia.report.gt',
     ]
 };
 root.install = async function(db){

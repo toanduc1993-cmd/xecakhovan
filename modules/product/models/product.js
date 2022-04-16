@@ -48,6 +48,8 @@ class Product extends Model {
             description: {datatype: DATATYPES.TEXT, label: "Mô tả"},
             tsv: {datatype: DATATYPES.TSVECTOR, label: "Text search", computed: true, importable: false},
             vat: {datatype: DATATYPES.PERCENT, label: 'VAT', default: 10},
+            //phuc vu rieng btcom
+            items_per_box: {datatype: DATATYPES.INTEGER, label: "Quy cách", default: 0},
         }, db)
     }
     async init(){
@@ -94,6 +96,7 @@ tsvector_update_trigger(tsv, 'public.vn', name);
     permissions(){
         return {
             read: true,
+            from_codes: true,
             delete: auth.DELETE.id,
             get_units: true,
             write: auth.MANAGE.id
@@ -176,14 +179,19 @@ tsvector_update_trigger(tsv, 'public.vn', name);
         }
         let units = await this.units().search([['product', '=', product]], {
             includes: ['unit'],
-            fields: ['unit.id', 'unit.display_name', 'unit.factor', 'unit.rate']
+            fields: ['unit.id', 'unit.display_name', 'unit.factor', 'unit.rate', 'unit.precision']
         });
         return units.map(u => {
-            u.id = u.unit_id;
-            u.name = u.unit_display_name;
-            u.factor = u.unit_factor;
-            u.rate = u.unit_rate;
-            return u;
+            if (u.unit_factor > 1){
+                u.unit_display_name += ` (x${u.unit_factor})`;
+            }
+            return {
+                id: u.unit_id,
+                name: u.unit_display_name,
+                factor: u.unit_factor,
+                rate: u.unit_rate,
+                precision: u.unit_precision,
+            };
         })
     }
 
@@ -278,6 +286,22 @@ tsvector_update_trigger(tsv, 'public.vn', name);
             }
         }
         return records;
+    }
+
+    async from_codes(codes){
+        let result = {};
+        if (codes.length <= 100){
+            let products = await this.search([['code', 'IN', codes]]);
+            for(let p of products){
+                result[p.code] = p;
+            }
+        }else{
+            for(let code of codes){
+                let product = await this.first([['code', '=', code]]);
+                result[product.code] = product;
+            }
+        }
+        return result;
     }
 }
 

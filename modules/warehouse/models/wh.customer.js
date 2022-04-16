@@ -19,7 +19,7 @@ class WhCustomer extends Model {
 
     permissions(){
         return {
-            read: auth.VIEW.id,
+            read: auth.CUST_VIEW.id,
             write: auth.CUST_WRITE.id,
             sync_kiotviet: auth.MANAGE.id,
         }
@@ -46,13 +46,40 @@ class WhCustomer extends Model {
             }while(exist > 0)
             
         }
-        return super.write(args, options);
+        let rs = await super.write(args, options);
+        if (args.groups){
+            //add new groups.
+            const Group = this.db.getModel('sale.customer.group.member');
+            let current_groups = await Group.search([['customer', '=', rs.id]]);
+            for(let g of current_groups){
+                if (!args.groups.find(i => i.id == g.customer_group)){
+                    await Group.remove([['customer', '=', rs.id], ['customer_group', '=', g.customer_group]]);
+                }
+            }
+            for(let g of args.groups){
+                if (!current_groups.find(i => i.customer_group == g.id)){
+                    await Group.write({customer: rs.id, customer_group: g.id});
+                }
+            }
+        }
+
+        return rs;
     }
 
     async search(domains, options){
         let rs = await super.search(domains, options);
         for(let r of rs){
             r.display_label = '['+r.code + '] ' + r.name + ( r.contact_number ? ' / ' + r.contact_number : '');
+        }
+        return rs;
+    }
+
+    async read(domains, options){
+        let rs = await this.search(domains, options);
+        const Group = this.db.getModel('sale.customer.group.member');
+        for(let r of rs){
+            let groups = await Group.read([['customer', '=', r.id]]);
+            r.groups = groups.map(g => {return {id: g.customer_group}});
         }
         return rs;
     }

@@ -1,0 +1,202 @@
+script(type="text/x-tempalte", id="mua_sp_tang_sp")
+  .row 
+    .col 
+      table.table.table-striped.table-hover
+        thead.my-datatable__head
+          tr.heading(role='row')
+            th Mã Sản phẩm 
+            th Tên      
+            th       
+        tbody
+          tr 
+            td(colspan="3")
+              .input-group 
+                model-search.form-control(model="product", label="display_name", @change="product_select", v-model="b_product")
+                .input-group-append
+                  button.btn.btn-primary(@click="product_add") Thêm
+          tr(v-for="item in config.products")
+            td {{item.code}}
+            td {{item.name}}
+            td 
+              a(href="javascript:;", @click="product_del(item)") Xóa
+    .col
+      .form-group
+        label Tặng sản phẩm
+        model-search(model="product", label="display_name", v-model="config.product", @change="onchange")
+      .form-group 
+        label Đơn vị tính
+        model-select(model="product", v-model="config.unit", :domains="config.product", 
+          @change="unit_change",
+          method="get_units", label="name")
+      .form-group 
+        label Điều kiện hưởng khuyến mãi
+        div(class="kt-radio-inline")
+          label.kt-radio
+            input(type="radio", name="domain", v-model="config.domain", value="value", @change="onchange")
+            | Mua đủ giá trị 
+            span
+          label.kt-radio
+            input(type="radio", name="domain", v-model="config.domain", value="quantity", @change="onchange")
+            | Mua đủ số lượng 
+            span
+      .form-group 
+        label Giá trị khuyến mãi
+        div(class="kt-radio-inline")
+          label.kt-radio
+            input(type="radio", name="promo", v-model="config.promo", value="rate", @change="onchange")
+            | Theo tỉ lệ  
+            span
+          label.kt-radio
+            input(type="radio", name="promo", v-model="config.promo", value="step", @change="onchange")
+            | Theo bậc 
+            span
+          label.kt-radio
+            input(type="radio", name="promo", v-model="config.promo", value="step_rate", @change="onchange")
+            | Theo bậc có tỉ lệ
+            span
+      .form-group(v-show="config.promo == 'step_rate'") 
+        label Nâng cao
+        div(class="kt-radio-inline")
+          label.kt-checkbox.kt-checkbox--brand
+            input(type="checkbox", v-model="config.use_last_step", @change="onchange")
+            | Chỉ áp dụng bậc cao nhất
+            span
+      .form-group(v-show="config.promo == 'rate'") 
+        .row 
+          .col 
+            .input-group 
+              .input-group-prepend 
+                span.input-group-text Tặng
+              cleave.form-control(numeral="true", v-model="config.rate_get", @change="onchange")
+              .input-group-append
+                span.input-group-text {{unit_name}}
+          .col
+            .input-group 
+              .input-group-prepend 
+                span.input-group-text Khi mua
+              cleave.form-control(numeral="true", v-model="config.rate_buy", @change="onchange")
+              .input-group-append
+                span.input-group-text {{buy_unit}}
+      .form-group(v-show="config.promo == 'step'") 
+        table.table.table-striped.table-hover
+          thead.my-datatable__head
+            tr.heading(role='row')
+              th Mua &gt;= 
+              th Tặng      
+              th       
+          tbody
+            tr(v-for="item,i in config.steps")
+              td.editable 
+                cleave.form-control(numeral="true", v-model="item.step", @change="onchange")
+              td.editable 
+                cleave.form-control(numeral="true", v-model="item.quantity", @change="onchange")
+              td 
+                a(href="javascript:;", @click="step_del(i)") Xóa
+      .form-group(v-show="config.promo == 'step_rate'") 
+        table.table.table-striped.table-hover
+          thead.my-datatable__head
+            tr.heading(role='row')
+              th Mua &gt;= 
+              th Tặng
+              th Khi mua      
+              th       
+          tbody
+            tr(v-for="item,i in config.steps")
+              td.editable 
+                cleave.form-control(numeral="true", v-model="item.step", @change="onchange")
+              td.editable 
+                cleave.form-control(numeral="true", v-model="item.quantity", @change="onchange")
+              td.editable 
+                cleave.form-control(numeral="true", v-model="item.quantity_buy", @change="onchange")
+              td 
+                a(href="javascript:;", @click="step_del(i)") Xóa
+        button.btn.btn-primary(@click="step_add") Thêm
+
+script.
+  Vue.component('mua_sp_tang_sp', {
+    template: '#mua_sp_tang_sp',
+    props: {
+      value: {type: Object},
+    },
+    data: function(){
+      return {
+        b_product: 0,
+        _product_obj: null,
+        unit_name: 'Cái',
+        config: Object.assign({
+          products: [],
+          product: 0,
+          unit: 0,
+          domain: 'value',
+          promo: 'rate',
+          steps: [{step: 0, quantity: 1, quantity_buy: 1}],
+          rate_buy: 1,
+          rate_get: 0,
+          use_last_step: false,
+        }, this.value),
+      }
+    },
+    watch: {
+      value: function(val){
+        this.config = Object.assign({
+          products: [],
+          product: 0,
+          unit: 0,
+          domain: 'value',
+          promo: 'rate',
+          steps: [{step: 0, quantity: 1, quantity_buy: 1}],
+          rate_buy: 1,
+          rate_get: 0,
+          use_last_step: false,
+        }, val);
+      }
+    },
+    computed: {
+      buy_unit(){
+        return this.config.domain == 'value' ? 'vnđ' : 'Cái/Chiếc'
+      }
+    },
+    mounted(){
+    },
+    methods: {
+      product_select(p, b){
+        this._product_obj = p;
+      },
+      product_add(){
+        if (!this._product_obj) return;
+        if (!this.config.products){
+          this.config.products = [];
+        }
+        if (this.config.products.find(p => p.code == this._product_obj.code)) return;
+        this.config.products.push({code: this._product_obj.code, name: this._product_obj.name, id: this._product_obj.id});
+        this.b_product = null;
+        this._product_obj = null;
+        this.onchange();
+      },
+      product_del(item){
+        this.config.products = this.config.products.filter(p => p.code != item.code);
+        this.onchange();
+      },
+      unit_change(unit){
+        this.unit_name = unit.name;
+        this.onchange();
+      },
+      step_add(){
+        if (!this.config.steps){
+          this.config.steps = [];
+        }
+        this.config.steps.push({step: 0, quantity: 1, quantity_buy: 1});
+        this.onchange();
+      },
+      step_del(i){
+        this.config.steps.splice(i, 1);
+        this.onchange();
+      },
+      onchange(){
+        this.$emit('input', this.config);
+      },
+      onclick(ev){
+        this.$emit('click', ev);
+      }
+    }
+  })

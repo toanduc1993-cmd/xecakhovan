@@ -1,0 +1,41 @@
+script(type="text/x-template", id="tplFilterInput")
+  span
+    input.form-control(v-if="args.inputtype=='text'", v-model="val", @change="onchange")
+    model-select.form-control(:model="args.model", v-if="args.inputtype=='select'", 
+      v-model="val", @change="onchange", 
+      :method="args.model_method",
+      :label="args.model_label")
+    model-search.form-control(:model="args.model", v-if="args.inputtype=='search'", 
+      v-model="val", @change="onchange", 
+      :method="args.model_method",
+      :label="args.model_label")
+script.
+  Vue.component('filter-input', {
+    template: '#tplFilterInput',
+    props: {
+      value: {},
+      placeholder: {},
+      type: {type: String, default: 'text'},
+    },
+    data: function () {
+      return {
+        val: ''
+      }
+    },
+    computed: {
+      args(){
+        let [inputtype, model, ...args] = this.type.split(':').map(t => t.trim())
+        return {
+          inputtype,
+          model,
+          model_label: args[0] || 'name',
+          model_method: args[1] || 'search',
+        }
+      }
+    },
+    methods: {
+      onchange(val, ac){
+        this.$emit('input', this.val);
+      }
+    }
+  })

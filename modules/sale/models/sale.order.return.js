@@ -1,5 +1,6 @@
 const core = require('template-core');
 const { DATATYPES, Model } = core.models;
+const numeral = require('numeral');
 
 const auth = require('../auth');
 const required = true;
@@ -158,11 +159,20 @@ class SaleOrderReturn extends Model {
         const Order = this.db.getModel('sale.order', this.context);
         const Payment = this.db.getModel('lia.customer.payment');
         const PaymentDetail = this.db.getModel('lia.customer.payment_detail');
+        const History = this.db.getModel('sale.order.history');
         const Notes = this.db.getModel('res.notes', this.context);
         let lines = data.lines;
         if (!data.paid) data.paid = 0;
         data.amount = core.utils.round(data.amount, 2);
         data.paid = core.utils.round(data.paid, 2);
+
+        let temps = await Line.search([['order_id', '=', data.order_id], ['inventory', '=', data.inventory], ['o.status', '<>', 2]],
+        {
+            fields: ['sale_order_return_line.*', 'o.status'],
+            joins: [
+              {to: 'sale.order.return', by: 'order_return_id', as: 'o'},
+            ],
+        });
 
         if (!lines) {
             let order = await super.write(data);
@@ -175,6 +185,24 @@ class SaleOrderReturn extends Model {
                 //dot not allow to edit
                 throw new Error("cannot edit");
             }
+            
+            // Validate lines
+            let quantity_returned = 0;
+            for(let i of lines){
+                for(let j of temps){
+                    if(i.product == j.product
+                    && i.price == j.price
+                    && i.discount == j.discount){
+                        quantity_returned += j.quantity_return;
+                    };
+                }
+                if(i.quantity_return > i.quantity - quantity_returned || i.quantity_return <=0){
+                    throw new Error('Invalid quantity_return')
+                }
+                quantity_returned = 0;
+            }
+
+
             let _client = await this.pool.connect();
             const sale_order = await Order.findById(data.order_id);
             try {
@@ -236,7 +264,14 @@ class SaleOrderReturn extends Model {
                     let lia = await SaleLia.first([['inventory', '=', data.inventory]]);
                     let can_be_use = Math.min(remain, core.utils.round(lia.amount - lia.collected_amount, 2));
                     if (can_be_use > 0) {
-                        await Order._increase_payment(_client, data.order_id, can_be_use);
+                        await History.write({
+                            order_id: data.order_id,
+                            category: 'order.return',
+                            action: 'Trả hàng trị giá ' + numeral(can_be_use).format('0,0.00') + '₫',
+                            who: this.user.username,
+                            info: {amount: can_be_use, notes: data.code}
+                        }, {_client});
+                        await Order._increase_receivable(_client, data.order_id, -can_be_use);
                         await SaleLia._increase_payment(_client, lia.id, can_be_use);
                         await super.write({
                             id: order_return.id,
@@ -283,7 +318,10 @@ class SaleOrderReturn extends Model {
 
             if (order_return.subtract_amount > 0){
                 let lia = await SaleLia.first([['inventory', '=', order_return.inventory]]);
-                await Order._increase_payment(_client, order_return.order_id, -order_return.subtract_amount);
+                //tăng lại giá trị phải thu của đơn hàng
+                //vì khi trả hàng thì giảm giá trị phải thu.
+                //trước đây là thay đổi số tiền đã thu.
+                await Order._increase_receivable(_client, order_return.order_id, order_return.subtract_amount);
                 await SaleLia._increase_payment(_client, lia.id, -order_return.subtract_amount);
             }
             await Notes.write({

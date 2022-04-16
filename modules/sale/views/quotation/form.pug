@@ -58,13 +58,14 @@ block main
                 #kt_tabs_1.tab-pane.active(role='tabpanel')
                   .form-group
                     label Chủ hàng
-                    model-select(model="wh.storer", v-model="model.owner", label="name", default="only")
+                    model-select(model="wh.storer", v-model="model.owner", label="name", default="only", @change="update_liabilities")
                   .form-group
                     label Bảng giá
                     model-select(model="sale.price", method="for_owner", v-model="model.sale_price", label="name", :domains="sale_price_domains", @change="on_saleprice_change")
                   .form-group
-                    label Khách hàng
-                    customer-quick-create(model="wh.customer", v-model="model.customer", label="display_label")
+                    label Khách hàng &nbsp;
+                      span(v-show="customer_lia !== false") (Công nợ: {{customer_lia | number}}₫)
+                    customer-quick-create(model="wh.customer", v-model="model.customer", label="display_label", @change="update_liabilities")
                   .form-group
                     label Hiệu lực trong vòng (ngày)
                     input.form-control(type="text", v-model.number="model.effective_days")
@@ -163,7 +164,36 @@ block main
                         v-if="editable"
                         @click="item.edit = true", title="Cập nhật")
                           i.la.la-edit
-                 
+                tbody
+                  tr
+                    td
+                    td(colspan="7")
+                      strong Tổng giá trị hàng hóa
+                    td.text-right 
+                      strong
+                    td
+                    td
+                    td.text-right
+                      strong {{$fn.format.money(total_cost_include_discount)}}
+                    td
+                  tr
+                    td
+                    td(colspan="7") Khuyến mãi
+                    td
+                    td
+                    td
+                    td.text-right {{$fn.format.money(-sum_discount)}}
+                    td
+                  tr
+                    td
+                    td(colspan="7")
+                      strong Tổng thu
+                    td
+                    td
+                    td
+                    td.text-right
+                      strong {{$fn.format.money(total_cost_include_discount - sum_discount)}}
+                    td
             .row
               .col-4 
                 .form-group
@@ -253,6 +283,7 @@ block script
         sale_price: {},
         showAddLine: false,
         show_discount_percent: true,
+        customer_lia: false,
       },
       computed: {
         editable(){
@@ -274,6 +305,36 @@ block script
             return [[['salable', '=', true]], {sale_price: this.model.sale_price, limit: 25, owner: this.model.owner}]
           }
           return args;
+        },
+        total_discount(){
+          return $fn.round(this.model.lines.reduce((prev, curr) => { return prev + curr.discount}, 0), 2);
+        },
+        total_cost(){
+          let cost = this.model.lines.reduce((prev, item) => { 
+            let t = item.quantity * (item.price) * (1+item.vat/100);
+            return prev + (isNaN(t) ? 0 : t);
+          }, 0);
+          return $fn.round(cost, 2);
+        },
+        total_cost_include_discount(){
+          let cost = this.model.lines.reduce((prev, item) => { 
+            let t = item.quantity * (item.price - item.discount) * (1+item.vat/100);
+            return prev + (isNaN(t) ? 0 : t);
+          }, 0);
+          return $fn.round(cost, 2);
+        },
+        sum_discount(){
+          if (this.model.discount_rate > 0){
+            let cost = this.model.lines.reduce((prev, item) => { 
+              let t = item.quantity * (item.price - item.discount) * (1+item.vat/100);
+              if (isNaN(t)){
+                return prev;
+              }
+              return prev + t;
+            }, 0);
+            this.model.discount = $fn.round(this.model.discount_rate * cost / 100, 2);
+          }
+          return $fn.round(this.model.discount, 2);
         },
       },
       created: function(){
@@ -341,6 +402,13 @@ block script
         },
         on_saleprice_change(sp, m){
           this.sale_price = sp;
+        },
+        update_liabilities(){
+          this.$execute('lia.customer', 'liabilities', [this.model.customer, this.model.owner]).then(res => {
+          if (res.body.ok){
+            this.customer_lia = res.body.result.liabilities;
+          }
+        })
         },
         cost(item){
           if (item.discount_rate > 0){
@@ -512,6 +580,7 @@ block script
                 self.show_discount_percent = false;
               }
               self.check_availability();
+              self.update_liabilities();
             }).catch(res => {
               console.log(res);
             })

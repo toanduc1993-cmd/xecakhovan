@@ -18,6 +18,7 @@ class SaleOrderLine extends Model {
             issued: {datatype: DATATYPES.FLOAT, label: 'Đã xuất', default: 0},
             owner: {datatype: DATATYPES.INTEGER, required, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
             unit: {datatype: DATATYPES.INTEGER, required, label: "Đơn vị tính", relationship: {model: 'res.unit'}},
+            promotion_status: {datatype: DATATYPES.INTEGER, label: 'TTKM', default: 0},
         }, db);
     }
 

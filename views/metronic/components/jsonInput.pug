@@ -1,0 +1,26 @@
+script(type="text/x-template", id="tplJSONInput")
+  textarea(rows="10", v-model="val", @change="onchange")
+script.
+  Vue.component('json-input', {
+    template: '#tplJSONInput',
+    props: {
+      value: {type: Object, default: {}},
+    },
+    data: function () {
+      return {
+        val: JSON.stringify(this.value)
+      }
+    },
+    watch: {
+      value: function(val){
+        this.val = JSON.stringify(val, null, 2);
+      }
+    },
+    methods: {
+      onchange(){
+        let val = JSON.parse(this.val)
+        this.$emit('input', val);
+        this.$emit('change', val);
+      },
+    }
+  })

@@ -1,0 +1,188 @@
+const BtcomV3 = require("../../services/btcom_v3");
+
+var btcomv3;
+const V3_DA_XUAT_KHO = 14;
+const V3_DA_NHAN_HANG = 18;
+const root = {
+    listen: async function(db){
+        btcomv3 = new BtcomV3(db.app.config.btcom_v3);
+        async function on_inventory_status_changed(data){
+            if (data.meta.changed.includes('status')){
+                try {
+                    const Inv = db.getModel('wh.inventory', {user: {username: 'system', admin: true}});
+                    let inv = await Inv.findById(data.id);
+                    if (inv.status == Inv.statuses.SHIPPED.id){
+                        if (inv.meta && inv.meta.btcom_v3_code){
+                            //ycxk xuất phát từ v3. chỉ xác nhận mà thôi.
+                            btcomv3.confirm_issue({
+                                code: inv.meta.btcom_v3_code,
+                                notes: inv.notes,
+                                meta: {
+                                    user: data.meta.user
+                                }
+                            })
+                        } else {
+                            //xuat tra hang
+                            const Setting = db.getModel("res.setting");
+                            const InvLine = db.getModel("wh.inventory.line");
+                            const owner = await Setting.readInt("btcom.v3.owner", 0);
+                            if (inv.owner == owner){
+                                let lines = await InvLine.search([
+                                        ['inventory', '=', inv.id],
+                                        ['status', '=', InvLine.statuses.SHIPPED.id]
+                                    ], {
+                                    includes: ['product'],
+                                    fields: ['*', 'product.code']
+                                });
+                                if (inv.type == 23){
+                                    if (inv.meta.return_from){
+                                        let oinv = await Inv.findById(inv.meta.return_from);
+                                        btcomv3.modify_receive({
+                                            code: oinv.meta.btcom_v3_receive_code,
+                                            ref: inv.code,
+                                            notes: inv.notes,
+                                            destination: inv.destination,
+                                            items: lines.map(l => {
+                                                return {
+                                                    product_code: l.product_code,
+                                                    price: l.price,
+                                                    quantity: l.qty_base
+                                                }
+                                            }),
+                                            meta: {
+                                                user: data.meta.user
+                                            }
+                                        }).then(res => {
+                                            if (res.ok){
+                                                if (!inv.meta){
+                                                    inv.meta = {};
+                                                }
+                                                return Inv._write({
+                                                    id: inv.id,
+                                                    meta: Object.assign(inv.meta, {btcom_v3_code: res.code})
+                                                })
+                                            }else{
+                                                db.log('system', 'Push v3.btcom Error', 'v3.btcom.error', res, inv.id);
+                                            }
+                                        })
+                                    }
+                                }else {
+                                    //chi lay duoc chu hang cuoi cung ma thoi.
+                                    let destination_code = 'TONGKHOAO';
+                                    let destination = null;
+                                    let status = V3_DA_XUAT_KHO;
+                                    if (inv.operation == Inv.operations.INTERNAL.id){
+                                        destination = inv.destination;
+                                        destination_code = null;
+                                    }else if (inv.meta && inv.meta.received_owner){
+                                        //day la truong hop doi chu hang.
+                                        const Storer = db.getModel("wh.storer", {user: {username: 'system', admin: true}});
+                                        const Owner = await Storer.findById(inv.meta.received_owner);
+                                        destination_code = 'KHOAO_' + Owner.code;
+                                        status = V3_DA_NHAN_HANG;
+                                    }
+                                    /**
+                                     * Notes: truong hợp đổi chủ hàng thì trạng thái phiếu cần là đã nhận
+                                     * trường hợp xuất điều chuyển bt thì trạng thái là đã xuất kho hàng đi đường.
+                                     * trường hợp điều chuyển bình thường thì kho truyền cả kho đích và bên v3 sẽ lấy map
+                                     */
+                                    btcomv3.create_issue({
+                                        ref: inv.code,
+                                        notes: inv.code + " " + (inv.notes || ''),
+                                        source: inv.source,
+                                        destination,
+                                        destination_code,
+                                        status,
+                                        items: lines.map(l => {
+                                            return {
+                                                product_code: l.product_code,
+                                                price: l.price,
+                                                quantity: l.qty_base
+                                            }
+                                        }),
+                                        meta: {
+                                            user: data.meta.user
+                                        }
+                                    }).then(res => {
+                                        if (res.ok){
+                                            if (!inv.meta){
+                                                inv.meta = {};
+                                            }
+                                            return Inv._write({
+                                                id: inv.id,
+                                                meta: Object.assign(inv.meta, {btcom_v3_code: res.code})
+                                            })
+                                        }else{
+                                            db.log('system', 'Push v3.btcom Error', 'v3.btcom.error', res, inv.id);
+                                        }
+                                    })
+                                }
+                            }
+                        }
+                    }else if (inv.status == Inv.statuses.COMPLETED.id){
+                        if (inv.meta && inv.meta.btcom_v3_code){
+                            //cac đơn xuất phát từ v3
+                            btcomv3.confirm_received({
+                                code: inv.meta.btcom_v3_code,
+                                notes: inv.notes,
+                                meta: {
+                                    user: data.meta.user
+                                }
+                            })
+                        } else{
+                            //các đơn không xuất phát từ v3
+                            //type == 10: chi nhap kho ton kho
+                            if (inv.operation == Inv.operations.RECEIVE.id){
+                                const Setting = db.getModel("res.setting");
+                                const InvLine = db.getModel("wh.inventory.line");
+                                let owner = await Setting.readInt("btcom.v3.owner", 0);
+                                if (inv.owner == owner){
+                                    let lines = await InvLine.search([
+                                            ['inventory', '=', inv.id],
+                                            ['status', '=', InvLine.statuses.RECEIVED.id]
+                                        ], {
+                                        includes: ['product'],
+                                        fields: ['*', 'product.code']
+                                    });
+                                    btcomv3.create_receive({
+                                        code: inv.code,
+                                        notes: inv.code + " " + (inv.notes || ""),
+                                        destination: inv.destination,
+                                        items: lines.map(l => {
+                                            return {
+                                                product_code: l.product_code,
+                                                price: l.price,
+                                                quantity: l.qty_base
+                                            }
+                                        }),
+                                        meta: {
+                                            user: data.meta.user
+                                        }
+                                    }).then(res => {
+                                        if (res.ok){
+                                            if (!inv.meta){
+                                                inv.meta = {};
+                                            }
+                                            return Inv._write({
+                                                id: inv.id,
+                                                meta: Object.assign(inv.meta, {btcom_v3_receive_code: res.code})
+                                            })
+                                        }else{
+                                            db.log('system', 'Push v3.btcom Error', 'v3.btcom.error', res, inv.id);
+                                        }
+                                    })
+                                }
+                            }
+                        }
+                    }
+
+                } catch (error) {
+                    console.log(error);
+                }
+            }
+        }
+        db.on('wh.inventory:update', on_inventory_status_changed);
+    }
+}
+
+module.exports = root;

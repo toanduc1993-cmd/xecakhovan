@@ -266,7 +266,7 @@ Vue.component('search-box', {
 
 var __select_cached = {};
 Vue.component('model-select', {
-  template: '<el-select v-model="val" filterable :loading="busy" :placeholder="placeholder" clearable="true" :value-key="valueKey" :disabled="readonly" @change="onChange"><el-option v-for="item in items" :key="item[valueKey]" :label="item[label]" :value="item"></el-option></el-select>',
+  template: '<el-select v-model="val" filterable :multiple="multiple" :loading="busy" :placeholder="placeholder" clearable="true" :value-key="valueKey" :disabled="readonly" @change="onChange"><el-option v-for="item in items" :key="item[valueKey]" :label="item[label]" :value="item"></el-option></el-select>',
   props: {
     value: {},
     model: {},
@@ -278,10 +278,13 @@ Vue.component('model-select', {
     valueKey: {default: 'id'},
     domains: {default: []},
     options: {default: {}},
+    multiple: {type: Boolean, default: false},
   },
   data: function () {
       var val = {};
-      if (this.value) {
+      if (this.multiple){
+        val = this.value;
+      }else if (this.value) {
           val.id = parseInt(this.value);
       }
       return {
@@ -296,9 +299,13 @@ Vue.component('model-select', {
   },
   watch: {
       value: function(val){
-        var v = {};
-        v[this.valueKey] = val;
-        this.val = v;
+        if (this.multiple){
+          this.val = val;
+        }else{
+          var v = {};
+          v[this.valueKey] = val;
+          this.val = v;  
+        }
       },
       domains: function(val){
         //bo check vi neu check thi cho chon dia chi k chay
@@ -311,7 +318,12 @@ Vue.component('model-select', {
   },
   methods: {
       onChange: function () {
-        this.$emit('input', this.val[this.valueKey]);
+        if (this.multiple){
+          this.$emit('input', this.val);
+        }else{
+          this.$emit('input', this.val[this.valueKey]);
+        }
+        
         this.$emit('change', this.val, this.model);
       },
       remoteSearch: function(query){
@@ -367,7 +379,7 @@ Vue.component('model-select', {
   }
 })
 Vue.component('model-search', {
-  template: '<el-select v-model="val" ref="el" :disabled="disabled" clearable="true" @blur="onblur" filterable remote :remote-method="remoteSearch" :loading="busy" :placeholder="placeholder" value-key="id" @change="onChange"><el-option v-for="item in items" :key="item.id" :label="item[label]" :value="item"></el-option></el-select>',
+  template: '<el-select v-model="val" ref="el" :multiple="multiple" :disabled="disabled" clearable="true" @blur="onblur" filterable remote :remote-method="remoteSearch" :loading="busy" :placeholder="placeholder" value-key="id" @change="onChange"><el-option v-for="item in items" :key="item.id" :label="item[label]" :value="item"></el-option></el-select>',
   props: {
     value: {},
     model: {},
@@ -379,6 +391,7 @@ Vue.component('model-search', {
     valueKey: {default: 'id'},
     domains: {default: []},
     args: {type: Array, default: []},
+    multiple: {type: Boolean, default: false},
   },
   data: function () {
     var val = {};
@@ -387,6 +400,7 @@ Vue.component('model-search', {
     }
     return {
         busy: false,
+        req: null,
         val,
         items: []
     }
@@ -427,8 +441,6 @@ Vue.component('model-search', {
     },
     remoteSearch: function(query, domains){
       var vm = this;
-      if (this.busy) return;
-      this.busy = true;
       if (!domains){
         domains = this.domains;
       }
@@ -446,8 +458,13 @@ Vue.component('model-search', {
           payload.args[0] = domains;
         }
       }
-      this.$http.post(resources.EXECUTE, payload).then(function (res) {
-        vm.busy = false;
+      this.$http.post(resources.EXECUTE, payload, {
+        before: function(req){
+          if (vm.req){
+            vm.req.abort();
+          }
+          vm.req = req;
+      }}).then(function (res) {
         if (res.body.ok){
           vm.items = res.body.result;
         }else{
@@ -457,7 +474,6 @@ Vue.component('model-search', {
           vm.items.unshift(vm.default);
         }
       }, function (res) {
-        vm.busy = false;
       })
     }
   }
@@ -1005,7 +1021,7 @@ Vue.component("datetime-picker", {
 })
 
 Vue.component("date-picker", {
-  template: '<div class="input-group date"><input ref="picker" :value="initial" type="text" class="form-control" readonly/><div class="input-group-append"><span class="input-group-text"><i class="la la-calendar glyphicon-th"></i></span></div></div>',
+  template: '<div class="input-group date"><input ref="picker" :value="initial" type="text" class="form-control"/><div class="input-group-append"><span class="input-group-text"><i class="la la-calendar glyphicon-th"></i></span></div></div>',
   props: ["value", "options"],
   data: function(){
     var initial = "";
@@ -1133,7 +1149,12 @@ Vue.component("datasource", {
         if (result.value) {
           if (vm.busy) return;
           vm.busy = true;
-          var ids = selected.map(function(e){ return e.id});
+          var ids = selected.map(function(e){ 
+            if (e.id){
+              return e.id
+            }
+            return e;
+          });
           $fn.model.delete(vm.model, ids).then(function(res){
             toastr.success("Records deleted");
             vm.busy = false;
@@ -1320,9 +1341,9 @@ Vue.component("print-dialog", {
   template: `<span v-if="hastemplate"><button class="btn btn-icon btn-secondary" :title="title" @click="dialog=true"><i class="fa fa-print"></i></button>
   <el-dialog append-to-body :title="title" :visible.sync="dialog" width="30%"><div class="form-group"><select class="form-control" v-model="template">
   <option v-for="t in templates" :value="t.id">{{t.name}}</option></select></div><span class="dialog-footer" slot="footer">
-  <button class="btn btn-secondary" @click="cancel">Cancel</button><button class="btn btn-primary kt-margin-l-10" @click="_print(1)">Excel</button>
-  <button class="btn btn-primary kt-margin-l-10" @click="_print(2)">PDF</button>
-  <button class="btn btn-primary kt-margin-l-10" @click="_print(3)">Print</button></span></el-dialog>
+  <button class="btn btn-secondary" @click="cancel">Cancel</button><button class="btn btn-primary kt-margin-l-10" @click="_print('excel')">Excel</button>
+  <button class="btn btn-primary kt-margin-l-10" @click="_print('pdf')">PDF</button>
+  <button class="btn btn-primary kt-margin-l-10" @click="_print('print')">Print</button></span></el-dialog>
   </span>`,
   props: ['model', 'title', 'category', 'recordid', 'onprint', 'args'],
   data: function(){
@@ -1354,7 +1375,7 @@ Vue.component("print-dialog", {
     _print: function(f){
       toastr.info('Đang tải file, vui lòng chờ...')
       if (this.onprint && typeof this.onprint == 'function'){
-        return this.onprint(this.template, f == 2 ? 'pdf' : 'excel');
+        return this.onprint(this.template, f);
       }
       if (!this.recordid){return}
       var format = "excel";
@@ -1362,7 +1383,11 @@ Vue.component("print-dialog", {
       if (this.args){
         let extra = [];
         for(let arg in this.args){
-          extra.push(arg + '=' + this.args[arg]);
+          let val = this.args[arg];
+          if (val instanceof Date){
+            val = moment(val).format('YYYY-MM-DD HH:mm:ss')
+          }
+          extra.push(arg + '=' + val);
         }
         if (extra.length > 0){
           base_url += '&' + extra.join('&');
@@ -1370,11 +1395,11 @@ Vue.component("print-dialog", {
       }
       const link = document.createElement('a');
       switch(f){
-        case 3: 
+        case 'print': 
         printJS(base_url + "&format=pdf");
         return;
         break;
-        case 2: 
+        case 'pdf': 
         format = "pdf";
         break;
         default:
@@ -1547,7 +1572,7 @@ Vue.component('cleave', {
       type: Object,
       default: () => ({})
     },
-    numeral: {type: Boolean, default: false},
+    numeral: {type: Boolean, default: true},
     vnstyle: {type: Boolean, default: true},
     raw: {
       type: Boolean,
@@ -1564,6 +1589,9 @@ Vue.component('cleave', {
     if (this.vnstyle){
       this.options.numeralDecimalMark = ',';
       this.options.delimiter = '.';
+      if (typeof this.value == 'string'){
+        this.value = parseFloat(this.value);
+      }
       if (typeof this.value == 'number'){
         this.value = $fn.format.number(this.value, '0.[000000]')
       }
@@ -1585,7 +1613,11 @@ Vue.component('cleave', {
     },
     onValueChanged(event) {
       let value = this.raw ? event.target.rawValue : event.target.value;
+      if (this.numeral || this.options.numeral){
+        value = parseFloat(value);
+      }
       this.$emit('input', value);
+      this.$emit('change', value);
       if (typeof this.onValueChangedFn === 'function') {
         this.onValueChangedFn.call(this, event)
       }

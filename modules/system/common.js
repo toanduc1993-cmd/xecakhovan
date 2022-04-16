@@ -215,7 +215,7 @@ ctrl.print = async function(req, res, next){
         printTemplate.template = path.resolve(path.join("./", printTemplate.template));
         print.printToRes(res, printTemplate, record, {
             format: req.query.format,
-            filename: `${encodeURIComponent(req.query.name || printTemplate.name)}-${record.code || record.name || record.id}`
+            filename: `${encodeURIComponent(req.query.name || printTemplate.name)}-${encodeURIComponent(record.code || record.name || record.id)}`
         })
     } catch (error) {
         res.cookie('dlid', req.query.dlid || req.query.id);
@@ -332,8 +332,17 @@ ctrl.export_excel = async function(req, res, next){
         if (payload.template){
             let template = await Print.findById(payload.template);
             template.template = path.resolve(path.join("./", template.template));
-            Print.printToRes(res, template, {rows: record}, {
-                format: 'excel',
+
+            let meta = {};
+            if (typeof Model[method + "_meta"] == 'function'){
+                meta = await Model[method + "_meta"](...args);
+            }
+
+            Print.printToRes(res, template, {
+                rows: record,
+                meta
+            }, {
+                format: payload.format,
                 filename: `${encodeURIComponent(payload.filename)}-${moment().unix()}`
             })
         }else{
@@ -465,7 +474,6 @@ ctrl.read_file = async function(req, res, next){
                     headers.push({field: cell, col: i});
                 }
             }
-            //read first 10 lines
             let rows = [];
             for(let i=1; i<=maxRow; i++){
                 let row = {};

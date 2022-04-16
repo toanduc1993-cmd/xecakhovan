@@ -32,12 +32,12 @@ block subheader
         button.btn.btn-bold.btn-sm.btn-success(@click="receive", v-if="!(cols.btn_receive && cols.btn_receive.hide)")
           i.flaticon2-download-1
           | Nhận 
-        button.btn.btn-bold.btn-sm.btn-primary(@click="ship", v-if="!(cols.ship_button && cols.ship_button.hide)")
+        button.btn.btn-bold.btn-sm.btn-primary(@click="ship")
           i.flaticon2-lorry
           | Xuất kho
+        button.btn.btn-bold.btn-sm.btn-primary(@click="ship_hold")
+          | Tạm giữ
         |&nbsp;&nbsp;&nbsp;&nbsp;
-        button.btn.btn-icon.btn-danger(@click="line_cancel", title="Hủy")
-          i.fa.fa-ban
         button.btn.btn-icon.btn-danger(@click="line_delete()", title="Xóa dòng", :disabled="!editable")
           i.flaticon2-trash
         .dropdown.dropdown-inline()
@@ -49,6 +49,15 @@ block subheader
                 a.kt-nav__link(href='#', @click="shippable")
                   i.kt-nav__link-icon.flaticon2-checkmark
                   span.kt-nav__link-text Chờ xuất kho
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="ship_release")
+                  i.kt-nav__link-icon.fa.fa-unlock
+                  span.kt-nav__link-text Nhả hàng
+              li.kt-nav__separator
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="line_cancel")
+                  i.kt-nav__link-icon.fa.fa-ban
+                  span.kt-nav__link-text Hủy dòng đã chọn
               li.kt-nav__item
                 a.kt-nav__link(href='#', @click="remove")
                   i.kt-nav__link-icon.flaticon2-trash
@@ -132,7 +141,9 @@ block main
                   .form-group
                     label SĐT 
                     input.form-control(type="text", v-model="model.buyer.phone")
-            
+                  .form-group
+                    label Email 
+                    input.form-control(type="text", v-model="model.buyer.email")
           .col-md-9
             .my-datatable#lines
               table.table.table-striped.table-hover.table-bordered
@@ -152,8 +163,10 @@ block main
                     th(style="min-width: 140px;", v-if="!(cols.expired_date && cols.expired_date.hide)") HSD
                     th(style="min-width: 140px;", v-if="!(cols.expired_date && cols.expired_date.hide)") NSX
                     th(style="min-width: 80px;") Đơn giá
-                    th(style="min-width: 120px;", v-if="!(cols.loc_from && cols.loc_from.hide)") Từ Vị trí
-                    th(style="min-width: 100px;", v-if="!(cols.location && cols.location.hide)") Vị trí 
+                    th(v-if="!(cols.loc_from && cols.loc_from.hide)") Từ Vị trí
+                    th Trọng lượng (kg)
+                    th Số kiện 
+                    th Mã vụ việc
                     th(style="min-width: 140px;", v-if="!(cols.ship_date && cols.ship_date.hide)") Ngày xuất thực tế
                     th(style="min-width: 140px;") Ngày nhận thực tế
                     th Mã Thùng
@@ -194,13 +207,18 @@ block main
                       date-picker(v-model="item.mfg_date")
                     td.editable
                       cleave(v-model.number="item.price", numeral="true").text-right
-                    td.editable(v-if="!(cols.loc_from && cols.loc_from.hide)")
+                    td(v-if="!(cols.loc_from && cols.loc_from.hide)")
                       location-picker(:warehouse="model.source", :product="item.product", 
                         @allocated="on_allocated($event, item)",
                         :base-unit="item.base_unit",
+                        :quantity="item.qty_base",
                         v-model="item.loc_from", style="height: 100%")
-                    td.editable(v-if="!(cols.location && cols.location.hide)")
-                      model-select(model="wh.location", v-model="item.location", label="name", :domains="locationDomains")
+                    td {{item.qty_base * item.product_weight | number}} 
+                    td {{item.qty_box | number}}
+                    td.editable 
+                      select.form-control(v-model="item.issue_code", style="width: 75px")
+                        option(value=0) Bán
+                        option(value=1) KM
                     td.editable(v-if="!(cols.ship_date && cols.ship_date.hide)")
                       date-picker(v-model="item.ship_date")
                     td.editable
@@ -230,10 +248,16 @@ block main
                     td(v-if="!(cols.expired_date && cols.expired_date.hide)") {{item.expired_date | date}}
                     td(v-if="!(cols.expired_date && cols.expired_date.hide)") {{item.mfg_date | date}}
                     td.text-right {{item.price | number}}
-                    td(v-if="!(cols.loc_from && cols.loc_from.hide)") {{item.loc_from_name}}
-                    td(v-if="!(cols.location && cols.location.hide)", :class='{editable: item.status==2}')
-                      span(v-if="item.status!=2") {{item.location_name}}
-                      model-select(model="wh.location", v-model="item.location", label="name", :domains="locationDomains", v-if="item.status==2")
+                    td
+                      location-viewer(
+                        :base-unit="item.base_unit",
+                        :quantity="item.qty_base",
+                        :location="item.loc_from_name",
+                        :allocated="item.shipped_from",
+                        )
+                    td {{item.qty_base * item.product_weight | number}} 
+                    td {{item.qty_box | number}}
+                    td {{item.issue_code == 1 ? "KM" : "Bán"}}
                     td(v-if="!(cols.ship_date && cols.ship_date.hide)") {{item.ship_date | date}}
                     td {{item.receive_date | date}}
                     td {{item.container_box}}
@@ -257,11 +281,14 @@ block main
                       th Bởi
                       th Thời gian
                       th
+                      th
                   tbody
                     tr(v-for="item in data.items")
                       td {{item.action}}
                       td {{item.who}}
                       td {{item.created_at | datetime}}
+                      td 
+                        span(v-if="item.info && item.info.notes") {{item.info.notes}}
                       td
                         a(href="javascript:;", @click="print_history(item)", title="In", v-if="item.category!='inventory.return'")
                           i.fa.fa-print
@@ -310,6 +337,7 @@ block script
   include /components/partyInput
   include /components/addressInput
   include ./dl_location
+  include ./dl_location_viewer
   script(src="/vendors/vue-element/element.min.js")
   script(src="/vendors/perfect-scrollbar/perfect-scrollbar.min.js")
   script(src="/themes/metronic/app/components.js")
@@ -376,7 +404,7 @@ block script
             driver: '', phone: ''
           },
           buyer: {
-            party: '', shipto: '', phone: ''
+            party: '', shipto: '', phone: '', email: '',
           }
         },
         showAddLine: false,
@@ -591,7 +619,8 @@ block script
                 _allocated: [{id: barcode.line_id, qty_select: qty}],
                 _approved: qty,
                 selected: false, 
-                status: 1
+                status: 1,
+                issue_code: 0,
               });
               this.used_barcode[code] = true;
             }
@@ -618,7 +647,8 @@ block script
                   unit: product.default_uom,
                   quantity: qty,
                   selected: false, 
-                  status: 1
+                  status: 1,
+                  issue_code: 0,
                 });
               }
             }else{
@@ -757,6 +787,9 @@ block script
           }}).then(res => {
             for(let row of res.body.rows){
               row.selected = false;
+              if (!row.issue_code){
+                row.issue_code = 0;
+              }
               vm.model.lines.push(row);
             }
           }).catch(res => {
@@ -834,7 +867,7 @@ block script
           $('#dl_history').modal('show');
         },
         add_blank(){
-          this.model.lines.push({price: 0, selected: false, status: 1});
+          this.model.lines.push({price: 0, selected: false, status: 1, issue_code: 0});
         },
         line_delete(){
           this.model.lines = this.model.lines.filter(l => !l.selected);
@@ -849,12 +882,15 @@ block script
         product_change(product){
           //dont know what line changed :(
           for(var l of this.model.lines){
-            if (l.product == product.id && !l.unit){
-              l.unit = product.default_uom;
-            }
             if (l.product == product.id){
               l.product_code = product.code;
-              //l.base_unit = product.base_unit;
+              if (!l.unit){
+                l.unit = product.default_uom;
+              }
+              l.product_weight = product.weight;
+              if (!l.price){
+                l.price = product.list_price;
+              }
             }
           }
           this._check_availability([product.id]);
@@ -877,6 +913,9 @@ block script
           if (!this.model.buyer.shipto && p.address){
             this.model.buyer.shipto = p.address;
           }
+          if (!this.model.buyer.email && p.email){
+            this.model.buyer.email = p.email;
+          }
         },
         toggle(v){
           for(var l of this.model.lines){
@@ -887,13 +926,14 @@ block script
           }
         },
         async line_cancel(){
-          var lines = this.model.lines.filter(l => l.selected);
+          var lines = this.model.lines.filter(l => l.selected && l.id);
           if (lines.length == 0){
-            return;
+            return toastr.error('Hãy chọn ít nhất 1 dòng');
           }
           if (this.busy) return;
           this.busy = true;
-          var res = await $fn.model.execute(this.modelId, 'cancel', [this.model.id, lines]);
+          var res = await this.$execute(this.modelId, 'cancel', [this.model.id, lines], {confirm: {title: 'Hủy dòng đã chọn?'}});
+          res = res.body;
           this.busy = false;
           if (res.ok){
             toastr.success(res.message);
@@ -959,10 +999,10 @@ block script
             toastr.error(res.message);
           }
         },
-        async _ship(lines){
+        async _ship(lines, hold){
           if (this.busy) return;
           this.busy = true;
-          var res = await $fn.model.execute(this.modelId, 'ship', [this.model.id, lines, this.ship_opts]);
+          var res = await $fn.model.execute(this.modelId, hold ? 'hold' : 'ship', [this.model.id, lines, this.ship_opts]);
           this.busy = false;
           if (res.ok){
             toastr.success(res.message);
@@ -970,12 +1010,19 @@ block script
             $("#dl_owner").modal('hide');
           }else{
             toastr.error(res.message);
+            if (hold){
+              this._read(this.model.id);
+            }
           }
         },
         dlowner_ship(){
           var lines = this.model.lines.filter(l => l.selected && l.status == 11);
           if (this.model.operation == 5){
             lines = this.model.lines.filter(l => l.selected && l.status == 1);
+          }else{
+            if (this.model.lines.find(l => l.selected && l.status == 1)){
+              return toastr.error('Không thể xuất kho dòng ở trạng thái mới');
+            }
           }
           if (lines.length == 0) 
           {
@@ -989,9 +1036,13 @@ block script
           return lines.concat(shipped);
         },
         async ship(){
-          var lines = this.selected_lines().filter(l => l.selected && l.status == 11);
+          var lines = this.selected_lines().filter(l => l.selected && (l.status == 11 || l.status == 9));
           if (this.model.operation == 5){
-            lines = this.selected_lines().filter(l => l.selected && l.status == 1);
+            lines = this.selected_lines().filter(l => l.selected && (l.status == 1 || l.status == 9));
+          }else{
+            if (this.selected_lines().find(l => l.status == 1)){
+              return toastr.error('Không thể xuất kho dòng ở trạng thái mới');
+            }
           }
           if (lines.length == 0) 
           {
@@ -1002,6 +1053,35 @@ block script
             $("#dl_owner").modal('show');
           }else{
             this._ship(lines);
+          }
+        },
+        async ship_hold(){
+          //13.4.2022: 
+          //Chỉ tạm giữ hàng chờ xuất kho.
+          //Không sửa lại
+          //http://project.ipcoms.vn/issues/6715
+          var lines = this.selected_lines().filter(l => l.selected && (l.status == 11));
+          if (lines.length == 0) 
+          {
+            return toastr.error('Hãy chọn dòng ở trạng thái chờ xuất kho để thực hiện');
+          }
+          this._ship(lines, true);
+        },
+        async ship_release(){
+          var lines = this.selected_lines().filter(l => l.selected && l.status == 9);
+          if (lines.length == 0) 
+          {
+            return toastr.error('Hãy chọn dòng ở trạng thái "Tạm giữ" để thực hiện');
+          }
+          if (this.busy) return;
+          this.busy = true;
+          var res = await $fn.model.execute(this.modelId, 'release', [lines]);
+          this.busy = false;
+          if (res.ok){
+            toastr.success(res.message);
+            this._read(this.model.id);
+          }else{
+            toastr.error(res.message);
           }
         },
         check: function(){

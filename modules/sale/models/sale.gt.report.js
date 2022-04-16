@@ -1,0 +1,191 @@
+const {Model, DATATYPES} = require('template-core').models;
+const auth = require('../auth');
+const moment = require('moment');
+
+const SaleOrder = require('./sale.order');
+
+class SaleGTReport extends Model {
+    constructor(db){
+        super("vw_sale_gt_report", {
+            customer: {datatype: DATATYPES.INTEGER, label: 'Khách hàng', relationship: {model: 'wh.customer'}},
+            support: {datatype: DATATYPES.INTEGER, label: 'Nhân viên', relationship: {model: 'res.party'}},
+            order_date: {datatype: DATATYPES.TIMESTAMPTZ, label: "Ngày tạo"},
+            order_code: {datatype: DATATYPES.STRING, label: "Mã đơn hàng"},
+            product_category: {datatype: DATATYPES.INTEGER, label: "Nhóm hàng", relationship: {model: 'product.category'}},
+            product: {datatype: DATATYPES.INTEGER, label: "Sản phẩm", relationship: {model: 'product'}},
+            product_issue_type: {datatype: DATATYPES.INTEGER, label: "Mã vụ việc"},
+            price: {datatype: DATATYPES.FLOAT, label: "Giá"},
+            price_discounted: {datatype: DATATYPES.FLOAT, label: "Giá sau CK"},
+            owner: {datatype: DATATYPES.INTEGER, relationship: {model: 'wh.storer'}, label: "Chủ hàng"},
+        }, db);
+        this.name = "sale.gt.report";
+    }
+    async init(){
+        let text = `DROP VIEW IF EXISTS ${this.tableName};
+        CREATE VIEW ${this.tableName} AS
+        SELECT 
+            o.customer as customer,
+            o.support as support,
+            o.created_at as order_date,
+            o.code as order_code,
+            p.category_id as product_category,
+            cat.name as product_category_name,
+            line.product as product,
+            p.code as product_code,
+            p.name as product_name,
+            u.display_name as product_base_unit,
+            p.items_per_box as product_items_per_box,
+            COALESCE(line.promotion_status, 0) as product_issue_type,
+            line.qty_base as quantity,
+            line.price as price,
+            line.price - COALESCE(line.discount, 0) as price_discounted,
+            o.status as status,
+            o.owner as owner
+        FROM sale_order_line line
+        JOIN sale_order o ON line.order_id = o.id
+        JOIN product p ON line.product = p.id
+        LEFT JOIN product_category cat ON p.category_id = cat.id
+        LEFT JOIN res_unit u ON p.default_uom = u.id
+        UNION
+        SELECT 
+            o.customer as customer,
+            o.support as support,
+            o.created_at as order_date,
+            o.code as order_code,
+            0 as product_category,
+            'Thu/chi khác' as product_category_name,
+            0 as product,
+            line.category as product_code,
+            line.reason as product_name,
+            'Item' as product_base_unit,
+            1 as product_items_per_box,
+            0 as product_issue_type,
+            1 as quantity,
+            line.amount as price,
+            line.amount as price_discounted,
+            o.status as status,
+            o.owner as owner
+        FROM sale_receivable line
+        JOIN sale_order o ON line.order_id = o.id
+        UNION
+        SELECT 
+            o.customer as customer,
+            o.support as support,
+            o.created_at as order_date,
+            o.code as order_code,
+            -1 as product_category,
+            'Chiết khấu' as product_category_name,
+            0 as product,
+            'CK' as product_code,
+            'Chiết khấu đơn' as product_name,
+            'Item' as product_base_unit,
+            1 as product_items_per_box,
+            0 as product_issue_type,
+            1 as quantity,
+            o.discount as price,
+            o.discount as price_discounted,
+            o.status as status,
+            o.owner as owner
+        FROM sale_order o
+        WHERE o.discount > 0
+        `
+        return this.pool.query(text);
+    }
+    async sync(){
+        return this.init();
+    }
+    async write(args, options){}
+
+    permissions(){
+        return {
+            sale: auth.GT_REPORT.id,
+            read: auth.GT_REPORT.id,
+        }
+    }
+
+    async _query(text, params){
+        let rs = await this.pool.query({
+            text, values: params
+        });
+        return rs.rows;
+    }
+    to_issue_code(type){
+        switch(type){
+            case 1:
+            case 3:
+                return 'KM';
+            default:
+                return 'Bán';
+        }
+    }
+
+    async search_meta(domains){
+        let meta = {};
+        for(let d of domains){
+            try {
+                let name = d[0];
+                if (name.indexOf('vw_sale_gt_report.') == 0){
+                    name = name.replace('vw_sale_gt_report.', '')
+                }
+                if (name == 'order_date'){
+                    if (d[1] == '>='){
+                        meta.start_date = new Date(d[2])
+                    }else if (d[1] == '<='){
+                        meta.end_date = new Date(d[2])
+                    }
+                }else if (name.indexOf('.customer_group') >= 0){
+                    const Group = this.db.getModel('sale.customer.group');
+                    const group = await Group.findById(d[2]);
+                    meta.group_name = group.name;
+                    meta.group_code = group.code;
+                }else if (name == 'customer'){
+                    const Customer = this.db.getModel('wh.customer');
+                    const customer = await Customer.findById(d[2]);
+                    meta.customer_name = customer.name;
+                    meta.customer_code = customer.code;
+                }
+            } catch (error) {
+            }
+        }
+        meta.party_name = meta.customer_name || meta.group_name;
+        meta.party_code = meta.customer_code || meta.group_code;
+        meta.party = `${meta.party_code}.${meta.party_name}`;
+        return meta;
+    }
+
+    async _search(domains, opts, extra){
+
+        if (opts.joins){
+            let join_to_gm = opts.joins.find(j => j.to == 'sale.customer.group.member');
+            if (join_to_gm){
+                //dieu kien tim kiem phai co khach hang hoac nhom khach hang
+                let d = domains.find(d => d[0] == `${join_to_gm.as}.customer_group` || d[0] == 'vw_sale_gt_report.customer');
+                if (!d){
+                    return [
+                    ]
+                }
+            }
+        }
+
+        let rows = await super._search(domains, opts, extra);
+        for(let row of rows){
+            if (row.product_issue_type != undefined){
+                row.product_issue_code = this.to_issue_code(row.product_issue_type);
+            }
+            if (row.status != undefined){
+                let _status = SaleOrder.STATUS._properties[row.status];
+                row.status_text = _status ? _status.text : row.status;
+            }
+        }
+        return rows;
+    }
+
+    /**
+     * Bao cao ban hang chi tiet
+     */
+    async sale(domains, opts){
+        return this.search(domains, opts);
+    }
+}
+
+module.exports = SaleGTReport;

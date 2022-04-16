@@ -8,7 +8,7 @@ block subheader
       daterange-subheader(v-model="dates")
       model-select(model="wh.warehouse.user", method="mine", label="name", v-model="domains.warehouse", placeholder="Chọn kho")
       |  &nbsp;
-      model-search(model="product", label="name", v-model="domains.product", @change="product_change", placeholder="Sản phẩm")
+      model-search(model="product", label="display_name", v-model="domains.product", @change="product_change", placeholder="Sản phẩm")
       |  &nbsp;
       model-search(model="wh.storer", label="name", v-model="domains.owner", @change="storer_change", placeholder="Chủ hàng")
       |  &nbsp;
@@ -16,6 +16,7 @@ block subheader
       //-search-box(:model='modelId')
     .kt-subheader__toolbar
       .kt-subheader__wrapper
+        print-dialog(title="In báo cáo", model="wh.report", recordid='stockcard', :args="domains", category="wh.printable.stockcard")
         .dropdown.dropdown-inline()
           a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
             | Actions
@@ -50,9 +51,14 @@ block main
                         th Mã 
                         th Mã tham chiếu
                         th Ngày
+                        th.text-right Giá 
                         th.text-right Nhập 
+                        th.text-right Tiền nhập
                         th.text-right Xuất 
+                        th.text-right Tiền Xuất 
+                        th Hạn sử dụng
                         th.text-right Tồn
+                        th.text-right Giá trị
                     tbody
                       tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
                         td 
@@ -64,9 +70,14 @@ block main
                           span(v-else) {{item.inv}}
                         td {{item.reference}}
                         td {{item.date | date}}
+                        td.text-right {{format_number(item.list_price)}}
                         td.text-right.kt-font-success {{format_number(item.inbound)}}
+                        td.text-right {{format_number(item.list_price * item.inbound)}}
                         td.text-right.kt-font-danger {{format_number(item.outbound)}}
+                        td.text-right {{format_number(item.list_price * item.outbound)}}
+                        td {{item.expiry | date}}
                         td.text-right {{format_number(item.after, true)}}
+                        td.text-right {{format_number(item.list_price * item.after)}}
 
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')

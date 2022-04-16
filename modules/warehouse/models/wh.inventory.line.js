@@ -15,6 +15,7 @@ class WhInventoryLine extends Model {
             qty_base: {datatype: DATATYPES.FLOAT, required: true, label: 'Số lượng dự kiến (đơn vị cơ bản)'},
             qty_approved: {datatype: DATATYPES.FLOAT, required: true, label: 'Xác nhận'}, //so luong thuc nhan, tinh theo don vi co ban
             qty_instock: {datatype: DATATYPES.FLOAT, required: true, label: ''}, //số lượng hàng còn lại
+            qty_box: {datatype: DATATYPES.FLOAT, required: false, label: 'Số kiện'}, //số kiện v3.btcom
             ship_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày chuyển hàng'},
             receive_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày nhận'},
             best_before_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Best before'},
@@ -30,6 +31,7 @@ class WhInventoryLine extends Model {
             discount_rate: {datatype: DATATYPES.PERCENT, label: 'Chiết khấu (%)'},
             vat: {datatype: DATATYPES.PERCENT, label: 'VAT', default: 0},
             order_line_id: {datatype: DATATYPES.INTEGER, label: 'Order Line'},
+            issue_code: {datatype: DATATYPES.SMALLINT, label: 'Mã vụ việc', default: 0},
         }, db);
         this.statuses = {
             NEW: {id: 1, text: 'Mới'},
@@ -37,8 +39,10 @@ class WhInventoryLine extends Model {
             SHIPPED: {id: 2, text: 'Đã xuất kho'},
             RECEIVED: {id: 3, text: 'Đã nhận'},
             PROPOSAL: {id: 9, text: '_PROPOSAL'},
+            ON_HOLD: {id: 9, text: 'Tạm giữ'},
             CANCELED: {id: 8, text: 'Hủy'},
         }
+        this.ISSUE_PROMOTION = 1;
     }
     permissions(){
         return {
@@ -72,6 +76,12 @@ class WhInventoryLine extends Model {
     }
     async search(domains, opts){
         let lines = await super.search(domains, opts);
+        lines.map(l => {
+            if (!l.issue_code){
+                l.issue_code = 0;
+            }
+            l.issue_text = l.issue_code == 1 ? 'KM' : 'Bán';
+        })
         let cached = {}
         if (opts && opts.instock){
             const Inv = this.db.getModel('wh.inventory', this.context);

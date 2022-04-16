@@ -34,6 +34,7 @@ root.install = async function(db){
         {id: 'kiotviet.api.client_secret', name: 'Client Secret', description: '', category: 'kiotviet.api', module: 'wh', datatype:'string',_value: ' '},
         {id: 'kiotviet.api.host', name: 'Host', description: 'Host', category: 'kiotviet.api', module: 'wh',datatype:'string', _value: 'https://public.kiotapi.com'},
         {id: 'kiotviet.api.retailer', name: 'Retailer', description: '', category: 'kiotviet.api', module: 'wh',datatype:'string', _value: ' '},
+        {id: 'btcom.v3.owner', name: 'Chủ hàng', description: '', category: 'btcom.v3', module: 'wh',datatype:'string', _value: '0'},
     ]
     for(let setting of settings){
         await Setting.write(setting, {write_only: true});
@@ -47,6 +48,12 @@ root.install = async function(db){
     ]
     for(let e of enums){
         await Enum.write(e, {write_only: true});
+    }
+}
+const worker = require('./worker');
+root.init = function(app){
+    if (process.env.NODE_APP_INSTANCE === undefined || process.env.NODE_APP_INSTANCE == '0'){
+        worker.listen(app.db);
     }
 }
 /**

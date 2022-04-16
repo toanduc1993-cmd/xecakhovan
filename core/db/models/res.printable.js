@@ -12,8 +12,12 @@ function parseValue(object, exp){
         let val = object;
         while(parts.length > 0){
             let p = parts.shift();
-            val = val[p];
-            if (val === undefined){
+            if (typeof val == 'object' && val !== null){
+                val = val[p];
+            }else{
+                return '';
+            }
+            if (val === undefined || val === null){
                 return '';
             }
         }

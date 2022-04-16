@@ -103,7 +103,9 @@ block main
             .form-group(title="Hệ số cho công thức: x * đv này = 1 đơn vị cơ bản")
               label Rate
               input.form-control(type='text', required='required', autocomplete='off', v-model="modal.form.rate", @change="ratechange")
-                                 
+            .form-group
+              label Số thập phân 
+              input.form-control(type='text', v-model="modal.form.precision")                     
           .modal-footer
             button.btn.btn-default(type='button', data-dismiss='modal') Đóng
             button.btn.btn-primary(type='button', @click="_save") Lưu lại
@@ -114,7 +116,7 @@ block script
   script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
   script.
-    var templateModel = { display_name: '', code: '', symbol: '', category_id: 0, rate: '', factor: ''};
+    var templateModel = { display_name: '', code: '', symbol: '', category_id: 0, rate: 1, factor: 1, precision: 2};
     var app = new Vue({
       el: '#vueapp',
       data: {
@@ -136,7 +138,11 @@ block script
       methods: {
         validate: function(){
           var modal = this.modal.form;
-          return (modal.code && modal.display_name && modal.category_id && modal.rate > 0 && modal.factor > 0);
+          return (modal.code && modal.display_name && 
+            modal.category_id 
+            && modal.rate > 0 
+            && modal.factor > 0
+            && modal.precision >= 0);
         },
         factorchange: function(){
           if (this.modal.form.factor > 0){

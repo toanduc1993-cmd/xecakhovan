@@ -39,7 +39,7 @@ class WhReport extends Model {
             domains.push(['c.ancestor_id', '=', category]);
         }
         let _where = this.db.utils.evalPrefix(domains, []);
-        let sql = `SELECT v.product, SUM(quantity) as quantity 
+        let sql = `SELECT v.product, SUM(quantity) as quantity, SUM(quantity * p.list_price) as value
         FROM vw_inventory_instock v JOIN wh_location l ON v.location = l.id
         JOIN product p ON v.product = p.id
         ${ category > 0 ? 'LEFT JOIN product_category_tree c ON p.category_id = c.category_id' : '' }
@@ -63,21 +63,58 @@ class WhReport extends Model {
         let _where = this.db.utils.evalPrefix(domains, params);
 
         let query_in = {
-            text: `SELECT i.id, i.product, i.qty_approved as quantity FROM wh_inventory_line i 
+            text: `SELECT i.product, i.issue_code, SUM(i.qty_approved) as quantity, MAX(p.list_price) as list_price 
+            FROM wh_inventory_line i 
             JOIN wh_location l ON i.location = l.id
             JOIN product p ON i.product = p.id
             ${ category > 0 ? 'LEFT JOIN product_category_tree c ON p.category_id = c.category_id' : ''}
             WHERE l.warehouse=$1 AND i.receive_date >= $2 AND i.receive_date <= $3 AND status=3 AND ${_where.text}
+            GROUP BY i.product, i.issue_code
             UNION
-            SELECT i.id, i.product, -i.qty_approved as quantity FROM wh_inventory_line i 
+            SELECT i.product, i.issue_code, SUM(-i.qty_approved) as quantity, MAX(p.list_price) as list_price
+            FROM wh_inventory_line i 
             JOIN wh_location l ON i.loc_from = l.id
             JOIN product p ON i.product = p.id
             ${ category > 0 ? 'LEFT JOIN product_category_tree c ON p.category_id = c.category_id' : ''}
             WHERE l.warehouse=$1 AND i.ship_date >= $2 AND i.ship_date <= $3 AND (status=3 OR status=2) AND ${_where.text}
+            GROUP BY i.product, i.issue_code
             `,
             values: params
         }
         let rs = await this.pool.query(query_in);
+        return rs.rows;
+    }
+
+    /**
+     * Đếm hàng chờ xuất kho
+     */
+     async count_pending(warehouse, date, owner, category){
+        //status = 9: Proposal
+        let domains = [
+            ['l.source', '=', warehouse],
+            ['l.status', '<', 22], //trang thai truoc "Da xuat kho"
+            //['operation', '=', 2], //chi lay phieu xuat
+            '|', ['i.status', '=', 1], ['i.status', '=', 11] //moi hoac cho xuat kho
+        ]
+        if (owner > 0){
+            domains.push(['i.owner', '=', owner]);
+        }
+        if (category > 0){
+            domains.push('|')
+            domains.push(['p.category_id', '=', category]);
+            domains.push(['c.ancestor_id', '=', category]);
+        }
+        //do chua xuat kho nen khong co location de ma join. phai join theo inv de lay kho xuat
+        let _where = this.db.utils.evalPrefix(domains, []);
+        let sql = `SELECT i.product, SUM(qty_base) as quantity
+        FROM 
+        wh_inventory_line i 
+        JOIN wh_inventory l ON i.inventory = l.id
+        JOIN product p ON i.product = p.id
+        ${ category > 0 ? 'LEFT JOIN product_category_tree c ON p.category_id = c.category_id' : '' }
+        WHERE ${_where.text}
+        GROUP BY i.product`
+        let rs = await this.pool.query({text: sql, values: _where.values});
         return rs.rows;
     }
 
@@ -90,9 +127,16 @@ class WhReport extends Model {
     async _read_for_print(domains, opts, req){
         const Product = this.db.getModel('product');
         const Warehouse = this.db.getModel('wh.warehouse');
-        let warehouse = parseInt(req.query.id);
-        let wh = await Warehouse.findById(warehouse);
-        
+        let names = [];
+        let warehouse = parseInt(req.query.warehouse);
+        let wh = {};
+        if (warehouse){
+            wh = await Warehouse.findById(warehouse);
+            names.push(wh.name);
+        }
+        if (req.query.storer){
+            req.query.owner = req.query.storer;
+        }
         let owner = 0;
         let own = {};
 
@@ -100,6 +144,17 @@ class WhReport extends Model {
             owner = parseInt(req.query.owner);
             const Storer = this.db.getModel('wh.storer', this.context);
             own = await Storer.findById(owner);
+            names.push(own.name);
+        }
+        names.push(moment().unix());
+
+        if (req.query.id == 'stockcard'){
+            let result = await this.stock_card(req.query);
+            return [{
+                items: result.items,
+                warehouse: wh,
+                name: names.join('-'), //use to create file name
+            }];
         }
 
         if (opts.xnt){
@@ -113,22 +168,45 @@ class WhReport extends Model {
             end = moment.unix(end).toDate();
             let pre = await this.instock_to_date(warehouse, start, owner, category);
             let bet = await this.inventory_between(warehouse, start, end, owner, category);
+            let pending = await this.count_pending(warehouse, end, owner, category);
 
             let result = {};
             for(let line of pre){
-                result[line.product] = { product: line.product, before: line.quantity, inbound: 0, outbound: 0, after: line.quantity};
+                result[line.product] = { 
+                    product: line.product, 
+                    before: line.quantity, 
+                    inbound: 0, 
+                    outbound: 0, 
+                    pending: 0,
+                    outbound_promotion: 0,
+                    after: line.quantity};
             }
             for(let line of bet){
                 if (!result[line.product]){
-                    result[line.product] = {product: line.product, before: 0, inbound: 0, outbound: 0, after: 0}
+                    result[line.product] = {
+                        product: line.product, 
+                        before: 0, 
+                        inbound: 0, 
+                        outbound: 0,
+                        outbound_promotion: 0, 
+                        pending: 0,
+                        after: 0}
                 }
                 let r = result[line.product];
                 if (line.quantity > 0){
                     r.inbound += line.quantity;
                 }else{
                     r.outbound += line.quantity * -1;
+                    if (line.issue_code == 1){
+                        r.outbound_promotion += line.quantity * -1;
+                    }
                 }
                 r.after = r.before + r.inbound - r.outbound;
+            }
+            for(let line of pending){
+                if (result[line.product]){
+                    result[line.product].pending = line.quantity;
+                }
             }
             let items = Object.values(result);
             //lay ten, ma va don vi tinh
@@ -146,14 +224,12 @@ class WhReport extends Model {
                 owner_name: own ? own.name : ''
             }]
         }
-        if (!warehouse){
-            return [{
-                items: [], warehouse: {}
-            }]
-        }
+        
         let params = [3];
         let _domains = [];
-        _domains.push(['w.warehouse', '=', warehouse]);
+        if (warehouse){
+            _domains.push(['w.warehouse', '=', warehouse]);
+        }
         if (owner > 0){
             _domains.push(['l.owner', '=', owner]);
         }
@@ -177,31 +253,32 @@ class WhReport extends Model {
             GROUP BY l.owner, l.product, l.location, l.expired_date
             )
         SELECT 
-            l.product, p.name, p.code, qty_instock, l.expired_date, w.code as location, s.name as owner 
+            l.product, p.name, p.code, qty_instock, l.expired_date, w.code as location, s.name as owner,
+            p.list_price,
+            wh.name as warehouse,
+            wh.code as warehouse_code
         FROM l
         JOIN wh_location w ON l.location = w.id
+        JOIN wh_warehouse wh ON w.warehouse = wh.id
         LEFT JOIN product p ON l.product=p.id
         ${req.query.category ? 'LEFT JOIN product_category_tree c ON p.category_id = c.category_id' : ''}
         LEFT JOIN wh_storer s ON s.id = l.owner
         WHERE ${_where.text} 
         ORDER BY l.product, l.expired_date`;
-        
+
         let rows = await this._query(sql, params);
-        rows.map(r => {
-            r.warehouse = wh.name;
-            return r;
-        })
         let cached = {};
         for(let row of rows){
-            row.warehouse = wh.name;
             if (!cached[row.product]){
                 cached[row.product] = await Product.get_base_unit(row.product);    
             }
             row.unit = cached[row.product];
         }
+        
         return [{
             items: rows,
-            warehouse: wh
+            warehouse: wh,
+            name: names.join('-'), //use to create file name
         }];
     }
     async by_expires(args, opts){
@@ -353,7 +430,9 @@ class WhReport extends Model {
         let pre = await this._query(pre_sql, pre_val);
         
         let bet_sql = `SELECT 
-        i.id, i.inventory, t.code, t.reference, i.product, i.qty_approved as quantity, i.receive_date as effective_date 
+        i.id, i.inventory, t.code, t.reference, i.product, i.qty_approved as quantity, i.receive_date as effective_date,
+        i.expired_date,
+        0 as source_id
         ${args.party ? ', s.name AS party': ''}
         FROM wh_inventory_line i 
         JOIN wh_inventory t ON i.inventory = t.id
@@ -361,18 +440,26 @@ class WhReport extends Model {
         ${args.party ? 'LEFT JOIN product_supplier s ON t.supplier=s.id' : ''}
         WHERE l.warehouse=$1 AND i.receive_date >= $2 AND i.receive_date <= $3 AND i.status=3 AND i.product=$4 ${owner > 0 ? 'AND i.owner=$5': ''}
         UNION
-        SELECT i.id, i.inventory, t.code, t.reference, i.product, -i.qty_approved as quantity, i.ship_date as effective_date
+        SELECT i.id, i.inventory, t.code, t.reference, i.product, -lo.quantity as quantity, i.ship_date as effective_date,
+        ls.expired_date,
+        ls.id as source_id
         ${args.party ? ', c.name AS party': ''}
         FROM wh_inventory_line i 
         JOIN wh_inventory t ON i.inventory = t.id
         JOIN wh_location l ON i.loc_from = l.id
         ${args.party ? `LEFT JOIN wh_inventory_buyer b ON t.id=b.id
         LEFT JOIN wh_customer c ON b.customer=c.id` : ''}
+        LEFT JOIN wh_inventory_line_out lo ON i.id = lo.line
+        LEFT JOIN wh_inventory_line ls ON lo.line_source = ls.id
         WHERE l.warehouse=$1 AND i.ship_date >= $2 AND i.ship_date <= $3 AND i.product=$4 AND (i.status=3 OR i.status=2) ${owner > 0 ? 'AND i.owner=$5': ''}`;
         
+        const Product = this.db.getModel('product');
+        const product_ = await Product.findById(product);
+
         let bet = await this._query(bet_sql, bet_val);
         let result = [{
-            inv: 'Tồn đầu', reference: '', inbound: '', outbound: '', after: pre[0].quantity
+            inv: 'Tồn đầu', reference: '', inbound: '', outbound: '', after: pre[0].quantity,
+            list_price: product_.list_price,
         }];
         const _ = require("underscore");
         bet = _.sortBy(bet, 'effective_date');
@@ -380,12 +467,14 @@ class WhReport extends Model {
         for(let r of bet){
             current += r.quantity;
             result.push({
+                list_price: product_.list_price,
                 inv: r.code, 
                 inv_id: r.inventory,
                 reference: r.reference,
                 inbound: r.quantity > 0 ? r.quantity: 0,
                 outbound: r.quantity > 0 ? 0 : r.quantity * -1,
                 date: r.effective_date,
+                expiry: r.expired_date,
                 party: r.party,
                 after: current
             });
@@ -411,22 +500,47 @@ class WhReport extends Model {
 
         let pre = await this.instock_to_date(warehouse, start, owner, category);
         let bet = await this.inventory_between(warehouse, start, end, owner, category);
+        let pending = await this.count_pending(warehouse, end, owner, category);
 
         let result = {};
         for(let line of pre){
-            result[line.product] = { product: line.product, before: line.quantity, inbound: 0, outbound: 0, after: line.quantity};
+            result[line.product] = { 
+                product: line.product, 
+                before: line.quantity, 
+                before_value: line.value,
+                list_price: line.value / line.quantity,
+                pending: 0,
+                inbound: 0, outbound: 0, 
+                outbound_promotion: 0,
+                after: line.quantity};
         }
         for(let line of bet){
             if (!result[line.product]){
-                result[line.product] = {product: line.product, before: 0, inbound: 0, outbound: 0, after: 0}
+                result[line.product] = {
+                    product: line.product, before: 0, 
+                    before_value: 0,
+                    pending: 0,
+                    inbound: 0, outbound: 0, 
+                    outbound_promotion: 0,
+                    after: 0}
             }
             let r = result[line.product];
+            r.list_price = line.list_price;
             if (line.quantity > 0){
                 r.inbound += line.quantity;
             }else{
                 r.outbound += line.quantity * -1;
+                if (line.issue_code == 1){
+                    r.outbound_promotion += line.quantity * -1;
+                }
             }
             r.after = r.before + r.inbound - r.outbound;
+            //count product in wait
+        }
+        for(let line of pending){
+            if (result[line.product]){
+                result[line.product].pending = line.quantity;
+            }
         }
         let items = Object.values(result);
         return {
@@ -457,6 +571,8 @@ class WhReport extends Model {
             {name: 'items.expired_date', fullname: 'items.expired_date', label: 'Ngày hết hạn'},
             {name: 'items.location', fullname: 'items.location', label: 'Vị trí'},
             {name: 'items.unit', fullname: 'items.unit', label: 'Đơn vị'},
+            {name: 'items.list_price', fullname: 'items.list_price', label: 'Giá niêm yết'},
+            {name: 'items.pending', fullname: 'items.pending', label: 'Hàng đang chờ xuất kho'},
         ]
             fields = fields.concat(items);
         }

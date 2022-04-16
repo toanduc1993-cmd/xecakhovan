@@ -1,0 +1,127 @@
+extends /layout 
+block vars
+  - var title  = "Chương trình khuyến mãi"
+  - var modelId = "sale.promo"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      a.btn.btn-label-success.btn-bold(href=url('sale-get', {folder: "promotion", file: 'form'}))
+        | Thêm
+      search-box(model=modelId, v-model="domains", 
+        :search-fields="search_fields", 
+        ref="searchbox")
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="_export")
+                  i.kt-nav__link-icon.flaticon2-download-symbol
+                  span.kt-nav__link-text Export
+              li.kt-nav__item
+                a.kt-nav__link(href='#')
+                  i.kt-nav__link-icon.flaticon2-layers-1
+                  span.kt-nav__link-text Import
+              li.kt-nav__separator
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="remove")
+                  i.kt-nav__link-icon.flaticon2-trash
+                  span.kt-nav__link-text Delete
+
+block main
+  .row
+    .col-md-12
+      datasource(model=modelId, ref="datasource", :domains="domains", :options="options")
+        template(v-slot:default="data")
+          .kt-portlet#table_main
+            .kt-portlet__head
+              .kt-portlet__head-label
+                h3.kt-portlet__head-title #{title}
+                  small Hiện thị {{data.meta.display_from}}-{{data.meta.display_to}} trong tổng số {{data.meta.total}} phiếu
+            .kt-portlet__body.kt-portlet__body--fit
+              .kt-section
+                .kt-section__content.my-datatable
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th(width="50px")
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
+                            span
+                        th(is="sorting-cell", title="Chủ hàng", field="owner_name", @sorting="data.sort")
+                        th(is="sorting-cell", title="Tên", field="name", @sorting="data.sort")
+                        th Ghi chú
+                        th(is="sorting-cell", title="Hoạt động", field="active", @sorting="data.sort")
+                        th(is="sorting-cell", title="Ngày bắt đầu", field="effective_date", @sorting="data.sort")
+                        th(is="sorting-cell", title="Ngày kết thúc", field="expires_date", @sorting="data.sort")
+                        th(is="sorting-cell", title="Loại", field="provider", @sorting="data.sort")
+                        
+                    tbody
+                      tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                        td 
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="item.selected")
+                            span
+                        td {{item.owner_name}}
+                        td 
+                          a(:href="url(item)") {{item.name}}
+                        td {{item.notes}}
+                        td {{item.active}}
+                        td {{item.effective_date | date}}
+                        td {{item.expires_date | date}}
+                        td {{item.provider}}
+                        
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  link(rel='stylesheet', href='/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.css')
+block script
+  include /components/searchBox
+  script(src="/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.js")
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script.
+    var templateModel = { };
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        options: {
+          includes: ['owner'],
+          fields: ['*', 'owner.name'],
+          get_columns: false,
+        },
+        domains: [],
+        search_fields: ['sale_promo.name', 'owner.name'],
+        modelId: '#{modelId}',
+        modal: {
+          title: "",
+          _origin: null,
+          form: Object.assign({}, templateModel)
+        },
+      },
+      computed: {
+      },
+      mounted: function(){
+      },
+      methods: {
+        search: function(){
+          this.$refs.datasource.read();
+        },
+        _export: function(){
+          this.$refs.datasource.export();
+        },
+        remove: function(){
+          this.$refs.datasource.remove();
+        },
+        url(item){
+          return '#{url("sale-get", {folder: "promotion", file: "form"})}?id=' + item.id;
+        },
+        edit: function(item){
+          location.href = this.url(item);
+        },
+      }
+    });

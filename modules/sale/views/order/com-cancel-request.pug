@@ -33,8 +33,9 @@ script(type="text/x-template", id="tpl-cancel-request")
                   td 
                     a(:href="product_url(item.product)", target="_blank") {{item.product_code}}.{{item.product_name}}
                   td.text-right {{$fn.format.number(item.max)}}
-                  td.editable   
-                    cleave(numeral="true", v-model.number="item.quantity").text-right
+                  td.editable(v-if="item.status != 9")   
+                    cleave(numeral="true", v-model.number="item.quantity",  :disabled="item.status == 9").text-right
+                  td(v-if="item.status == 9").text-right (Đang tạm giữ)
                   td {{item.unit_name}}
                   td.text-right {{$fn.format.money(item.price )}}
                   td.text-right {{$fn.format.money(item.discount)}}

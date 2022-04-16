@@ -162,7 +162,7 @@ class SalePrice extends Model {
             row.pending = avai[row.id].pending;
             row.instock = avai[row.id].instock;
             row.vat = sp.vat_included ? 0 : row.vat || sp.vat_default;
-            row._alert = sp.opt_exclusive == OptExclusive.DISALLOW;
+            row._alert = sp.opt_exclusive != OptExclusive.ALLOW;
             return row;
         });
     }
@@ -181,6 +181,21 @@ class SalePrice extends Model {
             text: sql, values: [owner, moment().startOf('day').toDate()]
         });
         return rs.rows;
+    }
+
+    async is_available(id, owner){
+        let sp = await this.first([['id', '=', id]]);
+        if (!sp){
+            return false;
+        }
+        if (sp.storer && storer != owner) {
+            return false;
+        }
+        let now = moment();
+        if (moment(sp.effective_date).isAfter(now) || moment(sp.expires_date).isBefore(now)){
+            return false;
+        }
+        return true;
     }
 }
 

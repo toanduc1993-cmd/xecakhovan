@@ -123,6 +123,9 @@ class SaleOrder extends Model {
             total_receivable: {datatype: DATATYPES.FLOAT, label: 'Phải thu', default: 0, required},
             received: {datatype: DATATYPES.FLOAT, label: 'Đã thu', default: 0},
             cod_amount: {datatype: DATATYPES.FLOAT, label: 'Giá trị COD', default: 0},
+            promotion_status: {datatype: DATATYPES.INTEGER, label: 'TTKM', default: 0},
+
+            meta: {datatype: DATATYPES.JSON, label: "Meta"},
         }, db);
         this.STATUS = status;
         this.fields.status.options = this.statuses();
@@ -146,9 +149,11 @@ class SaleOrder extends Model {
             get_unissued_lines: auth.VIEW_ORDER.id,
             cancel_request: auth.CANCEL_REQUEST.id,
             modify: auth.CANCEL_REQUEST.id,
+            statuses: true,
         }
     }
-
+    static STATUS = status;
+    static PROMOTION_MANUAL = 3;
     statuses(){
         return Object.keys(status._properties).map(s => {
             return {
@@ -232,7 +237,26 @@ class SaleOrder extends Model {
             throw new Error('Không thể thanh toán nhiều hơn giá trị đơn hàng');
         }else if (r.received == r.total_receivable){
             await this._write({id, payment_status: payment_status.COMPLETED}, {_client: client});
-        }else {
+        }else if (r.received > 0){
+            await this._write({id, payment_status: payment_status.PARTIALLY_PAID}, {_client: client});
+        }
+        return rs.rows[0];
+    }
+
+    async _increase_receivable(client, id, amount){
+        amount = utils.round(amount, 2);
+        let rs = await client.query({
+            text: `UPDATE sale_order SET total_receivable=total_receivable+$2 WHERE id=$1 RETURNING received, total_receivable`,
+            values: [id, amount]
+        })
+        let r = rs.rows[0];
+        if (r.total_receivable < 0){
+            throw new Error('Giá trị thay đổi không hợp lệ (E239');
+        }else if (r.received > r.total_receivable){
+            throw new Error('Giá trị thay đổi không hợp lệ');
+        }else if (r.received == r.total_receivable){
+            await this._write({id, payment_status: payment_status.COMPLETED}, {_client: client});
+        }else if (r.received > 0){
             await this._write({id, payment_status: payment_status.PARTIALLY_PAID}, {_client: client});
         }
         return rs.rows[0];
@@ -455,7 +479,9 @@ class SaleOrder extends Model {
         const Sequence = this.db.getModel('res.sequence', this.context);
         const StorerUser = this.db.getModel('wh.storer.user', this.context);
 
-        let lines = data.lines.filter(l => l.quantity > 0);
+        let lines = data.lines.filter(l => l.quantity > 0).map(l => {
+            return l;
+        });
         let current_lines = [];
         
         if (data.id){
@@ -480,13 +506,26 @@ class SaleOrder extends Model {
             data.payment_status = payment_status.AWAIT;
             data.support = this.user.party_id;
         }
-        //
+        //kiem tra bang gia
+        const SalePrice = this.db.getModel('sale.price');
+        let is_sale_price_ok = await SalePrice.is_available(data.sale_price, data.owner);
+        if (!is_sale_price_ok){
+            throw new Error('E500: Vui lòng chọn bảng giá còn hạn sử dụng');
+        }
+
         if (!(await StorerUser.has_access(data.owner))){
-            throw new Error('E001: Bạn không có quyền thực hiện với chủ hàng này');
+            throw new Error('E504: Bạn không có quyền thực hiện với chủ hàng này');
         }
         
         //before discount
         data.total_cost = this._calc_cost(lines);
+        
+        //loai bo cac dong nay de tinh toan lai.
+        lines = lines.filter(l => l.promotion_status != 1);
+        const Promo = this.db.getModel('sale.promo');
+        await Promo.find_and_apply(data, lines);
+        lines = lines.concat(data._promotion_lines);
+        //calculate discount and total receivable after promotion.
         if (data.discount_rate > 0){
             data.discount = data.total_cost * utils.round(data.discount_rate / 100, DISCOUNT_PRECISION);
         }else if (!data.discount){
@@ -504,6 +543,20 @@ class SaleOrder extends Model {
         let should_removed = new Set(current_lines.map(l => l.id).filter(l => {
             return !unchanged_ids.includes(l);
         }));
+        let reuse_ids = should_removed.values();
+        for(let line of lines){
+            if (!line.id){
+                let id = reuse_ids.next();
+                if (id.value){
+                    line.id = id.value;
+                    //NOTES: co the can reset nhung truong khac khi su dung lai id.
+                    if (line.promotion_status == null){
+                        line.promotion_status = 0;
+                    }
+                    should_removed.delete(id.value);
+                }
+            }
+        }
         should_removed = Array.from(should_removed);
         let new_lines = lines.filter(l => l.quantity > 0);
         
@@ -674,6 +727,7 @@ class SaleOrder extends Model {
         for(let i=0; i<records.length; i++){
             let record = records[i];
             record._editable = status._properties[record.status].update;
+            record._skip_promotion = record.promotion_status == SaleOrder.PROMOTION_MANUAL;
            
             let children = await Parent.search([['parent', '=', record.id]], {
                 joins: [{to: 'sale.order', by: 'id', as: 'o'}],
@@ -685,7 +739,12 @@ class SaleOrder extends Model {
                 for(let child of children){
                     let child_lines = await Line.search([['order_id', '=', child.id]], {
                         includes: ['product', 'unit'],
-                        fields: ['sale_order_line.*', 'product.code', 'product.name', 'unit.display_name', 'unit.rate', 'unit.factor']
+                        fields: ['sale_order_line.*', 
+                            'product.code', 'product.name', 
+                            'unit.display_name', 
+                            'unit.rate', 
+                            'unit.precision',
+                            'unit.factor']
                     });
                     record.children.push({
                         id: child.id,
@@ -696,7 +755,7 @@ class SaleOrder extends Model {
                         discount: child.o_discount,
                         _status: status._properties[child.o_status],
                         lines: child_lines.map(l => {
-                        l.unit_obj = {rate: l.unit_rate, factor: l.unit_factor}
+                        l.unit_obj = {rate: l.unit_rate, factor: l.unit_factor, precision: l.unit_precision}
                         return l;
                     })});
                     record.lines = record.lines.concat(child_lines);
@@ -704,10 +763,13 @@ class SaleOrder extends Model {
             }else{
                 let items = await Line.search([['order_id', '=', record.id]], {
                     includes: ['product', 'unit'],
-                    fields: ['sale_order_line.*', 'product.code', 'product.name', 'unit.display_name', 'unit.rate', 'unit.factor']
+                    fields: ['sale_order_line.*', 'product.code', 'product.name', 
+                        'unit.display_name', 
+                        'unit.precision', 
+                        'unit.rate', 'unit.factor']
                 });
                 record.lines = items.map(l => {
-                    l.unit_obj = {rate: l.unit_rate, factor: l.unit_factor}
+                    l.unit_obj = {rate: l.unit_rate, factor: l.unit_factor, precision: l.unit_precision}
                     return l;
                 });
             }
@@ -957,6 +1019,7 @@ class SaleOrder extends Model {
         const Liability = this.db.getModel('sale.liability', this.context);
         const LiabilityLine = this.db.getModel('sale.liability.line');
         const Payment = this.db.getModel('lia.customer.payment_detail');
+        const SalePromo = this.db.getModel('sale.promo');
 
         let blackhole = await Warehouse.search([['type', '=', 'blackhole']]);
         if (blackhole.length){
@@ -1012,6 +1075,7 @@ class SaleOrder extends Model {
                       quantity: l.quantity, 
                       price: l.price,
                       order_line_id: l.order_line_id,
+                      issue_code: SalePromo.to_issue_code(l.promotion_status),
                     }
                 }),
                 type: 20,
@@ -1188,9 +1252,9 @@ class SaleOrder extends Model {
         JOIN product ON line.product = product.id
         JOIN res_unit u ON line.unit = u.id
         JOIN wh_inventory inv ON line.inventory = inv.id
-        WHERE lia.sale_order = $1 AND (line.status = $2 OR line.status = $3)`;
+        WHERE lia.sale_order = $1 AND (line.status = $2 OR line.status = $3 OR line.status = $4)`;
 
-        let rs = await this.pool.query({text: sql, values: [order, 1, 11]});
+        let rs = await this.pool.query({text: sql, values: [order, 1, 11, 9]});
         return rs.rows;
     }
 
@@ -1339,6 +1403,9 @@ class SaleOrder extends Model {
             let _line = await OrderLine.findById(line.id);
             if (_line.order_id != order_id){
                 throw new Error("Invalid data");
+            }
+            if (_line.status == 9){
+                throw new Error('Không thể chỉnh sửa dòng đang tạm giữ hàng');
             }
             line.quantity = utils.round(line.quantity, 2);
             if (line.quantity > _line.quantity){

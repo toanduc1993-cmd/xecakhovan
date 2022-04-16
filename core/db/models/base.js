@@ -5,6 +5,7 @@ const DATATYPES = {
     SERIAL: "serial",
     INTEGER: "integer",
     SMALLINT: "SMALLINT",
+    BIGINT: "int8",
     TEXT: "TEXT",
     TIMESTAMPTZ: "timestamptz",
     SHORT_STRING: "VARCHAR(50)",
@@ -259,6 +260,9 @@ class Model {
      async _search(domains, options, extra) {
         let field = this.tableName + '.*';
         options = options || {};
+        if (options.order_by){
+            options.orderBy = options.order_by;
+        }
         extra = extra || {}
         if (extra.select){
             field = extra.select;
@@ -669,7 +673,8 @@ class Model {
             meta: {
                 row_count:  result.rowCount,
                 is_update: _update,
-                changed: changed_fields
+                changed: changed_fields,
+                user: this.user ? this.user.username : '',
             }
         }
         if (!options._client){

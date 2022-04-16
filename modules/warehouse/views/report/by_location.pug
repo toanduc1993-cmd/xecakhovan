@@ -19,7 +19,7 @@ block subheader
       //-search-box(:model='modelId')
     .kt-subheader__toolbar
       .kt-subheader__wrapper
-        print-dialog(title="In báo cáo", model="wh.report", :recordid='domains.warehouse', :args="domains", category="wh.printable.stockcheck")
+        print-dialog(title="In báo cáo", model="wh.report", recordid='1', :args="domains", category="wh.printable.stockcheck")
         .dropdown.dropdown-inline()
           a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
             | Actions
@@ -46,10 +46,13 @@ block main
                           label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                             input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
                             span
-                        th Sản phẩm
+                        th Mã sản phẩm
+                        th Tên sản phẩm
                         th Chủ hàng
                         th Vị trí
                         th.text-right Số lượng
+                        th.text-right Giá
+                        th.text-right Thành tiền
                         th Đơn vị tính
                         th Hạn SD
                     tbody
@@ -58,10 +61,13 @@ block main
                           label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                             input(type="checkbox", v-model="item.selected")
                             span
-                        td(v-if="item.first", :rowspan="item.total") {{item.code}}.{{item.name}}
+                        td(v-if="item.first", :rowspan="item.total") {{item.code}}
+                        td(v-if="item.first", :rowspan="item.total") {{item.name}}
                         td {{item.owner}}
                         td {{item.location}}
                         td.text-right {{item.qty_instock | number}}
+                        td.text-right {{product_price(item.product) | number}}
+                        td.text-right {{product_value(item.product, item.qty_instock) | number}}
                         td {{product(item.product).base_unit.name}}
                         td {{item.expired_date | date}}
 
@@ -84,7 +90,7 @@ block script
         options: {
         },
         products: {},
-        domains: { warehouse: '', product: '', location: '', start: moment().startOf('month').toDate(), end: new Date(), by_location: true},
+        domains: { warehouse: '', product: '', location: '', by_location: true},
         modelId: '#{modelId}',
       },
       mounted: function(){
@@ -115,6 +121,15 @@ block script
             return this.products[id];
           }
           return this.products[id];
+        },
+        product_price(id){
+          if (this.products[id]){
+            return this.products[id].list_price;
+          }
+          return 0;
+        },
+        product_value(id, quantity){
+          return this.product_price(id) * quantity;
         },
         search: function(){
           this.$refs.datasource.read();

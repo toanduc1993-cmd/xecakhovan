@@ -1,0 +1,88 @@
+script(type="text/x-template", id="tplDialogFilters")
+  div
+    button.btn.btn-icon.btn-success(@click="open")
+      i.fa.fa-search
+    .modal(data-backdrop='static', aria-hidden='false', ref="modal")
+      .modal-dialog.modal-lg
+        .modal-content
+          .modal-header
+            h5.modal-title Điều kiện
+            button.close(type='button', data-dismiss='modal', aria-hidden='true')
+          .modal-body
+            table.table.table-striped 
+              tbody 
+                tr(v-for="field, i in domains") 
+                  td {{field.label}}
+                  td.editable
+                    select.form-control(v-model="field.operator")
+                      option() =
+                      option(value='>=') &gt;=
+                      option(value='<>') &lt;&gt;
+                      option(value='<=') &lt;=
+                      option(value='LIKE') LIKE
+                      option() iLIKE
+                  td.editable
+                    filter-input(:type="field.type", v-model="field.value")
+          .modal-footer
+            button.btn.btn-primary(type='button', @click="search") Tìm 
+            button.btn.btn-default(type='button', data-dismiss='modal') Đóng 
+script.
+  Vue.component('filter-box', {
+    template: '#tplDialogFilters',
+    props: {
+      fields: {type: Array, default: []},
+      defaultOpen: {type: Boolean, default: false},
+    },
+    data: function () {
+      let domains = this.fields.filter(f => f.filter).map(f => {
+        return {
+            key: f.col,
+            label: f.label,
+            operator: '=',
+            type: f.filter,
+            value: '',
+          }
+      });
+      return {
+        domains,
+      }
+    },
+    mounted: function(){
+      document.body.appendChild(this.$refs.modal);
+      if (this.defaultOpen){
+        this.open();
+      }
+    },
+    methods: {
+      onchange(){
+        let val = this.domains.filter(d => d.value != '' && d.value != null && d.value != undefined)
+        this.$emit('input', val);
+        this.$emit('change', val);
+      },
+      search(){
+        this.onchange();
+        $(this.$refs.modal).modal('hide');
+      },
+      update_fields(){
+        this.fields.filter(f => f.filter).map(f => {
+          let domain = this.domains.find(d => d.key == f.col);
+          if (domain){
+            domain.label = f.label;
+            domain.type = f.filter;
+          }else{
+            this.domains.push({
+              key: f.col,
+              label: f.label,
+              operator: '=',
+              type: f.filter,
+              value: '',
+            })
+          };
+        });
+      },
+      open(){
+        this.update_fields();
+        $(this.$refs.modal).modal('show');
+      }
+    }
+  })

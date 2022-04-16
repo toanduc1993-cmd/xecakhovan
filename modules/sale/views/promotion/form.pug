@@ -1,0 +1,312 @@
+extends /layout 
+block vars
+  - var title = 'Chương trình khuyến mãi'
+  - var modelId = "sale.promo"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      a.btn.btn-secondary(href=url("sale-get", {folder: 'promotion', file: 'list'}))
+        i.flaticon2-back
+        | Quay lại
+      h3.kt-subheader__title {{model.name}}
+      
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        button.btn.btn-icon.btn-success(@click="_save", title="Lưu")
+          i.fa.fa-save
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(:href='copy_url')
+                  i.kt-nav__link-icon.fa.fa-copy
+                  span.kt-nav__link-text Nhân đôi
+              li.kt-nav__separator
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="remove")
+                  i.kt-nav__link-icon.flaticon2-trash
+                  span.kt-nav__link-text Delete
+
+block main
+  .kt-portlet.kt-portlet--height-fluid
+    .kt-portlet__body
+      .kt-form
+        .row
+          .col-md-3
+            ul.nav.nav-tabs.nav-tabs-line(role='tablist')
+              li.nav-item
+                a.nav-link.active(data-toggle='tab', href='#kt_tabs_1', role='tab') Chung
+              li.nav-item
+                a.nav-link(data-toggle='tab', href='#kt_tabs_2', role='tab') Khách hàng
+            .sidebar.scrollbar
+              .tab-content
+                #kt_tabs_1.tab-pane.active(role='tabpanel')
+                  .form-group
+                    label Tên 
+                    input.form-control(type="text", v-model="model.name")
+                  .form-group
+                    label Chủ hàng
+                    model-select(model="wh.storer", v-model="model.owner", label="name", default="only")
+                  .form-group
+                    label Ngày bắt đầu
+                    date-picker(v-model="model.effective_date")
+                  .form-group
+                    label Ngày kết thúc
+                    date-picker(v-model="model.expires_date")
+                  .form-group
+                    label Loại
+                    el-select(v-model="model.provider", filterable, allow-create)
+                      el-option-group(label="Khuyến mại trên sản phẩm", key="01")
+                        el-option(value="mua_sp_tang_sp", label="Mua SP tặng SP")
+                        el-option(value="mua_sp_tang_sp_02", label="Mua SP tặng SP theo từng bậc")
+                        el-option(value="giam_gia_sp", label="Giảm giá sản phẩm")
+                        el-option(value="chinh_sach_gia", label="Chính sách giá")
+                        el-option(value="chinh_sach_ck", label="Chính sách chiết khấu")
+                      el-option-group(label="Khuyến mại trên đơn hàng", key="02")
+                        el-option(value="tang_sp", label="Tặng SP")
+                        el-option(value="giam_tong_don", label="Giảm toàn đơn")
+                        el-option(value="tang_sp_02", label="Tặng SP theo từng bậc")
+                  .form-group
+                    label Ghi chú 
+                    textarea.form-control(type='text', v-model="model.notes", rows="5")
+                  .form-group 
+                    label 
+                    label.kt-checkbox.kt-checkbox--brand()
+                      input(type="checkbox", v-model="model.opt_exclusive")
+                      span
+                      | Không áp dụng chung với CTKM khác
+                  .form-group
+                    label Ưu tiên 
+                    el-select(v-model="model.priority", filterable, allow-create)
+                      el-option(v-for="opt in priorities", :value="opt.value", :label="opt.label")
+                    em Số càng nhỏ ưu tiên càng cao
+                  .form-group 
+                    label 
+                    label.kt-checkbox.kt-checkbox--brand()
+                      input(type="checkbox", v-model="model.active")
+                      span
+                      | Hoạt động
+                #kt_tabs_2.tab-pane(role='tabpanel')
+                  .form-group 
+                    label Nhóm khách hàng 
+                    model-select(model="sale.customer.group", v-model="model.customer_groups", label='name', multiple)
+                  .form-group 
+                    label Khách hàng lẻ
+                    .input-group 
+                      model-search.form-control(model="wh.customer", label="name", v-model="temp_customer_id", @change="customer_change")
+                      .input-group-append
+                        button.btn.btn-primary(@click="customer_add") Thêm
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th Tên      
+                        th       
+                    tbody
+                      tr(v-for="item in model.customers")
+                        td {{item.code}} {{item.name}}
+                        td 
+                          a(href="javascript:;", @click="customer_del(item)") Xóa
+          .col-md-9
+            div(:is="model.provider", v-model="model.config")
+             
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  link(rel='stylesheet', href='/vendors/perfect-scrollbar/perfect-scrollbar.css')
+  style.
+    .sidebar { max-height: 660px; position: relative; padding-right: 10px;}
+    .form-group {margin-bottom: 0.5rem;}
+    #lines .heading th {vertical-align: top;}
+    td .actions .btn {padding: 0.2rem 1rem;}
+block script
+  include /components/searchBox
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/vendors/perfect-scrollbar/perfect-scrollbar.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  include ./provider_sp2
+  include ./provider_od1
+  include ./provider_od2
+  include ./provider_od3
+  include ./provider_sp3
+  include ./provider_sp4
+  include ./provider_sp5
+  include ./provider_sp1
+  
+  script.
+    function blockTable(text){
+      text = text || "Please wait..."
+      KTApp.block("#table_main", {
+          overlayColor: "#000000",
+          type: "v2",
+          state: "success",
+          message: text
+      })
+    }
+    function unblock(){
+      KTApp.unblock("#table_main");
+    }
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        dummy: {},
+        busy: false,
+        options: {},
+        domains: [],
+        modelId: '#{modelId}',
+        recordId: 0,
+        copyId: 0,
+        model: {
+          name: 'CTKM Chưa đặt tên',
+          provider: 'mua_sp_tang_sp',
+          config: {},
+          active: true, 
+          opt_exclusive: false,
+          customers: [],
+          customer_groups: [],
+          priority: "9",
+        },
+        temp_customer_id: 0,
+        temp_customer: null,
+        priorities: [
+          {label: 'Cao (9)', value: 9},
+          {label: 'Nhóm nhỏ (21)', value: 21},
+          {label: 'Nhóm to (31)', value: 31},
+        ]
+      },
+      computed: {
+        copy_url: function(){
+          return '?copy=' + this.recordId;
+        }
+      },
+      created: function(){
+        const urlParams = new URLSearchParams(window.location.search);
+        this.recordId = urlParams.get('id') || 0;
+        this.copyId = urlParams.get('copy') || 0;
+      },
+      mounted: function(){
+        if (this.copyId){
+          this.recordId = 0;
+          this._copy(this.copyId);
+        }else{
+          this._read();
+        }
+      },
+      methods: {
+        customer_add(){
+          if (this.model.customers.find(c => c.id == this.temp_customer.id)){
+            return;
+          }
+          this.model.customers.push({id: this.temp_customer.id, code: this.temp_customer.code, name: this.temp_customer.name});
+        },
+        customer_del(item){
+          this.model.customers = this.model.customers.filter(c => c.id != item.id);
+        },
+        customer_change(c){
+          this.temp_customer = c;
+        },
+        execute(model, method, args){
+          return this.$http.post(resources.EXECUTE, {model, method, args});
+        },
+        remove: function(){
+          //remove selected
+          var vm = this;
+          Swal.fire({
+            title: 'Bạn có chắc chắn muốn xóa?',
+            text: 'Hành động sẽ này không thể bị đảo ngược.',
+            type: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Xóa!',
+            cancelButtonText: 'Hủy'
+          }).then((result) => {
+            if (result.value) {
+              if (vm.busy) return;
+              vm.busy = true;
+              vm.$http.post('#{url("common-model-delete")}', {model: vm.modelId, ids: [vm.recordId]}).then(function(res){
+                toastr.success("Đã xóa");
+                vm.busy = false;
+                location.href="?";
+              }, function(res){
+                vm.busy = false;
+                toastr.error("Cannot delete selected records!");
+              });
+            }
+          })
+        },
+        _method: function(method, action, args){
+          //remove selected
+          var vm = this;
+          Swal.fire({
+            title: 'Bạn có chắc chắn muốn ' + action + '?',
+            type: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Đồng ý!',
+            cancelButtonText: 'Hủy'
+          }).then((result) => {
+            if (result.value) {
+              if (vm.busy) return;
+              vm.busy = true;
+              vm.$http.post(resources.EXECUTE, {
+                model: vm.modelId, method, args
+                }).then(function(res){
+                  if (res.body.ok){
+                    toastr.success("Thành công!");
+                  }else{
+                    toastr.error(res.body.message);
+                  }
+                vm.busy = false;
+                vm._read();
+              }, function(res){
+                vm.busy = false;
+                toastr.error("Lỗi khi thực hiện");
+              });
+            }
+          })
+        },
+        _read: function(id){
+          var self = this;
+          if (this.recordId){
+            $fn.model.read(this.modelId, this.recordId).then(res => {
+              if (!res.data.customers){
+                res.data.customers = [];
+              }
+              self.model = res.data;
+            }).catch(res => {
+              console.log(res);
+            })
+          }
+        },
+        _copy: function(id){
+          var self = this;
+          $fn.model.read(this.modelId, id).then(res => {
+            if (!res.data.customers){
+              res.data.customers = [];
+            }
+            delete res.data.id;
+            self.model = res.data;
+          }).catch(res => {
+            
+          })
+        },
+        _save: async function(){
+          if (this.busy) return;
+          this.busy = true;
+          var vm = this;
+          var res = await $fn.model.write(this.modelId, this.model).catch(function(body, text, res){
+            var r = body.responseJSON;
+            toastr.error(r.message || "failed");
+          });
+          vm.busy = false;
+          if (res && res.ok){
+            toastr.success(res.message);
+              if (this.recordId){
+              this._read();
+            }else{
+              location.href = "?id=" + res.result.id; 
+            }
+          }
+        },
+        //end methods
+      }
+    });
