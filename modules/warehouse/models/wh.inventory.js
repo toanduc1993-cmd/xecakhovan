@@ -1902,6 +1902,7 @@ class WhInventory extends Model {
                 'location.name', 'loc_from.name', 'product.code', 'unit.factor', 
                 'unit.rate',
                 'product.weight',
+                'product.items_per_box',
             ]
             });
             if (record.destination_address){
@@ -2068,7 +2069,6 @@ class WhInventory extends Model {
                 }
             }
         }
-        console.log(records[0].lines);
         return records;
     }
 
