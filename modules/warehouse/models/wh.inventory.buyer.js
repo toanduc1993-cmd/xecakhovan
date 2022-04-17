@@ -15,6 +15,9 @@ class WhInventoryLineOut extends Model {
             email: {datatype: DATATYPES.STRING, label: 'Email'},
         }, db);
     }
+    async write(args, opts){
+        return this._write(args, opts);
+    }
 }
 
 module.exports = WhInventoryLineOut;

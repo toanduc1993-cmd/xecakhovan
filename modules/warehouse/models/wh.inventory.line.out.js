@@ -11,6 +11,9 @@ class WhInventoryLineOut extends Model {
             quantity: {datatype: DATATYPES.FLOAT, required: true, label: 'Số lượng'}
         }, db);
     }
+    async write(args, opts){
+        return this._write(args, opts);
+    }
 }
 
 module.exports = WhInventoryLineOut;

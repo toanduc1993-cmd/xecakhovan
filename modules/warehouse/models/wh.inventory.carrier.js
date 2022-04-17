@@ -12,6 +12,9 @@ class WhInventoryLineOut extends Model {
             vehicle_licplate: {datatype: DATATYPES.SHORT_STRING, label: 'Biển số xe'},
         }, db);
     }
+    async write(args, opts){
+        return this._write(args, opts);
+    }
 }
 
 module.exports = WhInventoryLineOut;

@@ -79,6 +79,9 @@ class WhBarcode extends Model {
                 'line.unit'],
         });
     }
+    async write(args, opts){
+        return this._write(args, opts);
+    }
 }
 
 module.exports = WhBarcode;
