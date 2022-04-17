@@ -18,6 +18,10 @@ class WhInventoryHistory extends Model {
         }
     }
 
+    async write(args, opts){
+        return this._write(args, opts);
+    }
+
     async view(id, opts){
         let limit = opts.perpage || 20;
         let offset = ((opts.page || 1) - 1) * limit;
