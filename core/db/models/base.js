@@ -3,6 +3,7 @@ const moment = require('moment');
 
 const DATATYPES = {
     SERIAL: "serial",
+    BIG_SERIAL: "bigserial",
     INTEGER: "integer",
     SMALLINT: "SMALLINT",
     BIGINT: "int8",
