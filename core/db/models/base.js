@@ -686,7 +686,16 @@ class Model {
         return r;
     }
     async write(args, options){
-        return this._write(args, options);
+        let result = await this._write(args, options);
+        if (result.meta.row_count > 0){
+            this.db.log(
+                this.user ? this.user.username : 'nouser', 
+                result.meta.is_update ? 'cập nhật' : 'tạo mới', 
+                this.name, 
+                args, 
+                result.id || 0);
+        }
+        return result;
     }
     _publish_change(result){
         if (result.meta.row_count > 0){
