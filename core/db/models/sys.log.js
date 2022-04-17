@@ -26,6 +26,11 @@ class SysLog extends Model {
     _publish_change(args){
 
     }
+
+    async write(args, opts){
+        //we do not want a loop of writing log here.
+        return this._write(args, opts);
+    }
 }
 
 module.exports = SysLog;
