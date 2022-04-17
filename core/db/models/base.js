@@ -687,7 +687,7 @@ class Model {
     }
     async write(args, options){
         let result = await this._write(args, options);
-        if (result.meta.row_count > 0){
+        if (result.meta.row_count > 0 && this.user){
             this.db.log(
                 this.user ? this.user.username : 'nouser', 
                 result.meta.is_update ? 'cập nhật' : 'tạo mới', 
