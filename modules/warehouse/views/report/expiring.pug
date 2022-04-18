@@ -1,0 +1,200 @@
+extends /layout 
+block vars
+  - var modelId = "wh.inventory.line"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      search-box(model="wh.inventory.line", v-model="domains")
+      | &nbsp;
+      el-select(v-model="expiring_in", filterable, allow-create, title="Ngày hết hạn")
+        el-option(value="20", label="Hết hạn trong 20 ngày")
+        el-option(value="30", label="Hết hạn trong 30 ngày")
+        el-option(value="60", label="Hết hạn trong 60 ngày")
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="_export")
+                  i.kt-nav__link-icon.flaticon2-download-symbol
+                  span.kt-nav__link-text Export
+
+block main
+  .row
+    .col-md-12
+      .kt-portlet#table_main
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title #{title}
+              small Hiện thị {{meta.display_from}}-{{meta.display_to}} trong tổng số {{meta.total}} phiếu
+        .kt-portlet__body.kt-portlet__body--fit
+          .kt-section
+            .kt-section__content.my-datatable
+              datasource(model="wh.inventory.line", ref="datasource", :domains="search_domains", :options="options", @read='data_read')
+                template(v-slot:default="data")
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th(width="50px")
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
+                            span
+                        th(is="sorting-cell", title="Mã sản phẩm", field="product_code", @sorting="data.sort")
+                        th(is="sorting-cell", title="Sản phẩm", field="product_name", @sorting="data.sort")
+                        th(is="sorting-cell", title="Chủ hàng", field="storer", @sorting="data.sort")
+                        th(is="sorting-cell", title="Số lượng cơ bản", field="effective_date", @sorting="data.sort").text-right
+                        th(is="sorting-cell", title="Số lượng", field="effective_date", @sorting="data.sort").text-right
+                        th(is="sorting-cell", title="Đơn vị tính", field="planned_date", @sorting="data.sort")
+                        th(is="sorting-cell", title="Ngày hết hạn", field="source", @sorting="data.sort")
+                        th(is="sorting-cell", title="Ngày nhập", field="destination", @sorting="data.sort")
+                        
+                    tbody
+                      tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                        td 
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="item.selected")
+                            span
+                        td {{item.product_code}}
+                        td {{item.product_name}}
+                        td {{item.owner_name}}
+                        td.text-right {{item.qty_instock | number}}
+                        td.text-right {{to_unit_quantity(item) | number}}
+                        td {{item.unit_display_name}}
+                        td {{item.expired_date | date}}
+                        td {{item.receive_date | date}}
+                       
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  link(rel='stylesheet', href='/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.css')
+block script
+  include /components/searchBox
+  script(src="/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.js")
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script.
+    var templateModel = { };
+    function to_unit_quantity(item){
+        let unit = {
+          rate: item.unit_rate,
+          factor: item.unit_factor,
+          precision: item.unit_precision,
+        }
+        let base_quantity = item.qty_instock;
+        let r = 2;
+        if (unit.precision || unit.precision == 0){
+            r = unit.precision;
+        }
+        let q;
+        if (unit.rate > 1){
+            q = base_quantity * unit.rate;
+        }else{
+            q = base_quantity / unit.factor;
+        }
+        return $fn.round(q, r);
+    }
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        options: {
+          includes: ['product', 'owner', 'unit'],
+          fields: ['*', 'product.name', 
+            'unit.display_name',
+            'unit.factor',
+            'unit.rate',
+            'product.code', 'owner.name']
+        },
+        domains: [
+        ],
+        modelId: '#{modelId}',
+        expiring_in: "20",
+        meta: {total: 0, page: 1, display_from: 0, display_to: 0}
+      },
+      computed: {
+        search_domains: function(){
+          let date = moment().add(parseInt(this.expiring_in), 'day').endOf('date');
+          return [
+            ['status', '=', 3], //da nhan hang.
+            ['qty_instock', '>', 0],
+            ['expired_date', '<>', 'NULL'],
+            ['expired_date', '<=', date.toDate()]
+          ].concat(this.domains);
+        }
+      },
+      mounted: function(){
+      },
+      methods: {
+        onprint(template, format){
+          if (this.busy) {
+            return;
+          }
+          let vm = this;
+          let domains;
+          let selected = this.$refs.datasource.selected()
+          if (this.$refs.datasource.all_checked){
+            domains = this.domains;
+          }else if (selected.length){
+            domains = [['id', 'IN', selected.map(r => r.id)]];
+          }else{
+            return toastr.error('Hãy chọn ít nhất một dòng');
+          }
+          this.busy = true;
+          this.$http.post(resources.PRINT, {
+              model: 'wh.inventory', method: 'prepare_misa', args: [domains], template, format
+            }, {responseType: 'blob'}).then(function(res){
+              vm.busy = false;
+              res.blob().then((blob, e) => {
+                var link = document.createElement('a');
+                link.href = window.URL.createObjectURL(blob);
+                link.download = res.headers.get('x-filename');
+                link.click();
+              })
+          }).catch(function(res){
+              toastr.error("failed");
+              vm.busy = false;
+          });
+        },
+        str_type(t){
+          const types = [{id: 10, text: 'Nhập tồn kho'},
+                    {id: 11, text: 'Nhập điều chỉnh'},
+                    {id: 12, text: 'Nhập trả lại'},{id: 20, text: 'Xuất bán'},
+                    {id: 21, text: 'Xuất điều chỉnh'},
+                    {id: 22, text: 'Xuất hủy'},
+                    {id: 23, text: 'Xuất trả lại'},
+                    {id: 50, text: 'Điều chuyển nội bộ'},
+                    {id: 51, text: 'Sắp xếp kho'},
+                    ]
+          let tt = types.find(ty => ty.id == t);
+          return tt ? tt.text : t;
+        },
+        data_read(data){
+          this.meta = data.meta;
+          this.meta.display_from = (data.meta.page - 1) * data.meta.perpage + 1;
+          this.meta.display_to = this.meta.display_from + data.data.length - 1;
+        },
+        status_text(item){
+          if (this.status[item.status]){
+            return this.status[item.status].text
+          }
+          return '-';
+        },
+        search: function(){
+          this.$refs.datasource.read();
+        },
+        _export: function(){
+          this.$refs.datasource.export();
+        },
+        remove: function(){
+          this.$refs.datasource.remove();
+        },
+        edit: function(item){
+        },
+        url: function(item){
+        },
+      }
+    });
