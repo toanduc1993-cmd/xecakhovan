@@ -62,7 +62,8 @@ block main
                         td {{item.product_code}}
                         td {{item.product_name}}
                         td {{item.owner_name}}
-                        td {{item.w_name}} / {{item.location_name}}
+                        td 
+                          span(:title="item.w_name") {{item.location_name}}
                         td.text-right {{item.qty_instock | number}}
                         td.text-right {{to_unit_quantity(item) | number}}
                         td {{item.unit_display_name}}
