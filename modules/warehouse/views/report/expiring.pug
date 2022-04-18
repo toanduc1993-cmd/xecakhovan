@@ -45,6 +45,7 @@ block main
                         th(is="sorting-cell", title="Mã sản phẩm", field="product_code", @sorting="data.sort")
                         th(is="sorting-cell", title="Sản phẩm", field="product_name", @sorting="data.sort")
                         th(is="sorting-cell", title="Chủ hàng", field="storer", @sorting="data.sort")
+                        th(is="sorting-cell", title="Vị trí", field="location", @sorting="data.sort")
                         th(is="sorting-cell", title="Số lượng cơ bản", field="effective_date", @sorting="data.sort").text-right
                         th(is="sorting-cell", title="Số lượng", field="effective_date", @sorting="data.sort").text-right
                         th(is="sorting-cell", title="Đơn vị tính", field="planned_date", @sorting="data.sort")
@@ -61,6 +62,7 @@ block main
                         td {{item.product_code}}
                         td {{item.product_name}}
                         td {{item.owner_name}}
+                        td {{item.w_name}} / {{item.location_name}}
                         td.text-right {{item.qty_instock | number}}
                         td.text-right {{to_unit_quantity(item) | number}}
                         td {{item.unit_display_name}}
@@ -105,11 +107,17 @@ block script
       data: {
         busy: false,
         options: {
-          includes: ['product', 'owner', 'unit'],
+          includes: ['product', 'owner', 'unit', 'location'],
+          joins: [
+            {to: 'wh.location', by: 'location', as: 'lo'},
+            {to: 'wh.warehouse', by: 'lo.warehouse', as: 'w'}
+          ],
           fields: ['*', 'product.name', 
             'unit.display_name',
             'unit.factor',
             'unit.rate',
+            'location.name',
+            'w.name',
             'product.code', 'owner.name']
         },
         domains: [
