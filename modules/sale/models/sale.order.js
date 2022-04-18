@@ -382,7 +382,7 @@ class SaleOrder extends Model {
             let _client = await this.pool.connect();
             try{
                 await _client.query("BEGIN");
-                let rs = await super.write({
+                let rs = await super._write({
                     id,
                     status: target
                 }, {_client});
