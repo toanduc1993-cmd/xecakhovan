@@ -49,6 +49,7 @@ block main
                         th(is="sorting-cell", title="Số lượng", field="effective_date", @sorting="data.sort").text-right
                         th(is="sorting-cell", title="Đơn vị tính", field="planned_date", @sorting="data.sort")
                         th(is="sorting-cell", title="Ngày hết hạn", field="source", @sorting="data.sort")
+                        th
                         th(is="sorting-cell", title="Ngày nhập", field="destination", @sorting="data.sort")
                         
                     tbody
@@ -64,6 +65,8 @@ block main
                         td.text-right {{to_unit_quantity(item) | number}}
                         td {{item.unit_display_name}}
                         td {{item.expired_date | date}}
+                        td.text-right 
+                          span.kt-badge.kt-badge--inline(:class="{'kt-badge--danger': remain_days(item) < 7}") {{remain_days(item)}}
                         td {{item.receive_date | date}}
                        
 
@@ -189,12 +192,9 @@ block script
         _export: function(){
           this.$refs.datasource.export();
         },
-        remove: function(){
-          this.$refs.datasource.remove();
-        },
-        edit: function(item){
-        },
-        url: function(item){
+        remain_days: function(item){
+          let d = moment(item.expired_date).diff(moment(), 'day');
+          return d
         },
       }
     });
