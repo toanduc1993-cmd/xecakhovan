@@ -26,7 +26,7 @@ class SaleGTReport extends Model {
         SELECT 
             o.customer as customer,
             o.support as support,
-            o.created_at as order_date,
+            lia.effective_date as order_date,
             o.code as order_code,
             COALESCE(p.category_id, 0) as product_category,
             COALESCE(cat.name, 'Khác') as product_category_name,
