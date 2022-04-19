@@ -28,66 +28,27 @@ class SaleGTReport extends Model {
             o.support as support,
             o.created_at as order_date,
             o.code as order_code,
-            p.category_id as product_category,
-            cat.name as product_category_name,
-            line.product as product,
-            p.code as product_code,
-            p.name as product_name,
-            u.display_name as product_base_unit,
-            p.items_per_box as product_items_per_box,
-            COALESCE(line.promotion_status, 0) as product_issue_type,
-            line.qty_base as quantity,
+            COALESCE(p.category_id, 0) as product_category,
+            COALESCE(cat.name, 'Khác') as product_category_name,
+            ol.product as product,
+            line.code as product_code,
+            line.name as product_name,
+            COALESCE(u.display_name, 'Item') as product_base_unit,
+            COALESCE(p.items_per_box, 1) as product_items_per_box,
+            COALESCE(ol.promotion_status, 0) as product_issue_type,
+            line.quantity as quantity,
             line.price as price,
             line.price - COALESCE(line.discount, 0) as price_discounted,
             o.status as status,
             o.owner as owner
-        FROM sale_order_line line
-        JOIN sale_order o ON line.order_id = o.id
-        JOIN product p ON line.product = p.id
+        FROM sale_liability_line line
+        JOIN sale_liability lia ON line.liability = lia.id
+        JOIN sale_order o ON lia.sale_order = o.id
+        LEFT JOIN sale_order_line ol ON ol.id = line.order_line_id
+        LEFT JOIN product p ON ol.product = p.id
         LEFT JOIN product_category cat ON p.category_id = cat.id
         LEFT JOIN res_unit u ON p.default_uom = u.id
-        UNION
-        SELECT 
-            o.customer as customer,
-            o.support as support,
-            o.created_at as order_date,
-            o.code as order_code,
-            0 as product_category,
-            'Thu/chi khác' as product_category_name,
-            0 as product,
-            line.category as product_code,
-            line.reason as product_name,
-            'Item' as product_base_unit,
-            1 as product_items_per_box,
-            0 as product_issue_type,
-            1 as quantity,
-            line.amount as price,
-            line.amount as price_discounted,
-            o.status as status,
-            o.owner as owner
-        FROM sale_receivable line
-        JOIN sale_order o ON line.order_id = o.id
-        UNION
-        SELECT 
-            o.customer as customer,
-            o.support as support,
-            o.created_at as order_date,
-            o.code as order_code,
-            -1 as product_category,
-            'Chiết khấu' as product_category_name,
-            0 as product,
-            'CK' as product_code,
-            'Chiết khấu đơn' as product_name,
-            'Item' as product_base_unit,
-            1 as product_items_per_box,
-            0 as product_issue_type,
-            1 as quantity,
-            o.discount as price,
-            o.discount as price_discounted,
-            o.status as status,
-            o.owner as owner
-        FROM sale_order o
-        WHERE o.discount > 0
+        WHERE lia.effective_date IS NOT NULL
         `
         return this.pool.query(text);
     }
