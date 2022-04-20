@@ -74,6 +74,29 @@ class SaleGTReport extends Model {
         LEFT JOIN product_category cat ON p.category_id = cat.id
         LEFT JOIN res_unit u ON line.unit = u.id
         WHERE r.status <> 2
+        UNION
+        SELECT 
+            o.customer as customer,
+            o.support as support,
+            r.created_at as order_date,
+            o.code as order_code,
+            0 as product_category,
+            'Khác' as product_category_name,
+            0 as product,
+            line.category as product_code,
+            line.reason as product_name,
+            'Item' as product_unit,
+            1 as product_items_per_box,
+            0 as product_issue_type,
+            1 as quantity,
+            -line.amount as price,
+            -line.amount as price_discounted,
+            o.status as status,
+            o.owner as owner
+        FROM sale_order_return_fee line
+        JOIN sale_order_return r ON line.order_return_id = r.id
+        JOIN sale_order o ON r.order_id = o.id
+        WHERE r.status <> 2
         `
         return this.pool.query(text);
     }
