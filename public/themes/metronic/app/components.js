@@ -1021,7 +1021,7 @@ Vue.component("datetime-picker", {
 })
 
 Vue.component("date-picker", {
-  template: '<div class="input-group date"><input ref="picker" :value="initial" type="text" class="form-control"/><div class="input-group-append"><span class="input-group-text"><i class="la la-calendar glyphicon-th"></i></span></div></div>',
+  template: '<div class="input-group date"><input ref="picker" v-model="initial" @change="input_changed" type="text" class="form-control"/><div class="input-group-append"><span class="input-group-text"><i class="la la-calendar glyphicon-th"></i></span></div></div>',
   props: ["value", "options"],
   data: function(){
     var initial = "";
@@ -1067,6 +1067,13 @@ Vue.component("date-picker", {
       that.$emit('input', ev.date);
       that.$emit('change', ev.date);
     })
+  },
+  methods: {
+    input_changed(a){
+      let date = moment(this.initial, "DD/MM/YYYY").toDate();
+      this.$emit('input', date);
+      this.$emit('change', date);
+    }
   }
 })
 
