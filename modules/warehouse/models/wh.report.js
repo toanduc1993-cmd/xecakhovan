@@ -94,7 +94,8 @@ class WhReport extends Model {
             ['l.source', '=', warehouse],
             ['l.status', '<', 22], //trang thai truoc "Da xuat kho"
             //['operation', '=', 2], //chi lay phieu xuat
-            '|', ['i.status', '=', 1], ['i.status', '=', 11] //moi hoac cho xuat kho
+            '|', ['i.status', '=', 1],
+            '|', ['i.status', '=', 11], ['i.status', '=', 9] //moi hoac cho xuat kho hoac tam giu
         ]
         if (owner > 0){
             domains.push(['i.owner', '=', owner]);
