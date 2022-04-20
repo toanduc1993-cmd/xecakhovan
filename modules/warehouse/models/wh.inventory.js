@@ -1697,18 +1697,18 @@ class WhInventory extends Model {
         for(let line of new_lines){
             let unit = await Unit.findById(line.unit);
             line.qty_base = Unit.to_base_quantity(unit, line.quantity);
+            line.qty_approved = 0;
+            line.qty_instock = 0;
+            let product = await Product.findById(line.product);
+            if (product.items_per_box > 0){
+                line.qty_box = round(line.qty_base / product.items_per_box, 2);
+            }
             if (options._shippable){
                 line.status = this.line_status.SHIPPABLE.id
             }else if (line.status == this.line_status.SHIPPABLE.id){
                 delete line.product;
             }else{
                 line.status = this.line_status.NEW.id;
-            }
-            line.qty_approved = 0;
-            line.qty_instock = 0;
-            let product = await Product.findById(line.product);
-            if (product.items_per_box > 0){
-                line.qty_box = round(line.qty_base / product.items_per_box, 2);
             }
         }
         let _client = options._client;
