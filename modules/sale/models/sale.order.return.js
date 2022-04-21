@@ -36,6 +36,7 @@ class SaleOrderReturn extends Model {
             subtract_amount: { datatype: DATATYPES.FLOAT, label: 'Trừ vào công nợ', default: 0 },
             to_inv: { datatype: DATATYPES.INTEGER, label: 'Yêu cầu nhập kho', default: 0 },
             inventory: { datatype: DATATYPES.INTEGER, label: 'Phiếu xuất kho', required },
+            discount: { datatype: DATATYPES.FLOAT, label: 'Giá trị KM', default: 0},
         }, db);
         this.status = status;
         this.fields.status.options = this.statuses();

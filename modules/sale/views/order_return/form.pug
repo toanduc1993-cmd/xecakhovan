@@ -650,6 +650,7 @@ block script
                 this.order_return.shipping_mobile = this.model.shipping_mobile;
                 this.order_return.fee = this.model.fee;
                 this.order_return.inventory = this.model.inventory;
+                this.order_return.discount = this.total_discount_return;
 
                 if (this.order_return.paid > this.total_cost - this.total_discount_return) {
                   toastr.error('Số tiền thu không thể lớn hơn giá trị cần thu');
