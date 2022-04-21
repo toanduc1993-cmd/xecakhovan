@@ -42,15 +42,15 @@ class WhReport extends Model {
         let sql = `SELECT v.product, SUM(quantity) as quantity, SUM(quantity * p.list_price) as value
         FROM vw_inventory_instock v JOIN wh_location l ON v.location = l.id
         JOIN product p ON v.product = p.id
-        ${ category > 0 ? 'LEFT JOIN product_category_tree c ON p.category_id = c.category_id' : '' }
+        ${ category > 0 ? `LEFT JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id=$1` : '' }
         WHERE ${_where.text}
-        GROUP BY v.product`
+        GROUP BY v.product`;
         let rs = await this.pool.query({text: sql, values: _where.values});
         return rs.rows;
     }
 
     async inventory_between(warehouse, from, to, owner, category){
-        let domains = []
+        let domains = [];
         if (owner > 0){
             domains.push(['i.owner', '=', owner]);
         }
@@ -67,7 +67,7 @@ class WhReport extends Model {
             FROM wh_inventory_line i 
             JOIN wh_location l ON i.location = l.id
             JOIN product p ON i.product = p.id
-            ${ category > 0 ? 'LEFT JOIN product_category_tree c ON p.category_id = c.category_id' : ''}
+            ${ category > 0 ? `LEFT JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id=$4` : ''}
             WHERE l.warehouse=$1 AND i.receive_date >= $2 AND i.receive_date <= $3 AND status=3 AND ${_where.text}
             GROUP BY i.product, i.issue_code
             UNION
@@ -75,7 +75,7 @@ class WhReport extends Model {
             FROM wh_inventory_line i 
             JOIN wh_location l ON i.loc_from = l.id
             JOIN product p ON i.product = p.id
-            ${ category > 0 ? 'LEFT JOIN product_category_tree c ON p.category_id = c.category_id' : ''}
+            ${ category > 0 ? `LEFT JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id=$4` : ''}
             WHERE l.warehouse=$1 AND i.ship_date >= $2 AND i.ship_date <= $3 AND (status=3 OR status=2) AND ${_where.text}
             GROUP BY i.product, i.issue_code
             `,
@@ -112,9 +112,9 @@ class WhReport extends Model {
         wh_inventory_line i 
         JOIN wh_inventory l ON i.inventory = l.id
         JOIN product p ON i.product = p.id
-        ${ category > 0 ? 'LEFT JOIN product_category_tree c ON p.category_id = c.category_id' : '' }
+        ${ category > 0 ? `LEFT JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id=$1` : '' }
         WHERE ${_where.text}
-        GROUP BY i.product`
+        GROUP BY i.product`;
         let rs = await this.pool.query({text: sql, values: _where.values});
         return rs.rows;
     }
@@ -262,7 +262,7 @@ class WhReport extends Model {
         JOIN wh_location w ON l.location = w.id
         JOIN wh_warehouse wh ON w.warehouse = wh.id
         LEFT JOIN product p ON l.product=p.id
-        ${req.query.category ? 'LEFT JOIN product_category_tree c ON p.category_id = c.category_id' : ''}
+        ${req.query.category ? 'LEFT JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id=$2' : ''}
         LEFT JOIN wh_storer s ON s.id = l.owner
         WHERE ${_where.text} 
         ORDER BY l.product, l.expired_date`;
@@ -322,7 +322,7 @@ class WhReport extends Model {
             FROM l
             JOIN wh_location w ON l.location = w.id
             LEFT JOIN product p ON l.product=p.id
-            ${category > 0 ? 'LEFT JOIN product_category_tree c ON p.category_id = c.category_id': ''}
+            ${category > 0 ? `LEFT JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id=$3`: ''}
             LEFT JOIN wh_storer s ON s.id = l.owner
             WHERE ${_where.text}
             ORDER BY l.product, l.expired_date
@@ -332,7 +332,7 @@ class WhReport extends Model {
             l.id, l.product, p.name, p.code, l.qty_instock, l.expired_date, w.code as location, w.warehouse FROM wh_inventory_line l
         JOIN wh_location w ON l.location = w.id
         LEFT JOIN product p ON l.product=p.id
-        ${category > 0 ? 'LEFT JOIN product_category_tree c ON p.category_id = c.category_id': ''}
+        ${category > 0 ? `LEFT JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id=$3`: ''}
         WHERE l.status=$1 AND l.qty_instock>0 AND ${_where.text} ${product > 0 ? ' AND l.product = $2': ''}
         ORDER BY l.product, l.expired_date
         OFFSET ${offset} LIMIT ${limit}`
@@ -360,14 +360,14 @@ class WhReport extends Model {
                 FROM l
                 JOIN wh_location w ON l.location = w.id
                 LEFT JOIN product p ON l.product=p.id
-                ${category > 0 ? 'LEFT JOIN product_category_tree c ON p.category_id = c.category_id' : ''}
+                ${category > 0 ? `LEFT JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id=$3` : ''}
                 WHERE ${_where.text}
                 `
             }else{
                 sql_count = `SELECT COUNT(*) as total FROM wh_inventory_line l
             JOIN wh_location w ON l.location = w.id
             LEFT JOIN product p ON l.product=p.id
-            ${category > 0 ? 'LEFT JOIN product_category_tree c ON p.category_id = c.category_id' : ''}
+            ${category > 0 ? `LEFT JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id=$3` : ''}
             WHERE l.status=$1 AND l.qty_instock>0 AND ${_where.text} ${product > 0 ? ' AND l.product = $2': ''}`
             }
             let rscount = await this._query(sql_count, params);
