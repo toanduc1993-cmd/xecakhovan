@@ -1,6 +1,7 @@
 const { ControlScrollOrientation } = require('aspose.cells');
 const core = require('template-core'), 
       numeral = require('numeral');
+const { moneyToText } = require('template-core/lib/utils');
 const {DATATYPES, Model} = core.models;
 const utils = core.utils;
 
@@ -1006,6 +1007,7 @@ class SaleOrder extends Model {
                 let address1 = await Address.findById(record.shipping_address, {});
                 record.shipping_address = address1.display_text;
             }
+            record.total_receivable_text = moneyToText(record.total_receivable);
         }
         return records;
     }
