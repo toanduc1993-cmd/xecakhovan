@@ -143,7 +143,7 @@ block main
                     td(v-if="!disabled", colspan="8") {{item2.reason}}
                     td(v-if="disabled", colspan="9") {{item2.reason}}
                     td.text-right
-                      strong {{item2.amount | number}}
+                      strong {{Math.abs(item2.amount) | number}}
                   tr
                     td
                     td(v-if="!disabled", colspan="8") 
@@ -359,29 +359,13 @@ block script
           }, 0);
         },
         total_cost(){
-          return this.total_cost_return + this.sum_fee_thu - this.sum_fee_chi;
-        },
-        sum_fee_thu(){
-          if(!this.model.fee) return;
-          let total = 0;
-          for(let i in this.model.fee) {
-            let item = this.model.fee[i];
-            if(item.category == 'TH-TK00001') {
-              total += item.amount;
-            }
+          let other_fee = 0;
+          if (this.model.fee){
+            other_fee = this.model.fee.reduce((prev, item) => {
+              return prev + item.amount;
+            }, 0)
           }
-          return total;
-        },
-        sum_fee_chi(){
-          if(!this.model.fee) return;
-          let total = 0;
-          for(let i in this.model.fee) {
-            let item = this.model.fee[i];
-            if(item.category == 'TH-CK00001') {
-              total += item.amount;
-            }
-          }
-          return total;
+          return this.total_cost_return - other_fee;
         },
         print_category(){
           let start = 'sale.order.return';
@@ -437,10 +421,14 @@ block script
               let cat = this.dlfee.categories.find(c => c.evalue == this.dlfee.form.category);
               this.dlfee.form.reason = cat.name;
             }
+            let amount = parseFloat(this.dlfee.form.amount);
+            if (this.dlfee.form.category == 'TH-CK00001'){
+              amount = -1 * Math.abs(amount);
+            }
             this.model.fee.push({
               category: this.dlfee.form.category, 
               reason: this.dlfee.form.reason, 
-              amount: parseFloat(this.dlfee.form.amount),
+              amount,
             });
             this.dlfee.form.amount = 0;
             this.dlfee.form.reason = '';
