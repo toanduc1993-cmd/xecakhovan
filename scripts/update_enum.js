@@ -9,28 +9,9 @@ let app = {
     config: config
 };
 const user = {
-    command: 'cn',
-    desc: 'Cap nhat cong no',
-    builder: (yargs) => yargs
-        .option('date', {
-            desc: 'Ngày (yyyy-mm-dd)',
-            type: 'string'
-        })
-        .option('amount', {
-            alias: 'a',
-            desc: 'Giá trị',
-            type: 'number'
-        })
-        .option('owner', {
-            alias: 'o',
-            desc: 'Chủ hàng',
-            type: 'string'
-        })
-        .option('customer', {
-            alias: 'c',
-            desc: 'Khách hàng',
-            type: 'string'
-        }),
+    command: 'sync',
+    desc: 'Cap nhat enum',
+    builder: (yargs) => yargs,
     handler: async (argv) => {
         argv._handled = true
         try{
@@ -50,7 +31,7 @@ const user = {
             const Storer = app.db.getModel('wh.storer');
             const Enum = app.db.getModel('res.enum');
 
-            let storers = await Storer.search([]);
+            let storers = await Storer._search([]);
             for(let storer of storers){
                 await Enum.write({id: `wh.printable.ship.${storer.id}`,evalue: `wh.printable.ship.${storer.id}`,name: `${storer.code} - Phiếu xuất`, module: 'warehouse',category: Enum.categories.PRINTABLE,description: ""},{write_only: true});
                 await Enum.write({id: `wh.printable.receive.${storer.id}`,evalue: `wh.printable.receive.${storer.id}`,name: `${storer.code} - Phiếu nhập`, module: 'warehouse',category: Enum.categories.PRINTABLE,description: ""},{write_only: true});
