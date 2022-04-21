@@ -40,7 +40,8 @@ class SaleGTReport extends Model {
             line.price as price,
             line.price - COALESCE(line.discount, 0) as price_discounted,
             o.status as status,
-            o.owner as owner
+            o.owner as owner,
+            line.vat as vat
         FROM sale_liability_line line
         JOIN sale_liability lia ON line.liability = lia.id
         JOIN sale_order o ON lia.sale_order = o.id
@@ -66,7 +67,8 @@ class SaleGTReport extends Model {
             line.price as price,
             line.price - COALESCE(line.discount, 0) as price_discounted,
             o.status as status,
-            o.owner as owner
+            o.owner as owner,
+            line.vat as vat
         FROM sale_order_return_line line
         JOIN sale_order_return r ON line.order_return_id = r.id
         JOIN sale_order o ON r.order_id = o.id
@@ -89,14 +91,38 @@ class SaleGTReport extends Model {
             1 as product_items_per_box,
             0 as product_issue_type,
             1 as quantity,
-            -line.amount as price,
-            -line.amount as price_discounted,
+            line.amount as price,
+            line.amount as price_discounted,
             o.status as status,
-            o.owner as owner
+            o.owner as owner,
+            0 as vat
         FROM sale_order_return_fee line
         JOIN sale_order_return r ON line.order_return_id = r.id
         JOIN sale_order o ON r.order_id = o.id
         WHERE r.status <> 2
+        UNION
+        SELECT 
+            o.customer as customer,
+            o.support as support,
+            r.created_at as order_date,
+            o.code as order_code,
+            0 as product_category,
+            'Chiết khấu' as product_category_name,
+            0 as product,
+            'CK' as product_code,
+            'Chiết khấu' as product_name,
+            'Item' as product_unit,
+            1 as product_items_per_box,
+            0 as product_issue_type,
+            1 as quantity,
+            r.discount as price,
+            r.discount as price_discounted,
+            o.status as status,
+            o.owner as owner,
+            0 as vat
+        FROM sale_order_return r
+        JOIN sale_order o ON r.order_id = o.id
+        WHERE r.status <> 2 AND r.discount > 0
         `
         return this.pool.query(text);
     }

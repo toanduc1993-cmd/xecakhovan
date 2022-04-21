@@ -7,3 +7,7 @@
 
 create index idx_sale_order on sale_order (created_at, status);
 create index idx_wh_customer on wh_customer (code,name);
+
+## 0.7.1
+
+- node scripts/setup.js db --sync sale.order.return sale.gt.report
