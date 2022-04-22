@@ -719,6 +719,11 @@ class Model {
             result = await this.pool.query(sql);
         }
         this.db.publish(`${this.name}:delete`, JSON.stringify({ count: result.rowCount }));
+        this.db.log(
+            this.user ? this.user.username : 'nouser', 
+            'xóa', 
+            this.name, 
+            domains, 0);
         return result;
     }
     async read(domains, options) {
