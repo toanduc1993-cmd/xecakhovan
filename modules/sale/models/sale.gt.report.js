@@ -17,6 +17,8 @@ class SaleGTReport extends Model {
             price: {datatype: DATATYPES.FLOAT, label: "Giá"},
             price_discounted: {datatype: DATATYPES.FLOAT, label: "Giá sau CK"},
             owner: {datatype: DATATYPES.INTEGER, relationship: {model: 'wh.storer'}, label: "Chủ hàng"},
+            vat: {datatype: DATATYPES.FLOAT, label: "VAT"},
+            ref_code: {datatype: DATATYPES.STRING, label: "Mã PX/Đơn trả"},
         }, db);
         this.name = "sale.gt.report";
     }
@@ -41,10 +43,12 @@ class SaleGTReport extends Model {
             line.price - COALESCE(line.discount, 0) as price_discounted,
             o.status as status,
             o.owner as owner,
-            line.vat as vat
+            line.vat as vat,
+            wh_inventory.code as ref_code
         FROM sale_liability_line line
         JOIN sale_liability lia ON line.liability = lia.id
         JOIN sale_order o ON lia.sale_order = o.id
+        LEFT JOIN wh_inventory ON lia.inventory = wh_inventory.id
         LEFT JOIN sale_order_line ol ON ol.id = line.order_line_id
         LEFT JOIN product p ON ol.product = p.id
         LEFT JOIN product_category cat ON p.category_id = cat.id
@@ -68,7 +72,8 @@ class SaleGTReport extends Model {
             line.price - COALESCE(line.discount, 0) as price_discounted,
             o.status as status,
             o.owner as owner,
-            line.vat as vat
+            line.vat as vat,
+            r.code as ref_code
         FROM sale_order_return_line line
         JOIN sale_order_return r ON line.order_return_id = r.id
         JOIN sale_order o ON r.order_id = o.id
@@ -95,7 +100,8 @@ class SaleGTReport extends Model {
             line.amount as price_discounted,
             o.status as status,
             o.owner as owner,
-            0 as vat
+            0 as vat,
+            r.code as ref_code
         FROM sale_order_return_fee line
         JOIN sale_order_return r ON line.order_return_id = r.id
         JOIN sale_order o ON r.order_id = o.id
@@ -119,7 +125,8 @@ class SaleGTReport extends Model {
             r.discount as price_discounted,
             o.status as status,
             o.owner as owner,
-            0 as vat
+            0 as vat,
+            r.code as ref_code
         FROM sale_order_return r
         JOIN sale_order o ON r.order_id = o.id
         WHERE r.status <> 2 AND r.discount > 0
