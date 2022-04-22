@@ -897,7 +897,10 @@ class WhInventory extends Model {
                     })
                 }
             } catch (error) {
-                console.log(error);
+                this.db.log(this.user.username, 'Lỗi khi tạo phiếu nhập từ chủ hàng khác', 'wh.inventory', {
+                    message: error.message,
+                    stack: error.stack
+                }, inv.id);
             }
         }
         return true;
