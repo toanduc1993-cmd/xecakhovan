@@ -93,6 +93,7 @@ const root = {
                                         destination,
                                         destination_code,
                                         status,
+                                        issue_date: lines[0].ship_date,
                                         items: lines.map(l => {
                                             return {
                                                 product_code: l.product_code,
@@ -148,6 +149,7 @@ const root = {
                                         code: inv.code,
                                         notes: inv.code + " " + (inv.notes || ""),
                                         destination: inv.destination,
+                                        receive_date: lines[0].receive_date,
                                         items: lines.map(l => {
                                             return {
                                                 product_code: l.product_code,
