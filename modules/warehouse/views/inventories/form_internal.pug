@@ -88,10 +88,10 @@ block main
                       option(v-for="opt in operation.types", :value="opt.id") {{opt.text}}
                   .form-group(v-if="!(cols.source && cols.source.hide)")
                     label Kho xuất 
-                    model-select(v-model="model.source", model="wh.warehouse", label="name", :domains="sourceDomains")
+                    model-select(v-model="model.source", model="wh.warehouse", label="label", :domains="sourceDomains")
                   .form-group(v-if="!(cols.destination && cols.destination.hide)")
                     label Kho nhập
-                    model-select(v-model="model.destination", model="wh.warehouse", label="name", :domains="destinationDomains")
+                    model-select(v-model="model.destination", model="wh.warehouse", label="label", :domains="destinationDomains")
                   .form-group
                     label Ngày dự kiến
                     date-picker(v-model="model.planned_date")

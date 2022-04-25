@@ -38,6 +38,13 @@ class WhWarehouse extends Model {
     async write(args, options){
         return super.write(args, options);
     }
+    async search(domains, opts){
+        let results = await this._search(domains, opts);
+        return results.map(r => {
+            r.label = `${r.code}.${r.name}`;
+            return r;
+        })
+    }
 }
 
 module.exports = WhWarehouse;
