@@ -507,7 +507,7 @@ class SaleOrder extends Model {
             data.status = status.DRAFT;
             data.created_by = this.user.username;
             data.payment_status = payment_status.AWAIT;
-            data.support = this.user.party_id;
+            data.support = data.support || this.user.party_id;
         }
         //kiem tra bang gia
         const SalePrice = this.db.getModel('sale.price');
