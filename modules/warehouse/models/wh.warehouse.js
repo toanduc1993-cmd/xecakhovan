@@ -21,6 +21,7 @@ class WhWarehouse extends Model {
             BLACKHOLE: {id: "blackhole", text: "BLACK HOLE"},
             DROP: {id: "drop", text: "Drop"}
         }
+        this._query_search_fields = ['code', 'name'];
     }
 
     permissions(){
