@@ -521,6 +521,7 @@ class SaleOrder extends Model {
         }
         
         //before discount
+        //phai tính total cost lần 1 ở đây để các ctkm sử dụng
         data.total_cost = this._calc_cost(lines);
         
         //loai bo cac dong nay de tinh toan lai.
@@ -529,6 +530,9 @@ class SaleOrder extends Model {
         await Promo.find_and_apply(data, lines);
         lines = lines.concat(data._promotion_lines);
         //calculate discount and total receivable after promotion.
+
+        //tính lại total_cost vì sau khi áp dụng km thì giá trị này có thể thay đổi.
+        data.total_cost = this._calc_cost(lines);
         if (data.discount_rate > 0){
             data.discount = data.total_cost * utils.round(data.discount_rate / 100, DISCOUNT_PRECISION);
         }else if (!data.discount){
