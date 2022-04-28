@@ -12,11 +12,17 @@ const root = {
                     const Inv = db.getModel('wh.inventory', {user: {username: 'system', admin: true}});
                     let inv = await Inv.findById(data.id);
                     if (inv.status == Inv.statuses.SHIPPED.id){
+                        const InvLine = db.getModel("wh.inventory.line");
                         if (inv.meta && inv.meta.btcom_v3_code){
+                            let line = await InvLine.first([
+                                    ['inventory', '=', inv.id],
+                                    ['status', '=', InvLine.statuses.SHIPPED.id]
+                                ]);
                             //ycxk xuất phát từ v3. chỉ xác nhận mà thôi.
                             btcomv3.confirm_issue({
                                 code: inv.meta.btcom_v3_code,
                                 notes: inv.notes,
+                                issue_date: line.ship_date,
                                 meta: {
                                     user: data.meta.user
                                 }
@@ -24,7 +30,6 @@ const root = {
                         } else {
                             //xuat tra hang
                             const Setting = db.getModel("res.setting");
-                            const InvLine = db.getModel("wh.inventory.line");
                             const owner = await Setting.readInt("btcom.v3.owner", 0);
                             if (inv.owner == owner){
                                 let lines = await InvLine.search([
@@ -121,11 +126,17 @@ const root = {
                             }
                         }
                     }else if (inv.status == Inv.statuses.COMPLETED.id){
+                        const InvLine = db.getModel("wh.inventory.line");
                         if (inv.meta && inv.meta.btcom_v3_code){
+                            let line = await InvLine.first([
+                                ['inventory', '=', inv.id],
+                                ['status', '=', InvLine.statuses.RECEIVED.id]
+                            ]);
                             //cac đơn xuất phát từ v3
                             btcomv3.confirm_received({
                                 code: inv.meta.btcom_v3_code,
                                 notes: inv.notes,
+                                receive_date: line.receive_date,
                                 meta: {
                                     user: data.meta.user
                                 }
@@ -135,7 +146,7 @@ const root = {
                             //type == 10: chi nhap kho ton kho
                             if (inv.operation == Inv.operations.RECEIVE.id){
                                 const Setting = db.getModel("res.setting");
-                                const InvLine = db.getModel("wh.inventory.line");
+                                
                                 let owner = await Setting.readInt("btcom.v3.owner", 0);
                                 if (inv.owner == owner){
                                     let lines = await InvLine.search([
