@@ -718,12 +718,14 @@ class Model {
         } else {
             result = await this.pool.query(sql);
         }
-        this.db.publish(`${this.name}:delete`, JSON.stringify({ count: result.rowCount }));
-        this.db.log(
-            this.user ? this.user.username : 'nouser', 
-            'xóa', 
-            this.name, 
-            domains, 0);
+        if (result.rowCount > 0){
+            this.db.publish(`${this.name}:delete`, JSON.stringify({ count: result.rowCount }));
+            this.db.log(
+                this.user ? this.user.username : 'nouser', 
+                'xóa', 
+                this.name, 
+                {domains, row_count: result.rowCount}, 0);
+        }
         return result;
     }
     async read(domains, options) {
