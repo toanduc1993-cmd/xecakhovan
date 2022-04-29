@@ -110,10 +110,10 @@ block script
           this.domains.warehouse = parseInt(urlParams.get("w"));
         }
         if (urlParams.get("p")){
-          this.domains.product = urlParams.get("p");
+          this.domains.product = parseInt(urlParams.get("p"));
         }
-        if (urlParams.get("s")){
-          this.domains.storer = urlParams.get("s");
+        if (urlParams.get("owner")){
+          this.domains.owner = parseInt(urlParams.get("owner"));
         }
         //this.search();
       },
