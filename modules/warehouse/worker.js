@@ -47,6 +47,7 @@ const root = {
                                             ref: inv.code,
                                             notes: inv.notes,
                                             destination: inv.destination,
+                                            issue_date: lines[0].ship_date,
                                             items: lines.map(l => {
                                                 return {
                                                     product_code: l.product_code,
