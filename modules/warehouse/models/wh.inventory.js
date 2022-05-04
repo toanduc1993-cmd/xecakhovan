@@ -725,6 +725,7 @@ class WhInventory extends Model {
                         }, {_client});
                     }
                     let _line = line;
+                    let planned_unit = await Unit.findById(_current.unit);
                     //need to read again from database to make sure data integrity
                     let _current = await this.lines().findById(line.id, {_client, lock_update: true});
                     if (_current.status == this.line_status.PROPOSAL.id){
@@ -752,8 +753,6 @@ class WhInventory extends Model {
                             _line.qty_approved = line.qty_approved;
                         }else if (line.qty_approved < _current.qty_base){
                             let remain = _current.qty_base - line.qty_approved;
-                            let planned_unit = await Unit.findById(_current.unit);
-                            
                             let qty_box = null;
                             let qty_box_remain = null;
                             if (_current.qty_box > 0){
@@ -796,10 +795,13 @@ class WhInventory extends Model {
                         }
                     }
 
-                    //get the price.
+                    /**
+                     * Trong trường hợp điều chuyển nội bộ, lấy giá và hạn sử dụng từ 
+                     * nguồn.
+                     * Nếu nguồn có nhiều ngày khác nhau thì phải tách dòng.
+                     */
                     //truong hợp có nhiều giá?
-                    if (inv.operation == this.operations.INTERNAL.id &&
-                        !_line.price){
+                    if (inv.operation == this.operations.INTERNAL.id){
                             //get price from sources
                             let sources = await LineOut.search([['line', '=', _line.id]], {
                                 joins: [{
@@ -807,17 +809,58 @@ class WhInventory extends Model {
                                 }],
                                 fields: ['*', 's.price']
                             }, {_client});
-                            let cost = sources.reduce((prev, line) => {
-                                return prev + (line.quantity * line.s_price);
-                            }, 0);
-                            let price = cost / _line.qty_base;
-                            if (!price){
-                                let product = await Product.findById(_line.product);
-                                price = product.list_price;
+                            let line_update = {id: _line.id}
+                            //tinh gia. tinh gia trung binh nhap
+                            if (!_line.price){
+                                let cost = sources.reduce((prev, line) => {
+                                    return prev + (line.quantity * line.s_price);
+                                }, 0);
+                                let price = cost / _line.qty_base;
+                                if (!price){
+                                    let product = await Product.findById(_line.product);
+                                    price = product.list_price;
+                                }
+                                line_update.price = price;
+                                _line.price = price;  
                             }
-                            await Line._write({id: _line.id, price}, {_client});
+                            //buộc phải tách dòng nếu có nhiều hạn sử dụng khác nhau
+                            let by_dates = {};
+                            for(let i=0; i<sources.length; i++){
+                                let s = sources[i];
+                                let key = `${s.mfg_date ? moment(s.mfg_date).format('DD/MM/YYYY') : ''}-${s.expired_date ? moment(s.expired_date).format('DD/MM/YYYY') : ''}`;
+                                if (by_dates[key]){
+                                    by_dates[key].quantity += s.quantity;
+                                }else{
+                                    by_dates[key] = {
+                                        quantity: s.quantity,
+                                        mfg_date: s.mfg_date,
+                                        exp_date: s.expired_date
+                                    }
+                                }
+                            }
+                            by_dates = Object.values(by_dates);
+                            if (by_dates.length == 1){
+                                line_update.mfg_date = by_dates[0].mfg_date;
+                                line_update.expired_date = by_dates[0].exp_date;
+                            }else if (by_dates.length > 1){
+                                line_update.mfg_date = by_dates[0].mfg_date;
+                                line_update.expired_date = by_dates[0].exp_date;
+                                //tách số lượng
+                                line_update.qty_base = by_dates[0].quantity;
+                                line_update.qty_approved = line_update.qty_base;
+                                line.quantity = Unit.to_unit_quantity(planned_unit, line_update.qty_base);
+                                for(let i=1; i<by_dates.length; i++){
+                                    let splitted = Object.assign({}, _line);
+                                    splitted.mfg_date = by_dates[i].mfg_date;
+                                    splitted.expired_date = by_dates[i].expired_date;
+                                    splitted.qty_base = by_dates[i].quantity;
+                                    splitted.qty_approved = splitted.qty_base;
+                                    splitted.quantity = Unit.to_unit_quantity(planned_unit, splitted.qty_base);
+                                    await Line._write(splitted, {_client});
+                                }
+                            }
+                            await Line._write(line_update, {_client});
                     }
-
                     history.info.lines.push({id: _line.id, quantity: _line.qty_approved});
                     changes.push(_line);
                     await _client.query("COMMIT");
