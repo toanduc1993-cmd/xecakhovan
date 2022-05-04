@@ -387,38 +387,31 @@ class Model {
                 sql.text += ` GROUP BY ${escapeIdentifier(options.groupby)}`;
             }
         }
-        if (options.orderBy == ''){
+        if (options.orderBy == '' || options.orderBy === false){
             //do not order by
-        }else if (options.orderBy) {
-            if (options.orderBy != 'none'){
-                if (Array.isArray(options.orderBy)){
-                    let direction = options.orderBy.pop();
-                    if (direction){
-                        let d = direction.toLowerCase().trim();
-                        if (d == 'asc' || d == 'desc'){
-                            options.orderBy[options.orderBy.length - 1] += ' ' + d;
-                        }else{
-                            options.orderBy.push(direction);
-                        }
+        }else if (Array.isArray(options.orderBy)){
+            let _ordering = '';
+            let can_use_direction = false;
+            for(let o of options.orderBy){
+                if (utils.isOrderDirection(o)){
+                    if (!can_use_direction){
+                        continue;
                     }
-                    sql.text += ` ORDER BY ${options.orderBy.map(b => {
-                        let p = b.split(' ');
-                        let f = escapeIdentifier(p[0]);
-                        if (p[1]){
-                            if (p[1].toLowerCase() == 'asc'){
-                                f += ' ASC'
-                            }else if (p[1].toLowerCase() == 'desc'){
-                                f += ' DESC'
-                            }
-                        }
-                        return f;
-                    }).join(",")}`
+                    _ordering += ' ' + o;
+                    can_use_direction = false;
                 }else{
-                    let s = options.orderBy.split(' ');
-                    let d = (s[1] || 'ASC').toLowerCase() == 'asc' ? 'ASC' : 'DESC';
-                    sql.text += ` ORDER BY ${escapeIdentifier(s[0])} ${d}`;
+                    _ordering += ', ' + escapeIdentifier(o);
+                    can_use_direction = true;
                 }
             }
+            if (_ordering != ''){
+                sql.text += ` ORDER BY ${_ordering.substring(2)}`;
+            }
+        }else if (options.orderBy) {
+            /** Backward compatibility */
+            let s = options.orderBy.split(' ');
+            let d = (s[1] || 'ASC').toLowerCase() == 'asc' ? 'ASC' : 'DESC';
+            sql.text += ` ORDER BY ${escapeIdentifier(s[0])} ${d}`;
         } else {
             if (this.fields.id) {
                 sql.text += ` ORDER BY ${this.tableName}.id DESC`;
@@ -450,7 +443,7 @@ class Model {
     }
     async count(domains, options) {
         options = options || {};
-        options.orderBy = 'none';
+        options.orderBy = false;
         delete options.limit;
         delete options.offset;
         delete options.lock_update;
