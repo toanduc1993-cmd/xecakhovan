@@ -808,8 +808,9 @@ class WhInventory extends Model {
                                 joins: [{
                                     to: 'wh.inventory.line', as: 's', by: 'line_source'
                                 }],
-                                fields: ['*', 's.price']
-                            }, {_client});
+                                fields: ['*', 's.price', 's.mfg_date', 's.expired_date'],
+                                _client,
+                            });
                             let line_update = {id: _line.id}
                             //tinh gia. tinh gia trung binh nhap
                             if (!_line.price){
@@ -828,14 +829,14 @@ class WhInventory extends Model {
                             let by_dates = {};
                             for(let i=0; i<sources.length; i++){
                                 let s = sources[i];
-                                let key = `${s.mfg_date ? moment(s.mfg_date).format('DD/MM/YYYY') : ''}-${s.expired_date ? moment(s.expired_date).format('DD/MM/YYYY') : ''}`;
+                                let key = `${s.s_mfg_date ? moment(s.s_mfg_date).format('DD/MM/YYYY') : ''}-${s.s_expired_date ? moment(s.s_expired_date).format('DD/MM/YYYY') : ''}`;
                                 if (by_dates[key]){
                                     by_dates[key].quantity += s.quantity;
                                 }else{
                                     by_dates[key] = {
                                         quantity: s.quantity,
-                                        mfg_date: s.mfg_date,
-                                        exp_date: s.expired_date
+                                        mfg_date: s.s_mfg_date,
+                                        exp_date: s.s_expired_date
                                     }
                                 }
                             }
