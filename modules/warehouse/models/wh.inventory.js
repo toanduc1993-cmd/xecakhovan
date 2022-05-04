@@ -725,9 +725,10 @@ class WhInventory extends Model {
                         }, {_client});
                     }
                     let _line = line;
-                    let planned_unit = await Unit.findById(_current.unit);
                     //need to read again from database to make sure data integrity
                     let _current = await this.lines().findById(line.id, {_client, lock_update: true});
+                    let planned_unit = await Unit.findById(_current.unit);
+
                     if (_current.status == this.line_status.PROPOSAL.id){
                         //just update the line status and we are good.
                         await this.lines().write({
