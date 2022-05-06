@@ -853,6 +853,7 @@ class WhInventory extends Model {
                                 line.quantity = Unit.to_unit_quantity(planned_unit, line_update.qty_base);
                                 for(let i=1; i<by_dates.length; i++){
                                     let splitted = Object.assign({}, _line);
+                                    delete splitted.id;
                                     splitted.mfg_date = by_dates[i].mfg_date;
                                     splitted.expired_date = by_dates[i].expired_date;
                                     splitted.qty_base = by_dates[i].quantity;
