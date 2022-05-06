@@ -832,11 +832,13 @@ class WhInventory extends Model {
                                 let key = `${s.s_mfg_date ? moment(s.s_mfg_date).format('DD/MM/YYYY') : ''}-${s.s_expired_date ? moment(s.s_expired_date).format('DD/MM/YYYY') : ''}`;
                                 if (by_dates[key]){
                                     by_dates[key].quantity += s.quantity;
+                                    by_dates[key].map.push(s.id);
                                 }else{
                                     by_dates[key] = {
                                         quantity: s.quantity,
                                         mfg_date: s.s_mfg_date,
-                                        exp_date: s.s_expired_date
+                                        exp_date: s.s_expired_date,
+                                        map: [s.id]
                                     }
                                 }
                             }
@@ -862,7 +864,11 @@ class WhInventory extends Model {
                                     splitted.qty_approved = splitted.qty_base;
                                     splitted.quantity = Unit.to_unit_quantity(planned_unit, splitted.qty_base);
                                     splitted.qty_box = round(splitted.qty_base / product.items_per_box, 2);
-                                    await Line._write(splitted, {_client});
+                                    let line = await Line._write(splitted, {_client});
+                                    //move source map to this new line
+                                    for(let m of by_dates[i].map){
+                                        await LineOut._write({id: m, line: line.id}, {_client});
+                                    }
                                 }
                             }
                             await Line._write(line_update, {_client});
