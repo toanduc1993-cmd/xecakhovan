@@ -854,6 +854,7 @@ class WhInventory extends Model {
                                 for(let i=1; i<by_dates.length; i++){
                                     let splitted = Object.assign({}, _line);
                                     delete splitted.id;
+                                    splitted.status = this.line_status.SHIPPED.id;
                                     splitted.mfg_date = by_dates[i].mfg_date;
                                     splitted.expired_date = by_dates[i].expired_date;
                                     splitted.qty_base = by_dates[i].quantity;
