@@ -35,6 +35,7 @@ const user = {
             for(let storer of storers){
                 await Enum.write({id: `wh.printable.ship.${storer.id}`,evalue: `wh.printable.ship.${storer.id}`,name: `${storer.code} - Phiếu xuất`, module: 'warehouse',category: Enum.categories.PRINTABLE,description: ""},{write_only: true});
                 await Enum.write({id: `wh.printable.receive.${storer.id}`,evalue: `wh.printable.receive.${storer.id}`,name: `${storer.code} - Phiếu nhập`, module: 'warehouse',category: Enum.categories.PRINTABLE,description: ""},{write_only: true});
+                await Enum.write({id: `wh.printable.internal.${storer.id}`,evalue: `wh.printable.internal.${storer.id}`,name: `${storer.code} - Điều chuyển`, module: 'warehouse',category: Enum.categories.PRINTABLE,description: ""},{write_only: true});
                 await Enum.write({id: `sale.quotation.print.${storer.id}`,evalue: `sale.quotation.print.${storer.id}`,name: `${storer.code} - Báo giá`, module: 'sale',category: Enum.categories.PRINTABLE,description: ""},{write_only: true});
                 await Enum.write({id: `sale.order.return.print.${storer.id}`,evalue: `sale.order.return.print.${storer.id}`,name: `${storer.code} - Trả hàng bán`, module: 'sale',category: Enum.categories.PRINTABLE,description: ""},{write_only: true});
                 await Enum.write({id: `sale.order.print.${storer.id}`,evalue: `sale.order.${storer.id}`,name: `${storer.code} - Đơn hàng`, module: 'sale',category: Enum.categories.PRINTABLE,description: ""},{write_only: true});

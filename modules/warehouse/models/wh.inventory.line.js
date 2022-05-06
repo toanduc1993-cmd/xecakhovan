@@ -99,6 +99,14 @@ class WhInventoryLine extends Model {
         const Product = this.db.getModel('product');
         const Unit = this.db.getModel('res.unit');
         const Inventory = this.db.getModel('wh.inventory');
+        if (args.action == 'update-ship-date'){
+            //TODO: gioi han gi o day khong?
+            return this.write({
+                id: args.id,
+                ship_date: args.ship_date,
+                receive_date: args.receive_date,
+            }, options);
+        }
         if (!args.product && args.product_code){
             let parent = await Product.findOne([['code', '=', args.product_code]]);
             args.product = parent.id;
