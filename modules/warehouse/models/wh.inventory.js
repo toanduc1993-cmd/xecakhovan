@@ -812,6 +812,7 @@ class WhInventory extends Model {
                                 _client,
                             });
                             let line_update = {id: _line.id}
+                            let product = await Product.findById(_line.product);
                             //tinh gia. tinh gia trung binh nhap
                             if (!_line.price){
                                 let cost = sources.reduce((prev, line) => {
@@ -819,7 +820,6 @@ class WhInventory extends Model {
                                 }, 0);
                                 let price = cost / _line.qty_base;
                                 if (!price){
-                                    let product = await Product.findById(_line.product);
                                     price = product.list_price;
                                 }
                                 line_update.price = price;
@@ -850,6 +850,7 @@ class WhInventory extends Model {
                                 //tách số lượng
                                 line_update.qty_base = by_dates[0].quantity;
                                 line_update.qty_approved = line_update.qty_base;
+                                line_update.qty_box = round(line_update.qty_base / product.items_per_box, 2);
                                 line.quantity = Unit.to_unit_quantity(planned_unit, line_update.qty_base);
                                 for(let i=1; i<by_dates.length; i++){
                                     let splitted = Object.assign({}, _line);
@@ -860,6 +861,7 @@ class WhInventory extends Model {
                                     splitted.qty_base = by_dates[i].quantity;
                                     splitted.qty_approved = splitted.qty_base;
                                     splitted.quantity = Unit.to_unit_quantity(planned_unit, splitted.qty_base);
+                                    splitted.qty_box = round(splitted.qty_base / product.items_per_box, 2);
                                     await Line._write(splitted, {_client});
                                 }
                             }
