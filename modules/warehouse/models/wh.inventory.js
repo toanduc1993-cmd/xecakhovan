@@ -940,6 +940,8 @@ class WhInventory extends Model {
                 const Noti = this.db.getModel('sys.notification');
                 let users = await Map.users(inv_receive.destination, inv_receive.owner);
                 for(let user of users){
+                    //kho biet tai sao nhung mot so mapping khong co user id.
+                    if (!user.u_id) continue;
                     await Noti.write({
                         message: `Kho ${user.wh_name} phát sinh đơn đổi chủ hàng: ${inv_receive.code}`,
                         receiver: user.u_id,
@@ -993,7 +995,7 @@ class WhInventory extends Model {
             }
             total += r.total;
         }
-        let status = this.statuses.DRAFT;
+        let status = inv.status;
         let object = {id: inv.id}
         if (_received >= total){
             status = this.statuses.COMPLETED;
@@ -1007,6 +1009,8 @@ class WhInventory extends Model {
             status = this.statuses.PARTLY_SHIPPED;
         }else if (_new > 0){
             //no changes?
+        }else if (_new == 0){
+            status = this.statuses.SHIPPABLE;
         }
         if (status.id != inv.status && 
             inv.status != this.statuses.COMPLETED.id && 
