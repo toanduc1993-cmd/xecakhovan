@@ -1988,6 +1988,7 @@ class WhInventory extends Model {
                         _item.qty_approved += item.qty_approved;
                         _item.qty_remain = _item.qty_base - _item.qty_approved;
                         _item.total += item.total;
+                        _item.quantity += item.quantity;
                     }else{
                         _group[item.product] = item;
                     }
