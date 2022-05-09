@@ -692,7 +692,7 @@ class Model {
         return result;
     }
     _publish_change(result){
-        if (result.meta.row_count > 0){
+        if (result.meta && result.meta.row_count > 0){
             result.model = this.name;
             this.db.publish('model:change', JSON.stringify(result))
         }

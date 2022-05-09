@@ -867,7 +867,7 @@ class WhInventory extends Model {
                                     let line = await Line._write(splitted, {_client});
                                     //move source map to this new line
                                     for(let m of by_dates[i].map){
-                                        await LineOut._write({line_source: m, line: line.id, _update: true}, {_client});
+                                        await LineOut.change_line({line_source: m, line: _line.id}, line.id, {_client});
                                     }
                                 }
                             }
