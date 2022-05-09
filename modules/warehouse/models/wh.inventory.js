@@ -867,7 +867,7 @@ class WhInventory extends Model {
                                     let line = await Line._write(splitted, {_client});
                                     //move source map to this new line
                                     for(let m of by_dates[i].map){
-                                        await LineOut._write({line_source: m, line: line.id}, {_client, _update: true});
+                                        await LineOut._write({line_source: m, line: line.id, _update: true}, {_client});
                                     }
                                 }
                             }
@@ -883,7 +883,6 @@ class WhInventory extends Model {
                     if (history.info.lines.length > 0){
                         await History.write(history);
                     }
-                    //push product back in queue?
                     throw e;
                 }
             }    
