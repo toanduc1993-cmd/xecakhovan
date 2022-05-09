@@ -854,7 +854,7 @@ class WhInventory extends Model {
                                 line_update.qty_approved = line_update.qty_base;
                                 line_update.qty_box = round(line_update.qty_base / product.items_per_box, 2);
                                 line_update.quantity = Unit.to_unit_quantity(planned_unit, line_update.qty_base);
-                                
+
                                 for(let i=1; i<by_dates.length; i++){
                                     let splitted = Object.assign({}, _line);
                                     delete splitted.id;
@@ -865,10 +865,11 @@ class WhInventory extends Model {
                                     splitted.qty_approved = splitted.qty_base;
                                     splitted.quantity = Unit.to_unit_quantity(planned_unit, splitted.qty_base);
                                     splitted.qty_box = round(splitted.qty_base / product.items_per_box, 2);
-                                    let line = await Line._write(splitted, {_client});
+                                    splitted.ship_date = line.ship_date;
+                                    let sline = await Line._write(splitted, {_client});
                                     //move source map to this new line
                                     for(let m of by_dates[i].map){
-                                        await LineOut.change_line({line_source: m, line: _line.id}, line.id, {_client});
+                                        await LineOut.change_line({line_source: m, line: _line.id}, sline.id, {_client});
                                     }
                                 }
                             }
