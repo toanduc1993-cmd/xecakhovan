@@ -261,9 +261,7 @@ block main
                     td.editable(v-if="!(cols.ship_date && cols.ship_date.hide) && item.status === 9")
                       date-picker(v-model="item.ship_date")
                     td(v-else-if="!(cols.ship_date && cols.ship_date.hide)") {{item.ship_date | date}}
-                    td.editable(v-if="item.status === 9")
-                      date-picker(v-model="item.receive_date")
-                    td(v-else) {{item.receive_date | date}}
+                    td {{item.receive_date | date}}
                     td {{item.container_box}}
                     td {{item.container_pallet}}
                     td(v-if="!(cols.best_before_date && cols.best_before_date.hide)") {{item.best_before_date | date}}

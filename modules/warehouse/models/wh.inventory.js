@@ -1557,7 +1557,6 @@ class WhInventory extends Model {
 
     async write(data, options){
         let lines = data.lines;
-        let lines_readonly = data.lines_readonly;
         options = options || {};
         
         if (lines.find(l => l.quantity <= 0 || isNaN(l.quantity))){
@@ -1737,12 +1736,6 @@ class WhInventory extends Model {
             for(let line of new_lines){
                 line.inventory = inventories.id;
                 line.owner = owner;
-                should_log = true;
-                await this.lines().write(line, {_client});
-            }
-            for(let line of lines_readonly){
-                line.inventory = inventories.id;
-                line.owner = owner; 
                 should_log = true;
                 await this.lines().write(line, {_client});
             }
