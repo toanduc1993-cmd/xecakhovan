@@ -931,9 +931,12 @@ class WhInventory extends Model {
                     }
                 }
                 //save
-                let rs = await this.write(inv_receive);
+                //lấy instance với context là admin để có thể tạo phiếu và nhận với bất kì kho và chủ hàng nào.
+                //nếu dùng this thì user hiện tại phải có quyền với cả 2 chủ hàng.
+                const Inv = this.db.getModel('wh.inventory', {user: Object.assign({}, this.user, {admin: true})});
+                let rs = await Inv.write(inv_receive);
                 let lines = await this.lines().search([['inventory', '=', rs.id]]);
-                await this.receive(rs.id, lines);
+                await Inv.receive(rs.id, lines);
                 inv_receive = await this.findById(rs.id);
                 //create notification
                 const Map = this.db.getModel('wh.warehouse.user');
