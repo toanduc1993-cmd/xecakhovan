@@ -860,7 +860,7 @@ class WhInventory extends Model {
                                     delete splitted.id;
                                     splitted.status = this.line_status.SHIPPED.id;
                                     splitted.mfg_date = by_dates[i].mfg_date;
-                                    splitted.expired_date = by_dates[i].expired_date;
+                                    splitted.expired_date = by_dates[i].exp_date;
                                     splitted.qty_base = by_dates[i].quantity;
                                     splitted.qty_approved = splitted.qty_base;
                                     splitted.quantity = Unit.to_unit_quantity(planned_unit, splitted.qty_base);
