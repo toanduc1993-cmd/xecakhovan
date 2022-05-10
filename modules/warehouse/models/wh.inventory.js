@@ -727,6 +727,8 @@ class WhInventory extends Model {
                     let _line = line;
                     //need to read again from database to make sure data integrity
                     let _current = await this.lines().findById(line.id, {_client, lock_update: true});
+                    let planned_unit = await Unit.findById(_current.unit);
+
                     if (_current.status == this.line_status.PROPOSAL.id){
                         //just update the line status and we are good.
                         await this.lines().write({
@@ -752,8 +754,6 @@ class WhInventory extends Model {
                             _line.qty_approved = line.qty_approved;
                         }else if (line.qty_approved < _current.qty_base){
                             let remain = _current.qty_base - line.qty_approved;
-                            let planned_unit = await Unit.findById(_current.unit);
-                            
                             let qty_box = null;
                             let qty_box_remain = null;
                             if (_current.qty_box > 0){
@@ -796,28 +796,85 @@ class WhInventory extends Model {
                         }
                     }
 
-                    //get the price.
+                    /**
+                     * Trong trường hợp điều chuyển nội bộ, lấy giá và hạn sử dụng từ 
+                     * nguồn.
+                     * Nếu nguồn có nhiều ngày khác nhau thì phải tách dòng.
+                     */
                     //truong hợp có nhiều giá?
-                    if (inv.operation == this.operations.INTERNAL.id &&
-                        !_line.price){
+                    if (inv.operation == this.operations.INTERNAL.id){
                             //get price from sources
                             let sources = await LineOut.search([['line', '=', _line.id]], {
                                 joins: [{
                                     to: 'wh.inventory.line', as: 's', by: 'line_source'
                                 }],
-                                fields: ['*', 's.price']
-                            }, {_client});
-                            let cost = sources.reduce((prev, line) => {
-                                return prev + (line.quantity * line.s_price);
-                            }, 0);
-                            let price = cost / _line.qty_base;
-                            if (!price){
-                                let product = await Product.findById(_line.product);
-                                price = product.list_price;
+                                fields: ['*', 's.price', 's.mfg_date', 's.expired_date'],
+                                _client,
+                            });
+                            let line_update = {id: _line.id}
+                            let product = await Product.findById(_line.product);
+                            //tinh gia. tinh gia trung binh nhap
+                            if (!_line.price){
+                                let cost = sources.reduce((prev, line) => {
+                                    return prev + (line.quantity * line.s_price);
+                                }, 0);
+                                let price = cost / _line.qty_base;
+                                if (!price){
+                                    price = product.list_price;
+                                }
+                                line_update.price = price;
+                                _line.price = price;  
                             }
-                            await Line._write({id: _line.id, price}, {_client});
-                    }
+                            //buộc phải tách dòng nếu có nhiều hạn sử dụng khác nhau
+                            let by_dates = {};
+                            for(let i=0; i<sources.length; i++){
+                                let s = sources[i];
+                                let key = `${s.s_mfg_date ? moment(s.s_mfg_date).format('DD/MM/YYYY') : ''}-${s.s_expired_date ? moment(s.s_expired_date).format('DD/MM/YYYY') : ''}`;
+                                if (by_dates[key]){
+                                    by_dates[key].quantity += s.quantity;
+                                    by_dates[key].map.push(s.line_source);
+                                }else{
+                                    by_dates[key] = {
+                                        quantity: s.quantity,
+                                        mfg_date: s.s_mfg_date,
+                                        exp_date: s.s_expired_date,
+                                        map: [s.line_source]
+                                    }
+                                }
+                            }
+                            by_dates = Object.values(by_dates);
+                            if (by_dates.length == 1){
+                                line_update.mfg_date = by_dates[0].mfg_date;
+                                line_update.expired_date = by_dates[0].exp_date;
+                            }else if (by_dates.length > 1){
+                                line_update.mfg_date = by_dates[0].mfg_date;
+                                line_update.expired_date = by_dates[0].exp_date;
+                                //tách số lượng
+                                line_update.qty_base = by_dates[0].quantity;
+                                line_update.qty_approved = line_update.qty_base;
+                                line_update.qty_box = round(line_update.qty_base / product.items_per_box, 2);
+                                line_update.quantity = Unit.to_unit_quantity(planned_unit, line_update.qty_base);
 
+                                for(let i=1; i<by_dates.length; i++){
+                                    let splitted = Object.assign({}, _line);
+                                    delete splitted.id;
+                                    splitted.status = this.line_status.SHIPPED.id;
+                                    splitted.mfg_date = by_dates[i].mfg_date;
+                                    splitted.expired_date = by_dates[i].exp_date;
+                                    splitted.qty_base = by_dates[i].quantity;
+                                    splitted.qty_approved = splitted.qty_base;
+                                    splitted.quantity = Unit.to_unit_quantity(planned_unit, splitted.qty_base);
+                                    splitted.qty_box = round(splitted.qty_base / product.items_per_box, 2);
+                                    splitted.ship_date = line.ship_date;
+                                    let sline = await Line._write(splitted, {_client});
+                                    //move source map to this new line
+                                    for(let m of by_dates[i].map){
+                                        await LineOut.change_line({line_source: m, line: _line.id}, sline.id, {_client});
+                                    }
+                                }
+                            }
+                            await Line._write(line_update, {_client});
+                    }
                     history.info.lines.push({id: _line.id, quantity: _line.qty_approved});
                     changes.push(_line);
                     await _client.query("COMMIT");
@@ -828,7 +885,6 @@ class WhInventory extends Model {
                     if (history.info.lines.length > 0){
                         await History.write(history);
                     }
-                    //push product back in queue?
                     throw e;
                 }
             }    
@@ -876,15 +932,20 @@ class WhInventory extends Model {
                     }
                 }
                 //save
-                let rs = await this.write(inv_receive);
+                //lấy instance với context là admin để có thể tạo phiếu và nhận với bất kì kho và chủ hàng nào.
+                //nếu dùng this thì user hiện tại phải có quyền với cả 2 chủ hàng.
+                const Inv = this.db.getModel('wh.inventory', {user: Object.assign({}, this.user, {admin: true})});
+                let rs = await Inv.write(inv_receive);
                 let lines = await this.lines().search([['inventory', '=', rs.id]]);
-                await this.receive(rs.id, lines);
+                await Inv.receive(rs.id, lines);
                 inv_receive = await this.findById(rs.id);
                 //create notification
                 const Map = this.db.getModel('wh.warehouse.user');
                 const Noti = this.db.getModel('sys.notification');
                 let users = await Map.users(inv_receive.destination, inv_receive.owner);
                 for(let user of users){
+                    //kho biet tai sao nhung mot so mapping khong co user id.
+                    if (!user.u_id) continue;
                     await Noti.write({
                         message: `Kho ${user.wh_name} phát sinh đơn đổi chủ hàng: ${inv_receive.code}`,
                         receiver: user.u_id,
@@ -938,7 +999,7 @@ class WhInventory extends Model {
             }
             total += r.total;
         }
-        let status = this.statuses.DRAFT;
+        let status = inv.status;
         let object = {id: inv.id}
         if (_received >= total){
             status = this.statuses.COMPLETED;
@@ -952,6 +1013,8 @@ class WhInventory extends Model {
             status = this.statuses.PARTLY_SHIPPED;
         }else if (_new > 0){
             //no changes?
+        }else if (_new == 0){
+            status = this.statuses.SHIPPABLE;
         }
         if (status.id != inv.status && 
             inv.status != this.statuses.COMPLETED.id && 

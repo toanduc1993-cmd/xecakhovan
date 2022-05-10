@@ -620,7 +620,7 @@ class SalePromo extends Model {
                 {to: 'sale.customer.group.member', by: 'g.customer_group', column: 'customer_group', as: 'm'}
             ],
             fields: ['*', 'cust.id', 'm.customer'],
-            order_by: ['priority desc', 'id asc'],
+            order_by: ['priority', 'desc', 'id', 'asc'],
         });
 
         //reset

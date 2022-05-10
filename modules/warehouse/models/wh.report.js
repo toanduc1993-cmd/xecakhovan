@@ -452,7 +452,7 @@ class WhReport extends Model {
         LEFT JOIN wh_customer c ON b.customer=c.id` : ''}
         LEFT JOIN wh_inventory_line_out lo ON i.id = lo.line
         LEFT JOIN wh_inventory_line ls ON lo.line_source = ls.id
-        WHERE l.warehouse=$1 AND i.ship_date >= $2 AND i.ship_date <= $3 AND i.product=$4 AND (i.status=3 OR i.status=2) ${owner > 0 ? 'AND i.owner=$5': ''}`;
+        WHERE l.warehouse=$1 AND i.ship_date >= $2 AND i.ship_date <= $3 AND i.product=$4 AND lo.quantity IS NOT NULL AND (i.status=3 OR i.status=2) ${owner > 0 ? 'AND i.owner=$5': ''}`;
         
         const Product = this.db.getModel('product');
         const product_ = await Product.findById(product);
