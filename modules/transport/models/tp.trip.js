@@ -304,6 +304,9 @@ class TpTrip extends Model {
                 throw new Error(`Vận đơn ${line.order.code} đã được thêm vào chuyến khác`);
             }
         }
+
+        const OrderHistory = this.db.getModel('tp.order.history');
+
         let _client = await this.pool.connect();
         try {
             //start transaction
@@ -313,12 +316,29 @@ class TpTrip extends Model {
             for (let line of should_removed) {
                 await this.lines().remove([['id', '=', line.id]], { _client });
                 line_changes = true;
+                await OrderHistory.write({
+                    tporder: line.tporder,
+                    category: 'remove-from-trip',
+                    action: 'Bỏ khỏi chuyến: ' + rs.id,
+                    who: this.user.username,
+                    info: {}
+                })
             }
             for (let line of new_lines) {
                 line.trip = rs.id;
                 let lr = await this.lines().write(line, { _client });
                 if (lr.meta.row_count > 0) {
                     line_changes = true;
+                    let current_line = current_lines.find(l => l.id == line.id);
+                    if (!current_line || current_line.tporder != line.tporder){
+                        await OrderHistory.write({
+                            tporder: line.tporder,
+                            category: 'add-from-trip',
+                            action: 'Thêm vào chuyến: ' + rs.id,
+                            who: this.user.username,
+                            info: {}
+                        })
+                    }
                 }
             }
             await _client.query("COMMIT");
