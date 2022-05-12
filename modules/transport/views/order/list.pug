@@ -63,7 +63,7 @@ block main
                         th(v-show="setting.columns.planned_date !== false", is="sorting-cell", title="Ngày dự kiến", field="planned_date", @sorting="data.sort")
                         th(v-show="setting.columns.pickup !== false", is="sorting-cell", title="Từ", field="pickup", @sorting="data.sort")
                         th(v-show="setting.columns.drop_point !== false", is="sorting-cell", title="Đến", field="drop_point", @sorting="data.sort")
-                        th(v-show="setting.columns.status !== false", is="sorting-cell", title="Trạng thái", :field="['status', 'id desc']", @sorting="data.sort")
+                        th(v-show="setting.columns.status !== false", is="sorting-cell", title="Trạng thái", :field="['status', 'id', 'desc']", @sorting="data.sort")
                         th(v-show="setting.columns.cod_collected !== false", is="sorting-cell", title="Đã thu", field="cod_collected", @sorting="data.sort")
                         th Chuyến
                         th(v-show="setting.columns.created_at !== false", is="sorting-cell", title="Ngày tạo", field="created_at", @sorting="data.sort")

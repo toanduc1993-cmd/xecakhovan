@@ -1124,7 +1124,7 @@ Vue.component("datasource", {
         if (e.direction != 'none'){
           if (Array.isArray(e.field)){
             this.options.orderBy = e.field.slice();
-            this.options.orderBy[0] += ' ' + e.direction;
+            this.options.orderBy.splice(1, 0, e.direction);
           }else{
             this.options.orderBy = e.field + " " + e.direction;
           }
