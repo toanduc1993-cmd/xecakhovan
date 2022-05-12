@@ -303,6 +303,10 @@ tsvector_update_trigger(tsv, 'public.vn', name);
         }
         return result;
     }
+    
+    async _import(args, opts){
+        return this.write(args, opts);
+    }
 }
 
 module.exports = Product;
