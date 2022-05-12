@@ -312,6 +312,8 @@ class TpOrder extends Model {
         let new_lines = lines.filter(l => l.quantity > 0);
         const TpOrderWh = this.db.getModel('tp.order.wh');
         const InvLine = this.db.getModel('wh.inventory.line');
+        const SOLine = this.db.getModel('sale.order.line');
+        const SO_TP_Map = this.db.getModel('sale.tp.order');
         let _client = options._client;
         let should_commit = true;
         if (options._client){
@@ -363,6 +365,16 @@ class TpOrder extends Model {
                             quantity,
                         }, {_client});
                         inv_lines.add(sl.id);
+
+                        //map to sale order
+                        if (invline.order_line_id > 0){
+                            let soline = await SOLine.findById(invline.order_line_id);
+                            //avoid dupplicate
+                            let exist = await SO_TP_Map.count([['tp_order', '=', order.id], ['sale_order', '=', soline.order_id]], {_client});
+                            if (exist < 1){
+                                await SO_TP_Map.write({tp_order: order.id, sale_order: soline.order_id}, {_client});
+                            }
+                        }
                     }    
                 }else if (rs && rs.meta.row_count > 0){
                     //if something changed
