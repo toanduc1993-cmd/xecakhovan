@@ -2051,6 +2051,7 @@ class WhInventory extends Model {
                         _item.qty_approved += item.qty_approved;
                         _item.qty_remain = _item.qty_base - _item.qty_approved;
                         _item.total += item.total;
+                        _item.quantity += item.quantity;
                     }else{
                         _group[item.product] = item;
                     }
@@ -2072,7 +2073,18 @@ class WhInventory extends Model {
                         new_lines.push(line);
                     }
                 }
-                items = new_lines;
+
+                // cung ten hh, cung hsd => gop thanh 1 dong 
+                let group_lines = {}
+                for(let item of new_lines){
+                    if(group_lines[[item.product, item.source_expired_date]]){
+                        let _item = group_lines[[item.product, item.source_expired_date]]
+                        _item.source_qty_select += item.source_qty_select;
+                    } else {
+                        group_lines[[item.product, item.source_expired_date]] = item;
+                    }
+                }
+                items = Object.values(group_lines);
             }
             record.total_amount = total_amount;
             record.total_after_discount = total_after_discount;
