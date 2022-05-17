@@ -3,6 +3,7 @@ const { DATATYPES, Model } = core.models;
 const numeral = require('numeral');
 
 const auth = require('../auth');
+const moment = require('moment');
 const required = true;
 
 const status = {
@@ -37,6 +38,7 @@ class SaleOrderReturn extends Model {
             to_inv: { datatype: DATATYPES.INTEGER, label: 'Yêu cầu nhập kho', default: 0 },
             inventory: { datatype: DATATYPES.INTEGER, label: 'Phiếu xuất kho', required },
             discount: { datatype: DATATYPES.FLOAT, label: 'Giá trị KM', default: 0},
+            effective_date: {datatype: DATATYPES.TIMESTAMPTZ, label: "Ngày trả hàng", required, default: "'1970-01-01'"},
         }, db);
         this.status = status;
         this.fields.status.options = this.statuses();
@@ -202,7 +204,14 @@ class SaleOrderReturn extends Model {
                 }
                 quantity_returned = 0;
             }
+            
+            if (!data.effective_date){
+                data.effective_date = new Date();
+            }
 
+            if (moment(data.effective_date).isAfter(moment())){
+                throw new Error('Không thể chọn ngày trả trong tương lai');
+            }
 
             let _client = await this.pool.connect();
             const sale_order = await Order.findById(data.order_id);

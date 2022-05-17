@@ -57,7 +57,7 @@ class SaleGTReport extends Model {
         SELECT 
             o.customer as customer,
             o.support as support,
-            r.created_at as order_date,
+            r.effective_date as order_date,
             o.code as order_code,
             p.category_id as product_category,
             cat.name as product_category_name,
@@ -85,7 +85,7 @@ class SaleGTReport extends Model {
         SELECT 
             o.customer as customer,
             o.support as support,
-            r.created_at as order_date,
+            r.effective_date as order_date,
             o.code as order_code,
             0 as product_category,
             'Khác' as product_category_name,
@@ -110,7 +110,7 @@ class SaleGTReport extends Model {
         SELECT 
             o.customer as customer,
             o.support as support,
-            r.created_at as order_date,
+            r.effective_date as order_date,
             o.code as order_code,
             0 as product_category,
             'Chiết khấu' as product_category_name,

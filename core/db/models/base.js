@@ -124,6 +124,7 @@ class Model {
         return this.pool.query(`DROP TABLE IF EXISTS ${this.tableName} CASCADE;`);
     }
     async _create_table() {
+        
         let sql = `CREATE TABLE IF NOT EXISTS ${this.tableName} (\n`;
         let columns = this.columns;
         let defs = [];

@@ -11,3 +11,7 @@ create index idx_wh_customer on wh_customer (code,name);
 ## 0.7.1
 
 - node scripts/setup.js db --sync sale.order.return sale.gt.report
+
+## 0.7.0
+
+sale.gt.report lia.liabilities

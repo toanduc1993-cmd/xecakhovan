@@ -61,6 +61,9 @@ block main
                       el-option(v-for="item in out_list" :key="item.id" :label="item.code" :value="item.id")
                     input.form-control(v-if="!disabled", type="text", v-model="out_code", disabled)
                   .form-group
+                    label Ngày trả hàng
+                    date-picker(type='text', v-model="order_return.effective_date", :options="opts_return_date")
+                  .form-group
                     label Ghi chú
                     textarea.form-control(v-if="disabled", type='text', v-model="order_return.notes", rows="5")
                     textarea.form-control(v-if="!disabled", type='text', v-model="order_return.notes", rows="5", disabled)
@@ -274,6 +277,9 @@ block script
       el: '#vueapp',
       data: {
         dummy: {},
+        opts_return_date: {
+          endDate: new Date()
+        },
         busy: false,
         options: {},
         domains: [],
@@ -290,7 +296,8 @@ block script
         order_return: {
           status: 1,
           paid: 0,
-          shipping_notes: ''
+          shipping_notes: '',
+          effective_date: null,
         },
         dlpayment: {},
         model: {
