@@ -61,6 +61,7 @@ block main
                         th Số điện thoại
                         th(v-show="setting.columns.created_by !== false", is="sorting-cell", title="Người tạo", field="created_by", @sorting="data.sort")
                         th(is="sorting-cell", title="Ngày tạo", field="created_at", @sorting="data.sort")
+                        th(is="sorting-cell", title="Ngày trả", field="effective_date", @sorting="data.sort")
                         th Số tiền cần trả
                         th Đã trả
                         th(v-show="setting.columns.status !== false", is="sorting-cell", title="Trạng thái", field="status", @sorting="data.sort")
@@ -77,6 +78,7 @@ block main
                         td {{item.shipping_mobile}}
                         td(v-show="setting.columns.pickup !== false", @click="edit(item)").cursor-pointer {{item.created_by}}
                         td {{item.created_at | datetime}}
+                        td {{item.effective_date | date}}
                         td {{item.amount | number}}
                         td {{item.paid | number}}
                         td(v-show="setting.columns.status !== false", @click="edit(item)").cursor-pointer 
