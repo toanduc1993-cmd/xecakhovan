@@ -44,6 +44,7 @@ const arr = {
 
     GT_REPORT: {text: "Báo cáo GTMT", id: "sale_gt_report"},
 
+    RETURN_SELECT_DATE: {text: "Trả hàng - Chọn ngày trả hàng", id: "sale_return_select_date"},
 };
 
 module.exports = arr;

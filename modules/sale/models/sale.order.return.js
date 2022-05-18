@@ -205,7 +205,11 @@ class SaleOrderReturn extends Model {
                 quantity_returned = 0;
             }
             
-            if (!data.effective_date){
+            if (data.effective_date){
+                if (!this._user_can(auth.RETURN_SELECT_DATE)){
+                    throw new Error('Bạn không được chọn ngày trả');
+                }
+            }else{
                 data.effective_date = new Date();
             }
 
