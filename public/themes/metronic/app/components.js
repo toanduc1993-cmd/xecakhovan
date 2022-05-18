@@ -1021,8 +1021,8 @@ Vue.component("datetime-picker", {
 })
 
 Vue.component("date-picker", {
-  template: '<div class="input-group date"><input ref="picker" v-model="initial" @change="input_changed" type="text" class="form-control"/><div class="input-group-append"><span class="input-group-text"><i class="la la-calendar glyphicon-th"></i></span></div></div>',
-  props: ["value", "options"],
+  template: '<div class="input-group date"><input ref="picker" :disabled="disabled" v-model="initial" @change="input_changed" type="text" class="form-control"/><div class="input-group-append"><span class="input-group-text"><i class="la la-calendar glyphicon-th"></i></span></div></div>',
+  props: ["value", "options", "disabled"],
   data: function(){
     var initial = "";
     if (this.value){
