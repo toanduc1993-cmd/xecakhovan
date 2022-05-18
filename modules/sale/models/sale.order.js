@@ -481,10 +481,18 @@ class SaleOrder extends Model {
         const Line = this.db.getModel('sale.order.line', this.context);
         const Sequence = this.db.getModel('res.sequence', this.context);
         const StorerUser = this.db.getModel('wh.storer.user', this.context);
+        const Product = this.db.getModel('product');
 
         let lines = data.lines.filter(l => l.quantity > 0).map(l => {
             return l;
         });
+
+        for (let line of lines) {
+            let product = await Product.findById(line.product)
+            if(!product.salable){
+                throw new Error(`Sản phẩm ${product.code}.${product.name} không bán được.`)
+            }
+        }
         let current_lines = [];
         
         if (data.id){
@@ -770,7 +778,7 @@ class SaleOrder extends Model {
             }else{
                 let items = await Line.search([['order_id', '=', record.id]], {
                     includes: ['product', 'unit'],
-                    fields: ['sale_order_line.*', 'product.code', 'product.name', 
+                    fields: ['sale_order_line.*', 'product.code', 'product.name', 'product.salable',
                         'unit.display_name', 
                         'unit.precision', 
                         'unit.rate', 'unit.factor']

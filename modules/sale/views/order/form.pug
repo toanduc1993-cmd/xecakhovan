@@ -270,7 +270,7 @@ block main
                           span
                       td {{index+1}}
                       td 
-                        a(:href="product_url(item.product)", target="_blank") {{item.product_code}}.{{item.product_name}}
+                        a(:href="product_url(item.product)", target="_blank") {{item.product_code}}.{{item.product_name}} {{item.product_salable ? "" : "(Ngừng kinh doanh)"}}
                       td.text-right {{$fn.format.number(item.quantity)}}
                       td.text-right 
                         instock(:source="availability[item.product]", :ordered="item.quantity", :unit="item.unit_obj", @click="show_instock_data(availability[item.product])")
