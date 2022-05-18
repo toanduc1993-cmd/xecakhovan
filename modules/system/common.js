@@ -2,6 +2,7 @@ const core = require('template-core'),
 stringify = require('csv-stringify'),
 moment = require('moment');
 const fs = require('fs-extra');
+const {AppError} = require('template-core/errors');
 
 var ctrl = {};
 ctrl.search = async function (req, res, next) {
@@ -125,7 +126,9 @@ ctrl.execute = async function(req, res, next){
         }
         res.json({ok: true, message: "Thành công!", result});
     } catch (error) {
-        console.log(error);
+        if (! error instanceof AppError){
+            req.core.logger.error(req.body, error.message);
+        }
         res.json({ok: false, message: error.message});
     }
 }
