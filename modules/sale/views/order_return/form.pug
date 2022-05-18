@@ -62,11 +62,10 @@ block main
                     input.form-control(v-if="!disabled", type="text", v-model="out_code", disabled)
                   .form-group
                     label Ngày trả hàng
-                    date-picker(type='text', v-model="order_return.effective_date", :options="opts_return_date")
+                    date-picker(type='text', v-model="order_return.effective_date", :options="opts_return_date", :disabled="disabled")
                   .form-group
                     label Ghi chú
-                    textarea.form-control(v-if="disabled", type='text', v-model="order_return.notes", rows="5")
-                    textarea.form-control(v-if="!disabled", type='text', v-model="order_return.notes", rows="5", disabled)
+                    textarea.form-control(:disabled="disabled", type='text', v-model="order_return.notes", rows="5")
                   .form-group
                     label Trạng thái
                     select.form-control(type='text', v-model="order_return.status", disabled)
