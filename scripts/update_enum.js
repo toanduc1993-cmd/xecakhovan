@@ -40,7 +40,7 @@ const user = {
                 await Enum.write({id: `sale.order.return.print.${storer.id}`,evalue: `sale.order.return.print.${storer.id}`,name: `${storer.code} - Trả hàng bán`, module: 'sale',category: Enum.categories.PRINTABLE,description: ""},{write_only: true});
                 await Enum.write({id: `sale.order.print.${storer.id}`,evalue: `sale.order.${storer.id}`,name: `${storer.code} - Đơn hàng`, module: 'sale',category: Enum.categories.PRINTABLE,description: ""},{write_only: true});
                 await Enum.write({id: `pu.order.return.print.${storer.id}`,evalue: `pu.order.return.print.${storer.id}`,name: `${storer.code} - Trả hàng mua`, module: 'pu',category: Enum.categories.PRINTABLE,description: ""},{write_only: true});
-                await Enum.write({id: `pu.order.print.${storer.id}`,evalue: `pu.order.return.print.${storer.id}`,name: `${storer.code} - Đơn mua`, module: 'pu',category: Enum.categories.PRINTABLE,description: ""},{write_only: true});
+                await Enum.write({id: `pu.order.print.${storer.id}`,evalue: `pu.order.${storer.id}`,name: `${storer.code} - Đơn mua`, module: 'pu',category: Enum.categories.PRINTABLE,description: ""},{write_only: true});
             }
         }catch(e){
             console.error(e);
