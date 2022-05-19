@@ -389,10 +389,8 @@ class ProductDiscount extends PromoProvider{
                 }
                 applied = true;
                 line.promotion_priority = this.opts.priority;
-                // if (!isNaN(promo_product.price)){
-                //     line.price = parseFloat(promo_product.price);
-                // }
                 line.discount_rate = promo_product.discount_rate;
+                line.discount = promo_product.discount;
                 line.promotion_status = PromoProvider.DISCOUNT;
                 if (line.discount > line.price || line.discount_rate > 100){
                     throw new Error('Khuyến mãi lơn hơn giá trị sản phẩm');

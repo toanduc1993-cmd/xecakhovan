@@ -18,12 +18,15 @@ script(type="text/x-tempalte", id="chinh_sach_ck")
                   button.btn.btn-primary(@click="product_add") Thêm
             td 
               cleave.form-control.text-right(numeral="true", vnstyle="true", v-model.number="b_discount_rate")
+            td 
+              cleave.form-control.text-right(numeral="true", vnstyle="true", v-model.number="b_discount")
             td
-              product-import(@products="on_import", message="Upload file excel với các cột sau:\n - code: Mã sản phẩm\n - discount_rate: % khuyến mãi")
+              product-import(@products="on_import", message="Upload file excel với các cột sau:\n - code: Mã sản phẩm\n - discount: Giảm giá\n - discount_rate: % khuyến mãi")
           tr(v-for="item in config.products")
             td {{item.code}}
             td {{item.name}}
             td.text-right {{item.discount_rate | number}}%
+            td.text-right {{item.discount | number}}
             td 
               a(href="javascript:;", @click="product_del(item)") Xóa
 
@@ -37,6 +40,7 @@ script.
       return {
         b_product: 0,
         b_discount_rate: 0,
+        b_discount: 0,
         _product_obj: null,
         unit_name: 'Cái',
         config: Object.assign({
@@ -82,12 +86,14 @@ script.
           let current = this.config.products.find(p => p.code == product.code)
           if (current){
             current.discount_rate = product.discount_rate;
+            current.discount = product.discount;
           }else{
             this.config.products.push({
               code: product.code, 
               name: product.product.name, 
               id: product.product.id,
               discount_rate: product.discount_rate,
+              discount: product.discount,
             });
           }
         }
@@ -106,9 +112,11 @@ script.
           name: this._product_obj.name, 
           id: this._product_obj.id,
           discount_rate: this.b_discount_rate,
+          discount: this.discount,
         });
         this.b_product = null;
         this.b_discount_rate = 0;
+        this.b_discount = 0;
         this._product_obj = null;
         this.onchange();
       },
