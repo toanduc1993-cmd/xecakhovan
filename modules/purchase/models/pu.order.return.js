@@ -345,7 +345,7 @@ class PurchaseOrderReturn extends Model {
         const InvLine = this.db.getModel('wh.inventory.line');
         let lines = await InvLine.search([['inventory', '=', inv]], {
             includes: ['product', 'unit'],
-            fields: ['*', 'product.code', 'product.name', 'unit.display_name']
+            fields: ['*', 'product.code', 'product.name', 'unit.display_name', 'product.salable']
         });
         let returned = await this.count_returned(inv);
         for (let line of lines) {
@@ -472,7 +472,7 @@ class PurchaseOrderReturn extends Model {
         for(let r of records){
             r.lines = await Line.search([['order_return_id', '=', r.id]], {
                 includes: ['product', 'unit'],
-                fields: ['*', 'product.code', 'product.name', 'unit.display_name']
+                fields: ['*', 'product.code', 'product.name', 'unit.display_name', 'product.salable']
             });
             if (r.status != status.DRAFT){
                 //this info might not important

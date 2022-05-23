@@ -77,12 +77,20 @@ ul.nav.nav-tabs.nav-tabs-line(role='tablist')
       .form-group
         .kt-checkbox-inline
           label.kt-checkbox.kt-checkbox--brand()
-            input(type="checkbox", v-model="model.purchasable")
+            input(type="checkbox", v-model="model.inv_receivable")
             | Có thể nhập
             span
           label.kt-checkbox.kt-checkbox--brand()
-            input(type="checkbox", v-model="model.salable")
+            input(type="checkbox", v-model="model.inv_issuable")
             | Có thể xuất 
+            span
+          label.kt-checkbox.kt-checkbox--brand()
+            input(type="checkbox", v-model="model.purchasable")
+            | Có thể mua
+            span
+          label.kt-checkbox.kt-checkbox--brand()
+            input(type="checkbox", v-model="model.salable")
+            | Có thể bán 
             span
       .form-group
         tinymce(v-model="model.description")#product-desc

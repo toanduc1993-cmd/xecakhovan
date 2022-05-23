@@ -575,9 +575,6 @@ class WhInventory extends Model {
                 _line.status != this.line_status.NEW.id){
                 throw new Error('Không thể tạm giữ dòng ở trạng thái ' + _line.status_text);
             }
-            if(!line.product_salable){
-                throw new Error(`Sản phẩm ${line.product_code}.${line.product_name} không thể xuất`)
-            }
             delete line.ship_date;
         }
 
@@ -702,9 +699,6 @@ class WhInventory extends Model {
                 line.ship_date = moment(line.ship_date).endOf('day').toDate();
             } else {
                 line.ship_date = effective_date;
-            }
-            if (!line.product_salable && inv.operation !== this.operations.INTERNAL.id){
-                throw new Error(`Sản phẩm ${line.product_code}.${line.product_name} không thể xuất`)
             }
         }
 
@@ -1216,9 +1210,6 @@ class WhInventory extends Model {
                     throw new Error('Không thể cập nhật dòng trạng thái không phải: ' + this.line_status.NEW.text);
                 }
             }
-            if(!line.product_purchasable && inv.operation !== this.operations.INTERNAL.id){
-                throw new Error(`Sản phẩm ${line.product_code}.${line.product_name} không thể nhập`)
-            }
             //let unit = await Unit.findById(line.unit);
             //line.qty_approved = Unit.to_base_quantity(unit, line._approved);
             if (qty_receiving == _line.qty_base){
@@ -1321,9 +1312,6 @@ class WhInventory extends Model {
             }
             if (_line.status != this.line_status.NEW.id){
                 throw new Error('Không thể cập nhật dòng trạng thái không phải: ' + this.line_status.NEW.text);
-            }
-            if(!line.product_salable){
-                throw new Error(`Sản phẩm ${line.product_code}.${line.product_name} không thể xuất`)
             }
             new_lines.push({
                 id: _line.id,
@@ -1631,8 +1619,6 @@ class WhInventory extends Model {
     }
 
     async write(data, options){
-        const Product = this.db.getModel('product');
-
         let lines = data.lines;
         options = options || {};
         
@@ -1640,23 +1626,6 @@ class WhInventory extends Model {
             let line = lines.find(l => l.quantity <= 0 || isNaN(l.quantity));
             this.log.error(line, 'Invalid quantity number');
             throw new Error(`'Số lượng không hợp lệ: ${line.quantity} (Product ID: ${line.product})`);
-        }
-
-        for (let line of lines) {
-            const product = await Product.findById(line.product);
-
-            if(data.operation == this.operations.SHIP.id){
-                if(!product.salable){
-                    throw new Error(`Sản phẩm ${product.code}.${product.name} không thể xuất`)
-                }
-
-            }
-
-            if(data.operation == this.operations.RECEIVE.id){
-                if(!product.purchasable) {
-                    throw new Error(`Sản phẩm ${product.code}.${product.name} không thể nhập`)
-                }
-            }
         }
 
         //TODO: save history
@@ -1789,6 +1758,7 @@ class WhInventory extends Model {
             return l;
         });
         const Unit = this.db.getModel("res.unit");
+        const Product = this.db.getModel('product');
         //tự động chuyển sang chờ xuất kho?
         for(let line of new_lines){
             let unit = await Unit.findById(line.unit);
@@ -1907,7 +1877,7 @@ class WhInventory extends Model {
                 'location.name', 'loc_from.name', 'product.code', 'unit.factor', 'unit.rate',
                 'product.weight',
                 'product.items_per_box',
-                'product.salable', 'product.purchasable'
+                'product.salable'
             ]
             });
             let total_amount = 0;

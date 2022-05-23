@@ -274,6 +274,9 @@ class PurchaseOrder extends Model {
             if (!product.purchasable){
                 throw new Error(`Sản phẩm ${product.code}.${product.name} không mua được.`);
             }
+            if (!product.salable){
+                throw new Error(`Sản phẩm ${product.code}.${product.name} không mua được.`);
+            }
         }
         let current_lines = [];
         
@@ -400,7 +403,7 @@ class PurchaseOrder extends Model {
             record._editable = status._properties[record.status].update;
             let items = await Line.search([['order_id', '=', record.id]], {
                 includes: ['product', 'unit'],
-                fields: ['pu_order_line.*', 'product.code', 'product.name', 'unit.display_name', 'product.cogs']
+                fields: ['pu_order_line.*', 'product.code', 'product.name', 'unit.display_name', 'product.cogs', 'product.salable']
             });            
             record.total_text = moneyToText(record.total_cost || 0);
             record.lines = items;

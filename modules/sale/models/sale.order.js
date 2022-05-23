@@ -1072,6 +1072,10 @@ class SaleOrder extends Model {
             if (c && c.quantity + line.quantity > c.qty_max){
                 throw new Error('Số lượng vượt quá số lượng trong đơn hàng');
             }
+
+            if (!line.product_salable){
+                throw new Error(`Sản phẩm ${line.code}.${line.name} không bán được`);
+            }
         }
 
         let _client = opts._client || (await this.pool.connect());

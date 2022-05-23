@@ -270,7 +270,8 @@ block main
                           span
                       td {{index+1}}
                       td 
-                        a(:href="product_url(item.product)", target="_blank") {{item.product_code}}.{{item.product_name}} {{item.product_salable ? "" : "(Ngừng kinh doanh)"}}
+                        a(:href="product_url(item.product)", target="_blank") {{item.product_code}}.{{item.product_name}}  
+                          span(v-show="!item.product_salable").kt-badge.kt-badge--warning.kt-badge--inline.kt-badge--pill.kt-badge--rounded Ngừng kinh doanh
                       td.text-right {{$fn.format.number(item.quantity)}}
                       td.text-right 
                         instock(:source="availability[item.product]", :ordered="item.quantity", :unit="item.unit_obj", @click="show_instock_data(availability[item.product])")
@@ -438,7 +439,8 @@ block main
                       span
                   td {{index+1}}
                   td 
-                    a(:href="product_url(item.product)", target="_blank") {{item.code}}.{{item.name}}
+                    a(:href="product_url(item.product)", target="_blank") {{item.code}}.{{item.name}} 
+                      span(v-show="!item.product_salable").kt-badge.kt-badge--warning.kt-badge--inline.kt-badge--pill.kt-badge--rounded ngừng kinh doanh
                   td.text-right {{$fn.format.number(item.max)}}
                   td.text-right 
                     instock(:source="availability[item.product]", :ordered="item.quantity", :unit="item.unit_obj")
@@ -1009,6 +1011,7 @@ block script
                 unit_obj: l.unit_obj,
                 code: l.product_code,
                 name: l.product_name,
+                product_salable: l.product_salable,
                 vat: l.vat,
                 quantity,
                 price: l.price,
@@ -1153,6 +1156,15 @@ block script
           })
         },
         set_status(status){
+          const approvedStatusId = [40, 50, 60, 61, 62, 63, 80, 90];
+          const isValidOperation = approvedStatusId.includes(status.id);
+
+          for(let line of this.model.lines){
+            if(!line.product_salable && line.quantity !== 0 && !isValidOperation){
+              return toastr.error(`Sản phẩm ${line.product_code}.${line.product_name} không bán được`);
+            }
+          }
+          
           if (this.busy) return;
           let vm = this;
           this.busy = true;

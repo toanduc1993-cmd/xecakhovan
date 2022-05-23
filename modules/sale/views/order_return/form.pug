@@ -109,7 +109,8 @@ block main
                       label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                         input(type="checkbox", v-model="item.selected")
                         span
-                    td {{item.product_code}}.{{item.product_name}}
+                    td {{item.product_code}}.{{item.product_name}} 
+                      span(v-show="!item.product_salable").kt-badge.kt-badge--warning.kt-badge--inline.kt-badge--pill.kt-badge--rounded Ngừng kinh doanh
                     td.text-right {{item.quantity | number}}
                     td(v-if="disabled").text-right {{item.quantity_returned | number}}
                     td(v-if="disabled").text-right.editable
@@ -487,6 +488,7 @@ block script
               inventory: l.inventory,
               product_name: order_line.product_name,
               product_code: order_line.product_code,
+              product_salable: order_line.product_salable,
             }
           })
           self.out_id = item.id;
