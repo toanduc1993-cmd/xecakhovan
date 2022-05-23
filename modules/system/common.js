@@ -474,7 +474,7 @@ ctrl.read_file = async function(req, res, next){
             for(let i=0; i<=maxCol; i++){
                 let cell = cells.get(0, i).getValue();
                 if (cell && typeof cell === 'string'){
-                    headers.push({field: cell, col: i});
+                    headers.push({field: cell.trim(), col: i});
                 }
             }
             let rows = [];
