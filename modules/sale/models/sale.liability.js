@@ -68,7 +68,10 @@ class SaleLiability extends Model {
         let c = lines.reduce((prev, cur) => {
             cur.vat = utils.round(cur.vat, 2);
             if (cur.discount_rate > 0){
-                cur.discount = utils.round(cur.discount_rate * cur.price / 100, 2);
+                //Đối với KM thì phải làm tròn đến 3 chữ số
+                //để đảm bảo số khớp
+                //lâu rồi nên quên trường hợp cụ thể.
+                cur.discount = utils.round(cur.discount_rate * cur.price / 100, 3);
             }
             return prev + (cur.price - cur.discount) * cur.quantity * (1 + cur.vat / 100);
         }, 0);
