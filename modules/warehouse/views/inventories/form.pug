@@ -698,6 +698,7 @@ block script
               lines.push(l);
             }
           }
+          total = $fn.round(total, 2);
           if (total > line.qty_base){
             toastr.error('Chỉ định vượt số lượng dự kiến');
             return;
