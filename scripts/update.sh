@@ -1,5 +1,6 @@
 #!/bin/bash
-
+set -euo pipefail
+IFS=$'\n\t'
 #how to make this run for Dev environment only?
 
 BRANCH=$1
@@ -11,7 +12,6 @@ fi
 
 echo "Update code from $BRANCH"
 
-cd ~/liberico-logistics
 git pull --no-edit origin $BRANCH
 
 echo "Sync database"
