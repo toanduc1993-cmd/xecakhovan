@@ -4,6 +4,7 @@ IFS=$'\n\t'
 #how to make this run for Dev environment only?
 
 BRANCH=$1
+SYNC_DB=${2-false}
 
 if [ -z $BRANCH ]; then
     echo "no branch"
@@ -14,9 +15,10 @@ echo "Update code from $BRANCH"
 
 git pull --no-edit origin $BRANCH
 
-echo "Sync database"
-
-node scripts/setup.js db --sync
+if [ $SYNC_DB == "true" ]; then
+    echo "Sync database"
+    node scripts/setup.js db --sync
+fi
 
 echo  "Reloading"
 
