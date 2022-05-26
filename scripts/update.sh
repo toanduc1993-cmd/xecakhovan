@@ -11,6 +11,7 @@ fi
 
 echo "Update code from $BRANCH"
 
+cd ~/liberico-logistics
 git pull --no-edit origin $BRANCH
 
 echo "Sync database"
