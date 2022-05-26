@@ -4,6 +4,11 @@
 
 BRANCH=$1
 
+if [ -z $BRANCH ]; then
+    echo "no branch"
+    exit 1
+fi
+
 echo "Update code from $BRANCH"
 
 git pull --no-edit origin $BRANCH
