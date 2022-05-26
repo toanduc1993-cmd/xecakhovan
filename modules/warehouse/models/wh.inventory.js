@@ -1113,7 +1113,7 @@ class WhInventory extends Model {
      */
     async _allocated(inv, line, options){
         let allocated = line._allocated; // [{id: , qty_base: }]
-        let total = allocated.reduce((s, i) => { return s + i.qty_select}, 0);
+        let total = round(allocated.reduce((s, i) => { return s + i.qty_select}, 0), 4);
         if (total != line.qty_approved){
             throw new Error('E101: Bad data');
         }
