@@ -539,7 +539,7 @@ class WhInventory extends Model {
                     let sources = await LineOut.search([['line', '=', _line.id]], {_client});
                     for(let s of sources){
                         let r = await _client.query({
-                            text: `UPDATE ${Line.tableName} SET qty_instock=qty_instock + $1 WHERE id=$2 RETURNING qty_instock as instock, qty_base`,
+                            text: `UPDATE ${Line.tableName} SET qty_instock=qty_instock::NUMERIC + $1 WHERE id=$2 RETURNING qty_instock as instock, qty_base`,
                             values: [s.quantity, s.line_source]
                         });
                         if (r.instock > r.qty_base){
@@ -1051,7 +1051,7 @@ class WhInventory extends Model {
                     throw new Error('E1003 Invalid take number');
                 }
                 let result = await options._client.query({
-                    text: `UPDATE ${this.lines().tableName} SET qty_instock=qty_instock - $1 WHERE id=$2 RETURNING qty_instock as instock`,
+                    text: `UPDATE ${this.lines().tableName} SET qty_instock=qty_instock::NUMERIC - $1 WHERE id=$2 RETURNING qty_instock as instock`,
                     values: [take, candidate.id]
                 });
                 result = result.rows[0];
@@ -1070,7 +1070,7 @@ class WhInventory extends Model {
                     let change = round(result.instock, 4);
                     for(let i=0; i<3; i++){
                         let retry_rs = await options._client.query({
-                            text: `UPDATE ${this.lines().tableName} SET qty_instock=qty_instock - $1 WHERE id=$2 RETURNING qty_instock as instock`,
+                            text: `UPDATE ${this.lines().tableName} SET qty_instock=qty_instock::NUMERIC - $1 WHERE id=$2 RETURNING qty_instock as instock`,
                             values: [change, candidate.id]
                         });
                         take += change;
@@ -1123,7 +1123,7 @@ class WhInventory extends Model {
                 throw new Error('Không thể xuất hàng của chủ hàng khác');
             }
             let result = await options._client.query({
-                text: `UPDATE ${this.lines().tableName} SET qty_instock=qty_instock - $1 WHERE id=$2 RETURNING qty_instock as instock`,
+                text: `UPDATE ${this.lines().tableName} SET qty_instock=qty_instock::NUMERIC - $1 WHERE id=$2 RETURNING qty_instock as instock`,
                 values: [sl.qty_select, sl.id]
             });
             await this.lines_out().write({
