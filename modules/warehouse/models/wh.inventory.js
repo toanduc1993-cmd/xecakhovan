@@ -608,7 +608,7 @@ class WhInventory extends Model {
                         _line.loc_from = line.loc_from;
                         _line.qty_approved = line.qty_approved;
                     }else if (line.qty_approved < _current.qty_base){
-                        let remain = _current.qty_base - line.qty_approved;
+                        let remain = round(_current.qty_base - line.qty_approved, 2);
                         let planned_unit = await Unit.findById(_current.unit);
                         
                         let qty_box = null;
