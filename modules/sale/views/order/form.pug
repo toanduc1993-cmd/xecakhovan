@@ -668,6 +668,11 @@ block script
           this.item.base_price = p.price || p.list_price;
           this.item.price = p.price || p.list_price;
           this.item.unit = p.default_uom;
+          this.unit = { factor: p.unit_factor, rate: p.unit_rate };
+          //calculate base price
+          if (p.unit_factor != 1){
+            this.item.base_price = $fn.round(this.item.base_price / p.unit_factor, 4)
+          }
           if (this.onproductchange){
             this.onproductchange(p);
           }
@@ -1298,6 +1303,9 @@ block script
               }
               self.check_availability();
               self.update_liabilities();
+              if (self.model.status ==1 && self.model.lines.length == 0){
+                self.add_blank();
+              }
             }).catch(res => {
               console.log(res);
             })

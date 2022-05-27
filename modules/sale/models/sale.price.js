@@ -139,7 +139,9 @@ class SalePrice extends Model {
         }
         let values = [sale_price];
         let _where = this.db.utils.evalPrefix(domains, values);
-        let sql = `SELECT product.*, p.price as price, u.display_name as unit_name FROM
+        let sql = `SELECT 
+        product.*, p.price as price, u.display_name as unit_name, u.factor as unit_factor, u.rate as unit_rate 
+        FROM
         product
         LEFT JOIN res_unit u ON product.default_uom = u.id
         LEFT JOIN sale_price_item AS p ON product.id = p.product AND p.sale_price = $1
