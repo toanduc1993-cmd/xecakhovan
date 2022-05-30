@@ -37,7 +37,9 @@ class Product extends Model {
             manufacturer_code: {datatype: DATATYPES.STRING, label: "Mã sản phẩm"},
             base_id: {datatype: DATATYPES.INTEGER, relationship: {to: "product", model: 'self'}, label: "Sản phẩm cha"},
             purchasable: {datatype: DATATYPES.BOOLEAN, required: true, label: "Có thể mua hàng"},
-            salable: {datatype: DATATYPES.BOOLEAN, required: true, label: "Có thể bán"},
+            salable: {datatype: DATATYPES.BOOLEAN, required: true, label: "Có thể bán hàng"},
+            inv_issuable: {datatype: DATATYPES.BOOLEAN, required: true, label: "Có thể xuất hàng", default: true},
+            inv_receivable: {datatype: DATATYPES.BOOLEAN, required: true, label: "Có thể nhập hàng", default: true},
             list_price: {datatype: DATATYPES.INTEGER, required: true, label: "Giá niêm yết"},
             cogs: {datatype: DATATYPES.FLOAT, label: 'Giá vốn', default: 0}, //cost of goods sold
             barcode: {datatype: DATATYPES.STRING, label: "Mã vạch"},
@@ -260,7 +262,11 @@ tsvector_update_trigger(tsv, 'public.vn', name);
         }
         let records = await super.search(domains, options);
         records = records.map(r => {
-            r.display_name = r.code + "." + r.name;
+            if (!r.salable) {
+                r.display_name = "[Ngừng kinh doanh] " + r.code + "." + r.name;
+            } else {
+                r.display_name = r.code + "." + r.name;
+            }
             return r;
         });
 

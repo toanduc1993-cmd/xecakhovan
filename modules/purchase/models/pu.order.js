@@ -221,6 +221,18 @@ class PurchaseOrder extends Model {
             if (!this._user_can(flow.perm)){
                 throw new Error('Bạn không được phép thực hiện');
             }
+            const Line = this.db.getModel('pu.order.line');
+            if (target == status.CONFIRMED || target == status.APPROVED || target == status.ORDERED) {
+                let line = await Line.first([
+                    ['order_id', '=', id], ['product.purchasable', '=', false]], {
+                    includes: ['product'],
+                    fields: ['*', 'product.name', 'product.code']
+                });
+                if (line){
+                    throw new Error(`Sản phẩm ${line.product_code} ${line.product_name} không được phép mua`);
+                }
+            }
+
             let _target = status._properties[target];
             let _client = await this.pool.connect();
             try{
@@ -272,7 +284,7 @@ class PurchaseOrder extends Model {
             }
             let product = await Product.findById(line.product);
             if (!product.purchasable){
-                throw new Error(`Sản phẩm ${product.code}.${product.name} không mua được.`);
+                throw new Error(`Sản phẩm ${product.code}.${product.name} không được phép mua`);
             }
         }
         let current_lines = [];
@@ -400,7 +412,7 @@ class PurchaseOrder extends Model {
             record._editable = status._properties[record.status].update;
             let items = await Line.search([['order_id', '=', record.id]], {
                 includes: ['product', 'unit'],
-                fields: ['pu_order_line.*', 'product.code', 'product.name', 'unit.display_name', 'product.cogs']
+                fields: ['pu_order_line.*', 'product.code', 'product.name', 'unit.display_name', 'product.cogs', 'product.purchasable']
             });            
             record.total_text = moneyToText(record.total_cost || 0);
             record.lines = items;

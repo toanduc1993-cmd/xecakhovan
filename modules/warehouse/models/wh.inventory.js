@@ -1877,6 +1877,7 @@ class WhInventory extends Model {
                 'location.name', 'loc_from.name', 'product.code', 'unit.factor', 'unit.rate',
                 'product.weight',
                 'product.items_per_box',
+                'product.salable', 'product.purchasable'
             ]
             });
             let total_amount = 0;

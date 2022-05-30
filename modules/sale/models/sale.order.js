@@ -372,11 +372,22 @@ class SaleOrder extends Model {
             if (!this._user_can(flow.perm)){
                 throw new Error('Bạn không được phép thực hiện');
             }
+            const Line = this.db.getModel('sale.order.line');
+            if (target == status.CONFIRMED || target == status.APPROVED) {
+                let line = await Line.first([
+                    ['order_id', '=', id], ['product.salable', '=', false]], {
+                    includes: ['product'],
+                    fields: ['*', 'product.name', 'product.code']
+                });
+                if (line){
+                    throw new Error(`Sản phẩm ${line.product_code} ${line.product_name} không được phép bán`);
+                }
+            }
+            
             if (target == status.APPROVED){
                 if (order.status == status.SPLITTED){
                     return this._set_child_status(order.id);
                 }
-                let Line = this.db.getModel('sale.order.line');
                 let line_count = await Line.count([['order_id', '=', id]]);
                 if (line_count <= 0){
                     throw new Error('Đơn phải có ít nhất 1 sản phẩm');
@@ -481,10 +492,18 @@ class SaleOrder extends Model {
         const Line = this.db.getModel('sale.order.line', this.context);
         const Sequence = this.db.getModel('res.sequence', this.context);
         const StorerUser = this.db.getModel('wh.storer.user', this.context);
+        const Product = this.db.getModel('product');
 
         let lines = data.lines.filter(l => l.quantity > 0).map(l => {
             return l;
         });
+
+        for (let line of lines) {
+            let product = await Product.findById(line.product)
+            if(!product.salable){
+                throw new Error(`Sản phẩm ${product.code}.${product.name} không được phép bán`);
+            }
+        }
         let current_lines = [];
         
         if (data.id){
@@ -770,7 +789,7 @@ class SaleOrder extends Model {
             }else{
                 let items = await Line.search([['order_id', '=', record.id]], {
                     includes: ['product', 'unit'],
-                    fields: ['sale_order_line.*', 'product.code', 'product.name', 
+                    fields: ['sale_order_line.*', 'product.code', 'product.name', 'product.salable',
                         'unit.display_name', 
                         'unit.precision', 
                         'unit.rate', 'unit.factor']

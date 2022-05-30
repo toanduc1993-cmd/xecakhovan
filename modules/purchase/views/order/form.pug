@@ -162,7 +162,8 @@ block main
                           span
                       td {{index+1}}
                       td 
-                        a(:href="product_url(item.product)", target="_blank") {{item.product_code}}.{{item.product_name}}
+                        span(v-show="!item.product_purchasable").kt-badge.kt-badge--warning.kt-badge--inline.kt-badge--pill.kt-badge--rounded Ngừng kinh doanh
+                        a(:href="product_url(item.product)", target="_blank")  {{item.product_code}}.{{item.product_name}} 
                       td.text-right {{$fn.format.number(item.quantity)}}
                       td {{item.unit_display_name}}
                       td.text-right {{$fn.format.money(item.product_cogs)}}

@@ -80,8 +80,16 @@ class SaleQuotation extends Model {
             if (!this._user_can(flow.perm)){
                 throw new Error('Bạn không được phép thực hiện');
             }
+            const Line = this.db.getModel('sale.quotation.line');
+            let line = await Line.first([
+                ['quotation', '=', id], ['product.salable', '=', false]], {
+                includes: ['product'],
+                fields: ['*', 'product.name', 'product.code']
+            });
+            if (line){
+                throw new Error(`Sản phẩm ${line.product_code} ${line.product_name} không được phép báo giá`);
+            }
             if (target == status.APPROVED){
-                const Line = this.db.getModel('sale.quotation.line');
                 let line_count = await Line.count([['quotation', '=', id]]);
                 if (line_count <= 0){
                     throw new Error("Báo giá phải có ít nhất 1 sản phẩm");
@@ -127,9 +135,18 @@ class SaleQuotation extends Model {
         const Line = this.db.getModel('sale.quotation.line', this.context);
         const Sequence = this.db.getModel('res.sequence', this.context);
         const StorerUser = this.db.getModel('wh.storer.user', this.context);
+        const Product = this.db.getModel('product');
 
         let lines = data.lines;
         let current_lines = [];
+
+        for(let line of lines){
+            const product = await Product.findById(line.product);
+            
+            if(!product.salable){
+                throw new Error(`Sản phẩm ${line.product_code}.${line.product_name} không được phép báo giá`);
+            }
+        }
         
         if (data.id){
             let order = await this.findById(data.id);
@@ -218,7 +235,7 @@ class SaleQuotation extends Model {
             record._editable = this.status(record.status).update;
             let items = await Line.search([['quotation', '=', record.id]], {
                 includes: ['product', 'unit'],
-                fields: ['sale_quotation_line.*', 'product.code', 'product.name', 'unit.display_name']
+                fields: ['sale_quotation_line.*', 'product.code', 'product.name', 'unit.display_name', 'product.salable']
             });
             record.lines = items;
             record.next_status = status_flow.filter(s => s.from == record.status).map(s => {

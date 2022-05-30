@@ -270,7 +270,8 @@ block main
                           span
                       td {{index+1}}
                       td 
-                        a(:href="product_url(item.product)", target="_blank") {{item.product_code}}.{{item.product_name}}
+                        span(v-show="!item.product_salable").kt-badge.kt-badge--warning.kt-badge--inline.kt-badge--pill.kt-badge--rounded Ngừng kinh doanh
+                        a(:href="product_url(item.product)", target="_blank")  {{item.product_code}}.{{item.product_name}}  
                       td.text-right {{$fn.format.number(item.quantity)}}
                       td.text-right 
                         instock(:source="availability[item.product]", :ordered="item.quantity", :unit="item.unit_obj", @click="show_instock_data(availability[item.product])")
@@ -438,7 +439,8 @@ block main
                       span
                   td {{index+1}}
                   td 
-                    a(:href="product_url(item.product)", target="_blank") {{item.code}}.{{item.name}}
+                    span(v-show="!item.product_salable").kt-badge.kt-badge--warning.kt-badge--inline.kt-badge--pill.kt-badge--rounded Ngừng kinh doanh
+                    a(:href="product_url(item.product)", target="_blank")  {{item.code}}.{{item.name}} 
                   td.text-right {{$fn.format.number(item.max)}}
                   td.text-right 
                     instock(:source="availability[item.product]", :ordered="item.quantity", :unit="item.unit_obj")
@@ -1014,6 +1016,7 @@ block script
                 unit_obj: l.unit_obj,
                 code: l.product_code,
                 name: l.product_name,
+                product_salable: l.product_salable,
                 vat: l.vat,
                 quantity,
                 price: l.price,

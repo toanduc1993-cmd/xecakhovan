@@ -70,7 +70,9 @@ block main
                     td(@click="edit(item)").cursor-pointer {{item.id}}
                     td
                       a(:href="product_url(item.id)") {{item.code}}
-                    td(@click="edit(item)").cursor-pointer {{item.name}} {{item.salable ? '':" (ngừng kinh doanh)"}}
+                    td(@click="edit(item)")
+                      span(v-show="!item.salable").kt-badge.kt-badge--warning.kt-badge--inline.kt-badge--pill.kt-badge--rounded Ngừng kinh doanh 
+                      span.cursor-pointer  {{item.name}} 
                     td(@click="edit(item)").cursor-pointer {{item.manufacturer_code}}
                     td(@click="edit(item)").cursor-pointer.text-right {{item.cogs | number}}
                     td(@click="edit(item)").cursor-pointer.text-right {{item.list_price | number}}
@@ -175,12 +177,20 @@ block main
             .form-group
               .kt-checkbox-inline
                 label.kt-checkbox.kt-checkbox--brand()
-                  input(type="checkbox", v-model="modal.form.purchasable")
+                  input(type="checkbox", v-model="modal.form.inv_receivable")
                   | Có thể nhập
                   span
                 label.kt-checkbox.kt-checkbox--brand()
-                  input(type="checkbox", v-model="modal.form.salable")
+                  input(type="checkbox", v-model="modal.form.inv_issuable")
                   | Có thể xuất 
+                  span
+                label.kt-checkbox.kt-checkbox--brand()
+                  input(type="checkbox", v-model="modal.form.purchasable")
+                  | Có thể mua
+                  span
+                label.kt-checkbox.kt-checkbox--brand()
+                  input(type="checkbox", v-model="modal.form.salable")
+                  | Có thể bán 
                   span
             .form-group
               tinymce(v-model="modal.form.description")#product-desc
@@ -245,7 +255,7 @@ block script
     default_uom: '', units: [],
     list_price: '',
     image: '',
-    purchasable: true, salable: true};
+    purchasable: true, salable: true, inv_issuable: true, inv_receivable: true};
     var app = new Vue({
       el: '#vueapp',
       data: {

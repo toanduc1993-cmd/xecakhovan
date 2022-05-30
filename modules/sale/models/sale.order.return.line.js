@@ -32,7 +32,16 @@ class SaleOrderReturnLine extends Model {
         }
     }
     async search(domains, opts){
+        const Product = this.db.getModel('product');
+
         let results = await super.search(domains, opts);
+
+        // them truong co the ban => highlight
+        for (let r of results){
+            const product = await Product.findById(r.product);
+            
+            Object.assign(r, {product_salable: product.salable});
+        }
         return results;
     }
 }
