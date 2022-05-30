@@ -364,7 +364,7 @@ class SaleOrder extends Model {
         return true;
     }
 
-    async set_status(id, target, lines){
+    async set_status(id, target){
         let order = await this.findById(id);
         //this status checking is not 100% guaranted correct because of race condition.
         let flow = status_flow.find(s => s.from == order.status && s.to == target);
@@ -372,20 +372,22 @@ class SaleOrder extends Model {
             if (!this._user_can(flow.perm)){
                 throw new Error('Bạn không được phép thực hiện');
             }
-
-            if (target == status.NEED_PURCHASE || target == status.CONFIRMED || target == status.APPROVED) {
-                for (let line of lines){
-                    if (!line.product_salable && line.quantity !== 0) {
-                        throw new Error(`Sản phẩm ${line.product_code}.${line.product_name} không được phép bán`);
-                    }
-                } 
+            const Line = this.db.getModel('sale.order.line');
+            if (target == status.CONFIRMED || target == status.APPROVED) {
+                let line = await Line.first([
+                    ['order_id', '=', id], ['product.sallable', '=', false]], {
+                    includes: ['product'],
+                    fields: ['*', 'product.name', 'product.code']
+                });
+                if (line){
+                    throw new Error(`Sản phẩm ${line.product_code} ${line.product_name}  không được phép mua`);
+                }
             }
             
             if (target == status.APPROVED){
                 if (order.status == status.SPLITTED){
                     return this._set_child_status(order.id);
                 }
-                let Line = this.db.getModel('sale.order.line');
                 let line_count = await Line.count([['order_id', '=', id]]);
                 if (line_count <= 0){
                     throw new Error('Đơn phải có ít nhất 1 sản phẩm');
