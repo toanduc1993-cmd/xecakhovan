@@ -1156,19 +1156,10 @@ block script
           })
         },
         set_status(status){
-          const approvedStatusId = [40, 50, 60, 61, 62, 63, 80, 90];
-          const isValidOperation = approvedStatusId.includes(status.id);
-
-          for(let line of this.model.lines){
-            if(!line.product_salable && line.quantity !== 0 && !isValidOperation){
-              return toastr.error(`Sản phẩm ${line.product_code}.${line.product_name} không bán được`);
-            }
-          }
-          
           if (this.busy) return;
           let vm = this;
           this.busy = true;
-          this.execute(this.modelId, 'set_status', [this.recordId, status.id]).then(res => {
+          this.execute(this.modelId, 'set_status', [this.recordId, status.id, this.model.lines]).then(res => {
             vm.busy = false;
             if (res.body.ok){
               toastr.success('Thành công');

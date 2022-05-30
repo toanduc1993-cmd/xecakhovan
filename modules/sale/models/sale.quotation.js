@@ -72,13 +72,18 @@ class SaleQuotation extends Model {
         })
     }
 
-    async set_status(id, target){
+    async set_status(id, target, lines){
         let order = await this.findById(id);
         //this status checking is not 100% guaranted correct because of race condition.
         let flow = status_flow.find(s => s.from == order.status && s.to == target);
         if (flow) {
             if (!this._user_can(flow.perm)){
                 throw new Error('Bạn không được phép thực hiện');
+            }
+            for (let line of lines) {
+                if (!line.product_salable) {
+                    throw new Error(`Sản phẩm ${line.product_code}.${line.product_name} không được phép báo giá`);
+                }
             }
             if (target == status.APPROVED){
                 const Line = this.db.getModel('sale.quotation.line');
@@ -136,7 +141,7 @@ class SaleQuotation extends Model {
             const product = await Product.findById(line.product);
             
             if(!product.salable){
-                throw new Error(`Sản phẩm ${line.product_code}.${line.product_name} ngừng kinh doanh không thể báo giá`);
+                throw new Error(`Sản phẩm ${line.product_code}.${line.product_name} không được phép báo giá`);
             }
         }
         

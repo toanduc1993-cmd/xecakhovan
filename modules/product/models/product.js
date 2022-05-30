@@ -262,7 +262,7 @@ tsvector_update_trigger(tsv, 'public.vn', name);
         }
         let records = await super.search(domains, options);
         records = records.map(r => {
-            if (!r.salable) {
+            if (!r.salable || !r.purchasable) {
                 r.display_name = "[Ngừng kinh doanh] " + r.code + "." + r.name;
             } else {
                 r.display_name = r.code + "." + r.name;

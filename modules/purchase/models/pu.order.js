@@ -213,7 +213,7 @@ class PurchaseOrder extends Model {
             return false;
         }
     }
-    async set_status(id, target){
+    async set_status(id, target, lines){
         let order = await this.findById(id);
         //this status checking is not 100% guaranted correct because of race condition.
         let flow = status_flow.find(s => s.from == order.status && s.to == target);
@@ -221,6 +221,15 @@ class PurchaseOrder extends Model {
             if (!this._user_can(flow.perm)){
                 throw new Error('Bạn không được phép thực hiện');
             }
+
+            if (target == status.CONFIRMED || target == status.APPROVED || target == status.ORDERED) {
+                for (let line of lines){
+                    if (!line.product_purchasable) {
+                        throw new Error(`Sản phẩm ${line.product_code}.${line.product_name} không được phép mua`);
+                    }
+                } 
+            }
+
             let _target = status._properties[target];
             let _client = await this.pool.connect();
             try{
@@ -272,10 +281,7 @@ class PurchaseOrder extends Model {
             }
             let product = await Product.findById(line.product);
             if (!product.purchasable){
-                throw new Error(`Sản phẩm ${product.code}.${product.name} không mua được.`);
-            }
-            if (!product.salable){
-                throw new Error(`Sản phẩm ${product.code}.${product.name} không mua được.`);
+                throw new Error(`Sản phẩm ${product.code}.${product.name} không được phép mua`);
             }
         }
         let current_lines = [];
@@ -403,7 +409,7 @@ class PurchaseOrder extends Model {
             record._editable = status._properties[record.status].update;
             let items = await Line.search([['order_id', '=', record.id]], {
                 includes: ['product', 'unit'],
-                fields: ['pu_order_line.*', 'product.code', 'product.name', 'unit.display_name', 'product.cogs', 'product.salable']
+                fields: ['pu_order_line.*', 'product.code', 'product.name', 'unit.display_name', 'product.cogs', 'product.purchasable']
             });            
             record.total_text = moneyToText(record.total_cost || 0);
             record.lines = items;

@@ -364,7 +364,7 @@ class SaleOrder extends Model {
         return true;
     }
 
-    async set_status(id, target){
+    async set_status(id, target, lines){
         let order = await this.findById(id);
         //this status checking is not 100% guaranted correct because of race condition.
         let flow = status_flow.find(s => s.from == order.status && s.to == target);
@@ -372,6 +372,15 @@ class SaleOrder extends Model {
             if (!this._user_can(flow.perm)){
                 throw new Error('Bạn không được phép thực hiện');
             }
+
+            if (target == status.NEED_PURCHASE || target == status.CONFIRMED || target == status.APPROVED) {
+                for (let line of lines){
+                    if (!line.product_salable && line.quantity !== 0) {
+                        throw new Error(`Sản phẩm ${line.product_code}.${line.product_name} không được phép bán`);
+                    }
+                } 
+            }
+            
             if (target == status.APPROVED){
                 if (order.status == status.SPLITTED){
                     return this._set_child_status(order.id);
@@ -490,7 +499,7 @@ class SaleOrder extends Model {
         for (let line of lines) {
             let product = await Product.findById(line.product)
             if(!product.salable){
-                throw new Error(`Sản phẩm ${product.code}.${product.name} không bán được.`)
+                throw new Error(`Sản phẩm ${product.code}.${product.name} không được phép bán`);
             }
         }
         let current_lines = [];
@@ -1071,10 +1080,6 @@ class SaleOrder extends Model {
             let c = created.find(l => l.id == line.order_line_id);
             if (c && c.quantity + line.quantity > c.qty_max){
                 throw new Error('Số lượng vượt quá số lượng trong đơn hàng');
-            }
-
-            if (!line.product_salable){
-                throw new Error(`Sản phẩm ${line.code}.${line.name} không bán được`);
             }
         }
 
