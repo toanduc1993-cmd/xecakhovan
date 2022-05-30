@@ -72,7 +72,7 @@ class SaleQuotation extends Model {
         })
     }
 
-    async set_status(id, target, lines){
+    async set_status(id, target){
         let order = await this.findById(id);
         //this status checking is not 100% guaranted correct because of race condition.
         let flow = status_flow.find(s => s.from == order.status && s.to == target);
@@ -80,13 +80,16 @@ class SaleQuotation extends Model {
             if (!this._user_can(flow.perm)){
                 throw new Error('Bạn không được phép thực hiện');
             }
-            for (let line of lines) {
-                if (!line.product_salable) {
-                    throw new Error(`Sản phẩm ${line.product_code}.${line.product_name} không được phép báo giá`);
-                }
+            const Line = this.db.getModel('sale.quotation.line');
+            let line = await Line.first([
+                ['quotation', '=', id], ['product.salable', '=', false]], {
+                includes: ['product'],
+                fields: ['*', 'product.name', 'product.code']
+            });
+            if (line){
+                throw new Error(`Sản phẩm ${line.product_code} ${line.product_name} không được phép báo giá`);
             }
             if (target == status.APPROVED){
-                const Line = this.db.getModel('sale.quotation.line');
                 let line_count = await Line.count([['quotation', '=', id]]);
                 if (line_count <= 0){
                     throw new Error("Báo giá phải có ít nhất 1 sản phẩm");

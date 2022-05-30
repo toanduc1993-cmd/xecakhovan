@@ -71,7 +71,7 @@ block main
                     td
                       a(:href="product_url(item.id)") {{item.code}}
                     td(@click="edit(item)")
-                      span(v-show="!item.salable || !item.purchasable").kt-badge.kt-badge--warning.kt-badge--inline.kt-badge--pill.kt-badge--rounded Ngừng kinh doanh 
+                      span(v-show="!item.salable").kt-badge.kt-badge--warning.kt-badge--inline.kt-badge--pill.kt-badge--rounded Ngừng kinh doanh 
                       span.cursor-pointer  {{item.name}} 
                     td(@click="edit(item)").cursor-pointer {{item.manufacturer_code}}
                     td(@click="edit(item)").cursor-pointer.text-right {{item.cogs | number}}

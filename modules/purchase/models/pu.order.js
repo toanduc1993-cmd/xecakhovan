@@ -213,7 +213,7 @@ class PurchaseOrder extends Model {
             return false;
         }
     }
-    async set_status(id, target, lines){
+    async set_status(id, target){
         let order = await this.findById(id);
         //this status checking is not 100% guaranted correct because of race condition.
         let flow = status_flow.find(s => s.from == order.status && s.to == target);
@@ -221,13 +221,16 @@ class PurchaseOrder extends Model {
             if (!this._user_can(flow.perm)){
                 throw new Error('Bạn không được phép thực hiện');
             }
-
+            const Line = this.db.getModel('pu.order.line');
             if (target == status.CONFIRMED || target == status.APPROVED || target == status.ORDERED) {
-                for (let line of lines){
-                    if (!line.product_purchasable) {
-                        throw new Error(`Sản phẩm ${line.product_code}.${line.product_name} không được phép mua`);
-                    }
-                } 
+                let line = await Line.first([
+                    ['order_id', '=', id], ['product.purchasable', '=', false]], {
+                    includes: ['product'],
+                    fields: ['*', 'product.name', 'product.code']
+                });
+                if (line){
+                    throw new Error(`Sản phẩm ${line.product_code} ${line.product_name} không được phép mua`);
+                }
             }
 
             let _target = status._properties[target];

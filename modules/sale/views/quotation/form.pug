@@ -498,7 +498,7 @@ block script
           if (this.busy) return;
           let vm = this;
           this.busy = true;
-          this.execute(this.modelId, 'set_status', [this.recordId, status.id, this.model.lines]).then(res => {
+          this.execute(this.modelId, 'set_status', [this.recordId, status.id]).then(res => {
             vm.busy = false;
             if (res.body.ok){
               toastr.success('Thành công');

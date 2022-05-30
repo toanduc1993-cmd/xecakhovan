@@ -375,12 +375,12 @@ class SaleOrder extends Model {
             const Line = this.db.getModel('sale.order.line');
             if (target == status.CONFIRMED || target == status.APPROVED) {
                 let line = await Line.first([
-                    ['order_id', '=', id], ['product.sallable', '=', false]], {
+                    ['order_id', '=', id], ['product.salable', '=', false]], {
                     includes: ['product'],
                     fields: ['*', 'product.name', 'product.code']
                 });
                 if (line){
-                    throw new Error(`Sản phẩm ${line.product_code} ${line.product_name}  không được phép mua`);
+                    throw new Error(`Sản phẩm ${line.product_code} ${line.product_name} không được phép bán`);
                 }
             }
             
