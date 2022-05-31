@@ -602,7 +602,8 @@ class SalePromo extends Model {
         if (order.promotion_status == PromoProvider.MANUAL_PROMO){
             return;
         }
-        const date = new Date().setHours(0, 0, 0, 0);
+        const date = new Date();
+        date.setHours(0, 0, 0, 0);
         let promos = await this.search([
             ['owner', '=', order.owner],
             ['active', '=', true],
