@@ -602,12 +602,12 @@ class SalePromo extends Model {
         if (order.promotion_status == PromoProvider.MANUAL_PROMO){
             return;
         }
-        const date = new Date();
+        const date = new Date().setHours(0, 0, 0, 0);
         let promos = await this.search([
             ['owner', '=', order.owner],
             ['active', '=', true],
             ['effective_date', '<=', date],
-            ['expires_date', '>', date],
+            ['expires_date', '>=', date],
             '|', ['m.customer', '=', order.customer],
             '|', ['cust.customer', '=', order.customer],
             '&', ['cust.customer', '=', 'NULL'], ['m.customer', '=', 'NULL']
