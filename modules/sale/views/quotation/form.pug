@@ -228,7 +228,7 @@ block script
           input(type="checkbox", v-model="item.selected")
           span
       td {{index+1}}
-      td(is="product", v-model="item.product", @change="product_change", :text="item.product_name", :product_args="product_args")
+      td(is="product", v-model="item.product", @change="product_change", :text="item.display_name", :product_args="product_args")
       td.editable
         cleave(v-model.number="item.quantity", numeral="true")
       td.text-right
@@ -285,6 +285,7 @@ block script
       },
       data: function(){
         var unit = this.item.unit_obj || {rate: 1, factor: 1}
+        this.item.display_name = this.item.product_code + "." + this.item.product_name;
         return {
           unit,
           change_product: !this.item.product,
@@ -345,7 +346,8 @@ block script
         },
         product_change(p){
           this.item.product_code = p.code;
-          this.item.product_name = p.code + '.' + p.name;
+          this.item.product_name = p.name;
+          this.item.display_name = p.display_name;
           this.item.vat = p.vat;
           this.item.quantity = 1;
           this.change_product = false;
