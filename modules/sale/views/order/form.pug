@@ -668,13 +668,9 @@ block script
           this.item.quantity = 1;
           this.change_product = false;
           this.item.base_price = p.price || p.list_price;
-          this.item.price = p.price || p.list_price;
+          this.item.price = $fn.round(this.item.base_price * p.unit_factor, 4);
           this.item.unit = p.default_uom;
           this.unit = { factor: p.unit_factor, rate: p.unit_rate };
-          //calculate base price
-          if (p.unit_factor != 1){
-            this.item.base_price = $fn.round(this.item.base_price / p.unit_factor, 4)
-          }
           if (this.onproductchange){
             this.onproductchange(p);
           }
@@ -691,14 +687,15 @@ block script
               this.item.quantity = $fn.to_unit_quantity(unit, qty_base);
             }
           }
-          this.unit = unit;
-          if (this.item.base_price){
-            if (unit.factor != 1){
-              this.item.price = $fn.round(this.item.base_price * unit.factor, 2);
-            }else{
-              this.item.price = this.item.base_price;
-            }
+          if (!this.item.base_price){
+            this.item.base_price = $fn.round(this.item.price / this.unit.factor, 4)
           }
+          if (unit.factor != 1){
+            this.item.price = $fn.round(this.item.base_price * unit.factor, 2);
+          }else{
+            this.item.price = this.item.base_price;
+          }
+          this.unit = unit;
         },
         issue_change(item){
           if (item.promotion_status == 3){
