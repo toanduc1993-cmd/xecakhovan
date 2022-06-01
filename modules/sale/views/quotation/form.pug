@@ -110,35 +110,16 @@ block main
                     th %
                 tbody
                   template(v-for="item, index in model.lines")
-                    tr(v-if="item.edit===true")
-                      td
-                        label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
-                          input(type="checkbox", v-model="item.selected")
-                          span
-                      td {{index+1}}
-                      td(is="product", v-model="item.product", @change="product_change", :text="item.product_display_name", :product_args="product_args")
-                      td.editable
-                        cleave(v-model.number="item.quantity", numeral="true")
-                      td.text-right
-                        span.pointer(@click="show_instock_data(availability[item.product])") {{avail(item, 'instock') | number}}
-                      td.text-right 
-                        a(href="javascript:;", @click="show_pending_detail(availability[item.product])") {{avail(item, 'pending') | number}}
-                      td.editable
-                        model-select(model="product", v-model="item.unit", :domains="item.product", 
-                          method="get_units", label="name")
-                      td.editable
-                        cleave(v-model.number="item.price", numeral="true")
-                      td.editable
-                        cleave(v-model.number="item.discount", numeral="true", vnstyle="true").text-right
-                      td.editable
-                        cleave(v-model.number="item.discount_rate", numeral="true", vnstyle="true").text-right
-                      td.editable
-                        cleave(v-model.number="item.vat", numeral="true")
-                      td.text-right {{cost(item) | number}}
-                      td.editable
-                        input(v-model="item.notes")
-                      td
-                        
+                    tr(is="row-edit", 
+                      v-if="item.edit===true"
+                      :item="item",
+                      @instock_click="show_instock_data",
+                      :index="index",
+                      :owner="model.owner",
+                      :sale_price="model.sale_price",
+                      :availability="availability[item.product]", 
+                      :onshowdetail="show_pending_detail",
+                      :onproductchange="product_change")
                     tr(v-if="item.edit !== true")
                       td
                         label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
@@ -240,6 +221,36 @@ block script
   include /components/notes
   include /components/customerQuickCreate
   include ../com/product
+  script(type="text/x-template", id="tpl-row-edit")
+    tr()
+      td
+        label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+          input(type="checkbox", v-model="item.selected")
+          span
+      td {{index+1}}
+      td(is="product", v-model="item.product", @change="product_change", :text="item.product_name", :product_args="product_args")
+      td.editable
+        cleave(v-model.number="item.quantity", numeral="true")
+      td.text-right
+        span.pointer(@click="instock_click") {{$fn.format.number(instock)}}
+      td.text-right 
+        a(href="javascript:;", @click="show_pending_detail(availability)") {{$fn.format.number(pending)}}
+      td.editable
+        model-select(model="product", v-model="item.unit", :domains="item.product", 
+          @change="unit_change",
+          method="get_units", label="name")
+      td.editable
+        cleave(v-model.number="item.price", numeral="true")
+      td.editable
+        cleave(v-model.number="item.discount", numeral="true", vnstyle="true").text-right
+      td.editable
+        cleave(v-model.number="item.discount_rate", numeral="true", vnstyle="true").text-right
+      td.editable
+        cleave(v-model.number="item.vat", numeral="true")
+      td.text-right {{cost | number}}
+      td.editable
+        input(v-model="item.notes")
+      td
   //- include ./dl-inventory
   script(src="/vendors/vue-element/element.min.js")
   script(src="/vendors/perfect-scrollbar/perfect-scrollbar.min.js")
@@ -261,6 +272,123 @@ block script
     function unblock(){
       KTApp.unblock("#table_main");
     }
+    Vue.component('row-edit', {
+      template: '#tpl-row-edit',
+      props: {
+        item: {type: Object, required: true},
+        availability: {type: Object, default: {}},
+        sale_price: {},
+        owner: {},
+        index: {},
+        onproductchange: {},
+        onshowdetail: {},
+      },
+      data: function(){
+        var unit = this.item.unit_obj || {rate: 1, factor: 1}
+        return {
+          unit,
+          change_product: !this.item.product,
+        }
+      },
+      computed: {
+        product_args(){
+          let args = [[['salable', '=', true]], {limit: 25, owner: this.owner}];
+          if (this.sale_price){
+            return [[['salable', '=', true]], {sale_price: this.sale_price, owner: this.owner, limit: 25}]
+          }
+          return args;
+        },
+        cost(){
+          try{
+            var item = this.item;
+            console.log(item);
+          if (item.discount_rate > 0){
+            item.discount = calc_discount(item);
+          }
+          return $fn.round(item.quantity * (item.price - item.discount) * (1+item.vat/100), 2) ;
+          }catch(e){
+            console.log(e);
+          }
+          
+        },
+        price_after_discount(){
+          var item = this.item;
+          if (item.discount_rate > 0){
+            return item.price - $fn.round(item.price * item.discount_rate / 100, 2);
+          }
+          return item.price - item.discount;
+        },
+        pending(){
+          return $fn.to_unit_quantity(this.unit, this.availability.pending || 0);
+        },
+        instock(){
+          return $fn.to_unit_quantity(this.unit, this.availability.instock || 0);
+        },
+        cls(){
+          let q = this.item.quantity || 0;
+          return {
+            'kt-badge': true,
+            'kt-badge--danger': (this.instock < q),
+            'kt-badge--success': (this.instock >= (this.pending + q)),
+            'kt-badge--warning': (this.instock > q && this.instock < (this.pending + q)),
+            'kt-badge--inline': true,
+            'kt-badge--md': true,
+          }
+        }
+      },
+      methods: {
+        instock_click(ev){
+          this.$emit('instock_click', this.availability);
+        },
+        show_pending_detail(data){
+          this.onshowdetail && this.onshowdetail(data);
+        },
+        product_change(p){
+          this.item.product_code = p.code;
+          this.item.product_name = p.code + '.' + p.name;
+          this.item.vat = p.vat;
+          this.item.quantity = 1;
+          this.change_product = false;
+          this.item.base_price = p.price || p.list_price;
+          this.item.price = $fn.round(this.item.base_price * p.unit_factor, 4);
+          this.item.unit = p.default_uom;
+          this.unit = { factor: p.unit_factor, rate: p.unit_rate };
+          if (this.onproductchange){
+            this.onproductchange(p);
+          }
+        },
+        unit_change: function(unit){
+          if (this.unit.factor != unit.factor){
+            if (unit.precision != 0 && !unit.precision){
+              unit.precision = 2;
+            }
+            let qty_base = $fn.to_base_quantity(this.unit, this.item.quantity);
+            if (unit.factor == 1){
+              this.item.quantity = $fn.round(qty_base, unit.precision);
+            }else{
+              this.item.quantity = $fn.to_unit_quantity(unit, qty_base);
+            }
+          }
+          if (!this.item.base_price){
+            this.item.base_price = $fn.round(this.item.price / this.unit.factor, 4)
+          }
+          if (unit.factor != 1){
+            this.item.price = $fn.round(this.item.base_price * unit.factor, 2);
+          }else{
+            this.item.price = this.item.base_price;
+          }
+          this.unit = unit;
+        },
+        issue_change(item){
+          if (item.promotion_status == 3){
+            item._original_price = item.price;
+            item.price = 0;
+          }else if (item._original_price){
+            item.price = item._original_price;
+          }
+        },
+      }
+    })
     var app = new Vue({
       el: '#vueapp',
       data: {
@@ -379,11 +507,13 @@ block script
                 for(let row of rows){
                   let product = res.body.result.find(p => p.code == row.product);
                   if (!product) continue;
+                  let base_price = row.price || product.price || product.list_price;
                   vm.model.lines.push({
                     product_code: product.code,
                     product_name: product.name,
                     product: product.id, 
-                    price: row.price || product.price || product.list_price, 
+                    base_price,
+                    price: $fn.round(base_price * product.unit_factor, 4),
                     quantity: row.quantity, 
                     vat: row.vat, 
                     notes: row.notes,
@@ -425,7 +555,7 @@ block script
           return this.$http.post(resources.EXECUTE, {model, method, args});
         },
         add_blank(){
-          this.model.lines.push({price: 0, selected: false, vat: 0, edit: true});
+          this.model.lines.push({price: 0, selected: false, vat: 0, edit: true, discount: 0, discount_rate: 0});
         },
         line_delete(){
           this.model.lines = this.model.lines.filter(l => !l.selected);
@@ -450,18 +580,6 @@ block script
           this.check_availability([product.id]);
           if (!product.price && this.sale_price.opt_exclusive == 2){
             toastr.error('Bạn đang thêm sản phẩm không có trong bảng giá');
-          }
-          for(var l of this.model.lines){
-            if (l.product == product.id){
-              if (!l.unit){
-                l.unit = product.default_uom;
-              }
-              l.price = product.price || product.list_price;
-              l.vat = product.vat;
-              l.product_code = product.code;
-              l.product_name = product.name;
-              l.product_display_name = product.display_name;
-            }
           }
           let empty = this.model.lines.filter(l => !l.product);
           if (empty.length == 0){
