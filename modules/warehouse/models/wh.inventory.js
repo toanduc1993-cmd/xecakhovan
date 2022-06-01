@@ -471,9 +471,15 @@ class WhInventory extends Model {
         if (location.warehouse != inv.source){
             throw new Error('Vị trí không hợp lệ');
         }
-        let _line = await this.lines().findById(line.id);
+        let _line = await this.lines().findById(line.id, {
+            includes: ['product'],
+            fields: ['*', 'product.name', 'product.code', 'product.inv_issuable']
+        });
         if (_line.inventory != inv.id){
             throw new Error('Invalid operation data');
+        }
+        if(!_line.product_inv_issuable && inv.operation !== this.operations.INTERNAL.id){
+            throw new Error(`Sản phẩm ${_line.product_code}.${_line.product_name} không được phép xuất kho`);
         }
         if (line._approved === undefined || line._approved == '' || line._approved == null){
             line._approved = line.quantity;
@@ -577,7 +583,6 @@ class WhInventory extends Model {
             }
             delete line.ship_date;
         }
-
         const History = this.db.getModel('wh.invt.history');
         let history = {
             who: this.user.username, category: 'inventory.hold', action: 'Tạm giữ hàng', inventory: id,
@@ -1188,12 +1193,18 @@ class WhInventory extends Model {
             if (location.warehouse != inv.destination){
                 throw new Error('Vị trí không hợp lệ');
             }
-            let _line = await this.lines().findById(line.id);
+            let _line = await this.lines().findById(line.id, {
+                includes: ['product'],
+                fields: ['*', 'product.name', 'product.code', 'product.inv_receivable']
+            });
             if (_line.inventory != id){
                 throw new Error('Invalid operation data');
             }
             if (line.receive_date && !this._user_can(auth.INV_SELECT_DATE)){
                 throw new Error('Bạn không được phép chọn ngày nhập');
+            }
+            if(!_line.product_inv_receivable && inv.operation !== this.operations.INTERNAL.id){
+                throw new Error(`Sản phẩm ${_line.product_code}.${_line.product_name} không được phép nhập kho`);
             }
             let receiving_unit = await Unit.findById(line.unit);
             let qty_receiving = Unit.to_base_quantity(receiving_unit, line._approved);
@@ -1306,12 +1317,18 @@ class WhInventory extends Model {
         //validate each line
         let new_lines = [];
         for(let line of lines){
-            let _line = await this.lines().findById(line.id);
+            let _line = await this.lines().findById(line.id, {
+                includes: ['product'],
+                fields: ['*', 'product.name', 'product.code', 'product.inv_issuable']
+            });
             if (_line.inventory != id){
                 throw new Error('Invalid operation data');
             }
             if (_line.status != this.line_status.NEW.id){
                 throw new Error('Không thể cập nhật dòng trạng thái không phải: ' + this.line_status.NEW.text);
+            }
+            if(!_line.product_inv_issuable){
+                throw new Error(`Sản phẩm ${_line.product_code}.${_line.product_name} không được phép xuất kho`);
             }
             new_lines.push({
                 id: _line.id,
@@ -1449,6 +1466,10 @@ class WhInventory extends Model {
                     line.unit = product.base_unit.id;
                 }
             }
+            let product = await Product.findById(line.product);
+            if (!product.inv_issuable){
+                throw new Error(`Sản phẩm ${product.code}.${product.name} không được phép xuất kho`);
+            }
             if (!line.unit){
                 let product = await Product.first([['id', '=', line.product]], {include_base_unit: true});
                 line.unit = product.base_unit.id;
@@ -1506,6 +1527,10 @@ class WhInventory extends Model {
                     line.product = product.id;
                     line.unit = product.base_unit.id;
                 }
+            }
+            let product = await Product.findById(line.product);
+            if (!product.inv_receivable){
+                throw new Error(`Sản phẩm ${product.code}.${product.name} không được phép nhập kho`);
             }
             if (!line.unit){
                 let product = await Product.first([['id', '=', line.product]], {include_base_unit: true});
@@ -1619,6 +1644,8 @@ class WhInventory extends Model {
     }
 
     async write(data, options){
+        const Product = this.db.getModel('product');
+
         let lines = data.lines;
         options = options || {};
         
@@ -1626,6 +1653,20 @@ class WhInventory extends Model {
             let line = lines.find(l => l.quantity <= 0 || isNaN(l.quantity));
             this.log.error(line, 'Invalid quantity number');
             throw new Error(`'Số lượng không hợp lệ: ${line.quantity} (Product ID: ${line.product})`);
+        }
+
+        for (let line of lines) {
+            const product = await Product.findById(line.product);
+            if(data.operation == this.operations.SHIP.id){
+                if(!product.inv_issuable){
+                    throw new Error(`Sản phẩm ${product.code}.${product.name} không được phép xuất kho`);
+                }
+            }
+            if(data.operation == this.operations.RECEIVE.id){
+                if(!product.inv_receivable) {
+                    throw new Error(`Sản phẩm ${product.code}.${product.name} không được phép nhập kho`);   
+                }
+            }
         }
 
         //TODO: save history
@@ -1758,7 +1799,6 @@ class WhInventory extends Model {
             return l;
         });
         const Unit = this.db.getModel("res.unit");
-        const Product = this.db.getModel('product');
         //tự động chuyển sang chờ xuất kho?
         for(let line of new_lines){
             let unit = await Unit.findById(line.unit);
@@ -1877,7 +1917,7 @@ class WhInventory extends Model {
                 'location.name', 'loc_from.name', 'product.code', 'unit.factor', 'unit.rate',
                 'product.weight',
                 'product.items_per_box',
-                'product.salable', 'product.purchasable'
+                'product.salable', 'product.purchasable', 'product.inv_issuable', 'product.inv_receivable'
             ]
             });
             let total_amount = 0;
