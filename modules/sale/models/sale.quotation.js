@@ -235,7 +235,9 @@ class SaleQuotation extends Model {
             record._editable = this.status(record.status).update;
             let items = await Line.search([['quotation', '=', record.id]], {
                 includes: ['product', 'unit'],
-                fields: ['sale_quotation_line.*', 'product.code', 'product.name', 'unit.display_name', 'product.salable']
+                fields: ['sale_quotation_line.*', 
+                    'unit.factor', 'unit.rate',
+                    'product.code', 'product.name', 'unit.display_name', 'product.salable']
             });
             record.lines = items;
             record.next_status = status_flow.filter(s => s.from == record.status).map(s => {

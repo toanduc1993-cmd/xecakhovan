@@ -284,7 +284,7 @@ block script
         onshowdetail: {},
       },
       data: function(){
-        var unit = this.item.unit_obj || {rate: 1, factor: 1}
+        var unit = this.item.unit_obj || {rate: this.item.unit_rate, factor: this.item.unit_factor};
         this.item.display_name = this.item.product_code + "." + this.item.product_name;
         return {
           unit,
@@ -302,15 +302,13 @@ block script
         cost(){
           try{
             var item = this.item;
-            console.log(item);
-          if (item.discount_rate > 0){
-            item.discount = calc_discount(item);
-          }
-          return $fn.round(item.quantity * (item.price - item.discount) * (1+item.vat/100), 2) ;
+            if (item.discount_rate > 0){
+              item.discount = calc_discount(item);
+            }
+            return $fn.round(item.quantity * (item.price - item.discount) * (1+item.vat/100), 2) ;
           }catch(e){
             console.log(e);
           }
-          
         },
         price_after_discount(){
           var item = this.item;
