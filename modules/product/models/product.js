@@ -272,6 +272,7 @@ tsvector_update_trigger(tsv, 'public.vn', name);
 
         //const Line = this.db.getModel('sale.order.line');
         const Inventory = this.db.getModel('wh.inventory');
+        const Unit = this.db.getModel('res.unit');
         for(let r of records){
             if (options.include_base_unit){
                 let unit = await this.units().search([['product', '=', r.id], ['unit.factor', '=', 1]], {includes: ['unit'], fields: ['unit.id', 'unit.display_name']});
@@ -289,6 +290,12 @@ tsvector_update_trigger(tsv, 'public.vn', name);
                 let instock_data = await Inventory.instock_by_warehouse(r.id);
                 r.instock = instock_data.reduce((prev, item) => {return prev + item.quantity}, 0);
                 r.instock_data = instock_data;
+            }
+            if (r.default_uom){
+                let default_uom = await Unit.findById(r.default_uom);
+                r.default_uom_price = r.list_price * default_uom.factor;
+            }else{
+                r.default_uom_price = r.list_price;
             }
         }
         return records;

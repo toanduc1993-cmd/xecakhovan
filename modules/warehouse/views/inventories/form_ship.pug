@@ -945,7 +945,7 @@ block script
               }
               l.product_weight = product.weight;
               if (!l.price){
-                l.price = product.list_price;
+                l.price = product.default_uom_price || product.list_price;
               }
             }
           }
