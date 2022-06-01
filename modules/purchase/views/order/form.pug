@@ -244,7 +244,7 @@ block main
               label File
               input.form-control(type="file", name="file")
             .alert.alert-secondary(role="alert")
-              .alert-text Upload file excel với các cột: product, price, vat, discount, quantity
+              .alert-text Upload file excel với các cột: product, price, vat, discount, quantity, discount_rate
         .modal-footer
           button.btn.btn-primary(type='button', @click="dl_upload_submit") Upload
           button.btn.btn-default(type='button', data-dismiss='modal') Đóng
@@ -499,9 +499,11 @@ block script
                   let product = res.body.result.find(p => p.code == row.product);
                   if (!product) continue;
                   vm.model.lines.push({
+                    product_purchasable: product.purchasable,
                     product_code: product.code,
                     product_name: product.name,
                     discount: row.discount || 0,
+                    discount_rate: row.discount_rate || 0,
                     product: product.id, 
                     price: row.price || product.list_price, 
                     product_cogs: product.cogs,
