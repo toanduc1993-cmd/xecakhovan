@@ -57,6 +57,10 @@ block subheader
                   i.kt-nav__link-icon.fa.fa-copy
                   span.kt-nav__link-text Nhân đôi
               li.kt-nav__item
+                a.kt-nav__link(href='#', @click="dl_cancel_request_show()")
+                  i.kt-nav__link-icon.fa.fa-edit
+                  span.kt-nav__link-text Thu hồi yêu cầu nhập kho
+              li.kt-nav__item
                 a.kt-nav__link(href='#', @click="cancel")
                   i.kt-nav__link-icon.fa.fa-ban
                   span.kt-nav__link-text Hủy
@@ -232,6 +236,7 @@ block main
   include ./dl-limit
   include ./dl-spendables
   include ./dl-payment
+  dl-cancel-request(:order_id="model.id", ref="dl_cancel_request")
   #dl_upload.modal(data-backdrop='static', aria-hidden='false')
     .modal-dialog.modal-lg
       .modal-content
@@ -352,6 +357,7 @@ block script
   include /components/searchBox
   include /components/notes
   include ./com-payment
+  include ./com-cancel-request
   //- include ./dl-inventory
   script(src="/vendors/vue-element/element.min.js")
   script(src="/vendors/perfect-scrollbar/perfect-scrollbar.min.js")
@@ -471,6 +477,9 @@ block script
         //this.check();
       },
       methods: {
+        dl_cancel_request_show(){
+          this.$refs.dl_cancel_request.show();
+        },
         dlpay_show(){
           $('#dl_payment').modal('show');
           this.$refs.dlpay.refresh();
