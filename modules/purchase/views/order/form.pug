@@ -478,6 +478,10 @@ block script
       },
       methods: {
         dl_cancel_request_show(){
+          if (this.model.status != 30 && this.model.status != 40){
+            toastr.error('Không thể thu hổi ở trạng thái hiện tại');
+            return;
+          }
           this.$refs.dl_cancel_request.show();
         },
         dlpay_show(){
