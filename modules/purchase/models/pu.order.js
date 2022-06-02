@@ -636,7 +636,7 @@ class PurchaseOrder extends Model {
                     is_cod: false,
                     cod_amount: 0,
                     lines
-                }, {_client});
+                }, {_client, for_purchase_order: true});
                 //map
                 await SaleTpOrder.write({id: tpo.id, purchase_order: order.id}, {_client});
             }

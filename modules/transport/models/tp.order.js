@@ -367,7 +367,7 @@ class TpOrder extends Model {
                         inv_lines.add(sl.id);
 
                         //map to sale order
-                        if (invline.order_line_id > 0){
+                        if (invline.order_line_id > 0 && options.for_purchase_order !== true){
                             let soline = await SOLine.findById(invline.order_line_id);
                             //avoid dupplicate
                             let exist = await SO_TP_Map.count([['tp_order', '=', order.id], ['sale_order', '=', soline.order_id]], {_client});
