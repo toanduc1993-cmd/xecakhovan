@@ -8,6 +8,7 @@ var ctrl = {};
 ctrl.search = async function (req, res, next) {
     try {
         let data = req.body;
+        req._usage_object.action = `[${data.model}]`;
         //restrict access to model by user/roles
         let model = req.db.getModel(req.body.model, {user: req.user});
         let permission = model.permissions();
@@ -77,6 +78,7 @@ ctrl.write = async function(req, res, next){
     try {
         let data = req.body;
         let model = req.db.getModel(req.body.model, {user: req.user});
+        req._usage_object.action = `[${data.model}]`;
         //TODO: do we need seperate create and update?
         let permission = model.permissions();
         if (permission.write !== true){
@@ -139,6 +141,7 @@ ctrl.delete = async function(req, res, next){
     try {
         let data = req.body;
         let model = req.db.getModel(req.body.model, {user: req.user});
+        req._usage_object.action = `[${data.model}]`;
         let permission = model.permissions();
         if (permission.delete === undefined){
             if (permission.write !== true){
@@ -171,7 +174,7 @@ ctrl.read = async function(req, res, next){
                 delete options[key];
             }
         }
-
+        req._usage_object.action = `[${req.body.model}]`;
         let model = req.db.getModel(req.body.model, {user: req.user});
         let permission = model.permissions();
         if (permission.read !== true){
@@ -191,6 +194,7 @@ const path = require('path');
 ctrl.print = async function(req, res, next){
     try {
         let model = req.db.getModel(req.query.model || req.body.model, {user: req.user});
+        req._usage_object.action = `[${model.name}]`;
         let permission = model.permissions();
         if (permission.read !== true){
             req.required(permission.read, permission.write);
@@ -237,6 +241,10 @@ ctrl.print = async function(req, res, next){
 ctrl.print_post = async function(req, res, next){
     try {
         let payload = req.body;
+        req._usage_object.action = `[${payload.model}]`;
+        req._usage_object.info.format = payload.format;
+        req._usage_object.info.template = payload.template;
+        
         const Model = req.db.getModel(payload.model, {user: req.user});
         let method = payload.method || 'read';
         if (method == "init" || method == "sync" || method.indexOf("_") == 0){
@@ -294,6 +302,7 @@ ctrl.print_post = async function(req, res, next){
 ctrl.export_excel = async function(req, res, next){
     try {
         let payload = req.body;
+        req._usage_object.action = `[${payload.model}]`;
         const Model = req.db.getModel(payload.model, {user: req.user});
         let method = payload.method || 'read';
         if (method == "init" || method == "sync" || method.indexOf("_") == 0){
@@ -593,6 +602,7 @@ function travel(obj, path, val){
 ctrl.import = async function(req, res, next){
     try{
         let model = req.db.getModel(req.body.model, {user: req.user});
+        req._usage_object.action = `[${req.body.model}]`;
         let permission = model.permissions();
         if (permission.write !== true){
             req.required(permission.write);
