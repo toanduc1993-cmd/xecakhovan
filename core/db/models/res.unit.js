@@ -24,7 +24,7 @@ class ResourceUnit extends Model {
     permissions(){
         return {
             read: true,
-            write: "sys_manage"
+            write: "model_res.unit_write"
         }
     }
 
