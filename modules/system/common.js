@@ -91,10 +91,12 @@ ctrl.write = async function(req, res, next){
 
 ctrl.execute = async function(req, res, next){
     try {
+        
         let data = req.body;
         if (data.method == "init" || data.method == "sync" || data.method.indexOf("_") == 0){
             throw new Error("method not supported");
         }
+        req._usage_object.action = `[${data.model}].${data.method}`;
         let model = req.db.getModel(req.body.model, {user: req.user});
         let permission = model.permissions();
         permission.search = permission.read;

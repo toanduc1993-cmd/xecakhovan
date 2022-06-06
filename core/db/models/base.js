@@ -429,7 +429,9 @@ class Model {
         if (options.lock_update === true) {
             sql.text += ' FOR UPDATE';
         }
-        this.log.debug(sql, "sql");
+        if (options._no_log !== true){
+            this.log.debug(sql, "sql");
+        }
         let pool = options._client || this.pool;
         let result = await pool.query(sql);
         return result.rows;
@@ -646,7 +648,9 @@ class Model {
             sql.text += ' RETURNING ' + returning;
         }
         let result;
-        this.log.debug(sql, "sql");
+        if (options._no_log !== true){
+            this.log.debug(sql, "sql");
+        }
 
         let r = {};
 
@@ -681,6 +685,7 @@ class Model {
         return r;
     }
     async write(args, options){
+        options = Object.assign({}, options, {_no_log: false});
         let result = await this._write(args, options);
         if (result.meta.row_count > 0 && this.user && this.user.username != 'system'){
             this.db.log(

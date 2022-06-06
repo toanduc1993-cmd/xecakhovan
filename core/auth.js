@@ -168,6 +168,26 @@ Auth.prototype.middleware = function(){
             }
             return false;
         }
+        //
+        req._usage_object = {
+            _created: moment().valueOf(),
+            started: new Date(),
+            username: req.user ? req.user.username : 'guest',
+            url: req.originalUrl,
+            action: '-',
+            info: {},
+        }
+        function afterResponse() {
+            res.removeListener('finish', afterResponse);
+            res.removeListener('close', afterResponse);
+    
+            const Usage = self.app.db.getModel('sys.usage');
+            let usage = req._usage_object;
+            usage.duration = moment().valueOf() - usage._created;
+            Usage.write(usage);
+        }
+        res.on('finish', afterResponse);
+        res.on('close', afterResponse);
         next();
     }
 }
@@ -222,6 +242,7 @@ Auth.prototype.deserializeUser = function (id, done) {
 /********/
 var crypto = require('crypto'),
     sjcl = require('sjcl');
+const moment = require('moment');
 
 var kdfbinary = function (password, salt, iterations, length) {
     iterations = iterations;

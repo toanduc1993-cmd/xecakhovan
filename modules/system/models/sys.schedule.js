@@ -59,6 +59,9 @@ class ScheduledTask extends Model {
         }
         return super.write(args, options);
     }
+    async search(domains, opts){
+        return this._search(domains, Object.assign({}, opts, {_no_log: true}));
+    }
     next_run(model){
         if (model.repeat <= 0){
             return model.start_date;
