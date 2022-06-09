@@ -173,9 +173,9 @@ Auth.prototype.middleware = function(){
             _created: moment().valueOf(),
             started: new Date(),
             username: req.user ? req.user.username : 'guest',
-            url: req.originalUrl,
+            url: req.path,
             action: '-',
-            info: {},
+            info: {query: req.query}
         }
         function afterResponse() {
             res.removeListener('finish', afterResponse);
