@@ -509,6 +509,7 @@ block script
                   if (!product) continue;
                   let base_price = row.price || product.price || product.list_price;
                   vm.model.lines.push({
+                    product_salable: product.salable,
                     product_code: product.code,
                     product_name: product.name,
                     product: product.id, 
