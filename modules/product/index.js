@@ -17,7 +17,9 @@ var root = {
         'product.attribute.values',
         'product.instock',
         'product.category.tree',
-    'product.crawlmap']
+        'product.crawlmap',
+        'product.mro',
+]
 };
 root.install = async function(db){
     const Setting = db.getModel('res.setting');
@@ -28,6 +30,10 @@ root.install = async function(db){
     const settings = [
         {id: 'product.code.prefix', name: 'Tiền tố mã SP', description: '', category: 'product.code', module: 'product',datatype:'string', _value: '1A'},
         {id: 'product.code.suffix-length', name: 'Độ dài hậu tố mã SP', description: '', category: 'product.code', module: 'product',datatype:'number', _value: '4'},
+        {id: 'product.api.mro.url', name: 'URL tích hợp MRO', description: '', category: 'product.api', module: 'product',datatype:'string', _value: 'http://supper-mro.chanh.de/api/products'},
+        {id: 'product.api.mro.access_token', name: 'Token tích hợp MRO', description: '', category: 'product.api', module: 'product',datatype:'string', _value: '-'},
+        {id: 'product.api.mro.default_category', name: 'Danh mục mặc định', description: '', category: 'product.api', module: 'product',datatype:'number', _value: '1'},
+        {id: 'product.api.mro.default_manufacturer', name: 'NSX mặc định', description: '', category: 'product.api', module: 'product',datatype:'number', _value: '1'},
     ]
     for(let setting of settings){
         await Setting.write(setting, {write_only: true});
