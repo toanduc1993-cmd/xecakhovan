@@ -4,18 +4,18 @@ const MROClient = require('../../../services/mro_sudo');
 
 class Product extends Model {
     constructor(db){
-        super("product", {
+        super("product_mro", {
+            id: {pk: true,  datatype: DATATYPES.INTEGER, label: "ID"},
+            code: {datatype: "VARCHAR(50)", required: true, label: "Mã hệ thống"},
+            lilog_id: {datatype: DATATYPES.INTEGER, unique: true, required: true, label: "ID lilog"},
         }, db)
-    }
-    async init(){
-    }
-    async sync(){
     }
     permissions(){
         return {
             read: false,
             write: false,
             pull: auth.MANAGE.id,
+            push_price: auth.MANAGE.id,
         }
     }
     async sync_product(){
@@ -69,7 +69,12 @@ class Product extends Model {
                             items_per_box: 1,
                         })
                     }
-                    await Product.write(_product);
+                    let lilog_product = await Product.write(_product);
+                    await this.write({
+                        id: product.id,
+                        code: product.sku,
+                        lilog_id: lilog_product.id
+                    });
                 } catch (error) {
                     this.db.log('system', 'Sync product MRO ' + error.message, 'product.api.mro.error', {product});
                 }
@@ -83,6 +88,35 @@ class Product extends Model {
             this.log.error({stack: err.stack}, err.message)
         });
         return true;
+    }
+
+    async push_price(price_id){
+        this._do_push_price(price_id).catch(err => {
+            this.log.error({stack: err.stack}, err.message)
+        });
+        return true;
+    }
+
+    async _do_push_price(price_id){
+        const SalePriceItem = this.db.getModel('sale.price.item');
+        const Setting = this.db.getModel('res.setting');
+        let config = await Setting.read_to_object('product.api');
+        let client = new MROClient({
+            url: config['product.api.mro.url'],
+            access_token: config['product.api.mro.access_token'],
+        });
+
+        let prices = await SalePriceItem.search([['sale_price', '=', price_id]]);
+        for(let price of prices){
+            let map = await this.first([['lilog_id', '=', price.product]]);
+            if (map){
+                this.log.debug(price, 'update product price');
+                await client.update_product({
+                    id: map.id,
+                    price: price.price
+                });
+            }
+        }
     }
 }
 
