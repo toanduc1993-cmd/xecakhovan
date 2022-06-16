@@ -83,6 +83,47 @@ class Product extends Model {
         }
         this.log.info('product synced');
     }
+
+    async get_product(mro_id){
+        const Setting = this.db.getModel('res.setting');
+        const Product = this.db.getModel('product');
+        let map = await this.first([['id', '=', mro_id]]);
+        if (map){
+            return Product.findById(map.lilog_id);
+        }
+        let config = await Setting.read_to_object('product.api');
+        let client = new MROClient({
+            url: config['product.api.mro.url'],
+            access_token: config['product.api.mro.access_token'],
+        });
+        //TODO:
+        let product = await client.product(mro_id);
+        let _product = {
+            name: product.name,
+            code: product.sku,
+            image: product.image,
+            category_id: config['product.api.mro.default_category'] || 1,
+            manufacturer_id: 1,
+            manufacturer_code: product.model_producer,
+            purchasable: true,
+            salable: product.status == 1,
+            inv_issuable: true,
+            inv_receivable: true,
+            list_price: product.price,
+            cogs: 0, //cost of goods sold
+            default_uom: 1,
+            vat: 10,
+            items_per_box: 1,
+        };
+        let lilog_product = await Product.write(_product);
+        await this.write({
+            id: product.id,
+            code: product.sku,
+            lilog_id: lilog_product.id
+        });
+        this.log.info('new product from mro');
+        return Product.findById(lilog_product.id);
+    }
     async pull(){
         this.sync_product().catch(err => {
             this.log.error({stack: err.stack}, err.message)

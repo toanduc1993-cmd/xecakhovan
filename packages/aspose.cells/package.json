@@ -4,22 +4,18 @@
   },
   "bundleDependencies": false,
   "dependencies": {
-    "java": "0.12.0"
+    "java": ">=0.12.2"
   },
   "deprecated": false,
-  "description": "A standalone Node.js API to create, manipulate, convert & process Excel & OpenOffice spreadsheet files.",
+  "description": "A powerful library for manipulating and converting Excel (XLS, XLSX, XLSB), ODS, CSV and HTML files.",
   "directories": {
     "lib": "lib"
   },
-  "keywords": [
-    "aspose",
-    "cells"
-  ],
   "license": "End User License Agreement.html",
   "main": "index.js",
   "name": "aspose.cells",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1"
   },
-  "version": "20.2.0"
+  "version": "21.7.1"
 }

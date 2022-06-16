@@ -10,14 +10,10 @@ java.asyncOptions = {
 	asyncSuffix: "Async",
 	syncSuffix: "",
 };
-java.classpath.push(__dirname + "/aspose-cells-20.2.jar");
+java.classpath.push(__dirname + "/aspose-cells-21.7.jar");
 java.classpath.push(__dirname + "/bcprov-jdk15on-160.jar");
+java.classpath.push(__dirname + "/bcpkix-jdk15on-1.60.jar");
 java.classpath.push(__dirname + "/JavaClassBridge.jar");
-
-java.classpath.push(__dirname + "/test/cellscases.jar");
-java.classpath.push(__dirname + "/test/dom4j-1.6.1.jar");
-java.classpath.push(__dirname + "/test/junit.jar");
-java.classpath.push(__dirname + "/test/jaxen-1.1.6.jar");
 
 exports = module.exports;
 
@@ -66,6 +62,18 @@ exports.StreamBuffer = class StreamBuffer {
 	}
 };
 
+exports.AccessCacheOptions = {
+	ALL : -1,
+	CALCULATE_FORMULA : 8388617,
+	CELL_DISPLAY : 1048710,
+	CELLS_DATA : 9,
+	CONDITIONAL_FORMATTING : 16777225,
+	GET_FORMULA : 2097152,
+	NONE : 0,
+	POSITION_AND_SIZE : 3,
+	SET_FORMULA : 4194304,
+	VALIDATION : 33554441,
+},
 exports.AutoFitMergedCellsType = {
 	EACH_LINE : 3,
 	FIRST_LINE : 1,
@@ -239,6 +247,7 @@ exports.AutoShapeType = {
 	RIGHT_BRACE : 88,
 	RIGHT_BRACKET : 86,
 	RIGHT_TRIANGLE : 6,
+	ROUND_CALLOUT : 2108,
 	ROUND_DIAGONAL_CORNER_RECTANGLE : 2058,
 	ROUND_SAME_SIDE_CORNER_RECTANGLE : 2057,
 	ROUND_SINGLE_CORNER_RECTANGLE : 2056,
@@ -269,6 +278,10 @@ exports.AutoShapeType = {
 	TEARDROP : 2063,
 	TEXT_ARCH_DOWN_CURVE : 145,
 	TEXT_ARCH_DOWN_POUR : 149,
+	TEXT_ARCH_LEFT_CURVE : 2111,
+	TEXT_ARCH_LEFT_POUR : 2109,
+	TEXT_ARCH_RIGHT_CURVE : 2112,
+	TEXT_ARCH_RIGHT_POUR : 2110,
 	TEXT_ARCH_UP_CURVE : 144,
 	TEXT_ARCH_UP_POUR : 148,
 	TEXT_BOX : 202,
@@ -542,6 +555,13 @@ exports.ChartSplitType = {
 	PERCENT_VALUE : 2,
 	POSITION : 0,
 	VALUE : 1,
+},
+exports.ChartTextDirectionType = {
+	HORIZONTAL : 0,
+	ROTATE_270 : 3,
+	ROTATE_90 : 2,
+	STACKED : 4,
+	VERTICAL : 1,
 },
 exports.ChartType = {
 	AREA : 0,
@@ -818,33 +838,25 @@ exports.CredentialsMethodType = {
 },
 exports.CrossType = {
 	AUTOMATIC : 0,
-	CUSTOM : 2,
+	CUSTOM : 3,
 	MAXIMUM : 1,
+	MINIMUM : 2,
 },
 exports.DataBarAxisPosition = {
 	AUTOMATIC : 0,
-	DATA_BAR_AXIS_AUTOMATIC : 0,
-	DATA_BAR_AXIS_MIDPOINT : 1,
-	DATA_BAR_AXIS_NONE : 2,
 	MIDPOINT : 1,
 	NONE : 2,
 },
 exports.DataBarBorderType = {
-	DATA_BAR_BORDER_NONE : 0,
-	DATA_BAR_BORDER_SOLID : 1,
 	NONE : 0,
 	SOLID : 1,
 },
 exports.DataBarFillType = {
-	DATA_BAR_FILL_GRADIENT : 1,
-	DATA_BAR_FILL_SOLID : 0,
 	GRADIENT : 1,
 	SOLID : 0,
 },
 exports.DataBarNegativeColorType = {
 	COLOR : 0,
-	DATA_BAR_COLOR : 0,
-	DATA_BAR_SAME_AS_POSITIVE : 1,
 	SAME_AS_POSITIVE : 1,
 },
 exports.DataLabelShapeType = {
@@ -863,6 +875,15 @@ exports.DataLabelShapeType = {
 	WEDGE_RECT_CALLOUT : 7,
 	WEDGE_ROUND_RECT_CALLOUT : 8,
 },
+exports.DataLabelsSeparatorType = {
+	AUTO : 0,
+	COMMA : 2,
+	CUSTOM : 6,
+	NEW_LINE : 5,
+	PERIOD : 4,
+	SEMICOLON : 3,
+	SPACE : 1,
+},
 exports.DataLablesSeparatorType = {
 	AUTO : 0,
 	COMMA : 2,
@@ -879,6 +900,11 @@ exports.DateTimeGroupingType = {
 	MONTH : 3,
 	SECOND : 4,
 	YEAR : 5,
+},
+exports.DefaultEditLanguage = {
+	AUTO : 0,
+	CJK : 2,
+	ENGLISH : 1,
 },
 exports.DirectoryType = {
 	DOWN_DIRECTORY : 2,
@@ -917,7 +943,7 @@ exports.DynamicFilterType = {
 	AUGUST : 16,
 	BELOW_AVERAGE : 1,
 	DECEMBER : 9,
-	FEBRURAY : 10,
+	FEBRUARY : 10,
 	JANUARY : 6,
 	JULY : 15,
 	JUNE : 14,
@@ -997,14 +1023,15 @@ exports.ExceptionType = {
 	LICENSE : 9,
 	LIMITATION : 10,
 	PAGE_SETUP : 11,
+	PERMISSION : 19,
 	PIVOT_TABLE : 12,
 	SHAPE : 13,
 	SHEET_NAME : 15,
 	SHEET_TYPE : 16,
 	SPARKLINE : 14,
-	UNDISCLOSED_INFORMATION : 21,
-	UNSUPPORTED_FEATURE : 19,
-	UNSUPPORTED_STREAM : 20,
+	UNDISCLOSED_INFORMATION : 22,
+	UNSUPPORTED_FEATURE : 20,
+	UNSUPPORTED_STREAM : 21,
 },
 exports.ExternalLinkType = {
 	DDE_LINK : 0,
@@ -1033,6 +1060,7 @@ exports.FileFormatType = {
 	MARKDOWN : 57,
 	MS_EQUATION : 34,
 	NUMBERS : 56,
+	NUMBERS_09 : 56,
 	NUMBERS_35 : 62,
 	ODF : 49,
 	ODG : 50,
@@ -1052,6 +1080,7 @@ exports.FileFormatType = {
 	PPT : 32,
 	PPTM : 41,
 	PPTX : 26,
+	SPREADSHEET_ML : 15,
 	SVG : 28,
 	SXC : 60,
 	TAB_DELIMITED : 11,
@@ -1353,6 +1382,7 @@ exports.IconSetType = {
 	ARROWS_GRAY_4 : 9,
 	ARROWS_GRAY_5 : 14,
 	BOXES_5 : 18,
+	COLOR_SMILIES_3 : 23,
 	CUSTOM_SET : 21,
 	FLAGS_3 : 2,
 	NONE : 20,
@@ -1361,6 +1391,7 @@ exports.IconSetType = {
 	RATING_5 : 16,
 	RED_TO_BLACK_4 : 11,
 	SIGNS_3 : 3,
+	SMILIES_3 : 22,
 	STARS_3 : 17,
 	SYMBOLS_3 : 4,
 	SYMBOLS_32 : 5,
@@ -1375,12 +1406,14 @@ exports.ImageType = {
 	GIF : 66,
 	GLTF : 70,
 	JPEG : 5,
+	OFFICE_COMPATIBLE_EMF : 71,
 	PICT : 4,
 	PNG : 6,
 	SVG : 68,
 	SVM : 69,
 	TIFF : 67,
 	UNKNOWN : 0,
+	WEB_P : 72,
 	WMF : 3,
 },
 exports.InputMethodEditorMode = {
@@ -1768,19 +1801,6 @@ exports.OLEDBCommandType = {
 	TABLE_NAME : 3,
 	WEB_BASED_LIST : 5,
 },
-exports.OleFileType = {
-	DOC : 1,
-	DOCX : 8,
-	MAPI_MESSAGE : 5,
-	MS_EQUATION : 4,
-	PDF : 3,
-	PPT : 2,
-	PPTX : 9,
-	UNKNOWN : 10,
-	XLS : 0,
-	XLSB : 7,
-	XLSX : 6,
-},
 exports.OoxmlCompliance = {
 	ECMA_376_2006 : 0,
 	ISO_29500_2008_STRICT : 1,
@@ -1817,6 +1837,12 @@ exports.PageLayoutAlignmentType = {
 exports.PageOrientationType = {
 	LANDSCAPE : 0,
 	PORTRAIT : 1,
+},
+exports.PaneStateType = {
+	FROZEN : 0,
+	FROZEN_SPLIT : 1,
+	NORMAL : 3,
+	SPLIT : 2,
 },
 exports.PaperSizeType = {
 	CUSTOM : 0,
@@ -1945,6 +1971,13 @@ exports.ParameterType = {
 	REFERENCE : 0,
 	VALUE : 1,
 },
+exports.PasteOperationType = {
+	ADD : 1,
+	DIVIDE : 4,
+	MULTIPLY : 3,
+	NONE : 0,
+	SUBTRACT : 2,
+},
 exports.PasteType = {
 	ALL : 0,
 	ALL_EXCEPT_BORDERS : 2,
@@ -1974,6 +2007,10 @@ exports.PdfCompressionCore = {
 exports.PdfCustomPropertiesExport = {
 	NONE : 0,
 	STANDARD : 1,
+},
+exports.PdfFontEncoding = {
+	ANSI_PREFER : 1,
+	IDENTITY : 0,
 },
 exports.PdfOptimizationType = {
 	MINIMUM_SIZE : 1,
@@ -2234,6 +2271,10 @@ exports.PlacementType = {
 	MOVE : 1,
 	MOVE_AND_SIZE : 2,
 },
+exports.PlotDataByType = {
+	COLUMN : 1,
+	ROW : 0,
+},
 exports.PlotEmptyCellsType = {
 	INTERPOLATED : 2,
 	NOT_PLOTTED : 0,
@@ -2444,11 +2485,6 @@ exports.ReflectionEffectType = {
 	TIGHT_REFLECTION_8_PT_OFFSET : 8,
 	TIGHT_REFLECTION_TOUCHING : 2,
 },
-exports.RegexType = {
-	NONE : 0,
-	REGEX : 2,
-	WILDCARDS : 1,
-},
 exports.RenameStrategy = {
 	DIGIT : 1,
 	EXCEPTION : 0,
@@ -2459,10 +2495,35 @@ exports.ResourceLoadingType = {
 	SKIP : 1,
 	USER_PROVIDED : 2,
 },
+exports.RevisionActionType = {
+	ADD : 0,
+	DELETE : 1,
+	DELETE_COLUMN : 2,
+	DELETE_ROW : 3,
+	INSERT_COLUMN : 4,
+	INSERT_ROW : 5,
+},
+exports.RevisionType = {
+	AUTO_FORMAT : 3,
+	CHANGE_CELLS : 2,
+	COMMENT : 5,
+	CUSTOM_VIEW : 0,
+	DEFINED_NAME : 1,
+	FORMAT : 6,
+	INSERT_DELETE : 11,
+	INSERT_SHEET : 7,
+	MERGE_CONFLICT : 4,
+	MOVE_CELLS : 8,
+	QUERY_TABLE : 10,
+	RENAME_SHEET : 12,
+	UNDO : 9,
+	UNKNOWN : 13,
+},
 exports.SaveFormat = {
 	AUTO : 0,
 	CSV : 1,
 	DIF : 30,
+	DOCX : 62,
 	EXCEL_97_TO_2003 : 5,
 	FODS : 59,
 	HTML : 12,
@@ -2471,8 +2532,9 @@ exports.SaveFormat = {
 	NUMBERS : 56,
 	ODS : 14,
 	PDF : 13,
+	PPTX : 61,
 	SPREADSHEET_ML : 15,
-	SVG : 22,
+	SVG : 28,
 	SXC : 60,
 	TAB_DELIMITED : 11,
 	TIFF : 21,
@@ -2490,6 +2552,10 @@ exports.SelectionType = {
 	EXTEND : 2,
 	MULTI : 1,
 	SINGLE : 0,
+},
+exports.ShapeAnchorType = {
+	ONE_CELL_ANCHOR : 1,
+	TWO_CELL_ANCHOR : 0,
 },
 exports.ShapeLockType = {
 	ADJUST_HANDLES : 1,
@@ -2519,8 +2585,9 @@ exports.ShapePathType = {
 exports.SheetType = {
 	BIFF_4_MACRO : 3,
 	CHART : 2,
-	DIALOG : 5,
-	OTHER : 4,
+	DIALOG : 6,
+	INTERNATIONAL_MACRO : 4,
+	OTHER : 5,
 	VB : 0,
 	WORKSHEET : 1,
 },
@@ -2712,7 +2779,6 @@ exports.StyleModifyFlag = {
 	RIGHT_BORDER : 3,
 	ROTATION : 28,
 	SHRINK_TO_FIT : 30,
-	SPACING : 49,
 	TEXT_DIRECTION : 31,
 	TOP_BORDER : 4,
 	VERTICAL_ALIGNMENT : 26,
@@ -3013,10 +3079,13 @@ exports.TimePeriodType = {
 	LAST_7_DAYS : 3,
 	LAST_MONTH : 5,
 	LAST_WEEK : 8,
+	LAST_YEAR : 11,
 	NEXT_MONTH : 6,
 	NEXT_WEEK : 9,
+	NEXT_YEAR : 12,
 	THIS_MONTH : 4,
 	THIS_WEEK : 7,
+	THIS_YEAR : 10,
 	TODAY : 0,
 	TOMORROW : 2,
 	YESTERDAY : 1,
@@ -3129,7 +3198,6 @@ exports.CellWatchCollection = java.import("com.aspose.cells.CellWatchCollection"
 exports.CharacterBulletValue = java.import("com.aspose.cells.CharacterBulletValue");
 exports.Color = java.import("com.aspose.cells.Color");
 exports.CopyOptions = java.import("com.aspose.cells.CopyOptions");
-exports.CustomFilter = java.import("com.aspose.cells.CustomFilter");
 exports.CustomFilterCollection = java.import("com.aspose.cells.CustomFilterCollection");
 exports.CustomProperty = java.import("com.aspose.cells.CustomProperty");
 exports.DataSorterKeyCollection = java.import("com.aspose.cells.DataSorterKeyCollection");
@@ -3139,6 +3207,7 @@ exports.DeleteOptions = java.import("com.aspose.cells.DeleteOptions");
 exports.DifSaveOptions = java.import("com.aspose.cells.DifSaveOptions");
 exports.DigitalSignature = java.import("com.aspose.cells.DigitalSignature");
 exports.DigitalSignatureCollection = java.import("com.aspose.cells.DigitalSignatureCollection");
+exports.DocxSaveOptions = java.import("com.aspose.cells.DocxSaveOptions");
 exports.ExportRangeToJsonOptions = java.import("com.aspose.cells.ExportRangeToJsonOptions");
 exports.FileFontSource = java.import("com.aspose.cells.FileFontSource");
 exports.FileFormatInfo = java.import("com.aspose.cells.FileFormatInfo");
@@ -3176,7 +3245,9 @@ exports.PdfSecurityOptions = java.import("com.aspose.cells.PdfSecurityOptions");
 exports.PicFormatOption = java.import("com.aspose.cells.PicFormatOption");
 exports.PictureBulletValue = java.import("com.aspose.cells.PictureBulletValue");
 exports.PivotPageFields = java.import("com.aspose.cells.PivotPageFields");
-exports.PowerQueryFormulaItemCollection = java.import("com.aspose.cells.PowerQueryFormulaItemCollection");
+exports.PowerQueryFormulaParameter = java.import("com.aspose.cells.PowerQueryFormulaParameter");
+exports.PowerQueryFormulaParameterCollection = java.import("com.aspose.cells.PowerQueryFormulaParameterCollection");
+exports.PptxSaveOptions = java.import("com.aspose.cells.PptxSaveOptions");
 exports.ReplaceOptions = java.import("com.aspose.cells.ReplaceOptions");
 exports.SeriesLayoutProperties = java.import("com.aspose.cells.SeriesLayoutProperties");
 exports.ShapeGuideCollection = java.import("com.aspose.cells.ShapeGuideCollection");
@@ -3297,7 +3368,7 @@ exports.Workbook.saveToStream = function(workbook, writeStream, arg3) {
 	workbook.save(outputStreamBuffer, arg3);
 	var buf;
 	while ((buf = outputStreamBuffer.read(4096)) != null) {
-		writeStream.write(Buffer.from(buf));
+		writeStream.write(new Buffer(buf));
 	}
 	writeStream.end();
 };
@@ -3475,7 +3546,7 @@ exports.SheetRender.toImageStream = function(sheetRender, pageIndex, writeStream
 	sheetRender.toImage(pageIndex, outputStreamBuffer);
 	var buf;
 	while ((buf = outputStreamBuffer.read(4096)) != null) {
-		writeStream.write(Buffer.from(buf));
+		writeStream.write(new Buffer(buf));
 	}
 	writeStream.end();
 };
@@ -3524,7 +3595,7 @@ exports.Chart.toImageStream = function(chart, writeStream, imgOptions) {
 	chart.toImage(outputStreamBuffer, imgOptions);
 	var buf;
 	while ((buf = outputStreamBuffer.read(4096)) != null) {
-		writeStream.write(Buffer.from(buf));
+		writeStream.write(new Buffer(buf));
 	}
 	writeStream.end();
 };
@@ -3541,7 +3612,7 @@ exports.Chart.toPdfStream = function(chart, writeStream) {
 	chart.toPdf(outputStreamBuffer);
 	var buf;
 	while ((buf = outputStreamBuffer.read(4096)) != null) {
-		writeStream.write(Buffer.from(buf));
+		writeStream.write(new Buffer(buf));
 	}
 	writeStream.end();
 };
@@ -3560,7 +3631,7 @@ exports.Shape.toImageStream = function(shape, writeStream, arg3) {
 	shape.toImage(outputStreamBuffer, arg3);
 	var buf;
 	while ((buf = outputStreamBuffer.read(4096)) != null) {
-		writeStream.write(Buffer.from(buf));
+		writeStream.write(new Buffer(buf));
 	}
 	writeStream.end();
 };
@@ -3579,7 +3650,7 @@ exports.Sparkline.toImageStream = function(sparkline, writeStream, imgOptions) {
 	sparkline.toImage(outputStreamBuffer, imgOptions);
 	var buf;
 	while ((buf = outputStreamBuffer.read(4096)) != null) {
-		writeStream.write(Buffer.from(buf));
+		writeStream.write(new Buffer(buf));
 	}
 	writeStream.end();
 };
@@ -3597,10 +3668,7 @@ exports.WorkbookRender.toImageStream = function(workbookRender, writeStream) {
 	workbookRender.toImage(outputStreamBuffer);
 	var buf;
 	while ((buf = outputStreamBuffer.read(4096)) != null) {
-		writeStream.write(Buffer.from(buf));
+		writeStream.write(new Buffer(buf));
 	}
 	writeStream.end();
 };
-exports.newChar = function(s){
-	return java.newChar(s);
-}

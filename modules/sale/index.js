@@ -56,6 +56,7 @@ root.install = async function(db){
         {id: 'sale.order.return.fee.2',name: 'Trả hàng - chi khác',module: 'sale', category: 'sale.order.return.fee', evalue: 'TH-CK00001', description: ""},
         {id: 'sale.order.return.print',name: 'Trả hàng In phiếu trả hàng bán',module: 'sale',category: Enum.categories.PRINTABLE,evalue: 'sale.order.return',description: ""},
         {id: 'sale.liability.seq',name: 'Công nợ',module: 'sale',category: Enum.categories.SEQUENCE,evalue: 'sale.liability',description: ""},
+        {id: 'sale.api.mro.default_owner', name: 'Chủ hàng mặc định', description: '', category: 'sale.api', module: 'sale',datatype:'number', _value: '0'},
     ]
     const settings = [
         {id: 'sale.default_vat', name: 'VAT mặc định (%)', description: '', category: 'sale.default', module: 'sale',datatype:'number', _value: '10'},
