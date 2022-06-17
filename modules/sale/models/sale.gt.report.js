@@ -223,7 +223,10 @@ class SaleGTReport extends Model {
             }
         }
         if (opts.summary){
-            let sum = await super._search(domains, opts, {
+            let sopts = Object.assign({}, opts);
+            delete sopts.orderBy;
+            delete sopts.order_by;
+            let sum = await super._search(domains, sopts, {
                 select: 'SUM(vw_sale_gt_report.quantity) as quantity, SUM(vw_sale_gt_report.quantity * vw_sale_gt_report.price_discounted * (1 + vw_sale_gt_report.vat / 100)) as cost'});
             rows.push({
                 quantity: sum[0].quantity || 0,
