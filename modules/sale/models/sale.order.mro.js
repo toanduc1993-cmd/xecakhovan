@@ -117,8 +117,14 @@ class Product extends Model {
             const last_id = last_order ? last_order.id : 0;
             const default_owner = await Setting.readInt('sale.api.mro.default_owner', 0);
             const sale_price_id = config['product.api.mro.default_sale_price'];
+            this.log.debug({
+                last_id,
+                default_owner,
+                sale_price_id,
+                page,
+                page_size
+            }, 'update mro orders');
             while(true){
-                this.log.info({page}, 'reading from mro');
                 let orders = await client.orders({limit: page_size, page});
                 if (orders.length < 1){
                     break;
