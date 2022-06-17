@@ -116,7 +116,7 @@ class Product extends Model {
             const last_order = await this.first([], {orderBy: ['id', 'desc']});
             const default_owner = await Setting.readInt('sale.api.mro.default_owner', 0);
             const sale_price_id = config['product.api.mro.default_sale_price'];
-            const min_order_id = await Setting.getInt('sale.api.mro.min-order-id', 0);
+            const min_order_id = await Setting.readInt('sale.api.mro.min-order-id', 0);
             const last_id = last_order ? Math.max(last_order.id, min_order_id) : min_order_id;
 
             this.log.debug({
