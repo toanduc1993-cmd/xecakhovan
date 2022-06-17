@@ -218,6 +218,19 @@ class SaleGTReport extends Model {
                 let _status = SaleOrder.STATUS._properties[row.status];
                 row.status_text = _status ? _status.text : row.status;
             }
+            if (opts.summary){
+                row.cost = row.quantity * row.price_discounted * (1 + row.vat / 100);
+            }
+        }
+        if (opts.summary){
+            let sum = await super._search(domains, opts, {
+                select: 'SUM(vw_sale_gt_report.quantity) as quantity, SUM(vw_sale_gt_report.quantity * vw_sale_gt_report.price_discounted * (1 + vw_sale_gt_report.vat / 100)) as cost'});
+            rows.push({
+                quantity: sum[0].quantity || 0,
+                cost: sum[0].cost || 0,
+                order_code: 'Tổng',
+                _is_summary: true,
+            });
         }
         return rows;
     }

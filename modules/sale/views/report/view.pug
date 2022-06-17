@@ -82,7 +82,7 @@ block main
                             span
                         th(v-for="f in display_fields", :class="col_class(data.items[0], f)") {{f.label}} 
                     tbody
-                      tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                      tr(v-for="item in data.items", :class="{'table-primary': item.selected, 'table-summary': item._is_summary}")
                         td 
                           label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                             input(type="checkbox", v-model="item.selected")
@@ -306,6 +306,7 @@ block script
             orderBy: this.model.orderby.split(/[,\s]/).map(f => f.trim()).filter(f => f),
             groupby: this.model.groupby.split(/[,]/).map(f => f.trim()).filter(f => f),
             post_join_process: true,
+            summary: true,
           }
           if (t.orderBy.length < 2){
             delete t.orderBy;
