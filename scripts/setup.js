@@ -303,7 +303,7 @@ const btcom = {
                                         if (!inv.meta) {
                                             inv.meta = {};
                                         }
-                                        return Inv._write({
+                                        await Inv._write({
                                             id: inv.id,
                                             meta: Object.assign(inv.meta, { btcom_v3_code: res.code })
                                         })
@@ -356,7 +356,7 @@ const btcom = {
                                     if (!inv.meta) {
                                         inv.meta = {};
                                     }
-                                    return Inv._write({
+                                    await Inv._write({
                                         id: inv.id,
                                         meta: Object.assign(inv.meta, { btcom_v3_code: res.code })
                                     })
