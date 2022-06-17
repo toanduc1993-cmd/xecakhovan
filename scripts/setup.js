@@ -271,7 +271,8 @@ const btcom = {
                         if (inv.owner == owner) {
                             let lines = await InvLine.search([
                                 ['inventory', '=', inv.id],
-                                ['status', '=', InvLine.statuses.SHIPPED.id]
+                                '|', ['status', '=', InvLine.statuses.SHIPPED.id],
+                                ['status', '=', InvLine.statuses.RECEIVED.id]
                             ], {
                                 includes: ['product'],
                                 fields: ['*', 'product.code']
