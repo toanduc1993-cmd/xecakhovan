@@ -330,6 +330,11 @@ block script
       methods: {
         print_field(item, field){
           let val = item[field.as];
+          if (item._is_summary){
+            if (val == null || val == undefined || val == ''){
+              return '';
+            }
+          }
           if (field.format){
             let [type, format] = field.format.split(':').map(r => r.trim());
             switch(type){
