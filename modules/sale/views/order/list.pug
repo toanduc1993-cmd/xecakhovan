@@ -28,6 +28,10 @@ block subheader
                 a.kt-nav__link(href='#')
                   i.kt-nav__link-icon.flaticon2-layers-1
                   span.kt-nav__link-text Import
+              li.kt-nav__item
+                a.kt-nav__link(href='javascript:;', @click="pull_from_mro")
+                  i.kt-nav__link-icon.flaticon2-layers-1
+                  span.kt-nav__link-text Import từ SUPER-MRO
               li.kt-nav__separator
               li.kt-nav__item
                 a.kt-nav__link(href='#', @click="remove")
@@ -214,6 +218,17 @@ block script
             toastr.error("failed");
             vm.busy = false;
         });
+        },
+        pull_from_mro(){
+          this.$execute('sale.order.mro', 'pull', []).then(res => {
+            if (res.body.ok){
+              toastr.success("Bắt đầu import từ MRO");
+            }else{
+              toastr.error(res.body.message);
+            }
+          }).catch(res => {
+            toastr.error(res.body.message);
+          })
         },
         save_setting(){
         },

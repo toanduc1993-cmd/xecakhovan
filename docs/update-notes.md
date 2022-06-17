@@ -15,3 +15,9 @@ create index idx_wh_customer on wh_customer (code,name);
 ## 0.7.0
 
 sale.gt.report lia.liabilities
+
+## 1.0.0
+
+node scripts/setup.js db --init sys.schedule
+node scripts/setup.js db --sync
+node scripts/setup.js install product sale
