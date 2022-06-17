@@ -16,7 +16,7 @@ function evalPrefix(domains, values){
         }
     }
     let stack = [];
-    const validOperators = ['>', '<', '=', '>=', '<=', '<>', 'IN', 'LIKE', 'ILIKE', 'STARTS', 'ENDS', 'TSPLAIN'];
+    const validOperators = ['>', '<', '=', '>=', '<=', '<>', 'IN', 'LIKE', 'ILIKE', 'STARTS', 'ENDS', 'TSPLAIN', 'IEQ'];
     values = values || [];
     for(let i=domains.length-1; i >= 0; i--){
         if (isOperand(domains[i])){
@@ -39,7 +39,12 @@ function evalPrefix(domains, values){
                     case 'ILIKE':
                         values.push(`%${domain[2]}%`);
                         stack.push(`${domain[0]} ${domain[1]} $${values.length}`);
-                        break;
+                    break;
+                    //so sanh khong phan biet hoa thuong
+                    case 'IEQ': 
+                        values.push(`${domain[2]}`);
+                        stack.push(`LOWER(${domain[0]}) = LOWER($${values.length})`);
+                    break;
                     case 'STARTS':
                         values.push(`${domain[2]}%`);    
                         stack.push(`${domain[0]} ILIKE $${values.length}`);
