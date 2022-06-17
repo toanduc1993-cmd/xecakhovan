@@ -11,7 +11,7 @@ let app = {
 };
 
 const map_province = {
-    command: 'tinh',
+    command: 'map-tinh',
     desc: 'Map Tinh',
     builder: yargs => {
         yargs.option('output', { type: 'string', alias: 'o', desc: 'output file' })
@@ -52,7 +52,7 @@ const map_province = {
 }
 
 const map_distritct = {
-    command: 'huyen',
+    command: 'map-huyen',
     desc: 'Map Quan/Huyen',
     builder: yargs => {
         yargs.option('output', { type: 'string', alias: 'o', desc: 'output file' })
@@ -106,7 +106,7 @@ const map_distritct = {
 }
 
 const map_xa = {
-    command: 'xa',
+    command: 'map-xa',
     desc: 'Map Xa',
     builder: yargs => {
         yargs.option('output', { type: 'string', alias: 'o', desc: 'output file' })
@@ -233,17 +233,22 @@ const update_order = {
                 access_token: config['product.api.mro.access_token'],
             });
             let order = await Order.findById(argv.order);
-            app.logger.debug({
-                id: order.meta.mro_order_id,
-                status: Map.to_mro_status(order.status),
-                payment_status: Map.to_mro_payment_status(order.payment_status),
-            }, 'update')
-            await client.update_order({
-                id: order.meta.mro_order_id,
-                status: Map.to_mro_status(order.status),
-                payment_status: Map.to_mro_payment_status(order.payment_status),
-            })
-            console.log('sync order');
+            if (order.meta && order.meta.mro_order_id){
+                app.logger.debug({
+                    id: order.meta.mro_order_id,
+                    status: Map.to_mro_status(order.status),
+                    payment_status: Map.to_mro_payment_status(order.payment_status),
+                }, 'update')
+                await client.update_order({
+                    id: order.meta.mro_order_id,
+                    status: Map.to_mro_status(order.status),
+                    payment_status: Map.to_mro_payment_status(order.payment_status),
+                })
+                console.log("Update completed")
+            }else{
+                console.log('Not a MRO order');
+            }
+            
         } catch (e) {
             console.error(e.message);
             process.exit(1);

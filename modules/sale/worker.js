@@ -120,24 +120,27 @@ const root = {
                     const MROClient = require('../../services/mro_sudo');
                     const Order = db.getModel('sale.order', {user: {username: 'system', admin: true}});
                     const Map = db.getModel('sale.order.mro');
-                    let config = await Setting.read_to_object('product.api');
-                    let client = new MROClient({
-                        url: config['product.api.mro.url'],
-                        access_token: config['product.api.mro.access_token'],
-                    });
                     let order = await Order.findById(data.id);
-                    let to_update = {
-                        id: order.meta.mro_order_id,
-                        status: Map.to_mro_status(order.status),
-                        payment_status: Map.to_mro_payment_status(order.payment_status),
-                    }
-                    db.app.logger.debug(to_update, 'update mro order status')
-                    let result = await client.update_order(to_update);
-                    if (!result.success){
-                        db.app.logger.error(result, 'failed to update mro order');
+                    if (order.meta && order.meta.mro_order_id){
+                        let config = await Setting.read_to_object('product.api');
+                        let client = new MROClient({
+                            url: config['product.api.mro.url'],
+                            access_token: config['product.api.mro.access_token'],
+                        });
+                        
+                        let to_update = {
+                            id: order.meta.mro_order_id,
+                            status: Map.to_mro_status(order.status),
+                            payment_status: Map.to_mro_payment_status(order.payment_status),
+                        }
+                        db.app.logger.debug(to_update, 'update mro order status')
+                        let result = await client.update_order(to_update);
+                        if (!result.success){
+                            db.app.logger.error(result, 'failed to update mro order');
+                        }
                     }
                 } catch (error) {
-                    db.app.logger.error({err: error.message}, 'Failed to update MRO order');
+                    db.app.logger.error({err: error.message}, 'Error sale worker');
                 } finally{
                     lock.unlock();
                 }
