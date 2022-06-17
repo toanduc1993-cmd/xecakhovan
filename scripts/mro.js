@@ -41,7 +41,7 @@ const map_province = {
             }
             console.log('total', mro_provinces.length, 'match', found);
             if (mro_provinces.length == found){
-                //fs.writeFileSync(argv.output, JSON.stringify(mro_provinces))
+                fs.writeFileSync(argv.output, JSON.stringify(mro_provinces))
             }
         } catch (e) {
             console.error(e);
