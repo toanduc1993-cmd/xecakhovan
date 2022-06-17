@@ -281,7 +281,7 @@ const btcom = {
                                 if (inv.meta.return_from) {
                                     console.log("Tạo phiếu điều chỉnh");
                                     let oinv = await Inv.findById(inv.meta.return_from);
-                                    btcomv3.modify_receive({
+                                    let res = await btcomv3.modify_receive({
                                         code: oinv.meta.btcom_v3_receive_code,
                                         ref: inv.code,
                                         notes: inv.notes,
@@ -297,20 +297,19 @@ const btcom = {
                                         meta: {
                                             user: 'lilog'
                                         }
-                                    }).then(res => {
-                                        console.log(res.ok ? "OK": "Failed", res.message);
-                                        if (res.ok) {
-                                            if (!inv.meta) {
-                                                inv.meta = {};
-                                            }
-                                            return Inv._write({
-                                                id: inv.id,
-                                                meta: Object.assign(inv.meta, { btcom_v3_code: res.code })
-                                            })
-                                        } else {
-                                            db.log('system', 'Push v3.btcom Error', 'v3.btcom.error', res, inv.id);
-                                        }
                                     })
+                                    console.log(res.ok ? "OK": "Failed", res.message);
+                                    if (res.ok) {
+                                        if (!inv.meta) {
+                                            inv.meta = {};
+                                        }
+                                        return Inv._write({
+                                            id: inv.id,
+                                            meta: Object.assign(inv.meta, { btcom_v3_code: res.code })
+                                        })
+                                    } else {
+                                        db.log('system', 'Push v3.btcom Error', 'v3.btcom.error', res, inv.id);
+                                    }
                                 }
                             } else {
                                 //chi lay duoc chu hang cuoi cung ma thoi.
@@ -333,7 +332,7 @@ const btcom = {
                                  * trường hợp xuất điều chuyển bt thì trạng thái là đã xuất kho hàng đi đường.
                                  * trường hợp điều chuyển bình thường thì kho truyền cả kho đích và bên v3 sẽ lấy map
                                  */
-                                btcomv3.create_issue({
+                                let res = await btcomv3.create_issue({
                                     ref: inv.code,
                                     notes: inv.code + " " + (inv.notes || ''),
                                     source: inv.source,
@@ -351,20 +350,19 @@ const btcom = {
                                     meta: {
                                         user: 'lilog'
                                     }
-                                }).then(res => {
-                                    console.log(res.ok ? "OK": "Failed", res.message);
-                                    if (res.ok) {
-                                        if (!inv.meta) {
-                                            inv.meta = {};
-                                        }
-                                        return Inv._write({
-                                            id: inv.id,
-                                            meta: Object.assign(inv.meta, { btcom_v3_code: res.code })
-                                        })
-                                    } else {
-                                        db.log('system', 'Push v3.btcom Error', 'v3.btcom.error', res, inv.id);
-                                    }
                                 })
+                                console.log(res.ok ? "OK": "Failed", res.message);
+                                if (res.ok) {
+                                    if (!inv.meta) {
+                                        inv.meta = {};
+                                    }
+                                    return Inv._write({
+                                        id: inv.id,
+                                        meta: Object.assign(inv.meta, { btcom_v3_code: res.code })
+                                    })
+                                } else {
+                                    db.log('system', 'Push v3.btcom Error', 'v3.btcom.error', res, inv.id);
+                                }
                             }
                         }
                     }
