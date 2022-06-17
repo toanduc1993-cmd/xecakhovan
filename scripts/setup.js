@@ -260,7 +260,7 @@ const btcom = {
             switch (argv.cmd) {
                 case 'issue':
                     const Inv = db.getModel('wh.inventory', { user: { username: 'system', admin: true } });
-                    let inv = await Inv.findById(argv.id);
+                    let inv = await Inv.findById(argv['inventory-id']);
                     if (inv.status == Inv.statuses.SHIPPED.id ||
                         inv.status == Inv.statuses.COMPLETED.id
                     ) {
@@ -295,7 +295,7 @@ const btcom = {
                                             }
                                         }),
                                         meta: {
-                                            user: data.meta.user
+                                            user: 'lilog'
                                         }
                                     }).then(res => {
                                         console.log(res.ok ? "OK": "Failed", res.message);
@@ -349,7 +349,7 @@ const btcom = {
                                         }
                                     }),
                                     meta: {
-                                        user: data.meta.user
+                                        user: 'lilog'
                                     }
                                 }).then(res => {
                                     console.log(res.ok ? "OK": "Failed", res.message);
