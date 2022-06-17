@@ -1,4 +1,5 @@
 const axios = require('axios');
+const core = require('template-core');
 
 class SudoMRO {
     constructor(config){
@@ -7,7 +8,10 @@ class SudoMRO {
             baseURL: this.opts.url,
             headers: {
                 'Authorization': 'Bearer '+this.opts.access_token,
-            }
+            },
+            validateStatus: function (status) {
+                return status >= 200 && status < 300 || status == 422; // default
+            },
         });
     }
 
@@ -66,6 +70,25 @@ class SudoMRO {
                 return res.data.data;
             }
             throw new Error('failed to get products');
+        } catch (error) {
+            throw error;
+        }
+    }
+
+    async update_order(order){
+        try {
+            let res = await this._api.get('/api/orders/' + order.id);
+            if (res.data.success == true){
+                let _order = Object.assign(res.data.data, order);
+                try {
+                    res = await this._api.put('/api/orders/' + order.id, _order);
+                    core.current_app.logger.debug(res.data, 'mro reponse');
+                } catch (error) {
+                    throw error;
+                }
+                return res.data.data;
+            }
+            throw new Error('failed to read orders');
         } catch (error) {
             throw error;
         }

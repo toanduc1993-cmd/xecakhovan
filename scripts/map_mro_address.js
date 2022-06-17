@@ -2,6 +2,7 @@ const moment = require('moment');
 const config = require('../config'),
     DB = require('template-core/db');
 const axios = require('axios'), fs = require('fs');
+const core = require('template-core');
 
 const Auth = require('template-core/auth');
 const path = require('path');
@@ -206,6 +207,51 @@ const pull_order = {
     }
 }
 
+const update_order = {
+    command: 'update-order',
+    desc: 'update đơn hàng',
+    builder: yargs => {
+        yargs.option('order', { type: 'number', alias: 'o', desc: 'order id', required: true })
+        .option('verbose', {type: 'boolean', alias: 'v', desc: 'verbose output', default: false})
+    },
+    handler: async (argv) => {
+        argv._handled = true
+        try {
+            if (argv.verbose){
+                app.logger.level('debug');
+            }
+            load_all_models();
+
+            const Setting = app.db.getModel('res.setting');
+            const MROClient = require('../services/mro_sudo');
+            const Order = app.db.getModel('sale.order', {user: {username: 'system', admin: true}});
+            const Map = app.db.getModel('sale.order.mro');
+
+            let config = await Setting.read_to_object('product.api');
+            let client = new MROClient({
+                url: config['product.api.mro.url'],
+                access_token: config['product.api.mro.access_token'],
+            });
+            let order = await Order.findById(argv.order);
+            app.logger.debug({
+                id: order.meta.mro_order_id,
+                status: Map.to_mro_status(order.status),
+                payment_status: Map.to_mro_payment_status(order.payment_status),
+            }, 'update')
+            await client.update_order({
+                id: order.meta.mro_order_id,
+                status: Map.to_mro_status(order.status),
+                payment_status: Map.to_mro_payment_status(order.payment_status),
+            })
+            console.log('sync order');
+        } catch (e) {
+            console.error(e.message);
+            process.exit(1);
+        }
+        process.exit(0);
+    }
+}
+
 const export_xa = {
     command: 'export',
     desc: 'Xuất danh sách xã',
@@ -263,6 +309,7 @@ async function init() {
         app.db = db;
         app.db.register('mro.address', require(path.resolve(__dirname + '/../modules/sale/models/mro.address.js')));
         app.db.register('sale.order.mro', require(path.resolve(__dirname + '/../modules/sale/models/sale.order.mro.js')));
+        core.current_app = app;
         const Setting = db.getModel('res.setting');
         let config = await Setting.read_to_object('product.api');
         app.mro_client = axios.create({
@@ -278,6 +325,7 @@ async function init() {
             .command(map_xa)
             .command(export_xa)
             .command(pull_order)
+            .command(update_order)
             .help()
             .wrap(null)
             .argv

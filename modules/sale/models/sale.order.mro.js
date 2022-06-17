@@ -26,11 +26,70 @@ class Product extends Model {
      * @param {*} p 
      * @returns 
      */
-    map_payment_method(p){
+    to_lilog_payment_method(p){
         switch(p){
             case 1: return 2;
             case 3: return 1;
             default: return 5;
+        }
+    }
+
+    /**
+     *  Trangj thais LILOG
+     *  1:  { text: 'Mới', update: true, split: true},
+        10: { text: 'Cần gom hàng', payment: true, prepaid: true},
+        20: { text: 'Đã xác nhận', update: true, split: true, prepaid: true},
+        30: { text: 'Đã duyệt', payment: true, prepaid: true},
+        31: { text: 'Đã tách', payment: true, prepaid: true},
+        32: { text: 'Đã yêu cầu XK', payment: true, prepaid: false},
+        40: { text: 'Đã xuất một phần', payment: true},
+        50: { text: 'Đã xuất kho', payment: true},
+        60: { text: 'Đang giao', payment: true},
+        61: { text: 'Đã giao', payment: true},
+        62: { text: 'Bị trả lại', payment: true},
+        63: { text: 'Đã giao một phần', payment: true},
+        80: { text: 'Hoàn thành', payment: true},
+        90: { text: 'Hủy'},
+
+        Trạng thái MRO
+        1 => 'Đơn hàng mới',
+        11=> 'Đang liên hệ',
+        2 => 'Đã xác nhận',
+        3 => 'Huỷ',
+        4 => 'Thành công',
+     * 
+     */
+    /**
+     * 
+     * @param {*} status 
+     * @returns 
+     */
+    to_mro_status(status, def){
+        switch(status){
+            case 1: return 1;
+            case 20:
+                return 2;
+            case 80: return 4;
+            case 90: return 3;
+            default: return undefined;
+        }
+    }
+    /**
+     * 1: {text: 'Chưa thanh toán'},
+        20: {text: 'Đã thanh toán 1 phần'},
+        80: {text: 'Đã thanh toán'},
+     */
+    /**
+     * 
+     * @param {*} status 
+     * @returns 
+     */
+    to_mro_payment_status(status){
+        switch(status){
+            case 20:
+            case 1: return 0;
+            case 80: return 1;
+            default: return 0;
         }
     }
     async _do_sync_orders(){
@@ -109,7 +168,7 @@ class Product extends Model {
                         let lilog_order = await Order.write({
                             customer,
                             status: 1,
-                            payment_method: this.map_payment_method(order.payment_method),
+                            payment_method: this.to_lilog_payment_method(order.payment_method),
                             payment_status: 1,
                             discount: 0,
                             discount_rate: 0,
