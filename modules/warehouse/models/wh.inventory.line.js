@@ -106,6 +106,11 @@ class WhInventoryLine extends Model {
                 ship_date: args.ship_date,
                 receive_date: args.receive_date,
             }, options);
+        } else if (args.action == 'update-price'){
+            return this.write({
+                id: args.id,
+                price: args.price,
+            }, options);
         }
         if (!args.product && args.product_code){
             let parent = await Product.findOne([['code', '=', args.product_code]]);
