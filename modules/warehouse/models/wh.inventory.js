@@ -805,9 +805,11 @@ class WhInventory extends Model {
                      * Trong trường hợp điều chuyển nội bộ, lấy giá và hạn sử dụng từ 
                      * nguồn.
                      * Nếu nguồn có nhiều ngày khác nhau thì phải tách dòng.
+                     * 
+                     * 18.06.2022 issue 6850: Lấy giá như bình thường, không sử dụng giá từ nguồn.
                      */
-                    //truong hợp có nhiều giá?
-                    if (inv.operation == this.operations.INTERNAL.id){
+                    //if (inv.operation == this.operations.INTERNAL.id){
+                    if (false){
                             //get price from sources
                             let sources = await LineOut.search([['line', '=', _line.id]], {
                                 joins: [{

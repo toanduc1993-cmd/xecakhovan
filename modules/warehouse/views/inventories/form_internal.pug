@@ -826,7 +826,13 @@ block script
             }
             if (l.product == product.id){
               l.product_code = product.code;
-              //l.base_unit = product.base_unit;
+              if (!l.unit){
+                l.unit = product.default_uom;
+              }
+              l.product_weight = product.weight;
+              if (!l.price){
+                l.price = product.list_price;
+              }
             }
           }
         },
