@@ -134,7 +134,7 @@ const root = {
                                 ['status', '=', InvLine.statuses.RECEIVED.id]
                             ]);
                             //cac đơn xuất phát từ v3
-                            btcomv3.confirm_received({
+                            let res = await btcomv3.confirm_received({
                                 code: inv.meta.btcom_v3_code,
                                 notes: inv.notes,
                                 receive_date: line.receive_date,
@@ -142,6 +142,9 @@ const root = {
                                     user: data.meta.user
                                 }
                             })
+                            if (!res.ok){
+                                db.log('system', 'Push v3.btcom Error', 'v3.btcom.error', res, inv.id);
+                            }
                         } else{
                             //các đơn không xuất phát từ v3
                             //type == 10: chi nhap kho ton kho
