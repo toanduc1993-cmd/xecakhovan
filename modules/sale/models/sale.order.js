@@ -489,6 +489,7 @@ class SaleOrder extends Model {
         }
     }
     async write(data, options){
+        console.log(this.context, this.user);
         const Line = this.db.getModel('sale.order.line', this.context);
         const Sequence = this.db.getModel('res.sequence', this.context);
         const StorerUser = this.db.getModel('wh.storer.user', this.context);
@@ -559,6 +560,9 @@ class SaleOrder extends Model {
         }
         if (data.discount > data.total_cost){
             throw new Error('Giá trị khuyến mại lớn hơn đơn hàng');
+        }
+        if (!data.receivables){
+            data.receivables = [];
         }
         data.total_receivable = utils.round(data.total_cost + data.receivables.reduce((prev, item) => { return prev + item.amount}, 0) - data.discount, 2);
         if (data.total_receivable < 0){

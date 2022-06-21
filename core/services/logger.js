@@ -61,7 +61,10 @@ Log.prototype.trace = function(...args){
     instance(this);
     this._logger.trace(...args);
 }
-
+Log.prototype.level = function(level){
+    instance(this);
+    this._logger.level = level;
+}
 var log = {};
 var loggers = {};
 log.init = function(opts){

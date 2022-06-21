@@ -15,3 +15,15 @@ create index idx_wh_customer on wh_customer (code,name);
 ## 0.7.0
 
 sale.gt.report lia.liabilities
+
+## 1.0.0
+
+Update node version 16
+
+node scripts/setup.js db --init sys.schedule
+node scripts/setup.js db --sync
+node scripts/setup.js install product sale
+
+node scripts/mro.js map-tinh -o ./assets/mro-provinces.json
+node scripts/mro.js map-huyen -p ./assets/mro-provinces.json -o ./assets/mro-districts.json
+node scripts/mro.js map-xa -d ./assets/mro-districts.json

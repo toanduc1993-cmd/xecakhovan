@@ -17,7 +17,9 @@ var root = {
         'product.attribute.values',
         'product.instock',
         'product.category.tree',
-    'product.crawlmap']
+        'product.crawlmap',
+        'product.mro',
+]
 };
 root.install = async function(db){
     const Setting = db.getModel('res.setting');
@@ -28,6 +30,11 @@ root.install = async function(db){
     const settings = [
         {id: 'product.code.prefix', name: 'Tiền tố mã SP', description: '', category: 'product.code', module: 'product',datatype:'string', _value: '1A'},
         {id: 'product.code.suffix-length', name: 'Độ dài hậu tố mã SP', description: '', category: 'product.code', module: 'product',datatype:'number', _value: '4'},
+        {id: 'product.api.mro.url', name: 'URL tích hợp MRO', description: '', category: 'product.api', module: 'product',datatype:'string', _value: 'http://supper-mro.chanh.de'},
+        {id: 'product.api.mro.access_token', name: 'Token tích hợp MRO', description: '', category: 'product.api', module: 'product',datatype:'string', _value: '-'},
+        {id: 'product.api.mro.default_category', name: 'Danh mục mặc định', description: '', category: 'product.api', module: 'product',datatype:'number', _value: '1'},
+        {id: 'product.api.mro.default_manufacturer', name: 'NSX mặc định', description: '', category: 'product.api', module: 'product',datatype:'number', _value: '1'},
+        {id: 'product.api.mro.default_sale_price', name: 'Bảng giá mặc định', description: '', category: 'product.api', module: 'product',datatype:'number', _value: '1'},
     ]
     for(let setting of settings){
         await Setting.write(setting, {write_only: true});
@@ -60,6 +67,7 @@ rt.get('product-supplier', '/suppliers', controller.suppliers);
 rt.get('product-supplier-product', '/supplier/:supplier/products', controller.supplier_products);
 rt.get('product-price-history', '/price/history', controller.price_history);
 rt.get('product-import', '/import', controller.import);
+rt.get('product-integration', '/integration', controller.mro);
 
 rt.build(root.router);
 nav.register([
@@ -71,6 +79,7 @@ nav.register([
         p: p.VIEW
     },
     {parent: 'root', id: 'product-supplier', url: 'product-supplier', text: 'Nhà cung cấp', p: p.MANAGE},
+    {parent: 'root', id: 'product-integration', url: 'product-integration', text: 'Tích hợp', p: p.MANAGE},
     {parent: 'root',id: 'product-other',url: '#', text: 'Khác', p: p.VIEW},
     {parent: 'product-other', id: 'product-price-history', url: 'product-price-history', text: 'Lịch sử giá', p: p.VIEW_PRICE_HISTORY},
     {parent: 'root',id: 'product-setting',url: '#', text: 'Cài đặt', p: p.VIEW},

@@ -1,0 +1,77 @@
+extends /layout 
+block vars
+  - var title = "SUPER MRO"
+  - var modelId = "product.supplier"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        
+block main
+  .row
+    .col-md-12
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Đồng bộ với SUPER MRO
+          
+        .kt-portlet__body
+          .kt-section
+            .kt-section__content
+              .kt-form
+                .form-group.row
+                  label.col-2.col-form-label Bảng giá
+                  .col-10
+                    model-select(model="sale.price", v-model="sale_price", label="name")
+        .kt-portlet__foot 
+          .kt-form__actions
+            button.btn.btn-primary(@click="sync_price") Đồng bộ bảng giá
+            |  
+            button.btn.btn-success(@click="sync_mro_product") Đồng bộ sản phẩm
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  include /components/searchBox
+  include /components/addressInput
+  include /components/notes
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        sale_price: #{mro_sale_price},
+      },
+      methods: {
+        sync_price(){
+          if (this.sale_price > 0){
+            this.$execute('product.mro', 'push_price', [this.sale_price]).then(res => {
+              if (res.body.ok){
+                toastr.success("Bắt đầu quá trình đồng bộ giá");
+              }else{
+                toastr.error(res.body.message);
+              }
+            }).catch(res => {
+              toastr.error(res.body.message);
+            })
+          }else{
+            toastr.error('Chưa chọn bảng giá');
+          }
+        },
+        sync_mro_product: function(){
+          this.$execute('product.mro', 'pull', []).then(res => {
+            if (res.body.ok){
+              toastr.success("Bắt đầu quá trình đồng bộ sản phẩm");
+            }else{
+              toastr.error(res.body.message);
+            }
+          }).catch(res => {
+            toastr.error(res.body.message);
+          })
+        },
+      }
+    });

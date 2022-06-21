@@ -55,7 +55,7 @@ block main
                     th(is="sorting-cell", title="ID", field="id", @sorting="_sort")
                     th(is="sorting-cell", title="Tên", field="name", @sorting="_sort")
                     th(is="sorting-cell", title="Task", field="task", @sorting="_sort")
-                    th Mô tả
+                    th Cron
                     th(is="sorting-cell", title="Trạng thái", field="status", @sorting="_sort")
                     th(is="sorting-cell", title="Lần chạy trước", field="status", @sorting="_sort")
                     th(is="sorting-cell", title="Lần chạy tiếp", field="status", @sorting="_sort")
@@ -68,9 +68,7 @@ block main
                     td(@click="edit(item)").cursor-pointer {{item.id}}
                     td(@click="edit(item)").cursor-pointer {{item.name}}
                     td(@click="edit(item)").cursor-pointer {{item.task}}
-                    td(@click="edit(item)").cursor-pointer 
-                      span(v-if="item.repeat == 1") chạy hàng {{item.interval}}
-                      span(v-if="item.repeat > 1") chạy mỗi {{item.repeat}} {{item.interval}}
+                    td(@click="edit(item)").cursor-pointer {{item.cron_string}}
                     td(@click="edit(item)").cursor-pointer {{status[item.status] || "-"}}
                     td(@click="edit(item)").cursor-pointer {{item.last_run | datetime}}
                     td(@click="edit(item)").cursor-pointer {{item.next_run | datetime}}
@@ -82,7 +80,7 @@ block main
 
     //- 
     #form_modal.modal(data-backdrop='static', aria-hidden='false')
-      .modal-dialog
+      .modal-dialog.modal-lg
         .modal-content
           .modal-header
             h5.modal-title {{modal.title}}
@@ -94,39 +92,31 @@ block main
             .form-group
               label Task
               input.form-control(type='text', v-model="modal.form.task")
-            .form-group.row
-              .col-md-3
-                label Lặp lại
-                input.form-control(type='text', v-model="modal.form.repeat")
-              .col-md-9
-                label Mỗi
-                select.form-control(v-model="modal.form.interval")
-                  option(value="") - Chọn - 
-                  each i in intervals
-                    option(value=i.id) #{i.text}
             .form-group
               label Ngày bắt đầu
-              el-date-picker.form-control(v-model="modal.form.start_date", type="datetime", placeholder="Chọn ngày", format="dd/MM/yyyy HH:mm:ss")
-            .form-group(v-if="modal.form.interval == 'week'")
-              label Ngày trong tuần
-              .kt-checkbox-inline
-                label.kt-checkbox.kt-checkbox--brand(v-for="day in 6")
-                  input(type="checkbox", v-model="modal.form._days[day]")
-                  | Thứ {{day+1}}
-                  span
-                label.kt-checkbox.kt-checkbox--brand
-                  input(type="checkbox", v-model="modal.form._days[0]")
-                  | Chủ nhật
-                  span
-            .form-group(title="các ngày trong tháng, phân tách bằng dấy phẩy. ngày 32 làm cuối tháng.", v-if="modal.form.interval == 'month'")
-              label Ngày trong tháng
-              input.form-control(type='text', v-model="modal.form.days")
-
+              el-date-picker.form-control(v-model="modal.form.start_date", type="datetime", placeholder="Chọn ngày", format="dd/MM/yyyy HH:mm")
+            .form-group
+              label Lịch chạy (cronjob string)
+              input.form-control(type='text', v-model="modal.form.cron_string")
+            .alert.alert-secondary(role="alert")
+              .alert-text 
+                pre 
+                  .
+                   *    *    *    *    *
+                    ┬    ┬    ┬    ┬    ┬
+                    │    │    │    │    |
+                    │    │    │    │    └ thứ (0 - 7, 1L - 7L) (0, 7 là chủ nhật)
+                    │    │    │    └───── tháng (1 - 12)
+                    │    │    └────────── ngày (1 - 31, L)
+                    │    └─────────────── giờ (0 - 23)
+                    └──────────────────── phút (0 - 59)
+                //-Cronstring: phút (0-59) giờ (0-23) ngày trong tháng (1-31, L), tháng (1-12) ngày trong tuần (0-7, 1L - 7L) (0 hoặc 7 là chủ nhật)
           .modal-footer
             button.btn.btn-default(type='button', data-dismiss='modal') Đóng
             button.btn.btn-primary(type='button', @click="_save") Lưu lại
             button.btn.btn-secondary(type='button', @click="_runonce") Chạy một lần
             button.btn.btn-secondary(type='button', @click="_disable") {{ modal.form.status == 4 ? 'Enable':'Disable'}}
+            button.btn.btn-secondary(type='button', @click="_reset") Reset
 
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
@@ -147,7 +137,7 @@ block script
     function unblock(){
       KTApp.unblock("#table_main");
     }
-    var templateModel = { name: '', task: '', repeat: '', interval: '', days: '', start_date: '', status: 1, _days: []};
+    var templateModel = { name: '', task: '', repeat: true, cron_string: '', start_date: new Date(), status: 1};
     var app = new Vue({
       el: '#vueapp',
       data: {
@@ -189,7 +179,8 @@ block script
           }
         },
         _runonce: function(){
-          this.modal.form.repeat = 0;
+          this.modal.form.repeat = false;
+          this.modal.form.status = 1;
           this._save();
         },
         _disable: function(){
@@ -198,6 +189,10 @@ block script
           }else{
             this.modal.form.status = 4;
           }
+          this._save();
+        },
+        _reset(){
+          this.modal.form.status = 1;
           this._save();
         },
         _export: function(){
@@ -258,18 +253,6 @@ block script
           var vm = this;
           this.$http.post('#{url("common-model-read")}', {model: this.modelId, id: item.id}).then(function(res){
             this.modal.form = res.body.data;
-            if (vm.modal.form.interval == 'week'){
-              var days = vm.modal.form.days.split(",");
-              if (days){
-                vm.modal.form._days = [];
-                days.map(function(d){
-                  if (d >=0 && d <= 6){
-                    vm.modal.form._days[d] = true;
-                  }
-                })
-              }
-            }
-            this.modal.is_new = false;
             this.modal.title = "Cập nhật: " + this.modal.form.name;
             $('#form_modal').modal('show');
           });
@@ -278,13 +261,8 @@ block script
           if (this.busy) return;
           this.busy = true;
           var vm = this;
-          if (vm.modal.form.interval == 'week'){
-            vm.modal.form.days = vm.modal.form._days.map(function(d, i){ return d ? i : -1}).filter(function(d){ return d >= 0}).join(",");
-          }
-          //TODO: only update what changes
           this.$http.post('#{url("common-model-write")}', {
             model:  vm.modelId,
-            is_new: vm.modal.is_new,
             args: vm.modal.form
           }).then(function(res){
             vm.busy = false;
