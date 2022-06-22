@@ -53,8 +53,8 @@ class Product extends Model {
 
         Trạng thái MRO
         1 => 'Đơn hàng mới',
-        11=> 'Đang liên hệ',
-        2 => 'Đã xác nhận',
+        11=> 'Đã xác nhận',
+        2 => 'Đang giao',
         3 => 'Huỷ',
         4 => 'Thành công',
      * 
@@ -67,7 +67,8 @@ class Product extends Model {
     to_mro_status(status, def){
         switch(status){
             case 1: return 1;
-            case 20:
+            case 20: return 11;
+            case 60:
                 return 2;
             case 80: return 4;
             case 90: return 3;
