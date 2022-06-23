@@ -135,6 +135,7 @@ class WhInventory extends Model {
             check_availability: auth.VIEW.id,
             suggest_location: auth.VIEW.id,
             write_itf: auth.INV_CREATE_ITF.id,
+            get_materials: true,
         }
     }
     lines(){
@@ -2323,6 +2324,11 @@ class WhInventory extends Model {
             fields = fields.concat(items);
         }
         return fields;
+    }
+
+    get_materials(id){
+        let helper = require('./wh.inventory.helper');
+        return helper.get_materials(this, id);
     }
 }
 

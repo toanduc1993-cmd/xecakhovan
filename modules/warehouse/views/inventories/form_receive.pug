@@ -31,6 +31,8 @@ block subheader
         button.btn.btn-bold.btn-sm.btn-success(@click="receive", v-if="!(cols.btn_receive && cols.btn_receive.hide)")
           i.flaticon2-download-1
           | Nhận 
+        a.btn.btn-bold.btn-sm.btn-primary(href=url('wh-inv-form', {operation: 'ship', "from-bom": record}), target="_blank", v-if="model.type == 15")
+          | Xuất vật tư 
         button.btn.btn-bold.btn-sm.btn-primary(@click="ship", v-if="!(cols.ship_button && cols.ship_button.hide)")
           i.flaticon2-lorry
           | Xuất kho

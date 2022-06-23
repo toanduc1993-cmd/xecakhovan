@@ -24,6 +24,8 @@ const arr = {
     SOURCE_LIMIT: {text: "Xem hàng tồn kho thấp", id: "pu_source_limit"},
     VIEW_PRICE: {text: "Xem giá nhập", id: "pu_view_price"},
 
+    CHANGE_REQUEST_PRICE: {text: "Chỉnh giá khi nhập kho", id: "pu_change_request_price"},
+
     LIA_PAID: {text: "Thanh toán công nợ", id: "pu_lia_pay"},
     LIA_VIEW: {text: "Xem công nợ", id: "pu_liabilities_list"},
     LIA_UPDATE: {text: "Cập nhật công nợ", id: "pu_lia_update"},

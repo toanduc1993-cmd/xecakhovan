@@ -299,7 +299,8 @@ block main
                     td.editable 
                       cleave(numeral="true", v-model="item.quantity").text-right
                     td.text-right {{$fn.format.money(item.product_cogs)}}
-                    td.text-right {{$fn.format.money(item.price)}}
+                    td.editable 
+                      cleave(numeral="true", v-model="item.price").text-right
                     td.text-right {{$fn.format.money(item.discount)}}
                     td.text-right {{$fn.format.number(item.discount_rate)}}
                     td.text-right {{$fn.format.number(item.vat)}}

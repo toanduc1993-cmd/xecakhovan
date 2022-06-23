@@ -485,6 +485,7 @@ class PurchaseOrder extends Model {
         const LiabilityLine = this.db.getModel('pu.liability.line');
         const Liability = this.db.getModel('pu.liability', this.context);
         const Payment = this.db.getModel('lia.supplier.payment_detail');
+        const OrderLine = this.db.getModel('pu.order.line', this.context);
 
         let blackhole = await Warehouse.search([['type', '=', 'blackhole']]);
         if (blackhole.length){
@@ -520,6 +521,16 @@ class PurchaseOrder extends Model {
             if (c && c.quantity + line.quantity > c.qty_max){
                 throw new Error('Số lượng vượt quá số lượng trong đơn hàng');
             }
+            let order_line = await OrderLine.findById(line.order_line_id);
+            if (line.unit_id != order_line.unit){
+                throw new Error('Invalid Data'); //should never happen
+            }
+            if (order_line.price != line.price){
+                if (!this._user_can(auth.CHANGE_REQUEST_PRICE)){
+                    throw new Error('Bạn không được phép đổi giá')
+                }
+                line._original = order_line;
+            }
         }
         let supplier = await Supplier.findById(order.supplier);
 
@@ -545,13 +556,33 @@ class PurchaseOrder extends Model {
                         order_line_id: l.order_line_id,
                     }
                 }),
-                type: 10,
+                //nhap ton kho: 10, nhap thanh pham: 15
+                type: order.type == 'OEM' ? 15 : 10,
                 carrier:{"driver":"","phone":""},
                 buyer:{ "party":"", "phone":"",  customer: ""},
                 operation: Inventory.operations.RECEIVE.id,
                 planned_date: opts.expected_delivery,
             }, {_client});
-            
+
+            //tach dong trong don mua neu can thiet.
+            for(let line of lines){
+                if (line._original.price != line.price){
+                    await OrderLine.write({
+                        id: line.order_line_id,
+                        price: line.price,
+                        quantity: line.quantity,
+                        unit: line.unit_id,
+                        vat: line._original.vat,
+                        discount: line._original.discount,
+                    }, {_client});
+                    if (line.quantity < line._original.quantity){
+                        let new_line = Object.assign({}, line._original);
+                        delete new_line.id;
+                        new_line.quantity = line._original.quantity - line.quantity;
+                        await OrderLine.write(new_line, {_client});
+                    }
+                }
+            }
             //don mua khong co discount ca don.
 
             //neu la phieu dau tien, lay thu khac vao day
