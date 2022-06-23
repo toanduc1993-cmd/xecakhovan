@@ -1,0 +1,127 @@
+const core = require('template-core');
+var ctrl = {};
+const _actions = require('./auth');
+
+ctrl.startpage = async function (req, res, next) {
+    try {
+        req.required(_actions.VIEW_ORDER);
+        res.render('oem:order/list');
+    } catch (e) {
+        next(e)
+    }
+}
+
+ctrl.orders = async function (req, res, next) {
+    try {
+        req.required(_actions.VIEW_ORDER);
+        res.render('oem:order/list', {
+        });
+    } catch (e) {
+        next(e)
+    }
+}
+
+
+ctrl.order_form = async function (req, res, next){
+    try{
+        req.required(_actions.VIEW_ORDER);
+        const Order = req.db.getModel("pu.order", {user: req.user});
+        const Spendable = req.db.getModel('pu.spendable');
+        const Setting = req.db.getModel("res.setting");
+        let settings = await Setting.read_to_object('pu.default');
+        res.render('oem:order/form', {
+            statuses: Order.statuses(),
+            record: req.query.id,
+            copy: req.query.copy,
+            spendable_categories: await Spendable.categories(),
+            payment_methods: Order.payment_methods(),
+            settings,
+        })
+    }catch(e){
+        next(e)
+    }
+}
+
+ctrl.source_sale = async function (req, res, next) {
+    try {
+        req.required(_actions.VIEW_ORDER);
+        res.render('oem:source/sale', {
+        });
+    } catch (e) {
+        next(e)
+    }
+}
+
+ctrl.product = async function (req, res, next) {
+    try {
+        req.required(_actions.VIEW_ORDER);
+        res.render('oem:product', {
+        });
+    } catch (e) {
+        next(e)
+    }
+}
+ctrl.import = async function(req, res, next){
+    try{
+        let Model = req.db.getModel(req.query.model);
+        if (!fs.existsSync('/tmp/multer')){
+            fs.mkdir('/tmp/multer', () => {});
+        }
+        return res.render('system:import', {
+            model: req.query.model,
+            columns: Model.importable_fields()
+        })
+    }catch(e){
+        next(e);
+    }
+}
+
+ctrl.orders_return = async function (req, res, next) {
+    try {
+        const OrderReturn = req.db.getModel("pu.order.return", {user: req.user});
+        req.required(_actions.VIEW_ORDER);
+        res.render('oem:order_return/list', {
+            statuses: OrderReturn.statuses(),
+        });
+    } catch (e) {
+        next(e)
+    }
+}
+
+
+ctrl.order_return_form = async function (req, res, next){
+    try{
+        req.required(_actions.VIEW_ORDER);
+        const Order = req.db.getModel("pu.order", {user: req.user});
+        const OrderReturn = req.db.getModel("pu.order.return", {user: req.user});
+        const Fee = req.db.getModel('pu.order.return.fee');
+        const Setting = req.db.getModel("res.setting");
+        let settings = await Setting.read_to_object('pu.default');
+
+        let status_allow = [40, 50, 80];
+        let oid = req.query.order;
+        if(req.query.order) {
+            try {
+                let rs = await Order.findById(req.query.order);
+                if(rs) {
+                    if(status_allow.indexOf(rs.status) < 0) {
+                        oid = 0;
+                    }
+                }
+            } catch (e) {
+                oid = 0;
+            }
+        }
+
+        res.render('oem:order_return/form', {
+            statuses: OrderReturn.statuses(),
+            record: req.query.id,
+            order_id: oid,
+            settings,
+            fee_categories: await Fee.categories(),
+        })
+    }catch(e){
+        next(e)
+    }
+}
+module.exports = ctrl;

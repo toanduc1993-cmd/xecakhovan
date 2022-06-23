@@ -78,6 +78,8 @@ class PurchaseOrder extends Model {
             created_by: {datatype: DATATYPES.STRING, required, label: 'Người tạo'},
             destination: {datatype: DATATYPES.INTEGER, relationship: {model: 'wh.warehouse'}, label: 'Kho Nhập'},
             total_cost: {datatype: DATATYPES.FLOAT, label: 'Giá trị', default: 0},
+            reference: {datatype: DATATYPES.STRING, label: 'Mã tham chiếu'},
+            type: {datatype: DATATYPES.SHORT_STRING, label: "Loại"},
         }, db);
         this.STATUS = status;
         this.fields.status.options = this.statuses();

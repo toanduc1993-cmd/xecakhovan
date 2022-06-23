@@ -46,6 +46,7 @@ const config = {
     modules: ['system', 'portal', 'product', 'warehouse', 'transport', 'api', 'telegram',
         'sale',
         'purchase',
+        'oem',
         'accounting/liabilities',
         'report',
         'nofrontend'] //frontend module must alway be loaded last

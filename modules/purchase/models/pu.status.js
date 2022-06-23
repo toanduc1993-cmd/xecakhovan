@@ -8,6 +8,7 @@ class POStatus extends Model {
         super("pu_status", {
             id: {pk: true, datatype: DATATYPES.SMALLINT, label: 'ID'},
             purchasing: {datatype: DATATYPES.BOOLEAN, label: 'Đang mua'},
+            can_buy_material: {datatype: DATATYPES.BOOLEAN, label: 'Có thể mua vật tư'},
         }, db);
     }
 
