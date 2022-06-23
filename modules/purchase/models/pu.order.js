@@ -567,20 +567,20 @@ class PurchaseOrder extends Model {
             //tach dong trong don mua neu can thiet.
             for(let line of lines){
                 if (line._original.price != line.price){
-                    await OrderLine.write({
-                        id: line.order_line_id,
-                        price: line.price,
-                        quantity: line.quantity,
-                        unit: line.unit_id,
-                        vat: line._original.vat,
-                        discount: line._original.discount,
-                    }, {_client});
-                    if (line.quantity < line._original.quantity){
+                    if (line.quantity == line._original.quantity){
+                        line._original.price = line.price;
+                    }else{
+                        //just update the quantity
+                        line._original.quantity -= line.quantity;
+
+                        //new price will be in new line
                         let new_line = Object.assign({}, line._original);
                         delete new_line.id;
-                        new_line.quantity = line._original.quantity - line.quantity;
+                        new_line.quantity = line.quantity;
+                        new_line.price = line.price;
                         await OrderLine.write(new_line, {_client});
                     }
+                    await OrderLine.write(this._original, {_client});
                 }
             }
             //don mua khong co discount ca don.
