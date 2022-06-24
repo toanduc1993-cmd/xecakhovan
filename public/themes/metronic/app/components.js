@@ -72,6 +72,8 @@ Vue.component('search-box', {
           case 'serial':
           case 'integer':
           case 'float':
+          case 'bigserial':
+          case 'bigint':
             return this.operators.number;
           case 'timestamptz': return this.operators.date;
           case 'text': return this.operators.string;
