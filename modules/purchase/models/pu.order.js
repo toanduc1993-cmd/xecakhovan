@@ -6,7 +6,7 @@ const {moneyToText, round} = require('template-core').utils;
 
 const auth = require('../auth');
 const required = true;
-
+const DISCOUNT_PRECISION = 3;
 const status = {
     DRAFT: 1,
     CONFIRMED: 10,
@@ -318,7 +318,7 @@ class PurchaseOrder extends Model {
         data.total_cost = new_lines.reduce((prev, item) => { 
             return prev + utils.round(item.quantity * (item.price -item.discount) * ( 1 + item.vat / 100), 2); 
         }, 0);
-        
+
         if (data.discount_rate && data.discount_rate >= 0){
             data.discount = utils.round(data.discount_rate * data.total_cost / 100, 2);
         }
@@ -589,7 +589,17 @@ class PurchaseOrder extends Model {
                     await OrderLine.write(this._original, {_client});
                 }
             }
-            //don mua khong co discount ca don.
+
+            if (order.discount_rate > 0){
+                let discount = utils.round(order.discount_rate * order.total_cost / 100, DISCOUNT_PRECISION);
+                lines.push({
+                    code: 'CK', name: `Chiết khấu ${order.discount_rate}%`, quantity: 1, unit: '', price: -discount, vat: 0, discount: 0, discount_rate: 0
+                });
+            }else if (order.discount > 0){
+                lines.push({
+                    code: 'CK', name: `Chiết khấu`, quantity: 1, unit: '', price: -order.discount, vat: 0, discount: 0, discount_rate: 0
+                });
+            }
 
             //neu la phieu dau tien, lay thu khac vao day
             let lcount = await Liability.count([['purchase_order', '=', order.id]], {_client});
@@ -798,6 +808,18 @@ class PurchaseOrder extends Model {
             for(let l of Array.from(liability_ids)){
                 //chi lay cac dong tuong ung voi san pham de tinh lai gia.
                 let lines = await LiaLine.search([['liability', '=', l]], {_client});
+                let lia = await Lia.findById(l);
+                let order = await this.findById(lia.purchase_order);
+                //tinh lai chiet khau
+                if (order.discount_rate > 0){
+                    let product_cost = Lia._calc_cost(lines.filter(l => l.order_line_id > 0));
+                    let discount = utils.round(order.discount_rate * product_cost / 100, DISCOUNT_PRECISION);
+                    let ck = lines.find(l => l.code == 'CK' && l.name == `Chiết khấu ${order.discount_rate}%`);
+                    if (ck){
+                        ck.price = -discount;
+                        await LiaLine._write(ck, {_client});
+                    }
+                }
                 let cost = Lia._calc_cost(lines);
                 await Lia._write({id: l, amount: cost}, {_client});
             }
