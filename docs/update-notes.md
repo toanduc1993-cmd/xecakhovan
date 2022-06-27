@@ -30,5 +30,5 @@ node scripts/mro.js map-xa -d ./assets/mro-districts.json
 
 ## 1.0.1
 
-db --sync pu.status pu.source.oem
+db --sync pu.status pu.source.oem pu.order
 install purchase
