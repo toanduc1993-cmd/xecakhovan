@@ -80,6 +80,8 @@ class PurchaseOrder extends Model {
             total_cost: {datatype: DATATYPES.FLOAT, label: 'Giá trị', default: 0},
             reference: {datatype: DATATYPES.STRING, label: 'Mã tham chiếu'},
             type: {datatype: DATATYPES.SHORT_STRING, label: "Loại"},
+            discount: {datatype: DATATYPES.DECIMAL, label: 'Khuyến mãi', default: 0},
+            discount_rate: {datatype: DATATYPES.PERCENT, label: 'Khuyến mãi (%)', default: 0},
         }, db);
         this.STATUS = status;
         this.fields.status.options = this.statuses();
@@ -292,7 +294,7 @@ class PurchaseOrder extends Model {
             }
         }
         let current_lines = [];
-        
+
         if (data.id){
             let order = await this.findById(data.id);
             if (status._properties[order.status].update !== true){
@@ -316,6 +318,10 @@ class PurchaseOrder extends Model {
         data.total_cost = new_lines.reduce((prev, item) => { 
             return prev + utils.round(item.quantity * (item.price -item.discount) * ( 1 + item.vat / 100), 2); 
         }, 0);
+        
+        if (data.discount_rate && data.discount_rate >= 0){
+            data.discount = utils.round(data.discount_rate * data.total_cost / 100, 2);
+        }
         
         let _client = await this.pool.connect();
         try{

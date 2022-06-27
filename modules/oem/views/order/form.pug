@@ -100,6 +100,13 @@ block main
                   .form-group
                     label Kho nhập
                     model-select(model="wh.warehouse", label="name", v-model="model.destination", :domains="dl_req.source_domains", default="only")
+                  .form-group 
+                    label Chiết khấu
+                    .input-group
+                      cleave.form-control(numeral="true", vnstyle="true", v-model="model.discount", v-if='!show_discount_percent')
+                      cleave.form-control(numeral="true", vnstyle="true", v-model="model.discount_rate", v-if='show_discount_percent')
+                      .input-group-append.pointer(@click="show_discount_percent = !show_discount_percent") 
+                        span.input-group-text {{show_discount_percent ? '%': '₫'}}
                   .form-group
                     label Trạng thái
                     select.form-control(type='text', v-model="model.status", disabled)
@@ -196,6 +203,16 @@ block main
                     td.text-right
                       strong {{$fn.format.money(total_cost)}}
                     td
+                  tr
+                    td
+                    td(colspan="6")
+                      strong Chiết khấu toàn đơn
+                    td
+                    td
+                    td
+                    td.text-right
+                      strong {{$fn.format.money(order_discount)}}
+                    td
                   tr(v-for="item,i in model.spendables")
                     td
                     td(colspan="6") {{item.reason}}
@@ -212,7 +229,7 @@ block main
                     td
                     td
                     td.text-right
-                      strong {{$fn.format.money(total_cost + sum_spendables)}}
+                      strong {{$fn.format.money(total_cost - order_discount + sum_spendables)}}
                     td
                   tr
                     td
@@ -393,6 +410,7 @@ block script
         busy: false,
         options: {},
         domains: [],
+        show_discount_percent: true,
         modelId: '#{modelId}',
         recordId: #{record  || 0},
         copyId: #{copy || 0},
@@ -458,6 +476,12 @@ block script
             }
             return prev + curr.discount
             }, 0);
+        },
+        order_discount(){
+          if (this.model.discount_rate >= 0){
+            this.model.discount = $fn.round(this.model.discount_rate * this.total_cost / 100, 2);
+          }
+          return this.model.discount || 0;
         },
         total_cost(){
           return this.model.lines.reduce((prev, item) => { return prev + $fn.round(item.quantity * (item.price -item.discount) * ( 1 + item.vat / 100), 2) }, 0);
@@ -814,6 +838,13 @@ block script
             }
           })
         },
+        _update_discount_input(){
+          if (this.model.discount_rate > 0){
+            this.show_discount_percent = true;
+          }else if (this.model.discount > 0){
+            this.show_discount_percent = false;
+          }
+        },
         _read: function(id){
           var self = this;
           if (this.recordId){
@@ -835,6 +866,7 @@ block script
                   self.dl_req.form.address = record.supplier_address;
                   self.spendable = self.model.spendables;
                 }
+                this._update_discount_input();
               }else{
               }
             }, res => {
@@ -860,6 +892,7 @@ block script
             res.data.status = 1;
             self.model = res.data;
             self.recordId = 0;
+            self._update_discount_input();
           }).catch(res => {
             
           })
