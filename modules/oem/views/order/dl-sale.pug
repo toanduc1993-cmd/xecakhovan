@@ -28,7 +28,10 @@
                     td {{item.code}}
                     td {{item.name}}
                     td {{item.owner_name}}
-                    td {{item.order_code}}: {{item.ordered_product_name}}
+                    td 
+                      span(v-for="o in item.orders")
+                        | {{o.order_code}} - {{o.ordered_product_name}}: {{o.order_quantity}}
+                        br
                     td {{item.expected_delivery | date}}
                     td.text-right 
                       | {{item.qty_base | number}}

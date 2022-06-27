@@ -113,7 +113,7 @@ class PUSourceOEM extends Model {
         return map;
     }
 
-    async search(domains){
+    async search(domains, opts){
         const owner = false;
         let options = {
             joins: [],
@@ -134,11 +134,20 @@ class PUSourceOEM extends Model {
                 products[r.product] = {
                     total: r.qty_base,
                     attrition: r.attrition,
+                    info: r,
+                    orders: []
                 }
             }else{
                 products[r.product].total += r.qty_base;
                 products[r.product].attrition += r.attrition;
             }
+            products[r.product].orders.push({
+                order_id: r.order_id,
+                order_code: r.code,
+                order_quantity: r.qty_base,
+                ordered_product_code: r.ordered_product_code,
+                ordered_product_name: r.ordered_product_name,
+            })
             items.push({
                 product: r.product,
                 code: r.product_code,
@@ -148,14 +157,16 @@ class PUSourceOEM extends Model {
                 unit_name: r.unit_name,
                 qty_base: r.qty_base,
                 attrition: r.attrition,
-                order_id: r.order_id,
-                order_code: r.code,
-                order_quantity: r.qty_base,
                 owner_name: r.owner_name,
                 owner: r.owner,
                 expected_delivery: r.expected_delivery,
-                ordered_product_code: r.ordered_product_code,
-                ordered_product_name: r.ordered_product_name,
+                orders: [{
+                    order_id: r.order_id,
+                    order_code: r.code,
+                    order_quantity: r.qty_base,
+                    ordered_product_code: r.ordered_product_code,
+                    ordered_product_name: r.ordered_product_name,
+                }]
             });
         };
         let keys = Object.keys(products);
@@ -168,6 +179,27 @@ class PUSourceOEM extends Model {
             instocks = await this.count_instock(owner, keys);
             purchasing = await this.count_purchasing(owner, keys);
         }
+        if (opts.group_product){
+            items = [];
+            for(let key of keys){
+                let r = products[key].info;
+                items.push({
+                    product: r.product,
+                    code: r.product_code,
+                    name: r.product_name,
+                    cogs: r.cogs,
+                    unit: r.unit,
+                    unit_name: r.unit_name,
+                    qty_base: products[key].total,
+                    attrition: products[key].attrition,
+                    orders: products[key].orders,
+                    owner_name: r.owner_name,
+                    owner: r.owner,
+                    expected_delivery: r.expected_delivery,
+                })
+            }
+        }
+
         for(let l of items){
             let ins = instocks.find(i => i.product == l.product && i.owner == l.owner);
             l.instock = ins ? ins.quantity : 0;
