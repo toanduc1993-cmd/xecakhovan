@@ -119,7 +119,6 @@ class PUSource extends Model {
         let products = {};
         let items = [];
         for(let r of rs){
-            console.log('hcg', r)
             if (!products[r.product]){
                 products[r.product] = {
                     total: r.qty_base
