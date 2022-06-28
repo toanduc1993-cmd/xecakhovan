@@ -586,7 +586,7 @@ class PurchaseOrder extends Model {
                         new_line.price = line.price;
                         await OrderLine.write(new_line, {_client});
                     }
-                    await OrderLine.write(this._original, {_client});
+                    await OrderLine.write(line._original, {_client});
                 }
             }
 
