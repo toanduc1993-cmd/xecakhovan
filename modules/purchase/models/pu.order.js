@@ -543,6 +543,27 @@ class PurchaseOrder extends Model {
         let _client = await this.pool.connect();
         try{
             await _client.query("BEGIN");
+            //tach dong trong don mua neu can thiet.
+            for(let line of lines){
+                if (line._original.price != line.price){
+                    if (line.quantity == line._original.quantity){
+                        line._original.price = line.price;
+                    }else{
+                        //just update the quantity
+                        line._original.quantity -= line.quantity;
+
+                        //new price will be in new line
+                        let new_line = Object.assign({}, line._original);
+                        delete new_line.id;
+                        new_line.quantity = line.quantity;
+                        new_line.price = line.price;
+                        let rs = await OrderLine.write(new_line, {_client});
+                        line.order_line_id = rs.id;
+                    }
+                    await OrderLine.write(line._original, {_client});
+                }
+            }
+
             let inv = await Inventory.write({
                 owner: order.owner,
                 reference: order.code,
@@ -569,26 +590,6 @@ class PurchaseOrder extends Model {
                 operation: Inventory.operations.RECEIVE.id,
                 planned_date: opts.expected_delivery,
             }, {_client});
-
-            //tach dong trong don mua neu can thiet.
-            for(let line of lines){
-                if (line._original.price != line.price){
-                    if (line.quantity == line._original.quantity){
-                        line._original.price = line.price;
-                    }else{
-                        //just update the quantity
-                        line._original.quantity -= line.quantity;
-
-                        //new price will be in new line
-                        let new_line = Object.assign({}, line._original);
-                        delete new_line.id;
-                        new_line.quantity = line.quantity;
-                        new_line.price = line.price;
-                        await OrderLine.write(new_line, {_client});
-                    }
-                    await OrderLine.write(line._original, {_client});
-                }
-            }
 
             if (order.discount_rate > 0){
                 let discount = utils.round(order.discount_rate * order.total_cost / 100, DISCOUNT_PRECISION);
