@@ -118,6 +118,11 @@ block main
                       each t in payment_methods
                         option(value=t.id) #{t.text}
                   .form-group
+                    label Loại
+                    select.form-control(type='text', v-model="model.type")
+                      option(value="OEM") Mua thành phẩm
+                      option(value="OEM_MATERIALS") Mua vật tư
+                  .form-group
                     label Tạo bởi 
                       strong {{model.created_by}} 
                       | lúc 
@@ -682,6 +687,7 @@ block script
         dlsale_select(item){
           if (item.selected) return;
           item.selected = true;
+          this.model.type = "OEM_MATERIALS";
           this.model.lines.push({
             price: 0, selected: false, product: item.product, 
             quantity: item.qty_base,
