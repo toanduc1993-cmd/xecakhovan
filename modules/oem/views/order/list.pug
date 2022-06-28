@@ -129,7 +129,7 @@ block script
           get_return_orders: true,
           get_columns: true,
         },
-        domains: [['type', '=', 'OEM']],
+        domains: ['|',['type', '=', 'OEM'], ['type', '=', 'OEM_MATERIALS']],
         search_fields: ['pu_order.code', 'owner.name'],
         custom_search: [{label: "Sản phẩm", field: 'product', value: '', operator: 'iLIKE', ops_type: 'other', ops: ['iLIKE']}],
         modelId: '#{modelId}',
