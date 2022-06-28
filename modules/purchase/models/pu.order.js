@@ -528,6 +528,7 @@ class PurchaseOrder extends Model {
                 throw new Error('Số lượng vượt quá số lượng trong đơn hàng');
             }
             let order_line = await OrderLine.findById(line.order_line_id);
+            line._original = order_line;
             if (line.unit_id != order_line.unit){
                 throw new Error('Invalid Data'); //should never happen
             }
@@ -535,7 +536,6 @@ class PurchaseOrder extends Model {
                 if (!this._user_can(auth.CHANGE_REQUEST_PRICE)){
                     throw new Error('Bạn không được phép đổi giá')
                 }
-                line._original = order_line;
             }
         }
         let supplier = await Supplier.findById(order.supplier);
