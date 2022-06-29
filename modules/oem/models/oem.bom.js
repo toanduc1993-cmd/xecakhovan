@@ -11,7 +11,8 @@ class OEMBillOfMaterials extends Model {
             id: {pk: true, datatype: "serial", label: "ID"},
             product: {datatype: DATATYPES.INTEGER, required, label: 'Thành phẩm', relationship: {model: 'product', ondelete: 'CASCADE'}},
             material: {datatype: DATATYPES.INTEGER, required, label: 'Vật tư', relationship: {model: 'product', ondelete: 'CASCADE'}},
-            quantity: {datatype: DATATYPES.DECIMAL, required, label: 'Số lượng'},
+            finished_qty: {datatype: DATATYPES.DECIMAL, required, label: 'Số lượng thành phẩm', default: 1},
+            quantity: {datatype: DATATYPES.DECIMAL, required, label: 'Số lượng vật tư'},
             attrition: {datatype: DATATYPES.PERCENT, required, label: 'Hao hụt (%)'},
         }, db);
         this._unique = ['product', 'material'];
@@ -43,7 +44,10 @@ class OEMBillOfMaterials extends Model {
                     fields: ['*', 'material.code', 'material.name']
                 });
                 line.materials = materials.map(m => {
-                    let quantity = round(m.quantity * line.qty_base, 2);
+                    if (!m.finished_qty){
+                        m.finished_qty = 1;
+                    }
+                    let quantity = round(m.quantity * line.qty_base / m.finished_qty, 2);
                     return {
                         code: m.material_code,
                         name: m.material_name,

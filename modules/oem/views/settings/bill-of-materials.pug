@@ -65,7 +65,7 @@ block main
                         td(@click="edit(item)").cursor-pointer {{item.product_name}}
                         td(@click="edit(item)").cursor-pointer {{item.material_code}}
                         td(@click="edit(item)").cursor-pointer {{item.material_name}}
-                        td(@click="edit(item)").cursor-pointer.text-right {{item.quantity | number}}
+                        td(@click="edit(item)").cursor-pointer.text-right {{item.quantity | number}} / {{item.finished_qty | number}}
                         td(@click="edit(item)").cursor-pointer.text-right {{item.attrition | number}}%
   
   el-dialog(:visible.sync="fdialog.visible", :title="fdialog.title")
@@ -79,9 +79,13 @@ block main
         .col-10
           model-search(model='product', label="display_name", v-model="fdialog.form.material")
       .form-group.row
-        label.col-2.col-form-label Số lượng
+        label.col-2.col-form-label Số lượng vật tư
         .col-10
           cleave.form-control(numeral="true", vnstyle='true', v-model="fdialog.form.quantity")
+      .form-group.row
+        label.col-2.col-form-label Số lượng thành phẩm
+        .col-10
+          cleave.form-control(numeral="true", vnstyle='true', v-model="fdialog.form.finished_qty")
       .form-group.row
         label.col-2.col-form-label Tỉ lệ hao hụt (%)
         .col-10
@@ -127,7 +131,7 @@ block script
       methods: {
         create: function(){
           this.fdialog.title = "Thêm sản phẩm";
-          this.fdialog.form = { product: this.product, material: 0, quantity: 0, attrition: 0 };
+          this.fdialog.form = { product: this.product, material: 0, quantity: 0, attrition: 0, finished_qty: 1 };
           this.fdialog.visible = true;
         },
         save: function(more){
@@ -155,7 +159,8 @@ block script
             product: item.product, 
             material: item.material,
             quantity: item.quantity,
-            attrition: item.attrition
+            attrition: item.attrition,
+            finished_qty: item.finished_qty,
           };
           this.fdialog.visible = true;
         },

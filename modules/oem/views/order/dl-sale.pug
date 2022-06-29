@@ -30,12 +30,12 @@
                     td {{item.owner_name}}
                     td 
                       span(v-for="o in item.orders")
-                        | {{o.order_code}} - {{o.ordered_product_name}}: {{o.order_quantity}}
+                        | {{o.order_code}} - {{o.ordered_product_name}}: {{o.order_quantity | number}}
                         br
                     td {{item.expected_delivery | date}}
                     td.text-right 
-                      | {{item.qty_base | number}}
-                    td.text-right {{item.attrition | number}}
+                      | {{item.qty_original | number}}
+                    td.text-right {{item.qty_base * item.attrition_rate / 100 | number}}
                     td.text-right 
                       span(class="kt-badge kt-badge--inline", :class="dlsale_badge(item)")
                         | {{item.instock | number}}
@@ -43,6 +43,10 @@
                     td {{$fn.format.number(item.purchasing.qty_base)}}
                       span(v-for="o in item.purchasing.orders") <br/> {{o.code}} ({{$fn.format.number(o.quantity)}})
                     td 
-                      a(@click="dlsale_select(item)", href="javascript:;") Chọn
+                      .input-group
+                        input.form-control(type="text", v-model="item.qty_base")
+                        .input-group-append 
+                          button.btn.btn-primary(type="button", @click="dlsale_select(item)") Chọn
+
       .modal-footer
         button.btn.btn-default(type='button', data-dismiss='modal') Đóng

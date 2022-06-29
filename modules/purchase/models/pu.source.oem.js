@@ -17,9 +17,9 @@ class PUSourceOEM extends Model {
         return `${this.tableName} AS
         SELECT 
             m.material as product, 
-            l.qty_base * m.quantity as quantity, 
-            l.qty_base * m.quantity as qty_base, 
-            l.qty_base * m.attrition / 100 as attrition, 
+            l.qty_base * m.quantity / m.finished_qty as quantity, 
+            l.qty_base * m.quantity / m.finished_qty as qty_base, 
+            l.qty_base * m.quantity * m.attrition / (100 * m.finished_qty) as attrition, 
             l.order_id, 
             o.code, 
             product.code as product_code, 
@@ -31,7 +31,8 @@ class PUSourceOEM extends Model {
             o.expected_delivery as expected_delivery,
             product.cogs as cogs,
             fp.code as ordered_product_code,
-            fp.name as ordered_product_name
+            fp.name as ordered_product_name,
+            m.attrition as attrition_rate
         FROM pu_order_line AS l
         JOIN pu_order AS o ON l.order_id = o.id
         LEFT JOIN oem_bill_of_materials AS m ON l.product = m.product
@@ -157,6 +158,7 @@ class PUSourceOEM extends Model {
                 unit_name: r.unit_name,
                 qty_base: r.qty_base,
                 attrition: r.attrition,
+                attrition_rate: r.attrition_rate,
                 owner_name: r.owner_name,
                 owner: r.owner,
                 expected_delivery: r.expected_delivery,
@@ -196,11 +198,13 @@ class PUSourceOEM extends Model {
                     owner_name: r.owner_name,
                     owner: r.owner,
                     expected_delivery: r.expected_delivery,
+                    attrition_rate: r.attrition_rate,
                 })
             }
         }
 
         for(let l of items){
+            l.qty_original = l.qty_base;
             let ins = instocks.find(i => i.product == l.product && i.owner == l.owner);
             l.instock = ins ? ins.quantity : 0;
             let pur_orders = purchasing.raw.filter(p => p.owner == l.owner && p.product == l.product)
