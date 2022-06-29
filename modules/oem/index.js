@@ -13,6 +13,7 @@ var root = {
     router: core.Router(),
     models: [
         'oem.bom',
+        'pu.source.sale',
     ]
 };
 root.install = async function(db){

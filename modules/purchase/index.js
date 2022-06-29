@@ -29,7 +29,6 @@ var root = {
         'pu.liability',
         'pu.liability.line',
         'pu.source.sale',
-        'pu.source.oem',
     ]
 };
 root.install = async function(db){
