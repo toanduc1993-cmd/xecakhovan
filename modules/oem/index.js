@@ -14,6 +14,7 @@ var root = {
     models: [
         'oem.bom',
         'pu.source.oem',
+        'oem.report01',
     ]
 };
 root.install = async function(db){
