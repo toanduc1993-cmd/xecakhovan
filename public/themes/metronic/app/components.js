@@ -398,7 +398,7 @@ Vue.component('model-search', {
   data: function () {
     var val = {};
     if (this.value) {
-        val.id = this.value;
+        val[this.valueKey] = this.value;
     }
     return {
         busy: false,
@@ -414,19 +414,22 @@ Vue.component('model-search', {
   },
   watch: {
     value: function(val){
-      if (this.val.id == val) return;
+      if (this.val[this.valueKey] == val) return;
       this.remoteSearch("", [[this.valueKey, "=", val]]);
-      this.val = {id: val}
+      this.val = {}
+      this.val[this.valueKey] = val;
     },
     domains: function(val){
       if (this.domains == val) return;
       this.domains = val;
-      this.model = {id: 0};
+      this.model = {};
+      this.model[this.valueKey] = 0;
       this.remoteSearch();
     },
     args: function(val){
       if (this.args == val) return;
-      this.model = {id: 0};
+      this.model = {};
+      this.model[this.valueKey] = 0;
       this.remoteSearch();
     },
   },
