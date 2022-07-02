@@ -138,7 +138,7 @@ block main
                         option(value=t.id) #{t.text}
                   .form-group 
                     label Phụ trách
-                    model-search(model="user", key-value="party_id", v-model="model.support", label="name")
+                    model-search(model="user", value-key="party_id", v-model="model.support", @change="console.log", label="name")
                   .form-group
                     label Trạng thái
                     select.form-control(type='text', v-model="model.status", disabled)
