@@ -435,7 +435,7 @@ Vue.component('model-search', {
       this.$emit('blur', ev);
     },
     onChange: function () {
-      this.$emit('input', this.val.id);
+      this.$emit('input', this.val[this.valueKey]);
       this.$emit('change', this.val, this.model);
     },
     focus(){
