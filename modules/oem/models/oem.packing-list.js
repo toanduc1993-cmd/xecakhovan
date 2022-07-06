@@ -78,13 +78,12 @@ class OEMPackingList extends Model {
                     line._source_id = arrived.id;
                     //convert quantity to unit
                     if (arrived.unit == line.unit_id){
-                        if (arrived.quantity < line.max){
-                            line.quantity = arrived.quantity;
-                            
+                        if (arrived.qty_available < line.max){
+                            line.quantity = arrived.qty_available;
                         }
                     }else{
                         let unit = await Unit.findById(arrived.unit);
-                        let qty_base = await Unit.to_base_quantity(unit, arrived.quantity);
+                        let qty_base = await Unit.to_base_quantity(unit, arrived.qty_available);
                         let quantity = await Unit.to_unit_quantity(line.unit_obj, qty_base);
                         if (quantity < line.max){
                             line.quantity = quantity;
