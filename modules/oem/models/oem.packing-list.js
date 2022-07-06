@@ -38,7 +38,9 @@ class OEMPackingList extends Model {
         }
         let order = await Order.first([
             ['type', 'STARTS', 'OEM'],
-            ['status', 'IN', [30, 40]], ['id', '>', after]]);
+            ['status', 'IN', [30, 40]], ['id', '>', after]], {
+                order_by: ['id', 'asc']
+            });
         if (order){
             const Lia = this.db.getModel('pu.liability.line');
             const Unit = this.db.getModel('res.unit');
