@@ -113,7 +113,9 @@ class OEMPackingList extends Model {
             let product = await Product.findOne([['code', '=', args.product_code]]);
             args.product = product.id;
         }
-        if (!args.qty_available){
+        if (args.id){
+            delete args.qty_available;
+        }else{
             args.qty_available = args.quantity;
         }
         return super._import(args, opts);
