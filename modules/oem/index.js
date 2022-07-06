@@ -15,6 +15,8 @@ var root = {
         'oem.bom',
         'pu.source.oem',
         'oem.report01',
+        'oem.packing-list',
+        'oem.packing-list.po-line',
     ]
 };
 root.install = async function(db){
@@ -80,6 +82,7 @@ rt.get('oem-get', '/:folder/:file', function(req, res, next){
 rt.build(root.router);
 nav.register([
     {parent: 'root', id: 'oem-orders', url: "oem-orders", text: 'Đơn mua', p: p.VIEW_ORDER},
+    {parent: 'root', id: 'oem-packing-list', url: "oem-get", text: 'Nhập hàng về', p: p.VIEW_ORDER, params: {folder: 'packing-list', file: 'list'}},
     {parent: 'root', id: 'oem-setting', url: "#", text: 'Cài đặt', p: p.MANAGE, 
         children: [
             {text: 'Định mức vật tư', id: 'oem-setting-bom', url: 'oem-get', params: {folder: 'settings', file: 'bill-of-materials'}},

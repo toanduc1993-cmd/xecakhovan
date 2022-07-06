@@ -1,0 +1,298 @@
+extends /layout 
+block vars
+  - var title  = "Hàng về"
+  - var modelId = "oem.packing-list"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      search-box(model=modelId, v-model="domains", 
+      :search-fields="search_fields" daterange='created_at', ref="searchbox")
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        button.btn.btn-success(@click="get_next_order", title="Yêu cầu nhập kho")
+          | Yêu cầu nhập kho
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="_export")
+                  i.kt-nav__link-icon.flaticon2-download-symbol
+                  span.kt-nav__link-text Export
+              li.kt-nav__item
+                a.kt-nav__link(href=url('common-import', {model: 'oem.packing-list'}))
+                  i.kt-nav__link-icon.flaticon2-layers-1
+                  span.kt-nav__link-text Import
+              li.kt-nav__separator
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="remove")
+                  i.kt-nav__link-icon.flaticon2-trash
+                  span.kt-nav__link-text Delete
+
+block main
+  .row
+    .col-md-12
+      datasource(model=modelId, ref="datasource", :domains="domains", :options="options")
+        template(v-slot:default="data")
+          .kt-portlet#table_main
+            .kt-portlet__head
+              .kt-portlet__head-label
+                h3.kt-portlet__head-title #{title}
+                  small Hiện thị {{data.meta.display_from}}-{{data.meta.display_to}} trong tổng số {{data.meta.total}} phiếu
+              .kt-portlet__head-toolbar 
+                .kt-portlet__head-actions
+                  //- a.btn.btn-clean.btn-sm.btn-icon.btn-icon-md(href="javascript:;", @click="open_setting") 
+                  //-   i.flaticon-more-1
+            .kt-portlet__body.kt-portlet__body--fit
+              .kt-section
+                .kt-section__content.my-datatable
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th(width="50px")
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
+                            span
+                        th(is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
+                        th() Sản phẩm 
+                        th() Số lượng 
+                        th Đơn vị tính
+                        th Còn lại
+                    tbody
+                      tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                        td 
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="item.selected")
+                            span
+                        td() {{item.code}}
+                        td() {{item.product_code}}.{{item.product_name}}
+                        td() {{item.quantity | number}}
+                        td() {{item.unit_display_name}}
+                        td {{item.qty_available | number}}
+  #dl_req.modal(data-backdrop='static', aria-hidden='false')
+    .modal-dialog.modal-xl
+      .modal-content
+        .modal-header
+          h5.modal-title Tạo yêu cầu nhập kho/vận đơn
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+          h3.kt-section__title Thông tin đơn hàng
+          div 
+            .form-group.row
+              label.col-lg-3.col-form-label Đơn hàng
+              .col-lg-3
+                input.form-control(readonly, type="text", :value="dl_req.order.code")
+              .col-lg-6
+                textarea.form-control(readonly, :value="dl_req.order.notes")
+            .form-group.row
+              label.col-lg-3.col-form-label Mã tham chiếu
+              .col-lg-3
+                input.form-control(readonly, type="text", :value="dl_req.order.reference")
+              label.col-lg-2.col-form-label Chủ hàng
+              .col-lg-4
+                input.form-control(type="text", readonly, :value="dl_req.order.owner_name")
+          h3.kt-section__title Chọn hàng hóa và số lượng
+          div
+            table.table.table-striped.table-hover.table-bordered
+              thead.my-datatable__head
+                tr.heading(role='row')
+                  th()
+                    
+                  th STT
+                  th(style="min-width: 230px;") Sản phẩm
+                  th() Số lượng
+                  th() ĐVT 
+                  th Số lượng yêu cầu
+                  th Giá vốn
+                  th() Đơn giá 
+                  th() Giảm giá 
+                  th() Giảm giá (%)
+                  th() VAT (%)
+                  th() Thành tiền 
+              tbody
+                template(v-for="item,index in dl_req.form.lines")
+                  tr
+                    td
+                      label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                        input(type="checkbox", v-model="item.selected")
+                        span
+                    td {{index+1}}
+                    td 
+                      a(:href="product_url(item.product)", target="_blank") {{item.code}}.{{item.name}}
+                    td.text-right {{$fn.format.number(item.max)}}
+                    td {{item.unit}}
+                    td.editable 
+                      cleave(numeral="true", v-model="item.quantity").text-right
+                    td.text-right {{$fn.format.money(item.product_cogs)}}
+                    td.editable 
+                      cleave(numeral="true", v-model="item.price").text-right
+                    td.text-right {{$fn.format.money(item.discount)}}
+                    td.text-right {{$fn.format.number(item.discount_rate)}}
+                    td.text-right {{$fn.format.number(item.vat)}}
+                    td.text-right {{$fn.format.money(cost(item))}}
+              tbody
+                tr
+                  td
+                  td(colspan="7")
+                    strong Tổng giá trị hàng hóa
+                  td
+                  td
+                  td
+                  td.text-right
+                    strong {{$fn.format.money(req_total_cost)}}
+          h3.kt-section__title Nhập kho
+          .form-group.row
+            label.col-lg-3.col-form-label Kho nhập
+            .col-lg-6
+              model-select(model="wh.warehouse", label="name", v-model="dl_req.form.destination", :domains="dl_req.source_domains")
+          .form-group.row
+            label.col-lg-3.col-form-label Ngày dự kiến
+            .col-lg-6
+              date-picker(v-model="dl_req.form.expected_delivery")
+          h3.kt-section__title Vận đơn 
+          .form-group.row
+            label.col-lg-3.col-form-label
+            .col-lg-6
+              label
+                div
+                  label.kt-checkbox.kt-checkbox--brand
+                    input.form-control(type="checkbox", v-model="dl_req.form.create_tporder")
+                    | Tạo vận đơn
+                    span
+          .form-group.row
+            label.col-lg-3.col-form-label Địa chỉ lấy hàng
+            .col-lg-6
+              address-input(v-model="dl_req.form.address")
+          .form-group.row
+            label.col-lg-3.col-form-label Thời gian lấy
+            .col-lg-6
+              el-select(v-model="dl_req.form.planned_time", filterable, allow-create)
+                el-option(value="Sáng")
+                el-option(value="Chiều")
+                el-option(value="Giờ hành chính")
+        .modal-footer
+          button.btn.btn-primary(type='button', @click="dl_req_create") Tạo 
+          button.btn.btn-default(type='button', data-dismiss='modal') Hủy
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  link(rel='stylesheet', href='/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.css')
+block script
+  include /components/searchBox
+  include /components/addressInput
+  script(src="/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.js")
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script.
+    var templateModel = { };
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        options: {
+          includes: ['product', 'unit'],
+          fields: ['*', 'product.code', 'product.name', 'unit.display_name'],
+        },
+        domains: [['qty_available', '>', 0]],
+        search_fields: ['code', 'product.code', 'product.name'],
+        modelId: '#{modelId}',
+        modal: {
+          title: "",
+          _origin: null,
+          form: Object.assign({}, templateModel)
+        },
+        dl_req: {
+          form: {
+            destination: 0, create_tporder: true, address: 0, planned_time: '',
+            expected_delivery: null,
+            lines: [],
+          },
+          order: {},
+          source_domains: [['type', '=', 'warehouse']],
+        },
+      },
+      computed: {
+        req_total_cost(){
+          return this.dl_req.form.lines.reduce((prev, item) => { 
+            return prev + $fn.round(item.quantity * (item.price -item.discount) * ( 1 + item.vat / 100), 2) 
+            }, 0);
+        },
+      },
+      created: function(){
+      },
+      mounted: function(){
+        
+      },
+      methods: {
+        get_next_order(){
+          this.$execute('oem.packing-list', 'get_next_order', []).then(res => {
+            if (res.body.ok){
+              if (res.body.result == null){
+                 toastr.error('Không có đơn hàng có thể yêu cầu nhập kho');
+                 $('#dl_req').modal('hide');
+                 return;
+              }
+              let {order, lines} = res.body.result;
+              this.dl_req.form.destination = order.destination;
+              this.dl_req.form.expected_delivery = order.expected_delivery;
+              this.dl_req.form.lines = lines;
+              this.dl_req.order = order;
+              $('#dl_req').modal('show');
+            }else{
+              throw new Error(res.body.message);
+            }
+          }).catch(e => {
+            toastr.error('Error: ' + e.message);
+          })
+        },
+        dl_req_create(){
+          if (!this.dl_req.form.destination){
+            return toastr.error('Chưa chọn kho')
+          }
+          if (this.dl_req.form.create_tporder && !this.dl_req.form.address){
+            return toastr.error('Chưa chọn địa chỉ')
+          }
+
+          if (this.busy) return;
+          this.busy = true;
+          let lines = this.dl_req.form.lines.filter(l => l.selected && l.quantity > 0);
+          this.dl_req.form.lines = lines;
+          let vm = this;
+          this.$execute(this.modelId, 'create_request', [this.dl_req.order.id, this.dl_req.form]).then(res => {
+            vm.busy = false;
+            if (res.body.ok){
+              toastr.success('Thành công');
+              this.get_next_order(this.dl_req.order.id);
+            }else{
+              toastr.error(res.body.message);
+            }
+          }, res => {
+            toastr.error('Error');
+            vm.busy = false;
+          })
+        },
+        search: function(){
+          this.$refs.datasource.read();
+        },
+        _export: function(){
+          this.$refs.datasource.export();
+        },
+        remove: function(){
+          this.$refs.datasource.remove();
+        },
+        url(item){
+          return '#{url("oem-orders-form")}?id=' + item.id;
+        },
+        edit: function(item){
+          location.href = '#{url("oem-orders-form")}?id=' + item.id;
+        },
+        product_url(id){
+          return `#{url("product-view")}?id=${id}`;
+        },
+        cost(item){
+          return $fn.round(item.quantity * (item.price -item.discount) * ( 1 + item.vat / 100), 2);
+        },
+      }
+    });

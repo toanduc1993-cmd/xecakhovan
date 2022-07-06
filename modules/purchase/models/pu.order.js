@@ -479,9 +479,7 @@ class PurchaseOrder extends Model {
         }
         return records;
     }
-
-    /** Tao yeu cau nhap kho */
-    async create_request(id, opts){
+    async _create_request(id, opts){
         opts = opts || {};
         const Inventory = this.db.getModel('wh.inventory', this.context);
         const TpOrder = this.db.getModel("tp.order", this.context);
@@ -540,9 +538,8 @@ class PurchaseOrder extends Model {
         }
         let supplier = await Supplier.findById(order.supplier);
 
-        let _client = await this.pool.connect();
+        let _client = opts._client;
         try{
-            await _client.query("BEGIN");
             //tach dong trong don mua neu can thiet.
             for(let line of lines){
                 if (line._original.price != line.price){
@@ -690,11 +687,23 @@ class PurchaseOrder extends Model {
                 //map
                 await SaleTpOrder.write({id: tpo.id, purchase_order: order.id}, {_client});
             }
+            return order;
+        }catch(e){
+            throw e;
+        }
+    }
+    /** Tao yeu cau nhap kho */
+    async create_request(id, opts){
+        opts = opts || {};
+        let _client = await this.pool.connect();
+        opts._client = _client;
+        try{
+            await _client.query("BEGIN");
+            let order = await this._create_request(id, opts);
             await _client.query("COMMIT");
             _client.emit('committed');
             return order;
         }catch(e){
-            console.log(e);
             await _client.query("ROLLBACK");
             throw e;
         } finally {

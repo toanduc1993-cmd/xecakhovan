@@ -1,0 +1,176 @@
+const core = require('template-core');
+const {DATATYPES, Model} = core.models;
+const {round} = core.utils;
+
+const auth = require('../auth');
+const required = true;
+
+class OEMPackingList extends Model {
+    constructor(db){
+        super("oem_packing_list", {
+            id: {pk: true, datatype: DATATYPES.BIG_SERIAL, label: "ID"},
+            code: {datatype: DATATYPES.STRING, required, label: "Mã hàng về"},
+            product: {datatype: DATATYPES.INTEGER, required, label: 'Sản phẩm', relationship: {model: 'product', ondelete: 'CASCADE'}},
+            quantity: {datatype: DATATYPES.DECIMAL, required, label: 'Số lượng'},
+            qty_available: {datatype: DATATYPES.DECIMAL, required, label: 'Số lượng còn lại'},
+            unit: {datatype: DATATYPES.INTEGER, required, label: "Đơn vị", relationship: {model: 'res.unit'}},
+        }, db);
+    }
+
+    permissions(){
+        return {
+            write: auth.MANAGE.id,
+            read: auth.MANAGE.id,
+            get_next_order: auth.VIEW_ORDER.id,
+            create_request: auth.REQUEST_INV.id,
+        }
+    }
+
+    async get_next_order(after){
+        let has_product = await this.count([['qty_available', '>', 0]]);
+        if (has_product == 0){
+            //no more product.
+            return null;
+        }
+        const Order = this.db.getModel('pu.order', this.context);
+        if (!after){
+            after = 0;
+        }
+        let order = await Order.first([
+            ['type', 'STARTS', 'OEM'],
+            ['status', 'IN', [30, 40]], ['id', '>', after]]);
+        if (order){
+            const Lia = this.db.getModel('pu.liability.line');
+            const Unit = this.db.getModel('res.unit');
+
+            let data = await Order.read([['id', '=', order.id]]);
+            data = data[0];
+            let created = await Lia.count_created(order.id);
+            let lines = data.lines.map(l => {
+              let c = created.find(line => line.id == l.id);
+              let quantity = parseFloat(l.quantity);
+              if (c){
+                quantity = round(quantity - c.quantity, 2);
+              }
+              return {
+                selected: true,
+                product: l.product,
+                unit_obj: l.unit_obj,
+                code: l.product_code,
+                name: l.product_name,
+                vat: l.vat,
+                quantity,
+                price: l.price,
+                discount: l.discount,
+                discount_rate: l.discount_rate,
+                unit: l.unit_display_name,
+                unit_id: l.unit,
+                order_line_id: l.id,
+                max: quantity,
+              }
+            }).filter(l => l.quantity > 0);
+            for(let line of lines){
+                let arrived = await this.first([['product', '=', line.product], ['qty_available', '>', 0]]);
+                if (arrived){
+                    line._source = arrived.code;
+                    line._source_id = arrived.id;
+                    //convert quantity to unit
+                    if (arrived.unit == line.unit_id){
+                        if (arrived.quantity < line.max){
+                            line.quantity = arrived.quantity;
+                            
+                        }
+                    }else{
+                        let unit = await Unit.findById(arrived.unit);
+                        let qty_base = await Unit.to_base_quantity(unit, arrived.quantity);
+                        let quantity = await Unit.to_unit_quantity(line.unit_obj, qty_base);
+                        if (quantity < line.max){
+                            line.quantity = quantity;
+                        }
+                    }     
+                }else{
+                    line.quantity = 0;
+                }
+            }
+            lines = lines.filter(l => l.quantity > 0);
+            if (lines.length > 0){
+                return {
+                    order: data,
+                    lines,
+                };
+            }else{
+                return this.get_next_order(order.id);
+            }
+        }else{
+            //no order
+            return null;
+        }
+    }
+
+    async _import(args, opts){
+        const Product = this.db.getModel('product');
+        if (args.product_code && !args.product){
+            let product = await Product.findOne([['code', '=', args.product_code]]);
+            args.product = product.id;
+        }
+        if (!args.qty_available){
+            args.qty_available = args.quantity;
+        }
+        return super._import(args, opts);
+    }
+
+    importable_fields(){
+        let fields = super.importable_fields();
+        return fields.concat([
+            {field: 'product_code', label: "Mã SP", required: false}
+        ])
+    }
+    async _update_available(client, id, quantity){
+        quantity = round(quantity, 2);
+        let rs = await client.query({
+            text: `UPDATE ${this.tableName} SET qty_available=qty_available+$2 WHERE id=$1 RETURNING qty_available, quantity`,
+            values: [id, quantity]
+        })
+        let row = rs.rows[0];
+        if (row){
+            if (row.qty_available < 0){
+                throw new Error('Số lượng không còn đủ');
+            }else if (row.qty_available > row.quantity){
+                throw new Error('Số lượng không hợp lệ');
+            }
+        }
+        return row;
+    }
+
+    async create_request(id, opts){
+        opts = opts || {};
+        const PO = this.db.getModel('pu.order', this.context);
+        const Map = this.db.getModel('oem.packing-list.po-line');
+        let _client = await this.pool.connect();
+        opts._client = _client;
+        try{
+            await _client.query("BEGIN");
+            let order = await PO._create_request(id, opts);
+            for(let line of opts.lines){
+                await Map.write({
+                    packing_list_id: line._source_id,
+                    po_line: line.order_line_id,
+                    quantity: line.quantity,
+                    unit: line.unit_id
+                }, {_client});
+                await this._update_available(_client, line._source_id, -line.quantity);
+            }
+            await _client.query("COMMIT");
+            _client.emit('committed');
+            return true;
+        }catch(e){
+            await _client.query("ROLLBACK");
+            throw e;
+        } finally {
+            //if the client is from options, do not release.
+            _client.release();
+        }
+    }
+}
+
+module.exports = OEMPackingList;
