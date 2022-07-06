@@ -258,6 +258,11 @@ block main
                 tr 
                   td Tổng giá trị
                   td {{total_cost | number}}
+            div
+              div(v-if="model.meta && model.meta.related")
+                h5 Phiếu nhập/xuất liên quan
+                a(:href="inv_url(inv)", target="_blank", v-for="inv in model.meta.related") {{inv.code}}
+
   #dl_history.modal(data-backdrop='static', aria-hidden='false')
     .modal-dialog.modal-lg
       .modal-content
@@ -1062,6 +1067,9 @@ block script
         },
         url_product: function(id) {
           return "#{url('product-view')}?id=" + id;
+        },
+        inv_url(item){
+          return `#{url("wh-inv-form", {operation: "auto"})}?id=${item.id}`;
         },
         //end methods
       }

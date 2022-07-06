@@ -1862,6 +1862,15 @@ class WhInventory extends Model {
                     inventory: inventories.id
                 }, {_client});
             }
+            if (!data.id && data.meta && data.meta.from_inv){
+                let source = await this.findById(data.meta.from_inv.id);
+                let meta = Object.assign({related: []}, source.meta);
+                meta.related.push({id: inventories.id, code: data.code});
+                await this._write({
+                    id: source.id,
+                    meta,
+                })
+            }
             if (should_commit){
                 await _client.query("COMMIT");
                 _client.emit('committed');
