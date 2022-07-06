@@ -156,6 +156,9 @@ class OEMPackingList extends Model {
             await _client.query("BEGIN");
             let order = await PO._create_request(id, opts);
             for(let line of opts.lines){
+                if (line.code == 'CK' || !line._source_id){
+                    continue;
+                }
                 await Map.write({
                     packing_list_id: line._source_id,
                     po_line: line.order_line_id,
