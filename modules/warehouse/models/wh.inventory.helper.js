@@ -17,13 +17,15 @@ async function get_materials(obj, id){
     for(let line of lines){
         let boms = await BOM.search([['product', '=', line.product]]);
         for(let bom of boms){
-            console.log(bom)
             let product = await Product.findById(bom.material);
-            console.log(product, 'product')
             let unit = await Product.get_base_unit(product.id);
+            if (!bom.finished_qty){
+                bom.finished_qty = 1;
+            }
+            let quantity = round(bom.quantity * line.qty_base / bom.finished_qty, 2);
             out_lines.push({
                 product: bom.material,
-                quantity: line.qty_base * bom.quantity,
+                quantity,
                 issue_code: 0,
                 product_code: product.code, 
                 product_name: product.name, 
@@ -33,7 +35,7 @@ async function get_materials(obj, id){
             if (!attrition[bom.material]){
                 attrition[bom.material] = 0;
             }
-            attrition[bom.material] += round(line.qty_base * bom.attrition / 100, 3);   
+            attrition[bom.material] += round(quantity * bom.attrition / 100, 3);   
         }
     }
     for(let product of Object.keys(attrition)){
