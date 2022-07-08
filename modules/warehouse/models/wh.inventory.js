@@ -1632,6 +1632,10 @@ class WhInventory extends Model {
             await History.write(history);
             let lines = await Line.search([['inventory', '=', inv.id]]);
             for(let line of lines){
+                if (line.status != this.line_status.NEW.id &&
+                    line.status != this.line_status.SHIPPABLE.id){
+                    throw new Error('Không thể hủy dòng ở trạng thái hiện tại');
+                }
                 await Line._write({id: line.id, status: this.line_status.CANCELED.id});
             }
             return {

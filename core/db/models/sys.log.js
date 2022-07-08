@@ -3,11 +3,11 @@ const {Model, DATATYPES} = require('./base');
 class SysLog extends Model {
     constructor(db){
         super("sys_log", {
-            id: {pk: true, datatype: DATATYPES.BIG_SERIAL},
-            username: {datatype: DATATYPES.STRING, required: true},
-            category: {datatype: DATATYPES.STRING},
-            action: {datatype: DATATYPES.STRING, required: true},
-            objectid: {datatype: DATATYPES.INTEGER},
+            id: {pk: true, datatype: DATATYPES.BIG_SERIAL, label: "ID"},
+            username: {datatype: DATATYPES.STRING, required: true, label: "Username"},
+            category: {datatype: DATATYPES.STRING, label: "Category"},
+            action: {datatype: DATATYPES.STRING, required: true, label: "Action"},
+            objectid: {datatype: DATATYPES.INTEGER, label: "Object ID"},
             info: {datatype: DATATYPES.JSON}
         }, db)
         this.name = "sys.log";

@@ -7,63 +7,41 @@ block subheader
     .kt-subheader__main
       a.btn.btn-label-success.btn-bold(href=url('rp-get', {folder: 'basic', file: 'form'}))
         | Thêm
-    .kt-subheader__toolbar
-      .kt-subheader__wrapper
-        .dropdown.dropdown-inline()
-          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
-            | Actions
-          .dropdown-menu.dropdown-menu-right
-            ul.kt-nav
-              li.kt-nav__item
-                a.kt-nav__link(href='#', @click="_export")
-                  i.kt-nav__link-icon.flaticon2-download-symbol
-                  span.kt-nav__link-text Export
-              li.kt-nav__item
-                a.kt-nav__link(href='#')
-                  i.kt-nav__link-icon.flaticon2-layers-1
-                  span.kt-nav__link-text Import
-              li.kt-nav__separator
-              li.kt-nav__item
-                a.kt-nav__link(href='#', @click="remove")
-                  i.kt-nav__link-icon.flaticon2-trash
-                  span.kt-nav__link-text Delete
 
 block main
   .row
     .col-md-12
-      datasource(model=modelId, ref="datasource", :domains="domains", :options="options")
-        template(v-slot:default="data")
-          each group in groups
-            .kt-portlet
-              .kt-portlet__head
-                .kt-portlet__head-label
-                  h3.kt-portlet__head-title #{group}
-                .kt-portlet__head-toolbar 
-                  .kt-portlet__head-actions
-              .kt-portlet__body
-                .kt-section
-                  .kt-section__content
-                    .row
-                      .col(v-for="item in rplist(data.items, '"+group+"')")
-                        a.kt-app-grid(:href="url(item)")
-                          .kt-app__icon
-                            i(class='fa fa-chart-bar')
-                          .kt-app__name {{item.name}}
-          .kt-portlet
-            .kt-portlet__head
-              .kt-portlet__head-label
-                h3.kt-portlet__head-title #{group || 'Báo cáo khác'}
-              .kt-portlet__head-toolbar 
-                .kt-portlet__head-actions
-            .kt-portlet__body
-              .kt-section
-                .kt-section__content
-                  .row
-                    .col(v-for="item in rplist(data.items, null)")
-                      a.kt-app-grid(:href="url(item)")
-                        .kt-app__icon
-                          i(class='fa fa-chart-bar')
-                        .kt-app__name {{item.name}}
+      each group in groups
+        .kt-portlet
+          .kt-portlet__head
+            .kt-portlet__head-label
+              h3.kt-portlet__head-title #{group}
+            .kt-portlet__head-toolbar 
+              .kt-portlet__head-actions
+          .kt-portlet__body
+            .kt-section
+              .kt-section__content
+                .row
+                  .col(v-for="item in rplist(items, '"+group+"')")
+                    a.kt-app-grid(:href="url(item)")
+                      .kt-app__icon
+                        i(class='fa fa-chart-bar')
+                      .kt-app__name {{item.name}}
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title #{group || 'Báo cáo khác'}
+          .kt-portlet__head-toolbar 
+            .kt-portlet__head-actions
+        .kt-portlet__body
+          .kt-section
+            .kt-section__content
+              .row
+                .col(v-for="item in rplist(items, null)")
+                  a.kt-app-grid(:href="url(item)")
+                    .kt-app__icon
+                      i(class='fa fa-chart-bar')
+                    .kt-app__name {{item.name}}
                  
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
@@ -111,6 +89,8 @@ block script
         },
         domains: [],
         modelId: '#{modelId}',
+        perpage: 1000,
+        items: [],
       },
       computed: {
       },
@@ -126,13 +106,25 @@ block script
           return data.filter(d => d.group_label == group);
         },
         search: function(){
-          this.$refs.datasource.read();
-        },
-        _export: function(){
-          this.$refs.datasource.export();
-        },
-        remove: function(){
-          this.$refs.datasource.remove();
+          if (this.busy) return;
+          this.busy = true;
+          var vm = this;
+          this.$http.post('#{url("common-model-search")}', {
+            model: vm.modelId, 
+            domains: vm.domains, 
+            options: vm.options,
+            perpage: vm.perpage
+          }).then(function(res){
+            vm.allChecked = false;
+            vm.busy = false;
+            vm.items = res.body.data.map(i => {
+              i.selected = false;
+              return i;
+            })
+            vm.total = res.body.meta.total;
+          }, function(res){
+            vm.busy = false;
+          })
         },
         url(item){
           return '#{url("rp-get", {folder: "basic", file: "form"})}?id=' + item.id;

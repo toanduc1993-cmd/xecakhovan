@@ -317,7 +317,18 @@ tsvector_update_trigger(tsv, 'public.vn', name);
         return result;
     }
     
+
+    importable_fields(){
+        let fields = super.importable_fields();
+        return fields.concat([
+            {field: 'units', label: 'Đơn vị đóng gói (phân tách bằng dấu ",")', required: false}
+        ])
+    }
+
     async _import(args, opts){
+        if (args.units && typeof args.units === 'string'){
+            args.units = args.units.split(',').map(u => parseInt(u.trim())).filter(u => !!u);
+        }
         return this.write(args, opts);
     }
 }

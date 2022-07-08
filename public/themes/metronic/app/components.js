@@ -72,6 +72,8 @@ Vue.component('search-box', {
           case 'serial':
           case 'integer':
           case 'float':
+          case 'bigserial':
+          case 'bigint':
             return this.operators.number;
           case 'timestamptz': return this.operators.date;
           case 'text': return this.operators.string;
@@ -379,7 +381,7 @@ Vue.component('model-select', {
   }
 })
 Vue.component('model-search', {
-  template: '<el-select v-model="val" ref="el" :multiple="multiple" :disabled="disabled" clearable="true" @blur="onblur" filterable remote :remote-method="remoteSearch" :loading="busy" :placeholder="placeholder" value-key="id" @change="onChange"><el-option v-for="item in items" :key="item.id" :label="item[label]" :value="item"></el-option></el-select>',
+  template: '<el-select v-model="val" ref="el" :multiple="multiple" :disabled="disabled" clearable="true" @blur="onblur" filterable remote :remote-method="remoteSearch" :loading="busy" :placeholder="placeholder" :value-key="valueKey" @change="onChange"><el-option v-for="item in items" :key="item[valueKey]" :label="item[label]" :value="item"></el-option></el-select>',
   props: {
     value: {},
     model: {},
@@ -396,7 +398,7 @@ Vue.component('model-search', {
   data: function () {
     var val = {};
     if (this.value) {
-        val.id = this.value;
+        val[this.valueKey] = this.value;
     }
     return {
         busy: false,
@@ -412,19 +414,22 @@ Vue.component('model-search', {
   },
   watch: {
     value: function(val){
-      if (this.val.id == val) return;
+      if (this.val[this.valueKey] == val) return;
       this.remoteSearch("", [[this.valueKey, "=", val]]);
-      this.val = {id: val}
+      this.val = {}
+      this.val[this.valueKey] = val;
     },
     domains: function(val){
       if (this.domains == val) return;
       this.domains = val;
-      this.model = {id: 0};
+      this.model = {};
+      this.model[this.valueKey] = 0;
       this.remoteSearch();
     },
     args: function(val){
       if (this.args == val) return;
-      this.model = {id: 0};
+      this.model = {};
+      this.model[this.valueKey] = 0;
       this.remoteSearch();
     },
   },
@@ -433,7 +438,7 @@ Vue.component('model-search', {
       this.$emit('blur', ev);
     },
     onChange: function () {
-      this.$emit('input', this.val.id);
+      this.$emit('input', this.val[this.valueKey]);
       this.$emit('change', this.val, this.model);
     },
     focus(){
