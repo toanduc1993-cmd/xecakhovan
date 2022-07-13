@@ -202,8 +202,9 @@ class SaleOrder extends Model {
             }, {select: 'sale_order_line.id as line_id, o.code, o.id, o.owner, s.name as owner_name, qty_base, COALESCE(issued, 0) as issued'});
             
             for(let line of pending_orders){
-                let issued = await WhLine._search([['order_line_id', '=', line.line_id], ['operation', '=', 2], ['status', 'IN', [2,3]]], {
+                let issued = await WhLine._search([['order_line_id', '=', line.line_id], ['inventory.operation', '=', 2], ['status', 'IN', [2,3]]], {
                     orderBy: false,
+                    includes: ['inventory']
                 }, {
                     select: 'SUM(qty_base) as qty_base'
                 });
