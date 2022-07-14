@@ -522,10 +522,14 @@ class PurchaseOrder extends Model {
             //parse number and round to 2 digits
             line.quantity = utils.round(line.quantity, 2);
             let c = created.find(l => l.id == line.order_line_id);
-            if (c && c.quantity + line.quantity > c.qty_max){
+            if ((line.quantity > line.max) || 
+                (c && c.quantity + line.quantity > c.qty_max)){
                 throw new Error('Số lượng vượt quá số lượng trong đơn hàng');
             }
             let order_line = await OrderLine.findById(line.order_line_id);
+            if (!c && line.quantity > order_line.quantity){
+                throw new Error('Số lượng vượt quá số lượng trong đơn hàng');
+            }
             line._original = order_line;
             if (line.unit_id != order_line.unit){
                 throw new Error('Invalid Data'); //should never happen
