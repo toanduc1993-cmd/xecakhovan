@@ -208,6 +208,8 @@ class LiaFundTransfer extends Model {
                         obj_class: 'pu.liability',
                         obj_id: _order.id,
                     }, {_client});
+
+                    await Order._update_payment_status(_client, purchase_order);
                 }
             }
             await _client.query("COMMIT");

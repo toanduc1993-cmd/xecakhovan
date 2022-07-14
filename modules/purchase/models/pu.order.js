@@ -441,6 +441,23 @@ class PurchaseOrder extends Model {
         }
         return records;
     }
+
+    async _update_payment_status(_client, order){
+        const Spendable = this.db.getModel('pu.spendable');
+        const PaymentDetail = this.db.getModel('lia.supplier.payment_detail');
+
+        let payment_total = await PaymentDetail._sum_payment(_client, order.id);
+        let spendable = await Spendable._search([['order_id', '=', order.id]], {_client, order_by: []}, {select: 'SUM(amount) as total'});
+        spendable = spendable[0].total || 0;
+        console.log(order.total_cost, order.discount, spendable)
+        console.log(payment_total, order.total_cost - order.discount + spendable)
+        if (payment_total >= order.total_cost - order.discount + spendable){
+            return this._write({id: order.id, payment_status: payment_status.COMPLETED}, {_client});
+        }else if (payment_total > 0){
+            return this._write({id: order.id, payment_status: payment_status.PARTIALLY_PAID}, {_client});
+        }
+    }
+
     async _get_inventory(order){
         const OrderInv = this.db.getModel('pu.order.inventory');
         const Inv = this.db.getModel('wh.inventory', {user: {username: 'system', admin: true}});

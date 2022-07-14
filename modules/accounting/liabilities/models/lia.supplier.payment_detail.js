@@ -38,6 +38,19 @@ class LiaFundTransferDetail extends Model {
             ]
         });
     }
+
+    async _sum_payment(client, order_id){
+        let rs = await this._search([['order_id', '=', order_id], ['amount', '>', 0], ['payment.deleted', '=', false]], {
+            joins: [
+                {to: 'lia.supplier.payment', by: 'payment', as: 'payment'}
+            ],
+            _client: client,
+            order_by: []
+        }, {
+            select: 'SUM(lia_supplier_payment_detail.amount) as total'
+        });
+        return rs[0].total || 0;
+    }
 }
 
 module.exports = LiaFundTransferDetail;
