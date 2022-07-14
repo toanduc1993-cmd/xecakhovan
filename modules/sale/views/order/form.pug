@@ -93,6 +93,8 @@ block main
                 a.nav-link.active(data-toggle='tab', href='#kt_tabs_1', role='tab') Chung
               li.nav-item
                 a.nav-link(data-toggle='tab', href='#kt_tabs_2', role='tab') Hóa đơn
+                  span(v-if="model.invoice_issued") &nbsp;
+                    i.la.la-check-circle.kt-font-success
               li.nav-item
                 a.nav-link(data-toggle='tab', href='#kt_tabs_3', role='tab') Người nhận
               li.nav-item
@@ -151,6 +153,11 @@ block main
                   .form-group 
                     label Địa chỉ
                     address-input(v-model="model.billing_address")
+                  .form-group 
+                    label.kt-checkbox.kt-checkbox--brand()
+                      input(type="checkbox", v-model="model.invoice_issued")
+                      | Đã xuất hóa đơn
+                      span 
                   .form-group 
                     label Ghi chú 
                     textarea.form-control(type="text", v-model="model.billing_notes")
@@ -765,6 +772,7 @@ block script
           support: #{user.party_id},
           next_status: [],
           receivables: [],
+          invoice_issued: false,
           _editable: true,
           _skip_promotion: false,
         },

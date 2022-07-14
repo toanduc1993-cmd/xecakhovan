@@ -108,6 +108,7 @@ class SaleOrder extends Model {
             billing_name: {datatype: DATATYPES.STRING, label: 'Tên xuất hóa đơn'},
             billing_address: {datatype: DATATYPES.INTEGER, label: 'Địa chỉ hóa đơn', relationship: {model: 'res.address'}},
             billing_notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú hóa đơn'},
+            invoice_issued: {datatype: DATATYPES.BOOLEAN, label: 'Đã xuất hóa đơn', required, default: false},
             
             shipping_name: {datatype: DATATYPES.STRING, label: 'Tên người nhận'},
             shipping_address: {datatype: DATATYPES.INTEGER, label: 'Địa chỉ nhận', relationship: {model: 'res.address'}},
