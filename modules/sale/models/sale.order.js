@@ -154,6 +154,7 @@ class SaleOrder extends Model {
             cancel_request: auth.CANCEL_REQUEST.id,
             modify: auth.CANCEL_REQUEST.id,
             statuses: true,
+            mark_invoice_issued: auth.ORDER_ISSUE_INVOICE.id,
         }
     }
     static STATUS = status;
@@ -227,6 +228,10 @@ class SaleOrder extends Model {
             }
         }
         return rs;
+    }
+
+    async mark_invoice_issued(id){
+        return this._write({id, invoice_issued: true});
     }
 
     async _increase_payment(client, id, amount){

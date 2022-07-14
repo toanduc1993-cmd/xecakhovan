@@ -70,6 +70,11 @@ block subheader
                   span.kt-nav__link-text Trả lại tiền đặt cọc
               li.kt-nav__separator
               li.kt-nav__item
+                a.kt-nav__link(href='javascript:;', @click="confirm_invoice")
+                  i.kt-nav__link-icon
+                  span.kt-nav__link-text Đã xuất Hóa Đơn
+              li.kt-nav__separator
+              li.kt-nav__item
                 a.kt-nav__link(href='#', @click="cancel")
                   i.kt-nav__link-icon.fa.fa-ban
                   span.kt-nav__link-text Hủy
@@ -1220,6 +1225,18 @@ block script
               });
             }
           })
+        },
+        confirm_invoice(){
+          this.$execute(this.modelId, 'mark_invoice_issued', [this.recordId]).then(res => {
+            if (res.body.ok){
+              this._read();
+              toastr.success('Thành công')
+            }else{
+              toastr.error(res.body.message)
+            }
+          }).catch(e => {
+            toastr.error('Error')
+          });
         },
         check_availability(product){
           let vm = this;
