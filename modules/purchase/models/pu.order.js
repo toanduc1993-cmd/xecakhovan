@@ -593,7 +593,8 @@ class PurchaseOrder extends Model {
             }, {_client});
 
             if (order.discount_rate > 0){
-                let discount = utils.round(order.discount_rate * order.total_cost / 100, DISCOUNT_PRECISION);
+                let amount_for_discount = Liability._calc_cost(lines);
+                let discount = utils.round(order.discount_rate * amount_for_discount / 100, DISCOUNT_PRECISION);
                 lines.push({
                     code: 'CK', name: `Chiết khấu ${order.discount_rate}%`, quantity: 1, unit: '', price: -discount, vat: 0, discount: 0, discount_rate: 0
                 });
