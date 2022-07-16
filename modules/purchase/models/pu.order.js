@@ -142,6 +142,7 @@ class PurchaseOrder extends Model {
             orderBy: 'pu_order_line.id DESC'
         });
         if (line){
+            //check don vi tinh
             price = line.price;
         }else{
             const ProductSup = this.db.getModel('supplier.product');
@@ -562,6 +563,7 @@ class PurchaseOrder extends Model {
         let _client = opts._client;
         try{
             //tach dong trong don mua neu can thiet.
+            let need_update_cost = false;
             for(let line of lines){
                 if (line._original.price != line.price){
                     if (line.quantity == line._original.quantity){
@@ -579,7 +581,22 @@ class PurchaseOrder extends Model {
                         line.order_line_id = rs.id;
                     }
                     await OrderLine.write(line._original, {_client});
+                    need_update_cost = true;
                 }
+            }
+            if (need_update_cost){
+                let order_lines = await OrderLine.search([['order_id', '=', order.id]], {_client});
+                let discount = order.discount;
+                let total_cost = order_lines.reduce((prev, item) => { 
+                    return prev + utils.round(item.quantity * (item.price -item.discount) * ( 1 + item.vat / 100), 2); 
+                }, 0);
+        
+                if (order.discount_rate && order.discount_rate >= 0){
+                    discount = utils.round(order.discount_rate * order.total_cost / 100, 2);
+                }
+                await this._write({
+                    id: order.id, total_cost, discount
+                }, {_client});
             }
 
             let inv = await Inventory.write({
