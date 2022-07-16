@@ -731,6 +731,10 @@ block script
               for(var l of this.model.lines){
                 if (l.product == product.id){
                   l.price = ps.price;
+                  //this might not needed becuase the unit will be alays default?
+                  //- l._base_price = ps.price;
+                  //- let unit = ps.units.find(u => u.unit_id == l.unit)
+                  //- l.price = unit ? ps.price * unit.unit_factor : ps.price;
                 }
               }
             }

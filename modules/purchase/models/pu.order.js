@@ -131,9 +131,19 @@ class PurchaseOrder extends Model {
         return status_flow.find(s => s.from == order.status && s.to == target);
     }
 
+    /**
+     * Lây giá mua của sản phẩm
+     * Lấy theo giá lần mua gần nhất. Giá là của 1 đơn vi cơ bản.
+     * Khi giá gốc không phải là của đơn vị cơ bản thì factor != 1.
+     * @param {*} product 
+     * @param {*} supplier 
+     * @returns 
+     */
     async get_price(product, supplier){
         const Line = this.db.getModel('pu.order.line', this.context);
+        const ProductUnit = this.db.getModel('product.units');
         let price = 0;
+        let factor = 1;
         let line = await Line.first([
             ['product', '=', product], 
             ['po.status', 'IN', [status.ORDERED, status.RECEIVED, status.COMPLETED, status.ARRIVED]],
@@ -141,9 +151,20 @@ class PurchaseOrder extends Model {
             joins: [{to: 'pu.order', by: 'order_id', as: 'po'}],
             orderBy: 'pu_order_line.id DESC'
         });
+        let units = await ProductUnit.search([['product', '=', product]], {
+            includes: ['unit'],
+            fields: ['unit.id', 'unit.factor', 'unit.display_name', 'unit.rate', 'unit.precision']
+        })
         if (line){
             //check don vi tinh
-            price = line.price;
+            const Unit = this.db.getModel('res.unit');
+            let unit = await Unit.findById(line.unit);
+            if (unit.factor != 1){
+                price = round(line.price / unit.factor, 4);
+                factor = unit.factor;
+            }else{
+                price = line.price;
+            }
         }else{
             const ProductSup = this.db.getModel('supplier.product');
             let map = await ProductSup.first([['product', '=', product], ['supplier', '=', supplier]]);
@@ -152,7 +173,8 @@ class PurchaseOrder extends Model {
             }
         }
         return {
-            price
+            price,
+            units
         }
     }
 
