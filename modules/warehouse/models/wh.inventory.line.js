@@ -3,6 +3,24 @@ const {moneyToText} = require('template-core').utils;
 const moment = require('moment');
 const auth = require('../auth');
 
+const statuses = {
+    NEW: {id: 1, text: 'Mới'},
+    SHIPPABLE: {id: 11, text: 'Chờ xuất kho'},
+    SHIPPED: {id: 2, text: 'Đã xuất kho'},
+    RECEIVED: {id: 3, text: 'Đã nhận'},
+    PROPOSAL: {id: 9, text: '_PROPOSAL'},
+    ON_HOLD: {id: 9, text: 'Tạm giữ'},
+    CANCELED: {id: 8, text: 'Hủy'},
+}
+const status_map = {
+    1: statuses.NEW,
+    11: statuses.SHIPPABLE,
+    2: statuses.SHIPPED,
+    3: statuses.RECEIVED,
+    9: statuses.ON_HOLD,
+    8: statuses.CANCELED,
+}
+
 class WhInventoryLine extends Model {
     constructor(db){
         super("wh_inventory_line", {
@@ -33,15 +51,7 @@ class WhInventoryLine extends Model {
             order_line_id: {datatype: DATATYPES.INTEGER, label: 'Order Line'},
             issue_code: {datatype: DATATYPES.SMALLINT, label: 'Mã vụ việc', default: 0},
         }, db);
-        this.statuses = {
-            NEW: {id: 1, text: 'Mới'},
-            SHIPPABLE: {id: 11, text: 'Chờ xuất kho'},
-            SHIPPED: {id: 2, text: 'Đã xuất kho'},
-            RECEIVED: {id: 3, text: 'Đã nhận'},
-            PROPOSAL: {id: 9, text: '_PROPOSAL'},
-            ON_HOLD: {id: 9, text: 'Tạm giữ'},
-            CANCELED: {id: 8, text: 'Hủy'},
-        }
+        this.statuses = statuses;
         this.ISSUE_PROMOTION = 1;
     }
     permissions(){
@@ -74,6 +84,13 @@ class WhInventoryLine extends Model {
     async split(line, quantity, status, options){
 
     }
+
+    status_text(status){
+        if (status_map[status]){
+            return status_map[status].text;
+        }
+        return status;
+    }
     async search(domains, opts){
         let lines = await super.search(domains, opts);
         lines.map(l => {
@@ -81,8 +98,23 @@ class WhInventoryLine extends Model {
                 l.issue_code = 0;
             }
             l.issue_text = l.issue_code == 1 ? 'KM' : 'Bán';
+            if (l.status){
+                l.status_text = this.status_text(l.status);
+            }
         })
         let cached = {}
+        opts = opts || {};
+        if (opts.map_inv_type){
+            const Inv = this.db.getModel('wh.inventory');
+            let types = {};
+            for(let opt of Inv.fields.type.options){
+                types[opt.id] = opt.text;
+            }
+            let field_name = opts.map_inv_type + '_text';
+            lines.map(l => {
+                l[field_name] = types[l[opts.map_inv_type]] || l[opts.map_inv_type];
+            })
+        }
         if (opts && opts.instock){
             const Inv = this.db.getModel('wh.inventory', this.context);
             for(let line of lines){
