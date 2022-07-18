@@ -56,7 +56,9 @@ class WhInventoryLine extends Model {
     }
     permissions(){
         return {
-            read: auth.VIEW.id
+            read: auth.VIEW.id,
+            status_list: true,
+            issue_list: true,
         }
     }
     can_cancel(line){
@@ -85,6 +87,15 @@ class WhInventoryLine extends Model {
 
     }
 
+    issue_list(){
+        return [
+            {id: 1, text: 'Khuyến mãi'},
+            {id: 0, text: 'Bán'},
+        ]
+    }
+    status_list(){
+        return Object.values(status_map);
+    }
     status_text(status){
         if (status_map[status]){
             return status_map[status].text;
