@@ -496,7 +496,6 @@ class SaleOrder extends Model {
         }
     }
     async write(data, options){
-        console.log(this.context, this.user);
         const Line = this.db.getModel('sale.order.line', this.context);
         const Sequence = this.db.getModel('res.sequence', this.context);
         const StorerUser = this.db.getModel('wh.storer.user', this.context);
@@ -535,6 +534,7 @@ class SaleOrder extends Model {
             data.created_by = this.user.username;
             data.payment_status = payment_status.AWAIT;
             data.support = data.support || this.user.party_id;
+            data.invoice_issued = false;
         }
         //kiem tra bang gia
         const SalePrice = this.db.getModel('sale.price');

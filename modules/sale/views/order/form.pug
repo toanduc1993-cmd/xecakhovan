@@ -1298,6 +1298,7 @@ block script
                 _editable: true,
                 quotation: id,
                 payment_status: 1,
+                invoice_issued: false,
                 support: #{user.party_id},
               }
               if (vm.model.discount_rate > 0){
@@ -1353,6 +1354,7 @@ block script
             res.data._editable = true;
             res.data.code = 'Mới';
             res.data.status = 1;
+            res.data.invoice_issued = false;
             self.model = res.data;
             self.recordId = 0;
             self.update_liabilities();
