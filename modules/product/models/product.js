@@ -326,8 +326,14 @@ tsvector_update_trigger(tsv, 'public.vn', name);
     }
 
     async _import(args, opts){
-        if (args.units && typeof args.units === 'string'){
-            args.units = args.units.split(',').map(u => parseInt(u.trim())).filter(u => !!u);
+        if (args.units){
+            if (typeof args.units === 'string'){
+                args.units = args.units.split(',').map(u => parseInt(u.trim())).filter(u => !!u);
+            }else if (typeof args.units === 'number'){
+                args.units = [args.units];
+            }else{
+                throw new Error('Invalid units value');
+            }
         }
         return this.write(args, opts);
     }
