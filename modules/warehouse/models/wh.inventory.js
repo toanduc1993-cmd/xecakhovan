@@ -1761,7 +1761,7 @@ class WhInventory extends Model {
             if (data.type != 12 && !data.supplier){
                 throw new Error('Chưa chọn nhà cung cấp');
             }
-            if (! await this._check_permission(destination, auth.INV_RECEIVE)){
+            if (! await this._check_permission(destination, auth.INV_CREATE)){
                 throw new Error('Bạn không có quyền thực hiện');
             }
             for(let line of lines){
@@ -1769,7 +1769,7 @@ class WhInventory extends Model {
             }
             //source must be a blackhole
         }else if (operation_id == this.operations.SHIP.id){
-            if (! await this._check_permission(source, auth.INV_SHIP)){
+            if (! await this._check_permission(source, auth.INV_CREATE)){
                 throw new Error('E002.1: Bạn không có quyền thực hiện');
             }
             for(let line of lines){
