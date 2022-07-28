@@ -807,9 +807,11 @@ class WhInventory extends Model {
                      * Nếu nguồn có nhiều ngày khác nhau thì phải tách dòng.
                      * 
                      * 18.06.2022 issue 6850: Lấy giá như bình thường, không sử dụng giá từ nguồn.
+                     * 
+                     * 28.07.2022 issue 6870: Đúng ra chỉ bỏ lấy giá thôi nhưng comment cả block
+                     * nên bị mất hạn sử dụng.
                      */
-                    //if (inv.operation == this.operations.INTERNAL.id){
-                    if (false){
+                    if (inv.operation == this.operations.INTERNAL.id){
                             //get price from sources
                             let sources = await LineOut.search([['line', '=', _line.id]], {
                                 joins: [{
@@ -821,17 +823,17 @@ class WhInventory extends Model {
                             let line_update = {id: _line.id}
                             let product = await Product.findById(_line.product);
                             //tinh gia. tinh gia trung binh nhap
-                            if (!_line.price){
-                                let cost = sources.reduce((prev, line) => {
-                                    return prev + (line.quantity * line.s_price);
-                                }, 0);
-                                let price = cost / _line.qty_base;
-                                if (!price){
-                                    price = product.list_price;
-                                }
-                                line_update.price = price;
-                                _line.price = price;  
-                            }
+                            // if (!_line.price){
+                            //     let cost = sources.reduce((prev, line) => {
+                            //         return prev + (line.quantity * line.s_price);
+                            //     }, 0);
+                            //     let price = cost / _line.qty_base;
+                            //     if (!price){
+                            //         price = product.list_price;
+                            //     }
+                            //     line_update.price = price;
+                            //     _line.price = price;  
+                            // }
                             //buộc phải tách dòng nếu có nhiều hạn sử dụng khác nhau
                             let by_dates = {};
                             for(let i=0; i<sources.length; i++){
