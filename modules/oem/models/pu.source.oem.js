@@ -10,6 +10,7 @@ class PUSourceOEM extends Model {
             supplier: {relationship: {model: 'product.supplier'}, label: "Nhà cung cấp"},
             product: {relationship: {model: 'product'}, label: "Sản phẩm"},
             code: {datatype: DATATYPES.STRING, label: "Mã đơn hàng"},
+            reference: {datatype: DATATYPES.STRING, label: "Mã tham chiếu"},
             expected_delivery: {datatype: DATATYPES.TIMESTAMPTZ, label: "Ngày dự kiến"},
         }, db);
     }
@@ -32,7 +33,9 @@ class PUSourceOEM extends Model {
             product.cogs as cogs,
             fp.code as ordered_product_code,
             fp.name as ordered_product_name,
-            m.attrition as attrition_rate
+            m.attrition as attrition_rate,
+            o.reference as reference,
+            u.precision as unit_precision
         FROM pu_order_line AS l
         JOIN pu_order AS o ON l.order_id = o.id
         LEFT JOIN oem_bill_of_materials AS m ON l.product = m.product
@@ -148,6 +151,9 @@ class PUSourceOEM extends Model {
                 order_quantity: r.qty_base,
                 ordered_product_code: r.ordered_product_code,
                 ordered_product_name: r.ordered_product_name,
+                order_reference: r.reference,
+                expected_delivery: r.expected_delivery,
+                select_quantity: core.utils.round(r.qty_base, r.unit_precision || 2),
             })
             items.push({
                 product: r.product,
@@ -161,13 +167,16 @@ class PUSourceOEM extends Model {
                 attrition_rate: r.attrition_rate,
                 owner_name: r.owner_name,
                 owner: r.owner,
-                expected_delivery: r.expected_delivery,
+                //expected_delivery: r.expected_delivery,
                 orders: [{
                     order_id: r.order_id,
                     order_code: r.code,
                     order_quantity: r.qty_base,
                     ordered_product_code: r.ordered_product_code,
                     ordered_product_name: r.ordered_product_name,
+                    order_reference: r.reference,
+                    expected_delivery: r.expected_delivery,
+                    select_quantity: core.utils.round(r.qty_base, r.unit_precision || 2),
                 }]
             });
         };
@@ -175,10 +184,10 @@ class PUSourceOEM extends Model {
         let instocks = [];
         let purchasing = {};
         if (keys.length > 50){
-            instocks = await this.count_instock(owner);
+            //instocks = await this.count_instock(owner);
             purchasing = await this.count_purchasing(owner);
         }else{
-            instocks = await this.count_instock(owner, keys);
+            //instocks = await this.count_instock(owner, keys);
             purchasing = await this.count_purchasing(owner, keys);
         }
         if (opts.group_product){
@@ -197,7 +206,7 @@ class PUSourceOEM extends Model {
                     orders: products[key].orders,
                     owner_name: r.owner_name,
                     owner: r.owner,
-                    expected_delivery: r.expected_delivery,
+                    //expected_delivery: r.expected_delivery,
                     attrition_rate: r.attrition_rate,
                 })
             }
@@ -205,8 +214,8 @@ class PUSourceOEM extends Model {
 
         for(let l of items){
             l.qty_original = l.qty_base;
-            let ins = instocks.find(i => i.product == l.product && i.owner == l.owner);
-            l.instock = ins ? ins.quantity : 0;
+            //let ins = instocks.find(i => i.product == l.product && i.owner == l.owner);
+            //l.instock = ins ? ins.quantity : 0;
             let pur_orders = purchasing.raw.filter(p => p.owner == l.owner && p.product == l.product)
                                            .map(o => {
                                                 return {code: o.po_code, quantity: o.qty_base}
@@ -219,10 +228,6 @@ class PUSourceOEM extends Model {
                 return s + ((item.product == l.product && item.owner == l.owner) ? l.qty_base : 0)
             }, 0)
         }
-        //khong bo cac muc co instock vi day la mua vat tu
-        // items = items.filter(l => {
-        //     return l.total > l.instock;
-        // });
         return items;
     }
 }

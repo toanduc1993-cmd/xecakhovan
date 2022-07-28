@@ -154,6 +154,7 @@ class OEMPackingList extends Model {
         opts._client = _client;
         try{
             await _client.query("BEGIN");
+            //hàm _create_request đảm bảo line.unit sẽ phải giống unit ở trong đơn hàng.
             let order = await PO._create_request(id, opts);
             for(let line of opts.lines){
                 if (line.code == 'CK' || !line._source_id){

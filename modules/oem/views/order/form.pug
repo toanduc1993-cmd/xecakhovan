@@ -673,6 +673,9 @@ block script
           this.dllimit.domains.supplier = this.model.supplier;
           $('#dl_limit').modal('show');
         },
+        dlsale_sum(item){
+          return item.orders.reduce((prev, order) => {return prev + (parseFloat(order.select_quantity) || 0)}, 0)
+        },
         dlsale_show(){
           let domains = [];
           if (this.model.supplier){
