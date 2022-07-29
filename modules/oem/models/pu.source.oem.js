@@ -145,16 +145,21 @@ class PUSourceOEM extends Model {
                 products[r.product].total += r.qty_base;
                 products[r.product].attrition += r.attrition;
             }
-            products[r.product].orders.push({
-                order_id: r.order_id,
-                order_code: r.code,
-                order_quantity: r.qty_base,
-                ordered_product_code: r.ordered_product_code,
-                ordered_product_name: r.ordered_product_name,
-                order_reference: r.reference,
-                expected_delivery: r.expected_delivery,
-                select_quantity: core.utils.round(r.qty_base, r.unit_precision || 2),
-            })
+
+            let product_order = products[r.product].orders.find(o => o.order_reference == r.reference);
+            if (product_order){
+                product_order.order_quantity += r.qty_base;
+                product_order.select_quantity = core.utils.round(product_order.order_quantity, r.unit_precision || 2)
+            }else{
+                products[r.product].orders.push({
+                    order_quantity: r.qty_base,
+                    ordered_product_code: r.ordered_product_code,
+                    ordered_product_name: r.ordered_product_name,
+                    order_reference: r.reference,
+                    expected_delivery: r.expected_delivery,
+                    select_quantity: core.utils.round(r.qty_base, r.unit_precision || 2),
+                })
+            }
             items.push({
                 product: r.product,
                 code: r.product_code,

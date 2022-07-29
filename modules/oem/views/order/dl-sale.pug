@@ -15,7 +15,7 @@
                     th(is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
                     th() Sản phẩm
                     th() Chủ hàng
-                    th() Mã Đơn hàng / Tham chiếu / Thành phẩm / Số lượng 
+                    th() Tham chiếu / Thành phẩm / Số lượng 
                     th.text-right(is="sorting-cell", title="Số lượng", field="qty_base", @sorting="data.sort")
                     th.text-right(is="sorting-cell", title="Hao hụt", field="attrition", @sorting="data.sort")
                     th Đã mua
@@ -29,12 +29,9 @@
                     td {{item.owner_name}}
                     td 
                       .row(v-for="o in item.orders")
-                        .col {{o.order_code}} 
                         .col {{o.order_reference}}
                         .col {{o.ordered_product_name}}
                         .col {{o.order_quantity | number}}
-                        .col 
-                          input.form-control(type="text", v-model.number="o.select_quantity")
                     td.text-right 
                       | {{item.qty_original | number}}
                     td.text-right {{item.qty_base * item.attrition_rate / 100 | number}}
@@ -45,7 +42,7 @@
                       span(v-for="o in item.purchasing.orders") <br/> {{o.code}} ({{$fn.format.number(o.quantity)}})
                     td 
                       .input-group
-                        input.form-control(type="text", :value="dlsale_sum(item)", readonly)
+                        input.form-control(type="text", v-model="item.qty_base")
                         .input-group-append 
                           button.btn.btn-primary(type="button", @click="dlsale_select(item)") Chọn
 
