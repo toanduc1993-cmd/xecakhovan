@@ -1,56 +1,65 @@
 const root = {
     listen: async function(db){
-        async function on_inventory_status_changed(data){
+        async function on_purchase_order_status_changed(data){
             if (data.meta.changed.includes('status')){
                 let lock = null;
                 try {
-                    lock = await db.lock('update-purchase-order-status:' + data.id, 30 * 1000);
-                    const Inv = db.getModel('wh.inventory', {user: {username: 'system', admin: true}});
+                    lock = await db.lock('oem-update-order-list:' + data.id, 30 * 1000);
+                    
                     const Order = db.getModel('pu.order', {user: {username: 'system', admin: true, party_id: 1}});
-                    const OrderInv = db.getModel('pu.order.inventory');
-                    const Liability = db.getModel('pu.liability', {user: {username: 'system', admin: true}});
-                    let inv = await Inv.findById(data.id);
-                    if (inv.status == Inv.statuses.COMPLETED.id){
-                        let map = await OrderInv.first([['inventory', '=', data.id]]);
-                        if (map){
-                            await Order._might_set_status(map.id, Order.STATUS.RECEIVED, 'Tự động cập nhật trạng thái theo phiếu nhập');
-                        }else{
-                        }
+                    const OrderLine = db.getModel('pu.order.line');
+                    const OEMOrder = db.getModel('oem.order');
+                    const BOM = db.getModel('oem.bom');
+                    const Product = db.getModel('product');
+                    const order = await Order.findById(data.id);
 
-                        //set ngày hiệu lực và cập nhật trạng thái nếu cần.
-                        let liabilities = await Liability.first([['inventory', '=', inv.id]]);
-                        if (liabilities){
-                            //set effective date
-                            let ef = await Inv.get_effective_date(inv.id);
-                            await Liability._write({
-                                id: liabilities.id,
-                                effective_date: ef.receive_date
-                            });
-                            //set issued quantity
-                            let created = await Liability.count_created(liabilities.purchase_order);
-                            let pending = created.find(l => l.qty_max > l.quantity);
-                            if (!pending){
-                                //toan bo dong da duoc tao y/c xuat kho.
-                                let inventories = await Liability.search([['purchase_order', '=', liabilities.purchase_order]], {
-                                    includes: ['inventory'],
-                                    fields: ['inventory.status']
-                                });
-                                pending = inventories.find(iv => iv.inventory_status < Inv.statuses.COMPLETED.id);
-                                if (!pending){
-                                    await Order._might_set_status(liabilities.purchase_order, Order.STATUS.RECEIVED, 'Tự động cập nhật trạng thái theo phiếu nhập');
+                    async function calc_quantity(owner, ref, product){
+                        let sql = `SELECT 
+                            SUM(l.qty_base * m.quantity / m.finished_qty) as quantity
+                        FROM pu_order_line AS l
+                        JOIN pu_order AS o ON l.order_id = o.id
+                        LEFT JOIN oem_bill_of_materials AS m ON l.product = m.product
+                        JOIN pu_status s ON o.status = s.id
+                        WHERE o.type = 'OEM' AND s.can_buy_material = True AND LOWER(o.reference) = $1 AND m.material = $2 AND o.owner = $3`;
+                        let {rows} = await db.pool.query({text: sql, values: [ref, product, owner]});
+                        return rows[0];
+                    }
+
+                    if (OEMOrder.can_build_material(order)){
+                        let lines = await OrderLine.search([['order_id', '=', order.id]]);
+                        if (order.reference){
+                            const ref = order.reference.toLowerCase().trim();
+                            for(let line of lines){
+                                let bom = await BOM.search([['product', '=', line.product]]);
+                                for(let m of bom){
+                                    let current = await OEMOrder.first([
+                                        ['owner', '=', order.owner], 
+                                        ['plan_code', '=', ref],
+                                        ['product', '=', m.material],
+                                        ['product_facturing', '=', line.product]
+                                    ]);
+                                    let material = await calc_quantity(order.owner, ref, m.material);
+                                    console.log(current, material);
+                                    if (current){
+                                        await OEMOrder.write({
+                                            id: current.id,
+                                            quantity: material.quantity
+                                        });
+                                    }else{
+                                        let base_unit = await Product.get_base_unit(m.material);
+                                        await OEMOrder.write({
+                                            owner: order.owner,
+                                            plan_code: ref,
+                                            product: m.material,
+                                            product_facturing: line.product,
+                                            attrition: m.attrition,
+                                            quantity: material.quantity,
+                                            qty_ordered: 0,
+                                            unit: base_unit.id,
+                                        });
+                                    }
                                 }
                             }
-                        }
-                    }
-                    if (inv.status == Inv.statuses.SHIPPED.id){
-                        const ReturnOrderInv = db.getModel('pu.order.return.inventory');
-                        const ReturnOrder = db.getModel('pu.order.return', {user: {username: 'system', admin: true}});
-                        let map = await ReturnOrderInv.first([['inventory', '=', inv.id]]);
-                        if (map){
-                            await ReturnOrder.write({
-                                id: map.id,
-                                status: ReturnOrder.status.RECEIVED
-                            }).catch(e => {});
                         }
                     }
                     lock.unlock();
@@ -62,7 +71,7 @@ const root = {
                 }
             }
         }
-        db.on('wh.inventory:update', on_inventory_status_changed);
+        db.on('pu.order:update', on_purchase_order_status_changed);
     }
 }
 

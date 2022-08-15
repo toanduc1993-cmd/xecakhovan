@@ -17,6 +17,8 @@ var root = {
         'oem.report01',
         'oem.packing-list',
         'oem.packing-list.po-line',
+        'oem.order',
+        'oem.order.map',
     ]
 };
 root.install = async function(db){
@@ -37,7 +39,7 @@ root.install = async function(db){
 }
 const worker = require('./worker');
 root.init = function(app){
-    //worker.listen(app.db);
+    worker.listen(app.db);
 }
 /**
  * TODO: navigation are currently shared among all instances

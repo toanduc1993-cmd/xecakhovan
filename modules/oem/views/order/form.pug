@@ -692,7 +692,9 @@ block script
           item.selected = true;
           this.model.type = "OEM_MATERIALS";
           this.model.lines.push({
-            price: 0, selected: false, product: item.product, 
+            price: 0, 
+            selected: false, 
+            product: item.product, 
             quantity: item.qty_base,
             product_name: item.name, 
             product_code: item.code,
@@ -701,6 +703,10 @@ block script
             unit_display_name: item.unit_name,
             vat: #{default_vat},
             edit: false,
+            _source: {
+              id: item.id,
+              name: 'oem.order'
+            }
           })
         },
         dlsale_badge(item){

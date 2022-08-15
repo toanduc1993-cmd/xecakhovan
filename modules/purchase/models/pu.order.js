@@ -362,6 +362,14 @@ class PurchaseOrder extends Model {
                 if (rs.meta.row_count > 0){
                     lines_changed = true;
                 }
+                if (line._source){
+                    try {
+                        line.id = rs.id;
+                        const Source = this.db.getModel(line._source.name);
+                        await Source.on_purchase_order_created(_client, line, line._source);    
+                    } catch (error) {
+                    }
+                }
             }
 
             if (data.spendables){

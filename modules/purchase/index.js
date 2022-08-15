@@ -60,8 +60,8 @@ root.install = async function(db){
     ]
     const POstatus = db.getModel('pu.status');
     const postatus = [
-        {id: 10, purchasing: false, can_buy_material: true},
-        {id: 20, purchasing: true, can_buy_material: true},
+        {id: 10, purchasing: false, can_buy_material: false},
+        {id: 20, purchasing: true, can_buy_material: false},
         {id: 30, purchasing: true, can_buy_material: true},
         {id: 40, purchasing: true},
     ]
