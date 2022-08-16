@@ -695,7 +695,7 @@ block script
           item.selected = true;
           this.model.type = "OEM_MATERIALS";
           let quantity = item.qty_base;
-          let sources = item.orders.reverse();
+          let sources = item.orders.sort((a, b) => { return a.id - b.id});
           for(let source of sources){
             let q = Math.min(quantity, source.qty_base);
             if (q <= 0) continue;
