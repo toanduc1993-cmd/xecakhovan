@@ -698,7 +698,7 @@ block script
           let sources = item.orders.reverse();
           for(let source of sources){
             let q = Math.min(quantity, source.qty_base);
-            if (q <= 0) break;
+            if (q <= 0) continue;
             this.model.lines.push({
               price: 0, 
               selected: false, 
