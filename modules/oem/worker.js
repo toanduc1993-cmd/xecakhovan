@@ -39,7 +39,6 @@ const root = {
                                         ['product_facturing', '=', line.product]
                                     ]);
                                     let material = await calc_quantity(order.owner, ref, m.material);
-                                    console.log(current, material);
                                     if (current){
                                         await OEMOrder.write({
                                             id: current.id,

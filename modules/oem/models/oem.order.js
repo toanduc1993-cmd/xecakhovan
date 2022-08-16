@@ -34,7 +34,6 @@ class OEMOrder extends Model {
     async on_purchase_order_created(client, line, source){
         const Map = this.db.getModel('oem.order.map');
         let map = await Map.first([['oem_order_id', '=', source.id], ['po_line', '=', line.id]]);
-        console.log('update map', line, source);
         if (!map){
             try {
                 await Map.write({

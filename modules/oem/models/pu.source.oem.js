@@ -20,7 +20,7 @@ class PUSourceOEM extends Model {
             l.product,
             l.quantity,
             l.quantity as qty_base,
-            l.quantity * l.attrition as attrition, 
+            l.quantity * l.attrition / 100 as attrition, 
             product.code as product_code, 
             product.name as product_name,
             u.display_name as unit_name, 
@@ -157,9 +157,10 @@ class PUSourceOEM extends Model {
         let purchased = await this.count_purchase(rs.map(item => item.id));
 
         let items = [];
+        let products = {};
         items = rs.map(r => {
             let qty_ordered = purchased[r.id] ? purchased[r.id].quantity : 0;
-            return {
+            let item = {
                 product: r.product,
                 code: r.product_code,
                 name: r.product_name,
@@ -177,8 +178,23 @@ class PUSourceOEM extends Model {
                 reference: r.reference,
                 id: r.id,
             }
+
+            let key = item.product + '-' + item.attrition_rate;
+            let product = products[key];
+            if (product){
+                product.orders.push(item);
+                product.total += item.total;
+                product.qty_base += item.qty_base;
+                product.attrition += item.attrition;
+                product.qty_original += item.qty_original;
+                product.qty_ordered += item.qty_ordered;
+            }else{
+                products[key] = Object.assign({}, item);
+                products[key].orders = [item];
+            }
+            return item;
         });
-        return items;
+        return Object.values(products);
     }
 }
 

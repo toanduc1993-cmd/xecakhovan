@@ -691,23 +691,30 @@ block script
           if (item.selected) return;
           item.selected = true;
           this.model.type = "OEM_MATERIALS";
-          this.model.lines.push({
-            price: 0, 
-            selected: false, 
-            product: item.product, 
-            quantity: item.qty_base,
-            product_name: item.name, 
-            product_code: item.code,
-            product_cogs: item.cogs,
-            unit: item.unit,
-            unit_display_name: item.unit_name,
-            vat: #{default_vat},
-            edit: false,
-            _source: {
-              id: item.id,
-              name: 'oem.order'
-            }
-          })
+          let quantity = item.qty_base;
+          let sources = item.orders.reverse();
+          for(let source of sources){
+            let q = Math.min(quantity, source.qty_base);
+            if (q <= 0) break;
+            this.model.lines.push({
+              price: 0, 
+              selected: false, 
+              product: item.product, 
+              quantity: q,
+              product_name: item.name, 
+              product_code: item.code,
+              product_cogs: item.cogs,
+              unit: item.unit,
+              unit_display_name: item.unit_name,
+              vat: #{default_vat},
+              edit: false,
+              _source: {
+                id: source.id,
+                name: 'oem.order'
+              }
+            });
+            quantity -= q;
+          }
         },
         dlsale_badge(item){
           if (item.qty_base <= item.instock){
