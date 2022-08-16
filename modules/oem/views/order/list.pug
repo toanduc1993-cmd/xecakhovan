@@ -87,7 +87,8 @@ block main
                             input(type="checkbox", v-model="item.selected")
                             span
                         td()
-                          a(:href="url(item)") {{item.code}}
+                          a(:href="url(item)") {{item.code}} 
+                          span / {{item.type}}
                         td() {{item.reference}}
                         td() {{item.owner_name}}
                         td() {{item.supplier_name}}
