@@ -20,6 +20,7 @@ const DATATYPES = {
     PERCENT: "NUMERIC(4,2)",
     DECIMAL: "NUMERIC(8,2)",
     TSVECTOR: "TSVECTOR",
+    DATE: "DATE",
 }
 /**
  * Copy from pg source code
@@ -522,6 +523,7 @@ class Model extends EventEmitter {
                         continue;
                     }
                     data[column] = parseFloat(data[column]); break;
+                case DATATYPES.DATE:
                 case DATATYPES.TIMESTAMPTZ:
                     if (data[column] && !moment(data[column]).isValid()) {
                         throw new Error(`"${label}" không đúng định dạng`);
@@ -602,7 +604,8 @@ class Model extends EventEmitter {
                 let updated_fields = [];
                 for (let field of fields) {
                     if (dbrecord[field] != args[field]) {
-                        if (this.fields[field].datatype == DATATYPES.TIMESTAMPTZ &&
+                        if ((this.fields[field].datatype == DATATYPES.TIMESTAMPTZ
+                            || this.fields[field].datatype == DATATYPES.DATE) &&
                             moment(dbrecord[field]).isSame(moment(args[field]))) {
                             continue;
                         }

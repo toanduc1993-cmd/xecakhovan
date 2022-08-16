@@ -6,7 +6,7 @@ block subheader
   #kt_subheader.kt-subheader.kt-grid__item
     .kt-subheader__main
       search-box(model=modelId, v-model="domains", 
-      :search-fields="search_fields" daterange='created_at', ref="searchbox")
+      :search-fields="search_fields", ref="searchbox")
     .kt-subheader__toolbar
       .kt-subheader__wrapper
         button.btn.btn-success(@click="get_next_order", title="Yêu cầu nhập kho")
@@ -55,6 +55,7 @@ block main
                             input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
                             span
                         th(is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
+                        th Ngày bốc hàng
                         th() Sản phẩm 
                         th() Số lượng 
                         th Đơn vị tính
@@ -66,6 +67,7 @@ block main
                             input(type="checkbox", v-model="item.selected")
                             span
                         td() {{item.code}}
+                        td {{item.picked_date | date}}
                         td() {{item.product_code}}.{{item.product_name}}
                         td() {{item.quantity | number}}
                         td() {{item.unit_display_name}}
