@@ -183,6 +183,9 @@ block main
                       td 
                         span(v-show="!item.product_purchasable").kt-badge.kt-badge--warning.kt-badge--inline.kt-badge--pill.kt-badge--rounded Ngừng kinh doanh
                         a(:href="product_url(item.product)", target="_blank")  {{item.product_code}}.{{item.product_name}} 
+                        span(v-if="item.notes")
+                          br
+                          span {{item.notes}}
                       td.text-right {{$fn.format.number(item.quantity)}}
                       td {{item.unit_display_name}}
                       td.text-right {{$fn.format.money(item.product_cogs)}}
@@ -699,6 +702,7 @@ block script
             this.model.lines.push({
               price: 0, 
               selected: false, 
+              notes: 'Mua cho ' + source.reference,
               product_purchasable: item.product_purchasable,
               product: item.product, 
               quantity: q,
