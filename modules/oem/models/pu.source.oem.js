@@ -32,7 +32,8 @@ class PUSourceOEM extends Model {
             l.plan_code as reference,
             u.precision as unit_precision,
             l.qty_ordered,
-            l.id
+            l.id,
+            product.purchasable as product_purchasable
         FROM oem_order AS l
         JOIN product ON l.product = product.id
         LEFT JOIN wh_storer st ON l.owner = st.id
@@ -177,6 +178,7 @@ class PUSourceOEM extends Model {
                 qty_ordered,
                 reference: r.reference,
                 id: r.id,
+                product_purchasable: r.product_purchasable,
             }
 
             let key = item.product + '-' + item.attrition_rate;
