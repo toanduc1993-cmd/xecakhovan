@@ -46,7 +46,7 @@ class OEMPackingList extends Model {
             const Lia = this.db.getModel('pu.liability.line');
             const Unit = this.db.getModel('res.unit');
 
-            let data = await Order.read([['id', '=', order.id]]);
+            let data = await Order.read([['id', '=', order.id]], {includes: ['owner'], fields: ['*', 'owner.name']});
             data = data[0];
             let created = await Lia.count_created(order.id);
             let lines = data.lines.map(l => {
