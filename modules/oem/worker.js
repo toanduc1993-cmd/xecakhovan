@@ -19,8 +19,7 @@ const root = {
                         FROM pu_order_line AS l
                         JOIN pu_order AS o ON l.order_id = o.id
                         LEFT JOIN oem_bill_of_materials AS m ON l.product = m.product
-                        JOIN pu_status s ON o.status = s.id
-                        WHERE o.type = 'OEM' AND s.can_buy_material = True AND LOWER(o.reference) = $1 AND m.material = $2 AND o.owner = $3`;
+                        WHERE o.type = 'OEM' AND o.status <> 90 AND o.status >= 30 AND LOWER(o.reference) = $1 AND m.material = $2 AND o.owner = $3`;
                         let {rows} = await db.pool.query({text: sql, values: [ref, product, owner]});
                         return rows[0];
                     }
