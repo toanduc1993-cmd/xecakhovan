@@ -80,6 +80,7 @@ class OEMReport01 extends Model {
                 rate: r[unit_as+'_rate'],
                 factor: r[unit_as+'_factor'],
             }, r.qty_received_base);
+            r.qty_remain = r.quantity - r.qty_received;
         };
         return rs;
     }
