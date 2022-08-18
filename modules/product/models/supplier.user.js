@@ -1,7 +1,7 @@
 const core = require('template-core');
 const {DATATYPES, Model} = core.models;
 
-const auth = require('../../purchase/auth');
+const auth = require('../auth');
 const required = true;
 
 class SupplierUser extends Model {
@@ -19,6 +19,14 @@ class SupplierUser extends Model {
             write: auth.MANAGE.id,
             read: auth.MANAGE.id,
         }
+    }
+
+    async is_assigned(user_id, supplier){
+        if (this._user_can(auth.VIEW_ALL_SUPPLIER)){
+            return true;
+        }
+        let assigned = await this.count([['supplier', '=', supplier], ['user_id', '=', user_id]]);
+        return assigned > 0;
     }
 }
 

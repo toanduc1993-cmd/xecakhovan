@@ -1926,6 +1926,8 @@ class WhInventory extends Model {
         const Unit = this.db.getModel('res.unit');
         const statuses = Object.values(this.statuses);
         
+        const SupplierUser = this.db.getModel('supplier.user');
+
         for(let i=0; i<records.length; i++){
             let record = records[i];
             let items = await this.lines().search([['inventory', '=', records[i].id]], {
@@ -1939,7 +1941,15 @@ class WhInventory extends Model {
             ]
             });
             let total_amount = 0;
+            let show_price = true;
+            if (record.supplier){
+                show_price = await SupplierUser.is_assigned(this.user.id, record.supplier);
+            }
+            console.log('show', show_price)
             for(let item of items){
+                if (!show_price){
+                    item.price = 0;
+                }
                 item.qty_approved_unit = Unit.to_unit_quantity({factor: item.unit_factor, rate: item.unit_rate}, item.qty_approved);
                 item.base_unit = await Product.get_base_unit(item.product);
                 item.total = item.qty_approved * item.price;
@@ -2018,6 +2028,9 @@ class WhInventory extends Model {
         const Supplier = this.db.getModel('product.supplier');
         const Address = this.db.getModel('res.address');
         const statuses = Object.values(this.statuses);
+        const SupplierUser = this.db.getModel('supplier.user');
+        
+
         for(let i=0; i<records.length; i++){
             let record = records[i];
             record.status = statuses.find(s => s.id == record.status) || {text: record.status, id: record.status};
@@ -2043,10 +2056,19 @@ class WhInventory extends Model {
                 let lines = req.query.lines.split('-').map(l => parseInt(l));
                 items = items.filter(i => lines.includes(i.id));
             }
+
+            let show_price = true;
+            if (record.supplier){
+                show_price = await SupplierUser.is_assigned(this.user.id, record.supplier);
+            }
+
             let total_amount = 0;
             let total_after_discount = 0;
             let last_ship_date, first_ship_date, last_receive_date, first_receive_date;
             for(let item of items){
+                if (!show_price){
+                    item.price = 0;
+                }
                 item.qty_approved_unit = Unit.to_unit_quantity({factor: item.unit_factor, rate: item.unit_rate}, item.qty_approved);
                 item.base_unit = await Product.get_base_unit(item.product);
                 item.total = item.qty_approved * item.price;
