@@ -131,6 +131,20 @@ ctrl.supplier_products = async function(req, res, next){
         next(e);
     }
 }
+ctrl.supplier_users = async function(req, res, next){
+    try{
+        if (req.query.import){
+            let model = req.db.getModel('supplier.user');
+            return res.render('system:import', {
+                model: 'supplier.user',
+                columns: model.importable_fields()
+            });
+        }
+        res.render('product:supplier.user.pug', {});
+    }catch(e){
+        next(e);
+    }
+}
 ctrl.import = async function(req, res, next){
     try{
         let Model = req.db.getModel(req.query.model);
