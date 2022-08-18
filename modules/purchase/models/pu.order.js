@@ -421,11 +421,16 @@ class PurchaseOrder extends Model {
             domains.splice(domains.indexOf(search_by_product), 1);
         }
 
+        if (!options.joins){ options.joins = []; }
         const ProductSupplier = this.db.getModel('product.supplier');
         if (!ProductSupplier.can_user_view_all(this.user)){
-            if (!options.joins){ options.joins = []; }
             options.joins.push({to: 'supplier.user', as: 'su', by: 'supplier', column: 'supplier'});
             domains.push(['su.user_id', '=', this.user.id]);
+        }
+        const Storer = this.db.getModel('wh.storer');
+        if (!Storer.can_user_view_all(this.user)){
+            options.joins.push({to: 'wh.storer.user', as: 'owneruser', by: 'owner', column: 'storer'});
+            domains.push(['owneruser.party', '=', this.user.party_id]);
         }
 
         let records = await super.search(domains, options);
