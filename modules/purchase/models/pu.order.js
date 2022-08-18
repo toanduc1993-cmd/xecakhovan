@@ -545,7 +545,7 @@ class PurchaseOrder extends Model {
         const TpOrder = this.db.getModel("tp.order", this.context);
         const Warehouse = this.db.getModel("wh.warehouse");
         const OrderInv = this.db.getModel("pu.order.inventory", this.context);
-        const Supplier = this.db.getModel('product.supplier');
+        const Supplier = this.db.getModel('product.supplier', this.context);
         const LiabilityLine = this.db.getModel('pu.liability.line');
         const Liability = this.db.getModel('pu.liability', this.context);
         const Payment = this.db.getModel('lia.supplier.payment_detail');
@@ -737,11 +737,12 @@ class PurchaseOrder extends Model {
                   _client,
                 });
                 const destination = await Warehouse.findById(opts.destination);
+                let remove_price = opts.remove_price === true;
                 //neu la xuat ban thi lay dia chi o ben khach hang
                 let lines = inv_lines.filter(l => l.status == 1).map(l => {
                     return {
                         quantity: l.quantity,
-                        price: l.price,
+                        price: remove_price ? 0 : l.price,
                         product: l.product_name + ` (${l.unit_display_name})`,
                         product_code: l.product_code,
                         wh_sources: [{id: l.id, quantity: l.quantity}],
