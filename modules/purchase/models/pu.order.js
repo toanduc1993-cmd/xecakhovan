@@ -406,8 +406,7 @@ class PurchaseOrder extends Model {
             _client.release();
         }
     }
-    async search(domains, options){
-        options = options || {};
+    async search(domains, options={}){
         let search_by_product = domains.find(d => d[0] == 'product');
         if (search_by_product){
             if (!options.joins){
@@ -421,6 +420,14 @@ class PurchaseOrder extends Model {
             domains.push(['product.name', 'ilike', search_by_product[2]])
             domains.splice(domains.indexOf(search_by_product), 1);
         }
+
+        const ProductSupplier = this.db.getModel('product.supplier');
+        if (!ProductSupplier.can_user_view_all(this.user)){
+            if (!options.joins){ options.joins = []; }
+            options.joins.push({to: 'supplier.user', as: 'su', by: 'supplier', column: 'supplier'});
+            domains.push(['su.user_id', '=', this.user.id]);
+        }
+
         let records = await super.search(domains, options);
         const PuOrderReturn = this.db.getModel('pu.order.return');
         for(let record of records){

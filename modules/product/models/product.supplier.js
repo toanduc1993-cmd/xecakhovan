@@ -29,6 +29,10 @@ class Supplier extends Model {
         }
     }
 
+    can_user_view_all(user){
+        return this.db.app.auth.user_can(user, auth.VIEW_ALL_SUPPLIER);
+    }
+
     async _search(domains, opts={}){
         if (this._user_can(auth.VIEW_ALL_SUPPLIER)){
             return super._search(domains, opts);
