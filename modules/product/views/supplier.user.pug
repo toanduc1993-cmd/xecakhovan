@@ -88,7 +88,7 @@ block script
         fdialog: {visible: false, title:"Thêm sản phẩm", form: {}},
         options: {
           includes: ['supplier', 'user_id'],
-          fields: ['supplier.code', 'supplier.name', 'user_id.name']
+          fields: ['*','supplier.code', 'supplier.name', 'user_id.name']
         },
         domains: [],
         search_fields: ['supplier.code', 'supplier.name', 'user_id.name'],
