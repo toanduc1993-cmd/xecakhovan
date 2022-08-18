@@ -29,6 +29,17 @@ class Supplier extends Model {
         }
     }
 
+    async _search(domains, opts={}){
+        if (this._user_can(auth.VIEW_ALL_SUPPLIER)){
+            return super._search(domains, opts);
+        }else{
+            if (!opts.joins) opts.joins = [];
+            opts.joins.push({to: 'supplier.user', by: 'id', column: 'supplier', as: 'su'});
+            domains.unshift(['su.user_id', '=', this.user.id]);
+            return super._search(domains, opts);
+        }
+    }
+
     async write(args, options){
         if (!args.id && !args.code){
             const Seq = this.db.getModel('res.sequence');
