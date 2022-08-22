@@ -220,7 +220,7 @@ class PurchaseOrder extends Model {
             let _target = status._properties[target];
             await _client.query("BEGIN");
             try{
-                let rs = await super.write({
+                let rs = await this._write({
                     id,
                     status: target
                 }, {_client});
@@ -266,7 +266,7 @@ class PurchaseOrder extends Model {
             let _client = await this.pool.connect();
             try{
                 await _client.query("BEGIN");
-                let rs = await super.write({
+                let rs = await this._write({
                     id,
                     status: target
                 }, {_client});
@@ -406,7 +406,8 @@ class PurchaseOrder extends Model {
             _client.release();
         }
     }
-    async search(domains, options={}){
+    async search(domain, options={}){
+        let domains = core.utils.cloneDomains(domain);
         let search_by_product = domains.find(d => d[0] == 'product');
         if (search_by_product){
             if (!options.joins){
