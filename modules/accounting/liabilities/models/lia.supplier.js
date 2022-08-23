@@ -56,14 +56,14 @@ class LiaLiabilities extends Model {
         }
     }
 
-    async _search(domains, opts={}){
+    async _search(domains, opts={}, extra){
         const ProductSupplier = this.db.getModel('product.supplier');
         if (!ProductSupplier.can_user_view_all(this.user)){
             if (!opts.joins) opts.joins = [];
             opts.joins.push({to: 'supplier.user', as: 'su', by: 'supplier', column: 'supplier'});
             domains.push(['su.user_id', '=', this.user.id]);
         }
-        return super._search(domains, opts);
+        return super._search(domains, opts, extra);
     }
 }
 
