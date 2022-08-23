@@ -45,7 +45,7 @@ class OEMPackingList extends Model {
         if (order){
             const Lia = this.db.getModel('pu.liability.line');
             const Unit = this.db.getModel('res.unit');
-            const SupplierUser = this.db.getModel('supplier.user');
+            const SupplierUser = this.db.getModel('supplier.user', this.context);
             
             const assigned = await SupplierUser.is_assigned(this.user.id, order.supplier);
             if (!assigned){

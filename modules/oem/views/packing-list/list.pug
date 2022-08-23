@@ -163,6 +163,15 @@ block main
                     | Tạo vận đơn
                     span
           .form-group.row
+            label.col-lg-3.col-form-label
+            .col-lg-6
+              label
+                div
+                  label.kt-checkbox.kt-checkbox--brand
+                    input.form-control(type="checkbox", v-model="dl_req.form.remove_price")
+                    | Ẩn giá
+                    span
+          .form-group.row
             label.col-lg-3.col-form-label Địa chỉ lấy hàng
             .col-lg-6
               address-input(v-model="dl_req.form.address")
@@ -207,7 +216,7 @@ block script
         },
         dl_req: {
           form: {
-            destination: 0, create_tporder: true, address: 0, planned_time: '',
+            destination: 0, create_tporder: false, address: 0, planned_time: '', remove_price: true,
             expected_delivery: null,
             lines: [],
           },
