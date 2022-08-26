@@ -19,6 +19,8 @@ class SaleGTReport extends Model {
             owner: {datatype: DATATYPES.INTEGER, relationship: {model: 'wh.storer'}, label: "Chủ hàng"},
             vat: {datatype: DATATYPES.FLOAT, label: "VAT"},
             ref_code: {datatype: DATATYPES.STRING, label: "Mã PX/Đơn trả"},
+            discount: {datatype: DATATYPES.FLOAT, label: "Giá trị CK"},
+            discount_rate: {datatype: DATATYPES.PERCENT, label: "Tỉ lệ CK"},
         }, db);
         this.name = "sale.gt.report";
     }
@@ -44,7 +46,9 @@ class SaleGTReport extends Model {
             o.status as status,
             o.owner as owner,
             line.vat as vat,
-            wh_inventory.code as ref_code
+            wh_inventory.code as ref_code,
+            line.discount as discount,
+            line.discount_rate as discount_rate
         FROM sale_liability_line line
         JOIN sale_liability lia ON line.liability = lia.id
         JOIN sale_order o ON lia.sale_order = o.id
@@ -73,7 +77,9 @@ class SaleGTReport extends Model {
             o.status as status,
             o.owner as owner,
             line.vat as vat,
-            r.code as ref_code
+            r.code as ref_code,
+            line.discount as discount,
+            line.discount_rate as discount_rate
         FROM sale_order_return_line line
         JOIN sale_order_return r ON line.order_return_id = r.id
         JOIN sale_order o ON r.order_id = o.id
@@ -101,7 +107,9 @@ class SaleGTReport extends Model {
             o.status as status,
             o.owner as owner,
             0 as vat,
-            r.code as ref_code
+            r.code as ref_code,
+            0 as discount,
+            0 as discount_rate
         FROM sale_order_return_fee line
         JOIN sale_order_return r ON line.order_return_id = r.id
         JOIN sale_order o ON r.order_id = o.id
@@ -126,7 +134,9 @@ class SaleGTReport extends Model {
             o.status as status,
             o.owner as owner,
             0 as vat,
-            r.code as ref_code
+            r.code as ref_code,
+            0 as discount,
+            0 as discount_rate
         FROM sale_order_return r
         JOIN sale_order o ON r.order_id = o.id
         WHERE r.status <> 2 AND r.discount > 0
