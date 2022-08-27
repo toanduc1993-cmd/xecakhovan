@@ -2240,7 +2240,7 @@ class WhInventory extends Model {
         const History = this.db.getModel('wh.invt.history');
         const Customer = this.db.getModel('wh.customer');
         const SaleLia = this.db.getModel('sale.liability');
-        const POLia = this.db.getModel('pu.liability');
+        const POLia = this.db.getModel('pu.liability', this.context);
 
         let inventories = await this.search(domains, {
             includes: ['supplier', 'support', 'source', 'destination'],

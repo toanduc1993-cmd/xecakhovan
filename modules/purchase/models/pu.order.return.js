@@ -144,7 +144,7 @@ class PurchaseOrderReturn extends Model {
         }, {_client: client});
     }
     async cancel(id) {
-        const Lia = this.db.getModel('pu.liability');
+        const Lia = this.db.getModel('pu.liability', this.context);
         let order = await this.findById(id);
         let _client = await this.pool.connect();
         try {
@@ -205,7 +205,7 @@ class PurchaseOrderReturn extends Model {
                     }
                     //doi tru cong no.
                     if (order.amount > order.paid) {
-                        const PuLia = this.db.getModel('pu.liability');
+                        const PuLia = this.db.getModel('pu.liability', this.context);
                         let remain = order.amount - order.paid;
                         let lia = await PuLia.first([['inventory', '=', order.inventory]]);
                         if (lia){

@@ -68,7 +68,7 @@ class LiaFundTransfer extends Model {
         if (payment.deleted) return true;
 
         const Paydetail = this.db.getModel('lia.supplier.payment_detail');
-        const OrderLia = this.db.getModel('pu.liability');
+        const OrderLia = this.db.getModel('pu.liability', this.context);
         const OrderRet = this.db.getModel('pu.order.return');
 
         let _client = await this.pool.connect();
@@ -135,7 +135,7 @@ class LiaFundTransfer extends Model {
     async pay(args) {
         const Order = this.db.getModel('pu.order', this.context);
         const Detail = this.db.getModel('lia.supplier.payment_detail');
-        const OrderLia = this.db.getModel('pu.liability');
+        const OrderLia = this.db.getModel('pu.liability', this.context);
 
         args.orders = args.orders.filter(o => o.amount > 0);
         if (args.amount < 0 && args.orders.length > 0){
@@ -232,7 +232,7 @@ class LiaFundTransfer extends Model {
         let pu_order = await Order.findById(args.order_id);
         
         //tinh cong no cua don nay trong phieu cong no.
-        const Lia = this.db.getModel('pu.liability');
+        const Lia = this.db.getModel('pu.liability', this.context);
         let liabilities = await Lia.search([['purchase_order', '=', pu_order.id]]);
         const amount = liabilities.reduce((prev, l) => { return prev + l.amount; }, 0);
         
