@@ -38,6 +38,7 @@ const status_flow = [
     {from: status.ORDERED, to: status.COMPLETED, perm: auth.ORDER_COMPLETE},
     {from: status.ARRIVED, to: status.COMPLETED, perm: auth.ORDER_COMPLETE},
     {from: status.ORDERED, to: status.RECEIVED, perm: auth.ORDER_COMPLETE},
+    {from: status.ORDERED, to: status.CANCELED, perm: auth.ORDER_COMPLETE},
     {from: status.ARRIVED, to: status.RECEIVED, perm: auth.ORDER_COMPLETE},
     {from: status.RECEIVED, to: status.COMPLETED, perm: auth.ORDER_COMPLETE},
 ]
