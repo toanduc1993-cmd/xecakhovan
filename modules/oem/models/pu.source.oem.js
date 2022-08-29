@@ -35,7 +35,6 @@ class PUSourceOEM extends Model {
             l.id,
             product.purchasable as product_purchasable
         FROM oem_order AS l
-        JOIN oem_order_map AS map ON l.id = map.oem_order_id
         JOIN product ON l.product = product.id
         LEFT JOIN wh_storer st ON l.owner = st.id
         LEFT JOIN res_unit u ON l.unit = u.id`;
