@@ -1,4 +1,5 @@
 const {Model, DATATYPES} = require('template-core').models;
+const { utils } = require('template-core');
 const auth = require('../auth');
 
 class Supplier extends Model {
@@ -39,8 +40,9 @@ class Supplier extends Model {
         }else{
             if (!opts.joins) opts.joins = [];
             opts.joins.push({to: 'supplier.user', by: 'id', column: 'supplier', as: 'su'});
-            domains.unshift(['su.user_id', '=', this.user.id]);
-            return super._search(domains, opts, extra);
+            let d = utils.cloneDomains(domains);
+            d.unshift(['su.user_id', '=', this.user.id]);
+            return super._search(d, opts, extra);
         }
     }
 
