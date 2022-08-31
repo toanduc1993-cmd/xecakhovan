@@ -494,8 +494,6 @@ class PurchaseOrder extends Model {
         let payment_total = await PaymentDetail._sum_payment(_client, order.id);
         let spendable = await Spendable._search([['order_id', '=', order.id]], {_client, order_by: []}, {select: 'SUM(amount) as total'});
         spendable = spendable[0].total || 0;
-        console.log(order.total_cost, order.discount, spendable)
-        console.log(payment_total, order.total_cost - order.discount + spendable)
         if (payment_total >= order.total_cost - order.discount + spendable){
             return this._write({id: order.id, payment_status: payment_status.COMPLETED}, {_client});
         }else if (payment_total > 0){

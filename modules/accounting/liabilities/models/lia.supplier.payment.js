@@ -231,6 +231,12 @@ class LiaFundTransfer extends Model {
         }
         let pu_order = await Order.findById(args.order_id);
         
+        let payments = await Detail.get_order_payment(pu_order.id);
+        let payment_total = payments.reduce((prev, p) => { return prev + p.amount}, 0);
+        if (payment_total + args.amount > pu_order.total_cost){
+            throw new Error('Đặt cọc vượt quá giá trị đơn mua');
+        }
+
         //tinh cong no cua don nay trong phieu cong no.
         const Lia = this.db.getModel('pu.liability', this.context);
         let liabilities = await Lia.search([['purchase_order', '=', pu_order.id]]);
