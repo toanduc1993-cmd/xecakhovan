@@ -103,6 +103,7 @@ class WhInventory extends Model {
                 types: [
                     {id: 50, text: 'Xuất điều chuyển nội bộ'},
                     {id: 51, text: 'Sắp xếp kho'},
+                    {id: 52, text: 'Xuất đổi hàng'},
                 ]
             },
         }
