@@ -5,6 +5,8 @@ block vars
 block subheader
   #kt_subheader.kt-subheader.kt-grid__item
     .kt-subheader__main
+      button.btn.btn-label-success.btn-bold(@click="dladd_show")
+        | Thêm
       search-box(model=modelId, v-model="domains", 
       :search-fields="search_fields", ref="searchbox")
     .kt-subheader__toolbar
@@ -186,6 +188,38 @@ block main
           button.btn.btn-primary(type='button', @click="dl_req_create") Tạo 
           button.btn.btn-default(type='button', data-dismiss='modal') Hủy
 
+  #dladd.modal(data-backdrop='static', aria-hidden='false')
+    .modal-dialog.modal-xl
+      .modal-content
+        .modal-header
+          h5.modal-title Thêm mới
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+          div 
+            .form-group.row
+              label.col-lg-3.col-form-label Mã 
+              .col-lg-9
+                input.form-control(type="text", v-model="dladd.code")
+            .form-group.row
+              label.col-lg-3.col-form-label Sản phẩm 
+              .col-lg-9
+                model-search.form-control(model="product", label="display_name", v-model="dladd.product")
+            .form-group.row
+              label.col-lg-3.col-form-label Số lượng
+              .col-lg-9
+                cleave.form-control(v-model="dladd.quantity")
+            .form-group.row
+              label.col-lg-3.col-form-label Đơn vị tính
+              .col-lg-9
+                model-select.form-control(model="product", :domains="dladd.product", method="get_units", label="name", v-model="dladd.unit")
+            .form-group.row
+              label.col-lg-3.col-form-label Ngày bốc hàng
+              .col-lg-9
+                date-picker(v-model="dladd.picked_date")
+        .modal-footer
+          button.btn.btn-primary(type='button', @click="dladd_create") Tạo 
+          button.btn.btn-default(type='button', data-dismiss='modal') Hủy
+
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   link(rel='stylesheet', href='/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.css')
@@ -223,6 +257,7 @@ block script
           order: {},
           source_domains: [['type', '=', 'warehouse']],
         },
+        dladd: {},
       },
       computed: {
         req_total_cost(){
@@ -237,6 +272,19 @@ block script
         
       },
       methods: {
+        dladd_show(){
+          this.dladd = {code: '', product: 0, unit: 0, date_picked: null};
+          $('#dladd').modal('show');
+        },
+        dladd_create(){
+          this.$refs.datasource.save(this.dladd, (e, r) => {
+            if (e){
+              toastr.error(e.message);
+            }else{
+              $('#dladd').modal('hide');
+            }
+          })
+        },
         get_next_order(){
           this.$execute('oem.packing-list', 'get_next_order', []).then(res => {
             if (res.body.ok){

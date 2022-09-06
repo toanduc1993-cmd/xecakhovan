@@ -115,7 +115,14 @@ class OEMPackingList extends Model {
             return null;
         }
     }
-
+    async write(args, opts={}){
+        if (args.id){
+            delete args.qty_available;
+        }else{
+            args.qty_available = args.quantity;
+        }
+        return super.write(args, opts);
+    }
     async _import(args, opts){
         const Product = this.db.getModel('product');
         if (args.product_code && !args.product){
