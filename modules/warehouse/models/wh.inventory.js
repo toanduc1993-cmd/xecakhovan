@@ -2129,46 +2129,51 @@ class WhInventory extends Model {
             if (options.group_product == true){
                 let _group = {};
                 for(let item of items){
-                    if (_group[item.product]){
-                        let _item = _group[item.product];
+                    let key = `${item.product}-${item.issue_code}`
+                    if (_group[key]){
+                        let _item = _group[key];
                         _item.qty_base += item.qty_base;
                         _item.qty_approved += item.qty_approved;
                         _item.qty_remain = _item.qty_base - _item.qty_approved;
                         _item.total += item.total;
                         _item.quantity += item.quantity;
                     }else{
-                        _group[item.product] = item;
+                        _group[key] = item;
                     }
                 }
                 items = Object.values(_group);
             }else {
                 // tach dong theo lô xuất để lấy hạn sử dụng
-                let new_lines = [];
+                let map = {};
                 for(let line of items){
                     if (line.shipped_from && line.shipped_from.length > 0){
                         for(let loc of line.shipped_from){
-                            new_lines.push(Object.assign({}, line, {     
-                                source_expired_date: loc.expired_date,
-                                source_qty_select: loc.qty_select,
-                                source_receive_date: loc.receive_date
-                            }));
+                            let key = `${line.product}-${line.issue_code}-${loc.expired_date}`;
+                            if (!map[key]){
+                                map[key] = Object.assign({}, line, {     
+                                    source_expired_date: loc.expired_date,
+                                    source_qty_select: loc.qty_select,
+                                    source_receive_date: loc.receive_date
+                                });
+                            }else{
+                                map[key].source_qty_select += loc.qty_select;
+                                map[key].quantity += line.quantity;
+                            }
                         }
                     }else{
-                        new_lines.push(line);
+                        let key = `${line.product}-${line.issue_code}`;
+                        if (!map[key]){
+                            map[key] = Object.assign({}, line, {     
+                                source_expired_date: '',
+                                source_qty_select: 0,
+                                source_receive_date: ''
+                            });
+                        }else{
+                            map[key].quantity += line.quantity;
+                        }
                     }
                 }
-
-                // cung ten hh, cung hsd => gop thanh 1 dong 
-                let group_lines = {}
-                for(let item of new_lines){
-                    if(group_lines[[item.product, item.source_expired_date]]){
-                        let _item = group_lines[[item.product, item.source_expired_date]]
-                        _item.source_qty_select += item.source_qty_select;
-                    } else {
-                        group_lines[[item.product, item.source_expired_date]] = item;
-                    }
-                }
-                items = Object.values(group_lines);
+                items = Object.values(map);
             }
             record.total_amount = total_amount;
             record.total_after_discount = total_after_discount;
