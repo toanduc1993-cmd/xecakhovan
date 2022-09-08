@@ -1086,6 +1086,7 @@ class SaleOrder extends Model {
             throw new Error('Chưa chọn sản phẩm')
         }
         
+        const OrderLine = this.db.getModel('sale.order.line');
         let created = await LiabilityLine.count_created(order.id);
         for(let line of lines){
             //parse number and round to 2 digits
@@ -1094,6 +1095,13 @@ class SaleOrder extends Model {
             if (c && c.quantity + line.quantity > c.qty_max){
                 throw new Error('Số lượng vượt quá số lượng trong đơn hàng');
             }
+            let ol = await OrderLine.findById(line.order_line_id);
+            if (line.product != ol.product ||
+                line.unit_id != ol.unit ||
+                line.price != ol.price){
+                    throw new Error("Invalid data");
+                }
+            line.promotion_status = ol.promotion_status;
         }
 
         let _client = opts._client || (await this.pool.connect());
