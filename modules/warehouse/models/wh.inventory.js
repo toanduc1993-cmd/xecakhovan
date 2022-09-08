@@ -71,6 +71,7 @@ class WhInventory extends Model {
                     {id: 14, text: 'Nhập từ chủ hàng khác'},
                     {id: 15, text: 'Nhập thành phẩm'},
                     {id: 16, text: 'Nhập lại từ xuất mẫu/mượn'},
+                    {id: 17, text: 'Nhập hàng đổi'},
                 ]
             },
             SHIP: {
@@ -88,6 +89,7 @@ class WhInventory extends Model {
                     {id: 24, text: 'Xuất đổi chủ hàng'},
                     {id: 25, text: 'Xuất mẫu/mượn'},
                     {id: 26, text: 'Xuất nguyên liệu'},
+                    {id: 27, text: 'Xuất đổi hàng'},
                 ]
             },
             INTERNAL: {
@@ -101,6 +103,7 @@ class WhInventory extends Model {
                 types: [
                     {id: 50, text: 'Xuất điều chuyển nội bộ'},
                     {id: 51, text: 'Sắp xếp kho'},
+                    {id: 52, text: 'Xuất đổi hàng'},
                 ]
             },
         }
@@ -135,6 +138,7 @@ class WhInventory extends Model {
             check_availability: auth.VIEW.id,
             suggest_location: auth.VIEW.id,
             write_itf: auth.INV_CREATE_ITF.id,
+            get_materials: true,
         }
     }
     lines(){
@@ -1865,6 +1869,15 @@ class WhInventory extends Model {
                     inventory: inventories.id
                 }, {_client});
             }
+            if (!data.id && data.meta && data.meta.from_inv){
+                let source = await this.findById(data.meta.from_inv.id);
+                let meta = Object.assign({related: []}, source.meta);
+                meta.related.push({id: inventories.id, code: data.code});
+                await this._write({
+                    id: source.id,
+                    meta,
+                })
+            }
             if (should_commit){
                 await _client.query("COMMIT");
                 _client.emit('committed');
@@ -1916,6 +1929,8 @@ class WhInventory extends Model {
         const Unit = this.db.getModel('res.unit');
         const statuses = Object.values(this.statuses);
         
+        const SupplierUser = this.db.getModel('supplier.user');
+
         for(let i=0; i<records.length; i++){
             let record = records[i];
             let items = await this.lines().search([['inventory', '=', records[i].id]], {
@@ -1929,7 +1944,15 @@ class WhInventory extends Model {
             ]
             });
             let total_amount = 0;
+            let show_price = true;
+            if (record.supplier){
+                show_price = await SupplierUser.is_assigned(this.user.id, record.supplier);
+            }
+            console.log('show', show_price)
             for(let item of items){
+                if (!show_price){
+                    item.price = 0;
+                }
                 item.qty_approved_unit = Unit.to_unit_quantity({factor: item.unit_factor, rate: item.unit_rate}, item.qty_approved);
                 item.base_unit = await Product.get_base_unit(item.product);
                 item.total = item.qty_approved * item.price;
@@ -2008,6 +2031,9 @@ class WhInventory extends Model {
         const Supplier = this.db.getModel('product.supplier');
         const Address = this.db.getModel('res.address');
         const statuses = Object.values(this.statuses);
+        const SupplierUser = this.db.getModel('supplier.user');
+        
+
         for(let i=0; i<records.length; i++){
             let record = records[i];
             record.status = statuses.find(s => s.id == record.status) || {text: record.status, id: record.status};
@@ -2033,10 +2059,19 @@ class WhInventory extends Model {
                 let lines = req.query.lines.split('-').map(l => parseInt(l));
                 items = items.filter(i => lines.includes(i.id));
             }
+
+            let show_price = true;
+            if (record.supplier){
+                show_price = await SupplierUser.is_assigned(this.user.id, record.supplier);
+            }
+
             let total_amount = 0;
             let total_after_discount = 0;
             let last_ship_date, first_ship_date, last_receive_date, first_receive_date;
             for(let item of items){
+                if (!show_price){
+                    item.price = 0;
+                }
                 item.qty_approved_unit = Unit.to_unit_quantity({factor: item.unit_factor, rate: item.unit_rate}, item.qty_approved);
                 item.base_unit = await Product.get_base_unit(item.product);
                 item.total = item.qty_approved * item.price;
@@ -2208,7 +2243,7 @@ class WhInventory extends Model {
         const History = this.db.getModel('wh.invt.history');
         const Customer = this.db.getModel('wh.customer');
         const SaleLia = this.db.getModel('sale.liability');
-        const POLia = this.db.getModel('pu.liability');
+        const POLia = this.db.getModel('pu.liability', this.context);
 
         let inventories = await this.search(domains, {
             includes: ['supplier', 'support', 'source', 'destination'],
@@ -2329,6 +2364,11 @@ class WhInventory extends Model {
             fields = fields.concat(items);
         }
         return fields;
+    }
+
+    get_materials(id){
+        let helper = require('./wh.inventory.helper');
+        return helper.get_materials(this, id);
     }
 }
 

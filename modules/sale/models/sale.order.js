@@ -560,7 +560,7 @@ class SaleOrder extends Model {
 
         //tính lại total_cost vì sau khi áp dụng km thì giá trị này có thể thay đổi.
         data.total_cost = this._calc_cost(lines);
-        if (data.discount_rate > 0){
+        if (data.discount_rate >= 0){
             data.discount = data.total_cost * utils.round(data.discount_rate / 100, DISCOUNT_PRECISION);
         }else if (!data.discount){
             data.discount = 0;

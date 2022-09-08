@@ -1,0 +1,142 @@
+script(type="text/x-template", id="tpl-purchase-material")
+  div
+    h3.kt-section__title Chọn hàng hóa và số lượng
+    div
+      table.table.table-striped.table-hover.table-bordered
+        thead.my-datatable__head
+          tr.heading(role='row')
+            th()
+              label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                input(type="checkbox")
+                span
+            th STT
+            th(style="min-width: 230px;") Sản phẩm
+            th() Số lượng
+            th() ĐVT 
+            th Hao hụt
+            th Số lượng mua
+            th() Đơn giá 
+            th() VAT (%)
+            th() Thành tiền 
+        tbody(v-for="line in lines")
+          tr 
+            td
+            td 
+            td {{line.product_code}}.{{line.product_name}}
+            td.text-right {{$fn.format.number(line.quantity)}}
+            td {{line.unit_display_name}}
+            td
+          template(v-for="item,index in line.materials")
+            tr
+              td
+                label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                  input(type="checkbox", v-model="item.selected")
+                  span
+              td {{index+1}}
+              td 	˪ {{item.code}}.{{item.name}}
+              td.text-right {{$fn.format.number(item.quantity)}}
+              td Cái/Chiếc
+              td.text-right {{$fn.format.number(item.attrition)}}
+              td.editable
+                cleave(v-model.number="item.qty_buy", vnstyle="true", numeral="true").text-right
+              
+              td.text-right 
+        tbody
+          tr
+            td
+            td(colspan="7")
+              strong Tổng giá trị hàng hóa
+            td
+            td
+            td
+            td.text-right
+              strong 
+    h3.kt-section__title Nhập kho
+    .form-group.row
+      label.col-lg-3.col-form-label Kho nhập
+      .col-lg-6
+        model-select(model="wh.warehouse", label="name", v-model="model.destination", :domains="destination_domains")
+script.
+  Vue.component('purchase-material', {
+    template: '#tpl-purchase-material',
+    props: {
+      supplier: {type: Number},
+      owner: {type: Number},
+      order_id: {type: Number},
+    },
+    data: function(){
+      return {
+        options: {
+          orderBy: 'created_at ASC'
+        },
+        lines: [],
+        destination_domains: [],
+        model: {
+          destination: 0,
+          effective_date: new Date(),
+          amount: 0, 
+          payment_method: 1,
+          notes: '',
+          owner: this.owner,
+          supplier: this.supplier},
+      }
+    },
+    computed: {
+      remain(){
+        return this.lib.liabilities - this.model.amount;
+      },
+      total_pay(){
+        return this.orders.reduce((prev, order) => {return prev + order.amount}, 0);
+      }
+    },
+    methods: {
+      amount_change(){
+        //split amount to orders
+        
+      },
+      pay(){
+        this.model.orders = this.orders;
+        this.model.supplier = this.supplier;
+        this.model.owner = this.owner;
+        let method = 'pay';
+        if (!this.prepaid){
+          method = 'pay';
+        }else{
+          method = 'pay_order';
+          this.model.order_id = this.order_id;
+        }
+        this.$execute('lia.supplier.payment', method, [this.model]).then(res => {
+          if (res.body.ok){
+            toastr.success("Thành công");
+            this.refresh();
+            //hide?
+          }else{
+            toastr.error(res.body.message);
+          }
+        }).catch(res => {
+          toastr.error(res.body.message);
+        })
+      },
+      load(supplier, owner){
+        this.model.amount = 0;
+        this.model.notes = '';
+        this.get_materials(supplier, owner);
+      },
+      refresh(){
+        this.load(this.supplier, this.owner);
+      },
+      get_materials(supplier, owner){
+        this.$execute('oem.bom', 'get_materials', [
+            this.order_id,
+          ]).then(res => {
+            if (res.body.ok){
+              this.lines = res.body.result.lines;
+            }else{
+              toastr.error(res.body.message)
+            }
+        }).catch(res => {
+          toastr.error('Error');
+        })
+      }
+    }
+  })

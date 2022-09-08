@@ -27,3 +27,8 @@ node scripts/setup.js install product sale
 node scripts/mro.js map-tinh -o ./assets/mro-provinces.json
 node scripts/mro.js map-huyen -p ./assets/mro-provinces.json -o ./assets/mro-districts.json
 node scripts/mro.js map-xa -d ./assets/mro-districts.json
+
+## 1.0.1
+
+db --sync pu.status pu.source.oem pu.order oem.order oem.order.map
+install purchase

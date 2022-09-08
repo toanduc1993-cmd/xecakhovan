@@ -102,16 +102,23 @@ class WhInventoryLine extends Model {
         }
         return status;
     }
+    issue_text(code){
+        switch(code){
+            case 1: return 'KM';
+            case 2: return 'Hao hụt';
+            default: return 'Bán';
+        }
+    }
     async search(domains, opts){
         let lines = await super.search(domains, opts);
         lines.map(l => {
             if (!l.issue_code){
                 l.issue_code = 0;
             }
-            l.issue_text = l.issue_code == 1 ? 'KM' : 'Bán';
             if (l.status){
                 l.status_text = this.status_text(l.status);
             }
+            l.issue_text = this.issue_text(l.issue_code)
         })
         let cached = {}
         opts = opts || {};

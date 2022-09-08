@@ -6,7 +6,7 @@ const {moneyToText, round} = require('template-core').utils;
 
 const auth = require('../auth');
 const required = true;
-
+const DISCOUNT_PRECISION = 3;
 const status = {
     DRAFT: 1,
     CONFIRMED: 10,
@@ -38,6 +38,7 @@ const status_flow = [
     {from: status.ORDERED, to: status.COMPLETED, perm: auth.ORDER_COMPLETE},
     {from: status.ARRIVED, to: status.COMPLETED, perm: auth.ORDER_COMPLETE},
     {from: status.ORDERED, to: status.RECEIVED, perm: auth.ORDER_COMPLETE},
+    {from: status.ORDERED, to: status.CANCELED, perm: auth.ORDER_COMPLETE},
     {from: status.ARRIVED, to: status.RECEIVED, perm: auth.ORDER_COMPLETE},
     {from: status.RECEIVED, to: status.COMPLETED, perm: auth.ORDER_COMPLETE},
 ]
@@ -78,6 +79,10 @@ class PurchaseOrder extends Model {
             created_by: {datatype: DATATYPES.STRING, required, label: 'Người tạo'},
             destination: {datatype: DATATYPES.INTEGER, relationship: {model: 'wh.warehouse'}, label: 'Kho Nhập'},
             total_cost: {datatype: DATATYPES.FLOAT, label: 'Giá trị', default: 0},
+            reference: {datatype: DATATYPES.STRING, label: 'Mã tham chiếu'},
+            type: {datatype: DATATYPES.SHORT_STRING, label: "Loại"},
+            discount: {datatype: DATATYPES.DECIMAL, label: 'Khuyến mãi', default: 0},
+            discount_rate: {datatype: DATATYPES.PERCENT, label: 'Khuyến mãi (%)', default: 0},
         }, db);
         this.STATUS = status;
         this.fields.status.options = this.statuses();
@@ -127,9 +132,19 @@ class PurchaseOrder extends Model {
         return status_flow.find(s => s.from == order.status && s.to == target);
     }
 
+    /**
+     * Lây giá mua của sản phẩm
+     * Lấy theo giá lần mua gần nhất. Giá là của 1 đơn vi cơ bản.
+     * Khi giá gốc không phải là của đơn vị cơ bản thì factor != 1.
+     * @param {*} product 
+     * @param {*} supplier 
+     * @returns 
+     */
     async get_price(product, supplier){
         const Line = this.db.getModel('pu.order.line', this.context);
+        const ProductUnit = this.db.getModel('product.units');
         let price = 0;
+        let factor = 1;
         let line = await Line.first([
             ['product', '=', product], 
             ['po.status', 'IN', [status.ORDERED, status.RECEIVED, status.COMPLETED, status.ARRIVED]],
@@ -137,8 +152,20 @@ class PurchaseOrder extends Model {
             joins: [{to: 'pu.order', by: 'order_id', as: 'po'}],
             orderBy: 'pu_order_line.id DESC'
         });
+        let units = await ProductUnit.search([['product', '=', product]], {
+            includes: ['unit'],
+            fields: ['unit.id', 'unit.factor', 'unit.display_name', 'unit.rate', 'unit.precision']
+        })
         if (line){
-            price = line.price;
+            //check don vi tinh
+            const Unit = this.db.getModel('res.unit');
+            let unit = await Unit.findById(line.unit);
+            if (unit.factor != 1){
+                price = round(line.price / unit.factor, 4);
+                factor = unit.factor;
+            }else{
+                price = line.price;
+            }
         }else{
             const ProductSup = this.db.getModel('supplier.product');
             let map = await ProductSup.first([['product', '=', product], ['supplier', '=', supplier]]);
@@ -147,7 +174,8 @@ class PurchaseOrder extends Model {
             }
         }
         return {
-            price
+            price,
+            units
         }
     }
 
@@ -193,7 +221,7 @@ class PurchaseOrder extends Model {
             let _target = status._properties[target];
             await _client.query("BEGIN");
             try{
-                let rs = await super.write({
+                let rs = await this._write({
                     id,
                     status: target
                 }, {_client});
@@ -239,7 +267,7 @@ class PurchaseOrder extends Model {
             let _client = await this.pool.connect();
             try{
                 await _client.query("BEGIN");
-                let rs = await super.write({
+                let rs = await this._write({
                     id,
                     status: target
                 }, {_client});
@@ -290,7 +318,7 @@ class PurchaseOrder extends Model {
             }
         }
         let current_lines = [];
-        
+
         if (data.id){
             let order = await this.findById(data.id);
             if (status._properties[order.status].update !== true){
@@ -314,6 +342,10 @@ class PurchaseOrder extends Model {
         data.total_cost = new_lines.reduce((prev, item) => { 
             return prev + utils.round(item.quantity * (item.price -item.discount) * ( 1 + item.vat / 100), 2); 
         }, 0);
+
+        if (data.discount_rate && data.discount_rate >= 0){
+            data.discount = utils.round(data.discount_rate * data.total_cost / 100, 2);
+        }
         
         let _client = await this.pool.connect();
         try{
@@ -330,6 +362,14 @@ class PurchaseOrder extends Model {
                 let rs = await Line.write(line, {_client});
                 if (rs.meta.row_count > 0){
                     lines_changed = true;
+                }
+                if (line._source){
+                    try {
+                        line.id = rs.id;
+                        const Source = this.db.getModel(line._source.name);
+                        await Source.on_purchase_order_created(_client, line, line._source);    
+                    } catch (error) {
+                    }
                 }
             }
 
@@ -367,8 +407,8 @@ class PurchaseOrder extends Model {
             _client.release();
         }
     }
-    async search(domains, options){
-        options = options || {};
+    async search(domain, options={}){
+        let domains = core.utils.cloneDomains(domain);
         let search_by_product = domains.find(d => d[0] == 'product');
         if (search_by_product){
             if (!options.joins){
@@ -382,6 +422,19 @@ class PurchaseOrder extends Model {
             domains.push(['product.name', 'ilike', search_by_product[2]])
             domains.splice(domains.indexOf(search_by_product), 1);
         }
+
+        if (!options.joins){ options.joins = []; }
+        const ProductSupplier = this.db.getModel('product.supplier');
+        if (!ProductSupplier.can_user_view_all(this.user)){
+            options.joins.push({to: 'supplier.user', as: 'su', by: 'supplier', column: 'supplier'});
+            domains.push(['su.user_id', '=', this.user.id]);
+        }
+        const Storer = this.db.getModel('wh.storer');
+        if (!Storer.can_user_view_all(this.user)){
+            options.joins.push({to: 'wh.storer.user', as: 'owneruser', by: 'owner', column: 'storer'});
+            domains.push(['owneruser.party', '=', this.user.party_id]);
+        }
+
         let records = await super.search(domains, options);
         const PuOrderReturn = this.db.getModel('pu.order.return');
         for(let record of records){
@@ -433,6 +486,21 @@ class PurchaseOrder extends Model {
         }
         return records;
     }
+
+    async _update_payment_status(_client, order){
+        const Spendable = this.db.getModel('pu.spendable');
+        const PaymentDetail = this.db.getModel('lia.supplier.payment_detail');
+
+        let payment_total = await PaymentDetail._sum_payment(_client, order.id);
+        let spendable = await Spendable._search([['order_id', '=', order.id]], {_client, order_by: []}, {select: 'SUM(amount) as total'});
+        spendable = spendable[0].total || 0;
+        if (payment_total >= order.total_cost - order.discount + spendable){
+            return this._write({id: order.id, payment_status: payment_status.COMPLETED}, {_client});
+        }else if (payment_total > 0){
+            return this._write({id: order.id, payment_status: payment_status.PARTIALLY_PAID}, {_client});
+        }
+    }
+
     async _get_inventory(order){
         const OrderInv = this.db.getModel('pu.order.inventory');
         const Inv = this.db.getModel('wh.inventory', {user: {username: 'system', admin: true}});
@@ -471,18 +539,17 @@ class PurchaseOrder extends Model {
         }
         return records;
     }
-
-    /** Tao yeu cau nhap kho */
-    async create_request(id, opts){
+    async _create_request(id, opts){
         opts = opts || {};
         const Inventory = this.db.getModel('wh.inventory', this.context);
         const TpOrder = this.db.getModel("tp.order", this.context);
         const Warehouse = this.db.getModel("wh.warehouse");
         const OrderInv = this.db.getModel("pu.order.inventory", this.context);
-        const Supplier = this.db.getModel('product.supplier');
+        const Supplier = this.db.getModel('product.supplier', this.context);
         const LiabilityLine = this.db.getModel('pu.liability.line');
         const Liability = this.db.getModel('pu.liability', this.context);
         const Payment = this.db.getModel('lia.supplier.payment_detail');
+        const OrderLine = this.db.getModel('pu.order.line', this.context);
 
         let blackhole = await Warehouse.search([['type', '=', 'blackhole']]);
         if (blackhole.length){
@@ -515,15 +582,65 @@ class PurchaseOrder extends Model {
             //parse number and round to 2 digits
             line.quantity = utils.round(line.quantity, 2);
             let c = created.find(l => l.id == line.order_line_id);
-            if (c && c.quantity + line.quantity > c.qty_max){
+            if ((line.quantity > line.max) || 
+                (c && c.quantity + line.quantity > c.qty_max)){
                 throw new Error('Số lượng vượt quá số lượng trong đơn hàng');
+            }
+            let order_line = await OrderLine.findById(line.order_line_id);
+            if (!c && line.quantity > order_line.quantity){
+                throw new Error('Số lượng vượt quá số lượng trong đơn hàng');
+            }
+            line._original = order_line;
+            if (line.unit_id != order_line.unit){
+                throw new Error('Invalid Data'); //should never happen
+            }
+            if (order_line.price != line.price){
+                if (!this._user_can(auth.CHANGE_REQUEST_PRICE)){
+                    throw new Error('Bạn không được phép đổi giá')
+                }
             }
         }
         let supplier = await Supplier.findById(order.supplier);
 
-        let _client = await this.pool.connect();
+        let _client = opts._client;
         try{
-            await _client.query("BEGIN");
+            //tach dong trong don mua neu can thiet.
+            let need_update_cost = false;
+            for(let line of lines){
+                if (line._original.price != line.price){
+                    if (line.quantity == line._original.quantity){
+                        line._original.price = line.price;
+                    }else{
+                        //just update the quantity
+                        line._original.quantity -= line.quantity;
+
+                        //new price will be in new line
+                        let new_line = Object.assign({}, line._original);
+                        delete new_line.id;
+                        new_line.quantity = line.quantity;
+                        new_line.price = line.price;
+                        let rs = await OrderLine.write(new_line, {_client});
+                        line.order_line_id = rs.id;
+                    }
+                    await OrderLine.write(line._original, {_client});
+                    need_update_cost = true;
+                }
+            }
+            if (need_update_cost){
+                let order_lines = await OrderLine.search([['order_id', '=', order.id]], {_client});
+                let discount = order.discount;
+                let total_cost = order_lines.reduce((prev, item) => { 
+                    return prev + utils.round(item.quantity * (item.price -item.discount) * ( 1 + item.vat / 100), 2); 
+                }, 0);
+        
+                if (order.discount_rate && order.discount_rate >= 0){
+                    discount = utils.round(order.discount_rate * order.total_cost / 100, 2);
+                }
+                await this._write({
+                    id: order.id, total_cost, discount
+                }, {_client});
+            }
+
             let inv = await Inventory.write({
                 owner: order.owner,
                 reference: order.code,
@@ -543,14 +660,25 @@ class PurchaseOrder extends Model {
                         order_line_id: l.order_line_id,
                     }
                 }),
-                type: 10,
+                //nhap ton kho: 10, nhap thanh pham: 15
+                type: order.type == 'OEM' ? 15 : 10,
                 carrier:{"driver":"","phone":""},
                 buyer:{ "party":"", "phone":"",  customer: ""},
                 operation: Inventory.operations.RECEIVE.id,
                 planned_date: opts.expected_delivery,
             }, {_client});
-            
-            //don mua khong co discount ca don.
+
+            if (order.discount_rate > 0){
+                let amount_for_discount = Liability._calc_cost(lines);
+                let discount = utils.round(order.discount_rate * amount_for_discount / 100, DISCOUNT_PRECISION);
+                lines.push({
+                    code: 'CK', name: `Chiết khấu ${order.discount_rate}%`, quantity: 1, unit: '', price: -discount, vat: 0, discount: 0, discount_rate: 0
+                });
+            }else if (order.discount > 0){
+                lines.push({
+                    code: 'CK', name: `Chiết khấu`, quantity: 1, unit: '', price: -order.discount, vat: 0, discount: 0, discount_rate: 0
+                });
+            }
 
             //neu la phieu dau tien, lay thu khac vao day
             let lcount = await Liability.count([['purchase_order', '=', order.id]], {_client});
@@ -609,11 +737,12 @@ class PurchaseOrder extends Model {
                   _client,
                 });
                 const destination = await Warehouse.findById(opts.destination);
+                let remove_price = opts.remove_price === true;
                 //neu la xuat ban thi lay dia chi o ben khach hang
                 let lines = inv_lines.filter(l => l.status == 1).map(l => {
                     return {
                         quantity: l.quantity,
-                        price: l.price,
+                        price: remove_price ? 0 : l.price,
                         product: l.product_name + ` (${l.unit_display_name})`,
                         product_code: l.product_code,
                         wh_sources: [{id: l.id, quantity: l.quantity}],
@@ -640,11 +769,23 @@ class PurchaseOrder extends Model {
                 //map
                 await SaleTpOrder.write({id: tpo.id, purchase_order: order.id}, {_client});
             }
+            return order;
+        }catch(e){
+            throw e;
+        }
+    }
+    /** Tao yeu cau nhap kho */
+    async create_request(id, opts){
+        opts = opts || {};
+        let _client = await this.pool.connect();
+        opts._client = _client;
+        try{
+            await _client.query("BEGIN");
+            let order = await this._create_request(id, opts);
             await _client.query("COMMIT");
             _client.emit('committed');
             return order;
         }catch(e){
-            console.log(e);
             await _client.query("ROLLBACK");
             throw e;
         } finally {
@@ -759,6 +900,18 @@ class PurchaseOrder extends Model {
             for(let l of Array.from(liability_ids)){
                 //chi lay cac dong tuong ung voi san pham de tinh lai gia.
                 let lines = await LiaLine.search([['liability', '=', l]], {_client});
+                let lia = await Lia.findById(l);
+                let order = await this.findById(lia.purchase_order);
+                //tinh lai chiet khau
+                if (order.discount_rate > 0){
+                    let product_cost = Lia._calc_cost(lines.filter(l => l.order_line_id > 0));
+                    let discount = utils.round(order.discount_rate * product_cost / 100, DISCOUNT_PRECISION);
+                    let ck = lines.find(l => l.code == 'CK' && l.name == `Chiết khấu ${order.discount_rate}%`);
+                    if (ck){
+                        ck.price = -discount;
+                        await LiaLine._write(ck, {_client});
+                    }
+                }
                 let cost = Lia._calc_cost(lines);
                 await Lia._write({id: l, amount: cost}, {_client});
             }

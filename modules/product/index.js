@@ -11,7 +11,10 @@ var root = {
     startpage: 'product-list',
     router: core.Router(),
     models: [
-        'product.attribute','product.category', 'product.manufacturer', 'product', 'product.supplier', 'product.price.history',
+        'product.attribute',
+        'product.category', 
+        'product.category.attribute',
+        'product.manufacturer', 'product', 'product.supplier', 'product.price.history',
         'supplier.product',
         'product.units',
         'product.attribute.values',
@@ -19,6 +22,7 @@ var root = {
         'product.category.tree',
         'product.crawlmap',
         'product.mro',
+        'supplier.user',
 ]
 };
 root.install = async function(db){
@@ -64,6 +68,7 @@ rt.get('product-manufacturer', '/manufacturers', controller.manufacturer);
 rt.get('product-category', '/categories', controller.category);
 rt.get('product-attribute', '/attributes', controller.attributes);
 rt.get('product-supplier', '/suppliers', controller.suppliers);
+rt.get('product-supplier-user', '/suppliers/users', controller.supplier_users);
 rt.get('product-supplier-product', '/supplier/:supplier/products', controller.supplier_products);
 rt.get('product-price-history', '/price/history', controller.price_history);
 rt.get('product-import', '/import', controller.import);
@@ -88,6 +93,7 @@ nav.register([
     {parent: 'product-setting', id: 'product-manufacturer', url: 'product-manufacturer', text: 'Hãng sản xuất', p: p.VIEW_MANUFACTURER},
     {parent: 'product-setting', id: 'product-category', url: 'product-category', text: 'Danh mục sản phẩm', p: p.VIEW_CATEGORY},
     {parent: 'product-setting', id: 'product-attribute', url: 'product-attribute', text: 'Thuộc tính sản phẩm', p: p.VIEW_ATTRIBUTE},
+    {parent: 'product-setting', id: 'supplier-user', url: 'product-supplier-user', text: 'Phân quyền nhà cung cấp', p: p.MANAGE},
 
 ])
 

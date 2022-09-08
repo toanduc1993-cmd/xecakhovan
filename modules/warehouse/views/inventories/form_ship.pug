@@ -220,6 +220,7 @@ block main
                       select.form-control(v-model="item.issue_code", style="width: 75px")
                         option(value=0) Bán
                         option(value=1) KM
+                        option(value=2) Hao hụt
                     td.editable(v-if="!(cols.ship_date && cols.ship_date.hide)")
                       date-picker(v-model="item.ship_date")
                     td.editable
@@ -259,7 +260,7 @@ block main
                         )
                     td {{item.qty_base * item.product_weight | number}} 
                     td {{item.qty_box | number}}
-                    td {{item.issue_code == 1 ? "KM" : "Bán"}}
+                    td {{item.issue_code == 1 ? "KM" : (item.issue_code == 2 ? "Hao hụt" : "Bán")}}
                     td.editable(v-if="!(cols.ship_date && cols.ship_date.hide) && item.status === 9")
                       date-picker(v-model="item.ship_date")
                     td(v-else-if="!(cols.ship_date && cols.ship_date.hide)") {{item.ship_date | date}}
@@ -541,8 +542,11 @@ block script
       mounted: function(){
         const urlParams = new URLSearchParams(window.location.search);
         const oid = urlParams.get('from-order');
+        const bom = urlParams.get('from-bom');
         if (oid){
           this.from_order(oid);
+        } else if (bom){
+          this.from_bom(bom);
         }else{
           this._read();
         }
@@ -1206,6 +1210,44 @@ block script
                 "carrier":{"driver":"","phone":""},
                 "buyer":{"party":"","shipto": order.shipping_address,"phone": order.shipping_mobile, customer: order.customer},
                 "operation":2,
+              }
+            }
+          })
+        },
+        from_bom(id){
+          let vm = this;
+          this.execute('wh.inventory', 'get_materials', [id]).then(res => {
+            if (res.body.ok){
+              let order = res.body.result;
+              this.recordId = 0;
+              this.model = {
+                status:1,
+                owner: order.owner,
+                _status: {text: 'Mới', id: 1},
+                reference: order.code,
+                notes: '',
+                destination: #{blackhole},
+                "lines": order.lines.map(l => {
+                  return {
+                    status: 1, 
+                    selected: false, 
+                    product: l.product, 
+                    product_code: l.product_code, 
+                    product_name: l.product_name, 
+                    unit: l.unit, 
+                    quantity: l.quantity, 
+                    price: l.price,
+                    issue_code: l.issue_code
+                  }
+                }),
+                lines_readonly: [],
+                "type": 26,
+                "carrier":{"driver":"","phone":""},
+                "buyer":{"party":"","shipto": "","phone": "", customer: 0},
+                "operation":2,
+                meta: {
+                  from_inv: {id, code: order.code}
+                }
               }
             }
           })

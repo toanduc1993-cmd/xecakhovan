@@ -1,4 +1,5 @@
 const {Model, DATATYPES} = require('template-core').models;
+const { utils } = require('template-core');
 const auth = require('../auth');
 
 class Supplier extends Model {
@@ -26,6 +27,22 @@ class Supplier extends Model {
         return {
             write: auth.MANAGE.id,
             read: auth.VIEW.id
+        }
+    }
+
+    can_user_view_all(user){
+        return this.db.app.auth.user_can(user, auth.VIEW_ALL_SUPPLIER);
+    }
+
+    async _search(domains, opts={}, extra){
+        if (this._user_can(auth.VIEW_ALL_SUPPLIER)){
+            return super._search(domains, opts, extra);
+        }else{
+            if (!opts.joins) opts.joins = [];
+            opts.joins.push({to: 'supplier.user', by: 'id', column: 'supplier', as: 'su'});
+            let d = utils.cloneDomains(domains);
+            d.unshift(['su.user_id', '=', this.user.id]);
+            return super._search(d, opts, extra);
         }
     }
 

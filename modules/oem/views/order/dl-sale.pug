@@ -1,0 +1,46 @@
+#dl_sale.modal(data-backdrop='static', aria-hidden='false')
+  .modal-dialog.modal-xl
+    .modal-content
+      .modal-header
+        h5.modal-title Vật tư cần mua
+        button.close(type='button', data-dismiss='modal', aria-hidden='true')
+      .modal-body
+        search-box(model='pu.source.oem', v-model="dlsale.domains", :search-fields="dlsale.search_fields", :favourite='false')
+        .my-datatable
+          datasource(model='pu.source.oem', ref="source_sale", :domains="dlsale.domains", :options="dlsale.options")
+            template(v-slot:default="data")
+              table.table.table-striped.table-hover
+                thead.my-datatable__head
+                  tr.heading(role='row')
+                    th(is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
+                    th() Sản phẩm
+                    th() Chủ hàng
+                    th() Tham chiếu/Số lượng/Đã mua
+                    th.text-right Tổng SLVT
+                    th.text-right(is="sorting-cell", title="Hao hụt", field="attrition", @sorting="data.sort")
+                    th Đã mua
+                    th ĐVT
+                    th Còn lại cần mua
+                tbody
+                  tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                    td {{item.code}}
+                    td {{item.name}}
+                    td {{item.owner_name}}
+                    td 
+                      .row(v-for="order in item.orders")
+                        .col-6 {{order.reference}}
+                        .col.text-right {{order.qty_original | number}}
+                        .col.text-right {{order.qty_ordered | number}}
+                    td.text-right 
+                      | {{item.qty_original | number}}
+                    td.text-right {{item.qty_base * item.attrition_rate / 100 | number}}
+                    td.text-right {{item.qty_ordered | number}}
+                    td {{item.unit_name}}
+                    td 
+                      .input-group
+                        input.form-control(type="text", v-model="item.qty_base")
+                        .input-group-append 
+                          button.btn.btn-primary(type="button", @click="dlsale_select(item)") Chọn
+
+      .modal-footer
+        button.btn.btn-default(type='button', data-dismiss='modal') Đóng

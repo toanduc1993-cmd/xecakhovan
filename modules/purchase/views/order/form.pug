@@ -193,6 +193,16 @@ block main
                     td.text-right
                       strong {{$fn.format.money(total_cost)}}
                     td
+                  tr
+                    td
+                    td(colspan="6")
+                      strong Chiết khấu toàn đơn
+                    td
+                    td
+                    td
+                    td.text-right
+                      strong {{$fn.format.money(order_discount)}}
+                    td
                   tr(v-for="item,i in model.spendables")
                     td
                     td(colspan="6") {{item.reason}}
@@ -209,7 +219,7 @@ block main
                     td
                     td
                     td.text-right
-                      strong {{$fn.format.money(total_cost + sum_spendables)}}
+                      strong {{$fn.format.money(total_cost - order_discount + sum_spendables)}}
                     td
                   tr
                     td
@@ -290,6 +300,8 @@ block main
                     td {{index+1}}
                     td 
                       a(:href="product_url(item.product)", target="_blank") {{item.code}}.{{item.name}}
+                      span(v-if="item.notes")
+                        p {{item.notes}}
                     td.text-right {{$fn.format.number(item.max)}}
                     td {{item.unit_display_name}}
                     td.editable 
@@ -442,6 +454,12 @@ block script
             start += '.' + this.model.owner;
           }
           return start;
+        },
+        order_discount(){
+          if (this.model.discount_rate >= 0){
+            this.model.discount = $fn.round(this.model.discount_rate * this.total_cost / 100, 2);
+          }
+          return this.model.discount || 0;
         },
         total_discount(){
           return this.model.lines.reduce((prev, curr) => { 
@@ -715,6 +733,10 @@ block script
               for(var l of this.model.lines){
                 if (l.product == product.id){
                   l.price = ps.price;
+                  //this might not needed becuase the unit will be alays default?
+                  //- l._base_price = ps.price;
+                  //- let unit = ps.units.find(u => u.unit_id == l.unit)
+                  //- l.price = unit ? ps.price * unit.unit_factor : ps.price;
                 }
               }
             }
@@ -847,6 +869,7 @@ block script
             res.data._editable = true;
             res.data.code = 'Mới';
             res.data.status = 1;
+            res.data.payment_status = 1;
             self.model = res.data;
             self.recordId = 0;
           }).catch(res => {

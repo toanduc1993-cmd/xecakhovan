@@ -121,12 +121,26 @@ ctrl.supplier_products = async function(req, res, next){
             });
         }
 
-        let model = req.db.getModel('product.supplier');
+        let model = req.db.getModel('product.supplier', {user: req.user});
         let sup = await model.findById(req.params.supplier);
         res.render('product:supplier.product.pug', {
             supplier: req.params.supplier,
             title: `Sản phẩm của: ${sup.name}`
         });
+    }catch(e){
+        next(new Error('Error'));
+    }
+}
+ctrl.supplier_users = async function(req, res, next){
+    try{
+        if (req.query.import){
+            let model = req.db.getModel('supplier.user');
+            return res.render('system:import', {
+                model: 'supplier.user',
+                columns: model.importable_fields()
+            });
+        }
+        res.render('product:supplier.user.pug', {});
     }catch(e){
         next(e);
     }

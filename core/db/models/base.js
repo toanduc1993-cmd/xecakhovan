@@ -1,5 +1,6 @@
 const utils = require('../utils');
 const moment = require('moment');
+const EventEmitter = require('events');
 
 const DATATYPES = {
     SERIAL: "serial",
@@ -17,7 +18,9 @@ const DATATYPES = {
     FLOAT: "FLOAT",
     JSON: "JSON",
     PERCENT: "NUMERIC(4,2)",
+    DECIMAL: "NUMERIC(12,2)",
     TSVECTOR: "TSVECTOR",
+    DATE: "DATE",
 }
 /**
  * Copy from pg source code
@@ -30,8 +33,9 @@ function escapeIdentifier(str) {
 
 const ALLOW_FUNCTIONS = ['max', 'min', 'sum', 'avg', 'count'];
 
-class Model {
+class Model extends EventEmitter {
     constructor(tableName, fields, db) {
+        super();
         this.pool = db.pool;
         this.db = db;
         this.log = db.app.logger;
@@ -519,6 +523,7 @@ class Model {
                         continue;
                     }
                     data[column] = parseFloat(data[column]); break;
+                case DATATYPES.DATE:
                 case DATATYPES.TIMESTAMPTZ:
                     if (data[column] && !moment(data[column]).isValid()) {
                         throw new Error(`"${label}" không đúng định dạng`);
@@ -543,6 +548,7 @@ class Model {
     }
 
     async _write(args, options) {
+        this.emit('beforeWrite', args);
         let self = this;
         options = options || {};
         delete args.created_at;
@@ -598,7 +604,8 @@ class Model {
                 let updated_fields = [];
                 for (let field of fields) {
                     if (dbrecord[field] != args[field]) {
-                        if (this.fields[field].datatype == DATATYPES.TIMESTAMPTZ &&
+                        if ((this.fields[field].datatype == DATATYPES.TIMESTAMPTZ
+                            || this.fields[field].datatype == DATATYPES.DATE) &&
                             moment(dbrecord[field]).isSame(moment(args[field]))) {
                             continue;
                         }
@@ -682,6 +689,7 @@ class Model {
         if (!options._client){
             this._publish_change(r);
         }
+        this.emit('write', r);
         return r;
     }
     async write(args, options){
@@ -705,6 +713,7 @@ class Model {
     }
 
     async remove(domains, options) {
+        this.emit('beforeRemove', domains);
         let sql = utils.evalPrefix(domains);
         let _protected = '';
         if (this.PROTECT_ID_BELOW !== undefined) {
@@ -724,6 +733,7 @@ class Model {
                 'xóa', 
                 this.name, 
                 {domains, row_count: result.rowCount}, 0);
+            this.emit('removed', domains);
         }
         return result;
     }
