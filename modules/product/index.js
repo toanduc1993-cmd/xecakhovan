@@ -10,6 +10,7 @@ var root = {
     permissions: p,
     startpage: 'product-list',
     router: core.Router(),
+    nav: new NavigationBuilder(),
     models: [
         'product.attribute',
         'product.category', 
@@ -50,11 +51,10 @@ root.install = async function(db){
 /**
  * TODO: navigation are currently shared among all instances
  */
-var nav = new NavigationBuilder();
 var rt = new RouteBuilder(root.prefix);
 root.router.use(core.auth.authenticated);
 root.router.use(function(req, res, next){
-    res.locals.moduleNavigations = nav.build(req);
+    res.locals.moduleNavigations = root.nav.build(req);
     res.locals.moduleName = 'Sản phẩm';
     next();    
 })
@@ -72,10 +72,10 @@ rt.get('product-supplier-user', '/suppliers/users', controller.supplier_users);
 rt.get('product-supplier-product', '/supplier/:supplier/products', controller.supplier_products);
 rt.get('product-price-history', '/price/history', controller.price_history);
 rt.get('product-import', '/import', controller.import);
-rt.get('product-integration', '/integration', controller.mro);
+//rt.get('product-integration', '/integration', controller.mro);
 
 rt.build(root.router);
-nav.register([
+root.nav.register([
     { 
         parent: 'root', 
         id: 'product-list',
@@ -84,7 +84,7 @@ nav.register([
         p: p.VIEW
     },
     {parent: 'root', id: 'product-supplier', url: 'product-supplier', text: 'Nhà cung cấp', p: p.MANAGE},
-    {parent: 'root', id: 'product-integration', url: 'product-integration', text: 'Tích hợp', p: p.MANAGE},
+    //{parent: 'root', id: 'product-integration', url: 'product-integration', text: 'Tích hợp', p: p.MANAGE},
     {parent: 'root',id: 'product-other',url: '#', text: 'Khác', p: p.VIEW},
     {parent: 'product-other', id: 'product-price-history', url: 'product-price-history', text: 'Lịch sử giá', p: p.VIEW_PRICE_HISTORY},
     {parent: 'root',id: 'product-setting',url: '#', text: 'Cài đặt', p: p.VIEW},
