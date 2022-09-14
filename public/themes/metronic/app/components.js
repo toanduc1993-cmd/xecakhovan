@@ -535,13 +535,16 @@ function findChanges(original, data, fn) {
         var d = data.find(function (item) { return fn(o, item) <= 2 })
         delete o._update;
         delete o._remove;
-        delete d._update;
+        if (d){
+          delete d._update;
+        }
+
         if (!d) {
             o._remove = true;
             _data.push(o)
         } else if (fn(o, d) == 1) {
-            d._update = true;
-            _data.push(d)
+          d._update = true;
+          _data.push(d)
         }
     }
     for (var i = 0; i < data.length; i++) {

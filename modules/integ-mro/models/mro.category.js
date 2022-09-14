@@ -30,15 +30,15 @@ class Product extends Model {
         }
         return this._write(args, opts);
     }
-    pushAsync(){
-        this.push().catch(e => {
+    pushAsync(forced){
+        this.push(forced).catch(e => {
             this.log.error(e.message);
         })
         return {
             message: "Sync started"
         }
     }
-    async push(){
+    async push(forced){
         const Setting = this.db.getModel('res.setting');
         let config = await Setting.read_to_object('integ.mro');
         let client = new MROClient({
@@ -47,12 +47,14 @@ class Product extends Model {
         });
         //get a list of category that need to sync.
         let sql = `SELECT pc.*, mc.mro_id FROM product_category pc JOIN mro_category mc ON pc.id = mc.id WHERE pc.updated_at > mc.last_sync`;
+        if (forced == true){
+            sql = `SELECT pc.*, mc.mro_id FROM product_category pc JOIN mro_category mc ON pc.id = mc.id`;
+        }
         let rs = await this.pool.query(sql);
         let categories = rs.rows;
 
         let need_update_parent = [];
         const CategoryAttribute = this.db.getModel('product.category.attribute');
-
         for(let category of categories){
             let cat = {
                 mro_id: category.mro_id,
@@ -86,18 +88,20 @@ class Product extends Model {
                 cat.mro_parent_id = 0;
             }
             if (category.mro_id > 0){
-                await client.update_category(cat);
-                await this._write({
-                    id: category.id,
-                    last_sync: new Date()
+                await client.update_category(cat).then(async r => {
+                    await this._write({
+                        id: category.id,
+                        last_sync: new Date()
+                    });
                 });
             }else{
-                let rs = await client.create_category(cat);
-                category.mro_id = rs.id;
-                await this._write({
-                    id: category.id,
-                    mro_id: rs.id,
-                    last_sync: new Date()
+                await client.create_category(cat).then(async r => {
+                    category.mro_id = r.id;
+                    await this._write({
+                        id: category.id,
+                        mro_id: r.id,
+                        last_sync: new Date()
+                    });
                 });
             }
         }

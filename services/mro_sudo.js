@@ -153,6 +153,7 @@ class SudoMRO {
                         return Object.assign({}, mro_attribute, {name: a.name});
                     })
                 }
+                core.current_app.logger.debug(category, 'request mro');
                 res = await this._put('/api/product_categories/' + cat.mro_id, category);
                 core.current_app.logger.debug(res.data, 'mro reponse');
                 return res.data.data;

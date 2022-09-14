@@ -11,7 +11,7 @@ block subheader
       search-box(model=modelId, v-model="domains", :search-fields='["code", "name"]')
     .kt-subheader__toolbar
       .kt-subheader__wrapper
-        button.btn.btn-label-success.btn-bold(@click="sync") Đồng bộ
+        button.btn.btn-label-success.btn-bold(@click="sync(false)") Đồng bộ
         .dropdown.dropdown-inline()
           a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
             | Actions
@@ -25,6 +25,10 @@ block subheader
                 a.kt-nav__link(href=url('product-import', {model: modelId}))
                   i.kt-nav__link-icon.flaticon2-layers-1
                   span.kt-nav__link-text Import
+              li.kt-nav__item
+                a.kt-nav__link(href="javascript:;", @click="sync(true)")
+                  i.kt-nav__link-icon.flaticon-refresh
+                  span.kt-nav__link-text Đồng bộ tất cả
               li.kt-nav__separator
               li.kt-nav__item
                 a.kt-nav__link(href='#', @click="remove")
@@ -138,8 +142,8 @@ block script
         remove: function(){
           this.$refs.datasource.remove();
         },
-        sync: function(){
-          this.$execute(this.modelId, 'push', []).then(r => {
+        sync: function(forced){
+          this.$execute(this.modelId, 'pushAsync', [forced]).then(r => {
             console.log(r);
           }).catch(e => {
             toastr.error(e.message);
