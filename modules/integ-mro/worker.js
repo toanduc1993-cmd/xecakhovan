@@ -25,13 +25,31 @@ const root = {
                         }
                     }
                 } catch (error) {
-                    db.app.logger.error({err: error.message}, 'Error sale worker');
+                    db.app.logger.error({err: error.message}, 'Error integ-mro worker');
                 } finally{
                     lock.unlock();
                 }
             }
         }
+
+        let sync_product_timer = null;
+        async function on_product_update(data){
+            try{
+                if (!sync_product_timer){
+                    sync_product_timer = setTimeout(() => {
+                        const Map = db.getModel('mro.product');
+                        Map.push().catch(e => {
+                            db.app.logger.error({err: e.message}, 'Error integ-mro worker');
+                        });
+                        clearTimeout(sync_product_timer);
+                    }, 5000)
+                }
+            }catch(e){
+                db.app.logger.error({err: e.message}, 'Error integ-mro worker');
+            }
+        }
         db.on('sale.order:update', on_order_status_changed);
+        db.on('product:update', on_product_update);
     }
 }
 

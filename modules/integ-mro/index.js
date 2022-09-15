@@ -42,6 +42,12 @@ root.install = async function(db){
         await Enum.write(e, {write_only: true});
     }
 }
+const worker = require('./worker');
+root.init = function(app){
+    if (process.env.NODE_APP_INSTANCE === undefined || process.env.NODE_APP_INSTANCE == '0'){
+        worker.listen(app.db);
+    }
+}
 /**
  * TODO: navigation are currently shared among all instances
  */
