@@ -15,6 +15,15 @@ class SudoMRO {
         });
     }
 
+    static async create_instance(db){
+        const Setting = db.getModel('res.setting');
+        let config = await Setting.read_to_object('integ.mro');
+        return new SudoMRO({
+            url: config['integ.mro.url'],
+            access_token: config['integ.mro.access_token'],
+        });
+    }
+
     async products(params){
         try {
             let res = await this._api.get('/api/products', {params});

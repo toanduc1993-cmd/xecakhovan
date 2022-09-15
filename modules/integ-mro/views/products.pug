@@ -136,7 +136,7 @@ block script
         },
         sync: function(forced){
           this.$execute(this.modelId, 'pushAsync', [forced]).then(r => {
-            console.log(r);
+            toastr.success('Thành công');
           }).catch(e => {
             toastr.error(e.message);
           })

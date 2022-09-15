@@ -134,6 +134,38 @@ class MROProduct extends Model {
         this.log.info('product synced');
         return true;
     }
+
+    /**
+     * Convert mro product id to lilog product
+     * @param {*} mro_id 
+     * @returns 
+     */
+    async get_product(mro_id){
+        const Product = this.db.getModel('product');
+        let map = await this.first([['mro_id', '=', mro_id]]);
+        if (map){
+            return Product.findById(map.id);
+        }
+        let client = await MROClient.create_instance(this.db);
+        //TODO:
+        let product = await client.product(mro_id);
+        let lilog_product = await Product.first([['code', '=', product.sku]]);
+        if (lilog_product){
+            this.log.info('new product map');
+            map = await this.first([['id', '=', lilog_product.id]]);
+            if (map){
+                throw new Error('Mapping Loop');
+            }
+            await this.write({
+                id: lilog_product.id,
+                mro_id,
+                last_sync: new Date(1970, 1, 1)
+            })
+            return lilog_product;
+        }else{
+            throw new Error("Product not found");
+        }
+    }
 }
 
 module.exports = MROProduct;

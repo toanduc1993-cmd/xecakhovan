@@ -4,7 +4,7 @@ const core = require('template-core'),
 
 const p = require('./auth');
 var root = {
-    id: 'integration-mro',
+    id: 'integ-mro',
     prefix: "/integration/mro",
     name: 'Tích hợp MRO',
     permissions: p,
@@ -14,6 +14,8 @@ var root = {
         'mro.category',
         'mro.manufacturer',
         'mro.product',
+        'mro.address',
+        'mro.sale.order',
 ]
 };
 root.install = async function(db){
@@ -23,11 +25,15 @@ root.install = async function(db){
         //{id: 'product.supplier.seq',name: 'Nhà cung cấp',module: 'product',category: Enum.categories.SEQUENCE,evalue: 'product.supplier.seq',description: "ID sequence NCC"},
     ]
     const settings = [
-        {id: 'integ.mro.url', name: 'URL tích hợp MRO', description: '', category: 'integ.mro', module: 'product',datatype:'string', _value: 'http://supper-mro.chanh.de'},
-        {id: 'integ.mro.access_token', name: 'Token tích hợp MRO', description: '', category: 'integ.mro', module: 'product',datatype:'string', _value: '-'},
-        {id: 'integ.mro.default_category', name: 'Danh mục mặc định', description: '', category: 'integ.mro', module: 'product',datatype:'number', _value: '1'},
-        {id: 'integ.mro.default_manufacturer', name: 'NSX mặc định', description: '', category: 'integ.mro', module: 'product',datatype:'number', _value: '1'},
-        {id: 'integ.mro.default_sale_price', name: 'Bảng giá mặc định', description: '', category: 'integ.mro', module: 'product',datatype:'number', _value: '1'},
+        {id: 'integ.mro.url', name: 'URL tích hợp MRO', description: '', category: 'integ.mro', module: 'integ-mro',datatype:'string', _value: 'https://supper-mro.chanh.de'},
+        {id: 'integ.mro.access_token', name: 'Token tích hợp MRO', description: '', category: 'integ.mro', module: 'integ-mro',datatype:'string', _value: '-'},
+        {id: 'integ.mro.default_category', name: 'Danh mục mặc định', description: '', category: 'integ.mro', module: 'integ-mro',datatype:'number', _value: '1'},
+        {id: 'integ.mro.default_manufacturer', name: 'NSX mặc định', description: '', category: 'integ.mro', module: 'integ-mro',datatype:'number', _value: '1'},
+        {id: 'integ.mro.default_sale_price', name: 'Bảng giá mặc định', description: '', category: 'integ.mro', module: 'integ-mro',datatype:'number', _value: '1'},
+        {id: 'integ.mro.skip_orders', name: 'Skip first n orders', description: '', category: 'integ.mro', module: 'integ-mro',datatype:'number', _value: '60'},
+        {id: 'integ.mro.default_owner', name: 'Chủ hàng mặc định', description: '', category: 'integ.mro', module: 'integ-mro',datatype:'number', _value: '1'},
+        {id: 'integ.mro.default_customer', name: 'Khách hàng mặc định', description: '', category: 'integ.mro', module: 'integ-mro',datatype:'number', _value: '1'},
+        {id: 'integ.mro.min_order_id', name: 'Id đơn hàng MRO nhỏ nhất', description: '', category: 'integ.mro', module: 'integ-mro',datatype:'number', _value: '0'},
     ]
     for(let setting of settings){
         await Setting.write(setting, {write_only: true});
@@ -73,13 +79,22 @@ root.router.use("/product", function(req, res, next){
     res.locals.moduleName = modProduct.name;
     next();
 })
-
-const controller = require('./controller');
-//rt.get('integ-mro-product2', '/product', controller.mro);
 rt.get('integ-mro-category', '/product/categories', get({folder: '.', file: 'categories', auth: [p.MANAGE]}));
 rt.get('integ-mro-mfr', '/product/manufacturers', get({folder: '.', file: 'manufacturers', auth: [p.MANAGE]}));
 rt.get('integ-mro-product', '/product/product', get({folder: '.', file: 'products', auth: [p.MANAGE]}));
-rt.build(root.router);
 
+//Module sale
+const modSale = require('../sale');
+modSale.nav.insert(6, {
+    parent: 'root', id: 'integ-mro', url: 'integ-mro-sale', text: 'Tích hợp MRO', p: p.MANAGE
+});
+root.router.use("/sale", function(req, res, next){
+    res.locals.moduleNavigations = modSale.nav.build(req);
+    res.locals.moduleName = modSale.name;
+    next();
+});
+rt.get('integ-mro-sale', '/sale/orders', get({folder: '.', file: 'orders', auth: [p.MANAGE]}));
+
+rt.build(root.router);
 
 module.exports = root;
