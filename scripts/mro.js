@@ -196,7 +196,7 @@ const pull_order = {
             }
             load_all_models();
 
-            const Order = app.db.getModel('sale.order.mro');
+            const Order = app.db.getModel('mro.sale.order');
             console.log('sync order');
             await Order._do_sync_orders();
         } catch (e) {
@@ -222,16 +222,11 @@ const update_order = {
             }
             load_all_models();
 
-            const Setting = app.db.getModel('res.setting');
             const MROClient = require('../services/mro_sudo');
             const Order = app.db.getModel('sale.order', {user: {username: 'system', admin: true}});
-            const Map = app.db.getModel('sale.order.mro');
+            const Map = app.db.getModel('mro.sale.order');
 
-            let config = await Setting.read_to_object('product.api');
-            let client = new MROClient({
-                url: config['product.api.mro.url'],
-                access_token: config['product.api.mro.access_token'],
-            });
+            let client = await MROClient.create_instance(app.db);
             let order = await Order.findById(argv.order);
             if (order.meta && order.meta.mro_order_id){
                 app.logger.debug({
@@ -313,14 +308,14 @@ async function init() {
         await db.connect(app.config.database);
         app.db = db;
         app.db.register('mro.address', require(path.resolve(__dirname + '/../modules/sale/models/mro.address.js')));
-        app.db.register('sale.order.mro', require(path.resolve(__dirname + '/../modules/sale/models/sale.order.mro.js')));
+        app.db.register('mro.sale.order', require(path.resolve(__dirname + '/../modules/integ-mro/models/mro.sale.order.js')));
         core.current_app = app;
         const Setting = db.getModel('res.setting');
-        let config = await Setting.read_to_object('product.api');
+        let config = await Setting.read_to_object('integ.mro');
         app.mro_client = axios.create({
-            baseURL: config['product.api.mro.url'],
+            baseURL: config['integ.mro.url'],
             headers: {
-                'Authorization': 'Bearer '+ config['product.api.mro.access_token'],
+                'Authorization': 'Bearer '+ config['integ.mro.access_token'],
             }
         });
 
