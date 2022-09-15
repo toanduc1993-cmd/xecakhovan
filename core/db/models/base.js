@@ -17,6 +17,7 @@ const DATATYPES = {
     FLOAT12: "FLOAT(12)",
     FLOAT: "FLOAT",
     JSON: "JSON",
+    JSONB: "JSONB",
     PERCENT: "NUMERIC(4,2)",
     DECIMAL: "NUMERIC(12,2)",
     TSVECTOR: "TSVECTOR",

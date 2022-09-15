@@ -5,7 +5,8 @@ class ProductCategory extends Model {
     constructor(db){
         super("product_manufacturer", {
             id: {pk: true, datatype: "serial"},
-            name: {datatype: "VARCHAR(100)", required: true, label: "Tên"}
+            name: {datatype: "VARCHAR(100)", required: true, label: "Tên"},
+            code: {datatype: DATATYPES.STRING, label: "Mã Hãng SX"}
         }, db);
         this._query_search_fields = ['name'];
     }

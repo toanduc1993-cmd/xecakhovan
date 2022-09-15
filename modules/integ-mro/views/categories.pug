@@ -96,14 +96,6 @@ block script
   script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
   script.
-    function checkAttributeChanges(i, o){
-      if (i.attribute_id == o.attribute_id){
-        if (i.unit_id != o.unit_id){ return 1;}
-        return 2;
-      }
-      return 3;
-    }
-    
     var templateModel = { id: '', code: '', mro_id: 0};
     var app = new Vue({
       el: '#vueapp',

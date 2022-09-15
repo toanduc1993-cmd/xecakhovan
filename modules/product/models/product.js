@@ -52,6 +52,12 @@ class Product extends Model {
             vat: {datatype: DATATYPES.PERCENT, label: 'VAT', default: 10},
             //phuc vu rieng btcom
             items_per_box: {datatype: DATATYPES.INTEGER, label: "Quy cách", default: 0},
+            //phuc vu MRO
+            catalog_page:{datatype: DATATYPES.STRING, label: "Trang catalog"},
+            origin:{datatype: DATATYPES.STRING, label: "Xuất xứ"},
+            mro_warranty:{datatype: DATATYPES.STRING, label: "MRO bảo hành"},
+            mro_size:{datatype: DATATYPES.STRING, label: "MRO Kích thước"},
+            mro_search_kewords:{datatype: DATATYPES.STRING, label: "MRO từ khóa tìm kiếm"},
         }, db)
     }
     async init(){
@@ -212,7 +218,7 @@ tsvector_update_trigger(tsv, 'public.vn', name);
         }
     }
 
-    async read(domains, options){
+    async read(domains, options={}){
         const Inventory = this.db.getModel('wh.inventory');
         let records = await super.search(domains, options);
         for(let i=0; i<records.length; i++){

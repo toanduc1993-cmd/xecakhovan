@@ -12,6 +12,8 @@ var root = {
     router: core.Router(),
     models: [
         'mro.category',
+        'mro.manufacturer',
+        'mro.product',
 ]
 };
 root.install = async function(db){
@@ -61,7 +63,9 @@ const modProduct = require('../product');
 modProduct.nav.insert(2, {
     parent: 'root', id: 'integ-mro', url: '#', text: 'Tích hợp MRO', p: p.MANAGE,
     children: [
-        {id: 'integ-mro-category', url: 'integ-mro-category', text: 'Danh mục sản phẩm', p: p.MANAGE}
+        {id: 'integ-mro-product', url: 'integ-mro-product', text: 'Sản phẩm', p: p.MANAGE},
+        {id: 'integ-mro-category', url: 'integ-mro-category', text: 'Danh mục sản phẩm', p: p.MANAGE},
+        {id: 'integ-mro-mfr', url: 'integ-mro-mfr', text: 'Hãng sản xuất', p: p.MANAGE},
     ]
 });
 root.router.use("/product", function(req, res, next){
@@ -71,8 +75,10 @@ root.router.use("/product", function(req, res, next){
 })
 
 const controller = require('./controller');
-rt.get('integ-mro-product', '/product', controller.mro);
+//rt.get('integ-mro-product2', '/product', controller.mro);
 rt.get('integ-mro-category', '/product/categories', get({folder: '.', file: 'categories', auth: [p.MANAGE]}));
+rt.get('integ-mro-mfr', '/product/manufacturers', get({folder: '.', file: 'manufacturers', auth: [p.MANAGE]}));
+rt.get('integ-mro-product', '/product/product', get({folder: '.', file: 'products', auth: [p.MANAGE]}));
 rt.build(root.router);
 
 
