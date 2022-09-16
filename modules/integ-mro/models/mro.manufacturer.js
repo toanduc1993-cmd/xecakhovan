@@ -69,6 +69,11 @@ class MROManufacturer extends Model {
 
     async get_mro_id(id){
         try {
+            if (!id || id <= 0){
+                return {
+                    mro_id: null
+                }
+            }
             let map = await this.first([['id', '=', id]]);
             if (map && map.mro_id > 0){
                 return map;

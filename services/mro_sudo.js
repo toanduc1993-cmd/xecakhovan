@@ -61,14 +61,18 @@ class SudoMRO {
     }
 
     async _put(url, data){
-        return new Promise((resolve, reject) => {
-            this._api.put(url, data).then(resolve).catch(reject);
-        })
+        let rs = await this._api.put(url, data);
+        core.current_app.logger.debug({
+            url, res: rs.data, req: data
+        }, 'mro reponse');
+        return rs;
     }
     async _post(url, data){
-        return new Promise((resolve, reject) => {
-            this._api.post(url, data).then(resolve).catch(reject);
-        })
+        let rs = await this._api.post(url, data);
+        core.current_app.logger.debug({
+            url, res: rs.data, req: data
+        }, 'mro reponse');
+        return rs;
     }
 
     async create_product(cat){
@@ -84,8 +88,7 @@ class SudoMRO {
             }, cat);
             p.slug = this.make_slug(cat.name);
 
-            let res = await this._api.post('/api/products', p);
-            core.current_app.logger.debug(res.data, 'mro reponse');
+            let res = await this._post('/api/products', p);
             if (res.data.success == true){
                 return res.data.data;
             }
@@ -104,7 +107,6 @@ class SudoMRO {
                 try {
                     delete _product.product_group_id;
                     res = await this._put('/api/products/' + product.mro_id, _product);
-                    core.current_app.logger.debug(res.data, 'mro reponse');
                 } catch (error) {
                     throw error;
                 }
@@ -122,8 +124,7 @@ class SudoMRO {
             if (res.data.success == true){
                 let _order = Object.assign(res.data.data, order);
                 try {
-                    res = await this._api.put('/api/orders/' + order.id, _order);
-                    core.current_app.logger.debug(res.data, 'mro reponse');
+                    res = await this._put('/api/orders/' + order.id, _order);
                 } catch (error) {
                     throw error;
                 }
@@ -152,14 +153,13 @@ class SudoMRO {
     }
     async create_category(cat){
         try {
-            let res = await this._api.post('/api/product_categories', {
+            let res = await this._post('/api/product_categories', {
                 parent_id: cat.mro_parent_id,
                 name: cat.name,
                 slug: this.make_slug(cat.name),
                 status: 1,
                 attributes: cat.attributes
             });
-            core.current_app.logger.debug(res.data, 'mro reponse');
             if (res.data.success == true){
                 return res.data.data;
             }
@@ -191,7 +191,6 @@ class SudoMRO {
                 }
                 core.current_app.logger.debug(category, 'request mro');
                 res = await this._put('/api/product_categories/' + cat.mro_id, category);
-                core.current_app.logger.debug(res.data, 'mro reponse');
                 return res.data.data;
             }
             throw new Error(res.data.message);
@@ -202,7 +201,7 @@ class SudoMRO {
 
     async create_mfr(cat){
         try {
-            let res = await this._api.post('/api/brands', {
+            let res = await this._post('/api/brands', {
                 name: cat.name,
                 slug: this.make_slug(cat.name),
                 sku: cat.sku,
@@ -210,7 +209,6 @@ class SudoMRO {
                 order: 99999,
                 image: null,
             });
-            core.current_app.logger.debug(res.data, 'mro reponse');
             if (res.data.success == true){
                 return res.data.data;
             }
@@ -240,7 +238,6 @@ class SudoMRO {
                 }
                 core.current_app.logger.debug(category, 'request mro');
                 res = await this._put('/api/brands/' + cat.mro_id, category);
-                core.current_app.logger.debug(res.data, 'mro reponse');
                 return res.data.data;
             }
             throw new Error(res.data.message);
