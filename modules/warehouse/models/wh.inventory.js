@@ -1929,7 +1929,7 @@ class WhInventory extends Model {
         const Unit = this.db.getModel('res.unit');
         const statuses = Object.values(this.statuses);
         
-        const SupplierUser = this.db.getModel('supplier.user');
+        const SupplierUser = this.db.getModel('supplier.user', this.context);
 
         for(let i=0; i<records.length; i++){
             let record = records[i];
