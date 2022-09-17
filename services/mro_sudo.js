@@ -73,12 +73,12 @@ class SudoMRO {
             core.current_app.logger.debug({
                 url, res: rs.data, req: data
             }, 'mro reponse');    
+            return rs;
         } catch (error) {
             let res = error.response ? error.response.data : {message: error.message};
             core.current_app.logger.error({url, req: data, res});
             throw new Error(res.message || error.message);
         }
-        return rs;
     }
 
     async create_product(cat){
