@@ -130,6 +130,11 @@ class MROProduct extends Model {
                     });
                 }
             } catch (error) {
+                await this._write({
+                    id: product.id,
+                    message: error.message,
+                    last_sync: new Date()
+                });
                 this.log.error(error.message, 'failed sync product');
             }
         }
