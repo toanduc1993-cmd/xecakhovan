@@ -68,10 +68,16 @@ class SudoMRO {
         return rs;
     }
     async _post(url, data){
-        let rs = await this._api.post(url, data);
-        core.current_app.logger.debug({
-            url, res: rs.data, req: data
-        }, 'mro reponse');
+        try {
+            let rs = await this._api.post(url, data);
+            core.current_app.logger.debug({
+                url, res: rs.data, req: data
+            }, 'mro reponse');    
+        } catch (error) {
+            let res = error.response ? error.response.data : {message: error.message};
+            core.current_app.logger.info({url, req: data, res});
+            throw new Error(res.message || error.message);
+        }
         return rs;
     }
 
