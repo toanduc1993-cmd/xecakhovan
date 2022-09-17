@@ -67,6 +67,7 @@ class MROProduct extends Model {
                 let mfr = await MroMfr.get_mro_id(product.manufacturer_id);
                 //dung ham read de lay duoc thuoc tinh va nhieu thong tin khac.
                 let product_info = await Product.read([['id', '=', product.id]]);
+                product_info = product_info[0];
                 let p = {
                     mro_id: product.mro_id,
 
