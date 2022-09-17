@@ -85,12 +85,13 @@ class SudoMRO {
         try {
             let p = Object.assign({
                 status: 1,
-                product_group_id: null, //?
+                product_group_id: 0, //?
                 ship_number: 1, //no sync
                 sell_number: 1, //no sync
                 packing_number: 1, //no sync
                 ship_weight: "",
                 instock: 1,
+                slide: [""],
             }, cat);
             p.slug = this.make_slug(cat.name);
 
