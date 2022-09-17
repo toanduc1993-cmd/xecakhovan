@@ -75,7 +75,7 @@ class SudoMRO {
             }, 'mro reponse');    
         } catch (error) {
             let res = error.response ? error.response.data : {message: error.message};
-            core.current_app.logger.info({url, req: data, res});
+            core.current_app.logger.error({url, req: data, res});
             throw new Error(res.message || error.message);
         }
         return rs;
