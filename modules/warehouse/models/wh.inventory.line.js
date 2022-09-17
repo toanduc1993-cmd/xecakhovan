@@ -3,6 +3,24 @@ const {moneyToText} = require('template-core').utils;
 const moment = require('moment');
 const auth = require('../auth');
 
+const statuses = {
+    NEW: {id: 1, text: 'Mới'},
+    SHIPPABLE: {id: 11, text: 'Chờ xuất kho'},
+    SHIPPED: {id: 2, text: 'Đã xuất kho'},
+    RECEIVED: {id: 3, text: 'Đã nhận'},
+    PROPOSAL: {id: 9, text: '_PROPOSAL'},
+    ON_HOLD: {id: 9, text: 'Tạm giữ'},
+    CANCELED: {id: 8, text: 'Hủy'},
+}
+const status_map = {
+    1: statuses.NEW,
+    11: statuses.SHIPPABLE,
+    2: statuses.SHIPPED,
+    3: statuses.RECEIVED,
+    9: statuses.ON_HOLD,
+    8: statuses.CANCELED,
+}
+
 class WhInventoryLine extends Model {
     constructor(db){
         super("wh_inventory_line", {
@@ -15,6 +33,7 @@ class WhInventoryLine extends Model {
             qty_base: {datatype: DATATYPES.FLOAT, required: true, label: 'Số lượng dự kiến (đơn vị cơ bản)'},
             qty_approved: {datatype: DATATYPES.FLOAT, required: true, label: 'Xác nhận'}, //so luong thuc nhan, tinh theo don vi co ban
             qty_instock: {datatype: DATATYPES.FLOAT, required: true, label: ''}, //số lượng hàng còn lại
+            qty_box: {datatype: DATATYPES.FLOAT, required: false, label: 'Số kiện'}, //số kiện v3.btcom
             ship_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày chuyển hàng'},
             receive_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày nhận'},
             best_before_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Best before'},
@@ -30,19 +49,16 @@ class WhInventoryLine extends Model {
             discount_rate: {datatype: DATATYPES.PERCENT, label: 'Chiết khấu (%)'},
             vat: {datatype: DATATYPES.PERCENT, label: 'VAT', default: 0},
             order_line_id: {datatype: DATATYPES.INTEGER, label: 'Order Line'},
+            issue_code: {datatype: DATATYPES.SMALLINT, label: 'Mã vụ việc', default: 0},
         }, db);
-        this.statuses = {
-            NEW: {id: 1, text: 'Mới'},
-            SHIPPABLE: {id: 11, text: 'Chờ xuất kho'},
-            SHIPPED: {id: 2, text: 'Đã xuất kho'},
-            RECEIVED: {id: 3, text: 'Đã nhận'},
-            PROPOSAL: {id: 9, text: '_PROPOSAL'},
-            CANCELED: {id: 8, text: 'Hủy'},
-        }
+        this.statuses = statuses;
+        this.ISSUE_PROMOTION = 1;
     }
     permissions(){
         return {
-            read: auth.VIEW.id
+            read: auth.VIEW.id,
+            status_list: true,
+            issue_list: true,
         }
     }
     can_cancel(line){
@@ -70,9 +86,53 @@ class WhInventoryLine extends Model {
     async split(line, quantity, status, options){
 
     }
+
+    issue_list(){
+        return [
+            {id: 1, text: 'Khuyến mãi'},
+            {id: 0, text: 'Bán'},
+        ]
+    }
+    status_list(){
+        return Object.values(status_map);
+    }
+    status_text(status){
+        if (status_map[status]){
+            return status_map[status].text;
+        }
+        return status;
+    }
+    issue_text(code){
+        switch(code){
+            case 1: return 'KM';
+            case 2: return 'Hao hụt';
+            default: return 'Bán';
+        }
+    }
     async search(domains, opts){
         let lines = await super.search(domains, opts);
+        lines.map(l => {
+            if (!l.issue_code){
+                l.issue_code = 0;
+            }
+            if (l.status){
+                l.status_text = this.status_text(l.status);
+            }
+            l.issue_text = this.issue_text(l.issue_code)
+        })
         let cached = {}
+        opts = opts || {};
+        if (opts.map_inv_type){
+            const Inv = this.db.getModel('wh.inventory');
+            let types = {};
+            for(let opt of Inv.fields.type.options){
+                types[opt.id] = opt.text;
+            }
+            let field_name = opts.map_inv_type + '_text';
+            lines.map(l => {
+                l[field_name] = types[l[opts.map_inv_type]] || l[opts.map_inv_type];
+            })
+        }
         if (opts && opts.instock){
             const Inv = this.db.getModel('wh.inventory', this.context);
             for(let line of lines){
@@ -89,6 +149,19 @@ class WhInventoryLine extends Model {
         const Product = this.db.getModel('product');
         const Unit = this.db.getModel('res.unit');
         const Inventory = this.db.getModel('wh.inventory');
+        if (args.action == 'update-ship-date'){
+            //TODO: gioi han gi o day khong?
+            return this.write({
+                id: args.id,
+                ship_date: args.ship_date,
+                receive_date: args.receive_date,
+            }, options);
+        } else if (args.action == 'update-price'){
+            return this.write({
+                id: args.id,
+                price: args.price,
+            }, options);
+        }
         if (!args.product && args.product_code){
             let parent = await Product.findOne([['code', '=', args.product_code]]);
             args.product = parent.id;

@@ -1,0 +1,52 @@
+script(type="text/x-template", id="tpl-location-viewer")
+  div
+    span
+      a(href="javascript:;", @click="open") {{location}}
+    el-dialog(:visible.sync="visible", title="Vị trí xuất kho")
+      div
+        h5 Đã chọn từ {{location}} ({{quantity | number}})
+        table.table.table-striped.table-hover.table-bordered
+          thead.my-datatable__head
+            tr.heading(role='row')
+              th #
+              th Số lượng
+              th DVT
+              th Hạn sử dụng
+              th Ngày nhập kho
+          tbody
+            tr(v-for="l in allocated")
+              td {{l.id}}
+              td {{l.qty_select | number}}
+              td {{baseUnit.name}}
+              td {{l.expired_date | date}}
+              td {{l.receive_date | datetime}}
+      
+      span(slot="footer")
+        button.btn.btn-secondary(@click="visible = false") Đóng
+script.
+  Vue.component('location-viewer', {
+    template: '#tpl-location-viewer',
+    props: {
+      warehouse: {type: Number},
+      product: {type: Number},
+      value: {type: String},
+      quantity: {type: Number},
+      allocated: {type: Array},
+      location: {type: String},
+      baseUnit: {type: Object},
+    },
+    data: function(){
+      return {
+        visible: false,
+        location: {name: 'Chọn'},
+        allocated: [],
+      }
+    },
+    mounted: function(){
+    },
+    methods: {
+      open(){
+        this.visible = true;
+      },
+    }
+  })

@@ -20,6 +20,7 @@ const arr = {
     ORDER_CONFIRM: {text: "Xác nhận đơn", id: "sale_order_confirm"},
     ORDER_CANCEL: {text: "Hủy đơn", id: "sale_order_cancel"},
     ORDER_COMPLETE: {text: "Đóng đơn", id: "sale_order_complete"},
+    ORDER_ISSUE_INVOICE: {text: "Xác nhận xuất HĐ", id: "sale_issue_invoice"},
     
     ORDER_CONFIRM_PAYMENT: {text: "Xác nhận thanh toán", id: "sale_order_confirm_payment"},
     ORDER_APPROVE: {text: "Duyệt đơn", id: "sale_order_approve"},
@@ -31,12 +32,20 @@ const arr = {
     ALL_STORER: {text: "Gắn toàn bộ chủ hàng", id: 'sale_all_storer'},
     SPLIT: {text: "Tách đơn hàng", id: 'sale_split'},
     MANAGE_CUSTOMER: {text: "Quản lý khách hàng", id: "sale_customer"},
+    CUST_VIEW: {text: "Xem khách hàng", id: "wh_customer_view"},
     PRICE: {text: "QL bảng giá", id: "sale_price"},
 
     LIA_VIEW: {text: "Xem công nợ", id: "sale_liabilities_list"},
     LIA_UPDATE: {text: "Cập nhật công nợ", id: "sale_lia_update"},
     LIA_PAID: {text: "Thanh toán công nợ", id: "sale_lia_paid"},
     LIA_CANCEL: {text: "Hủy công nợ", id: "sale_lia_cancel"},
+
+    PRO_MANAGE: {text: "Quản lý khuyến mãi", id: "sale_promotion"},
+    CUST_MANAGE: {text: "Quản lý nhóm khách hàng", id: "sale_customer"},
+
+    GT_REPORT: {text: "Báo cáo GTMT", id: "sale_gt_report"},
+
+    RETURN_SELECT_DATE: {text: "Trả hàng - Chọn ngày trả hàng", id: "sale_return_select_date"},
 };
 
 module.exports = arr;

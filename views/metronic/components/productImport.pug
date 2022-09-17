@@ -1,0 +1,67 @@
+script(type="text/x-template", id="tplProductImport")
+  div 
+    button.btn.btn-success(@click="open_modal", title="Upload file") Upload
+      
+    .modal(data-backdrop='static', aria-hidden='false', ref="modal")
+      .modal-dialog.modal-lg
+        .modal-content
+          .modal-header
+            h5.modal-title Import
+            button.close(type='button', data-dismiss='modal', aria-hidden='true')
+          .modal-body
+            form(ref="form")
+              .form-group
+                label File
+                input.form-control(type="file", name="file")
+              .alert.alert-secondary(role="alert")
+                .alert-text 
+                  pre {{message}}
+          .modal-footer
+            button.btn.btn-primary(type='button', @click="do_upload") Upload
+            button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+script.
+  Vue.component('product-import', {
+    template: '#tplProductImport',
+    props: {
+      message: {type: String, default: ''},
+    },
+    data: function () {
+      return {
+        message: this.message
+      }
+    },
+    methods: {
+      open_modal(){
+        this.$refs.form.reset();
+        $(this.$refs.modal).modal('show');
+      },
+      do_upload(){
+        var vm = this;
+        var formData = new FormData(this.$refs.form);
+        this.$http.post('#{url("common-read-file")}', formData, {headers: {
+            'Content-Type': 'multipart/form-data'
+        }}).then(res => {
+          let data = res.body;
+          this.$execute('product', 'from_codes', [data.rows.map(r => r.code)]).then(res => {
+            if (res.body.ok){
+              let products = res.body.result;
+              for(let row of data.rows){
+                row.product = products[row.code];
+              }
+              if (data.rows.find(r => r.product === undefined)){
+                toastr.info('Một số dòng bị loại bỏ do không tìm được sản phẩm');
+              }
+              this.$emit('products', data.rows.filter(r => r.product));
+              $(this.$refs.modal).modal('hide');
+            }else{
+              toastr.error(res.body.message);
+            }
+          }).catch(res => {
+            toastr.error('Error: Lỗi khi lấy thông tin sản phẩm');
+          })
+        }).catch(res => {
+          toastr.error('Error: Lỗi khi thể tải file lên');
+        });
+      },
+    }
+  })

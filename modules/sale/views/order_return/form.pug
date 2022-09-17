@@ -61,9 +61,11 @@ block main
                       el-option(v-for="item in out_list" :key="item.id" :label="item.code" :value="item.id")
                     input.form-control(v-if="!disabled", type="text", v-model="out_code", disabled)
                   .form-group
-                    label Ghi chú
-                    textarea.form-control(v-if="disabled", type='text', v-model="order_return.notes", rows="5")
-                    textarea.form-control(v-if="!disabled", type='text', v-model="order_return.notes", rows="5", disabled)
+                    label Ngày trả hàng
+                    date-picker(type='text', v-model="order_return.effective_date", :options="opts_return_date", :disabled="!!return_recordId")
+                  .form-group
+                    label Ghi chú 
+                    textarea.form-control(:disabled="!!return_recordId", type='text', v-model="order_return.notes", rows="5")
                   .form-group
                     label Trạng thái
                     select.form-control(type='text', v-model="order_return.status", disabled)
@@ -109,7 +111,9 @@ block main
                       label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                         input(type="checkbox", v-model="item.selected")
                         span
-                    td {{item.product_code}}.{{item.product_name}}
+                    td  
+                      span(v-show="!item.product_salable").kt-badge.kt-badge--warning.kt-badge--inline.kt-badge--pill.kt-badge--rounded Ngừng kinh doanh
+                      span  {{item.product_code}}.{{item.product_name}}
                     td.text-right {{item.quantity | number}}
                     td(v-if="disabled").text-right {{item.quantity_returned | number}}
                     td(v-if="disabled").text-right.editable
@@ -143,7 +147,7 @@ block main
                     td(v-if="!disabled", colspan="8") {{item2.reason}}
                     td(v-if="disabled", colspan="9") {{item2.reason}}
                     td.text-right
-                      strong {{item2.amount | number}}
+                      strong {{Math.abs(item2.amount) | number}}
                   tr
                     td
                     td(v-if="!disabled", colspan="8") 
@@ -162,7 +166,10 @@ block main
                       i.pull-right {{order_return.shipping_notes}}
                     td.text-right 
                       strong {{order_return.paid | number}}
-
+            .row 
+              .col-8
+                if record
+                  notes(oid=modelId + ':' + record, ref='notes') 
   #dl_payment.modal(data-backdrop='static', aria-hidden='false')
     .modal-dialog.modal-lg
       .modal-content
@@ -271,6 +278,9 @@ block script
       el: '#vueapp',
       data: {
         dummy: {},
+        opts_return_date: {
+          endDate: new Date()
+        },
         busy: false,
         options: {},
         domains: [],
@@ -287,7 +297,8 @@ block script
         order_return: {
           status: 1,
           paid: 0,
-          shipping_notes: ''
+          shipping_notes: '',
+          effective_date: null,
         },
         dlpayment: {},
         model: {
@@ -336,7 +347,7 @@ block script
               item.discount = Math.floor(item.price * item.discount_rate * 100) / 10000;
             }
             let t = item.quantity_return * (item.price - item.discount) * (1+item.vat/100);
-            return prev + (isNaN(t) ? 0 : t);
+            return prev + (isNaN(t) ? 0 : $fn.round(t, 2));
           }, 0);
         },
         total_discount_return(){
@@ -356,29 +367,13 @@ block script
           }, 0);
         },
         total_cost(){
-          return this.total_cost_return + this.sum_fee_thu - this.sum_fee_chi;
-        },
-        sum_fee_thu(){
-          if(!this.model.fee) return;
-          let total = 0;
-          for(let i in this.model.fee) {
-            let item = this.model.fee[i];
-            if(item.category == 'TH-TK00001') {
-              total += item.amount;
-            }
+          let other_fee = 0;
+          if (this.model.fee){
+            other_fee = this.model.fee.reduce((prev, item) => {
+              return prev + item.amount;
+            }, 0)
           }
-          return total;
-        },
-        sum_fee_chi(){
-          if(!this.model.fee) return;
-          let total = 0;
-          for(let i in this.model.fee) {
-            let item = this.model.fee[i];
-            if(item.category == 'TH-CK00001') {
-              total += item.amount;
-            }
-          }
-          return total;
+          return this.total_cost_return - other_fee;
         },
         print_category(){
           let start = 'sale.order.return';
@@ -425,6 +420,8 @@ block script
         },
         dl_req_show(){
           $('#dl_req').modal('show');
+          let vm = this;
+          vm.$refs.notes.refresh();
         },
         dlfee_add(){
           if (this.dlfee.form.amount > 0){
@@ -432,10 +429,14 @@ block script
               let cat = this.dlfee.categories.find(c => c.evalue == this.dlfee.form.category);
               this.dlfee.form.reason = cat.name;
             }
+            let amount = parseFloat(this.dlfee.form.amount);
+            if (this.dlfee.form.category == 'TH-CK00001'){
+              amount = -1 * Math.abs(amount);
+            }
             this.model.fee.push({
               category: this.dlfee.form.category, 
               reason: this.dlfee.form.reason, 
-              amount: parseFloat(this.dlfee.form.amount),
+              amount,
             });
             this.dlfee.form.amount = 0;
             this.dlfee.form.reason = '';
@@ -451,6 +452,7 @@ block script
           this.order_return.shipping_notes = this.dlpayment.shipping_notes;
           this.order_return.paid = this.dlpayment.paid;
           this.dlpayment_show(false);
+          this.$refs.notes.refresh();
         },
         dlpayment_show(show){
           $('#dl_payment').modal(show ? 'show' : 'hide');
@@ -493,6 +495,7 @@ block script
               inventory: l.inventory,
               product_name: order_line.product_name,
               product_code: order_line.product_code,
+              product_salable: order_line.product_salable,
             }
           })
           self.out_id = item.id;
@@ -656,6 +659,7 @@ block script
                 this.order_return.shipping_mobile = this.model.shipping_mobile;
                 this.order_return.fee = this.model.fee;
                 this.order_return.inventory = this.model.inventory;
+                this.order_return.discount = this.total_discount_return;
 
                 if (this.order_return.paid > this.total_cost - this.total_discount_return) {
                   toastr.error('Số tiền thu không thể lớn hơn giá trị cần thu');
@@ -739,6 +743,7 @@ block script
                 if (res.body.ok){
                   toastr.success('Thành công');
                   this._read_return(this.order_return.id);
+                  this.$refs.notes.refresh();
                 }else{
                   toastr.error(res.body.message);
                 }

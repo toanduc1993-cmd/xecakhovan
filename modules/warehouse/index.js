@@ -34,6 +34,7 @@ root.install = async function(db){
         {id: 'kiotviet.api.client_secret', name: 'Client Secret', description: '', category: 'kiotviet.api', module: 'wh', datatype:'string',_value: ' '},
         {id: 'kiotviet.api.host', name: 'Host', description: 'Host', category: 'kiotviet.api', module: 'wh',datatype:'string', _value: 'https://public.kiotapi.com'},
         {id: 'kiotviet.api.retailer', name: 'Retailer', description: '', category: 'kiotviet.api', module: 'wh',datatype:'string', _value: ' '},
+        {id: 'btcom.v3.owner', name: 'Chủ hàng', description: '', category: 'btcom.v3', module: 'wh',datatype:'string', _value: '0'},
     ]
     for(let setting of settings){
         await Setting.write(setting, {write_only: true});
@@ -49,6 +50,12 @@ root.install = async function(db){
         await Enum.write(e, {write_only: true});
     }
 }
+const worker = require('./worker');
+root.init = function(app){
+    if (process.env.NODE_APP_INSTANCE === undefined || process.env.NODE_APP_INSTANCE == '0'){
+        worker.listen(app.db);
+    }
+}
 /**
  * TODO: navigation are currently shared among all instances
  */
@@ -58,6 +65,7 @@ root.router.use(core.auth.authenticated);
 root.router.use(function(req, res, next){
     res.locals.moduleNavigations = nav.build(req);
     res.locals.moduleName = root.name;
+    res.locals.homeUrl = 'wh-startpage';
     next();    
 })
 
@@ -80,6 +88,7 @@ rt.get('wh-report-xnt', '/report/xnt', report.xnt);
 rt.get('wh-report-card', '/report/stock-card', report.stock_card);
 rt.get('wh-report-expires', '/report/stock-expires', report.by_expires);
 rt.get('wh-report-location', '/report/stock-location', report.by_location);
+rt.get('wh-report-expiring', '/report/expiring', report.expiring);
 
 rt.build(root.router);
 nav.register([
@@ -95,6 +104,7 @@ nav.register([
         {text: 'Thẻ kho', id: 'wh-report-card', url: 'wh-report-card', p: p.REPORT_CARD},
         {text: 'Lô date', id: 'wh-report-expires', url: 'wh-report-expires', p: p.REPORT_CARD},
         {text: 'Vị trí', id: 'wh-report-location', url: 'wh-report-location', p: p.REPORT_CARD},
+        {text: 'Hàng cận date', id: 'wh-report-expiring', url: 'wh-report-expiring', p: p.REPORT_CARD},
     ]},
     {parent: 'root', id: 'wh-customers', url: 'wh-customers', text: 'Khách hàng', p: p.MANAGE},
     {parent: 'root', id: 'wh-settings', url: '#', text: 'Cấu hình', p: p.MANAGE, children: [

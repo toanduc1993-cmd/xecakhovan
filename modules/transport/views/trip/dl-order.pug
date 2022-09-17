@@ -71,7 +71,7 @@ script.
         options: {
           read: true,
           includes: ['pickup', 'drop_point'],
-          orderBy: ["drop_point.district DESC", "id", "ASC"],
+          orderBy: ["drop_point.district", "DESC", "id", "ASC"],
           fields: ['tp_order.*', 'pickup.line1', 'pickup.province', 'pickup.district', 'pickup.ward'
           , 'drop_point.line1', 'drop_point.province', 'drop_point.district', 'drop_point.ward']}
       }

@@ -2,11 +2,13 @@ const core = require('template-core'),
 stringify = require('csv-stringify'),
 moment = require('moment');
 const fs = require('fs-extra');
+const {AppError} = require('template-core/errors');
 
 var ctrl = {};
 ctrl.search = async function (req, res, next) {
     try {
         let data = req.body;
+        req._usage_object.action = `[${data.model}]`;
         //restrict access to model by user/roles
         let model = req.db.getModel(req.body.model, {user: req.user});
         let permission = model.permissions();
@@ -67,6 +69,7 @@ ctrl.search = async function (req, res, next) {
             }
         });
     } catch (e) {
+        req.core.logger.error(req.body, e.message)
         next(e)
     }
 }
@@ -75,6 +78,7 @@ ctrl.write = async function(req, res, next){
     try {
         let data = req.body;
         let model = req.db.getModel(req.body.model, {user: req.user});
+        req._usage_object.action = `[${data.model}]`;
         //TODO: do we need seperate create and update?
         let permission = model.permissions();
         if (permission.write !== true){
@@ -89,10 +93,12 @@ ctrl.write = async function(req, res, next){
 
 ctrl.execute = async function(req, res, next){
     try {
+        
         let data = req.body;
         if (data.method == "init" || data.method == "sync" || data.method.indexOf("_") == 0){
             throw new Error("method not supported");
         }
+        req._usage_object.action = `[${data.model}].${data.method}`;
         let model = req.db.getModel(req.body.model, {user: req.user});
         let permission = model.permissions();
         permission.search = permission.read;
@@ -124,7 +130,9 @@ ctrl.execute = async function(req, res, next){
         }
         res.json({ok: true, message: "Thành công!", result});
     } catch (error) {
-        console.log(error);
+        if (! error instanceof AppError){
+            req.core.logger.error(req.body, error.message);
+        }
         res.json({ok: false, message: error.message});
     }
 }
@@ -133,6 +141,7 @@ ctrl.delete = async function(req, res, next){
     try {
         let data = req.body;
         let model = req.db.getModel(req.body.model, {user: req.user});
+        req._usage_object.action = `[${data.model}]`;
         let permission = model.permissions();
         if (permission.delete === undefined){
             if (permission.write !== true){
@@ -165,7 +174,7 @@ ctrl.read = async function(req, res, next){
                 delete options[key];
             }
         }
-
+        req._usage_object.action = `[${req.body.model}]`;
         let model = req.db.getModel(req.body.model, {user: req.user});
         let permission = model.permissions();
         if (permission.read !== true){
@@ -185,6 +194,7 @@ const path = require('path');
 ctrl.print = async function(req, res, next){
     try {
         let model = req.db.getModel(req.query.model || req.body.model, {user: req.user});
+        req._usage_object.action = `[${model.name}]`;
         let permission = model.permissions();
         if (permission.read !== true){
             req.required(permission.read, permission.write);
@@ -214,7 +224,7 @@ ctrl.print = async function(req, res, next){
         printTemplate.template = path.resolve(path.join("./", printTemplate.template));
         print.printToRes(res, printTemplate, record, {
             format: req.query.format,
-            filename: `${encodeURIComponent(req.query.name || printTemplate.name)}-${record.code || record.name || record.id}`
+            filename: `${encodeURIComponent(req.query.name || printTemplate.name)}-${encodeURIComponent(record.code || record.name || record.id)}`
         })
     } catch (error) {
         res.cookie('dlid', req.query.dlid || req.query.id);
@@ -231,6 +241,10 @@ ctrl.print = async function(req, res, next){
 ctrl.print_post = async function(req, res, next){
     try {
         let payload = req.body;
+        req._usage_object.action = `[${payload.model}]`;
+        req._usage_object.info.format = payload.format;
+        req._usage_object.info.template = payload.template;
+        
         const Model = req.db.getModel(payload.model, {user: req.user});
         let method = payload.method || 'read';
         if (method == "init" || method == "sync" || method.indexOf("_") == 0){
@@ -288,6 +302,7 @@ ctrl.print_post = async function(req, res, next){
 ctrl.export_excel = async function(req, res, next){
     try {
         let payload = req.body;
+        req._usage_object.action = `[${payload.model}]`;
         const Model = req.db.getModel(payload.model, {user: req.user});
         let method = payload.method || 'read';
         if (method == "init" || method == "sync" || method.indexOf("_") == 0){
@@ -331,8 +346,17 @@ ctrl.export_excel = async function(req, res, next){
         if (payload.template){
             let template = await Print.findById(payload.template);
             template.template = path.resolve(path.join("./", template.template));
-            Print.printToRes(res, template, {rows: record}, {
-                format: 'excel',
+
+            let meta = {};
+            if (typeof Model[method + "_meta"] == 'function'){
+                meta = await Model[method + "_meta"](...args);
+            }
+
+            Print.printToRes(res, template, {
+                rows: record,
+                meta
+            }, {
+                format: payload.format,
                 filename: `${encodeURIComponent(payload.filename)}-${moment().unix()}`
             })
         }else{
@@ -461,10 +485,9 @@ ctrl.read_file = async function(req, res, next){
             for(let i=0; i<=maxCol; i++){
                 let cell = cells.get(0, i).getValue();
                 if (cell && typeof cell === 'string'){
-                    headers.push({field: cell, col: i});
+                    headers.push({field: cell.trim(), col: i});
                 }
             }
-            //read first 10 lines
             let rows = [];
             for(let i=1; i<=maxRow; i++){
                 let row = {};
@@ -579,6 +602,7 @@ function travel(obj, path, val){
 ctrl.import = async function(req, res, next){
     try{
         let model = req.db.getModel(req.body.model, {user: req.user});
+        req._usage_object.action = `[${req.body.model}]`;
         let permission = model.permissions();
         if (permission.write !== true){
             req.required(permission.write);

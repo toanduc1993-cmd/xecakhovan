@@ -63,7 +63,9 @@ block main
                         th(v-show="setting.columns.planned_date !== false", is="sorting-cell", title="Ngày dự kiến", field="planned_date", @sorting="data.sort")
                         th(v-show="setting.columns.pickup !== false", is="sorting-cell", title="Từ", field="pickup", @sorting="data.sort")
                         th(v-show="setting.columns.drop_point !== false", is="sorting-cell", title="Đến", field="drop_point", @sorting="data.sort")
-                        th(v-show="setting.columns.status !== false", is="sorting-cell", title="Trạng thái", :field="['status', 'id desc']", @sorting="data.sort")
+                        th(v-show="setting.columns.status !== false", is="sorting-cell", title="Trạng thái", :field="['status', 'id', 'desc']", @sorting="data.sort")
+                        th(v-show="setting.columns.is_cod !== false", is="sorting-cell", title="COD", field="is_cod", @sorting="data.sort")
+                        th(v-show="setting.columns.cod_amount !== false", is="sorting-cell", title="Thu hộ", field="cod_amount", @sorting="data.sort")
                         th(v-show="setting.columns.cod_collected !== false", is="sorting-cell", title="Đã thu", field="cod_collected", @sorting="data.sort")
                         th Chuyến
                         th(v-show="setting.columns.created_at !== false", is="sorting-cell", title="Ngày tạo", field="created_at", @sorting="data.sort")
@@ -90,6 +92,10 @@ block main
                           | {{item.drop_point_line1}}, {{item.drop_point_ward}}, {{item.drop_point_district}}, {{item.drop_point_province}}
                         td(v-show="setting.columns.status !== false", @click="edit(item)").cursor-pointer 
                           span(:class='{"kt-font-success": item.status==3}') {{status_text(item)}}
+                        td(v-show="setting.columns.is_cod !== false").text-right
+                          | {{item.is_cod ? "Có" : "Không"}}
+                        td(v-show="setting.columns.cod_amount !== false").text-right
+                          | {{item.cod_amount | number}}
                         td(v-show="setting.columns.cod_collected !== false").text-right
                           | {{item.cod_collected | number}}
                         td
@@ -153,7 +159,8 @@ block script
             list: [],
             status: true, cod_collected: true, reference: true, owner: true,
             receiver_name: true, notes: true, planned_date: true, pickup: true,
-            drop_point: true, updated_at: false, created_at: false, code: true, id: false
+            drop_point: true, updated_at: false, created_at: false, code: true, id: false,
+            is_cod: true, cod_amount: true
           },
         }
       },

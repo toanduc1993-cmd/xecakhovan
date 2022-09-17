@@ -15,6 +15,7 @@ class Db extends EventEmitter {
             'res.printable',
             'res.counter',
             'sys.log',
+            'sys.usage',
         ];
         this.app = app;
         this.utils = require('./utils');

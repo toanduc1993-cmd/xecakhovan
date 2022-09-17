@@ -136,8 +136,15 @@ class PurchaseOrderReturn extends Model {
         }, {_client});
         return rs;
     }
+    async _write_note(id, content, client){
+        let Notes = this.db.getModel('res.notes', this.context);
+        return await Notes.write({
+            oid: 'pu.order.return:' + id,
+            content,
+        }, {_client: client});
+    }
     async cancel(id) {
-        const Lia = this.db.getModel('pu.liability');
+        const Lia = this.db.getModel('pu.liability', this.context);
         let order = await this.findById(id);
         let _client = await this.pool.connect();
         try {
@@ -152,6 +159,9 @@ class PurchaseOrderReturn extends Model {
                 let lia = await Lia.first([['inventory', '=', order.inventory]]);
                 await Lia._increase_payment(_client, lia.id, -order.subtract_amount);
             }
+
+            await this._write_note(id, `Cập nhật trạng thái: ${status._properties[status.CANCELED].text}`, _client)
+
             await _client.query("COMMIT");
             _client.emit('committed');
             this.db.log(this.user.username, 'Hủy trả hàng', 'pu.order.return', {id, subtract_amount: order.subtract_amount}, order.id);
@@ -186,13 +196,16 @@ class PurchaseOrderReturn extends Model {
                     id,
                     status: target
                 }, {_client});
+
+                await this._write_note(id, `Cập nhật trạng thái: ${_target.text}`, _client);
+                
                 if (target == status.RETURNED ){
                     if (order.paid > 0){
                         await this._make_payment(order, _client);
                     }
                     //doi tru cong no.
                     if (order.amount > order.paid) {
-                        const PuLia = this.db.getModel('pu.liability');
+                        const PuLia = this.db.getModel('pu.liability', this.context);
                         let remain = order.amount - order.paid;
                         let lia = await PuLia.first([['inventory', '=', order.inventory]]);
                         if (lia){
@@ -332,7 +345,7 @@ class PurchaseOrderReturn extends Model {
         const InvLine = this.db.getModel('wh.inventory.line');
         let lines = await InvLine.search([['inventory', '=', inv]], {
             includes: ['product', 'unit'],
-            fields: ['*', 'product.code', 'product.name', 'unit.display_name']
+            fields: ['*', 'product.code', 'product.name', 'unit.display_name', 'product.purchasable']
         });
         let returned = await this.count_returned(inv);
         for (let line of lines) {
@@ -459,7 +472,7 @@ class PurchaseOrderReturn extends Model {
         for(let r of records){
             r.lines = await Line.search([['order_return_id', '=', r.id]], {
                 includes: ['product', 'unit'],
-                fields: ['*', 'product.code', 'product.name', 'unit.display_name']
+                fields: ['*', 'product.code', 'product.name', 'unit.display_name', 'product.purchasable']
             });
             if (r.status != status.DRAFT){
                 //this info might not important
@@ -590,6 +603,8 @@ class PurchaseOrderReturn extends Model {
             await this._write({
                 id, status: status.REQUESTED, to_inv
             }, {_client});
+
+            await this._write_note(id, `Cập nhật trạng thái: ${status._properties[status.REQUESTED].text}`, _client)
 
             await _client.query("COMMIT");
             _client.emit('committed');

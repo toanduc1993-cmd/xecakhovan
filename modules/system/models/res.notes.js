@@ -59,6 +59,7 @@ class ResNotes extends Model {
         }
     }
     async might_follow(note, user){
+        if (!user) return;
         const Follower = this.db.getModel('sys.follow');
         let follow = await Follower.first([['oid', '=', 'notes:' + note.oid], ['userid', '=', user.id]]);
         if (!follow){

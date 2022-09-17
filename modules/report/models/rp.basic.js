@@ -19,6 +19,7 @@ class PurchaseTpOrder extends Model {
             group_label: {datatype: DATATYPES.STRING, label: "Nhóm"},
             display_index: {datatype: DATATYPES.INTEGER, label: "Thứ tự", default: 0},
             print_category: {datatype: DATATYPES.STRING, label: "Nhóm in"},
+            read_options: {datatype: DATATYPES.JSON, label: "Read Options"},
         }, db);
     }
 

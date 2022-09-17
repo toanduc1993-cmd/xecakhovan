@@ -41,11 +41,6 @@ root.install = async function(db){
         {id: 'pu.order.return.fee.1',name: '[Mua]Trả hàng - thu khác',module: 'pu', category: 'pu.order.return.fee', evalue: 'TH-TK00001', description: ""},
         {id: 'pu.order.return.fee.2',name: '[Mua]Trả hàng - chi khác',module: 'pu', category: 'pu.order.return.fee', evalue: 'TH-CK00001', description: ""},
         {id: 'pu.order.return.print',name: '[Trả hàng] In phiếu trả hàng mua',module: 'pu',category: Enum.categories.PRINTABLE,evalue: 'pu.order.return',description: ""},
-        {id: 'pu.order.return.print.1',name: '[Trả hàng][BTCOM] In phiếu trả hàng mua',module: 'pu',category: Enum.categories.PRINTABLE,evalue: 'pu.order.return.1',description: ""},
-        {id: 'pu.order.return.print.2',name: '[Trả hàng][MROVPP] In phiếu trả hàng mua',module: 'pu',category: Enum.categories.PRINTABLE,evalue: 'pu.order.return.2',description: ""},
-        {id: 'pu.order.return.print.33',name: '[Trả hàng][DC Liberico] In phiếu trả hàng mua',module: 'pu',category: Enum.categories.PRINTABLE,evalue: 'pu.order.return.33',description: ""},
-        {id: 'pu.order.return.print.34',name: '[Trả hàng][MROTOOL] In phiếu trả hàng mua',module: 'pu',category: Enum.categories.PRINTABLE,evalue: 'pu.order.return.34',description: ""},
-        {id: 'pu.order.return.print.35',name: '[Trả hàng][MRO IZANA] In phiếu trả hàng mua',module: 'pu',category: Enum.categories.PRINTABLE,evalue: 'pu.order.return.35',description: ""},
     ]
     const settings = [
         {id: 'pu.default_vat', name: 'VAT mặc định (%)', description: '', category: 'pu.default', module: 'pu',datatype:'number', _value: '10'},
@@ -65,8 +60,9 @@ root.install = async function(db){
     ]
     const POstatus = db.getModel('pu.status');
     const postatus = [
-        {id: 20, purchasing: true},
-        {id: 30, purchasing: true},
+        {id: 10, purchasing: false, can_buy_material: false},
+        {id: 20, purchasing: true, can_buy_material: false},
+        {id: 30, purchasing: true, can_buy_material: true},
         {id: 40, purchasing: true},
     ]
     for(let item of status){

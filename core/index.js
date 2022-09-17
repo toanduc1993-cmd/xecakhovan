@@ -187,4 +187,22 @@ saga.Router = express.Router;
 saga.auth = new Auth();
 saga.schemas = require('./db/schemas');
 
+/**
+ * Auto load new code if the file changed
+ * @param {*} module 
+ * @returns 
+ */
+ saga.require_auto = function (module){
+    let id = require.resolve(module);
+    let stat = fs.statSync(id);
+    let m = require(module);
+    let mtime = stat.mtime.getTime();
+    if (m._mtime && m._mtime != mtime){
+        delete require.cache[id];
+        m = require(module);
+    }
+    m._mtime = mtime;
+    return m;
+}
+
 module.exports = saga;

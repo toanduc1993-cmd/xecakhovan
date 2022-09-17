@@ -38,6 +38,10 @@ class SysNotification extends Model {
         })
         return true;
     }
+
+    async write(args, opts){
+        return this._write(args, opts);
+    }
 }
 
 module.exports = SysNotification;

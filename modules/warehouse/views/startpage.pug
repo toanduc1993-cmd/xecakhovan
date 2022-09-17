@@ -40,7 +40,8 @@ block main
               .kt-widget1__info
                 h3.kt-widget1__title Hàng sắp hết hạn
                 span.kt-widget1__desc Hết hạn trong vòng 20 ngày
-              span.kt-widget1__number.kt-font-brand {{stats.expiring | number}}
+              span.kt-widget1__number.kt-font-brand 
+                a(href=url("wh-report-expiring")) {{stats.expiring | number}}
 
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')

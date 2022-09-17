@@ -22,7 +22,8 @@ class PUSource extends Model {
             st.name as owner_name,
             o.owner as owner,
             o.expected_delivery as expected_delivery,
-            product.cogs as cogs
+            product.cogs as cogs,
+            product.purchasable as product_purchasable
         FROM sale_order_line AS l 
         JOIN sale_order AS o ON l.order_id = o.id
         JOIN pu_so_status AS s on o.status = s.id
@@ -129,6 +130,7 @@ class PUSource extends Model {
                 product: r.product,
                 code: r.product_code,
                 name: r.product_name,
+                purchasable: r.product_purchasable,
                 cogs: r.cogs,
                 unit: r.unit,
                 unit_name: r.unit_name,

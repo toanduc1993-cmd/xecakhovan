@@ -22,6 +22,8 @@ const arr = {
     VIEW_UNIT: {text: "Xem đơn vị", id: "model_res.unit_read"},
     VIEW_PRICE_HISTORY: {text: "Xem lịch sử giá", id: "product_view_price_history"},
     MANAGE_PRICE_HISTORY: {text: "Quản lý lịch sử giá", id: "product_write_price_history"},
+
+    VIEW_ALL_SUPPLIER: {text: "Xem tất cả nhà cung cấp", id: "product_supplier_all"},
 };
 
 module.exports = arr;

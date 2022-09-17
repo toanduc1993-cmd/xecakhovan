@@ -121,12 +121,26 @@ ctrl.supplier_products = async function(req, res, next){
             });
         }
 
-        let model = req.db.getModel('product.supplier');
+        let model = req.db.getModel('product.supplier', {user: req.user});
         let sup = await model.findById(req.params.supplier);
         res.render('product:supplier.product.pug', {
             supplier: req.params.supplier,
             title: `Sản phẩm của: ${sup.name}`
         });
+    }catch(e){
+        next(new Error('Error'));
+    }
+}
+ctrl.supplier_users = async function(req, res, next){
+    try{
+        if (req.query.import){
+            let model = req.db.getModel('supplier.user');
+            return res.render('system:import', {
+                model: 'supplier.user',
+                columns: model.importable_fields()
+            });
+        }
+        res.render('product:supplier.user.pug', {});
     }catch(e){
         next(e);
     }
@@ -140,6 +154,17 @@ ctrl.import = async function(req, res, next){
         return res.render('system:import', {
             model: req.query.model,
             columns: Model.importable_fields()
+        })
+    }catch(e){
+        next(e);
+    }
+}
+ctrl.mro = async function(req, res, next){
+    try{
+        const Setting = req.db.getModel('res.setting');
+        let sale_price = await Setting.readInt('product.api.mro.default_sale_price', 1);
+        return res.render('product:mro', {
+            mro_sale_price: sale_price
         })
     }catch(e){
         next(e);

@@ -11,23 +11,34 @@ var root = {
     startpage: 'product-list',
     router: core.Router(),
     models: [
-        'product.attribute','product.category', 'product.manufacturer', 'product', 'product.supplier', 'product.price.history',
+        'product.attribute',
+        'product.category', 
+        'product.category.attribute',
+        'product.manufacturer', 'product', 'product.supplier', 'product.price.history',
         'supplier.product',
         'product.units',
         'product.attribute.values',
         'product.instock',
         'product.category.tree',
-    'product.crawlmap']
+        'product.crawlmap',
+        'product.mro',
+        'supplier.user',
+]
 };
 root.install = async function(db){
     const Setting = db.getModel('res.setting');
     const Enum = db.getModel('res.enum');
     const enums = [
-        //{id: 'sale.order.return.fee.2',name: 'Trả hàng - chi khác',module: 'sale', category: 'sale.order.return.fee', evalue: 'TH-CK00001', description: ""},
+        {id: 'product.supplier.seq',name: 'Nhà cung cấp',module: 'product',category: Enum.categories.SEQUENCE,evalue: 'product.supplier.seq',description: "ID sequence NCC"},
     ]
     const settings = [
         {id: 'product.code.prefix', name: 'Tiền tố mã SP', description: '', category: 'product.code', module: 'product',datatype:'string', _value: '1A'},
         {id: 'product.code.suffix-length', name: 'Độ dài hậu tố mã SP', description: '', category: 'product.code', module: 'product',datatype:'number', _value: '4'},
+        {id: 'product.api.mro.url', name: 'URL tích hợp MRO', description: '', category: 'product.api', module: 'product',datatype:'string', _value: 'http://supper-mro.chanh.de'},
+        {id: 'product.api.mro.access_token', name: 'Token tích hợp MRO', description: '', category: 'product.api', module: 'product',datatype:'string', _value: '-'},
+        {id: 'product.api.mro.default_category', name: 'Danh mục mặc định', description: '', category: 'product.api', module: 'product',datatype:'number', _value: '1'},
+        {id: 'product.api.mro.default_manufacturer', name: 'NSX mặc định', description: '', category: 'product.api', module: 'product',datatype:'number', _value: '1'},
+        {id: 'product.api.mro.default_sale_price', name: 'Bảng giá mặc định', description: '', category: 'product.api', module: 'product',datatype:'number', _value: '1'},
     ]
     for(let setting of settings){
         await Setting.write(setting, {write_only: true});
@@ -57,9 +68,11 @@ rt.get('product-manufacturer', '/manufacturers', controller.manufacturer);
 rt.get('product-category', '/categories', controller.category);
 rt.get('product-attribute', '/attributes', controller.attributes);
 rt.get('product-supplier', '/suppliers', controller.suppliers);
+rt.get('product-supplier-user', '/suppliers/users', controller.supplier_users);
 rt.get('product-supplier-product', '/supplier/:supplier/products', controller.supplier_products);
 rt.get('product-price-history', '/price/history', controller.price_history);
 rt.get('product-import', '/import', controller.import);
+rt.get('product-integration', '/integration', controller.mro);
 
 rt.build(root.router);
 nav.register([
@@ -71,6 +84,7 @@ nav.register([
         p: p.VIEW
     },
     {parent: 'root', id: 'product-supplier', url: 'product-supplier', text: 'Nhà cung cấp', p: p.MANAGE},
+    {parent: 'root', id: 'product-integration', url: 'product-integration', text: 'Tích hợp', p: p.MANAGE},
     {parent: 'root',id: 'product-other',url: '#', text: 'Khác', p: p.VIEW},
     {parent: 'product-other', id: 'product-price-history', url: 'product-price-history', text: 'Lịch sử giá', p: p.VIEW_PRICE_HISTORY},
     {parent: 'root',id: 'product-setting',url: '#', text: 'Cài đặt', p: p.VIEW},
@@ -79,6 +93,7 @@ nav.register([
     {parent: 'product-setting', id: 'product-manufacturer', url: 'product-manufacturer', text: 'Hãng sản xuất', p: p.VIEW_MANUFACTURER},
     {parent: 'product-setting', id: 'product-category', url: 'product-category', text: 'Danh mục sản phẩm', p: p.VIEW_CATEGORY},
     {parent: 'product-setting', id: 'product-attribute', url: 'product-attribute', text: 'Thuộc tính sản phẩm', p: p.VIEW_ATTRIBUTE},
+    {parent: 'product-setting', id: 'supplier-user', url: 'product-supplier-user', text: 'Phân quyền nhà cung cấp', p: p.MANAGE},
 
 ])
 

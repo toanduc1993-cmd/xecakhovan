@@ -57,6 +57,10 @@ block subheader
                   i.kt-nav__link-icon.fa.fa-copy
                   span.kt-nav__link-text Nhân đôi
               li.kt-nav__item
+                a.kt-nav__link(href='#', @click="dl_cancel_request_show()")
+                  i.kt-nav__link-icon.fa.fa-edit
+                  span.kt-nav__link-text Thu hồi yêu cầu nhập kho
+              li.kt-nav__item
                 a.kt-nav__link(href='#', @click="cancel")
                   i.kt-nav__link-icon.fa.fa-ban
                   span.kt-nav__link-text Hủy
@@ -162,7 +166,8 @@ block main
                           span
                       td {{index+1}}
                       td 
-                        a(:href="product_url(item.product)", target="_blank") {{item.product_code}}.{{item.product_name}}
+                        span(v-show="!item.product_purchasable").kt-badge.kt-badge--warning.kt-badge--inline.kt-badge--pill.kt-badge--rounded Ngừng kinh doanh
+                        a(:href="product_url(item.product)", target="_blank")  {{item.product_code}}.{{item.product_name}} 
                       td.text-right {{$fn.format.number(item.quantity)}}
                       td {{item.unit_display_name}}
                       td.text-right {{$fn.format.money(item.product_cogs)}}
@@ -188,6 +193,16 @@ block main
                     td.text-right
                       strong {{$fn.format.money(total_cost)}}
                     td
+                  tr
+                    td
+                    td(colspan="6")
+                      strong Chiết khấu toàn đơn
+                    td
+                    td
+                    td
+                    td.text-right
+                      strong {{$fn.format.money(order_discount)}}
+                    td
                   tr(v-for="item,i in model.spendables")
                     td
                     td(colspan="6") {{item.reason}}
@@ -204,7 +219,7 @@ block main
                     td
                     td
                     td.text-right
-                      strong {{$fn.format.money(total_cost + sum_spendables)}}
+                      strong {{$fn.format.money(total_cost - order_discount + sum_spendables)}}
                     td
                   tr
                     td
@@ -231,6 +246,7 @@ block main
   include ./dl-limit
   include ./dl-spendables
   include ./dl-payment
+  dl-cancel-request(:order_id="model.id", ref="dl_cancel_request")
   #dl_upload.modal(data-backdrop='static', aria-hidden='false')
     .modal-dialog.modal-lg
       .modal-content
@@ -243,7 +259,7 @@ block main
               label File
               input.form-control(type="file", name="file")
             .alert.alert-secondary(role="alert")
-              .alert-text Upload file excel với các cột: product, price, vat, discount, quantity
+              .alert-text Upload file excel với các cột: product, price, vat, discount, quantity, discount_rate
         .modal-footer
           button.btn.btn-primary(type='button', @click="dl_upload_submit") Upload
           button.btn.btn-default(type='button', data-dismiss='modal') Đóng
@@ -284,6 +300,8 @@ block main
                     td {{index+1}}
                     td 
                       a(:href="product_url(item.product)", target="_blank") {{item.code}}.{{item.name}}
+                      span(v-if="item.notes")
+                        p {{item.notes}}
                     td.text-right {{$fn.format.number(item.max)}}
                     td {{item.unit_display_name}}
                     td.editable 
@@ -351,6 +369,7 @@ block script
   include /components/searchBox
   include /components/notes
   include ./com-payment
+  include ./com-cancel-request
   //- include ./dl-inventory
   script(src="/vendors/vue-element/element.min.js")
   script(src="/vendors/perfect-scrollbar/perfect-scrollbar.min.js")
@@ -436,6 +455,12 @@ block script
           }
           return start;
         },
+        order_discount(){
+          if (this.model.discount_rate >= 0){
+            this.model.discount = $fn.round(this.model.discount_rate * this.total_cost / 100, 2);
+          }
+          return this.model.discount || 0;
+        },
         total_discount(){
           return this.model.lines.reduce((prev, curr) => { 
             if (curr.discount_rate > 0){
@@ -470,6 +495,13 @@ block script
         //this.check();
       },
       methods: {
+        dl_cancel_request_show(){
+          if (this.model.status != 30 && this.model.status != 40){
+            toastr.error('Không thể thu hổi ở trạng thái hiện tại');
+            return;
+          }
+          this.$refs.dl_cancel_request.show();
+        },
         dlpay_show(){
           $('#dl_payment').modal('show');
           this.$refs.dlpay.refresh();
@@ -498,9 +530,11 @@ block script
                   let product = res.body.result.find(p => p.code == row.product);
                   if (!product) continue;
                   vm.model.lines.push({
+                    product_purchasable: product.purchasable,
                     product_code: product.code,
                     product_name: product.name,
                     discount: row.discount || 0,
+                    discount_rate: row.discount_rate || 0,
                     product: product.id, 
                     price: row.price || product.list_price, 
                     product_cogs: product.cogs,
@@ -634,6 +668,7 @@ block script
             price: 0, selected: false, product: item.product, 
             quantity: item.qty_base - item.instock,
             product_name: item.name, 
+            product_purchasable: item.purchasable,
             product_code: item.code,
             product_cogs: item.cogs,
             unit: item.unit,
@@ -698,6 +733,10 @@ block script
               for(var l of this.model.lines){
                 if (l.product == product.id){
                   l.price = ps.price;
+                  //this might not needed becuase the unit will be alays default?
+                  //- l._base_price = ps.price;
+                  //- let unit = ps.units.find(u => u.unit_id == l.unit)
+                  //- l.price = unit ? ps.price * unit.unit_factor : ps.price;
                 }
               }
             }
@@ -830,6 +869,7 @@ block script
             res.data._editable = true;
             res.data.code = 'Mới';
             res.data.status = 1;
+            res.data.payment_status = 1;
             self.model = res.data;
             self.recordId = 0;
           }).catch(res => {

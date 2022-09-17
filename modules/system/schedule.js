@@ -1,4 +1,6 @@
 const core = require('template-core');
+const fs = require('fs');
+const {require_auto} = require('template-core');
 var ctrl = {};
 const _actions = require('./auth');
 ctrl.list = async function (req, res, next) {
@@ -69,57 +71,46 @@ function firstString(...args) {
         }
     }
 }
-function wait(ms){
-    return new Promise((resolve, reject) => {
-        setTimeout(function(){
-            resolve()
-        }, ms);
-    })
-}
-ctrl.run = async function (app) {
+
+ctrl.run = function (app) {
     ctrl.db = app.db;
-    async function run_task(task){
-        if (moment().isBefore(moment(task.next_run))){
-            return;
-        }
-        let args = parseArgsStringToArgv(task.task);
-        let script = args.shift();
-        if (!script){
-            return;
-        }
-        let _client = await app.db.pool.connect();
-        try {
-            await _client.query("BEGIN");
-            task = await Schedule.findById(task.id, {_client, lock_update: true});
-            if (task.status == Schedule.status.READY.id && moment().isAfter(moment(task.next_run))){
-                const t = require(path.join(app.app_dir, 'modules', script));
-                await t.execute({ db: ctrl.db, args });
-                await Schedule.write({
-                    id: task.id,
-                    next_run: Schedule.next_run(task),
-                    last_run: new Date(),
-                    status: task.repeat ? Schedule.status.READY.id : Schedule.status.COMPLETED.id
-                }, {_client});
-            }
-            await _client.query("COMMIT");
-            _client.emit('committed');
-        } catch (e) {
-            _client.query("ROLLBACK");
-        } finally {
-            _client.release();
-        }
-    }
     async function tick() {
         const Schedule = ctrl.db.getModel('sys.schedule');
         let tasks = await Schedule.due_tasks();
+        let _client = await app.db.pool.connect();
         for (let task of tasks) {
-            run_task(task);
+            try {
+                await _client.query("BEGIN");
+                if (moment().isAfter(moment(task.next_run))){
+                    if (task.task){
+                        let idx = task.task.indexOf(' ');
+                        let script = task.task.substring(0, idx)
+                        let args = task.task.substring(idx+1);
+                        let script_path = path.join(app.app_dir, 'modules', script);
+                        if (script && fs.existsSync(script_path)){
+                            task = await Schedule.findById(task.id, {_client, lock_update: true});
+                            if (moment().isAfter(moment(task.next_run))){
+                                const t = require_auto(script_path);
+                                await t.execute({ db: ctrl.db, args });
+                                await Schedule._write({
+                                    id: task.id,
+                                    next_run: Schedule.next_run(task),
+                                    last_run: new Date(),
+                                    status: task.repeat ? Schedule.status.READY.id : Schedule.status.COMPLETED.id
+                                }, {_client})
+                            }
+                        }
+                    }
+                }
+                await _client.query("COMMIT");
+            } catch (e) {
+                _client.query("ROLLBACK");
+            }
         }
+        _client.release();
+        setTimeout(tick, 60 * 1000);
     }
-    while(true){
-        await wait(60 * 1000);
-        await tick();
-    }
+    setTimeout(tick, 6 * 1000);
 }
 
 module.exports = ctrl;

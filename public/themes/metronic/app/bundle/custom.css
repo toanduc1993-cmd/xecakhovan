@@ -60,3 +60,4 @@ td.editable .input-group-text{border: none;}
 .my-datatable__cell:hover .cell-filter {display: inline-block;}
 .kt-badge.kt-badge--1{background: #72d0d2;}
 .kt-badge.kt-badge--2{background: #9aabff;}
+.table-summary > td {font-weight: bold;}

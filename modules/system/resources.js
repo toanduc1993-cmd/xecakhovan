@@ -35,7 +35,7 @@ ctrl.printable_save = async function(req, res, next){
     try{
         req.required(_actions.MANAGE_PRINT_TEMPLATE)
         //save this model.
-        let printable = req.db.getModel("res.printable");
+        let printable = req.db.getModel("res.printable", {user: req.user});
         let data = req.body;
         let dest = "assets/print-templates";
         data.definition = JSON.stringify(JSON.parse(data.definition));

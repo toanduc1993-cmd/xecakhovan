@@ -205,10 +205,24 @@ function prepare_lines(lines, current_lines){
     }
 }
 
+function cloneDomains(domains){
+    let cloned = [];
+    for(let i=0; i<domains.length; i++){
+        let d = domains[i];
+        if (Array.isArray(d)){
+            cloned[i] = [d[0],d[1], d[2]]
+        }else{
+            cloned[i] = d;
+        }
+    }
+    return cloned;
+}
+
 module.exports = {
     changes,
     isInDomains,
     moneyToText: DocTienBangChu,
     round,
     prepare_lines,
+    cloneDomains,
 }

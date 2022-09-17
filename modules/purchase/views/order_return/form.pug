@@ -102,7 +102,9 @@ block main
                       label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                         input(type="checkbox", v-model="item.selected")
                         span
-                    td {{item.product_code}}.{{item.product_name}}
+                    td
+                      span(v-show="!item.product_purchasable").kt-badge.kt-badge--warning.kt-badge--inline.kt-badge--pill.kt-badge--rounded Ngừng kinh doanh
+                      span  {{item.product_code}}.{{item.product_name}}
                     td.text-right {{$fn.format.number(item.qty_max)}}
                     td.text-right {{$fn.format.number(item.qty_returned)}}
                     td.text-right.editable(v-if="editable")
@@ -139,6 +141,10 @@ block main
                       i.pull-right {{order_return.shipping_notes}}
                     td.text-right 
                       strong {{$fn.format.money(order_return.paid)}}
+            .row
+              .col-8
+                if record 
+                  notes(oid=modelId + ':' + record, ref='notes')          
 
   #dl_fee.modal(data-backdrop='static', aria-hidden='false')
     .modal-dialog.modal-lg
@@ -497,6 +503,8 @@ block script
               toastr.success('Thành công');
               if (this.order_return.id){
                 this._read();
+                this.$refs.notes.refresh();
+
               }else{
                 location.href = '?id='+res.body.result.id;
               }

@@ -12,7 +12,11 @@ class WhInventoryLineOut extends Model {
             address: {datatype: DATATYPES.STRING_LONG, label: 'Địa chỉ'}, //fallback for not having an address
             phone: {datatype: DATATYPES.SHORT_STRING, required: true, label: 'Số điện thoại'},
             name: {datatype: DATATYPES.STRING_LONG, label: 'Tên'},
+            email: {datatype: DATATYPES.STRING, label: 'Email'},
         }, db);
+    }
+    async write(args, opts){
+        return this._write(args, opts);
     }
 }
 

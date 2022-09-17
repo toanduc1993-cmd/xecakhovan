@@ -139,12 +139,15 @@ class SalePrice extends Model {
         }
         let values = [sale_price];
         let _where = this.db.utils.evalPrefix(domains, values);
-        let sql = `SELECT product.*, p.price as price, u.display_name as unit_name FROM
+        let sql = `SELECT 
+        product.*, p.price as price, u.display_name as unit_name, u.factor as unit_factor, u.rate as unit_rate 
+        FROM
         product
         LEFT JOIN res_unit u ON product.default_uom = u.id
         LEFT JOIN sale_price_item AS p ON product.id = p.product AND p.sale_price = $1
         WHERE ${_where.text}
         ${sp.opt_exclusive == OptExclusive.DISALLOW ? 'AND p.sale_price IS NOT NULL' : ''}
+        AND salable = true
         ORDER BY product.id DESC`
         if (opts.limit > 0) {
             _where.values.push(opts.limit || 20);
@@ -162,7 +165,7 @@ class SalePrice extends Model {
             row.pending = avai[row.id].pending;
             row.instock = avai[row.id].instock;
             row.vat = sp.vat_included ? 0 : row.vat || sp.vat_default;
-            row._alert = sp.opt_exclusive == OptExclusive.DISALLOW;
+            row._alert = sp.opt_exclusive != OptExclusive.ALLOW;
             return row;
         });
     }
@@ -181,6 +184,21 @@ class SalePrice extends Model {
             text: sql, values: [owner, moment().startOf('day').toDate()]
         });
         return rs.rows;
+    }
+
+    async is_available(id, owner){
+        let sp = await this.first([['id', '=', id]]);
+        if (!sp){
+            return false;
+        }
+        if (sp.storer && storer != owner) {
+            return false;
+        }
+        let now = moment().startOf('day');
+        if (moment(sp.effective_date).isAfter(now) || moment(sp.expires_date).isBefore(now)){
+            return false;
+        }
+        return true;
     }
 }
 

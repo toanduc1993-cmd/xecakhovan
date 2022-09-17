@@ -37,7 +37,9 @@ class Product extends Model {
             manufacturer_code: {datatype: DATATYPES.STRING, label: "Mã sản phẩm"},
             base_id: {datatype: DATATYPES.INTEGER, relationship: {to: "product", model: 'self'}, label: "Sản phẩm cha"},
             purchasable: {datatype: DATATYPES.BOOLEAN, required: true, label: "Có thể mua hàng"},
-            salable: {datatype: DATATYPES.BOOLEAN, required: true, label: "Có thể bán"},
+            salable: {datatype: DATATYPES.BOOLEAN, required: true, label: "Có thể bán hàng"},
+            inv_issuable: {datatype: DATATYPES.BOOLEAN, required: true, label: "Có thể xuất hàng", default: true},
+            inv_receivable: {datatype: DATATYPES.BOOLEAN, required: true, label: "Có thể nhập hàng", default: true},
             list_price: {datatype: DATATYPES.INTEGER, required: true, label: "Giá niêm yết"},
             cogs: {datatype: DATATYPES.FLOAT, label: 'Giá vốn', default: 0}, //cost of goods sold
             barcode: {datatype: DATATYPES.STRING, label: "Mã vạch"},
@@ -48,6 +50,8 @@ class Product extends Model {
             description: {datatype: DATATYPES.TEXT, label: "Mô tả"},
             tsv: {datatype: DATATYPES.TSVECTOR, label: "Text search", computed: true, importable: false},
             vat: {datatype: DATATYPES.PERCENT, label: 'VAT', default: 10},
+            //phuc vu rieng btcom
+            items_per_box: {datatype: DATATYPES.INTEGER, label: "Quy cách", default: 0},
         }, db)
     }
     async init(){
@@ -94,6 +98,7 @@ tsvector_update_trigger(tsv, 'public.vn', name);
     permissions(){
         return {
             read: true,
+            from_codes: true,
             delete: auth.DELETE.id,
             get_units: true,
             write: auth.MANAGE.id
@@ -176,14 +181,19 @@ tsvector_update_trigger(tsv, 'public.vn', name);
         }
         let units = await this.units().search([['product', '=', product]], {
             includes: ['unit'],
-            fields: ['unit.id', 'unit.display_name', 'unit.factor', 'unit.rate']
+            fields: ['unit.id', 'unit.display_name', 'unit.factor', 'unit.rate', 'unit.precision']
         });
         return units.map(u => {
-            u.id = u.unit_id;
-            u.name = u.unit_display_name;
-            u.factor = u.unit_factor;
-            u.rate = u.unit_rate;
-            return u;
+            if (u.unit_factor > 1){
+                u.unit_display_name += ` (x${u.unit_factor})`;
+            }
+            return {
+                id: u.unit_id,
+                name: u.unit_display_name,
+                factor: u.unit_factor,
+                rate: u.unit_rate,
+                precision: u.unit_precision,
+            };
         })
     }
 
@@ -252,12 +262,17 @@ tsvector_update_trigger(tsv, 'public.vn', name);
         }
         let records = await super.search(domains, options);
         records = records.map(r => {
-            r.display_name = r.code + "." + r.name;
+            if (!r.salable) {
+                r.display_name = "[Ngừng kinh doanh] " + r.code + "." + r.name;
+            } else {
+                r.display_name = r.code + "." + r.name;
+            }
             return r;
         });
 
         //const Line = this.db.getModel('sale.order.line');
         const Inventory = this.db.getModel('wh.inventory');
+        const Unit = this.db.getModel('res.unit');
         for(let r of records){
             if (options.include_base_unit){
                 let unit = await this.units().search([['product', '=', r.id], ['unit.factor', '=', 1]], {includes: ['unit'], fields: ['unit.id', 'unit.display_name']});
@@ -276,8 +291,51 @@ tsvector_update_trigger(tsv, 'public.vn', name);
                 r.instock = instock_data.reduce((prev, item) => {return prev + item.quantity}, 0);
                 r.instock_data = instock_data;
             }
+            if (r.default_uom){
+                let default_uom = await Unit.findById(r.default_uom);
+                r.default_uom_price = r.list_price * default_uom.factor;
+            }else{
+                r.default_uom_price = r.list_price;
+            }
         }
         return records;
+    }
+
+    async from_codes(codes){
+        let result = {};
+        if (codes.length <= 100){
+            let products = await this.search([['code', 'IN', codes]]);
+            for(let p of products){
+                result[p.code] = p;
+            }
+        }else{
+            for(let code of codes){
+                let product = await this.first([['code', '=', code]]);
+                result[product.code] = product;
+            }
+        }
+        return result;
+    }
+    
+
+    importable_fields(){
+        let fields = super.importable_fields();
+        return fields.concat([
+            {field: 'units', label: 'Đơn vị đóng gói (phân tách bằng dấu ",")', required: false}
+        ])
+    }
+
+    async _import(args, opts){
+        if (args.units){
+            if (typeof args.units === 'string'){
+                args.units = args.units.split(',').map(u => parseInt(u.trim())).filter(u => !!u);
+            }else if (typeof args.units === 'number'){
+                args.units = [args.units];
+            }else{
+                throw new Error('Invalid units value');
+            }
+        }
+        return this.write(args, opts);
     }
 }
 

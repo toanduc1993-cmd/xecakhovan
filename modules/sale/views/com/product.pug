@@ -76,6 +76,7 @@ script.
       return {
           busy: false,
           val,
+          req: null,
           items: []
       }
     },
@@ -114,9 +115,8 @@ script.
         this.$refs.el.focus();
       },
       remoteSearch: function(query, domains){
-        var vm = this;
-        if (this.busy) return;
         this.busy = true;
+        var vm = this;
         if (!domains){
           domains = this.domains;
         }
@@ -134,7 +134,14 @@ script.
             payload.args[0] = domains;
           }
         }
-        this.$http.post(resources.EXECUTE, payload).then(function (res) {
+        this.$http.post(resources.EXECUTE, payload, {
+          before: function(req){
+            if (vm.req){
+              vm.req.abort();
+            }
+            vm.req = req;
+          }
+        }).then(function (res) {
           vm.busy = false;
           if (res.body.ok){
             vm.items = res.body.result;

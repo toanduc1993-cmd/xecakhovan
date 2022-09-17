@@ -37,11 +37,16 @@ const config = {
         queryParameter: 'hl',
         defaultLocale: 'en'
     },
+    btcom_v3: {
+        url: 'http://btcom.ipcoms.tk/api/lilog',
+        token: 'qwertyuiooopplkjhgfdsazxcvbnm'
+    },
     views: 'metronic',
     theme: 'metronic',
     modules: ['system', 'portal', 'product', 'warehouse', 'transport', 'api', 'telegram',
         'sale',
         'purchase',
+        'oem',
         'accounting/liabilities',
         'report',
         'nofrontend'] //frontend module must alway be loaded last

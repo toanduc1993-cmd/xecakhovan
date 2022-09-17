@@ -1,6 +1,7 @@
 var BitArray = require('bit-array'),
     crypto = require('crypto'),
     _ = require("lodash");
+const { AccessError } = require('./errors')
 
 function Auth(app, args){
     this.app = app;
@@ -157,7 +158,7 @@ Auth.prototype.middleware = function(){
             for(let i=0; i<actions.length; i++){
                 if (req.allowTo(actions[i])) {return true}
             }
-            let err = new Error("Access denied!");
+            let err = new AccessError("Access denied!");
             err.status = 403;
             throw err;
         }
@@ -167,26 +168,30 @@ Auth.prototype.middleware = function(){
             }
             return false;
         }
+        //
+        req._usage_object = {
+            _created: moment().valueOf(),
+            started: new Date(),
+            username: req.user ? req.user.username : 'guest',
+            url: req.path,
+            action: '-',
+            info: {query: req.query}
+        }
+        function afterResponse() {
+            res.removeListener('finish', afterResponse);
+            res.removeListener('close', afterResponse);
+    
+            const Usage = self.app.db.getModel('sys.usage');
+            let usage = req._usage_object;
+            usage.duration = moment().valueOf() - usage._created;
+            Usage.write(usage);
+        }
+        res.on('finish', afterResponse);
+        res.on('close', afterResponse);
         next();
     }
 }
 
-// auth.require = function (action) {
-//     return function (req, res, next) {
-//         if (req.allowTo(action)) {
-//             next();
-//         } else {
-//             var err = new Error('Access denied!');
-//             err.status = 403;
-//             next(err);
-//         }
-//     }
-// }
-// auth.fireUnauthorized = function (next) {
-//     var err = new Error('Access denied!');
-//     err.status = 403;
-//     next(err);
-// }
 /** PASSPORT */
 var LocalStrategy = require('passport-local').Strategy;
 Auth.prototype.LocalStrategy = function(){
@@ -237,6 +242,7 @@ Auth.prototype.deserializeUser = function (id, done) {
 /********/
 var crypto = require('crypto'),
     sjcl = require('sjcl');
+const moment = require('moment');
 
 var kdfbinary = function (password, salt, iterations, length) {
     iterations = iterations;

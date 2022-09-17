@@ -1,0 +1,34 @@
+## 0.7.0
+
+- Phân quyền lại cho các vai trò có thể xem khách hàng. các vai trò nào đang có quyền xem ở kho thì có quyền xem khách hàng.
+- node scripts/setup.js db --sync wh.inventory.buyer sale.promo sale.order sale.order.line wh.inventory.line wh.inventory res.unit product sale.gt.report lia.report.gt rp.basic sale.customer.group sale.customer.group.member
+- node scripts/setup.js install warehouse
+
+
+create index idx_sale_order on sale_order (created_at, status);
+create index idx_wh_customer on wh_customer (code,name);
+
+## 0.7.1
+
+- node scripts/setup.js db --sync sale.order.return sale.gt.report
+
+## 0.7.0
+
+sale.gt.report lia.liabilities
+
+## 1.0.0
+
+Update node version 16
+
+node scripts/setup.js db --init sys.schedule
+node scripts/setup.js db --sync
+node scripts/setup.js install product sale
+
+node scripts/mro.js map-tinh -o ./assets/mro-provinces.json
+node scripts/mro.js map-huyen -p ./assets/mro-provinces.json -o ./assets/mro-districts.json
+node scripts/mro.js map-xa -d ./assets/mro-districts.json
+
+## 1.0.1
+
+db --sync pu.status pu.source.oem pu.order oem.order oem.order.map
+install purchase

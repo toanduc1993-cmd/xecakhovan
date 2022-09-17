@@ -1,7 +1,9 @@
 const core = require('template-core');
 const { DATATYPES, Model } = core.models;
+const numeral = require('numeral');
 
 const auth = require('../auth');
+const moment = require('moment');
 const required = true;
 
 const status = {
@@ -35,6 +37,8 @@ class SaleOrderReturn extends Model {
             subtract_amount: { datatype: DATATYPES.FLOAT, label: 'Trừ vào công nợ', default: 0 },
             to_inv: { datatype: DATATYPES.INTEGER, label: 'Yêu cầu nhập kho', default: 0 },
             inventory: { datatype: DATATYPES.INTEGER, label: 'Phiếu xuất kho', required },
+            discount: { datatype: DATATYPES.FLOAT, label: 'Giá trị KM', default: 0},
+            effective_date: {datatype: DATATYPES.TIMESTAMPTZ, label: "Ngày trả hàng", required, default: "'1970-01-01'"},
         }, db);
         this.status = status;
         this.fields.status.options = this.statuses();
@@ -158,10 +162,20 @@ class SaleOrderReturn extends Model {
         const Order = this.db.getModel('sale.order', this.context);
         const Payment = this.db.getModel('lia.customer.payment');
         const PaymentDetail = this.db.getModel('lia.customer.payment_detail');
+        const History = this.db.getModel('sale.order.history');
+        const Notes = this.db.getModel('res.notes', this.context);
         let lines = data.lines;
         if (!data.paid) data.paid = 0;
         data.amount = core.utils.round(data.amount, 2);
         data.paid = core.utils.round(data.paid, 2);
+
+        let temps = await Line.search([['order_id', '=', data.order_id], ['inventory', '=', data.inventory], ['o.status', '<>', 2]],
+        {
+            fields: ['sale_order_return_line.*', 'o.status'],
+            joins: [
+              {to: 'sale.order.return', by: 'order_return_id', as: 'o'},
+            ],
+        });
 
         if (!lines) {
             let order = await super.write(data);
@@ -174,6 +188,35 @@ class SaleOrderReturn extends Model {
                 //dot not allow to edit
                 throw new Error("cannot edit");
             }
+            
+            // Validate lines
+            let quantity_returned = 0;
+            for(let i of lines){
+                for(let j of temps){
+                    if(i.product == j.product
+                    && i.price == j.price
+                    && i.discount == j.discount){
+                        quantity_returned += j.quantity_return;
+                    };
+                }
+                if(i.quantity_return > i.quantity - quantity_returned || i.quantity_return <=0){
+                    throw new Error('Invalid quantity_return')
+                }
+                quantity_returned = 0;
+            }
+            
+            if (data.effective_date){
+                if (!this._user_can(auth.RETURN_SELECT_DATE)){
+                    throw new Error('Bạn không được chọn ngày trả');
+                }
+            }else{
+                data.effective_date = new Date();
+            }
+
+            if (moment(data.effective_date).isAfter(moment())){
+                throw new Error('Không thể chọn ngày trả trong tương lai');
+            }
+
             let _client = await this.pool.connect();
             const sale_order = await Order.findById(data.order_id);
             try {
@@ -235,7 +278,14 @@ class SaleOrderReturn extends Model {
                     let lia = await SaleLia.first([['inventory', '=', data.inventory]]);
                     let can_be_use = Math.min(remain, core.utils.round(lia.amount - lia.collected_amount, 2));
                     if (can_be_use > 0) {
-                        await Order._increase_payment(_client, data.order_id, can_be_use);
+                        await History.write({
+                            order_id: data.order_id,
+                            category: 'order.return',
+                            action: 'Trả hàng trị giá ' + numeral(can_be_use).format('0,0.00') + '₫',
+                            who: this.user.username,
+                            info: {amount: can_be_use, notes: data.code}
+                        }, {_client});
+                        await Order._increase_receivable(_client, data.order_id, -can_be_use);
                         await SaleLia._increase_payment(_client, lia.id, can_be_use);
                         await super.write({
                             id: order_return.id,
@@ -244,7 +294,11 @@ class SaleOrderReturn extends Model {
                         }, { _client });
                     }
                 }
-
+                await Notes.write({
+                    oid: 'sale.order.return:' + order_return.id,
+                    content: 'Cập nhật trạng thái:  ' + status._properties[status.COMPLETED].text
+                }, {_client});
+                
                 await _client.query("COMMIT");
                 _client.emit('committed');
                 if (order_return.meta.row_count > 0) {
@@ -263,6 +317,7 @@ class SaleOrderReturn extends Model {
     async cancel(id) {
         const SaleLia = this.db.getModel('sale.liability');
         const Order = this.db.getModel('sale.order', this.context);
+        const Notes = this.db.getModel("res.notes", this.context);
 
         let order_return = await this.findById(id);
         let _client = await this.pool.connect();
@@ -277,9 +332,17 @@ class SaleOrderReturn extends Model {
 
             if (order_return.subtract_amount > 0){
                 let lia = await SaleLia.first([['inventory', '=', order_return.inventory]]);
-                await Order._increase_payment(_client, order_return.order_id, -order_return.subtract_amount);
+                //tăng lại giá trị phải thu của đơn hàng
+                //vì khi trả hàng thì giảm giá trị phải thu.
+                //trước đây là thay đổi số tiền đã thu.
+                await Order._increase_receivable(_client, order_return.order_id, order_return.subtract_amount);
                 await SaleLia._increase_payment(_client, lia.id, -order_return.subtract_amount);
             }
+            await Notes.write({
+                oid: 'sale.order.return:' + order_return.id,
+                content: 'Cập nhật trạng thái: ' + status._properties[status.CANCELED].text
+            }, {_client});
+
             await _client.query("COMMIT");
             _client.emit('committed');
             this.db.log(this.user.username, 'Hủy trả hàng', 'sale.order.return', {id, subtract_amount: order_return.subtract_amount}, order_return.id);
@@ -300,6 +363,7 @@ class SaleOrderReturn extends Model {
         const Warehouse = this.db.getModel("wh.warehouse", this.context);
         const OrderInv = this.db.getModel("sale.order.return.inventory", this.context);
         const OrderReturnLine = this.db.getModel("sale.order.return.line", this.context);
+        const Notes = this.db.getModel("res.notes", this.context);
 
         let blackhole = await Warehouse.search([['type', '=', 'blackhole']]);
         if (blackhole.length) {
@@ -398,6 +462,10 @@ class SaleOrderReturn extends Model {
                 to_inv,
                 status: status.REQUESTED,
             });
+            await Notes.write({
+                oid: 'sale.order.return:' + order.id,
+                content: 'Cập nhật trạng thái: ' + status._properties[status.REQUESTED].text
+            }, {_client});
 
             await _client.query("COMMIT");
             _client.emit('committed');

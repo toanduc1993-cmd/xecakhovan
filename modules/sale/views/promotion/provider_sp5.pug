@@ -1,0 +1,146 @@
+include /components/productImport
+script(type="text/x-tempalte", id="chinh_sach_ck")
+  .row 
+    .col 
+      table.table.table-striped.table-hover
+        thead.my-datatable__head
+          tr.heading(role='row')
+            th Mã Sản phẩm 
+            th Tên   
+            th.text-right Chiết khấu (%)  
+            th.text-right Chiết khấu (đ)
+        tbody
+          tr 
+            td(colspan="2")
+              .input-group 
+                model-search.form-control(model="product", label="display_name", @change="product_select", v-model="b_product")
+                .input-group-append
+                  button.btn.btn-primary(@click="product_add") Thêm
+            td 
+              cleave.form-control.text-right(numeral="true", vnstyle="true", v-model.number="b_discount_rate")
+            td 
+              cleave.form-control.text-right(numeral="true", vnstyle="true", v-model.number="b_discount")
+            td
+              product-import(@products="on_import", message="Upload file excel với các cột sau:\n - code: Mã sản phẩm\n - discount: Giảm giá\n - discount_rate: % khuyến mãi")
+          tr(v-for="item in config.products")
+            td {{item.code}}
+            td {{item.name}}
+            td.text-right {{item.discount_rate | number}}%
+            td.text-right {{item.discount | number}}
+            td 
+              a(href="javascript:;", @click="product_del(item)") Xóa
+
+script.
+  Vue.component('chinh_sach_ck', {
+    template: '#chinh_sach_ck',
+    props: {
+      value: {type: Object},
+    },
+    data: function(){
+      return {
+        b_product: 0,
+        b_discount_rate: 0,
+        b_discount: 0,
+        _product_obj: null,
+        unit_name: 'Cái',
+        config: Object.assign({
+          products: [],
+          product: 0,
+          unit: 0,
+          domain: 'value',
+          promo: 'rate',
+          steps: [{step: 0, quantity: 1}],
+          rate_buy: 1,
+          rate_get: 0,
+        }, this.value),
+      }
+    },
+    watch: {
+      value: function(val){
+        this.config = Object.assign({
+          products: [],
+          product: 0,
+          unit: 0,
+          domain: 'value',
+          promo: 'rate',
+          steps: [{step: 0, quantity: 1}],
+          rate_buy: 1,
+          rate_get: 0,
+        }, val);
+      }
+    },
+    computed: {
+      promo_unit(){
+        switch(this.config.promo){
+          case 'rate': return '%';
+          case 'value': return 'giảm giá';
+          case 'price': return 'giá';
+        }
+      }
+    },
+    mounted(){
+    },
+    methods: {
+      on_import(products){
+        for(let product of products){
+          let current = this.config.products.find(p => p.code == product.code)
+          if (current){
+            current.discount_rate = product.discount_rate;
+            current.discount = product.discount;
+          }else{
+            this.config.products.push({
+              code: product.code, 
+              name: product.product.name, 
+              id: product.product.id,
+              discount_rate: product.discount_rate,
+              discount: product.discount,
+            });
+          }
+        }
+      },
+      product_select(p, b){
+        this._product_obj = p;
+      },
+      product_add(){
+        if (!this._product_obj) return;
+        if (!this.config.products){
+          this.config.products = [];
+        }
+        if (this.config.products.find(p => p.code == this._product_obj.code)) return;
+        this.config.products.push({
+          code: this._product_obj.code, 
+          name: this._product_obj.name, 
+          id: this._product_obj.id,
+          discount_rate: this.b_discount_rate,
+          discount: this.b_discount,
+        });
+        this.b_product = null;
+        this.b_discount_rate = 0;
+        this.b_discount = 0;
+        this._product_obj = null;
+        this.onchange();
+      },
+      product_del(item){
+        this.config.products = this.config.products.filter(p => p.code != item.code);
+        this.onchange();
+      },
+      unit_change(unit){
+        this.unit_name = unit.name;
+        this.onchange();
+      },
+      step_add(){
+        if (!this.config.steps){
+          this.config.steps = [];
+        }
+        this.config.steps.push({step: 0, value: 1});
+        this.onchange();
+      },
+      step_del(i){
+        this.config.steps.splice(i, 1);
+        this.onchange();
+      },
+      onchange(){
+        this.$emit('input', this.config);
+      },
+    }
+  })

@@ -69,7 +69,6 @@ ctrl.write = async function(req, res, next){
 
 ctrl.execute = async function(req, res, next){
     try {
-        console.log("parm", req.params);
         let data = req.body;
         if (data.method == "init" || data.method == "sync" || data.method.indexOf("_") == 0){
             throw new Error("method not supported");

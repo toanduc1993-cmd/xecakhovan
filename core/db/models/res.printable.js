@@ -1,7 +1,10 @@
 const {Model, DATATYPES} = require('./base');
 const Cell = require('aspose.cells');
 const moment = require('moment');
-//const java = require('java');
+const cp = require('child_process');
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
 
 /**
  * Chưa hỗ trợ trường hợp dùng []
@@ -12,8 +15,12 @@ function parseValue(object, exp){
         let val = object;
         while(parts.length > 0){
             let p = parts.shift();
-            val = val[p];
-            if (val === undefined){
+            if (typeof val == 'object' && val !== null){
+                val = val[p];
+            }else{
+                return '';
+            }
+            if (val === undefined || val === null){
                 return '';
             }
         }
@@ -167,7 +174,7 @@ class Printable extends Model {
             }
             let cell = cells.get(0, j);
             if (typeof col === 'object'){
-                cell.putValue(col.label);
+                cell.putValue(col.label || '');
             }else{
                 cell.putValue(col);
             }
@@ -179,7 +186,7 @@ class Printable extends Model {
                 let col = model.columns[j];
                 let col_name = typeof col === 'object' ? col.col : col;
                 let val = parseValue(row, col_name);
-                if (val == null || val == undefined){
+                if (val == null || val == undefined || (typeof val === 'object' && !(val instanceof Date))){
                     continue;
                 }
                 if (val instanceof Date){
@@ -194,34 +201,96 @@ class Printable extends Model {
         return wb;
     }
 
-    printToRes(stream, template, data, opts){
+    print_table_to_res(stream, model, data, opts){
+        let printer = cp.fork(__dirname + '/excel-worker.js');
         opts = opts || { format: "excel" };
-        let wb = this.print(template, data, opts.prepare);
-        let format;
-        switch(opts.format){
-            case "pdf":
-                format = Cell.SaveFormat.PDF;
-                stream.writeHead(200, {
-                    'Content-Type': 'application/pdf',
-                    'Content-disposition': 'attachment;filename=' + opts.filename + '.pdf'
-                });
-                break;
-            case "print":
-                format = Cell.SaveFormat.PDF;
-                stream.writeHead(200, {
-                    'Content-Type': 'application/pdf',
-                    'Content-disposition': 'inline; filename="' + opts.filename + '.pdf";'
-                });
-                break;
-            default:
-                format = Cell.SaveFormat.XLSX;
-                stream.writeHead(200, {
-                    'Content-Type': 'application/vnd.ms-excel',
-                    'Content-disposition': 'attachment;filename=' + opts.filename + '.xlsx',
-                });
-                break;
+        let dir = fs.mkdtempSync(path.join(os.tmpdir(), 'printable-'));
+        if (!opts.filename){
+            opts.filename = moment().valueOf();
         }
-        Cell.Workbook.saveToStream(wb, stream, format);
+        let filepath = path.join(dir, opts.filename);
+        printer.send({
+            print_table: true,
+            data, 
+            model,
+            filepath,
+            opts
+        }, (err, file) => {
+        })
+        printer.on('exit', (code, signal) => {
+            if (code == 0){
+                switch(opts.format){
+                    case "pdf":
+                        stream.setHeader('Content-Type', 'application/pdf');
+                        stream.setHeader("Content-disposition", 'attachment;filename=' + opts.filename + '.pdf')
+                        break;
+                    case "print":
+                        stream.setHeader('Content-Type', 'application/pdf');
+                        stream.setHeader("Content-disposition", 'inline;filename=' + opts.filename + '.pdf')
+                        break;
+                    default:
+                        stream.setHeader('Content-Type', 'application/vnd.ms-excel');
+                        stream.setHeader("Content-disposition", 'attachment;filename=' + opts.filename + '.xlsx')
+                        break;
+                }
+                stream.sendFile(filepath, {}, err => {
+                    if (err){
+                        stream.end();
+                    }
+                    //remove file
+                    fs.unlinkSync(filepath);
+                    fs.rmdir(dir, () => {});
+                });
+            }else{
+                stream.end();
+            }
+        })
+    }
+
+    printToRes(stream, template, data, opts){
+        let printer = cp.fork(__dirname + '/excel-worker.js');
+        opts = opts || { format: "excel" };
+        let dir = fs.mkdtempSync(path.join(os.tmpdir(), 'printable-'));
+        if (!opts.filename){
+            opts.filename = moment().valueOf();
+        }
+        let filepath = path.join(dir, opts.filename);
+        printer.send({
+            print_template: true,
+            template, 
+            data, 
+            filepath,
+            opts
+        }, (err, file) => {
+        })
+        printer.on('exit', (code, signal) => {
+            if (code == 0){
+                switch(opts.format){
+                    case "pdf":
+                        stream.setHeader('Content-Type', 'application/pdf');
+                        stream.setHeader("Content-disposition", 'attachment;filename=' + opts.filename + '.pdf')
+                        break;
+                    case "print":
+                        stream.setHeader('Content-Type', 'application/pdf');
+                        stream.setHeader("Content-disposition", 'inline;filename=' + opts.filename + '.pdf')
+                        break;
+                    default:
+                        stream.setHeader('Content-Type', 'application/vnd.ms-excel');
+                        stream.setHeader("Content-disposition", 'attachment;filename=' + opts.filename + '.xlsx')
+                        break;
+                }
+                stream.sendFile(filepath, {}, err => {
+                    if (err){
+                        stream.end();
+                    }
+                    //remove file
+                    fs.unlinkSync(filepath);
+                    fs.rmdir(dir, () => {});
+                });
+            }else{
+                stream.end();
+            }
+        })
     }
 
     printWorkbook(stream, wb, opts){

@@ -42,7 +42,7 @@ class LiaLiabilities extends Model {
         o.owner,
         amount as returned_amount,
         'Trả hàng' as type, r.code as code, r.created_at, 
-        r.created_at as effective_date
+        r.effective_date as effective_date
         FROM sale_order_return r
         JOIN sale_order o ON r.order_id = o.id
         WHERE r.status <> 2`;

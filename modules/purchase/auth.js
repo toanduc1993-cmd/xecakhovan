@@ -20,8 +20,11 @@ const arr = {
     ORDER_APPROVE: {text: "Duyệt đơn", id: "pu_order_approve"},
 
     CREATE_REQUEST: {text: "Yêu cầu nhập kho", id: "pu_request"},
+    CANCEL_REQUEST: {text: "Thu hồi yêu cầu nhập kho", id: "pu_request_cancel"},
     SOURCE_LIMIT: {text: "Xem hàng tồn kho thấp", id: "pu_source_limit"},
     VIEW_PRICE: {text: "Xem giá nhập", id: "pu_view_price"},
+
+    CHANGE_REQUEST_PRICE: {text: "Chỉnh giá khi nhập kho", id: "pu_change_request_price"},
 
     LIA_PAID: {text: "Thanh toán công nợ", id: "pu_lia_pay"},
     LIA_VIEW: {text: "Xem công nợ", id: "pu_liabilities_list"},

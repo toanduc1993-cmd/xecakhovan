@@ -25,6 +25,10 @@ class WhStorer extends Model {
         return super.write(args, options);
     }
 
+    can_user_view_all(user){
+        return this.db.app.auth.user_can(user, auth.ALL_STORER);
+    }
+
     async search(domains, options){
         if (!this._user_can(auth.ALL_STORER)){
             if (!domains){

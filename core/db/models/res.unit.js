@@ -13,7 +13,8 @@ class ResourceUnit extends Model {
             symbol: {datatype: "VARCHAR(10)", required: true},
             factor: {datatype: DATATYPES.FLOAT, required: true},
             rate: {datatype: DATATYPES.FLOAT, required: true},
-            category_id: {datatype: DATATYPES.INTEGER, relationship: {to: 'res_unit_category', model: categories, ondelete: "CASCADE"}}
+            category_id: {datatype: DATATYPES.INTEGER, relationship: {to: 'res_unit_category', model: categories, ondelete: "CASCADE"}},
+            precision: {datatype: DATATYPES.SMALLINT, label: 'Số thập phân', default: 2},
         }, db)
         this.categories = categories;
         this._query_search_fields = ['code', 'display_name'];
@@ -23,7 +24,7 @@ class ResourceUnit extends Model {
     permissions(){
         return {
             read: true,
-            write: "sys_manage"
+            write: "model_res.unit_write"
         }
     }
 
@@ -58,10 +59,21 @@ class ResourceUnit extends Model {
     async list(domains){
         return super.search(domains, {
             includes: ['category_id'],
-            fields: ['res_unit.id', 'res_unit.code', 'display_name', 'factor', 'rate', 'symbol', 'category_id.name']
+            fields: ['res_unit.id', 'res_unit.code', 'display_name', 'factor', 'precision', 'rate', 'symbol', 'category_id.name']
         })
     }
+
+    /**
+     * Convert {quantity} tu {unit} sang đơn vị cơ bản. Vì không biết đơn vị cơ bản
+     * có lẻ hay không, lấy 2 số thập phân
+     * @param {*} unit 
+     * @param {*} quantity 
+     * @returns 
+     */
     to_base_quantity(unit, quantity){
+        if (unit.factor == 1) {
+            return quantity;
+        }
         if (unit.factor > 1){
             return utils.round(quantity * unit.factor, 2);
         }else{
@@ -69,6 +81,10 @@ class ResourceUnit extends Model {
         }
     }
     to_unit_quantity(unit, base_quantity){
+        let r = 2;
+        if (unit.precision || unit.precision == 0){
+            r = unit.precision;
+        }
         let q;
         if (unit.rate > 1){
             q = base_quantity * unit.rate;
@@ -76,7 +92,7 @@ class ResourceUnit extends Model {
             q = base_quantity / unit.factor;
         }
         //TODO: precision is differ for each unit.
-        q = utils.round(q, 2);
+        q = utils.round(q, r);
         //make sure when convert back to base quantity, it will be the same.
         let b = this.to_base_quantity(unit, q)
         if (b != base_quantity){

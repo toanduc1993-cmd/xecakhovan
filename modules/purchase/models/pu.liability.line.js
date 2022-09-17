@@ -18,6 +18,7 @@ class SaleLiabilityLine extends Model {
             owner: {datatype: DATATYPES.INTEGER, required, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
             unit: {datatype: DATATYPES.SHORT_STRING, label: "Đơn vị tính"},
             order_line_id: {datatype: DATATYPES.INTEGER, label: "Dòng trong đơn hàng"},
+            notes: {datatype: DATATYPES.STRING_LONG, label: "Ghi chú"},
         }, db);
     }
 

@@ -62,13 +62,17 @@ NavBuilder.prototype.register = function(menu){
     }
 }
 
-NavBuilder.prototype.build = function (req) {
+NavBuilder.prototype.build = function(req){
+    return this.build_pages(this.pages, req);
+}
+
+NavBuilder.prototype.build_pages = function (pages, req) {
     //check for permission
     //consider caching this becuase it takes time to run this?
     //TODO: force reload permission if something changed in database
     let display_pages = [];
-    for(let i=0; i<this.pages.length; i++){
-        let page = Object.assign({}, this.pages[i]);
+    for(let i=0; i<pages.length; i++){
+        let page = Object.assign({}, pages[i]);
         if (page.onlyRole && !req.isInRole(page.onlyRole)) continue;
         if (page.p && !req.allowTo(page.p)) continue;
         if (page.any){

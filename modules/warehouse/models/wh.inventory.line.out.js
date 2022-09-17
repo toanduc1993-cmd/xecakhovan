@@ -11,6 +11,16 @@ class WhInventoryLineOut extends Model {
             quantity: {datatype: DATATYPES.FLOAT, required: true, label: 'Số lượng'}
         }, db);
     }
+    async write(args, opts){
+        return this._write(args, opts);
+    }
+
+    async change_line(from, to, opts){
+        let sql = `UPDATE ${this.tableName} SET line = $1 WHERE line = $2 AND line_source = $3`;
+        this.log.debug({text: sql, values: [to, from.line, from.line_source]}, "sql change line");
+        return opts._client.query({text: sql, values: [to, from.line, from.line_source]});
+    }
+
 }
 
 module.exports = WhInventoryLineOut;

@@ -1,10 +1,13 @@
 const utils = require('../utils');
 const moment = require('moment');
+const EventEmitter = require('events');
 
 const DATATYPES = {
     SERIAL: "serial",
+    BIG_SERIAL: "bigserial",
     INTEGER: "integer",
     SMALLINT: "SMALLINT",
+    BIGINT: "int8",
     TEXT: "TEXT",
     TIMESTAMPTZ: "timestamptz",
     SHORT_STRING: "VARCHAR(50)",
@@ -15,7 +18,9 @@ const DATATYPES = {
     FLOAT: "FLOAT",
     JSON: "JSON",
     PERCENT: "NUMERIC(4,2)",
+    DECIMAL: "NUMERIC(12,2)",
     TSVECTOR: "TSVECTOR",
+    DATE: "DATE",
 }
 /**
  * Copy from pg source code
@@ -28,8 +33,9 @@ function escapeIdentifier(str) {
 
 const ALLOW_FUNCTIONS = ['max', 'min', 'sum', 'avg', 'count'];
 
-class Model {
+class Model extends EventEmitter {
     constructor(tableName, fields, db) {
+        super();
         this.pool = db.pool;
         this.db = db;
         this.log = db.app.logger;
@@ -122,6 +128,7 @@ class Model {
         return this.pool.query(`DROP TABLE IF EXISTS ${this.tableName} CASCADE;`);
     }
     async _create_table() {
+        
         let sql = `CREATE TABLE IF NOT EXISTS ${this.tableName} (\n`;
         let columns = this.columns;
         let defs = [];
@@ -259,6 +266,9 @@ class Model {
      async _search(domains, options, extra) {
         let field = this.tableName + '.*';
         options = options || {};
+        if (options.order_by){
+            options.orderBy = options.order_by;
+        }
         extra = extra || {}
         if (extra.select){
             field = extra.select;
@@ -382,38 +392,31 @@ class Model {
                 sql.text += ` GROUP BY ${escapeIdentifier(options.groupby)}`;
             }
         }
-        if (options.orderBy == ''){
+        if (options.orderBy == '' || options.orderBy === false){
             //do not order by
-        }else if (options.orderBy) {
-            if (options.orderBy != 'none'){
-                if (Array.isArray(options.orderBy)){
-                    let direction = options.orderBy.pop();
-                    if (direction){
-                        let d = direction.toLowerCase().trim();
-                        if (d == 'asc' || d == 'desc'){
-                            options.orderBy[options.orderBy.length - 1] += ' ' + d;
-                        }else{
-                            options.orderBy.push(direction);
-                        }
+        }else if (Array.isArray(options.orderBy)){
+            let _ordering = '';
+            let can_use_direction = false;
+            for(let o of options.orderBy){
+                if (utils.isOrderDirection(o)){
+                    if (!can_use_direction){
+                        continue;
                     }
-                    sql.text += ` ORDER BY ${options.orderBy.map(b => {
-                        let p = b.split(' ');
-                        let f = escapeIdentifier(p[0]);
-                        if (p[1]){
-                            if (p[1].toLowerCase() == 'asc'){
-                                f += ' ASC'
-                            }else if (p[1].toLowerCase() == 'desc'){
-                                f += ' DESC'
-                            }
-                        }
-                        return f;
-                    }).join(",")}`
+                    _ordering += ' ' + o;
+                    can_use_direction = false;
                 }else{
-                    let s = options.orderBy.split(' ');
-                    let d = (s[1] || 'ASC').toLowerCase() == 'asc' ? 'ASC' : 'DESC';
-                    sql.text += ` ORDER BY ${escapeIdentifier(s[0])} ${d}`;
+                    _ordering += ', ' + escapeIdentifier(o);
+                    can_use_direction = true;
                 }
             }
+            if (_ordering != ''){
+                sql.text += ` ORDER BY ${_ordering.substring(2)}`;
+            }
+        }else if (options.orderBy) {
+            /** Backward compatibility */
+            let s = options.orderBy.split(' ');
+            let d = (s[1] || 'ASC').toLowerCase() == 'asc' ? 'ASC' : 'DESC';
+            sql.text += ` ORDER BY ${escapeIdentifier(s[0])} ${d}`;
         } else {
             if (this.fields.id) {
                 sql.text += ` ORDER BY ${this.tableName}.id DESC`;
@@ -430,7 +433,9 @@ class Model {
         if (options.lock_update === true) {
             sql.text += ' FOR UPDATE';
         }
-        this.log.debug(sql, "sql");
+        if (options._no_log !== true){
+            this.log.debug(sql, "sql");
+        }
         let pool = options._client || this.pool;
         let result = await pool.query(sql);
         return result.rows;
@@ -445,7 +450,7 @@ class Model {
     }
     async count(domains, options) {
         options = options || {};
-        options.orderBy = 'none';
+        options.orderBy = false;
         delete options.limit;
         delete options.offset;
         delete options.lock_update;
@@ -518,9 +523,13 @@ class Model {
                         continue;
                     }
                     data[column] = parseFloat(data[column]); break;
+                case DATATYPES.DATE:
                 case DATATYPES.TIMESTAMPTZ:
-                    if (!moment(data[column]).isValid()) {
-                        throw new Error(`"${label}" không đúng địng dạng`);
+                    if (data[column] && !moment(data[column]).isValid()) {
+                        throw new Error(`"${label}" không đúng định dạng`);
+                    }
+                    if (!data[column]){
+                        delete data[column];
                     }
                     break;
                 case DATATYPES.BOOLEAN:
@@ -539,6 +548,7 @@ class Model {
     }
 
     async _write(args, options) {
+        this.emit('beforeWrite', args);
         let self = this;
         options = options || {};
         delete args.created_at;
@@ -594,7 +604,8 @@ class Model {
                 let updated_fields = [];
                 for (let field of fields) {
                     if (dbrecord[field] != args[field]) {
-                        if (this.fields[field].datatype == DATATYPES.TIMESTAMPTZ &&
+                        if ((this.fields[field].datatype == DATATYPES.TIMESTAMPTZ
+                            || this.fields[field].datatype == DATATYPES.DATE) &&
                             moment(dbrecord[field]).isSame(moment(args[field]))) {
                             continue;
                         }
@@ -644,7 +655,9 @@ class Model {
             sql.text += ' RETURNING ' + returning;
         }
         let result;
-        this.log.debug(sql, "sql");
+        if (options._no_log !== true){
+            this.log.debug(sql, "sql");
+        }
 
         let r = {};
 
@@ -669,25 +682,38 @@ class Model {
             meta: {
                 row_count:  result.rowCount,
                 is_update: _update,
-                changed: changed_fields
+                changed: changed_fields,
+                user: this.user ? this.user.username : '',
             }
         }
         if (!options._client){
             this._publish_change(r);
         }
+        this.emit('write', r);
         return r;
     }
     async write(args, options){
-        return this._write(args, options);
+        options = Object.assign({}, options, {_no_log: false});
+        let result = await this._write(args, options);
+        if (result.meta.row_count > 0 && this.user && this.user.username != 'system'){
+            this.db.log(
+                this.user ? this.user.username : 'nouser', 
+                result.meta.is_update ? 'cập nhật' : 'tạo mới', 
+                this.name, 
+                args, 
+                result.id || 0);
+        }
+        return result;
     }
     _publish_change(result){
-        if (result.meta.row_count > 0){
+        if (result.meta && result.meta.row_count > 0){
             result.model = this.name;
             this.db.publish('model:change', JSON.stringify(result))
         }
     }
 
     async remove(domains, options) {
+        this.emit('beforeRemove', domains);
         let sql = utils.evalPrefix(domains);
         let _protected = '';
         if (this.PROTECT_ID_BELOW !== undefined) {
@@ -700,7 +726,15 @@ class Model {
         } else {
             result = await this.pool.query(sql);
         }
-        this.db.publish(`${this.name}:delete`, JSON.stringify({ count: result.rowCount }));
+        if (result.rowCount > 0){
+            this.db.publish(`${this.name}:delete`, JSON.stringify({ count: result.rowCount }));
+            this.db.log(
+                this.user ? this.user.username : 'nouser', 
+                'xóa', 
+                this.name, 
+                {domains, row_count: result.rowCount}, 0);
+            this.emit('removed', domains);
+        }
         return result;
     }
     async read(domains, options) {
@@ -729,7 +763,7 @@ class Model {
     }
 
     _import(args, opts) {
-        return this.write(args, opts);
+        return this._write(args, opts);
     }
     _user_can(action) {
         return this.db.app.auth.user_can(this.user, action);

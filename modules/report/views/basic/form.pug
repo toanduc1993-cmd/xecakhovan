@@ -4,11 +4,8 @@ block vars
 block subheader
   #kt_subheader.kt-subheader.kt-grid__item
     .kt-subheader__main
-      
-      a.btn.btn-secondary(href='#')
-        i.flaticon2-back
-        | Quay lại
       daterange-subheader(v-model="dates")
+      filter-box(:fields="model.fields", v-model="filters", :default-open="model.read_options._open_filter", v-if="model.id")
       h3.kt-subheader__title #{title}: {{model.name}}
       
     .kt-subheader__toolbar
@@ -88,7 +85,10 @@ block main
                     input.form-control(type="text", v-model.number="model.display_index")
                   .form-group 
                     label Mẫu in 
-                    input.form-control(type="text", v-model.number="model.print_category")
+                    model-select(model="res.enum", label="text", method="printable", v-model="model.print_category")
+                  .form-group 
+                    label Nâng cao
+                    json-input.form-control(v-model="model.read_options")
           .col
             .my-datatable#lines
               datasource(:model="model.model", ref="datasource", :domains="domains", :options="ds_options")
@@ -109,7 +109,7 @@ block main
                             span
                         td(v-for="f in display_fields", :class="col_class(item, f)") {{print_field(item, f)}}
   #dlfield.modal(data-backdrop='static', aria-hidden='false')
-    .modal-dialog.modal-lg
+    .modal-dialog.modal-xl
       .modal-content
         .modal-header
           h5.modal-title Trường
@@ -123,7 +123,9 @@ block main
                 th Function
                 th
                 th Sắp xếp
+                th Định dạng
                 th Computed?
+                th Tìm kiếm
             tbody 
               tr(v-for="field in model.fields") 
                 td.editable
@@ -136,13 +138,18 @@ block main
                   input.form-control(type="text", v-model="field.as")
                 td.editable 
                   input.form-control(type="text", v-model="field.order")
+                td.editable 
+                  input.form-control(type="text", v-model="field.format")
                 td
                   label.kt-checkbox.kt-checkbox--brand()
                     input(type="checkbox", v-model="field.computed")
                     span
+                td.editable
+                  input.form-control(type="text", v-model="field.filter")
 
         .modal-footer
           button.btn.btn-primary(type='button', @click="dlfield_add") Thêm 
+          button.btn.btn-default(type='button', @click="sort_fields") Sắp xếp 
           button.btn.btn-default(type='button', data-dismiss='modal') Đóng 
   #dldomains.modal(data-backdrop='static', aria-hidden='false')
     .modal-dialog.modal-lg
@@ -169,8 +176,10 @@ block main
                     option(value='>=') &gt;=
                     option(value='<>') &lt;&gt;
                     option(value='<=') &lt;=
+                    option(value='STARTS') STARTS
                     option(value='LIKE') LIKE
-                    option() iLIKE
+                    option(value="iLIKE") iLIKE
+                    option(value="IN") IN
                 td.editable
                   input.form-control(type="text", v-model="field[2]")
                 td
@@ -216,6 +225,7 @@ block main
           
         .modal-footer
           button.btn.btn-default(type='button', data-dismiss='modal') Đóng            
+  
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   link(rel='stylesheet', href='/vendors/perfect-scrollbar/perfect-scrollbar.css')
@@ -230,6 +240,9 @@ block script
   include /components/addressInput
   include /components/searchBox
   include /components/notes
+  include /components/filterInput
+  include /components/dl_filter
+  include /components/jsonInput
   //- include ./dl-inventory
   script(src="/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.js")
   script(src="/vendors/vue-element/element.min.js")
@@ -271,6 +284,7 @@ block script
           orderby: '',
           groupby: '',
           timestamp: 'created_at',
+          read_options: {},
         },
         dlfield: {
           label: '', col: '', options: [],
@@ -280,6 +294,7 @@ block script
         },
         dates: {start: moment().startOf('month').toDate(), end: new Date()},
         fields: {},
+        filters: [],
       },
       computed: {
         domains(){
@@ -290,8 +305,16 @@ block script
               [this.model.timestamp, '<=', this.dates.end],
             ]
           }
-          let d = this.model.domains.filter(d => d[0] != '');
-          return domains.concat(d);
+          let d = this.model.domains.filter(d => d[0] != '').map(d => {
+            if (d[1] == 'IN' && typeof d[2] == 'string'){
+              d[2] = d[2].split(',').map(v => v.trim()).filter(v => v != '')
+            }
+            return d;
+          });
+          let d2 = this.filters.filter(f => f.value != '' && f.value != null && f.value != undefined).map(f => {
+            return [f.key, f.operator, f.value]
+          });
+          return domains.concat(d).concat(d2);
         },
         display_fields(){
           let fields = this.model.fields.map(f => {
@@ -308,7 +331,7 @@ block script
         },
         ds_options(){
           let t = {
-            fields: this.model.fields.filter(f => f.computed !== true),
+            fields: this.model.fields.filter(f => f.col && f.computed !== true),
             joins: this.model.joins,
             orderBy: this.model.orderby.split(/[,\s]/).map(f => f.trim()).filter(f => f),
             groupby: this.model.groupby.split(/[,]/).map(f => f.trim()).filter(f => f),
@@ -320,7 +343,7 @@ block script
           if (t.groupby.length < 1){
             delete t.groupby;
           }
-          return t;
+          return Object.assign({}, this.model.read_options, t);
         },
       },
       created: function(){
@@ -336,6 +359,23 @@ block script
       methods: {
         print_field(item, field){
           let val = item[field.as];
+          if (item._is_summary){
+            if (val == null || val == undefined || val == ''){
+              return '';
+            }
+          }
+          if (field.format){
+            let [type, format] = field.format.split(':').map(r => r.trim());
+            switch(type){
+              case "number":
+                return numeral(val).format(format || '0,0[.]00');
+              case "date":
+                let t = moment(val, moment.ISO_8601, true);
+                return t.format(format || "DD/MM/YYYY HH:mm:ss");
+              default: 
+                return val;
+            }
+          }
           if (field.func && ['count', 'sum'].includes(field.func.toLowerCase())){
             return numeral(parseFloat(val)).format('0,0.00');
           }
@@ -351,7 +391,9 @@ block script
         col_class(item, field){
           let cls = {};
           let val = item ? (item[field.as] || '') : '';
-          if (typeof val == "number" ||
+          let [type, format] = (field.format || '').split(':').map(r => r.trim());
+          if (type == 'number' ||
+              typeof val == "number" ||
               field.func && ['count', 'sum'].includes(field.func.toLowerCase())
             ){
             cls['text-right'] = true;
@@ -362,9 +404,16 @@ block script
           this.$execute('rp.basic', 'read', [[['id', '=',this.recordId]]]).then(res => {
             if (res.body.ok){
               this.model = res.body.result[0];
+              if (this.model.read_options == null){
+                this.model.read_options = {};
+              }
+              this.sort_fields();
               this.model_change();
             }
           })
+        },
+        sort_fields(){
+          this.model.fields.sort((a, b) => a.order - b.order);
         },
         export_excel(template, format){
           let vm = this;
@@ -381,14 +430,20 @@ block script
               method: 'search', 
               template,
               columns: this.model.fields.filter(f => f.order > 0).map(f => {return {label: f.label, col: f.as}}),
-              args: [this.domains, this.ds_options], 
+              args: [this.domains, this.ds_options],
+              format, 
+              filename: this.model.name,
             }, {responseType: 'blob'}).then(function(res){
               vm.busy = false;
               res.blob().then((blob, e) => {
-                var link = document.createElement('a');
-                link.href = window.URL.createObjectURL(blob);
-                link.download = this.model.name + '.xlsx';
-                link.click();
+                if (format == 'print'){
+                  printJS(window.URL.createObjectURL(blob))
+                }else{
+                  var link = document.createElement('a');
+                  link.href = window.URL.createObjectURL(blob);
+                  link.download = this.model.name + (format == 'pdf' ? '.pdf' : '.xlsx');
+                  link.click();
+                }
               })
               toastr.clear();
           }).catch(function(res){
@@ -555,6 +610,7 @@ block script
             group_label: this.model.group_label,
             display_index: this.model.display_index,
             print_category: this.model.print_category,
+            read_options: JSON.stringify(this.model.read_options),
           };
           if (save_as){
             args.id = 0;

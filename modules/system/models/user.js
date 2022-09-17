@@ -66,7 +66,7 @@ class User extends Model {
     }
 
     last_login(id){
-        return super.write({id: id, last_login: new Date()})
+        return super._write({id: id, last_login: new Date()})
     }
     async check_password_policy(pass){
         const Settings = this.db.getModel('res.setting');

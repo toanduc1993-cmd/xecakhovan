@@ -1,12 +1,28 @@
 script(type="text/x-template", id="tpl-location-picker")
   div
-    .input-group
-      input.form-control(type='text', readonly, :value="location.name")
-      .input-group-append(@click="open")
-        span#basic-addon2.input-group-text
-          i.la.la-search
-    el-dialog(:visible.sync="visible", title="Chọn vị trí trong kho")
+    span
+      a(href="javascript:;", @click="open") {{location.name}}
+    el-dialog(:visible.sync="visible", title="Vị trí xuất kho")
+      div
+        h5 Đã chọn ({{selected_quantity | number}}/{{quantity | number}})
+        table.table.table-striped.table-hover.table-bordered
+          thead.my-datatable__head
+            tr.heading(role='row')
+              th Vị trí 
+              th #
+              th Số lượng
+              th DVT
+              th Hạn sử dụng
+          tbody
+            tr(v-for="l in allocated")
+              td {{l.location_name}}
+              td {{l.id}}
+              td {{l.qty_select | number}}
+              td {{baseUnit.name}}
+              td {{l.expired_date | date}}
+              
       .my-datatable
+        h5 Chọn vị trí và số lượng
         table.table.table-striped.table-hover.table-bordered
           thead.my-datatable__head
             tr.heading(role='row')
@@ -56,19 +72,32 @@ script.
       warehouse: {type: Number},
       product: {type: Number},
       value: {type: String},
+      quantity: {type: Number},
       //baseUnit: {type: Object}
     },
     data: function(){
       return {
         visible: false,
-        location: {name: '-Chọn-'},
+        location: {name: 'Chọn'},
         baseUnit: {},
-        locations: []
+        locations: [],
+        allocated: [],
       }
     },
     mounted: function(){
       if (this.value){
         this.load_data();
+      }
+    },
+    computed: {
+      selected_quantity(){
+        if (this.allocated.length){
+          return this.allocated.reduce((prev, item) => {
+            return prev + item.qty_select;
+          }, 0)
+        }else{
+          return 'auto';
+        }
       }
     },
     watch: {
@@ -96,16 +125,25 @@ script.
       },
       allocate(){
         var allocated = [];
+        let qty = 0;
         for(var location of this.locations){
           for(var line of location.details){
             if (line.qty_select > line.qty_base || line.qty_select < 0){
               return;
             }
             if (line.qty_select > 0){
+              qty += line.qty_select;
+              line.location_name = location.name;
               allocated.push(line);
             }
           }
         }
+        qty = $fn.round(qty, 2);
+        console.log(allocated, this.quantity, qty)
+        if (qty > this.quantity){
+          return toastr.error('Vượt quá số lượng dự kiến');
+        }
+        this.allocated = allocated;
         this.$emit('allocated', allocated);
         this.visible = false;
       },
