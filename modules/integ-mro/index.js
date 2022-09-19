@@ -44,8 +44,9 @@ root.install = async function(db){
 }
 const worker = require('./worker');
 root.init = function(app){
+    worker.listen(app.db);
     if (process.env.NODE_APP_INSTANCE === undefined || process.env.NODE_APP_INSTANCE == '0'){
-        worker.listen(app.db);
+        
     }
 }
 /**

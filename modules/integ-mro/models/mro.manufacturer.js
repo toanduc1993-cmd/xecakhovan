@@ -60,6 +60,7 @@ class MROManufacturer extends Model {
         }).catch(async e => {
             await this._write({
                 id: man.id,
+                mro_id: 0,
                 message: e.message,
                 last_sync: new Date()
             });

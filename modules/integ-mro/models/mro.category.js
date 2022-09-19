@@ -87,6 +87,7 @@ class MROCategory extends Model {
         }).catch(async e => {
             await this._write({
                 id,
+                mro_id: 0,
                 message: e.message,
                 last_sync: new Date()
             });

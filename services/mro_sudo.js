@@ -135,7 +135,7 @@ class SudoMRO {
                 } catch (error) {
                     throw error;
                 }
-                return res.data.data;
+                return res.data;
             }
             throw new Error(res.data.message);
         } catch (error) {
