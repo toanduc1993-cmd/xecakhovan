@@ -459,8 +459,9 @@ class PurchaseOrderReturn extends Model {
             }
             return order;
         } catch (e) {
+            this.log.error({stack: e.stacktrace, msg: e.message}, 'cannot create return order');
             await _client.query("ROLLBACK");
-            throw e;
+            throw new Error('Lỗi khi tạo đơn trả hàng');
         } finally {
             _client.release();
         }
