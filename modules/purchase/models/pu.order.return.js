@@ -513,7 +513,7 @@ class PurchaseOrderReturn extends Model {
         const Order = this.db.getModel("pu.order", this.context);
         const TpOrder = this.db.getModel("tp.order", this.context);
         const Warehouse = this.db.getModel("wh.warehouse", this.context);
-        const Supplier = this.db.getModel('product.supplier');
+        const Supplier = this.db.getModel('product.supplier', this.context);
         const OrderInv = this.db.getModel("pu.order.return.inventory", this.context);
         const OrderReturnLine = this.db.getModel("pu.order.return.line", this.context);
 
