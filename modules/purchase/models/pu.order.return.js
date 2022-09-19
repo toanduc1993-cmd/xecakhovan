@@ -371,7 +371,7 @@ class PurchaseOrderReturn extends Model {
         try{
             const Line = this.db.getModel('pu.order.return.line', this.context);
             const Sequence = this.db.getModel('res.sequence', this.context);
-            const PurchaseOrder = this.db.getModel('pu.order');
+            const PurchaseOrder = this.db.getModel('pu.order', this.context);
 
             let current_lines = []
             if (data.id) {
@@ -460,14 +460,14 @@ class PurchaseOrderReturn extends Model {
                 }
                 return order;
             } catch (e) {
-                this.log.error({stack: e.stacktrace, msg: e.message}, 'cannot create return order');
+                this.log.error({stack: e.stack, msg: e.message}, 'cannot create return order');
                 await _client.query("ROLLBACK");
                 throw new Error('Lỗi khi tạo đơn trả hàng');
             } finally {
                 _client.release();
             }
         }catch(e){
-            this.log.error({stack: e.stacktrace, msg: e.message}, 'cannot create return order');
+            this.log.error({stack: e.stack, msg: e.message}, 'cannot create return order');
             throw new Error('Lỗi khi tạo đơn trả hàng');
         }
     }
