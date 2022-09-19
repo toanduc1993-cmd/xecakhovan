@@ -1,91 +1,44 @@
-const got = require('got');
+const axios = require('axios');
 
 class BtcomV3 {
     constructor(config){
         this.config = config;
+        this._client = axios.create({
+            baseURL: `${this.config.url}/${this.config.token}/`,
+            timeout: 60_1000,
+        });
+    }
+    async _post(url, data){
+        try {
+            if (!this.config.token){
+                return;
+            }
+            let res = await this._client.post(url, data);
+            return res.data;
+        } catch (error) {
+            return {
+                ok: false,
+                message: error.response ? error.response.data.message : error.message
+            }
+        }
     }
     async confirm_issue(order){
-        try {
-            if (!this.config.token){
-                return;
-            }
-            const resp = await got.post(`${this.config.url}/${this.config.token}/issue/confirm`, {
-                json: order
-            }).json();
-            return resp;
-        } catch (error) {
-            return {
-                ok: false,
-                message: error.message
-            }
-        }
+        return this._post('issue/confirm', order);
     }
     async confirm_received(order){
-        try {
-            if (!this.config.token){
-                return;
-            }
-            const resp = await got.post(`${this.config.url}/${this.config.token}/issue/confirm-received`, {
-                json: order
-            }).json();
-            return resp;
-        } catch (error) {
-            return {
-                ok: false,
-                message: error.message
-            }
-        }
+        return this._post('issue/confirm-received', order);
     }
 
     async create_receive(data){
-        try {
-            if (!this.config.token){
-                return;
-            }
-            const resp = await got.post(`${this.config.url}/${this.config.token}/receipt/create`, {
-                json: data
-            }).json();
-            return resp;
-        } catch (error) {
-            return {
-                ok: false,
-                message: error.message
-            }
-        }
+        return this._post('receipt/create', data);
     }
 
     async modify_receive(data){
-        try {
-            if (!this.config.token){
-                return;
-            }
-            const resp = await got.post(`${this.config.url}/${this.config.token}/receipt/modify`, {
-                json: data
-            }).json();
-            return resp;
-        } catch (error) {
-            return {
-                ok: false,
-                message: error.message
-            }
-        }
+        return this._post('receipt/modify', data);
     }
 
     async create_issue(data){
-        try {
-            if (!this.config.token){
-                return;
-            }
-            const resp = await got.post(`${this.config.url}/${this.config.token}/issue/create`, {
-                json: data
-            }).json();
-            return resp;
-        } catch (error) {
-            return {
-                ok: false,
-                message: error.message
-            }
-        }
+        return this._post('issue/create', data);
     }
 }
 
