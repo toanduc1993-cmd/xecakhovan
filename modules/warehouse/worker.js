@@ -212,7 +212,9 @@ const root = {
             if (data.meta.changed.includes('status')){
                 db.addJob(SyncQueue, data, {
                     attempts: 5,
-                    jobId: `sync-btcom-inventory-${data.id}`
+                    jobId: `sync-btcom-inventory-${data.id}`,
+                    removeOnFail: true,
+                    removeOnComplete: true,
                 });
             }
         }
