@@ -16,16 +16,23 @@ const user = {
             desc: 'Job ID',
             type: 'string'
         })
+        .option('state', {desc: 'Job state', type: 'string'})
         .option('queue', {
             desc: 'Queue',
             type: 'string'
         }).option('remove', {
             desc: 'Remove',
             type: 'boolean'
+        }).option('clean', {
+            desc: 'Clean',
+            type: 'boolean'
         }),
     handler: async (argv) => {
         argv._handled = true
         try{
+            if (argv.clean){
+                await app.db.queue(argv.queue).clean(1000, argv.state)
+            }
             if (argv.id){
                 let job = await app.db.queue(argv.queue).getJob(argv.id);
                 if (!job){
@@ -47,6 +54,7 @@ const user = {
                     console.log(job.attemptsMade);
                 }
             }
+            
             
         }catch(e){
             console.error(e);
