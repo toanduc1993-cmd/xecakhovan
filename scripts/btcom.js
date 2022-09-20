@@ -19,7 +19,7 @@ const syncinv = {
     handler: async (argv) => {
         argv._handled = true
         try {
-            await app.db.createJob('btcomv3', {id: argv.id, user: 'lilog'}, {
+            await app.db.createJob('btcomv3', {id: argv.id, meta: {user: 'lilog'}}, {
                 attempts: 5,
                 jobId: `sync-btcom-inventory-${argv.id}`,
                 removeOnFail: true,
