@@ -19,9 +19,11 @@ const syncinv = {
     handler: async (argv) => {
         argv._handled = true
         try {
-            await app.db.createJob('btcomv3', {id: argv.id, user: 'lilog'}, {
+            await app.db.createJob('btcomv3', {id: argv.id, meta: {user: 'lilog'}}, {
                 attempts: 5,
-                jobId: `sync-btcom-inventory-${argv.id}`
+                jobId: `sync-btcom-inventory-${argv.id}`,
+                removeOnFail: true,
+                removeOnComplete: true,
             });
         } catch (e) {
             console.error(e);
@@ -43,6 +45,7 @@ const getjob = {
             let jobs = await app.db.queue('btcomv3').getJobs(argv.type);
             for(let job of jobs){
                 console.log(job.data, job.failedReason, job.attemptsMade);
+                console.log(await job.getState());
             }
         } catch (e) {
             console.error(e);
@@ -77,17 +80,7 @@ async function init() {
         let db = new DB(app);
         await db.connect(app.config.database);
         app.db = db;
-        app.db.register('mro.address', require(path.resolve(__dirname + '/../modules/sale/models/mro.address.js')));
-        app.db.register('sale.order.mro', require(path.resolve(__dirname + '/../modules/sale/models/sale.order.mro.js')));
         core.current_app = app;
-        const Setting = db.getModel('res.setting');
-        let config = await Setting.read_to_object('product.api');
-        app.mro_client = axios.create({
-            baseURL: config['product.api.mro.url'],
-            headers: {
-                'Authorization': 'Bearer '+ config['product.api.mro.access_token'],
-            }
-        });
 
         const argv = require('yargs')
             .command(syncinv)
