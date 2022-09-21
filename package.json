@@ -18,6 +18,7 @@
     "bent": "^7.3.9",
     "bit-array": "^0.2.2",
     "body-parser": "^1.18.3",
+    "bull": "^4.9.0",
     "connect-pg-simple": "^6.2.0",
     "connect-redis": "^3.4.0",
     "cookie-parser": "~1.4.3",

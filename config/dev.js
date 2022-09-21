@@ -38,7 +38,7 @@ const config = {
         defaultLocale: 'en'
     },
     btcom_v3: {
-        url: 'http://btcom.ipcoms.tk/api/lilog',
+        url: 'http://btcom.ipcoms.ml/api/lilog',
         token: 'qwertyuiooopplkjhgfdsazxcvbnm'
     },
     views: 'metronic',

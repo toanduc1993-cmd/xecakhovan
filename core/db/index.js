@@ -2,6 +2,7 @@ const {Pool, Client, types} = require('pg');
 const EventEmitter = require('events');
 const Redis = require("ioredis");
 const RedLock = require("redlock");
+const Bull = require('bull');
 
 class Db extends EventEmitter {
     constructor(app){
@@ -42,6 +43,7 @@ class Db extends EventEmitter {
 
     connect(opts){
         this.pool = new Pool(opts.pg);
+        this._opts = opts;
         let self = this;
         if (opts.redis){
             this.redis = new Redis(opts.redis);
@@ -249,6 +251,24 @@ class Db extends EventEmitter {
 
     lock(resource, ttl){
         return this.locker.lock(resource, ttl);
+    }
+
+    queue(job){
+        return new Bull(job, Object.assign({redis: this._opts.redis}, this._opts.queue));
+    }
+    createJob(job, data, options={}){
+        let opts = Object.assign({
+            backoff: { delay: 60_000, type: 'exponential' },
+            removeOnComplete: 10,
+        }, options);
+        return this.queue(job).add(data, opts);
+    }
+    addJob(queue, data, options={}){
+        let opts = Object.assign({
+            backoff: { delay: 60_000, type: 'exponential' },
+            removeOnComplete: 10,
+        }, options);
+        return queue.add(data, opts);
     }
 }
 

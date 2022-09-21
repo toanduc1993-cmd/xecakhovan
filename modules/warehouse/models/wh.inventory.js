@@ -1948,7 +1948,6 @@ class WhInventory extends Model {
             if (record.supplier){
                 show_price = await SupplierUser.is_assigned(this.user.id, record.supplier);
             }
-            console.log('show', show_price)
             for(let item of items){
                 if (!show_price){
                     item.price = 0;
