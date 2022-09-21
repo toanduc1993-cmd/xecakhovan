@@ -9,7 +9,6 @@ const root = {
         const SyncQueue = db.queue('btcomv3');
         SyncQueue.process(async (job) => {
             try {
-                console.log('process', job.data.id);
                 const Inv = db.getModel('wh.inventory', {user: {username: 'system', admin: true}});
                 const InvLine = db.getModel("wh.inventory.line");
                 let data = job.data;
