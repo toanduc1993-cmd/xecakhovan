@@ -220,7 +220,7 @@ class MROSaleOrder extends Model {
                             id: order.id,
                             code: order.code,
                             message: error.message,
-                            lilog_id: 0
+                            lilog_id: null
                         });
                     }
                 }
