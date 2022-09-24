@@ -8,7 +8,7 @@ class MROSaleOrder extends Model {
             id: {pk: true,  datatype: DATATYPES.INTEGER, label: "ID"},
             code: {datatype: DATATYPES.STRING, required: true, label: "Mã MRO"},
             message: {datatype: DATATYPES.STRING_LONG, label: "Message"},
-            lilog_id: {datatype: DATATYPES.INTEGER, required: true, label: "ID lilog", relationship: {model: 'sale.order', ondelete: 'CASCADE'}},
+            lilog_id: {datatype: DATATYPES.INTEGER, label: "ID lilog", relationship: {model: 'sale.order', ondelete: 'CASCADE'}},
         }, db)
     }
     permissions(){
@@ -140,6 +140,7 @@ class MROSaleOrder extends Model {
                 this.log.info({order_count: orders.length}, 'update orders');
                 for(let order of orders){
                     if (order.id <= last_id) continue;
+                    if (order.status != 1) continue;
                     try {
                         let lines = [];
                         for(let line of order.order_details){
