@@ -43,6 +43,10 @@ class MROProduct extends Model {
         const MroCategory = this.db.getModel('mro.category');
         const MroMfr = this.db.getModel('mro.manufacturer');
         const Product = this.db.getModel('product');
+        const SalePrice = this.db.getModel('sale.price.item');
+        const Setting = this.db.getModel('res.setting');
+        let config = await Setting.read_to_object('integ.mro');
+
         function compare(a, b){
             if (!a || !b) return false;
             return a.trim().toLowerCase() == b.trim().toLowerCase();
@@ -65,13 +69,15 @@ class MROProduct extends Model {
             if (!mfr.mro_id){
                 throw new Error('Sync manufacturer first');
             }
+            let sale_price_id = parseInt(config['integ.mro.default_sale_price']);
+            let sale_price = await SalePrice.first([['product', '=', product.id], ['sale_price', '=', sale_price_id]]);
 
             let p = {
                 mro_id: map.mro_id,
                 category_id: cat.mro_id,
                 sku: product.code,
                 name: product.name,
-                price: product.list_price,
+                price: sale_price ? sale_price.price : product.list_price, //get from sale_price
                 price_old: product.list_price,
                 model_producer: product.manufacturer_code,
                 page_catalog: product.catalog_page,
