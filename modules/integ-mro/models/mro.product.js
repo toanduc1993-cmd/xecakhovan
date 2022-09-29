@@ -85,7 +85,12 @@ class MROProduct extends Model {
                     }
                 }),
                 percent_vat: product.vat,
-                price_vat: 0
+                price_vat: 0,
+                warranty: product.mro_warranty,
+                size: product.mro_size,
+                keyword: product.mro_search_kewords,
+                is_stop_sell: !product.salable,
+                //ship_weight: product.weight,
             }
             if (p.mro_id > 0){
                 await client.update_product(p).then(async r => {
