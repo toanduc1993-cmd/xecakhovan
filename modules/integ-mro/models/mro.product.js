@@ -89,7 +89,7 @@ class MROProduct extends Model {
                 warranty: product.mro_warranty,
                 size: product.mro_size,
                 keyword: product.mro_search_kewords,
-                is_stop_sell: !product.salable,
+                is_stop_sell: product.salable ? 0 : 1,
                 //ship_weight: product.weight,
             }
             if (p.mro_id > 0){
