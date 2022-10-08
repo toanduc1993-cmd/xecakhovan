@@ -148,7 +148,7 @@ class MROSaleOrder extends Model {
                             lines.push({
                                 product: product.id,
                                 quantity: line.quantity,
-                                price: product.list_price,
+                                price: line.price,
                                 discount: 0,
                                 discount_rate: 0,
                                 vat: 0,
