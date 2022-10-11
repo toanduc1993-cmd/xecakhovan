@@ -341,6 +341,79 @@ tsvector_update_trigger(tsv, 'public.vn', name);
                 throw new Error('Invalid units value');
             }
         }
+        //remap data.
+        const field_map = {
+            "Tên": "name",
+            "Mã": "code",
+            "Danh mục":"category_id",
+            "Hãng sản xuất":"manufacturer_id",
+            "Mã nhà sản xuất":"manufacturer_code",
+            //"Ngừng kinh doanh": "salable", //!
+            "Giá thị trường":"list_price",
+            "Đơn vị tính":"default_uom",
+            "Phần trăm VAT":"vat",
+            "Trang catalog":"catalog_page",
+            "Xuất xứ":"origin",
+            "Bảo hành":"mro_warranty",
+            "Kích thước":"mro_size",
+            "Từ khóa tìm kiếm":"mro_search_kewords",
+        }
+        let fields = Object.keys(field_map);
+        for(let field of fields){
+            if (args[field]){
+                let real_field = field_map[field];
+                args[real_field] = args[field];
+                delete args[field];
+            }
+        }
+        if (args["Ngừng kinh doanh"]){
+            args.salable = args["Ngừng kinh doanh"] != 1;
+        }
+        //map attributes.
+        if (args.Spec){
+            let specs = args.Spec.split(":;");
+            args.attributes = [];
+            const Attribute = this.db.getModel('product.attribute');
+            const CategoryAttr = this.db.getModel('product.category.attribute');
+            const AV = this.attributes();
+            for(let spec of specs){
+                let kv = spec.split("::");
+                if (kv.length == 2){
+                    let key = kv[0], val = kv[1];
+                    let attr = await Attribute.first([["display_name", "=", key]]);
+                    let cattr = await CategoryAttr.first([['category_id', '=', args.category_id], ['attribute_id', '=', attr.id]]);
+                    if (attr && cattr){
+                        let _update = false;
+                        if (args.id){
+                            let exist = await AV.first([['attribute_id', '=', attr.id], ['product_id', '=', args.id]]);
+                            if (exist){
+                                _update = true;
+                            }
+                        }
+                        args.attributes.push({
+                            _remove: false,
+                            _update,
+                            attribute_id: attr.id,
+                            value: val,
+                            datatype: attr.datatype,
+                            unit_id: cattr.unit_id,
+                        });
+                    }
+
+                }
+            }
+            //remove
+            if (args.id){
+                let db_av = await AV.search([['product_id', '=', args.id]]);
+                for(let av of db_av){
+                    if (!args.attributes.find(a => a.attribute_id == av.attribute_id)){
+                        await AV.remove([['attribute_id', '=', av.attribute_id], ['product_id', '=', args.id]]);
+                    }
+                }
+            }
+        }
+
+
         return this.write(args, opts);
     }
 }
