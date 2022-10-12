@@ -371,7 +371,7 @@ tsvector_update_trigger(tsv, 'public.vn', name);
         }
         //map attributes.
         if (args.Spec){
-            let specs = args.Spec.split(":;");
+            let specs = args.Spec.split(";;");
             args.attributes = [];
             const Attribute = this.db.getModel('product.attribute');
             const CategoryAttr = this.db.getModel('product.category.attribute');
