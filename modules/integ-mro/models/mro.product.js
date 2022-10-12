@@ -71,7 +71,7 @@ class MROProduct extends Model {
             }
             let sale_price_id = parseInt(config['integ.mro.default_sale_price']);
             let sale_price = await SalePrice.first([['product', '=', product.id], ['sale_price', '=', sale_price_id]]);
-
+            let base_unit = await Product.get_base_unit(product.id);
             let p = {
                 mro_id: map.mro_id,
                 category_id: cat.mro_id,
@@ -96,6 +96,7 @@ class MROProduct extends Model {
                 size: product.mro_size,
                 keyword: product.mro_search_kewords,
                 is_stop_sell: product.salable ? 0 : 1,
+                unit: base_unit.name,
                 //ship_weight: product.weight,
             }
             if (p.mro_id > 0){
