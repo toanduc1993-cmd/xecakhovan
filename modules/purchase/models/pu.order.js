@@ -2,6 +2,7 @@ const core = require('template-core');
 const {DATATYPES, Model} = core.models;
 const utils = core.utils;
 const {moneyToText, round} = require('template-core').utils;
+const moment = require('moment');
 
 
 const auth = require('../auth');
@@ -392,6 +393,31 @@ class PurchaseOrder extends Model {
                     r.order_id = order.id;
                     await Spendable.write(r, {_client});
                 }
+            }
+            if ((order.meta.row_count > 0 || lines_changed) && data.id){
+                //save changes to notes
+                let changes = "Cập nhật thông tin:\n";
+                const Notes = this.db.getModel('res.notes', {user: this.user});
+                for(let c of order.meta.changed){
+                    let field = this.fields[c];
+                    let value = data[c];
+                    if (field.datatype == DATATYPES.TIMESTAMPTZ){
+                        value = moment(value).format('DD/MM/YYYY HH:mm')
+                    }
+                    if (field.relationship){
+                        changes += `- ${field.label}\n`
+                    }else{
+                        changes += `- ${field.label}: ${value}\n`
+                    }
+                }
+                if (lines_changed){
+                    changes += `- Dòng trong đơn hàng`;
+                }
+                changes += '\n\n';
+                await Notes.write({
+                    oid: 'pu.order:' + data.id,
+                    content: changes,
+                }, {_client});
             }
 
             await _client.query("COMMIT");
