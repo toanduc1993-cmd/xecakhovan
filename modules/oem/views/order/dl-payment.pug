@@ -5,7 +5,7 @@
         h5.modal-title Thanh toán
         button.close(type='button', data-dismiss='modal', aria-hidden='true')
       .modal-body
-        supplier-payment(:supplier="model.supplier", :owner="model.owner", :order_id="model.id", ref="dlpay")
+        supplier-payment(:supplier="model.supplier", :owner="model.owner", :order_id="model.id", ref="dlpay", :on-refresh="_read")
                       
       .modal-footer
         button.btn.btn-primary(type='button', @click="dlpay_pay") Xác nhận

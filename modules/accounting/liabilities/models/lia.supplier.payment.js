@@ -226,6 +226,7 @@ class LiaFundTransfer extends Model {
     async pay_order(args) {
         const Order = this.db.getModel('pu.order', this.context);
         const Detail = this.db.getModel('lia.supplier.payment_detail');
+        const Notes = this.db.getModel('res.notes', this.context);
         if (args.amount <= 0){
             throw new Error('Đặt cọc phải lớn hơn 0');
         }
@@ -267,6 +268,14 @@ class LiaFundTransfer extends Model {
                 args.effective_date = new Date();
             }
             let rs = await this.write(args, {_client});
+            //luu lich su
+            await Notes.write({
+                oid: 'pu.order:' + pu_order.id,
+                content: `Thanh toán trước bằng phiếu ${args.code}: ` + numeral(args.amount).format('0,0.00') + '₫',
+            }, {_client});
+            //đã thanh toán 1 phần
+            await Order._write({id: pu_order.id, payment_status: 20});
+            
             await Detail.write({
                 payment: rs.id, 
                 amount: args.amount, 
