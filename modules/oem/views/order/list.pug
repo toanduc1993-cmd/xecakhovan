@@ -65,6 +65,7 @@ block main
                         th(is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
                         th(is="sorting-cell", title="Mã tham chiếu", field="reference", @sorting="data.sort")
                         th() Chủ hàng 
+                        th(is="sorting-cell", title="Kho nhập", field="destination", @sorting="data.sort")
                         th() Nhà cung cấp
                         th(is="sorting-cell", title="PTTT", field="payment_method", @sorting="data.sort")
                         th() Ghi chú
@@ -91,6 +92,7 @@ block main
                           span / {{item.type}}
                         td() {{item.reference}}
                         td() {{item.owner_name}}
+                        td {{item.destination_name}}
                         td() {{item.supplier_name}}
                         td() {{item.payment_method_text}}
                         td() {{item.notes}}
@@ -125,8 +127,8 @@ block script
       data: {
         busy: false,
         options: {
-          includes: ['owner', 'supplier'],
-          fields: ['pu_order.*', 'owner.name', 'supplier.name'],
+          includes: ['owner', 'supplier', 'destination'],
+          fields: ['pu_order.*', 'owner.name', 'supplier.name', 'destination.name'],
           get_return_orders: true,
           get_columns: true,
         },
