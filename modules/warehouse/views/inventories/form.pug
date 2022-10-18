@@ -971,7 +971,7 @@ block script
               })
               res.data.lines_readonly = res.data.lines.filter(l => l.status != 1 && l.status != 11);
               res.data.lines = res.data.lines.filter(l => l.status == 1 || l.status == 11);
-              if (res.data.lines.length > 100){
+              if (res.data.lines.length > 10000){
                 res.data.lines_readonly = res.data.lines;
                 res.data.lines = [];
               }
