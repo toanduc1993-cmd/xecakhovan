@@ -78,6 +78,10 @@ const root = {
                                     }
                                 }
                             }else {
+                                if (inv.meta && inv.meta.btcom_v3_code){
+                                    //khong day tiep don nay nua.
+                                    return;
+                                }
                                 //chi lay duoc chu hang cuoi cung ma thoi.
                                 let destination_code = 'TONGKHOAO';
                                 let destination = null;
@@ -160,6 +164,10 @@ const root = {
                             
                             let owner = await Setting.readInt("btcom.v3.owner", 0);
                             if (inv.owner == owner){
+                                if (inv.meta && inv.meta.btcom_v3_receive_code){
+                                    //don nay da day sang v3. khong day lai nua.
+                                    return;
+                                }
                                 let lines = await InvLine.search([
                                         ['inventory', '=', inv.id],
                                         ['status', '=', InvLine.statuses.RECEIVED.id]
