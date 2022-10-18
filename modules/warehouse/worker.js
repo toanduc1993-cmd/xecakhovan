@@ -37,6 +37,9 @@ const root = {
                         const Setting = db.getModel("res.setting");
                         const owner = await Setting.readInt("btcom.v3.owner", 0);
                         if (inv.owner == owner){
+                            if (inv.meta && inv.meta.btcom_v3_code){
+                                return;
+                            }
                             let lines = await InvLine.search([
                                     ['inventory', '=', inv.id],
                                     ['status', '=', InvLine.statuses.SHIPPED.id]
