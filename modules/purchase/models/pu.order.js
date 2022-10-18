@@ -398,16 +398,18 @@ class PurchaseOrder extends Model {
                 //save changes to notes
                 let changes = "Cập nhật thông tin:\n";
                 const Notes = this.db.getModel('res.notes', {user: this.user});
-                for(let c of order.meta.changed){
-                    let field = this.fields[c];
-                    let value = data[c];
-                    if (field.datatype == DATATYPES.TIMESTAMPTZ){
-                        value = moment(value).format('DD/MM/YYYY HH:mm')
-                    }
-                    if (field.relationship){
-                        changes += `- ${field.label}\n`
-                    }else{
-                        changes += `- ${field.label}: ${value}\n`
+                if (Array.isArray(order.meta.changed)){
+                    for(let c of order.meta.changed){
+                        let field = this.fields[c];
+                        let value = data[c];
+                        if (field.datatype == DATATYPES.TIMESTAMPTZ){
+                            value = moment(value).format('DD/MM/YYYY HH:mm')
+                        }
+                        if (field.relationship){
+                            changes += `- ${field.label}\n`
+                        }else{
+                            changes += `- ${field.label}: ${value}\n`
+                        }
                     }
                 }
                 if (lines_changed){
