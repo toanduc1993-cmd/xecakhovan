@@ -608,7 +608,8 @@ block script
                   temp.map(function(e) {
                     if(e.product == self._order_lines[i].product
                     && e.price == self._order_lines[i].price
-                    && e.discount == self._order_lines[i].discount) {
+                    //giai phap tam thoi. no lech nhau vi lam tron khac nhau.
+                    && Math.abs(e.discount - self._order_lines[i].discount) <= 0.01) {
                       e.product_name = self._order_lines[i].product_name;
                       e.unit_display_name = self._order_lines[i].unit_display_name;
                       e.product_code = self._order_lines[i].product_code;
