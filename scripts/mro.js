@@ -307,7 +307,7 @@ async function init() {
         let db = new DB(app);
         await db.connect(app.config.database);
         app.db = db;
-        app.db.register('mro.address', require(path.resolve(__dirname + '/../modules/sale/models/mro.address.js')));
+        app.db.register('mro.address', require(path.resolve(__dirname + '/../modules/integ-mro/models/mro.address.js')));
         app.db.register('mro.sale.order', require(path.resolve(__dirname + '/../modules/integ-mro/models/mro.sale.order.js')));
         core.current_app = app;
         const Setting = db.getModel('res.setting');
