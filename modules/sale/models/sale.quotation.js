@@ -57,6 +57,7 @@ class SaleQuotation extends Model {
             read: auth.QUOTE_VIEW.id,
             write: auth.QUOTE_CREATE.id,
             delete: auth.QUOTE_DELETE.id,
+            status: auth.QUOTE_VIEW.id,
             set_status: true, //trang thai se duoc check cu the sau
         }
     }
