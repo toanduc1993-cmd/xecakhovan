@@ -27,12 +27,13 @@ class OEMReport01 extends Model {
             COALESCE(SUM(invl.qty_approved), 0) AS qty_received_base
         FROM pu_order_line AS l
         LEFT JOIN 
-            (SELECT inventory, order_line_id, SUM(qty_approved) as qty_approved FROM wh_inventory_line WHERE status=3 GROUP BY inventory, order_line_id)
-            as invl ON invl.order_line_id = l.id
-        LEFT JOIN wh_inventory AS inv ON invl.inventory = inv.id AND inv.type = 15
+            (SELECT pl.purchase_order, il.order_line_id, SUM(il.qty_approved) as qty_approved FROM wh_inventory_line il
+            JOIN pu_liability pl ON pl.inventory = il.inventory
+            WHERE il.status=3 GROUP BY pl.purchase_order, il.order_line_id)
+            AS invl ON invl.order_line_id = l.id
         GROUP BY l.order_id, l.product, l.unit`;
     }
-    
+
     async init(){
         return this.pool.query('CREATE VIEW ' + this._view_sql());
     }

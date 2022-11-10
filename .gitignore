@@ -5,3 +5,4 @@ logs/
 assets/
 .vscode/
 test-lab/
+scripts/deploy.json
