@@ -686,6 +686,7 @@ class PurchaseOrder extends Model {
                         discount: l.discount,
                         discount_rate: l.discount_rate,
                         order_line_id: l.order_line_id,
+                        packing_list: l.packing_list,
                     }
                 }),
                 //nhap ton kho: 10, nhap thanh pham: 15
@@ -797,7 +798,10 @@ class PurchaseOrder extends Model {
                 //map
                 await SaleTpOrder.write({id: tpo.id, purchase_order: order.id}, {_client});
             }
-            return order;
+            return {
+                order,
+                inv
+            };
         }catch(e){
             throw e;
         }
@@ -809,7 +813,7 @@ class PurchaseOrder extends Model {
         opts._client = _client;
         try{
             await _client.query("BEGIN");
-            let order = await this._create_request(id, opts);
+            let {order} = await this._create_request(id, opts);
             await _client.query("COMMIT");
             _client.emit('committed');
             return order;

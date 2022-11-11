@@ -50,6 +50,7 @@ class WhInventoryLine extends Model {
             vat: {datatype: DATATYPES.PERCENT, label: 'VAT', default: 0},
             order_line_id: {datatype: DATATYPES.INTEGER, label: 'Order Line'},
             issue_code: {datatype: DATATYPES.SMALLINT, label: 'Mã vụ việc', default: 0},
+            packing_list: {datatype: DATATYPES.BIGINT, label: "ID Nhập hàng"},
         }, db);
         this.statuses = statuses;
         this.ISSUE_PROMOTION = 1;
