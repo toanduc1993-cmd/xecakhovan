@@ -6,7 +6,7 @@ BRANCH=$1
 SYNC_DB=${2-false}
 RELOAD=${3-""}
 
-source ~/.nvm/nvm.sh
+source ~/.lilogrc
 
 if [ $SA_CONFIG == "live" ]; then
     BRANCH="prod"
