@@ -378,7 +378,8 @@ block main
               .col-4 
                 .form-group
                   h3 Ghi chú 
-                  textarea.form-control(type='text', v-model="model.notes", rows="5")
+                  notes-box(v-model="model.notes")
+
                 .form-group 
                   div(v-for="inv in model.inventories")
                     a(:href="inv_url(inv)", target="_blank") {{inv.code}} - {{inv.status_text}}
@@ -542,6 +543,7 @@ block script
   include /components/searchBox
   include /components/notes
   include /components/customerQuickCreate
+  include /components/notesBox
   include ../com/product
   //- include ./dl-inventory
   script(src="/vendors/vue-element/element.min.js")

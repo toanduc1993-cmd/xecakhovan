@@ -440,6 +440,13 @@ class SaleOrder extends Model {
             shipping_address: data.shipping_address,
             shipping_name: data.shipping_name,
         }
+        const Hashtag = this.db.getModel('sys.hashtag');
+        Hashtag.process(data.notes, {
+            oid: `sale.order:${data.id}`,
+            meta: {
+                url: {name: 'sale-orders-form', params: {id: data.id}}
+            }
+        });
         return super.write(allow_changes, options);
     }
 
@@ -499,6 +506,7 @@ class SaleOrder extends Model {
         const Line = this.db.getModel('sale.order.line', this.context);
         const Sequence = this.db.getModel('res.sequence', this.context);
         const StorerUser = this.db.getModel('wh.storer.user', this.context);
+        const Hashtag = this.db.getModel('sys.hashtag');
         const Product = this.db.getModel('product');
 
         let lines = data.lines.filter(l => l.quantity > 0).map(l => {
@@ -601,6 +609,14 @@ class SaleOrder extends Model {
             let lines_changed = false;
             let _client = options._client;
             let order = await super.write(data, {_client});
+            await Hashtag.process(data.notes, {
+                oid: `sale.order:${order.id}`,
+                meta: {
+                    url: {name: 'sale-orders-form', params: {id: order.id}}
+                },
+                _client,
+            })
+
             for(let line of should_removed){
                 await Line.remove([['id', '=', line]], {_client});
             }
@@ -653,6 +669,13 @@ class SaleOrder extends Model {
                 //start transaction
                 await _client.query("BEGIN");
                 let order = await super.write(data, {_client});
+                await Hashtag.process(data.notes, {
+                    oid: `sale.order:${order.id}`,
+                    meta: {
+                        url: {name: 'sale-orders-form', params: {id: order.id}}
+                    },
+                    _client,
+                })
                 for(let line of should_removed){
                     await Line.remove([['id', '=', line]], {_client});
                 }
