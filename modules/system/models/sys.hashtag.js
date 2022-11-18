@@ -21,6 +21,9 @@ class SysHashtag extends Model {
     }
 
     async process(text, opts){
+        if (typeof text !== 'string' || !text){
+            return;
+        }
         let tags = text.match(/#[^\s#]+/g);
         if (!tags || tags.length < 1){
             return;
