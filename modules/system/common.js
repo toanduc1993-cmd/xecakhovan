@@ -499,8 +499,10 @@ ctrl.read_file = async function(req, res, next){
             for(let i=1; i<=maxRow; i++){
                 let row = {};
                 for(header of headers){
-                    let cell = cells.get(i, header.col).getValue();
-                    row[header.field] = cell;
+                    let cell = cells.checkCell(i, header.col);
+                    if (cell != nul){
+                        row[header.field] = cell.getValue();
+                    }
                 }
                 rows.push(row);
             }
@@ -548,8 +550,10 @@ ctrl.import_preview = async function(req, res, next){
             for(let i=1; i<=preview; i++){
                 let row = {};
                 for(header of headers){
-                    let cell = cells.get(i, header.col).getValue();
-                    row[header.field] = cell;
+                    let cell = cells.checkCell(i, header.col);
+                    if (cell != nul){
+                        row[header.field] = cell.getValue();
+                    }
                 }
                 previews.push(row);
             }
@@ -633,8 +637,10 @@ ctrl.import = async function(req, res, next){
             try{
                 let row = {};
                 for(header of headers){
-                    let cell = cells.get(i, header.col).getValue();
-                    travel(row, header.field, cell);
+                    let cell = cells.checkCell(i, header.col);
+                    if (cell != nul){
+                        travel(row, header.field, cell.getValue());
+                    }
                 }
                 let rs = await model._import(row);
                 success.push(rs);
