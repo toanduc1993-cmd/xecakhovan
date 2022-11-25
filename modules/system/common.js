@@ -500,7 +500,7 @@ ctrl.read_file = async function(req, res, next){
                 let row = {};
                 for(header of headers){
                     let cell = cells.checkCell(i, header.col);
-                    if (cell != nul){
+                    if (cell != null){
                         row[header.field] = cell.getValue();
                     }
                 }
@@ -551,7 +551,7 @@ ctrl.import_preview = async function(req, res, next){
                 let row = {};
                 for(header of headers){
                     let cell = cells.checkCell(i, header.col);
-                    if (cell != nul){
+                    if (cell != null){
                         row[header.field] = cell.getValue();
                     }
                 }
@@ -638,7 +638,7 @@ ctrl.import = async function(req, res, next){
                 let row = {};
                 for(header of headers){
                     let cell = cells.checkCell(i, header.col);
-                    if (cell != nul){
+                    if (cell != null){
                         travel(row, header.field, cell.getValue());
                     }
                 }
