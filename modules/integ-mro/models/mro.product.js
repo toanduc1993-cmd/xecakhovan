@@ -91,12 +91,13 @@ class MROProduct extends Model {
                     }
                 }),
                 percent_vat: product.vat,
-                price_vat: 0,
+                price_vat: 1,
                 warranty: product.mro_warranty,
                 size: product.mro_size,
                 keyword: product.mro_search_kewords,
                 is_stop_sell: product.salable ? 0 : 1,
                 unit: base_unit.name,
+                status: 0,
                 //ship_weight: product.weight,
             }
             if (p.mro_id > 0){
