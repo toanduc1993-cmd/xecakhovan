@@ -219,15 +219,17 @@ class BuyXGetY extends PromoProvider{
         {
             this.opts.steps.sort((a, b) => b.step - a.step);
             let selected = 0;
+            let applied = false;
             //khi co nhieu bac co gia tri bang nhau thi se lay tat ca neu
             //multiple_value === true.
             for(let step of this.opts.steps){
                 if (step.step < selected){
                     //loai bo cac bac co gia tri nho hon buoc cao nhat thoa man dieu kien
-                    return true;
+                    return applied;
                 }
                 if (val >= step.step){
                     selected = step.step;
+                    applied = true;
                     let qty = step.quantity;
                     if (this.opts.promo_type == 'ratio'){
                         let rate = Math.floor(val / step.step);
@@ -239,6 +241,7 @@ class BuyXGetY extends PromoProvider{
                     }
                 }
             }
+            return applied;
         }
     }
 }
