@@ -218,10 +218,20 @@ class BuyXGetY extends PromoProvider{
         }
         {
             this.opts.steps.sort((a, b) => b.step - a.step);
+            let selected = 0;
+            //khi co nhieu bac co gia tri bang nhau thi se lay tat ca neu
+            //multiple_value === true.
             for(let step of this.opts.steps){
-                if (val >= step.step){
-                    await add_product(step.product, step.unit, step.quantity);
+                if (step.step < selected){
+                    //loai bo cac bac co gia tri nho hon buoc cao nhat thoa man dieu kien
                     return true;
+                }
+                if (val >= step.step){
+                    selected = step.step;
+                    await add_product(step.product, step.unit, step.quantity);
+                    if (this.opts.multiple_value !== true){
+                        return true;
+                    }
                 }
             }
         }

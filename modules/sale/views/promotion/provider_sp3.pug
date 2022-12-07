@@ -32,6 +32,11 @@ script(type="text/x-tempalte", id="mua_sp_tang_sp_02")
             | Mua đủ số lượng 
             span
       .form-group
+        label.kt-checkbox.kt-checkbox--brand
+          input(type="checkbox", v-model="config.multiple_value", @change="onchange")
+          span 
+          | Tặng nhiều sản phẩm
+      .form-group
         table.table.table-striped.table-hover
           thead.my-datatable__head
             tr.heading(role='row')
@@ -88,6 +93,7 @@ script.
           domain: 'value',
           promo: 'rate',
           steps: [],
+          multiple_value: false,
           rate_buy: 1,
           rate_get: 0,
         }, val);
