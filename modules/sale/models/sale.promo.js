@@ -228,7 +228,12 @@ class BuyXGetY extends PromoProvider{
                 }
                 if (val >= step.step){
                     selected = step.step;
-                    await add_product(step.product, step.unit, step.quantity);
+                    let qty = step.quantity;
+                    if (this.opts.promo_type == 'ratio'){
+                        let rate = Math.floor(val / step.step);
+                        qty = Math.floor(rate * step.quantity);
+                    }
+                    await add_product(step.product, step.unit, qty);
                     if (this.opts.multiple_value !== true){
                         return true;
                     }
