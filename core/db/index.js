@@ -199,7 +199,10 @@ class Db extends EventEmitter {
     }
     async sync(){
         //get all models, for each model, call init
-        let files = this.models;
+        //order by dependency
+        let files = this.models.sort((a, b) => {
+            return -this[a].compare(this[b]);
+        });
         for(let i=0; i<files.length; i++){
             let model = this[files[i]];
             await model.sync();

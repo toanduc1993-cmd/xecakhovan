@@ -77,6 +77,22 @@ class Model extends EventEmitter {
         }
     }
 
+    compare(b){
+        if (this._depends_on && this._depends_on.includes(b.name)){
+            return -1;
+        }
+        if (b._depends_on && b._depends_on.includes(this.name)){
+            return 1;
+        }
+        if (this._depends_on && !b._depends_on){
+            return -1;
+        }
+        if (b._depends_on && !this._depends_on){
+            return 1;
+        }
+        return  0;
+    }
+
     importable_fields() {
         return this.columns.filter(c => !c.computed).map(c => {
             if (this.fields[c].importable !== false) {
