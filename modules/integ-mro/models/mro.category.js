@@ -67,12 +67,13 @@ class MROCategory extends Model {
         });
 
         //parent id
-        if (category.parent_id > 0){
-            let parent_map = await this.first([['id', '=', category.parent_id]]);
-            if (parent_map && parent_map.mro_id){
-                cat.mro_parent_id = parent_map.mro_id;
-            }
-        }
+        // no parent id
+        // if (category.parent_id > 0){
+        //     let parent_map = await this.first([['id', '=', category.parent_id]]);
+        //     if (parent_map && parent_map.mro_id){
+        //         cat.mro_parent_id = parent_map.mro_id;
+        //     }
+        // }
         await client.create_category(cat).then(async r => {
             cat.mro_id = r.id;
             return this._write({
@@ -152,18 +153,21 @@ class MROCategory extends Model {
             });
 
             //parent id
-            if (category.parent_id > 0){
-                let parent_map = await this.first([['id', '=', category.parent_id]]);
-                if (parent_map && parent_map.mro_id){
-                    cat.mro_parent_id = parent_map.mro_id;
-                }else{
-                    cat.mro_parent_id = 0;
-                    category.mro_cat = cat;
-                    need_update_parent.push(category);
-                }
-            }else{
-                cat.mro_parent_id = 0;
-            }
+            //no parent id
+            // if (category.parent_id > 0){
+            //     let parent_map = await this.first([['id', '=', category.parent_id]]);
+            //     if (parent_map && parent_map.mro_id){
+            //         cat.mro_parent_id = parent_map.mro_id;
+            //     }else{
+            //         cat.mro_parent_id = 0;
+            //         category.mro_cat = cat;
+            //         need_update_parent.push(category);
+            //     }
+            // }else{
+            //     cat.mro_parent_id = 0;
+            // }
+            cat.mro_parent_id = 0;
+
             if (category.mro_id > 0){
                 await client.update_category(cat).then(async r => {
                     await this._write({
