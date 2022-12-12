@@ -189,7 +189,8 @@ class SudoMRO {
                     name: cat.name,
                     slug: mro_cat.slug,
                     id: cat.mro_id,
-                    parent_id: cat.mro_parent_id,
+                    //parent_id: cat.mro_parent_id,
+                    parent_id: mro_cat.parent_id,
                     status: mro_cat.status, //keep status from mro.
                     attributes: cat.attributes.map(a => {
                         let mro_attribute = mro_cat.attributes.find(at => compare(at.name, a.name));
