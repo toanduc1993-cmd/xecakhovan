@@ -116,6 +116,8 @@ block main
           a.nav-link(data-toggle='tab', href='#kt_tabs_2', role='tab') Thuộc tính
         li.nav-item
           a.nav-link(data-toggle='tab', href='#kt_tabs_3', role='tab') Khác
+        li.nav-item
+          a.nav-link(data-toggle='tab', href='#kt_tabs_mro', role='tab') MRO
       
       .sidebar
         .tab-content
@@ -198,7 +200,24 @@ block main
                   span
             .form-group
               tinymce(v-model="modal.form.description")#product-desc
-      
+             
+          #kt_tabs_mro.tab-pane(role='tabpanel')
+            .form-group
+              label Trang catalog
+              input.form-control(type='text', v-model="modal.form.catalog_page")
+            .form-group
+              label Xuất xứ
+              input.form-control(type='text', v-model="modal.form.origin")
+            .form-group
+              label Bảo hành
+              input.form-control(type='text', v-model="modal.form.mro_warranty")
+            .form-group
+              label Kích thước
+              input.form-control(type='text', v-model="modal.form.mro_size")
+            .form-group
+              label Từ khóa tìm kiếm
+              input.form-control(type='text', v-model="modal.form.mro_search_kewords")
+
       span(slot="footer")
         button.btn.btn-default(type='button', @click="modal.visible=false") Đóng
         |  

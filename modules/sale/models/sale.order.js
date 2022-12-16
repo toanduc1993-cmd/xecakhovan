@@ -502,7 +502,7 @@ class SaleOrder extends Model {
             _client.release();
         }
     }
-    async write(data, options){
+    async write(data, options={}){
         const Line = this.db.getModel('sale.order.line', this.context);
         const Sequence = this.db.getModel('res.sequence', this.context);
         const StorerUser = this.db.getModel('wh.storer.user', this.context);
@@ -545,10 +545,12 @@ class SaleOrder extends Model {
             data.invoice_issued = false;
         }
         //kiem tra bang gia
-        const SalePrice = this.db.getModel('sale.price');
-        let is_sale_price_ok = await SalePrice.is_available(data.sale_price, data.owner);
-        if (!is_sale_price_ok){
-            throw new Error('E500: Vui lòng chọn bảng giá còn hạn sử dụng');
+        if (options._allow_expired_sale_price !== true){
+            const SalePrice = this.db.getModel('sale.price');
+            let is_sale_price_ok = await SalePrice.is_available(data.sale_price, data.owner);
+            if (!is_sale_price_ok){
+                throw new Error('E500: Vui lòng chọn bảng giá còn hạn sử dụng');
+            }
         }
 
         if (!(await StorerUser.has_access(data.owner))){

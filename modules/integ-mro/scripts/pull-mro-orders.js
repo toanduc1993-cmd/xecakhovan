@@ -2,9 +2,9 @@ const yargs = require('yargs');
 function execute(context){
     //let args = yargs(context.args).argv;
     try {
-        const Order = context.db.getModel('sale.order.mro');
+        const Order = context.db.getModel('mro.sale.order');
         Order._do_sync_orders().catch(err => {
-            context.db.log('system', 'Pull MRO order failed', 'system.api.mro.order.error', {messsage: err.messsage, stack: err.stack});
+            context.db.log('system', 'Pull MRO order failed', 'integ-mro.pull-order.error', {messsage: err.messsage, stack: err.stack});
         })
     } catch (error) {
         

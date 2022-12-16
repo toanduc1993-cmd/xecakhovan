@@ -47,6 +47,7 @@ const config = {
         'sale',
         'purchase',
         'oem',
+        'integ-mro',
         'accounting/liabilities',
         'report',
         'nofrontend'] //frontend module must alway be loaded last

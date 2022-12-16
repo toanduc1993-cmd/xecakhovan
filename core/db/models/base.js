@@ -788,7 +788,7 @@ class Model extends EventEmitter {
                 result.meta.is_update ? 'cập nhật' : 'tạo mới', 
                 this.name, 
                 args, 
-                result.id || 0);
+                isNaN(result.id) ? 0 : result.id);
         }
         return result;
     }
