@@ -85,6 +85,8 @@ rt.build(root.router);
 nav.register([
     {parent: 'root', id: 'oem-orders', url: "oem-orders", text: 'Đơn mua', p: p.VIEW_ORDER},
     {parent: 'root', id: 'oem-packing-list', url: "oem-get", text: 'Nhập hàng về', p: p.VIEW_ORDER, params: {folder: 'packing-list', file: 'list'}},
+    {parent: 'root', id: 'pu-returns', url: "pu-returns", text: 'Trả hàng', p: p.VIEW_ORDER},
+    {parent: 'root', id: 'pu-liability', url: "pu-get", params: {folder: 'liabilities', file: 'list'}, text: 'Công nợ', p: p.VIEW_ORDER},
     {parent: 'root', id: 'oem-setting', url: "#", text: 'Cài đặt', p: p.MANAGE, 
         children: [
             {text: 'Định mức vật tư', id: 'oem-setting-bom', url: 'oem-get', params: {folder: 'settings', file: 'bill-of-materials'}},
