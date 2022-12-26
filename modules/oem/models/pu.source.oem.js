@@ -154,6 +154,12 @@ class PUSourceOEM extends Model {
             })
             domain_sup[0] = 'sp.supplier';
         }
+        const Storer = this.db.getModel('wh.storer');
+        if (!Storer.can_user_view_all(this.user)){
+            options.joins.push({to: 'wh.storer.user', as: 'owneruser', by: 'owner', column: 'storer'});
+            domains.push(['owneruser.party', '=', this.user.party_id]);
+        }
+        
         let rs = await super.search(domains, options);
         let purchased = await this.count_purchase(rs.map(item => item.id));
 
