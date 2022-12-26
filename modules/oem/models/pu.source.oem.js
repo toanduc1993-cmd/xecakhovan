@@ -187,7 +187,7 @@ class PUSourceOEM extends Model {
                 product_purchasable: r.product_purchasable,
             }
 
-            let key = item.product + '-' + item.attrition_rate;
+            let key = [item.owner, item.product, item.attrition_rate].join("-");
             let product = products[key];
             if (product){
                 product.orders.push(item);
