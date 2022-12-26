@@ -968,6 +968,22 @@ class PurchaseOrder extends Model {
             _client.release();
         }
     }
+
+    /**
+     * Xóa đơn mua. Chỉ có thể xóa các đơn mua chưa đặt hàng.
+     * Các đơn đã đặt hàng có thể hủy.
+     * @param {*} domains 
+     * @param {*} options 
+     * @returns 
+     */
+    async remove(domains, options){
+        if (domains){
+            domains.push(['status', '<', status.ORDERED.id])
+        }else{
+            domains = [['status', '=', status.ORDERED.id]];
+        }
+        return super.remove(domains, options);
+    }
 }
 
 module.exports = PurchaseOrder;
