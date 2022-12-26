@@ -55,6 +55,8 @@ class OEMPackingList extends Model {
             let data = await Order.read([['id', '=', order.id]], {includes: ['owner'], fields: ['*', 'owner.name']});
             data = data[0];
             let created = await Lia.count_created(order.id);
+            let arrived_cached = {};
+
             let lines = data.lines.map(l => {
               let c = created.find(line => line.id == l.id);
               let quantity = parseFloat(l.quantity);
@@ -79,8 +81,17 @@ class OEMPackingList extends Model {
               }
             }).filter(l => l.quantity > 0);
             for(let line of lines){
-                let arrived = await this.first([['product', '=', line.product], ['qty_available', '>', 0]]);
+                let arrived = null;
+                let cached_key = [line.product].join('-');
+
+                if (arrived_cached[cached_key]){
+                    arrived = arrived_cached[cached_key]
+                }else{
+                    //truong hop có nhiều dòng hàng về?
+                    arrived = await this.first([['product', '=', line.product], ['qty_available', '>', 0]]);
+                }
                 if (arrived){
+                    arrived_cached[cached_key] = arrived;
                     line._source = arrived.code;
                     line._source_id = arrived.id;
                     //convert quantity to unit
@@ -88,6 +99,7 @@ class OEMPackingList extends Model {
                         if (arrived.qty_available < line.max){
                             line.quantity = arrived.qty_available;
                         }
+                        arrived_cached[cached_key].qty_available -= line.quantity;
                     }else{
                         let unit = await Unit.findById(arrived.unit);
                         let target = await Unit.findById(line.unit_id);
@@ -96,7 +108,9 @@ class OEMPackingList extends Model {
                         if (quantity < line.max){
                             line.quantity = quantity;
                         }
-                    }     
+                        arrived_cached[cached_key].unit = line.unit_id;
+                        arrived_cached[cached_key].qty_available = quantity - line.quantity;
+                    } 
                 }else{
                     line.quantity = 0;
                 }
