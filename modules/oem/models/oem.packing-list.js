@@ -15,6 +15,7 @@ class OEMPackingList extends Model {
             qty_available: {datatype: DATATYPES.DECIMAL, required, label: 'Số lượng còn lại'},
             unit: {datatype: DATATYPES.INTEGER, required, label: "Đơn vị", relationship: {model: 'res.unit'}},
             picked_date: {datatype: DATATYPES.DATE, label: "Ngày bốc hàng"},
+            warehouse: {datatype: DATATYPES.INTEGER, label: "Kho nhập", relationship: {model: 'wh.warehouse'}},
         }, db);
     }
 
