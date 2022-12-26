@@ -278,7 +278,7 @@ block main
               label File
               input.form-control(type="file", name="file")
             .alert.alert-secondary(role="alert")
-              .alert-text Upload file excel với các cột: product, price, vat, discount, quantity, discount_rate
+              .alert-text Upload file excel với các cột: product, price, vat, discount, quantity, discount_rate, unit_id
         .modal-footer
           button.btn.btn-primary(type='button', @click="dl_upload_submit") Upload
           button.btn.btn-default(type='button', data-dismiss='modal') Đóng
@@ -575,8 +575,8 @@ block script
                     product_cogs: product.cogs,
                     quantity: row.quantity, 
                     vat: row.vat, 
-                    unit: product.default_uom, 
-                    unit_display_name: product.default_uom_display_name,
+                    unit: row.unit_id || product.default_uom, 
+                    unit_display_name: row.unit_id ? "-" : product.default_uom_display_name,
                     selected: false, 
                     edit: false
                   });
