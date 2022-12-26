@@ -455,6 +455,7 @@ block script
             group_product: true,
           },
           search_fields: ['code'],
+          selected: {},
         },
         dllimit: {
           domains: {supplier: 0},
@@ -699,9 +700,13 @@ block script
           this.dlsale.domains = domains;
           $('#dl_sale').modal('show');
         },
+        dlsale_is_item_selected(item){
+          return item.selected || this.dlsale.selected[item.id];
+        },
         dlsale_select(item){
           if (item.selected) return;
           item.selected = true;
+          this.dlsale.selected[item.id] = true;
           this.model.type = "OEM_MATERIALS";
           let quantity = item.qty_base;
           let sources = item.orders.sort((a, b) => { return a.id - b.id});
