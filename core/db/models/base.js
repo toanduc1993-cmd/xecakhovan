@@ -500,6 +500,7 @@ class Model extends EventEmitter {
                 continue;
             }
             switch (field.datatype) {
+                case DATATYPES.BIG_SERIAL:
                 case DATATYPES.SERIAL: continue; break;
                 case DATATYPES.SMALLINT:
                 case DATATYPES.INTEGER:
