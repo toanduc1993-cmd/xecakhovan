@@ -97,7 +97,6 @@ class MROProduct extends Model {
                 keyword: product.mro_search_kewords,
                 is_stop_sell: product.salable ? 0 : 1,
                 unit: base_unit.name,
-                status: 0,
                 //ship_weight: product.weight,
             }
             if (p.mro_id > 0){
@@ -115,6 +114,7 @@ class MROProduct extends Model {
                     });
                 });
             }else{
+                p.status = 0;
                 await client.create_product(p).then(async r => {
                     product.mro_id = r.id;
                     await this._write({
