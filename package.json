@@ -65,6 +65,7 @@
     "@node-minify/google-closure-compiler": "^5.2.1",
     "@node-minify/no-compress": "^5.2.0",
     "request": "^2.88.2",
-    "yargs": "^13.2.4"
+    "yargs": "^13.2.4",
+    "supervisor": "^0.12.0"
   }
 }
