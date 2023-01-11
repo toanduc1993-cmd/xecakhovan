@@ -280,6 +280,11 @@ block main
                 tr 
                   td Tổng giá trị
                   td {{total_cost | number}}
+            .row 
+              .col-8
+                if record
+                  notes(oid=modelId + ':' + record, ref='notes')   
+
   #dl_history.modal(data-backdrop='static', aria-hidden='false')
     .modal-dialog.modal-lg
       .modal-content
@@ -296,7 +301,7 @@ block main
                       th Hành động
                       th Bởi
                       th Thời gian
-                      th
+                      th Chi tiết
                       th
                   tbody
                     tr(v-for="item in data.items")
@@ -304,7 +309,7 @@ block main
                       td {{item.who}}
                       td {{item.created_at | datetime}}
                       td 
-                        span(v-if="item.info && item.info.notes") {{item.info.notes}}
+                        span(v-if="item.info.lines") {{item.info.lines}}
                       td
                         a(href="javascript:;", @click="print_history(item)", title="In", v-if="item.category!='inventory.return'")
                           i.fa.fa-print
@@ -351,6 +356,7 @@ block css
 block script
   include /components/productInput
   include /components/partyInput
+  include /components/notes    
   include /components/addressInput
   include ./dl_location
   include ./dl_location_viewer
@@ -929,9 +935,14 @@ block script
         add_blank(){
           this.model.lines.push({price: 0, selected: false, status: 1, issue_code: 0});
         },
-        line_delete(){
-          this.model.lines = this.model.lines.filter(l => !l.selected);
-        },
+        async line_delete(){                     
+         var lines = this.model.lines.filter(l => l.selected && l.id);
+          if (lines.length == 0){
+            return toastr.error('Hãy chọn ít nhất 1 dòng');
+          }            
+          this.model.lines = this.model.lines.filter((l) => !l.selected);
+        }, 
+
         line_copy(){
           var l = this.model.lines.find(l => l.selected);
           var copy = Object.assign({}, l);
@@ -988,7 +999,7 @@ block script
         async line_cancel(){
           var lines = this.model.lines.filter(l => l.selected && l.id);
           if (lines.length == 0){
-            return toastr.error('Hãy chọn ít nhất 1 dòng');
+            return;
           }
           if (this.busy) return;
           this.busy = true;
@@ -998,7 +1009,7 @@ block script
           if (res.ok){
             toastr.success(res.message);
             this._read(this.model.id);
-          }else{
+          } else {
             toastr.error(res.message);
           }
         },
@@ -1300,6 +1311,7 @@ block script
             toastr.success(res.message);
               if (this.recordId){
               this._read();
+              this.$refs.notes.refresh();                            
             }else{
               location.href = "?id=" + res.result.id; 
             }

@@ -277,7 +277,7 @@ block main
                 tr.heading(role='row')
                   th()
                     label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
-                      input(type="checkbox", @change="toggle")
+                      input(type="checkbox", @change="toggle_modal", checked = true)
                       span
                   th STT
                   th(style="min-width: 230px;") Sản phẩm
@@ -714,6 +714,11 @@ block script
             l.selected = v.target.checked;
           }
         },
+        toggle_modal(v){
+          for(var i of this.dl_req.form.lines){
+            i.selected = v.target.checked;
+          }  
+        },        
         product_change(product){
           //dont know what line changed :(
           for(var l of this.model.lines){

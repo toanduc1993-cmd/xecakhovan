@@ -5,3 +5,5 @@ logs/
 assets/
 .vscode/
 test-lab/
+.idea/
+config/dev.js
