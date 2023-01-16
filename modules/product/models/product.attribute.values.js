@@ -6,7 +6,7 @@ class ProductAttributeValue extends Model {
         super("product_attribute_values", {
             product_id: {pk: true, datatype: 'integer', relationship: {model: 'product'}},
             attribute_id: {pk: true, datatype: 'integer', relationship: {model: 'product.attribute'}},
-            string_value: {datatype: "VARCHAR(500)"},
+            string_value: {datatype: "VARCHAR(5000)"},
             integer_value: {datatype: "integer"},
             double_value: {datatype: "DOUBLE PRECISION"},
             unit_id: {datatype: "integer", relationship: {model: 'res.unit'}}

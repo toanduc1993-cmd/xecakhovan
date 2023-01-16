@@ -71,7 +71,7 @@ class Address extends Model {
         await super.init();
         //create default address
         await this.entities.write({
-            country: "vnm", name: "Không có", prefix: " ", _insert: true
+            country: "vnm", name: "Không có", prefix: "-", _insert: true
         });
         await this.write({
             country: "vnm",

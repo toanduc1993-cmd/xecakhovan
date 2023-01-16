@@ -3,12 +3,13 @@ const {moneyToText} = require('template-core').utils;
 const moment = require('moment');
 const auth = require('../auth');
 
-class WhInventoryLine extends Model {
+class ProductInstock extends Model {
     constructor(db){
         super("vw_product_instock", {
             id: {datatype: DATATYPES.INTEGER, label: 'Sản phẩm'},
             quantity: {datatype: DATATYPES.FLOAT, label: 'Số lượng'}
         }, db);
+        this._depends_on = ['wh.inventory.line'];
     }
     permissions(){
         return {
@@ -35,4 +36,4 @@ class WhInventoryLine extends Model {
     }
 }
 
-module.exports = WhInventoryLine;
+module.exports = ProductInstock;

@@ -378,7 +378,8 @@ block main
               .col-4 
                 .form-group
                   h3 Ghi chú 
-                  textarea.form-control(type='text', v-model="model.notes", rows="5")
+                  notes-box(v-model="model.notes")
+
                 .form-group 
                   div(v-for="inv in model.inventories")
                     a(:href="inv_url(inv)", target="_blank") {{inv.code}} - {{inv.status_text}}
@@ -423,7 +424,7 @@ block main
               tr.heading(role='row')
                 th(rowspan="2")
                   label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
-                    input(type="checkbox", @change="toggle")
+                    input(type="checkbox", @change="toggle_modal", checked = true)
                     span
                 th(rowspan="2") STT
                 th(rowspan="2", style="min-width: 230px;") Sản phẩm
@@ -542,6 +543,7 @@ block script
   include /components/searchBox
   include /components/notes
   include /components/customerQuickCreate
+  include /components/notesBox
   include ../com/product
   //- include ./dl-inventory
   script(src="/vendors/vue-element/element.min.js")
@@ -1119,10 +1121,15 @@ block script
         toggle(v){
           for(var l of this.model.lines){
             l.selected = v.target.checked;
-          }
+          }  
           for(var l of this.model.lines_readonly){
             l.selected = v.target.checked;
           }
+        },
+        toggle_modal(v){
+          for(var i of this.dl_req.form.lines){
+            i.selected = v.target.checked;
+          }  
         },
         product_change(product){
           //dont know what line changed :(

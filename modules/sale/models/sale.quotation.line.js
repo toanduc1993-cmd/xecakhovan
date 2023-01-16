@@ -51,6 +51,11 @@ class SaleQuotationLine extends Model {
         let results = await super.search(domains, opts);
         for(let r of results){
             r.vat = r.vat / 100;
+            //try calculate cost
+            if (r.quantity && r.price >= 0 && r.discount >= 0 && r.vat >= 0){
+                r.cost = r.quantity * (r.price - r.discount) * (1+r.vat/100)
+            }
+            //need to get status_text for report.
         }
         return results;
     }

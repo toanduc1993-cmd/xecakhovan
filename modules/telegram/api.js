@@ -82,6 +82,8 @@ ${line.order.receiver_phone} - ${line.order.receiver_name}
 Địa chỉ lấy: ${line.order.pickup_address}
 
 Địa chỉ giao: ${line.order.drop_point_address}
+
+COD: ${line.order.cod_amount}
 ----
 ${line.order.notes || ''}
 http://app.liberico.vn/admin/transport/trip/driver-view`,

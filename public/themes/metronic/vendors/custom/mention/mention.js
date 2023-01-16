@@ -93,6 +93,16 @@ class Mentionify {
     this.replaceFn = replaceFn
     this.menuItemFn = menuItemFn
     this.setFn = setFn
+    this.trigger = '@';
+
+    if (typeof resolveFn === 'object'){
+      this.resolveFn = resolveFn.resolve;
+      this.replaceFn = resolveFn.replace;
+      this.menuItemFn = resolveFn.menuItem;
+      this.setFn = resolveFn.set;
+      this.trigger = resolveFn.trigger || '@';
+    }
+
     this.options = []
     
     this.makeOptions = this.makeOptions.bind(this)
@@ -154,7 +164,7 @@ class Mentionify {
       ? textBeforeCaret.length - lastToken.length
       : -1
     const maybeTrigger = textBeforeCaret[triggerIdx]
-    const keystrokeTriggered = maybeTrigger === '@'
+    const keystrokeTriggered = maybeTrigger === this.trigger;
     
     if (!keystrokeTriggered) {
       this.closeMenu()

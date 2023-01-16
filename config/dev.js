@@ -12,9 +12,11 @@ const config = {
     media_dir: path.resolve('./media'),
     database: {
         pg: {
-            user: 'quantv',
-            host: '/var/run/postgresql',
-            database: 'lilog',
+            user: "postgres",
+            host: "localhost",
+            database: "webtemplate",
+            // password: "TangoMike1801",
+            password: "pg",      
         },
         redis: {host: '127.0.0.1', port: 6379}
     },
@@ -38,7 +40,7 @@ const config = {
         defaultLocale: 'en'
     },
     btcom_v3: {
-        url: 'http://btcom.ipcoms.tk/api/lilog',
+        url: 'http://btcom.ipcoms.ml/api/lilog',
         token: 'qwertyuiooopplkjhgfdsazxcvbnm'
     },
     views: 'metronic',
@@ -47,6 +49,7 @@ const config = {
         'sale',
         'purchase',
         'oem',
+        'integ-mro',
         'accounting/liabilities',
         'report',
         'nofrontend'] //frontend module must alway be loaded last

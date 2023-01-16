@@ -659,9 +659,7 @@ class WhInventory extends Model {
                         //tu động lấy theo FIFO
                         await this._fifo(inv, _line, {_client});
                     }
-
-                    history.info.lines.push({id: _line.id, quantity: _line.qty_approved});
-                    changes.push(_line);
+                    history.info.lines.push({id: _line.id, product: line.product_name,  quantity: _line.qty_approved});
                     await _client.query("COMMIT");
                     _client.emit('committed');
                 }catch(e){
@@ -1324,6 +1322,14 @@ class WhInventory extends Model {
         let inv = await this.findById(id);
         //validate each line
         let new_lines = [];
+        const History = this.db.getModel("wh.invt.history");
+        let history = {
+            who: this.user.username,
+            category: "inventory.shippable",
+            action: "Chuyển trạng thái: Chờ xuất kho",
+            inventory: id,
+            info: {lines:[]},
+        };
         for(let line of lines){
             let _line = await this.lines().findById(line.id, {
                 includes: ['product'],
@@ -1342,6 +1348,7 @@ class WhInventory extends Model {
                 id: _line.id,
                 status: this.line_status.SHIPPABLE.id
             });
+            history.info.lines.push({id: _line.id, product: _line.product_name, quantity: _line.quantity})
         }
         //hay kho di?
         if (inv.operation == this.operations.SHIP.id){
@@ -1352,11 +1359,12 @@ class WhInventory extends Model {
             if (! await this._check_permission(inv.destination, auth.INV_SHIPPABLE)){
                 throw new Error('Bạn không có quyền thực hiện');
             }
-        }
-        let _client = await this.pool.connect();
+        } 
+        let _client = await this.pool.connect();      
         try{
             //update all or none
             await _client.query("BEGIN");
+            await History.write(history, {_client});
             for(let line of new_lines){
                 await this.lines().write(line, {_client});
             }
@@ -1371,13 +1379,36 @@ class WhInventory extends Model {
             _client.release();
         }
     }
+    async _write_note(id, content, client) {
+        let Notes = this.db.getModel("res.notes", this.context);
+        return await Notes.write(
+          {
+            oid: "wh.inventory:" + id,
+            content,
+          },
+          { _client: client }
+        );
+      }
+  
+      
     async cancel(id, lines){
         //receive one or more lines.
         let inv = await this.findById(id);
         //validate each line
         let new_lines = [];
+        const History = this.db.getModel("wh.invt.history");
+        let history = {
+            who: this.user.username,
+            category: 'inventory.write',
+            action: `Hủy dòng`,
+            inventory: id,
+            info: {lines:[]},
+          };
         for(let line of lines){
-            let _line = await this.lines().findById(line.id);
+            let _line = await this.lines().findById(line.id, {
+                includes: ['product'],
+                fields: ['*', 'product.name']
+            });
             if (_line.inventory != id){
                 throw new Error('Invalid operation data');
             }
@@ -1389,7 +1420,8 @@ class WhInventory extends Model {
                 id: _line.id,
                 status: this.line_status.CANCELED.id
             });
-        }
+            history.info.lines.push({id: _line.id, product: _line.product_name, quantity: _line.quantity})
+        } 
         //hay kho di?
         if (inv.operation == this.operations.SHIP.id){
             if (! await this._check_permission(inv.source, auth.DELETE)){
@@ -1404,10 +1436,11 @@ class WhInventory extends Model {
         try{
             //update all or none
             await _client.query("BEGIN");
+            await History.write(history, {_client});
             for(let line of new_lines){
                 await this.lines().write(line, {_client});
             }
-            await this._update_status(inv, {_client});
+            await this._update_status(inv, {_client});          
             await _client.query("COMMIT");
             _client.emit('committed');
             return true;
@@ -1707,7 +1740,10 @@ class WhInventory extends Model {
                     }, options);
                 }
             }
-            current_lines = await this.lines().search([['inventory', '=', data.id]]);
+            current_lines = await this.lines().search([['inventory', '=', data.id]], {
+                includes: ['product'],
+                fields: ['*', 'product.name']
+            });
             delete data.code;
             delete data.status;
             delete data.state;
@@ -1801,8 +1837,7 @@ class WhInventory extends Model {
         let protected_ids = current_lines.filter(l => l.status != this.line_status.NEW.id && l.status != this.line_status.SHIPPABLE.id).map(l => l.id);
         let should_removed = current_lines.filter(l => {
             return l.status == this.line_status.NEW.id && !unchanged_ids.includes(l.id);
-        });
-        
+        });           
         let new_lines = lines.filter(l => l.quantity > 0 && !protected_ids.includes(l.id)).map(l => {
             if (!l.id && should_removed.length > 0){
                 let line = should_removed.pop();
@@ -1817,7 +1852,7 @@ class WhInventory extends Model {
             line.qty_base = Unit.to_base_quantity(unit, line.quantity);
             line.qty_approved = 0;
             line.qty_instock = 0;
-            let product = await Product.findById(line.product);
+            let product = await Product.findById(line.product);         
             if (product.items_per_box > 0){
                 line.qty_box = round(line.qty_base / product.items_per_box, 2);
             }
@@ -1829,7 +1864,7 @@ class WhInventory extends Model {
                 line.status = this.line_status.NEW.id;
             }
         }
-        let _client = options._client;
+        let _client = options._client;       
         let should_commit = true;
         if (options._client){
             should_commit = false;
@@ -1839,20 +1874,31 @@ class WhInventory extends Model {
         let inventories;
         let should_log = false;
         try{
+            let lines_changes = '';    
             //start transaction
             if (should_commit){
                 await _client.query("BEGIN");
-            }
+            } 
             inventories = await super.write(data, {_client});
             for(let line of should_removed){
                 should_log = true;
-                await this.lines().remove([['id', '=', line.id]], {_client});
+                await this.lines().remove([['id', '=', line.id], ['status', '<>', this.line_status.CANCELED.id]], {_client});
             }
-            for(let line of new_lines){
+            for(let line of new_lines){ 
                 line.inventory = inventories.id;
                 line.owner = owner;
                 should_log = true;
-                await this.lines().write(line, {_client});
+                let rs = await this.lines().write(line, {_client});                    
+                if (rs.meta.row_count == 1){
+                    if (rs.meta.is_update){                         
+                        lines_changes += 'Dòng #' + rs.id + ' (' + line.product_name + ')' + ': ';
+                        lines_changes += rs.meta.changed.map(c => this.lines().fields[c].label + ': ' + line[c]).join(', ');
+                        lines_changes += '  \n';
+                    }
+                    else{
+                        lines_changes += 'Thêm dòng #' + rs.id + '  \n';
+                    }
+                }                 
             }
             if (data.carrier && data.carrier.driver){
                 data.carrier.id = inventories.id;
@@ -1878,6 +1924,37 @@ class WhInventory extends Model {
                     meta,
                 })
             }
+            //write changes to history
+            let changes = '';                      
+            if (lines_changes.includes("Số lượng dự kiến")) {
+                changes += lines_changes;
+            }
+            const History = this.db.getModel("wh.invt.history");
+            let history = {
+                who: this.user.username,
+                category: 'inventory.write',
+                action: "Xóa dòng",
+                inventory: inventories.id,
+                info: {lines:[]},
+            };
+            if (should_removed.length > 0) {
+                for(let line of should_removed){
+                    let _line = current_lines.find(l => l.id == line.id);
+                    history.info.lines.push({id: _line.id, product: _line.product_name, quantity: line.quantity})
+                }
+                await History.write(history, { _client });
+            }
+            if (changes) {
+                let history = {
+                    who: this.user.username,
+                    category: 'inventory.write',
+                    action: "Cập nhật sản phẩm",
+                    inventory: inventories.id,
+                    info: {lines:changes},
+                };
+                await History.write(history, { _client });
+            }
+
             if (should_commit){
                 await _client.query("COMMIT");
                 _client.emit('committed');
@@ -1948,7 +2025,6 @@ class WhInventory extends Model {
             if (record.supplier){
                 show_price = await SupplierUser.is_assigned(this.user.id, record.supplier);
             }
-            console.log('show', show_price)
             for(let item of items){
                 if (!show_price){
                     item.price = 0;

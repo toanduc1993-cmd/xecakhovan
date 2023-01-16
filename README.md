@@ -39,7 +39,7 @@ npm install
 
 ```shell
 cd scripts
-node setup.js db --init
+node setup.js db --action init-all
 
 #khởi tạo danh sách các tỉnh/huyện/xã
 node setup.js db --action insert-vn-province

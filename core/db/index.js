@@ -2,6 +2,7 @@ const {Pool, Client, types} = require('pg');
 const EventEmitter = require('events');
 const Redis = require("ioredis");
 const RedLock = require("redlock");
+const Bull = require('bull');
 
 class Db extends EventEmitter {
     constructor(app){
@@ -42,6 +43,7 @@ class Db extends EventEmitter {
 
     connect(opts){
         this.pool = new Pool(opts.pg);
+        this._opts = opts;
         let self = this;
         if (opts.redis){
             this.redis = new Redis(opts.redis);
@@ -183,7 +185,9 @@ class Db extends EventEmitter {
     }
     async initialize(){
         //get all models, for each model, call init
-        let files = this.models;
+        let files = this.models.sort((a, b) => {
+            return -this[a].compare(this[b]);
+        });
         //drop all table backwards
         for(let i=files.length-1; i>=0; i--){
             let model = this[files[i]];
@@ -197,7 +201,10 @@ class Db extends EventEmitter {
     }
     async sync(){
         //get all models, for each model, call init
-        let files = this.models;
+        //order by dependency
+        let files = this.models.sort((a, b) => {
+            return -this[a].compare(this[b]);
+        });
         for(let i=0; i<files.length; i++){
             let model = this[files[i]];
             await model.sync();
@@ -249,6 +256,24 @@ class Db extends EventEmitter {
 
     lock(resource, ttl){
         return this.locker.lock(resource, ttl);
+    }
+
+    queue(job){
+        return new Bull(job, Object.assign({redis: this._opts.redis}, this._opts.queue));
+    }
+    createJob(job, data, options={}){
+        let opts = Object.assign({
+            backoff: { delay: 60_000, type: 'exponential' },
+            removeOnComplete: 10,
+        }, options);
+        return this.queue(job).add(data, opts);
+    }
+    addJob(queue, data, options={}){
+        let opts = Object.assign({
+            backoff: { delay: 60_000, type: 'exponential' },
+            removeOnComplete: 10,
+        }, options);
+        return queue.add(data, opts);
     }
 }
 
