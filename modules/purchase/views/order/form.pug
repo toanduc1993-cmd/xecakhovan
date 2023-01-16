@@ -474,14 +474,7 @@ block script
             }
             return prev + curr.discount
             }, 0);
-        },
-        price_after_discount(){
-          var item = this.item;
-          if (item.discount_rate > 0){
-            return item.price - $fn.round(item.price * item.discount_rate / 100, 2);
-          }
-          return item.price - item.discount;
-        },        
+        },       
         total_cost(){
           return this.model.lines.reduce((prev, item) => { return prev + $fn.round(item.quantity * (item.price -item.discount) * ( 1 + item.vat / 100), 2) }, 0);
         },
