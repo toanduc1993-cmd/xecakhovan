@@ -311,10 +311,10 @@ block main
                       td 
                         span(v-if="item.info.lines") {{item.info.lines}}
                       td
-                        a(href="javascript:;", @click="print_history(item)", title="In", v-if="item.category!='inventory.return'")
+                        a(href="javascript:;", @click="print_history(item)", title="In", v-if="item.category!='inventory.return' && item.category =='inventory.ship'")
                           i.fa.fa-print
                         | &nbsp;&nbsp;
-                        a(href='javascript:;', @click="hl_return(item)", title="Trả hàng", v-if="(model.operation==1||model.operation==2) && item.category!='inventory.return'")
+                        a(href='javascript:;', @click="hl_return(item)", title="Trả hàng", v-if="(model.operation == 1 || model.operation == 2) && item.category!='inventory.return' && item.category =='inventory.ship'")
                           i.flaticon-reply
         .modal-footer
           button.btn.btn-default(type='button', data-dismiss='modal') Đóng

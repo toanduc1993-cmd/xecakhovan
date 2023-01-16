@@ -886,7 +886,7 @@ class WhInventory extends Model {
                             }
                             await Line._write(line_update, {_client});
                     }
-                    history.info.lines.push({id: _line.id, quantity: _line.qty_approved});
+                    history.info.lines.push({id: _line.id, product: line.product_name,  quantity: _line.qty_approved});
                     changes.push(_line);
                     await _client.query("COMMIT");
                     _client.emit('committed');
@@ -1178,7 +1178,11 @@ class WhInventory extends Model {
                 throw new Error('Bạn không có quyền thực hiện');
             }
         }
-        
+        const History = this.db.getModel('wh.invt.history');
+        let history = {
+            who: this.user.username, category: 'inventory.receive', action: 'Nhận hàng', inventory: id,
+            info: {lines: []}
+        };
         //validate each line
         let lines_update = [];
         let lines_new = [];
@@ -1203,6 +1207,7 @@ class WhInventory extends Model {
                 includes: ['product'],
                 fields: ['*', 'product.name', 'product.code', 'product.inv_receivable']
             });
+            history.info.lines.push({id: line.id, product: _line.product_name,  quantity: line.qty_approved});
             if (_line.inventory != id){
                 throw new Error('Invalid operation data');
             }
@@ -1279,12 +1284,6 @@ class WhInventory extends Model {
                 throw new Error('Số lượng duyệt vượt quá dự kiến');
             }
         }
-        
-        const History = this.db.getModel('wh.invt.history');
-        let history = {
-            who: this.user.username, category: 'inventory.receive', action: 'Nhận hàng', inventory: id,
-            info: {lines: []}
-        };
         let _client = await this.pool.connect();
         try{
             //update all or none
@@ -1292,7 +1291,6 @@ class WhInventory extends Model {
             for(let line of lines_new){
                 let r = await this.lines().write(line, {_client});
                 line.id = r.id;
-                history.info.lines.push({id: line.id, quantity: line.qty_approved});
             }
             //new_lines status are new, do not need to save in history.
             for(let line of lines_update){
@@ -1896,7 +1894,8 @@ class WhInventory extends Model {
                         lines_changes += '  \n';
                     }
                     else{
-                        lines_changes += 'Thêm dòng #' + rs.id + '  \n';
+                        lines_changes += 'Thêm dòng #' + rs.id + ', sản phẩm: ' + line.product_code + ', số lượng: ' + line.quantity;
+                        lines_changes += '  \n';
                     }
                 }                 
             }
@@ -1926,7 +1925,7 @@ class WhInventory extends Model {
             }
             //write changes to history
             let changes = '';                      
-            if (lines_changes.includes("Số lượng dự kiến")) {
+            if (lines_changes.includes("Số lượng dự kiến") || lines_changes !== '') {
                 changes += lines_changes;
             }
             const History = this.db.getModel("wh.invt.history");
