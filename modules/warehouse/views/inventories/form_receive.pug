@@ -297,10 +297,10 @@ block main
                         //- a(:href='history_print_url(item)', title="In", target="_blank", v-if="item.category!='inventory.return'")
                         //-   i.fa.fa-print
                         //- | &nbsp;&nbsp;
-                        a(href="javascript:;", @click="history_print_url(item)", title="In", v-if="item.category!='inventory.return'")
+                        a(href="javascript:;", @click="history_print_url(item)", title="In", v-if="item.category!='inventory.return' && item.category =='inventory.receive'")
                           i.fa.fa-print
                         | &nbsp;&nbsp;                        
-                        a(href='javascript:;', @click="hl_return(item)", title="Trả hàng", v-if="(model.operation==1||model.operation==2) && item.category!='inventory.return'")
+                        a(href='javascript:;', @click="hl_return(item)", title="Trả hàng", v-if="(model.operation==1||model.operation==2) && item.category!='inventory.return' && item.category =='inventory.receive'")
                           i.flaticon-reply
         .modal-footer
           button.btn.btn-default(type='button', data-dismiss='modal') Đóng
