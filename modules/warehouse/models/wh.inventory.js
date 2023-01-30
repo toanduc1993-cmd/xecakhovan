@@ -1207,7 +1207,7 @@ class WhInventory extends Model {
                 includes: ['product'],
                 fields: ['*', 'product.name', 'product.code', 'product.inv_receivable']
             });
-            history.info.lines.push({id: line.id, product: _line.product_name,  quantity: line.qty_approved});
+            history.info.lines.push({id: line.id, product: _line.product_name,  quantity: line._approved});
             if (_line.inventory != id){
                 throw new Error('Invalid operation data');
             }
@@ -1892,10 +1892,12 @@ class WhInventory extends Model {
                         lines_changes += 'Dòng #' + rs.id + ' (' + line.product_name + ')' + ': ';
                         lines_changes += rs.meta.changed.map(c => this.lines().fields[c].label + ': ' + line[c]).join(', ');
                         lines_changes += '  \n';
-                    }
-                    else{
-                        lines_changes += 'Thêm dòng #' + rs.id + ', sản phẩm: ' + line.product_code + ', số lượng: ' + line.quantity;
-                        lines_changes += '  \n';
+                    }            
+                    else {
+                        if (data.id) {
+                            lines_changes += 'Thêm dòng #' + rs.id + ', sản phẩm: ' + line.product_code + ', số lượng: ' + line.quantity;
+                            lines_changes += '  \n';
+                        }
                     }
                 }                 
             }

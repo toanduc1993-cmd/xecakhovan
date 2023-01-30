@@ -154,14 +154,12 @@ tsvector_update_trigger(tsv, 'public.vn', name);
                         product_id: rs.id, 
                         attribute_id: attribute.attribute_id, 
                         unit_id: attribute.unit_id}
-                    if (attribute.value) {
                         switch (attribute.datatype) {
                             case 'double': record.double_value = parseFloat(attribute.value); break;
                             case 'integer': record.integer_value = parseInt(attribute.value); break; 
                             default: record.string_value = attribute.value.toString(); break;
                         }
                         await this.attributes().write(record, { return: false });
-                    }
                 }
             }
         }
