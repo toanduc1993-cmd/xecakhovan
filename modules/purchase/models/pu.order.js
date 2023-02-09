@@ -186,6 +186,10 @@ class PurchaseOrder extends Model {
             const Line = this.db.getModel('pu.order.line', this.context);
             const ProductSup = this.db.getModel('supplier.product');
             let order = await this.findById(id);
+            //do not update price if this is an OEM order
+            //type OEM or OEM_MATERIALS
+            let hide_price = order.type.indexOf("OEM") >= 0;
+
             let lines = await Line.search([['order_id', '=', id]]);
             for(let line of lines){
                 let map = await ProductSup.first([['product', '=', line.product], ['supplier', '=', order.supplier]]);
@@ -193,7 +197,7 @@ class PurchaseOrder extends Model {
                     await ProductSup.write({
                         product: line.product,
                         supplier: order.supplier,
-                        price: line.price,
+                        price: hide_price ? undefined : line.price,
                     })
                 }
             }

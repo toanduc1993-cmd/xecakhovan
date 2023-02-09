@@ -205,6 +205,11 @@ class PurchaseLiability extends Model {
             opts.joins.push({to: 'supplier.user', as: 'su', by: 'po.supplier', column: 'supplier'});
             _domains.push(['su.user_id', '=', this.user.id]);
         }
+        const Storer = this.db.getModel('wh.storer');
+        if (!Storer.can_user_view_all(this.user)){
+            options.joins.push({to: 'wh.storer.user', as: 'owneruser', by: 'owner', column: 'storer'});
+            domains.push(['owneruser.party', '=', this.user.party_id]);
+        }
         return super._search(_domains, opts, extra);
     }
     async search(domains, opts={}){
