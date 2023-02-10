@@ -197,7 +197,7 @@ class PurchaseOrder extends Model {
                     await ProductSup.write({
                         product: line.product,
                         supplier: order.supplier,
-                        price: hide_price ? undefined : line.price,
+                        price: hide_price ? 0 : line.price,
                     })
                 }
             }
