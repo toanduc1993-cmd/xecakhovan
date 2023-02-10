@@ -128,7 +128,7 @@ class SaleOrder extends Model {
             received: {datatype: DATATYPES.FLOAT, label: 'Đã thu', default: 0},
             cod_amount: {datatype: DATATYPES.FLOAT, label: 'Giá trị COD', default: 0},
             promotion_status: {datatype: DATATYPES.INTEGER, label: 'TTKM', default: 0},
-
+            has_packing_code: {datatype: DATATYPES.BOOLEAN, label: 'Mã đóng gói', default: false},
             meta: {datatype: DATATYPES.JSON, label: "Meta"},
         }, db);
         this.STATUS = status;
@@ -273,7 +273,7 @@ class SaleOrder extends Model {
     }
 
     async payment_complete(id, args){
-        throw new Error("Hãy dùng tính năng thanh toán công nợ.");
+        // throw new Error("Hãy dùng tính năng thanh toán công nợ.");
         const {amount, notes} = args;
         if (amount && amount > 0){
             let order = await this.findById(id);
@@ -1147,6 +1147,7 @@ class SaleOrder extends Model {
                       price: l.price,
                       order_line_id: l.order_line_id,
                       issue_code: SalePromo.to_issue_code(l.promotion_status),
+                      packing_code : l.packing_code
                     }
                 }),
                 type: 20,

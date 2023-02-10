@@ -8,6 +8,7 @@ class SaleOrderLine extends Model {
         super("sale_order_line", {
             id: {pk: true, datatype: 'serial', label: 'ID'},
             order_id: {datatype: DATATYPES.INTEGER, required, label: 'Đơn hàng', relationship: {model: 'sale.order', ondelete: "CASCADE"}},
+            packing_code: {datatype: DATATYPES.STRING, label: 'Mã đóng gói'},
             product: {datatype: DATATYPES.INTEGER, required, label: 'Sản phẩm', relationship: {model: 'product'}},
             quantity: {datatype: DATATYPES.FLOAT, required, label: 'Số lượng'},
             qty_base: {datatype: DATATYPES.FLOAT, required, label: 'Số lượng cơ bản'},

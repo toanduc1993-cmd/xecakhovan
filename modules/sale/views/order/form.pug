@@ -188,6 +188,11 @@ block main
                       input(type="checkbox", v-model="model._skip_promotion")
                       | Không áp dụng chương trình khuyến mãi
                       span 
+                  .form-group 
+                    label.kt-checkbox.kt-checkbox--brand()
+                      input(ref="pack_code_checkbox" type="checkbox" @change="toggle_pack_code"  v-model="model.has_packing_code")
+                      | Thêm mã đóng gói
+                      span 
           .col-md-9
             .my-datatable#lines
               table.table.table-striped.table-hover.table-bordered
@@ -198,6 +203,7 @@ block main
                         input(type="checkbox", @change="toggle")
                         span
                     th(rowspan="2") STT
+                    th(rowspan="2" style="min-width: 150px;" v-if="model.has_packing_code") Mã đóng gói
                     th(rowspan="2", style="min-width: 230px;") Sản phẩm
                     th(colspan="3") Số lượng
                     th(rowspan="2") ĐVT 
@@ -231,6 +237,8 @@ block main
                         input(type="checkbox", v-model="item.selected")
                         span
                     td {{index+1}}
+                    td(v-if="model.has_packing_code").editable 
+                      input(v-model="item.packing_code")
                     td 
                       a(:href="product_url(item.product)", target="_blank") {{item.product_code}}.{{item.product_name}}
                     td.text-right {{$fn.format.number(item.quantity)}}
@@ -281,7 +289,8 @@ block main
                           input(type="checkbox", v-model="item.selected")
                           span
                       td {{index+1}}
-                      td 
+                      td(v-if="model.has_packing_code") {{item.packing_code}}
+                      td
                         span(v-show="!item.product_salable").kt-badge.kt-badge--warning.kt-badge--inline.kt-badge--pill.kt-badge--rounded Ngừng kinh doanh
                         a(:href="product_url(item.product)", target="_blank")  {{item.product_code}}.{{item.product_name}}  
                       td.text-right {{$fn.format.number(item.quantity)}}
@@ -313,6 +322,7 @@ block main
                       strong
                     td
                     td
+                    td(v-if="model.has_packing_code")
                     td.text-right
                       strong {{$fn.format.money(total_cost_no_vat)}}
                     td
@@ -324,15 +334,18 @@ block main
                       strong
                     td
                     td
+                    td(v-if="model.has_packing_code")
                     td.text-right {{$fn.format.money(total_vat)}}
                     td
                     td
                   tr(v-for="item,i in model.receivables")
                     td
+                    td(v-if="model.has_packing_code")
                     td(colspan=total_colspan) {{item.reason}}
                     td
                     td
                     td 
+                    td(v-if="model.has_packing_code")
                     td.text-right {{$fn.format.money(item.amount)}}
                     td
                     td
@@ -348,6 +361,7 @@ block main
                     td
                     td
                     td
+                    td(v-if="model.has_packing_code")
                     td.text-right {{$fn.format.money(-sum_discount)}}
                     td
                     td
@@ -358,6 +372,7 @@ block main
                     td
                     td
                     td
+                    td(v-if="model.has_packing_code")
                     td.text-right
                       strong {{$fn.format.money(total_cost_include_discount + sum_receivable - sum_discount)}}
                     td
@@ -369,6 +384,7 @@ block main
                     td
                     td
                     td
+                    td(v-if="model.has_packing_code")
                     td.text-right
                       strong {{$fn.format.money(model.received)}}
                     td
@@ -427,6 +443,7 @@ block main
                     input(type="checkbox", @change="toggle_modal", checked = true)
                     span
                 th(rowspan="2") STT
+                th(rowspan="2") Mã đóng gói
                 th(rowspan="2", style="min-width: 230px;") Sản phẩm
                 th(colspan="4") Số lượng
                 th(rowspan="2") ĐVT 
@@ -451,6 +468,7 @@ block main
                       input(type="checkbox", v-model="item.selected")
                       span
                   td {{index+1}}
+                  td {{item.packing_code}}               
                   td 
                     span(v-show="!item.product_salable").kt-badge.kt-badge--warning.kt-badge--inline.kt-badge--pill.kt-badge--rounded Ngừng kinh doanh
                     a(:href="product_url(item.product)", target="_blank")  {{item.code}}.{{item.name}} 
@@ -561,6 +579,8 @@ block script
           input(type="checkbox", v-model="item.selected")
           span
       td {{index+1}}
+      td(v-if="this.$root.model.has_packing_code").editable 
+        input(v-model="item.packing_code")    
       td(is="product", v-model="item.product", @change="product_change", :text="item.product_name", :product_args="product_args")
       td.editable
         cleave(v-model.number="item.quantity", numeral="true").text-right
@@ -1027,6 +1047,7 @@ block script
                 product: l.product,
                 unit_obj: l.unit_obj,
                 code: l.product_code,
+                packing_code: l.packing_code,
                 name: l.product_name,
                 product_salable: l.product_salable,
                 vat: l.vat,
@@ -1130,6 +1151,14 @@ block script
           for(var i of this.dl_req.form.lines){
             i.selected = v.target.checked;
           }  
+        },
+        toggle_pack_code() {
+          if(this.$refs.pack_code_checkbox.checked) {
+            this.model.has_packing_code = true
+          }
+          else {
+            this.model.has_packing_code = false
+            }
         },
         product_change(product){
           //dont know what line changed :(

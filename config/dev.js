@@ -17,6 +17,7 @@ const config = {
             database: "webtemplate",
             // password: "TangoMike1801",
             password: "pg",      
+            
         },
         redis: {host: '127.0.0.1', port: 6379}
     },
