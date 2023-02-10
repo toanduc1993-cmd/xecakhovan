@@ -188,7 +188,7 @@ class PurchaseOrder extends Model {
             let order = await this.findById(id);
             //do not update price if this is an OEM order
             //type OEM or OEM_MATERIALS
-            let hide_price = order.type.indexOf("OEM") >= 0;
+            let hide_price = order.type && order.type.indexOf("OEM") >= 0;
 
             let lines = await Line.search([['order_id', '=', id]]);
             for(let line of lines){
