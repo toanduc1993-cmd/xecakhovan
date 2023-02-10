@@ -63,6 +63,7 @@ block main
                             input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
                             span
                         th(is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
+                        th Loại
                         th(is="sorting-cell", title="Mã tham chiếu", field="reference", @sorting="data.sort")
                         th() Chủ hàng 
                         th(is="sorting-cell", title="Kho nhập", field="destination", @sorting="data.sort")
@@ -89,7 +90,7 @@ block main
                             span
                         td()
                           a(:href="url(item)") {{item.code}} 
-                          span / {{item.type}}
+                        td {{item.type}}
                         td() {{item.reference}}
                         td() {{item.owner_name}}
                         td {{item.destination_name}}
