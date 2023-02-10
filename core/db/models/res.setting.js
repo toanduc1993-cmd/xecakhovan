@@ -78,7 +78,11 @@ class ResourceSetting extends Model {
         let settings = await this.search([['category', '=', category]]);
         let r = {};
         for(let s of settings){
-            r[s.id] = s._value;
+            if (s.datatype == 'number'){
+                r[s.id] = parseFloat(s._value) || 0
+            }else{
+                r[s.id] = s._value;
+            }
         }
         return r;
     }

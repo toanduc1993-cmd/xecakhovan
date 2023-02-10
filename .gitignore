@@ -6,3 +6,5 @@ assets/
 .vscode/
 test-lab/
 scripts/deploy.json
+.idea/
+config/dev.js

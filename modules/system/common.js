@@ -123,7 +123,14 @@ ctrl.execute = async function(req, res, next){
             throw new Error(`Phương thức ${data.model}.${data.method} không tồn tại`);
         }
         let result = null;
-        if (data.args){
+        if (data.args && Array.isArray(data.args)){
+            for(let arg of data.args){
+                for(let p in arg){
+                    if (p.indexOf("_") == 0){
+                        delete arg[p];
+                    }
+                }
+            }
             result = await model[data.method](...data.args);
         }else{
             result = await model[data.method](data.domains, data.options);
@@ -492,8 +499,10 @@ ctrl.read_file = async function(req, res, next){
             for(let i=1; i<=maxRow; i++){
                 let row = {};
                 for(header of headers){
-                    let cell = cells.get(i, header.col).getValue();
-                    row[header.field] = cell;
+                    let cell = cells.checkCell(i, header.col);
+                    if (cell != null){
+                        row[header.field] = cell.getValue();
+                    }
                 }
                 rows.push(row);
             }
@@ -541,8 +550,10 @@ ctrl.import_preview = async function(req, res, next){
             for(let i=1; i<=preview; i++){
                 let row = {};
                 for(header of headers){
-                    let cell = cells.get(i, header.col).getValue();
-                    row[header.field] = cell;
+                    let cell = cells.checkCell(i, header.col);
+                    if (cell != null){
+                        row[header.field] = cell.getValue();
+                    }
                 }
                 previews.push(row);
             }
@@ -626,8 +637,10 @@ ctrl.import = async function(req, res, next){
             try{
                 let row = {};
                 for(header of headers){
-                    let cell = cells.get(i, header.col).getValue();
-                    travel(row, header.field, cell);
+                    let cell = cells.checkCell(i, header.col);
+                    if (cell != null){
+                        travel(row, header.field, cell.getValue());
+                    }
                 }
                 let rs = await model._import(row);
                 success.push(rs);

@@ -185,7 +185,9 @@ class Db extends EventEmitter {
     }
     async initialize(){
         //get all models, for each model, call init
-        let files = this.models;
+        let files = this.models.sort((a, b) => {
+            return -this[a].compare(this[b]);
+        });
         //drop all table backwards
         for(let i=files.length-1; i>=0; i--){
             let model = this[files[i]];
@@ -199,7 +201,10 @@ class Db extends EventEmitter {
     }
     async sync(){
         //get all models, for each model, call init
-        let files = this.models;
+        //order by dependency
+        let files = this.models.sort((a, b) => {
+            return -this[a].compare(this[b]);
+        });
         for(let i=0; i<files.length; i++){
             let model = this[files[i]];
             await model.sync();

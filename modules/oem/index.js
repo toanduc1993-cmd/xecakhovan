@@ -13,12 +13,12 @@ var root = {
     router: core.Router(),
     models: [
         'oem.bom',
-        'pu.source.oem',
         'oem.report01',
         'oem.packing-list',
         'oem.packing-list.po-line',
         'oem.order',
         'oem.order.map',
+        'pu.source.oem',
     ]
 };
 root.install = async function(db){

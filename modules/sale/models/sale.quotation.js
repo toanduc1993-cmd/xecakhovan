@@ -57,8 +57,17 @@ class SaleQuotation extends Model {
             read: auth.QUOTE_VIEW.id,
             write: auth.QUOTE_CREATE.id,
             delete: auth.QUOTE_DELETE.id,
+            statuses: auth.QUOTE_VIEW.id,
             set_status: true, //trang thai se duoc check cu the sau
         }
+    }
+
+    statuses(){
+        return Object.keys(status._properties).map(s => {
+            return {
+                id: s, text: status._properties[s].text
+            }
+        })
     }
 
     status(id){

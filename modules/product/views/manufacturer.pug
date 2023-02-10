@@ -53,6 +53,7 @@ block main
                         input(type="checkbox", v-model="allChecked", @change="checkall")
                         span
                     th(is="sorting-cell", title="ID", field="id", @sorting="_sort")
+                    th(is="sorting-cell", title="Mã", field="code", @sorting="_sort")
                     th(is="sorting-cell", title="Tên", field="name", @sorting="_sort")
                 tbody
                   tr(v-for="item in items", :class="{'table-primary': item.selected}")
@@ -61,7 +62,9 @@ block main
                         input(type="checkbox", v-model="item.selected")
                         span
                     td(@click="edit(item)").cursor-pointer {{item.id}}
+                    td(@click="edit(item)").cursor-pointer {{item.code}}
                     td(@click="edit(item)").cursor-pointer {{item.name}}
+
               
               el-pagination(background, 
                 layout="sizes, prev, pager, next", :total="total", 
@@ -79,6 +82,9 @@ block main
             .form-group
               label Tên
               input.form-control(type='text', v-model="modal.form.name")
+            .form-group
+              label Mã
+              input.form-control(type='text', v-model="modal.form.code")
                         
           .modal-footer
             button.btn.btn-default(type='button', data-dismiss='modal') Đóng

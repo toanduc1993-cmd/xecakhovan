@@ -31,6 +31,8 @@ const status = {
 const status_flow = [
     {from: status.DRAFT, to: status.CONFIRMED, perm: auth.ORDER_CONFIRM},
     {from: status.CONFIRMED, to: status.APPROVED, perm: auth.ORDER_APPROVE},
+    {from: status.CONFIRMED, to: status.CANCELED, perm: auth.ORDER_CANCEL},
+    {from: status.CONFIRMED, to: status.DRAFT, perm: auth.ORDER_CONFIRM},
     {from: status.DRAFT, to: status.CANCELED, perm: auth.ORDER_CANCEL},
     {from: status.APPROVED, to: status.ORDERED, perm: auth.ORDER_COMPLETE},
     {from: status.APPROVED, to: status.CANCELED, perm: auth.ORDER_CANCEL},
@@ -185,6 +187,10 @@ class PurchaseOrder extends Model {
             const Line = this.db.getModel('pu.order.line', this.context);
             const ProductSup = this.db.getModel('supplier.product');
             let order = await this.findById(id);
+            //do not update price if this is an OEM order
+            //type OEM or OEM_MATERIALS
+            let hide_price = order.type && order.type.indexOf("OEM") >= 0;
+
             let lines = await Line.search([['order_id', '=', id]]);
             for(let line of lines){
                 let map = await ProductSup.first([['product', '=', line.product], ['supplier', '=', order.supplier]]);
@@ -192,7 +198,7 @@ class PurchaseOrder extends Model {
                     await ProductSup.write({
                         product: line.product,
                         supplier: order.supplier,
-                        price: line.price,
+                        price: hide_price ? 0 : line.price,
                     })
                 }
             }

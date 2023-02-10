@@ -32,12 +32,29 @@ script(type="text/x-tempalte", id="mua_sp_tang_sp_02")
             | Mua đủ số lượng 
             span
       .form-group
+        label.kt-checkbox.kt-checkbox--brand
+          input(type="checkbox", v-model="config.multiple_value", @change="onchange")
+          span 
+          | Tặng nhiều sản phẩm
+      .form-group 
+        label Khuyến mãi
+        div(class="kt-radio-inline")
+          label.kt-radio
+            input(type="radio", name="promo_type", v-model="config.promo_type", value="fixed", @change="onchange")
+            | Số cố định 
+            span
+          label.kt-radio
+            input(type="radio", name="promo_type", v-model="config.promo_type", value="ratio", @change="onchange")
+            | Theo tỉ lệ 
+            span
+        em Khi tặng sản phẩm theo tỉ lệ, số lượng sản phậm tặng được tính như sau: SL = ROUND_DOWN( (3) * VL / (1)). Trong đó VL là giá trị hoặc số lượng mua.
+      .form-group
         table.table.table-striped.table-hover
           thead.my-datatable__head
             tr.heading(role='row')
-              th Mua &gt;= ({{domain_unit}})
-              th Tặng Sản phẩm
-              th Số lượng 
+              th Mua &gt;= ({{domain_unit}}) (1)
+              th Tặng Sản phẩm (2)
+              th Số lượng (3)
               th Đơn vị tính
               th       
           tbody
@@ -72,7 +89,7 @@ script.
           product: 0,
           unit: 0,
           domain: 'value',
-          promo: 'rate',
+          promo_type: 'fixed',
           steps: [],
           rate_buy: 1,
           rate_get: 0,
@@ -86,8 +103,9 @@ script.
           product: 0,
           unit: 0,
           domain: 'value',
-          promo: 'rate',
+          promo_type: 'fixed',
           steps: [],
+          multiple_value: false,
           rate_buy: 1,
           rate_get: 0,
         }, val);
