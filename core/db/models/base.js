@@ -807,6 +807,7 @@ class Model extends EventEmitter {
             _protected = `id > ${this.PROTECT_ID_BELOW} AND `;
         }
         sql.text = `DELETE FROM ${this.tableName} WHERE ${_protected} ${sql.text}`;
+        this.log.debug({sql}, `remove ${this.tableName}`);
         let result;
         if (options && options._client) {
             result = await options._client.query(sql);
