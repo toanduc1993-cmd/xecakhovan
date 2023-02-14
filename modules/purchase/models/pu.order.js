@@ -984,9 +984,9 @@ class PurchaseOrder extends Model {
      */
     async remove(domains, options){
         if (domains){
-            domains.push(['status', '<', status.ORDERED.id])
+            domains.push(['status', '<', status.ORDERED])
         }else{
-            domains = [['status', '<', status.ORDERED.id]];
+            domains = [['status', '<', status.ORDERED]];
         }
         return super.remove(domains, options);
     }
