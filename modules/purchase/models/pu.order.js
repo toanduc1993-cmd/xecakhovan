@@ -986,7 +986,7 @@ class PurchaseOrder extends Model {
         if (domains){
             domains.push(['status', '<', status.ORDERED.id])
         }else{
-            domains = [['status', '=', status.ORDERED.id]];
+            domains = [['status', '<', status.ORDERED.id]];
         }
         return super.remove(domains, options);
     }
