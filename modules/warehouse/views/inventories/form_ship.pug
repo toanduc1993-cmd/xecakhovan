@@ -155,7 +155,7 @@ block main
                         span
                     th(style="min-width: 100px;") Trạng thái
                     th.editable(v-if="editable && recordId > 0")
-                    th(rowspan="2" style="min-width: 150px;") Mã đóng gói                    
+                    th(rowspan="2" style="min-width: 150px;" v-if ="model.meta.has_packing_code") Mã đóng gói                                  
                     th(style="min-width: 230px;") Sản phẩm
                     th(colspan=2, style="min-width: 120px;") Dự kiến 
                     th Xác nhận
@@ -186,7 +186,7 @@ block main
                         a.custom-link(:href="url_product(item.product)", target="_blank")
                           span#basic-addon2.input-group-text
                             i.la.la-search
-                    td {{item.packing_code}}                                               
+                    td(v-if ="model.meta.has_packing_code") {{item.packing_code}}                                               
                     td.editable(v-if="editable")
                       model-search(model="product", v-model="item.product", label="display_name", @change="product_change")
                     td.editable(v-if="editable")
@@ -242,7 +242,7 @@ block main
                       span(:class='{"kt-font-success": item.status==3, "kt-font-warning": item.status==2, "kt-font-info": item.status==11}') {{_line_status(item)}}
                     td(v-if="editable && recordId > 0")
                     td 
-                    td {{item.packing_code}} 
+                    td(v-if ="model.meta.has_packing_code") {{item.packing_code}} 
                       span(v-show="!item.product_salable").kt-badge.kt-badge--warning.kt-badge--inline.kt-badge--pill.kt-badge--rounded Ngừng kinh doanh
                       a(:href="url_product(item.product)", target="_blank")  {{item.product_code}} - {{item.product_name}} 
                     td.text-right {{ $fn.format.number(item.quantity, '0,0.00')}}
@@ -442,7 +442,8 @@ block script
           },
           buyer: {
             party: '', shipto: '', phone: '', email: '',
-          }
+          },
+          meta: {has_packing_code: false}
         },
         showAddLine: false,
         dl_history: {
@@ -1287,6 +1288,17 @@ block script
               }
               self.model = res.data;
               self._check_availability();
+              var i = 0;              
+              for (var l of res.data.lines) {
+                if (l.packing_code) {
+                  i += 1;
+                }                                              
+              }
+              if (i > 0) {
+                this.model.meta.has_packing_code = true;                
+              } else {
+                this.model.meta.has_packing_code = false;
+              }            
             }).catch(res => {
               
             })
