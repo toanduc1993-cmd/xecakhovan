@@ -8,7 +8,6 @@ class SaleOrderLine extends Model {
         super("sale_order_line", {
             id: {pk: true, datatype: 'serial', label: 'ID'},
             order_id: {datatype: DATATYPES.INTEGER, required, label: 'Đơn hàng', relationship: {model: 'sale.order', ondelete: "CASCADE"}},
-            packing_code: {datatype: DATATYPES.STRING, label: 'Mã đóng gói'},
             product: {datatype: DATATYPES.INTEGER, required, label: 'Sản phẩm', relationship: {model: 'product'}},
             quantity: {datatype: DATATYPES.FLOAT, required, label: 'Số lượng'},
             qty_base: {datatype: DATATYPES.FLOAT, required, label: 'Số lượng cơ bản'},
@@ -20,6 +19,7 @@ class SaleOrderLine extends Model {
             owner: {datatype: DATATYPES.INTEGER, required, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
             unit: {datatype: DATATYPES.INTEGER, required, label: "Đơn vị tính", relationship: {model: 'res.unit'}},
             promotion_status: {datatype: DATATYPES.INTEGER, label: 'TTKM', default: 0},
+            meta: {datatype: DATATYPES.JSON, label: "Meta"},
         }, db);
     }
 
@@ -54,6 +54,9 @@ class SaleOrderLine extends Model {
             let unit = await Unit.findById(data.unit);
             data.qty_base = Unit.to_base_quantity(unit, data.quantity);
         }
+        data.meta = {
+            packing_code: data.meta.packing_code
+        }        
         return super.write(data, options);
     }
 

@@ -25,7 +25,6 @@ class WhInventoryLine extends Model {
     constructor(db){
         super("wh_inventory_line", {
             id: {pk: true, datatype: "serial", label: 'ID'},
-            packing_code: {datatype: DATATYPES.STRING, label: 'Mã đóng gói'},
             status: {datatype: DATATYPES.INTEGER, required: true, label: 'Trạng thái', default: 1},
             inventory: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'wh.inventory', ondelete: "CASCADE"}, label: 'Chứng từ'},
             product: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'product'}, label: 'Sản phẩm'},
@@ -51,6 +50,7 @@ class WhInventoryLine extends Model {
             vat: {datatype: DATATYPES.PERCENT, label: 'VAT', default: 0},
             order_line_id: {datatype: DATATYPES.INTEGER, label: 'Order Line'},
             issue_code: {datatype: DATATYPES.SMALLINT, label: 'Mã vụ việc', default: 0},
+            meta: {datatype: DATATYPES.JSON, label: "Meta"},
         }, db);
         this.statuses = statuses;
         this.ISSUE_PROMOTION = 1;

@@ -238,7 +238,7 @@ block main
                         span
                     td {{index+1}}
                     td(v-if="model.meta.has_packing_code").editable 
-                      input(v-model="item.packing_code")
+                      input(v-model="item.meta.packing_code")
                     td 
                       a(:href="product_url(item.product)", target="_blank") {{item.product_code}}.{{item.product_name}}
                     td.text-right {{$fn.format.number(item.quantity)}}
@@ -289,7 +289,7 @@ block main
                           input(type="checkbox", v-model="item.selected")
                           span
                       td {{index+1}}
-                      td(v-if="model.meta.has_packing_code") {{item.packing_code}}
+                      td(v-if="model.meta.has_packing_code") {{item.meta.packing_code}}
                       td
                         span(v-show="!item.product_salable").kt-badge.kt-badge--warning.kt-badge--inline.kt-badge--pill.kt-badge--rounded Ngừng kinh doanh
                         a(:href="product_url(item.product)", target="_blank")  {{item.product_code}}.{{item.product_name}}  
@@ -468,7 +468,7 @@ block main
                       input(type="checkbox", v-model="item.selected")
                       span
                   td {{index+1}}
-                  td(v-if="model.meta.has_packing_code") {{item.packing_code}}               
+                  td(v-if="model.meta.has_packing_code") {{item.meta.packing_code}}               
                   td 
                     span(v-show="!item.product_salable").kt-badge.kt-badge--warning.kt-badge--inline.kt-badge--pill.kt-badge--rounded Ngừng kinh doanh
                     a(:href="product_url(item.product)", target="_blank")  {{item.code}}.{{item.name}} 
@@ -580,7 +580,7 @@ block script
           span
       td {{index+1}}
       td(v-if="this.$root.model.meta && this.$root.model.meta.has_packing_code").editable 
-        input(v-model="item.packing_code")    
+        input(v-model="item.meta.packing_code")    
       td(is="product", v-model="item.product", @change="product_change", :text="item.product_name", :product_args="product_args")
       td.editable
         cleave(v-model.number="item.quantity", numeral="true").text-right
@@ -1048,7 +1048,7 @@ block script
                 product: l.product,
                 unit_obj: l.unit_obj,
                 code: l.product_code,
-                packing_code: l.packing_code,
+                meta: {packing_code: l.meta.packing_code},
                 name: l.product_name,
                 product_salable: l.product_salable,
                 vat: l.vat,
@@ -1128,7 +1128,7 @@ block script
           return this.$http.post(resources.EXECUTE, {model, method, args});
         },
         add_blank(){
-          this.model.lines.push({quantity: 0, price: 0, selected: false,  discount: 0, discount_rate: 0, status: 1, promotion_status: 0, vat: #{default_vat}, edit: true});
+          this.model.lines.push({quantity: 0, price: 0, selected: false,  discount: 0, discount_rate: 0, status: 1, promotion_status: 0, vat: #{default_vat}, edit: true, meta: {packing_code: ''}});
         },
         line_delete(){
           this.model.lines = this.model.lines.filter(l => !l.selected);
@@ -1160,7 +1160,7 @@ block script
           else {
             this.model.meta.has_packing_code = false;
             for (var l of this.model.lines) {
-              l.packing_code = '';
+              l.meta.packing_code = '';
             }
           }
         },
@@ -1372,7 +1372,7 @@ block script
               self.update_liabilities();
               var i = 0;              
               for (var l of res.data.lines) {
-                if (l.packing_code) {
+                if (l.meta.packing_code) {
                   i += 1;
                 }                                              
               }

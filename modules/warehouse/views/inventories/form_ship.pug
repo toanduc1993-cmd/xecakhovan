@@ -186,7 +186,7 @@ block main
                         a.custom-link(:href="url_product(item.product)", target="_blank")
                           span#basic-addon2.input-group-text
                             i.la.la-search
-                    td(v-if ="model.meta.has_packing_code") {{item.packing_code}}                                               
+                    td(v-if ="model.meta.has_packing_code") {{item.meta.packing_code}}                                               
                     td.editable(v-if="editable")
                       model-search(model="product", v-model="item.product", label="display_name", @change="product_change")
                     td.editable(v-if="editable")
@@ -242,7 +242,7 @@ block main
                       span(:class='{"kt-font-success": item.status==3, "kt-font-warning": item.status==2, "kt-font-info": item.status==11}') {{_line_status(item)}}
                     td(v-if="editable && recordId > 0")
                     td 
-                    td(v-if ="model.meta.has_packing_code") {{item.packing_code}} 
+                    td(v-if ="model.meta.has_packing_code") {{item.meta.packing_code}} 
                       span(v-show="!item.product_salable").kt-badge.kt-badge--warning.kt-badge--inline.kt-badge--pill.kt-badge--rounded Ngừng kinh doanh
                       a(:href="url_product(item.product)", target="_blank")  {{item.product_code}} - {{item.product_name}} 
                     td.text-right {{ $fn.format.number(item.quantity, '0,0.00')}}
@@ -1290,7 +1290,7 @@ block script
               self._check_availability();
               var i = 0;              
               for (var l of res.data.lines) {
-                if (l.packing_code) {
+                if (l.meta.packing_code) {
                   i += 1;
                 }                                              
               }
