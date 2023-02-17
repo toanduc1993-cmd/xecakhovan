@@ -19,7 +19,7 @@ class SaleOrderLine extends Model {
             owner: {datatype: DATATYPES.INTEGER, required, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
             unit: {datatype: DATATYPES.INTEGER, required, label: "Đơn vị tính", relationship: {model: 'res.unit'}},
             promotion_status: {datatype: DATATYPES.INTEGER, label: 'TTKM', default: 0},
-            meta: {datatype: DATATYPES.JSON, label: "Meta"},
+            meta: {datatype: DATATYPES.JSONB, label: "Meta"},
         }, db);
     }
 
@@ -53,10 +53,8 @@ class SaleOrderLine extends Model {
         if (data.quantity){
             let unit = await Unit.findById(data.unit);
             data.qty_base = Unit.to_base_quantity(unit, data.quantity);
-        }
-        data.meta = {
-            packing_code: data.meta.packing_code
-        }        
+        }   
+        !data.meta ?  {} : data.meta.packing_code = data.meta.packing_code;
         return super.write(data, options);
     }
 

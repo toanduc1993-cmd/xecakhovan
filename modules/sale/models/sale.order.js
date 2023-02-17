@@ -1130,7 +1130,7 @@ class SaleOrder extends Model {
 
         let _client = opts._client || (await this.pool.connect());
         try{
-            await _client.query("BEGIN");
+            await _client.query("BEGIN");           
             let inv = await Inventory.write({
                 owner: order.owner,
                 reference: order.code,
@@ -1139,6 +1139,10 @@ class SaleOrder extends Model {
                 source: opts.source,
                 meta: order.meta,
                 lines: lines.map(l => {
+                let meta = {}; 
+                if (l.meta) {
+                    meta.packing_code = l.meta.packing_code
+                    }
                   return {
                       status: 1, 
                       product: l.product, 
@@ -1147,7 +1151,7 @@ class SaleOrder extends Model {
                       price: l.price,
                       order_line_id: l.order_line_id,
                       issue_code: SalePromo.to_issue_code(l.promotion_status),
-                      meta :{packing_code: l.meta.packing_code} 
+                      meta: meta
                     }
                 }),
                 type: 20,

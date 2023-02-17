@@ -15,8 +15,8 @@ const config = {
             user: "postgres",
             host: "localhost",
             database: "webtemplate",
-            password: "TangoMike1801",
-            // password: "pg",      
+            // password: "TangoMike1801",
+            password: "pg",      
             
         },
         redis: {host: '127.0.0.1', port: 6379}
