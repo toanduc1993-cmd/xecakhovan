@@ -128,7 +128,6 @@ class SaleOrder extends Model {
             received: {datatype: DATATYPES.FLOAT, label: 'Đã thu', default: 0},
             cod_amount: {datatype: DATATYPES.FLOAT, label: 'Giá trị COD', default: 0},
             promotion_status: {datatype: DATATYPES.INTEGER, label: 'TTKM', default: 0},
-
             meta: {datatype: DATATYPES.JSON, label: "Meta"},
         }, db);
         this.STATUS = status;
@@ -570,7 +569,7 @@ class SaleOrder extends Model {
 
         //tính lại total_cost vì sau khi áp dụng km thì giá trị này có thể thay đổi.
         data.total_cost = this._calc_cost(lines);
-        if (data.discount_rate >= 0){
+        if (data.discount_rate > 0){
             data.discount = data.total_cost * utils.round(data.discount_rate / 100, DISCOUNT_PRECISION);
         }else if (!data.discount){
             data.discount = 0;
@@ -1131,14 +1130,19 @@ class SaleOrder extends Model {
 
         let _client = opts._client || (await this.pool.connect());
         try{
-            await _client.query("BEGIN");
+            await _client.query("BEGIN");           
             let inv = await Inventory.write({
                 owner: order.owner,
                 reference: order.code,
                 notes: order.notes,
                 destination: blackhole,
                 source: opts.source,
+                meta: order.meta,
                 lines: lines.map(l => {
+                let meta = {}; 
+                if (l.meta) {
+                    meta.packing_code = l.meta.packing_code
+                    }
                   return {
                       status: 1, 
                       product: l.product, 
@@ -1147,6 +1151,7 @@ class SaleOrder extends Model {
                       price: l.price,
                       order_line_id: l.order_line_id,
                       issue_code: SalePromo.to_issue_code(l.promotion_status),
+                      meta: meta
                     }
                 }),
                 type: 20,
