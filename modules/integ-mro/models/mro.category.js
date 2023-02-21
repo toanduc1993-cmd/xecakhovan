@@ -179,7 +179,7 @@ class MROCategory extends Model {
                         }
                     });
                 }).catch(async e => {
-                    this.log.error({stack: e.stack, r}, e.message);
+                    this.log.error({stack: e.stack, category}, e.message);
                     await this._write({
                         id: category.id,
                         message: e.message,
@@ -199,7 +199,7 @@ class MROCategory extends Model {
                         }
                     });
                 }).catch(async e => {
-                    this.log.error({stack: e.stack, r}, e.message);
+                    this.log.error({stack: e.stack, category}, e.message);
                     await this._write({
                         id: category.id,
                         message: e.message,
