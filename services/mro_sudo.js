@@ -201,10 +201,13 @@ class SudoMRO {
                 }
                 core.current_app.logger.debug(category, 'request mro');
                 res = await this._put('/api/product_categories/' + cat.mro_id, category);
-                core.current_app.logger.info(res.data, 'sudo response');
-                return res.data.data;
+                if (res.data.success == true){
+                    return res.data.data;
+                }else{
+                    core.current_app.logger.error({ response: res.data, cat}, 'update category failed');
+                    throw new Error(res.data.message);
+                }
             }
-            core.current_app.logger.error({ response: res.data, cat}, 'update category failed');
             throw new Error(res.data.message);
         } catch (error) {
             throw error;
