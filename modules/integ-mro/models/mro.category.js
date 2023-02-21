@@ -110,7 +110,7 @@ class MROCategory extends Model {
 
     pushAsync(forced){
         this.push(forced).catch(e => {
-            this.log.error(e.message);
+            this.log.error({stack: e.stack}, e.message);
         })
         return {
             message: "Sync started"
