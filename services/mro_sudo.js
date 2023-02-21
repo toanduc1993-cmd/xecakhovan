@@ -171,6 +171,7 @@ class SudoMRO {
             if (res.data.success == true){
                 return res.data.data;
             }
+            core.current_app.logger.error({ response: res.data, cat}, 'create category failed');
             throw new Error('failed to create category');
         } catch (error) {
             throw error;
@@ -203,6 +204,7 @@ class SudoMRO {
                 core.current_app.logger.info(res.data, 'sudo response');
                 return res.data.data;
             }
+            core.current_app.logger.error({ response: res.data, cat}, 'update category failed');
             throw new Error(res.data.message);
         } catch (error) {
             throw error;
