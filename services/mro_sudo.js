@@ -167,6 +167,7 @@ class SudoMRO {
                 status: 1,
                 attributes: cat.attributes
             });
+            core.current_app.logger.info(res.data, 'sudo response');
             if (res.data.success == true){
                 return res.data.data;
             }
@@ -199,6 +200,7 @@ class SudoMRO {
                 }
                 core.current_app.logger.debug(category, 'request mro');
                 res = await this._put('/api/product_categories/' + cat.mro_id, category);
+                core.current_app.logger.info(res.data, 'sudo response');
                 return res.data.data;
             }
             throw new Error(res.data.message);
