@@ -204,7 +204,7 @@ class SudoMRO {
                 if (res.data.success == true){
                     return res.data.data;
                 }else{
-                    core.current_app.logger.error({ response: res.data, cat}, 'update category failed');
+                    core.current_app.logger.error({ response: res.data, category}, 'update category failed');
                     throw new Error(res.data.message);
                 }
             }
