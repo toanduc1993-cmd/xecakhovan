@@ -1210,6 +1210,7 @@ block script
             if (res.body.ok){
               let order = res.body.result[0];
               this.recordId = 0;
+              var has_packing_code = order.lines.find(l => l.meta && l.meta.packing_code);
               this.model = {
                 status:1,
                 owner: order.owner,
@@ -1219,12 +1220,23 @@ block script
                 sale_order: id,
                 destination: #{blackhole},
                 "lines": order.lines.map(l => {
-                  return {status: 1, selected: false, product: l.product, product_code: l.product_code, product_name: l.product_name, unit: l.unit, quantity: l.quantity, price: l.price}
+                  let meta = {};
+                  if (l.meta && l.meta.packing_code){
+                    meta.packing_code = l.meta.packing_code;
+                  }
+                  return {
+                    status: 1, 
+                    selected: false, 
+                    meta,
+                    product: l.product, product_code: l.product_code, product_name: l.product_name, unit: l.unit, quantity: l.quantity, price: l.price}
                 }),
                 "type": 20,
                 "carrier":{"driver":"","phone":""},
                 "buyer":{"party":"","shipto": order.shipping_address,"phone": order.shipping_mobile, customer: order.customer},
                 "operation":2,
+                meta: {
+                  has_packing_code: !!has_packing_code,
+                },
               }
             }
           })
@@ -1261,7 +1273,8 @@ block script
                 "buyer":{"party":"","shipto": "","phone": "", customer: 0},
                 "operation":2,
                 meta: {
-                  from_inv: {id, code: order.code}
+                  from_inv: {id, code: order.code},
+                  has_packing_code: false,
                 }
               }
             }
@@ -1286,19 +1299,13 @@ block script
                 res.data.lines_readonly = res.data.lines;
                 res.data.lines = [];
               }
+              if (!res.data.meta){
+                res.data.meta = {};
+              }
               self.model = res.data;
               self._check_availability();
-              var i = 0;              
-              for (var l of res.data.lines) {
-                if (l.meta.packing_code) {
-                  i += 1;
-                }                                              
-              }
-              if (i > 0) {
-                this.model.meta.has_packing_code = true;                
-              } else {
-                this.model.meta.has_packing_code = false;
-              }            
+              var has_packing_code = res.data.lines.find(l => l.meta && l.meta.packing_code);
+              this.model.meta.has_packing_code = !!has_packing_code;
             }).catch(res => {
               
             })

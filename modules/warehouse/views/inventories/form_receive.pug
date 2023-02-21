@@ -1048,6 +1048,9 @@ block script
               //-   res.data.lines_readonly = res.data.lines;
               //-   res.data.lines = [];
               //- }
+              if (!res.data.meta){
+                res.data.meta = {};
+              }
               self.model = res.data;
             }).catch(res => {
               
