@@ -496,7 +496,7 @@ block main
                 td
                 td(colspan=total_colspan)
                   strong Tổng giá trị hàng hóa
-                td(v-if="model.meta.has_packing_code") {{item.meta.packing_code}}
+                td(v-if="model.meta.has_packing_code")
                 td
                 td
                 td
@@ -507,7 +507,7 @@ block main
               tr(v-for="item,i in model.receivables")
                 td
                 td(colspan=total_colspan) {{item.reason}}
-                td(v-if="model.meta.has_packing_code") {{item.meta.packing_code}}
+                td(v-if="model.meta.has_packing_code")
                 td
                 td
                 td
@@ -518,7 +518,7 @@ block main
                 td
                 td(colspan=total_colspan) Chiết khấu 
                   span(v-if="model.discount_rate") ({{model.discount_rate}}%)
-                td(v-if="model.meta.has_packing_code") {{item.meta.packing_code}}
+                td(v-if="model.meta.has_packing_code")
                 td
                 td
                 td
