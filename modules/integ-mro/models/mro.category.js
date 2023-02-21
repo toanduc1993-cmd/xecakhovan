@@ -124,7 +124,7 @@ class MROCategory extends Model {
             access_token: config['integ.mro.access_token'],
         });
         //get a list of category that need to sync.
-        let sql = `SELECT pc.*, mc.mro_id FROM product_category pc JOIN mro_category mc ON pc.id = mc.id WHERE mc.mro_id = 0 OR pc.updated_at > mc.last_sync`;
+        let sql = `SELECT pc.*, mc.mro_id FROM product_category pc JOIN mro_category mc ON pc.id = mc.id WHERE mc.mro_id = 0 OR pc.updated_at > mc.last_sync OR message <> 'OK'`;
         if (forced == true){
             sql = `SELECT pc.*, mc.mro_id FROM product_category pc JOIN mro_category mc ON pc.id = mc.id`;
         }
@@ -179,6 +179,7 @@ class MROCategory extends Model {
                         }
                     });
                 }).catch(async e => {
+                    this.log.error({stack: e.stack, r}, e.message);
                     await this._write({
                         id: category.id,
                         message: e.message,
@@ -198,6 +199,7 @@ class MROCategory extends Model {
                         }
                     });
                 }).catch(async e => {
+                    this.log.error({stack: e.stack, r}, e.message);
                     await this._write({
                         id: category.id,
                         message: e.message,
