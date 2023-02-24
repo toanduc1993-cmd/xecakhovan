@@ -785,15 +785,20 @@ block script
                 temp = res2.body.result ? res2.body.result : [];
               }
 
-              for(let i in self.model.lines) {
+              for(let i in self.model.lines.sort((a, b) => b.quantity - a.quantity)) {
                 temp.map(function(e) {
                   if(e.product == self.model.lines[i].product
                   && e.price == self.model.lines[i].price
-                  && e.discount == self.model.lines[i].discount) {
-                    if(self.model.lines[i].quantity_returned) {
-                      self.model.lines[i].quantity_returned += e.quantity_return;
-                    } else {
-                      self.model.lines[i].quantity_returned = e.quantity_return;
+                  && e.discount == self.model.lines[i].discount
+                  && e.quantity_returned > 0) {
+                    let line = self.model.lines[i];
+                    if (!line.quantity_returned){
+                      line.quantity_returned = 0;
+                    }
+                    if (line.quantity > line.quantity_returned){
+                      let changes = Math.min(line.quantity - line.quantity_returned, e.quantity_return);
+                      line.quantity_returned += changes;
+                      e.quantity_returned -= changes;
                     }
                   }
                 });
