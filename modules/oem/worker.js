@@ -2,6 +2,7 @@ const root = {
     listen: async function(db){
         async function on_purchase_order_status_changed(data){
             if (data.meta.changed.includes('status')){
+                db.app.logger.debug(data, "purchase order status changed")
                 let lock = null;
                 try {
                     lock = await db.lock('oem-update-order-list:' + data.id, 30 * 1000);
@@ -21,10 +22,15 @@ const root = {
                         LEFT JOIN oem_bill_of_materials AS m ON l.product = m.product
                         WHERE o.type = 'OEM' AND o.status <> 90 AND o.status >= 30 AND LOWER(o.reference) = $1 AND m.material = $2 AND o.owner = $3`;
                         let {rows} = await db.pool.query({text: sql, values: [ref, product, owner]});
-                        return rows[0];
+                        let row = rows[0];
+                        if (row && row.quantity > 0){
+                            return row;
+                        }
+                        return {quantity: 0}
                     }
 
                     if (OEMOrder.can_build_material(order)){
+                        db.app.logger.debug({ref: order.reference}, "update material")
                         let lines = await OrderLine.search([['order_id', '=', order.id]]);
                         if (order.reference){
                             const ref = order.reference.toLowerCase().trim();
@@ -38,6 +44,10 @@ const root = {
                                         ['product_facturing', '=', line.product]
                                     ]);
                                     let material = await calc_quantity(order.owner, ref, m.material);
+                                    db.app.logger.debug({
+                                        item: current,
+                                        to_quantity: material
+                                    }, "should update material")
                                     if (current){
                                         await OEMOrder.write({
                                             id: current.id,

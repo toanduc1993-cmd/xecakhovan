@@ -187,6 +187,12 @@ class PUSourceOEM extends Model {
                 product_purchasable: r.product_purchasable,
             }
 
+            //issue #7112
+            if (qty_ordered >= r.qty_base){
+                //hide this item from display list.
+                return false;
+            }
+
             let key = [item.owner, item.product, item.attrition_rate].join("-");
             let product = products[key];
             if (product){

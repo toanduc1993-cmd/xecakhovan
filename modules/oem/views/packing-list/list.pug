@@ -291,8 +291,24 @@ block script
             }
           })
         },
-        get_next_order(){
-          this.$execute('oem.packing-list', 'get_next_order', []).then(res => {
+        get_next_order(start=0){
+          //get selected lines
+          let selected = false;
+          if (this.$refs.datasource.all_checked){
+            selected = {
+              domains: this.domains
+            };
+          }else{
+            let rows = this.$refs.datasource.selected();
+            if (rows.find((row, idx, arr) => {
+              return arr[idx+1] && row.warehouse != arr[idx+1].warehouse
+            })){
+              return toastr.error('Hàng chọn thuộc các kho khác nhau');
+            }else{
+              selected = rows.map(r => r.id);
+            }
+          }
+          this.$execute('oem.packing-list', 'get_next_order', [start, selected]).then(res => {
             if (res.body.ok){
               if (res.body.result == null){
                  toastr.error('Không có đơn hàng có thể yêu cầu nhập kho');

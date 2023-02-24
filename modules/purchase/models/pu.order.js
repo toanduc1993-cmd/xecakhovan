@@ -86,6 +86,7 @@ class PurchaseOrder extends Model {
             type: {datatype: DATATYPES.SHORT_STRING, label: "Loại"},
             discount: {datatype: DATATYPES.DECIMAL, label: 'Khuyến mãi', default: 0},
             discount_rate: {datatype: DATATYPES.PERCENT, label: 'Khuyến mãi (%)', default: 0},
+            ordered_date: {datatype: DATATYPES.TIMESTAMPTZ, label: "Ngày đặt hàng"},
         }, db);
         this.STATUS = status;
         this.fields.status.options = this.statuses();
@@ -228,10 +229,14 @@ class PurchaseOrder extends Model {
             let _target = status._properties[target];
             await _client.query("BEGIN");
             try{
-                let rs = await this._write({
+                let _update = {
                     id,
                     status: target
-                }, {_client});
+                }
+                if (target == status.ORDERED){
+                    _update.ordered_date = new Date();
+                }
+                let rs = await this._write(_update, {_client});
                 await this._write_note(id, `Cập nhật trạng thái: ${_target.text}`, _client);
                 await _client.query("COMMIT");
                 _client.emit('committed');
@@ -274,10 +279,14 @@ class PurchaseOrder extends Model {
             let _client = await this.pool.connect();
             try{
                 await _client.query("BEGIN");
-                let rs = await this._write({
+                let _update = {
                     id,
                     status: target
-                }, {_client});
+                }
+                if (target == status.ORDERED){
+                    _update.ordered_date = new Date();
+                }
+                let rs = await this._write(_update, {_client});
                 await this._write_note(id, `Cập nhật trạng thái: ${_target.text}`, _client);
                 await _client.query("COMMIT");
                 _client.emit('committed');

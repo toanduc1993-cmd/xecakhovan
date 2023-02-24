@@ -28,21 +28,51 @@ class OEMPackingList extends Model {
         }
     }
 
-    async get_next_order(after){
+    async get_next_order(after, selected){
         let has_product = await this.count([['qty_available', '>', 0]]);
         if (has_product == 0){
             //no more product.
             return null;
         }
         const Order = this.db.getModel('pu.order', this.context);
-        if (!after){
+        if (!after || isNaN(after)){
             after = 0;
         }
-        let order = await Order.first([
+
+        let fitler_domains = false;
+        const order_domains = [
             ['type', 'STARTS', 'OEM'],
-            ['status', 'IN', [30, 40]], ['id', '>', after]], {
-                order_by: ['id', 'asc']
-            });
+            ['status', 'IN', [30, 40]], 
+        ]
+
+        if (after > 0){
+            const prev_order = await Order.findById(after);
+            if (prev_order.ordered_date){
+                order_domains.push(['ordered_date', '>=', prev_order.ordered_date])
+                order_domains.push(['id', '<>', after])    
+            }else{
+                order_domains.push(['id', '>', after])
+            }
+        }
+
+        if (Array.isArray(selected) && selected.length > 0){
+            fitler_domains = [['id', 'IN', selected]];
+        }else if (typeof selected == 'object' && selected.domains){
+            fitler_domains = selected.domains;
+        }
+        if (fitler_domains){
+            const warehouses = await this._search(fitler_domains, {order_by: []}, {select: "distinct warehouse"});
+            if (warehouses.length > 1){
+                throw new Error('Dòng đã chọn thuộc các kho khác nhau');
+            }
+            if (warehouses[0].warehouse){
+                order_domains.push(['destination', '=', warehouses[0].warehouse]);
+            }
+        }
+
+        let order = await Order.first(order_domains, {
+            order_by: [ 'ordered_date', 'asc nulls first', 'id', 'asc']
+        });
         if (order){
             const Lia = this.db.getModel('pu.liability.line');
             const Unit = this.db.getModel('res.unit');
@@ -50,7 +80,7 @@ class OEMPackingList extends Model {
             
             const assigned = await SupplierUser.is_assigned(this.user.id, order.supplier);
             if (!assigned){
-                return this.get_next_order(order.id);
+                return this.get_next_order(order.id, selected);
             }
 
             let data = await Order.read([['id', '=', order.id]], {includes: ['owner'], fields: ['*', 'owner.name']});
@@ -89,7 +119,11 @@ class OEMPackingList extends Model {
                     arrived = arrived_cached[cached_key]
                 }else{
                     //truong hop có nhiều dòng hàng về?
-                    arrived = await this.first([['product', '=', line.product], ['qty_available', '>', 0]]);
+                    let domains = [['product', '=', line.product], ['qty_available', '>', 0]];
+                    if (fitler_domains){
+                        domains = domains.concat(fitler_domains);
+                    }
+                    arrived = await this.first(domains);
                 }
                 if (arrived){
                     arrived_cached[cached_key] = arrived;
@@ -123,7 +157,7 @@ class OEMPackingList extends Model {
                     lines,
                 };
             }else{
-                return this.get_next_order(order.id);
+                return this.get_next_order(order.id, selected);
             }
         }else{
             //no order
