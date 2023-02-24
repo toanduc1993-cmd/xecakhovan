@@ -786,11 +786,12 @@ block script
               }
 
               for(let i in self.model.lines.sort((a, b) => b.quantity - a.quantity)) {
-                temp.map(function(e) {
+                for(let j=0; j<temp.length; j++){
+                  let e = temp[i];
                   if(e.product == self.model.lines[i].product
                   && e.price == self.model.lines[i].price
                   && e.discount == self.model.lines[i].discount
-                  && e.quantity_returned > 0) {
+                  && e.quantity_returne > 0) {
                     let line = self.model.lines[i];
                     if (!line.quantity_returned){
                       line.quantity_returned = 0;
@@ -798,10 +799,10 @@ block script
                     if (line.quantity > line.quantity_returned){
                       let changes = Math.min(line.quantity - line.quantity_returned, e.quantity_return);
                       line.quantity_returned += changes;
-                      e.quantity_returned -= changes;
+                      e.quantity_returne -= changes;
                     }
                   }
-                });
+                }
               }
             }).catch(res2 => {
               console.log(res2);
