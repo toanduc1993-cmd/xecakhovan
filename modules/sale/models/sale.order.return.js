@@ -188,21 +188,29 @@ class SaleOrderReturn extends Model {
                 //dot not allow to edit
                 throw new Error("cannot edit");
             }
-            
-            // Validate lines
-            let quantity_returned = 0;
-            for(let i of lines){
-                for(let j of temps){
-                    if(i.product == j.product
-                    && i.price == j.price
-                    && i.discount == j.discount){
-                        quantity_returned += j.quantity_return;
-                    };
-                }
-                if(i.quantity_return > i.quantity - quantity_returned || i.quantity_return <=0){
+            let returned = {}, returning = {};
+            for(let row of temps){
+                let key = `${row.product}-${row.price}-${row.discount}`;
+                if (!returned[key]){ returned[key] = 0 }
+                returned[key] += row.quantity_return;
+            }
+            for(let line of lines){
+                if (line.quantity_return > line.quantity || line.quantity_return <= 0){
                     throw new Error('Invalid quantity_return')
                 }
-                quantity_returned = 0;
+                let key = `${line.product}-${line.price}-${line.discount}`;
+                if (!returning[key]){
+                    returning[key] = {
+                        quantity: 0, quantity_return: 0
+                    }
+                }
+                returning[key].quantity += line.quantity;
+                returning[key].quantity_return += line.quantity_return;
+            }
+            for(let key of Object.keys(returning)){
+                if (returning[key].quantity_return + returned[key] > returning[key].quantity){
+                    throw new Error('Invalid quantity_return')
+                }
             }
             
             if (data.effective_date){
