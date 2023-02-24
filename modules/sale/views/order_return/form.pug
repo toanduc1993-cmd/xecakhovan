@@ -787,7 +787,7 @@ block script
 
               for(let i in self.model.lines.sort((a, b) => b.quantity - a.quantity)) {
                 for(let j=0; j<temp.length; j++){
-                  let e = temp[i];
+                  let e = temp[j];
                   if(e.product == self.model.lines[i].product
                   && e.price == self.model.lines[i].price
                   && e.discount == self.model.lines[i].discount
