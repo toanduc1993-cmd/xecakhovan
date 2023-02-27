@@ -182,6 +182,15 @@ class SaleOrderReturn extends Model {
         //dùng để tính tổng số lượng sản phẩm có thể trả.
         const inv_lines = await InvLine.search([['inventory', '=', data.inventory], ['status', 'IN', [2,3]]]);
 
+        //TODO
+        //hiện đã thêm trường inventory_line_id vào trong dòng trả hàng để
+        //biết chính xác trả cho dòng nào trong phiếu xuất.
+        //nhưng vì các đơn cũ không có thông tin này, nên chưa thể cấu hình
+        //để check logic dựa trên line_id.
+
+        //đợi thêm 1 thời gian nữa, sau khi các đơn trả đều có thông tin
+        //thì sẽ switch cơ chế.
+
         if (!lines) {
             let order = await super.write(data);
             if (order.meta.row_count > 0) {
