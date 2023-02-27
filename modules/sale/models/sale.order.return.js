@@ -164,6 +164,7 @@ class SaleOrderReturn extends Model {
         const PaymentDetail = this.db.getModel('lia.customer.payment_detail');
         const History = this.db.getModel('sale.order.history');
         const Notes = this.db.getModel('res.notes', this.context);
+        const InvLine = this.db.getModel('wh.inventory.line');
         let lines = data.lines;
         if (!data.paid) data.paid = 0;
         data.amount = core.utils.round(data.amount, 2);
@@ -176,6 +177,10 @@ class SaleOrderReturn extends Model {
               {to: 'sale.order.return', by: 'order_return_id', as: 'o'},
             ],
         });
+
+        //lấy dòng đã xuất kho hoặc đã nhận
+        //dùng để tính tổng số lượng sản phẩm có thể trả.
+        const inv_lines = await InvLine.search([['inventory', '=', data.inventory], ['status', 'IN', [2,3]]]);
 
         if (!lines) {
             let order = await super.write(data);
@@ -194,6 +199,15 @@ class SaleOrderReturn extends Model {
                 if (!returned[key]){ returned[key] = 0 }
                 returned[key] += row.quantity_return;
             }
+            for(let line of inv_lines){
+                let key = `${line.product}-${line.price}-${line.discount}`;
+                if (!returning[key]){
+                    returning[key] = {
+                        quantity: 0, quantity_return: 0
+                    }
+                }
+                returning[key].quantity += line.quantity;
+            }
             for(let line of lines){
                 if (line.quantity_return > line.quantity || line.quantity_return <= 0){
                     throw new Error('Invalid quantity_return')
@@ -204,7 +218,6 @@ class SaleOrderReturn extends Model {
                         quantity: 0, quantity_return: 0
                     }
                 }
-                returning[key].quantity += line.quantity;
                 returning[key].quantity_return += line.quantity_return;
             }
             for(let key of Object.keys(returning)){
