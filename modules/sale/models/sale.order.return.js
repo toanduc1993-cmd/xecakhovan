@@ -251,6 +251,7 @@ class SaleOrderReturn extends Model {
                 let order_return = await super.write(data, { _client });
 
                 for (let line of lines) {
+                    line.inventory_line_id = line.id;
                     delete line.updated_at;
                     delete line.created_at;
                     delete line.id;

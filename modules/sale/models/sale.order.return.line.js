@@ -21,6 +21,7 @@ class SaleOrderReturnLine extends Model {
             owner: {datatype: DATATYPES.INTEGER, required, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
             unit: {datatype: DATATYPES.INTEGER, required, label: "Đơn vị tính", relationship: {model: 'res.unit'}},
             inventory: {datatype: DATATYPES.INTEGER, label: 'Phiếu xuất kho', required},
+            inventory_line_id: {datatype: DATATYPES.BIGINT, label: "Inv Line ID"},
         }, db);
     }
 
