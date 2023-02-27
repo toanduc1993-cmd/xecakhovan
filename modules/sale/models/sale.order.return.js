@@ -212,6 +212,9 @@ class SaleOrderReturn extends Model {
                 returning[key].quantity_return += line.quantity_return;
             }
             for(let line of inv_lines){
+                if (line.discount == null){
+                    line.discount = 0;
+                }
                 let key = `${line.product}-${line.price}-${line.discount}`;
                 if (!returning[key]){
                     continue;
