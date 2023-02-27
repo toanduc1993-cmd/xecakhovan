@@ -842,6 +842,12 @@ block script
         //- }
       },
       computed: {
+        order_meta(){
+          if (!this.model.meta){
+            this.model.meta = {has_packing_code: false};
+          }
+          return this.model.meta;
+        },
         sale_price_domains(){
           return this.model.owner;
         },
@@ -1367,6 +1373,9 @@ block script
                 return l;
               })
               res.data.lines = res.data.lines;
+              if (!res.data.meta){
+                res.data.meta = {has_packing_code: false};
+              }
               self.model = res.data;
               if (self.model.discount_rate > 0){
 
