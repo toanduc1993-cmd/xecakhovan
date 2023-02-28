@@ -802,7 +802,7 @@ block script
               }
             }
           }
-          this.execute('pu.order', 'get_price', [product.id, this.model.supplier]).then(res => {
+          this.execute('pu.order', 'get_price', [product.id, this.model.supplier, this.model.owner]).then(res => {
             if (res.body.ok && res.body.result.price){
               let ps = res.body.result;
               for(var l of this.model.lines){
