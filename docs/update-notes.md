@@ -46,5 +46,5 @@ CREATE TABLE tmp_supplier_product AS TABLE product_supplier_product;
 
 ```sql
 INSERT INTO product_supplier_product (product, supplier, price, updated_at, created_at)
-SELECT product, supplier, price, updated_at, created_at FROM tmp_supplier_product
+SELECT product, supplier, price, updated_at, created_at FROM tmp_supplier_product;
 ```

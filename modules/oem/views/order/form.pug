@@ -751,6 +751,8 @@ block script
               edit: false,
             });
           }
+          //fire this event manually to update price.
+          this.product_change({id: item.product, default_uom: item.unit, cogs: item.cogs})
         },
         dlsale_badge(item){
           if (item.qty_base <= item.instock){
