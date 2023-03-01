@@ -31,7 +31,7 @@ class SupplierProduct extends Model {
             //vì unique index coi NULL != NULL
             let exist = await this.first([['product', '=', args.product], ['supplier', '=', args.supplier], ['owner', '=', 'NULL']]);
             if (exist){
-                args.id = exist.id;
+                throw new Error("Sản phẩm đã tồn tại");
             }
         }
         return super.write(args, options);
@@ -69,7 +69,7 @@ class SupplierProduct extends Model {
         let count = 0;
         try {
             for(let m of map){
-                await this.remove(['id', '=', m.id]);
+                await this.remove([['id', '=', m.id]]);
                 count++;
             }    
         } catch (error) {

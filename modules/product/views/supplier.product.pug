@@ -65,6 +65,10 @@ block main
   el-dialog(:visible.sync="fdialog.visible", :title="fdialog.title")
     .kt-form
       .form-group.row
+        label.col-2.col-form-label Chủ hàng
+        .col-10
+          model-select(model='wh.storer', label="name", v-model="fdialog.form.owner")
+      .form-group.row
         label.col-2.col-form-label Sản phẩm
         .col-10
           model-search(model='product', label="display_name", v-model="fdialog.form.product")
@@ -93,7 +97,7 @@ block script
         fdialog: {visible: false, title:"Thêm sản phẩm", form: {}},
         options: {
           includes: ['product', 'owner'],
-          fields: ['product.id', 'product.code', 'product.name', 'price', 'owner.name']
+          fields: ['*', 'product.id', 'product.code', 'product.name', 'price', 'owner.name']
         },
         domains: [['supplier', '=', #{supplier}]],
         search_fields: ['product.code', 'product.name'],
@@ -104,7 +108,7 @@ block script
       methods: {
         create: function(){
           this.fdialog.title = "Thêm sản phẩm";
-          this.fdialog.form = { supplier: this.supplier_id, price: 0, product: 0 };
+          this.fdialog.form = { supplier: this.supplier_id, price: 0, product: 0, owner: null };
           this.fdialog.visible = true;
         },
         save: function(){
@@ -121,7 +125,7 @@ block script
         },
         edit: function(item){
           this.fdialog.title = "Cập nhật thông tin";
-          this.fdialog.form = { supplier: this.supplier_id, price: item.price, product: item.product_id};
+          this.fdialog.form = { id: item.id, supplier: this.supplier_id, price: item.price, product: item.product_id, owner: item.owner};
           this.fdialog.visible = true;
         },
         _export: function(){
@@ -129,7 +133,7 @@ block script
         },
         remove: function(){
           let selected = this.$refs.vehicles.selected().map(i => {
-            return {product: i.product_id, supplier: this.supplier_id}
+            return {id: i.id, product: i.product_id, supplier: this.supplier_id}
           });
           this.$execute(this.modelId, 'delete_list', [selected], {confirm: {}}).then(res => {
             if (res == undefined){
