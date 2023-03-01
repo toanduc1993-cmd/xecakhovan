@@ -24,7 +24,7 @@ const arr = {
     MANAGE_PRICE_HISTORY: {text: "Quản lý lịch sử giá", id: "product_write_price_history"},
 
     VIEW_ALL_SUPPLIER: {text: "Xem tất cả nhà cung cấp", id: "product_supplier_all"},
-    VIEW_ALL_STORER: {text: "Xem tất cả nhà cung cấp", id: "wh_all_storer"}, //same value with module warehouse
+    VIEW_ALL_STORER: {text: "Xem tất cả chủ hàng", id: "wh_all_storer"}, //same value with module warehouse
 };
 
 module.exports = arr;

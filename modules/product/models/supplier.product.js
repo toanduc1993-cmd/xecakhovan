@@ -39,6 +39,7 @@ class SupplierProduct extends Model {
     async search(domains, options={}){
         let d = domains || [];
         if (!this._user_can(auth.VIEW_ALL_STORER)){
+            d = d.slice(0); //clone array
             if (!options.joins) options.joins = [];
             let join = options.joins.find(j => j.as == 'owneruser');
             if (!join){
