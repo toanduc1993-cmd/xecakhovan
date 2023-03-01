@@ -42,7 +42,7 @@ class SupplierProduct extends Model {
             if (!options.joins) options.joins = [];
             let join = options.joins.find(j => j.as == 'owneruser');
             if (!join){
-                options.joins.push({to: 'wh.storer.user', as: 'owneruser', by: 'owner', column: 'owner'})
+                options.joins.push({to: 'wh.storer.user', as: 'owneruser', by: 'owner', column: 'storer'})
             }
             d.push('|')
             d.push(['owneruser.party', '=', this.user.party_id]);
