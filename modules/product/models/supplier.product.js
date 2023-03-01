@@ -24,13 +24,18 @@ class SupplierProduct extends Model {
         }
     }
 
-    // async write(args, options){
-    //     options = options || {};
-    //     options.return = false;
-    //     let count = await this.count([['product', '=', args.product], ['supplier', '=', args.supplier]]);
-    //     args._update = count > 0;
-    //     return super.write(args, options);
-    // }
+    async write(args, options){
+        options = options || {};
+        if (!args.id && !args.owner){
+            //nếu tạo mới mà khong có owner thì check thủ công.
+            //vì unique index coi NULL != NULL
+            let exist = await this.first([['product', '=', args.product], ['supplier', '=', args.supplier], ['owner', '=', 'NULL']]);
+            if (exist){
+                args.id = exist.id;
+            }
+        }
+        return super.write(args, options);
+    }
     async search(domains, options={}){
         let d = domains || [];
         if (!this._user_can(auth.VIEW_ALL_STORER)){
