@@ -128,7 +128,6 @@ class SaleOrder extends Model {
             received: {datatype: DATATYPES.FLOAT, label: 'Đã thu', default: 0},
             cod_amount: {datatype: DATATYPES.FLOAT, label: 'Giá trị COD', default: 0},
             promotion_status: {datatype: DATATYPES.INTEGER, label: 'TTKM', default: 0},
-
             meta: {datatype: DATATYPES.JSON, label: "Meta"},
         }, db);
         this.STATUS = status;
@@ -440,6 +439,13 @@ class SaleOrder extends Model {
             shipping_address: data.shipping_address,
             shipping_name: data.shipping_name,
         }
+        const Hashtag = this.db.getModel('sys.hashtag');
+        Hashtag.process(data.notes, {
+            oid: `sale.order:${data.id}`,
+            meta: {
+                url: {name: 'sale-orders-form', params: {id: data.id}}
+            }
+        });
         return super.write(allow_changes, options);
     }
 
@@ -495,10 +501,11 @@ class SaleOrder extends Model {
             _client.release();
         }
     }
-    async write(data, options){
+    async write(data, options={}){
         const Line = this.db.getModel('sale.order.line', this.context);
         const Sequence = this.db.getModel('res.sequence', this.context);
         const StorerUser = this.db.getModel('wh.storer.user', this.context);
+        const Hashtag = this.db.getModel('sys.hashtag');
         const Product = this.db.getModel('product');
 
         let lines = data.lines.filter(l => l.quantity > 0).map(l => {
@@ -537,10 +544,12 @@ class SaleOrder extends Model {
             data.invoice_issued = false;
         }
         //kiem tra bang gia
-        const SalePrice = this.db.getModel('sale.price');
-        let is_sale_price_ok = await SalePrice.is_available(data.sale_price, data.owner);
-        if (!is_sale_price_ok){
-            throw new Error('E500: Vui lòng chọn bảng giá còn hạn sử dụng');
+        if (options._allow_expired_sale_price !== true){
+            const SalePrice = this.db.getModel('sale.price');
+            let is_sale_price_ok = await SalePrice.is_available(data.sale_price, data.owner);
+            if (!is_sale_price_ok){
+                throw new Error('E500: Vui lòng chọn bảng giá còn hạn sử dụng');
+            }
         }
 
         if (!(await StorerUser.has_access(data.owner))){
@@ -560,7 +569,7 @@ class SaleOrder extends Model {
 
         //tính lại total_cost vì sau khi áp dụng km thì giá trị này có thể thay đổi.
         data.total_cost = this._calc_cost(lines);
-        if (data.discount_rate >= 0){
+        if (data.discount_rate > 0){
             data.discount = data.total_cost * utils.round(data.discount_rate / 100, DISCOUNT_PRECISION);
         }else if (!data.discount){
             data.discount = 0;
@@ -601,6 +610,14 @@ class SaleOrder extends Model {
             let lines_changed = false;
             let _client = options._client;
             let order = await super.write(data, {_client});
+            await Hashtag.process(data.notes, {
+                oid: `sale.order:${order.id}`,
+                meta: {
+                    url: {name: 'sale-orders-form', params: {id: order.id}}
+                },
+                _client,
+            })
+
             for(let line of should_removed){
                 await Line.remove([['id', '=', line]], {_client});
             }
@@ -653,6 +670,13 @@ class SaleOrder extends Model {
                 //start transaction
                 await _client.query("BEGIN");
                 let order = await super.write(data, {_client});
+                await Hashtag.process(data.notes, {
+                    oid: `sale.order:${order.id}`,
+                    meta: {
+                        url: {name: 'sale-orders-form', params: {id: order.id}}
+                    },
+                    _client,
+                })
                 for(let line of should_removed){
                     await Line.remove([['id', '=', line]], {_client});
                 }
@@ -1106,14 +1130,19 @@ class SaleOrder extends Model {
 
         let _client = opts._client || (await this.pool.connect());
         try{
-            await _client.query("BEGIN");
+            await _client.query("BEGIN");           
             let inv = await Inventory.write({
                 owner: order.owner,
                 reference: order.code,
                 notes: order.notes,
                 destination: blackhole,
                 source: opts.source,
+                meta: order.meta,
                 lines: lines.map(l => {
+                let meta = {}; 
+                if (l.meta) {
+                    meta.packing_code = l.meta.packing_code
+                    }
                   return {
                       status: 1, 
                       product: l.product, 
@@ -1122,6 +1151,7 @@ class SaleOrder extends Model {
                       price: l.price,
                       order_line_id: l.order_line_id,
                       issue_code: SalePromo.to_issue_code(l.promotion_status),
+                      meta: meta
                     }
                 }),
                 type: 20,

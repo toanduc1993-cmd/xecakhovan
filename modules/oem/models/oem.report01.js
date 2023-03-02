@@ -14,6 +14,7 @@ class OEMReport01 extends Model {
             product: {relationship: {model: 'product'}, label: "Sản phẩm"},
             unit: {relationship: {model: 'res.unit'}, label: "Đơn vị"},
             quantity: {datatype: DATATYPES.INTEGER, label: "Số lượng"},
+            qty_remain: {datatype: DATATYPES.INTEGER, label: "Số lượng còn lại (DVCB)"},
             qty_received_base: {datatype: DATATYPES.INTEGER, label: "Số lượng nhập"},
         }, db);
     }
@@ -23,13 +24,18 @@ class OEMReport01 extends Model {
             l.order_id as order_id,
             l.product as product,
             l.unit as unit,
-            SUM(l.quantity) as quantity,    
-            COALESCE(SUM(invl.qty_approved), 0) AS qty_received_base
+            SUM(l.quantity) as quantity, 
+            COALESCE(SUM(invl.qty_approved), 0) AS qty_received_base,
+            SUM(l.qty_base - COALESCE(invl.qty_approved, 0)) as qty_remain
         FROM pu_order_line AS l
-        LEFT JOIN wh_inventory_line as invl ON invl.order_line_id = l.id AND invl.status = 3
-        LEFT JOIN wh_inventory AS inv ON invl.inventory = inv.id AND inv.type = 15
+        LEFT JOIN 
+            (SELECT pl.purchase_order, il.order_line_id, SUM(il.qty_approved) as qty_approved FROM wh_inventory_line il
+            JOIN pu_liability pl ON pl.inventory = il.inventory
+            WHERE il.status=3 GROUP BY pl.purchase_order, il.order_line_id)
+            AS invl ON invl.order_line_id = l.id
         GROUP BY l.order_id, l.product, l.unit`;
     }
+
     async init(){
         return this.pool.query('CREATE VIEW ' + this._view_sql());
     }

@@ -368,101 +368,107 @@ class PurchaseOrderReturn extends Model {
         return lines.filter(l => l.qty_max > l.qty_returned);
     }
     async write(data, options) {
-        const Line = this.db.getModel('pu.order.return.line', this.context);
-        const Sequence = this.db.getModel('res.sequence', this.context);
-        const PurchaseOrder = this.db.getModel('pu.order');
+        try{
+            const Line = this.db.getModel('pu.order.return.line', this.context);
+            const Sequence = this.db.getModel('res.sequence', this.context);
+            const PurchaseOrder = this.db.getModel('pu.order', this.context);
 
-        let current_lines = []
-        if (data.id) {
-            delete data.code;
-            delete data.created_by;
-            let o = await this.findById(data.id);
-            if (o.status != status.DRAFT) {
-                throw new Error('Không thể cập nhật ở trạng thái hiện tại');
+            let current_lines = []
+            if (data.id) {
+                delete data.code;
+                delete data.created_by;
+                let o = await this.findById(data.id);
+                if (o.status != status.DRAFT) {
+                    throw new Error('Không thể cập nhật ở trạng thái hiện tại');
+                }
+                current_lines = await Line.search([['order_return_id', '=', data.id]]);
+            } else {
+                data.code = await Sequence.gen('pu.order.return.seq', data);
+                data.created_by = this.user.username;
             }
-            current_lines = await Line.search([['order_return_id', '=', data.id]]);
-        } else {
-            data.code = await Sequence.gen('pu.order.return.seq', data);
-            data.created_by = this.user.username;
-        }
-        let lines = data.lines.filter(l => l.quantity > 0 && l.quantity_return > 0);
-        let {to_remove} = prepare_lines(lines, current_lines);
+            let lines = data.lines.filter(l => l.quantity > 0 && l.quantity_return > 0);
+            let {to_remove} = prepare_lines(lines, current_lines);
 
-        //validate lines.
-        let returned_lines = await this.count_returned(data.inventory);
-        for(let line of lines){
-            let rl = returned_lines.find(l => l.id == line.line);
-            if (!rl){
-                throw new Error('Invalid line');
-            }
-            if (line.quantity_return + rl.quantity > rl.qty_max){
-                throw new Error('Số lượng trả lại vượt quá số lượng gốc');
-            }
-            if (line.unit != rl.unit){
-                throw new Error('Sai đơn vị tính');
-            }
-        }
-        let sub_total = lines.reduce((prev, item) => {
-            if (item.discount_rate > 0){
-                item.discount = round(item.discount_rate * item.price / 100, 2);
-            }
-            return prev + (item.quantity_return * (item.price - item.discount) * (1 + item.vat / 100));
-        }, 0)
-        let sub_thu = data.fee.filter(fee => fee.category == 'TH-TK00001').reduce((prev, item) => {
-            return prev + item.amount;
-        }, 0);
-        let sub_chi = data.fee.filter(fee => fee.category == 'TH-CK00001').reduce((prev, item) => {
-            return prev + item.amount;
-        }, 0);
-        data.amount = round(sub_total + sub_thu - sub_chi, 2);
-
-        let po = await PurchaseOrder.findById(data.order_id);
-        //TODO
-        // + check has owner permission
-        // + check inventory
-        data.owner = po.owner;
-        data.supplier = po.supplier;
-        //old code compatible. should be removed.
-        data.order_code = po.code;
-
-
-        let _client = await this.pool.connect();
-        try {
-            //start transaction
-            await _client.query("BEGIN");
-            let order = await super.write(data, { _client });
-            for(let line of to_remove){
-                await Line.remove([['id', '=', line]], {_client});
-            }
+            //validate lines.
+            let returned_lines = await this.count_returned(data.inventory);
             for(let line of lines){
-                line.order_return_id = order.id;
-                line.owner = data.owner;
-                line.order_id = data.order_id;//might remove this
-                await Line.write(line, {_client});
-            }
-            if (data.fee) {
-                const Fee = this.db.getModel('pu.order.return.fee');
-                let db_fee = await Fee.search([['order_return_id', '=', order.id]]);
-                let {to_remove, lines} = prepare_lines(data.fee, db_fee);
-                for (let r of to_remove) {
-                    await Fee.remove([['id', '=', r]], { _client });
+                let rl = returned_lines.find(l => l.id == line.line);
+                if (!rl){
+                    throw new Error('Invalid line');
                 }
-                for (let r of lines) {
-                    r.order_return_id = order.id;
-                    await Fee.write(r, { _client });
+                if (line.quantity_return + rl.quantity > rl.qty_max){
+                    throw new Error('Số lượng trả lại vượt quá số lượng gốc');
+                }
+                if (line.unit != rl.unit){
+                    throw new Error('Sai đơn vị tính');
                 }
             }
-            await _client.query("COMMIT");
-            _client.emit('committed');
-            if (order.meta.row_count > 0) {
-                this.db.log(this.user.username, order.meta.is_update ? 'cập nhật' : 'tạo mới', 'pu.order.return', data, order.id);
+            let sub_total = lines.reduce((prev, item) => {
+                if (item.discount_rate > 0){
+                    item.discount = round(item.discount_rate * item.price / 100, 2);
+                }
+                return prev + (item.quantity_return * (item.price - item.discount) * (1 + item.vat / 100));
+            }, 0)
+            let sub_thu = data.fee.filter(fee => fee.category == 'TH-TK00001').reduce((prev, item) => {
+                return prev + item.amount;
+            }, 0);
+            let sub_chi = data.fee.filter(fee => fee.category == 'TH-CK00001').reduce((prev, item) => {
+                return prev + item.amount;
+            }, 0);
+            data.amount = round(sub_total + sub_thu - sub_chi, 2);
+
+            let po = await PurchaseOrder.findById(data.order_id);
+            //TODO
+            // + check has owner permission
+            // + check inventory
+            data.owner = po.owner;
+            data.supplier = po.supplier;
+            //old code compatible. should be removed.
+            data.order_code = po.code;
+
+
+            let _client = await this.pool.connect();
+            try {
+                //start transaction
+                await _client.query("BEGIN");
+                let order = await super.write(data, { _client });
+                for(let line of to_remove){
+                    await Line.remove([['id', '=', line]], {_client});
+                }
+                for(let line of lines){
+                    line.order_return_id = order.id;
+                    line.owner = data.owner;
+                    line.order_id = data.order_id;//might remove this
+                    await Line.write(line, {_client});
+                }
+                if (data.fee) {
+                    const Fee = this.db.getModel('pu.order.return.fee');
+                    let db_fee = await Fee.search([['order_return_id', '=', order.id]]);
+                    let {to_remove, lines} = prepare_lines(data.fee, db_fee);
+                    for (let r of to_remove) {
+                        await Fee.remove([['id', '=', r]], { _client });
+                    }
+                    for (let r of lines) {
+                        r.order_return_id = order.id;
+                        await Fee.write(r, { _client });
+                    }
+                }
+                await _client.query("COMMIT");
+                _client.emit('committed');
+                if (order.meta.row_count > 0) {
+                    this.db.log(this.user.username, order.meta.is_update ? 'cập nhật' : 'tạo mới', 'pu.order.return', data, order.id);
+                }
+                return order;
+            } catch (e) {
+                this.log.error({stack: e.stack, msg: e.message}, 'cannot create return order');
+                await _client.query("ROLLBACK");
+                throw new Error('Lỗi khi tạo đơn trả hàng');
+            } finally {
+                _client.release();
             }
-            return order;
-        } catch (e) {
-            await _client.query("ROLLBACK");
-            throw e;
-        } finally {
-            _client.release();
+        }catch(e){
+            this.log.error({stack: e.stack, msg: e.message}, 'cannot create return order');
+            throw new Error('Lỗi khi tạo đơn trả hàng');
         }
     }
     async read(data, options){
@@ -507,7 +513,7 @@ class PurchaseOrderReturn extends Model {
         const Order = this.db.getModel("pu.order", this.context);
         const TpOrder = this.db.getModel("tp.order", this.context);
         const Warehouse = this.db.getModel("wh.warehouse", this.context);
-        const Supplier = this.db.getModel('product.supplier');
+        const Supplier = this.db.getModel('product.supplier', this.context);
         const OrderInv = this.db.getModel("pu.order.return.inventory", this.context);
         const OrderReturnLine = this.db.getModel("pu.order.return.line", this.context);
 

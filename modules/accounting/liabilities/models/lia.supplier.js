@@ -63,6 +63,12 @@ class LiaLiabilities extends Model {
             opts.joins.push({to: 'supplier.user', as: 'su', by: 'supplier', column: 'supplier'});
             domains.push(['su.user_id', '=', this.user.id]);
         }
+        const Storer = this.db.getModel('wh.storer');
+        if (!Storer.can_user_view_all(this.user)){
+            if (!opts.joins) opts.joins = [];
+            opts.joins.push({to: 'wh.storer.user', as: 'owneruser', by: 'owner', column: 'storer'});
+            domains.push(['owneruser.party', '=', this.user.party_id]);
+        }
         return super._search(domains, opts, extra);
     }
 }

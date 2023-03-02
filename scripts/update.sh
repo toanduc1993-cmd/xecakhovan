@@ -1,14 +1,15 @@
 #!/bin/bash
 set -euo pipefail
 IFS=$'\n\t'
-#how to make this run for Dev environment only?
-
+#branch must be prod for production env.
 BRANCH=$1
 SYNC_DB=${2-false}
+RELOAD=${3-""}
 
-if [ -z $BRANCH ]; then
-    echo "no branch"
-    exit 1
+source ~/.lilogrc
+
+if [ $SA_CONFIG == "live" ]; then
+    BRANCH="prod"
 fi
 
 echo "Update code from $BRANCH"
@@ -20,6 +21,7 @@ if [ $SYNC_DB == "true" ]; then
     node scripts/setup.js db --sync
 fi
 
-echo  "Reloading"
-
-pm2 reload lilog
+if [ -n "$RELOAD" ]; then
+    echo "Reload $RELOAD"
+    pm2 reload $RELOAD
+fi

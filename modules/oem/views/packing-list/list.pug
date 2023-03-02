@@ -57,6 +57,7 @@ block main
                             input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
                             span
                         th(is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
+                        th Kho nhập 
                         th Ngày bốc hàng
                         th() Sản phẩm 
                         th() Số lượng 
@@ -69,6 +70,7 @@ block main
                             input(type="checkbox", v-model="item.selected")
                             span
                         td() {{item.code}}
+                        td {{item.warehouse_name}}
                         td {{item.picked_date | date}}
                         td() {{item.product_code}}.{{item.product_name}}
                         td() {{item.quantity | number}}
@@ -213,6 +215,10 @@ block main
               .col-lg-9
                 model-select.form-control(model="product", :domains="dladd.product", method="get_units", label="name", v-model="dladd.unit")
             .form-group.row
+              label.col-lg-3.col-form-label Kho nhập
+              .col-lg-9
+                model-select.form-control(model="wh.warehouse", label="name", v-model="dladd.warehouse")
+            .form-group.row
               label.col-lg-3.col-form-label Ngày bốc hàng
               .col-lg-9
                 date-picker(v-model="dladd.picked_date")
@@ -237,8 +243,8 @@ block script
       data: {
         busy: false,
         options: {
-          includes: ['product', 'unit'],
-          fields: ['*', 'product.code', 'product.name', 'unit.display_name'],
+          includes: ['product', 'unit', 'warehouse'],
+          fields: ['*', 'product.code', 'product.name', 'unit.display_name', 'warehouse.name'],
         },
         domains: [['qty_available', '>', 0]],
         search_fields: ['code', 'product.code', 'product.name'],
@@ -285,8 +291,24 @@ block script
             }
           })
         },
-        get_next_order(){
-          this.$execute('oem.packing-list', 'get_next_order', []).then(res => {
+        get_next_order(start=0){
+          //get selected lines
+          let selected = false;
+          if (this.$refs.datasource.all_checked){
+            selected = {
+              domains: this.domains
+            };
+          }else{
+            let rows = this.$refs.datasource.selected();
+            if (rows.find((row, idx, arr) => {
+              return arr[idx+1] && row.warehouse != arr[idx+1].warehouse
+            })){
+              return toastr.error('Hàng chọn thuộc các kho khác nhau');
+            }else{
+              selected = rows.map(r => r.id);
+            }
+          }
+          this.$execute('oem.packing-list', 'get_next_order', [start, selected]).then(res => {
             if (res.body.ok){
               if (res.body.result == null){
                  toastr.error('Không có đơn hàng có thể yêu cầu nhập kho');

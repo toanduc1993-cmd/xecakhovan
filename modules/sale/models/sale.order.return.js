@@ -164,6 +164,7 @@ class SaleOrderReturn extends Model {
         const PaymentDetail = this.db.getModel('lia.customer.payment_detail');
         const History = this.db.getModel('sale.order.history');
         const Notes = this.db.getModel('res.notes', this.context);
+        const InvLine = this.db.getModel('wh.inventory.line');
         let lines = data.lines;
         if (!data.paid) data.paid = 0;
         data.amount = core.utils.round(data.amount, 2);
@@ -177,6 +178,19 @@ class SaleOrderReturn extends Model {
             ],
         });
 
+        //lấy dòng đã xuất kho hoặc đã nhận
+        //dùng để tính tổng số lượng sản phẩm có thể trả.
+        const inv_lines = await InvLine.search([['inventory', '=', data.inventory], ['status', 'IN', [2,3]]]);
+
+        //TODO
+        //hiện đã thêm trường inventory_line_id vào trong dòng trả hàng để
+        //biết chính xác trả cho dòng nào trong phiếu xuất.
+        //nhưng vì các đơn cũ không có thông tin này, nên chưa thể cấu hình
+        //để check logic dựa trên line_id.
+
+        //đợi thêm 1 thời gian nữa, sau khi các đơn trả đều có thông tin
+        //thì sẽ switch cơ chế.
+
         if (!lines) {
             let order = await super.write(data);
             if (order.meta.row_count > 0) {
@@ -188,21 +202,38 @@ class SaleOrderReturn extends Model {
                 //dot not allow to edit
                 throw new Error("cannot edit");
             }
-            
-            // Validate lines
-            let quantity_returned = 0;
-            for(let i of lines){
-                for(let j of temps){
-                    if(i.product == j.product
-                    && i.price == j.price
-                    && i.discount == j.discount){
-                        quantity_returned += j.quantity_return;
-                    };
-                }
-                if(i.quantity_return > i.quantity - quantity_returned || i.quantity_return <=0){
+            let returned = {}, returning = {};
+            for(let row of temps){
+                let key = `${row.product}-${row.price}-${row.discount}`;
+                if (!returned[key]){ returned[key] = 0 }
+                returned[key] += row.quantity_return;
+            }
+            for(let line of lines){
+                if (line.quantity_return > line.quantity || line.quantity_return <= 0){
                     throw new Error('Invalid quantity_return')
                 }
-                quantity_returned = 0;
+                let key = `${line.product}-${line.price}-${line.discount}`;
+                if (!returning[key]){
+                    returning[key] = {
+                        quantity: 0, quantity_return: 0
+                    }
+                }
+                returning[key].quantity_return += line.quantity_return;
+            }
+            for(let line of inv_lines){
+                if (line.discount == null){
+                    line.discount = 0;
+                }
+                let key = `${line.product}-${line.price}-${line.discount}`;
+                if (!returning[key]){
+                    continue;
+                }
+                returning[key].quantity += line.quantity;
+            }
+            for(let key of Object.keys(returning)){
+                if (returning[key].quantity_return + returned[key] > returning[key].quantity){
+                    throw new Error('Invalid quantity_return')
+                }
             }
             
             if (data.effective_date){

@@ -76,4 +76,4 @@ if [ $GIT_PUSH == "true" ]; then
 fi 
 
 echo "================ Update on $TARGET ================"
-ssh ipcoms@devtest "cd /home/ipcoms/liberico-logistics; bash ./scripts/update.sh $BRANCH $SYNC_DATABASE"
+ssh devtest "cd /home/iptech/apps/lilog; bash ./scripts/update.sh $BRANCH $SYNC_DATABASE"

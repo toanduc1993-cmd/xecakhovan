@@ -17,6 +17,7 @@ const DATATYPES = {
     FLOAT12: "FLOAT(12)",
     FLOAT: "FLOAT",
     JSON: "JSON",
+    JSONB: "JSONB",
     PERCENT: "NUMERIC(4,2)",
     DECIMAL: "NUMERIC(12,2)",
     TSVECTOR: "TSVECTOR",
@@ -74,6 +75,22 @@ class Model extends EventEmitter {
                 this.selectable = this.selectable.concat(fields.map(f => c + "." + f))
             }
         }
+    }
+
+    compare(b){
+        if (this._depends_on && this._depends_on.includes(b.name)){
+            return -1;
+        }
+        if (b._depends_on && b._depends_on.includes(this.name)){
+            return 1;
+        }
+        if (this._depends_on && !b._depends_on){
+            return -1;
+        }
+        if (b._depends_on && !this._depends_on){
+            return 1;
+        }
+        return  0;
     }
 
     importable_fields() {
@@ -500,6 +517,7 @@ class Model extends EventEmitter {
                 continue;
             }
             switch (field.datatype) {
+                case DATATYPES.BIG_SERIAL:
                 case DATATYPES.SERIAL: continue; break;
                 case DATATYPES.SMALLINT:
                 case DATATYPES.INTEGER:
@@ -543,6 +561,76 @@ class Model extends EventEmitter {
             }
             if (field.pk && (raw === undefined || raw === "" || raw === null)) {
                 throw new Error(`"${label}" là bắt buộc.`);
+            }
+        }
+    }
+
+    async _upsert(args, options={}) {
+        let self = this;
+        delete args.created_at;
+        delete args.updated_at;
+        let sql = {
+            text: "", values: []
+        }
+        //validate like it is an update.
+        this.validate(args, false);
+
+        function to_value(id){
+            let field = self.fields[id];
+            let val = args[id];
+            if ((field.datatype == DATATYPES.JSON || field.datatype == DATATYPES.JSONB) && typeof val == 'object'){
+                return JSON.stringify(val)
+            }
+            return val;
+        }
+
+        //insert sql
+        args.created_at = new Date();
+        args.updated_at = args.created_at;
+        let fields = Object.keys(args).filter(f => self.columns.includes(f));
+        sql.values = fields.map(to_value);
+        let params = fields.map((f, i) => '$' + (i + 1));
+        
+        //khong update id va created_at
+        let update_columns = options.update_columns || fields.filter(f => f != 'id' && f != 'created_at'); 
+
+        let update_set = update_columns.map(f => `${f}=$${fields.indexOf(f) + 1}`);
+        let update_sql = `UPDATE SET ${update_set}`;
+        if (update_columns.length <= 0){
+            update_sql = 'NOTHING';
+        }
+        
+        //TODO: build primary key list
+        let pkey = this.primaryKeys.join(',')
+        sql.text = `INSERT INTO ${this.tableName} (${fields.join(',')}) VALUES (${params.join(',')}) ON CONFLICT (${pkey}) DO ${update_sql}`;
+        
+        let returning = pkey;
+        if (options.return !== undefined) {
+            returning = options.return;
+        }
+        if (options.return !== false) {
+            sql.text += ' RETURNING (xmax = 0) as inserted,' + returning;
+        }
+        let result;
+        //trace id? how?
+        this.log.debug(sql, "sql");
+
+        if (options._client) {
+            result = await options._client.query(sql);
+        } else {
+            result = await this.pool.query(sql);
+        }
+        if (result.rowCount == 0) {
+            return false;
+        }
+        //at this point, we successfully upsert
+        let first_row = result.rows[0] || {};
+        return {
+            id: first_row.id,
+            meta: {
+                row_count: result.rowCount,
+                is_update: !first_row.inserted,
+                changed: ['*']
             }
         }
     }
@@ -701,7 +789,7 @@ class Model extends EventEmitter {
                 result.meta.is_update ? 'cập nhật' : 'tạo mới', 
                 this.name, 
                 args, 
-                result.id || 0);
+                isNaN(result.id) ? 0 : result.id);
         }
         return result;
     }
@@ -720,6 +808,7 @@ class Model extends EventEmitter {
             _protected = `id > ${this.PROTECT_ID_BELOW} AND `;
         }
         sql.text = `DELETE FROM ${this.tableName} WHERE ${_protected} ${sql.text}`;
+        this.log.debug({sql}, `remove ${this.tableName}`);
         let result;
         if (options && options._client) {
             result = await options._client.query(sql);

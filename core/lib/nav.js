@@ -62,6 +62,10 @@ NavBuilder.prototype.register = function(menu){
     }
 }
 
+NavBuilder.prototype.insert = function(pos, menu){
+    this.pages.splice(pos, 0, menu);
+}
+
 NavBuilder.prototype.build = function(req){
     return this.build_pages(this.pages, req);
 }

@@ -1,0 +1,72 @@
+script(type="text/x-template", id="tpl_notesBox")
+  div(style="position: relative;")
+    textarea.form-control(type='text', ref="textbox", v-model="val", rows="5", @input="onchange")
+    div(class="dropdown-menu" id="menu", ref="mentionbox")
+      
+script.
+  Vue.component('notesBox', {
+    template: '#tpl_notesBox',
+    props: {
+      value: {type: String},
+    },
+    data: function(){
+      return {
+        busy: false,
+        val: this.value,
+      }
+    },
+    watch: {
+      value: function(v){
+        if (v != this.val){
+          this.val = v;
+        }
+      }
+    },
+    mounted: function(){
+      new Mentionify(
+        this.$refs.textbox, 
+        this.$refs.mentionbox, 
+        {
+          resolve: this.search,
+          replace: (user, trigger) => user,
+          menuItem: this.menuItem,
+          set: this.update_content,
+          trigger: '#'
+        })
+    },
+    methods: {
+      menuItem(user, setItem, selected){
+        const div = document.createElement('a')
+        div.setAttribute('role', 'option')
+        div.className = 'dropdown-item'
+        if (selected) {
+          div.classList.add('active')
+          div.setAttribute('aria-selected', '')
+        }
+        div.textContent = `${user}`
+        div.onclick = setItem
+        return div
+      },
+      execute(model, method, args){
+        return this.$http.post(resources.EXECUTE, {model, method, args});
+      },
+      update_content(c){
+        this.val = c;
+        this.onchange();
+      },
+      onchange(){
+        this.$emit('input', this.val);
+      },
+      async search(prefix){
+        let res = await this.execute('sys.hashtag', 'suggest', [ prefix ]);
+        if (res.body.ok){
+          let tags = res.body.result;
+          if (tags.length < 1){
+            tags = ['#'+prefix]
+          }
+          return tags;
+        }
+        return [];
+      },
+    }
+  })

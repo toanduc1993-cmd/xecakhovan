@@ -63,8 +63,10 @@ block main
                             input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
                             span
                         th(is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
+                        th Loại
                         th(is="sorting-cell", title="Mã tham chiếu", field="reference", @sorting="data.sort")
                         th() Chủ hàng 
+                        th(is="sorting-cell", title="Kho nhập", field="destination", @sorting="data.sort")
                         th() Nhà cung cấp
                         th(is="sorting-cell", title="PTTT", field="payment_method", @sorting="data.sort")
                         th() Ghi chú
@@ -88,9 +90,10 @@ block main
                             span
                         td()
                           a(:href="url(item)") {{item.code}} 
-                          span / {{item.type}}
+                        td() {{type_label(item.type)}}
                         td() {{item.reference}}
                         td() {{item.owner_name}}
+                        td {{item.destination_name}}
                         td() {{item.supplier_name}}
                         td() {{item.payment_method_text}}
                         td() {{item.notes}}
@@ -125,8 +128,8 @@ block script
       data: {
         busy: false,
         options: {
-          includes: ['owner', 'supplier'],
-          fields: ['pu_order.*', 'owner.name', 'supplier.name'],
+          includes: ['owner', 'supplier', 'destination'],
+          fields: ['pu_order.*', 'owner.name', 'supplier.name', 'destination.name'],
           get_return_orders: true,
           get_columns: true,
         },
@@ -195,6 +198,14 @@ block script
         edit: function(item){
           location.href = '#{url("oem-orders-form")}?id=' + item.id;
         },
+        type_label(item){
+          switch(item) {
+            case "OEM_MATERIALS": 
+              return "Mua vật tư"; 
+            case "OEM": 
+              return "Mua thành phẩm"; 
+          }
+        },        
         do_return(){
           let selected = this.$refs.datasource.selected();
           if (selected.length != 1){

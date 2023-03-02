@@ -155,6 +155,7 @@ block main
                         span
                     th(style="min-width: 100px;") Trạng thái
                     th.editable(v-if="editable && recordId > 0")
+                    th(rowspan="2" style="min-width: 150px;" v-if ="model.meta.has_packing_code") Mã đóng gói                                  
                     th(style="min-width: 230px;") Sản phẩm
                     th(colspan=2, style="min-width: 120px;") Dự kiến 
                     th Xác nhận
@@ -185,6 +186,7 @@ block main
                         a.custom-link(:href="url_product(item.product)", target="_blank")
                           span#basic-addon2.input-group-text
                             i.la.la-search
+                    td(v-if ="model.meta.has_packing_code") {{item.meta.packing_code}}                                               
                     td.editable(v-if="editable")
                       model-search(model="product", v-model="item.product", label="display_name", @change="product_change")
                     td.editable(v-if="editable")
@@ -239,7 +241,8 @@ block main
                     td 
                       span(:class='{"kt-font-success": item.status==3, "kt-font-warning": item.status==2, "kt-font-info": item.status==11}') {{_line_status(item)}}
                     td(v-if="editable && recordId > 0")
-                    td 
+                    td(v-if ="model.meta.has_packing_code") {{item.meta.packing_code}} 
+                    td
                       span(v-show="!item.product_salable").kt-badge.kt-badge--warning.kt-badge--inline.kt-badge--pill.kt-badge--rounded Ngừng kinh doanh
                       a(:href="url_product(item.product)", target="_blank")  {{item.product_code}} - {{item.product_name}} 
                     td.text-right {{ $fn.format.number(item.quantity, '0,0.00')}}
@@ -280,6 +283,11 @@ block main
                 tr 
                   td Tổng giá trị
                   td {{total_cost | number}}
+            .row 
+              .col-8
+                if record
+                  notes(oid=modelId + ':' + record, ref='notes')   
+
   #dl_history.modal(data-backdrop='static', aria-hidden='false')
     .modal-dialog.modal-lg
       .modal-content
@@ -296,7 +304,7 @@ block main
                       th Hành động
                       th Bởi
                       th Thời gian
-                      th
+                      th Chi tiết
                       th
                   tbody
                     tr(v-for="item in data.items")
@@ -304,12 +312,12 @@ block main
                       td {{item.who}}
                       td {{item.created_at | datetime}}
                       td 
-                        span(v-if="item.info && item.info.notes") {{item.info.notes}}
+                        span(v-if="item.info.lines") {{item.info.lines}}
                       td
-                        a(href="javascript:;", @click="print_history(item)", title="In", v-if="item.category!='inventory.return'")
+                        a(href="javascript:;", @click="print_history(item)", title="In", v-if="item.category!='inventory.return' && item.category =='inventory.ship'")
                           i.fa.fa-print
                         | &nbsp;&nbsp;
-                        a(href='javascript:;', @click="hl_return(item)", title="Trả hàng", v-if="(model.operation==1||model.operation==2) && item.category!='inventory.return'")
+                        a(href='javascript:;', @click="hl_return(item)", title="Trả hàng", v-if="(model.operation == 1 || model.operation == 2) && item.category!='inventory.return' && item.category =='inventory.ship'")
                           i.flaticon-reply
         .modal-footer
           button.btn.btn-default(type='button', data-dismiss='modal') Đóng
@@ -351,6 +359,7 @@ block css
 block script
   include /components/productInput
   include /components/partyInput
+  include /components/notes    
   include /components/addressInput
   include ./dl_location
   include ./dl_location_viewer
@@ -433,7 +442,8 @@ block script
           },
           buyer: {
             party: '', shipto: '', phone: '', email: '',
-          }
+          },
+          meta: {has_packing_code: false}
         },
         showAddLine: false,
         dl_history: {
@@ -929,9 +939,14 @@ block script
         add_blank(){
           this.model.lines.push({price: 0, selected: false, status: 1, issue_code: 0});
         },
-        line_delete(){
-          this.model.lines = this.model.lines.filter(l => !l.selected);
-        },
+        async line_delete(){                     
+         var lines = this.model.lines.filter(l => l.selected && l.id);
+          if (lines.length == 0){
+            return toastr.error('Hãy chọn ít nhất 1 dòng');
+          }            
+          this.model.lines = this.model.lines.filter((l) => !l.selected);
+        }, 
+
         line_copy(){
           var l = this.model.lines.find(l => l.selected);
           var copy = Object.assign({}, l);
@@ -988,7 +1003,7 @@ block script
         async line_cancel(){
           var lines = this.model.lines.filter(l => l.selected && l.id);
           if (lines.length == 0){
-            return toastr.error('Hãy chọn ít nhất 1 dòng');
+            return;
           }
           if (this.busy) return;
           this.busy = true;
@@ -998,7 +1013,7 @@ block script
           if (res.ok){
             toastr.success(res.message);
             this._read(this.model.id);
-          }else{
+          } else {
             toastr.error(res.message);
           }
         },
@@ -1195,6 +1210,7 @@ block script
             if (res.body.ok){
               let order = res.body.result[0];
               this.recordId = 0;
+              var has_packing_code = order.lines.find(l => l.meta && l.meta.packing_code);
               this.model = {
                 status:1,
                 owner: order.owner,
@@ -1204,12 +1220,23 @@ block script
                 sale_order: id,
                 destination: #{blackhole},
                 "lines": order.lines.map(l => {
-                  return {status: 1, selected: false, product: l.product, product_code: l.product_code, product_name: l.product_name, unit: l.unit, quantity: l.quantity, price: l.price}
+                  let meta = {};
+                  if (l.meta && l.meta.packing_code){
+                    meta.packing_code = l.meta.packing_code;
+                  }
+                  return {
+                    status: 1, 
+                    selected: false, 
+                    meta,
+                    product: l.product, product_code: l.product_code, product_name: l.product_name, unit: l.unit, quantity: l.quantity, price: l.price}
                 }),
                 "type": 20,
                 "carrier":{"driver":"","phone":""},
                 "buyer":{"party":"","shipto": order.shipping_address,"phone": order.shipping_mobile, customer: order.customer},
                 "operation":2,
+                meta: {
+                  has_packing_code: !!has_packing_code,
+                },
               }
             }
           })
@@ -1246,7 +1273,8 @@ block script
                 "buyer":{"party":"","shipto": "","phone": "", customer: 0},
                 "operation":2,
                 meta: {
-                  from_inv: {id, code: order.code}
+                  from_inv: {id, code: order.code},
+                  has_packing_code: false,
                 }
               }
             }
@@ -1267,12 +1295,17 @@ block script
               })
               res.data.lines_readonly = res.data.lines.filter(l => l.status != 1 && l.status != 11);
               res.data.lines = res.data.lines.filter(l => l.status == 1 || l.status == 11);
-              if (res.data.lines.length > 150){
+              if (res.data.lines.length > 5000){
                 res.data.lines_readonly = res.data.lines;
                 res.data.lines = [];
               }
+              if (!res.data.meta){
+                res.data.meta = {};
+              }
               self.model = res.data;
               self._check_availability();
+              var has_packing_code = res.data.lines.find(l => l.meta && l.meta.packing_code);
+              this.model.meta.has_packing_code = !!has_packing_code;
             }).catch(res => {
               
             })
@@ -1300,6 +1333,7 @@ block script
             toastr.success(res.message);
               if (this.recordId){
               this._read();
+              this.$refs.notes.refresh();                            
             }else{
               location.href = "?id=" + res.result.id; 
             }

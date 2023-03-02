@@ -98,6 +98,7 @@ block main
                     th(rowspan="2") Đơn giá
                     th(colspan="2") Khuyến mãi
                     th(rowspan="2") Thuế VAT (%)
+                    th(rowspan="2") Mã vụ việc
                     th(rowspan="2", data-toggle="kt-tooltip", title="= [Số lượng] * ([Đơn giá] - [Khuyến mãi]) * VAT") Thành tiền 
                   tr.heading(role='row')
                     th(width="80px") Đặt
@@ -124,44 +125,45 @@ block main
                     td.text-right {{item.discount | number}}
                     td.text-right {{item.discount_rate | number}}
                     td.text-right {{item.vat}}
+                    td.text-right {{issue_text(item.issue_code)}}                    
                     td.text-right {{cost(item) | number}}
                 tbody
                   tr
                     td
-                    td(v-if="!disabled", colspan="8") 
+                    td(v-if="!disabled", colspan="9") 
                       strong Giá trị hàng hóa trả lại
-                    td(v-if="disabled", colspan="9") 
+                    td(v-if="disabled", colspan="10") 
                       strong Giá trị hàng hóa trả lại
                     td.text-right 
                       strong {{total_cost_return | number}}
                   tr
                     td
-                    td(v-if="!disabled", colspan="8") 
+                    td(v-if="!disabled", colspan="9") 
                       strong Chiết khấu {{'(' + discount_rate + '%)' || ''}}
-                    td(v-if="disabled", colspan="9") 
+                    td(v-if="disabled", colspan="10") 
                       strong Chiết khấu {{'(' + discount_rate + '%)' || ''}}
                     td.text-right 
                       strong {{total_discount_return | number}}
                   tr(v-for="item2,i in model.fee")
                     td
-                    td(v-if="!disabled", colspan="8") {{item2.reason}}
-                    td(v-if="disabled", colspan="9") {{item2.reason}}
+                    td(v-if="!disabled", colspan="9") {{item2.reason}}
+                    td(v-if="disabled", colspan="10") {{item2.reason}}
                     td.text-right
                       strong {{Math.abs(item2.amount) | number}}
                   tr
                     td
-                    td(v-if="!disabled", colspan="8") 
+                    td(v-if="!disabled", colspan="9") 
                       strong Tổng giá trị
-                    td(v-if="disabled", colspan="9") 
+                    td(v-if="disabled", colspan="10") 
                       strong Tổng giá trị
                     td.text-right 
                       strong {{total_cost - total_discount_return | number}}
                   tr(v-if="order_return.paid")
                     td
-                    td(v-if="!disabled", colspan="8") 
+                    td(v-if="!disabled", colspan="9") 
                       strong Đã trả cho khách
                       i.pull-right {{order_return.shipping_notes}}
-                    td(v-if="disabled", colspan="9") 
+                    td(v-if="disabled", colspan="10") 
                       strong Đã trả cho khách
                       i.pull-right {{order_return.shipping_notes}}
                     td.text-right 
@@ -464,6 +466,12 @@ block script
           this.out_id = '';
           this._read();
         },
+        issue_text(code){
+          if (code == 1 || code == 3){
+            return 'KM';
+          }
+          return 'Bán';
+        },
         async change_out(item) {
           var self = this;
 
@@ -489,10 +497,12 @@ block script
               discount: order_line.discount,
               discount_rate: order_line.discount_rate,
               vat: order_line.vat,
+              issue_code: l.issue_code, 
               issued: 0,
               owner: order_line.owner,
               unit: l.unit,
               inventory: l.inventory,
+              inventory_line_id: l.id,
               product_name: order_line.product_name,
               product_code: order_line.product_code,
               product_salable: order_line.product_salable,
@@ -608,10 +618,12 @@ block script
                   temp.map(function(e) {
                     if(e.product == self._order_lines[i].product
                     && e.price == self._order_lines[i].price
-                    && e.discount == self._order_lines[i].discount) {
+                    //giai phap tam thoi. no lech nhau vi lam tron khac nhau.
+                    && Math.abs(e.discount - self._order_lines[i].discount) <= 0.01) {
                       e.product_name = self._order_lines[i].product_name;
                       e.unit_display_name = self._order_lines[i].unit_display_name;
                       e.product_code = self._order_lines[i].product_code;
+                      e.issue_code = self._order_lines[i].promotion_status;
                     }
                   });
                 }
@@ -774,18 +786,25 @@ block script
                 temp = res2.body.result ? res2.body.result : [];
               }
 
-              for(let i in self.model.lines) {
-                temp.map(function(e) {
+              for(let i in self.model.lines.sort((a, b) => b.quantity - a.quantity)) {
+                for(let j=0; j<temp.length; j++){
+                  let e = temp[j];
                   if(e.product == self.model.lines[i].product
                   && e.price == self.model.lines[i].price
-                  && e.discount == self.model.lines[i].discount) {
-                    if(self.model.lines[i].quantity_returned) {
-                      self.model.lines[i].quantity_returned += e.quantity_return;
-                    } else {
-                      self.model.lines[i].quantity_returned = e.quantity_return;
+                  && e.discount == self.model.lines[i].discount
+                  && e.quantity_return > 0) {
+                    let line = self.model.lines[i];
+                    if (!line.quantity_returned){
+                      line.quantity_returned = 0;
+                    }
+                    if (line.quantity > line.quantity_returned){
+                      let changes = Math.min(line.quantity - line.quantity_returned, e.quantity_return);
+                      line.quantity_returned += changes;
+                      e.quantity_return -= changes;
+                      self.model.lines[i] = line;
                     }
                   }
-                });
+                }
               }
             }).catch(res2 => {
               console.log(res2);

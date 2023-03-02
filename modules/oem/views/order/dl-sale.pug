@@ -15,22 +15,21 @@
                     th(is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
                     th() Sản phẩm
                     th() Chủ hàng
-                    th() Tham chiếu/Số lượng/Đã mua
+                    th() Tham chiếu/Đã mua/Số lượng
                     th.text-right Tổng SLVT
                     th.text-right(is="sorting-cell", title="Hao hụt", field="attrition", @sorting="data.sort")
                     th Đã mua
                     th ĐVT
                     th Còn lại cần mua
                 tbody
-                  tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                  tr(v-for="item in data.items", :class="{'table-primary': dlsale_is_item_selected(item)}")
                     td {{item.code}}
                     td {{item.name}}
                     td {{item.owner_name}}
                     td 
                       .row(v-for="order in item.orders")
                         .col-6 {{order.reference}}
-                        .col.text-right {{order.qty_original | number}}
-                        .col.text-right {{order.qty_ordered | number}}
+                        .col.text-right {{order.qty_ordered | number}}/{{order.qty_original | number}}
                     td.text-right 
                       | {{item.qty_original | number}}
                     td.text-right {{item.qty_base * item.attrition_rate / 100 | number}}

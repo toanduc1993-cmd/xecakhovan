@@ -17,6 +17,7 @@ var root = {
         'sys.notification',
         'sys.follow',
         'user.preference',
+        'sys.hashtag',
     ]
 };
 

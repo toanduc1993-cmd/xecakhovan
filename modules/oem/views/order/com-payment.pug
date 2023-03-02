@@ -69,6 +69,7 @@ script.
       supplier: {type: Number},
       owner: {type: Number},
       order_id: {type: Number},
+      onRefresh: {}
     },
     data: function(){
       return {
@@ -103,6 +104,11 @@ script.
       }
     },
     methods: {
+      on_refresh(args){
+        if (this.onRefresh && typeof this.onRefresh == 'function'){
+          this.onRefresh(args);
+        }
+      },
       amount_change(){
         //split amount to orders
         let remain = parseFloat(this.model.amount) + this.lib.balance;
@@ -134,6 +140,7 @@ script.
           if (res.body.ok){
             toastr.success("Thành công");
             this.refresh();
+            this.on_refresh();
             //hide?
           }else{
             toastr.error(res.body.message);

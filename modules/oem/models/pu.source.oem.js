@@ -154,6 +154,12 @@ class PUSourceOEM extends Model {
             })
             domain_sup[0] = 'sp.supplier';
         }
+        const Storer = this.db.getModel('wh.storer');
+        if (!Storer.can_user_view_all(this.user)){
+            options.joins.push({to: 'wh.storer.user', as: 'owneruser', by: 'owner', column: 'storer'});
+            domains.push(['owneruser.party', '=', this.user.party_id]);
+        }
+        
         let rs = await super.search(domains, options);
         let purchased = await this.count_purchase(rs.map(item => item.id));
 
@@ -181,7 +187,13 @@ class PUSourceOEM extends Model {
                 product_purchasable: r.product_purchasable,
             }
 
-            let key = item.product + '-' + item.attrition_rate;
+            //issue #7112
+            if (qty_ordered >= r.qty_base){
+                //hide this item from display list.
+                return false;
+            }
+
+            let key = [item.owner, item.product, item.attrition_rate].join("-");
             let product = products[key];
             if (product){
                 product.orders.push(item);

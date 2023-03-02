@@ -173,9 +173,11 @@ block main
                 td.editable
                   select.form-control(v-model="field[1]")
                     option() =
+                    option(value='>') &gt;
                     option(value='>=') &gt;=
                     option(value='<>') &lt;&gt;
                     option(value='<=') &lt;=
+                    option(value='<') &lt;
                     option(value='STARTS') STARTS
                     option(value='LIKE') LIKE
                     option(value="iLIKE") iLIKE

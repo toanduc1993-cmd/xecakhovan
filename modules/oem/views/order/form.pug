@@ -278,7 +278,7 @@ block main
               label File
               input.form-control(type="file", name="file")
             .alert.alert-secondary(role="alert")
-              .alert-text Upload file excel với các cột: product, price, vat, discount, quantity, discount_rate
+              .alert-text Upload file excel với các cột: product, price, vat, discount, quantity, discount_rate, unit_id
         .modal-footer
           button.btn.btn-primary(type='button', @click="dl_upload_submit") Upload
           button.btn.btn-default(type='button', data-dismiss='modal') Đóng
@@ -454,7 +454,8 @@ block script
             client_paging: true,
             group_product: true,
           },
-          search_fields: ['code'],
+          search_fields: ['product_code'],
+          selected: {},
         },
         dllimit: {
           domains: {supplier: 0},
@@ -575,8 +576,8 @@ block script
                     product_cogs: product.cogs,
                     quantity: row.quantity, 
                     vat: row.vat, 
-                    unit: product.default_uom, 
-                    unit_display_name: product.default_uom_display_name,
+                    unit: row.unit_id || product.default_uom, 
+                    unit_display_name: row.unit_id ? "-" : product.default_uom_display_name,
                     selected: false, 
                     edit: false
                   });
@@ -699,9 +700,13 @@ block script
           this.dlsale.domains = domains;
           $('#dl_sale').modal('show');
         },
+        dlsale_is_item_selected(item){
+          return item.selected || this.dlsale.selected[item.id];
+        },
         dlsale_select(item){
           if (item.selected) return;
           item.selected = true;
+          this.dlsale.selected[item.id] = true;
           this.model.type = "OEM_MATERIALS";
           let quantity = item.qty_base;
           let sources = item.orders.sort((a, b) => { return a.id - b.id});

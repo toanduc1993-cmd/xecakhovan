@@ -11,6 +11,7 @@ var root = {
     permissions: p,
     startpage: 'sale-startpage',
     router: core.Router(),
+    nav: new NavigationBuilder(),
     models: [
         'sale.price',
         'sale.price.item',
@@ -38,8 +39,6 @@ var root = {
         'sale.customer.group.member',
         'sale.promo.customer.group',
         'sale.gt.report',
-        'mro.address',
-        'sale.order.mro',
     ]
 };
 root.install = async function(db){
@@ -82,7 +81,7 @@ root.init = function(app){
 /**
  * TODO: navigation are currently shared among all instances
  */
-var nav = new NavigationBuilder();
+
 var rt = new RouteBuilder(root.prefix);
 root.router.use(core.auth.authenticated);
 root.router.use(async function(req, res, next){
@@ -90,12 +89,12 @@ root.router.use(async function(req, res, next){
     try {
         const Report = req.db.getModel('rp.basic');
         let reports = await Report.search([['group_label', '=', 'sale.gt']], {orderBy: 'display_index DESC'});
-        let pages = nav.pages.concat(reports.map(r => {
+        let pages = root.nav.pages.concat(reports.map(r => {
             return {
                 parent: 'sale-report-gt', text: r.name, id: 'sale-report-gt-' + r.id, url: 'sale-get', params: {folder: 'report', file: 'view', id: r.id}, p: p.GT_REPORT
             }
         }))
-        res.locals.moduleNavigations = nav.build_pages(pages, req);
+        res.locals.moduleNavigations = root.nav.build_pages(pages, req);
     } catch (error) {
         
     }
@@ -137,7 +136,7 @@ rt.get('sale-get', '/:folder/:file', function(req, res, next){
 });
 
 rt.build(root.router);
-nav.register([
+root.nav.register([
     {parent: 'root', id: 'sale-orders', url: "sale-orders", text: 'Đơn hàng', p: p.VIEW_ORDER},
     {parent: 'root', id: 'sale-quotations', url: "sale-quotations", text: 'Báo giá', p: p.QUOTE_VIEW},
     {parent: 'root', id: 'sale-returns', url: 'sale-returns', text: 'Trả hàng', p: p.MANAGE},

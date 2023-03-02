@@ -2,6 +2,7 @@ const core = require('template-core');
 const {DATATYPES, Model} = core.models;
 const utils = core.utils;
 const {moneyToText, round} = require('template-core').utils;
+const moment = require('moment');
 
 
 const auth = require('../auth');
@@ -30,6 +31,8 @@ const status = {
 const status_flow = [
     {from: status.DRAFT, to: status.CONFIRMED, perm: auth.ORDER_CONFIRM},
     {from: status.CONFIRMED, to: status.APPROVED, perm: auth.ORDER_APPROVE},
+    {from: status.CONFIRMED, to: status.CANCELED, perm: auth.ORDER_CANCEL},
+    {from: status.CONFIRMED, to: status.DRAFT, perm: auth.ORDER_CONFIRM},
     {from: status.DRAFT, to: status.CANCELED, perm: auth.ORDER_CANCEL},
     {from: status.APPROVED, to: status.ORDERED, perm: auth.ORDER_COMPLETE},
     {from: status.APPROVED, to: status.CANCELED, perm: auth.ORDER_CANCEL},
@@ -83,6 +86,7 @@ class PurchaseOrder extends Model {
             type: {datatype: DATATYPES.SHORT_STRING, label: "Loại"},
             discount: {datatype: DATATYPES.DECIMAL, label: 'Khuyến mãi', default: 0},
             discount_rate: {datatype: DATATYPES.PERCENT, label: 'Khuyến mãi (%)', default: 0},
+            ordered_date: {datatype: DATATYPES.TIMESTAMPTZ, label: "Ngày đặt hàng"},
         }, db);
         this.STATUS = status;
         this.fields.status.options = this.statuses();
@@ -184,6 +188,10 @@ class PurchaseOrder extends Model {
             const Line = this.db.getModel('pu.order.line', this.context);
             const ProductSup = this.db.getModel('supplier.product');
             let order = await this.findById(id);
+            //do not update price if this is an OEM order
+            //type OEM or OEM_MATERIALS
+            let hide_price = order.type && order.type.indexOf("OEM") >= 0;
+
             let lines = await Line.search([['order_id', '=', id]]);
             for(let line of lines){
                 let map = await ProductSup.first([['product', '=', line.product], ['supplier', '=', order.supplier]]);
@@ -191,7 +199,7 @@ class PurchaseOrder extends Model {
                     await ProductSup.write({
                         product: line.product,
                         supplier: order.supplier,
-                        price: line.price,
+                        price: hide_price ? 0 : line.price,
                     })
                 }
             }
@@ -221,10 +229,14 @@ class PurchaseOrder extends Model {
             let _target = status._properties[target];
             await _client.query("BEGIN");
             try{
-                let rs = await this._write({
+                let _update = {
                     id,
                     status: target
-                }, {_client});
+                }
+                if (target == status.ORDERED){
+                    _update.ordered_date = new Date();
+                }
+                let rs = await this._write(_update, {_client});
                 await this._write_note(id, `Cập nhật trạng thái: ${_target.text}`, _client);
                 await _client.query("COMMIT");
                 _client.emit('committed');
@@ -267,10 +279,14 @@ class PurchaseOrder extends Model {
             let _client = await this.pool.connect();
             try{
                 await _client.query("BEGIN");
-                let rs = await this._write({
+                let _update = {
                     id,
                     status: target
-                }, {_client});
+                }
+                if (target == status.ORDERED){
+                    _update.ordered_date = new Date();
+                }
+                let rs = await this._write(_update, {_client});
                 await this._write_note(id, `Cập nhật trạng thái: ${_target.text}`, _client);
                 await _client.query("COMMIT");
                 _client.emit('committed');
@@ -392,6 +408,33 @@ class PurchaseOrder extends Model {
                     r.order_id = order.id;
                     await Spendable.write(r, {_client});
                 }
+            }
+            if ((order.meta.row_count > 0 || lines_changed) && data.id){
+                //save changes to notes
+                let changes = "Cập nhật thông tin:\n";
+                const Notes = this.db.getModel('res.notes', {user: this.user});
+                if (Array.isArray(order.meta.changed)){
+                    for(let c of order.meta.changed){
+                        let field = this.fields[c];
+                        let value = data[c];
+                        if (field.datatype == DATATYPES.TIMESTAMPTZ){
+                            value = moment(value).format('DD/MM/YYYY HH:mm')
+                        }
+                        if (field.relationship){
+                            changes += `- ${field.label}\n`
+                        }else{
+                            changes += `- ${field.label}: ${value}\n`
+                        }
+                    }
+                }
+                if (lines_changed){
+                    changes += `- Dòng trong đơn hàng`;
+                }
+                changes += '\n\n';
+                await Notes.write({
+                    oid: 'pu.order:' + data.id,
+                    content: changes,
+                }, {_client});
             }
 
             await _client.query("COMMIT");
@@ -658,6 +701,7 @@ class PurchaseOrder extends Model {
                         discount: l.discount,
                         discount_rate: l.discount_rate,
                         order_line_id: l.order_line_id,
+                        packing_list: l.packing_list,
                     }
                 }),
                 //nhap ton kho: 10, nhap thanh pham: 15
@@ -769,7 +813,10 @@ class PurchaseOrder extends Model {
                 //map
                 await SaleTpOrder.write({id: tpo.id, purchase_order: order.id}, {_client});
             }
-            return order;
+            return {
+                order,
+                inv
+            };
         }catch(e){
             throw e;
         }
@@ -781,7 +828,7 @@ class PurchaseOrder extends Model {
         opts._client = _client;
         try{
             await _client.query("BEGIN");
-            let order = await this._create_request(id, opts);
+            let {order} = await this._create_request(id, opts);
             await _client.query("COMMIT");
             _client.emit('committed');
             return order;
@@ -935,6 +982,22 @@ class PurchaseOrder extends Model {
         } finally {
             _client.release();
         }
+    }
+
+    /**
+     * Xóa đơn mua. Chỉ có thể xóa các đơn mua chưa đặt hàng.
+     * Các đơn đã đặt hàng có thể hủy.
+     * @param {*} domains 
+     * @param {*} options 
+     * @returns 
+     */
+    async remove(domains, options){
+        if (domains){
+            domains.push(['status', '<', status.ORDERED])
+        }else{
+            domains = [['status', '<', status.ORDERED]];
+        }
+        return super.remove(domains, options);
     }
 }
 

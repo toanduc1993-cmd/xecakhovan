@@ -129,6 +129,7 @@ block main
                     th() Đơn giá 
                     th() Giảm giá 
                     th() Giảm giá (%)
+                    th() Đơn giá sau CK
                     th() VAT (%)
                     th() Thành tiền 
                     th()
@@ -154,6 +155,7 @@ block main
                         cleave(v-model.number="item.discount", vnstyle="true", numeral="true").text-right
                       td.editable
                         cleave(v-model.number="item.discount_rate", vnstyle="true", numeral="true").text-right
+                      td.text-right {{$fn.format.number(price_after_discount(item))}}  
                       td.editable
                         cleave(v-model.number="item.vat", vnstyle="true", numeral="true").text-right
                       td.text-right {{$fn.format.money(cost(item))}}
@@ -174,6 +176,7 @@ block main
                       td.text-right {{$fn.format.money(item.price)}}
                       td.text-right {{$fn.format.money(item.discount)}}
                       td.text-right {{$fn.format.number(item.discount_rate)}}
+                      td.text-right {{$fn.format.number(price_after_discount(item))}}
                       td.text-right {{$fn.format.number(item.vat)}}
                       td.text-right {{$fn.format.money(cost(item))}}
                       td.editable(style="vertical-align: middle")
@@ -190,6 +193,7 @@ block main
                       strong {{$fn.format.money(total_discount)}}
                     td
                     td
+                    td
                     td.text-right
                       strong {{$fn.format.money(total_cost)}}
                     td
@@ -200,12 +204,14 @@ block main
                     td
                     td
                     td
+                    td
                     td.text-right
                       strong {{$fn.format.money(order_discount)}}
                     td
                   tr(v-for="item,i in model.spendables")
                     td
                     td(colspan="6") {{item.reason}}
+                    td
                     td
                     td
                     td 
@@ -218,6 +224,7 @@ block main
                     td
                     td
                     td
+                    td
                     td.text-right
                       strong {{$fn.format.money(total_cost - order_discount + sum_spendables)}}
                     td
@@ -225,6 +232,7 @@ block main
                     td
                     td(colspan="6")
                       strong Đã chi
+                    td
                     td
                     td
                     td
@@ -277,7 +285,7 @@ block main
                 tr.heading(role='row')
                   th()
                     label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
-                      input(type="checkbox", @change="toggle")
+                      input(type="checkbox", @change="toggle_modal", checked = true)
                       span
                   th STT
                   th(style="min-width: 230px;") Sản phẩm
@@ -392,6 +400,9 @@ block script
     function unblock(){
       KTApp.unblock("#table_main");
     }
+    function calc_discount(item){
+      return $fn.round(item.price * item.discount_rate / 100, 3);
+    }    
     var app = new Vue({
       el: '#vueapp',
       data: {
@@ -468,7 +479,7 @@ block script
             }
             return prev + curr.discount
             }, 0);
-        },
+        },       
         total_cost(){
           return this.model.lines.reduce((prev, item) => { return prev + $fn.round(item.quantity * (item.price -item.discount) * ( 1 + item.vat / 100), 2) }, 0);
         },
@@ -578,6 +589,12 @@ block script
         cost(item){
           return $fn.round(item.quantity * (item.price -item.discount) * ( 1 + item.vat / 100), 2);
         },
+        price_after_discount(item){
+          if (item.discount_rate > 0){
+            return item.price - calc_discount(item);
+          }
+          return item.price - item.discount;
+        },        
         supplier_change(sup){
           this.dl_req.form.address = sup.address;
         },
@@ -714,6 +731,11 @@ block script
             l.selected = v.target.checked;
           }
         },
+        toggle_modal(v){
+          for(var i of this.dl_req.form.lines){
+            i.selected = v.target.checked;
+          }  
+        },        
         product_change(product){
           //dont know what line changed :(
           for(var l of this.model.lines){

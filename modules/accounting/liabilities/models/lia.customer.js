@@ -55,6 +55,21 @@ class LiaLiabilities extends Model {
             balance,
         }
     }
+
+    async search(domains, options={}){
+        const Storer = this.db.getModel('wh.storer');
+        if (!options.joins){
+            options.joins = [];
+        }
+        if (!domains){
+            domains = [];
+        }
+        if (!Storer.can_user_view_all(this.user)){
+            options.joins.push({to: 'wh.storer.user', as: 'owneruser', by: 'owner', column: 'storer'});
+            domains.push(['owneruser.party', '=', this.user.party_id]);
+        }
+        return this._search(domains, options);
+    }
 }
 
 module.exports = LiaLiabilities;

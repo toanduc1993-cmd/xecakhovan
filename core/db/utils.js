@@ -119,8 +119,10 @@ function escapeAs(str){
 
 function isOrderDirection(text){
     if (!text) return false;
-    let _text = text.trim().toUpperCase();
-    return (_text === 'DESC' || _text === 'ASC');
+    const regex = /^(desc|asc)(\s+nulls\s+(first|last))?$/gi;
+    // let _text = text.trim().toUpperCase();
+    // return (_text === 'DESC' || _text === 'ASC');
+    return regex.test(text);
 }
 
 module.exports = {
