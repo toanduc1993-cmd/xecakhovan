@@ -219,7 +219,12 @@ class PurchaseOrder extends Model {
                         owner: order.owner
                     })
                 }else{
-                    //update price?
+                    await ProductSup.write({
+                        id: map.id,
+                        supplier: order.supplier,
+                        price: line.price,
+                        owner: order.owner
+                    }) 
                 }
             }
         } catch (error) {
