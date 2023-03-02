@@ -90,7 +90,7 @@ block main
                             span
                         td()
                           a(:href="url(item)") {{item.code}} 
-                        td {{item.type}}
+                        td() {{type_label(item.type)}}
                         td() {{item.reference}}
                         td() {{item.owner_name}}
                         td {{item.destination_name}}
@@ -198,6 +198,14 @@ block script
         edit: function(item){
           location.href = '#{url("oem-orders-form")}?id=' + item.id;
         },
+        type_label(item){
+          switch(item) {
+            case "OEM_MATERIALS": 
+              return "Mua vật tư"; 
+            case "OEM": 
+              return "Mua thành phẩm"; 
+          }
+        },        
         do_return(){
           let selected = this.$refs.datasource.selected();
           if (selected.length != 1){

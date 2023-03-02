@@ -144,8 +144,11 @@ block main
                       each t in payment_methods
                         option(value=t.id) #{t.text}
                   .form-group 
-                    label Phụ trách
+                    label Nhân viên kinh doanh
                     model-search(model="user", value-key="party_id", v-model="model.support", label="name")
+                  .form-group
+                    label Người tạo
+                    input.form-control(type="text", :value="model.created_by", disabled)                    
                   .form-group
                     label Trạng thái
                     select.form-control(type='text', v-model="model.status", disabled)
@@ -423,7 +426,7 @@ block main
               label File
               input.form-control(type="file", name="file")
             .alert.alert-secondary(role="alert")
-              .alert-text Upload file excel với các cột: product, price, vat, discount, quantity, discount_rate
+              .alert-text Upload file excel với các cột: product, price, vat, discount, quantity, discount_rate, packing_code
         .modal-footer
           button.btn.btn-primary(type='button', @click="dl_upload_submit") Upload
           button.btn.btn-default(type='button', data-dismiss='modal') Đóng
@@ -1483,10 +1486,12 @@ block script
                     vat: row.vat, 
                     unit: product.default_uom, 
                     unit_display_name: product.unit_name,
+                    meta: {packing_code: row.packing_code},
                     selected: false, 
                     edit: false
                   });
                 }
+                this.model.meta.has_packing_code = !!vm.model.lines.find(l => l.meta && l.meta.packing_code);
                 vm.check_availability();
               }
             }).catch(r => { total--; })

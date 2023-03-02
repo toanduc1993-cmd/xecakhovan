@@ -4,7 +4,10 @@ const root = {
         const ProductQueue = db.queue('mro-product');
         ProductQueue.process(2, async (job) => {
             const Map = db.getModel('mro.product');
-            return Map.pushOne(job.data.id);
+            let product = await Map.findById(job.data.id);
+            if (product) {
+              return Map.pushOne(job.data.id);
+            }
         })
         const OrderQueue = db.queue('mro-order');
         OrderQueue.process(2, async (job) => {
