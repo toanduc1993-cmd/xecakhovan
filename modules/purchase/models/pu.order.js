@@ -144,15 +144,30 @@ class PurchaseOrder extends Model {
      * @param {*} supplier 
      * @returns 
      */
-    async get_price(product, supplier){
+    async get_price(product, supplier, owner){
         const Line = this.db.getModel('pu.order.line', this.context);
         const ProductUnit = this.db.getModel('product.units');
         let price = 0;
         let factor = 1;
+
+        //check owner permission.
+        if (owner){
+            const Storer = this.db.getModel('wh.storer', this.context);
+            if (! (await Storer.can_user_view_all(this.user))){
+                const StorerUser = this.db.getModel('wh.storer.user', this.context);
+                let my_storer = await StorerUser.first([['party', '=', this.user.party_id], ['storer', '=', owner]]);
+                if (!my_storer){
+                    owner = -1;
+                }
+            }
+        }
+
         let line = await Line.first([
             ['product', '=', product], 
             ['po.status', 'IN', [status.ORDERED, status.RECEIVED, status.COMPLETED, status.ARRIVED]],
-            ['po.supplier', '=', supplier]], {
+            ['po.supplier', '=', supplier],
+            ['po.owner', '=', owner]
+        ], {
             joins: [{to: 'pu.order', by: 'order_id', as: 'po'}],
             orderBy: 'pu_order_line.id DESC'
         });
@@ -171,8 +186,12 @@ class PurchaseOrder extends Model {
                 price = line.price;
             }
         }else{
-            const ProductSup = this.db.getModel('supplier.product');
-            let map = await ProductSup.first([['product', '=', product], ['supplier', '=', supplier]]);
+            const ProductSup = this.db.getModel('supplier.product', this.context);
+            let map = await ProductSup.first([
+                ['product', '=', product], ['supplier', '=', supplier], '|', ['owner', '=', owner], ['owner', '=', 'NULL']
+            ], {
+                orderBy: ['owner', 'asc nulls last']
+            });
             if (map){
                 price = map.price;
             }
@@ -186,21 +205,26 @@ class PurchaseOrder extends Model {
     async _map_product_to_supplier(id){
         try {
             const Line = this.db.getModel('pu.order.line', this.context);
-            const ProductSup = this.db.getModel('supplier.product');
+            const ProductSup = this.db.getModel('supplier.product', this.context);
             let order = await this.findById(id);
-            //do not update price if this is an OEM order
-            //type OEM or OEM_MATERIALS
-            let hide_price = order.type && order.type.indexOf("OEM") >= 0;
-
+            
             let lines = await Line.search([['order_id', '=', id]]);
             for(let line of lines){
-                let map = await ProductSup.first([['product', '=', line.product], ['supplier', '=', order.supplier]]);
+                let map = await ProductSup.first([['product', '=', line.product], ['supplier', '=', order.supplier], ['owner', '=', order.owner]]);
                 if (!map){
                     await ProductSup.write({
                         product: line.product,
                         supplier: order.supplier,
-                        price: hide_price ? 0 : line.price,
+                        price: line.price,
+                        owner: order.owner
                     })
+                }else{
+                    await ProductSup.write({
+                        id: map.id,
+                        supplier: order.supplier,
+                        price: line.price,
+                        owner: order.owner
+                    }) 
                 }
             }
         } catch (error) {

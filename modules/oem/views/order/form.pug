@@ -751,6 +751,8 @@ block script
               edit: false,
             });
           }
+          //fire this event manually to update price.
+          this.product_change({id: item.product, default_uom: item.unit, cogs: item.cogs})
         },
         dlsale_badge(item){
           if (item.qty_base <= item.instock){
@@ -802,7 +804,7 @@ block script
               }
             }
           }
-          this.execute('pu.order', 'get_price', [product.id, this.model.supplier]).then(res => {
+          this.execute('pu.order', 'get_price', [product.id, this.model.supplier, this.model.owner]).then(res => {
             if (res.body.ok && res.body.result.price){
               let ps = res.body.result;
               for(var l of this.model.lines){
