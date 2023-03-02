@@ -33,7 +33,7 @@ node scripts/mro.js map-xa -d ./assets/mro-districts.json
 db --sync pu.status pu.source.oem pu.order oem.order oem.order.map
 install purchase
 
-## 
+## 1.2.7
 
 update OEM
 1. backup table
