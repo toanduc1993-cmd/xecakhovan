@@ -232,6 +232,22 @@ class SaleQuotation extends Model {
             if (record.status){
                 record.status_text = this.status(record.status).text;
             }
+            if (record.customer) {
+              const customer = this.db.getModel("wh.customer", this.context);
+              let current = await customer.findById(record.customer);
+              record.customer_code = current.code;
+              record.customer_name = current.name;
+            }
+            if (record.owner) {
+                const storer = this.db.getModel("wh.storer", this.context);
+                let current = await storer.findById(record.owner);
+                record.owner_name = current.name;
+              }
+            if (record.sale_price) {
+                const sale_price = this.db.getModel("sale.price", this.context);
+                let current = await sale_price.findById(record.sale_price);
+                record.sale_price_name = current.name;
+              }
         }
         return records;
     }

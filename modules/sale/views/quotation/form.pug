@@ -450,7 +450,7 @@ block script
             let t = item.quantity * (item.price - item.discount) * (1+item.vat/100);
             return prev + (isNaN(t) ? 0 : t);
           }, 0);
-          return $fn.round(cost, 2);
+          return this.model.total_value = $fn.round(cost, 2);;
         },
         sum_discount(){
           if (this.model.discount_rate > 0){
@@ -556,7 +556,7 @@ block script
           return this.$http.post(resources.EXECUTE, {model, method, args});
         },
         add_blank(){
-          this.model.lines.push({price: 0, selected: false, vat: 0, edit: true, discount: 0, discount_rate: 0});
+          this.model.lines.push({quantity: 0, price: 0, selected: false, vat: 0, edit: true, discount: 0, discount_rate: 0});
         },
         line_delete(){
           this.model.lines = this.model.lines.filter(l => !l.selected);

@@ -210,7 +210,7 @@ class PurchaseLiability extends Model {
             if (!opts.joins.find(j => j.as == 'owneruser')){
                 opts.joins.push({to: 'wh.storer.user', as: 'owneruser', by: 'owner', column: 'storer'});
             }
-            domains.push(['owneruser.party', '=', this.user.party_id]);
+            _domains.push(['owneruser.party', '=', this.user.party_id]);
         }
         return super._search(_domains, opts, extra);
     }
