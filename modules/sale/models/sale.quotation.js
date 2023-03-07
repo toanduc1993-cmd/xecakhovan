@@ -48,6 +48,7 @@ class SaleQuotation extends Model {
             sale_price: {datatype: DATATYPES.INTEGER, relationship: {model: 'sale.price'}, required, label: 'Bảng giá'},
             discount: {datatype: DATATYPES.FLOAT, label: 'Khuyến mãi', default: 0},
             discount_rate: {datatype: DATATYPES.PERCENT, label: 'Khuyến mãi (%)', default: 0},
+            total_value: {datatype: DATATYPES.FLOAT, label: "Tổng giá trị hàng hóa"}
         }, db);
         this.STATUS = status;
     }
