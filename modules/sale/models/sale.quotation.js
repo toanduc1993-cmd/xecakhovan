@@ -1,8 +1,8 @@
 const core = require('template-core');
 const {DATATYPES, Model} = core.models;
-
 const auth = require('../auth');
 const required = true;
+const utils = core.utils;
 
 const status = {
     DRAFT: 1,
@@ -157,7 +157,11 @@ class SaleQuotation extends Model {
                 throw new Error(`Sản phẩm ${line.product_code}.${line.product_name} không được phép báo giá`);
             }
         }
-        
+        let cost = lines.reduce((prev, item) => { 
+            let t = item.quantity * (item.price - item.discount) * (1+item.vat/100);
+            return prev + (isNaN(t) ? 0 : t);
+          }, 0);
+        data.total_value = utils.round(cost, 2);
         if (data.id){
             let order = await this.findById(data.id);
             if (status._properties[order.status].update !== true){

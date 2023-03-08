@@ -73,7 +73,7 @@ block main
                         td(v-show="setting.columns.owner !== false") {{item.owner_name}}
                         td(v-show="setting.columns.customer_code !== false") {{item.customer_code}}
                         td(v-show="setting.columns.customer !== false") {{item.customer_name}}
-                        td(v-show="setting.columns.total_value !== false") {{item.total_value}}
+                        td(v-show="setting.columns.total_value !== false") {{$fn.format.money(item.total_value)}} đ
                         td(v-show="setting.columns.notes !== false") {{item.notes}}
                         td(v-show="setting.columns.status !== false", @click="edit(item)").cursor-pointer 
                           span {{item.status_text}}

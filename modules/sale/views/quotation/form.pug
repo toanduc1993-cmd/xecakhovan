@@ -450,7 +450,7 @@ block script
             let t = item.quantity * (item.price - item.discount) * (1+item.vat/100);
             return prev + (isNaN(t) ? 0 : t);
           }, 0);
-          return this.model.total_value = $fn.round(cost, 2);;
+          return $fn.round(cost, 2);;
         },
         sum_discount(){
           if (this.model.discount_rate > 0){
