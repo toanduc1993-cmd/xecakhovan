@@ -31,6 +31,7 @@ const status_flow = [
     {from: status.APPROVED, to: status.SENT, perm: auth.QUOTE_CREATE},
     {from: status.APPROVED, to: status.CANCEL, perm: auth.QUOTE_CREATE},
     {from: status.SENT, to: status.ORDER_CREATED, perm: auth.QUOTE_CREATE},
+    {from: status.PRICE_OK, to: status.ORDER_CREATED, perm: auth.QUOTE_CREATE},
     {from: status.APPROVED, to: status.ORDER_CREATED, perm: auth.QUOTE_CREATE},
 ]
 

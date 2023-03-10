@@ -57,7 +57,7 @@ block main
                         th(v-show="setting.columns.owner !== false", ) Chủ hàng
                         th(v-show="setting.columns.customer_code !== false", ) Mã khách hàng
                         th(v-show="setting.columns.customer !== false", ) Khách hàng
-                        th(v-show="setting.columns.total_value !== false", ) Tổng giá trị hàng hóa
+                        th(v-show="setting.columns.total_value !== false", ).text-right  Tổng giá trị hàng hóa
                         th(v-show="setting.columns.notes !== false", ) Ghi chú
                         th(v-show="setting.columns.status !== false", is="sorting-cell", title="Trạng thái", field="status", @sorting="data.sort")
                         th(v-show="setting.columns.created_by !== false", is="sorting-cell", title="Người tạo", field="created_by", @sorting="data.sort")
@@ -73,7 +73,7 @@ block main
                         td(v-show="setting.columns.owner !== false") {{item.owner_name}}
                         td(v-show="setting.columns.customer_code !== false") {{item.customer_code}}
                         td(v-show="setting.columns.customer !== false") {{item.customer_name}}
-                        td(v-show="setting.columns.total_value !== false") {{$fn.format.money(item.total_value)}}
+                        td(v-show="setting.columns.total_value !== false").text-right  {{$fn.format.money(item.total_value)}}
                         td(v-show="setting.columns.notes !== false") {{item.notes}}
                         td(v-show="setting.columns.status !== false", @click="edit(item)").cursor-pointer 
                           span {{item.status_text}}
