@@ -1336,6 +1336,7 @@ block script
                 discount: quote.discount,
                 discount_rate: quote.discount_rate,
                 sale_price: quote.sale_price,
+                meta: {has_packing_code: false},
                 promotion_status: 0,
                 "lines":quote.lines.map(l => {
                   return {
@@ -1344,6 +1345,7 @@ block script
                     product_name: l.product_name,
                     discount: l.discount,
                     discount_rate: l.discount_rate,
+                    meta: {packing_code: l.packing_code},
                     product: l.product, price: l.price, quantity: l.quantity, vat: l.vat, unit: l.unit, selected: false, edit: false}
                 }),
                 next_status: [],

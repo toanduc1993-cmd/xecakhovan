@@ -272,6 +272,9 @@ block script
     function unblock(){
       KTApp.unblock("#table_main");
     }
+    function calc_discount(item){
+      return $fn.round(item.price * item.discount_rate / 100, 3);
+    }    
     Vue.component('row-edit', {
       template: '#tpl-row-edit',
       props: {
