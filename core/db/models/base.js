@@ -77,20 +77,20 @@ class Model extends EventEmitter {
         }
     }
 
-    compare(b){
-        if (this._depends_on && this._depends_on.includes(b.name)){
+    compare(b) {
+        if (this._depends_on && this._depends_on.includes(b.name)) {
             return -1;
         }
-        if (b._depends_on && b._depends_on.includes(this.name)){
+        if (b._depends_on && b._depends_on.includes(this.name)) {
             return 1;
         }
-        if (this._depends_on && !b._depends_on){
+        if (this._depends_on && !b._depends_on) {
             return -1;
         }
-        if (b._depends_on && !this._depends_on){
+        if (b._depends_on && !this._depends_on) {
             return 1;
         }
-        return  0;
+        return 0;
     }
 
     importable_fields() {
@@ -145,7 +145,7 @@ class Model extends EventEmitter {
         return this.pool.query(`DROP TABLE IF EXISTS ${this.tableName} CASCADE;`);
     }
     async _create_table() {
-        
+
         let sql = `CREATE TABLE IF NOT EXISTS ${this.tableName} (\n`;
         let columns = this.columns;
         let defs = [];
@@ -169,7 +169,7 @@ class Model extends EventEmitter {
         }
         constaints.unshift(`PRIMARY KEY (${primaryKeys.join(',')})`);
         sql += defs.join(',\n');
-        if (this._unique && Array.isArray(this._unique)){
+        if (this._unique && Array.isArray(this._unique)) {
             sql += `,\nUNIQUE(${this._unique.join(', ')})`
         }
         sql += ",\n" + constaints.join(',\n');
@@ -220,10 +220,10 @@ class Model extends EventEmitter {
                     dt = field.datatype;
                 }
                 let dt2 = dbColumn.udt_name;
-                switch(dbColumn.udt_name){
+                switch (dbColumn.udt_name) {
                     case 'numeric':
                         dt2 += `(${dbColumn.numeric_precision},${dbColumn.numeric_scale})`;
-                    break;
+                        break;
                     default:
                         if (dbColumn.character_maximum_length > 0) {
                             dt2 += `(${dbColumn.character_maximum_length})`;
@@ -273,6 +273,117 @@ class Model extends EventEmitter {
         return this.pool.query(sql);
     }
 
+    _create_select_fields(options) {
+        let sql = this.tableName + '.*';
+        if (options.fields){
+            let fields = options.fields;
+            let select_fields = fields.map(field => {
+                if (field == "*") {
+                    return this.tableName + ".*";
+                }
+                if (typeof field == "string") {
+                    let _f = escapeIdentifier(field);
+                    if (field.indexOf(this.tableName + ".") == 0) {
+                        let as = field.replace(`${this.tableName}.`, '');
+                        if (as == '*') {
+                            return this.tableName + ".*";
+                        }
+                        return `${_f} as ${utils.escapeAs(field.replace(`${this.tableName}.`, ''))}`
+                    }
+                    if (field.indexOf('.') > 0) {
+                        return `${_f} as ${utils.escapeAs(field.replace('_id.id', '_id').replace('.', '_'))}`
+                    }
+                    return _f;
+                } else if (typeof field == "object") {
+                    let _f = escapeIdentifier(field.col);
+                    if (_f.indexOf(".") < 0) {
+                        _f = this.tableName + "." + _f;
+                    }
+                    if (field.func && ALLOW_FUNCTIONS.includes(field.func.toLowerCase())) {
+                        _f = `${field.func}(${_f})`;
+                    }
+                    if (field.as) {
+                        _f = _f + ' AS ' + utils.escapeAs(field.as);
+                    } else {
+                        _f = _f + ' AS ' + utils.escapeAs(field.col.replace(/\./g, '_'));
+                    }
+                    return _f;
+                } else {
+                    return undefined;
+                }
+            })
+            sql = select_fields.join(',');
+        }
+
+        if (options.distinct === true) {
+            sql = `DISTINCT ` + sql;
+        } else if (options.distinct) {
+            sql = `DISTINCT ${escapeIdentifier(options.distinct)}, ` + sql;
+        } else if (options.distinct_on) {
+            sql = `DISTINCT ON (${escapeIdentifier(options.distinct_on)}) ${this.tableName}.id,` + sql;
+        }
+
+        return sql;
+    }
+    _create_join(joins){
+        let sql = "";
+        for (let join of joins) {
+            let _col = this.fields[join.by];
+            if (!_col) {
+                //check if joining by another join
+                let table = join.by.split('.')[0];
+                if (joins.find(j => j.as == table)) {
+                    _col = true;
+                    join.bridged = true;
+                }
+            }
+            if (_col) {
+                let other = this.db.getModel(join.to);
+                let field = escapeIdentifier(join.column || 'id');
+                if (!join.as) {
+                    join.as = join.by;
+                }
+                let by = escapeIdentifier(join.by);
+                sql += ` LEFT JOIN ${other.tableName} as ${join.as} ON ${join.bridged ? by : this.tableName + '.' + by} = ${join.as}.${field}`
+            }
+        }
+        return sql;
+    }
+    _create_order_by(orderBy){
+        let sql = "";
+        if (orderBy == '' || orderBy === false) {
+            //do not order by
+        } else if (Array.isArray(orderBy)) {
+            let _ordering = '';
+            let can_use_direction = false;
+            for (let o of orderBy) {
+                if (utils.isOrderDirection(o)) {
+                    if (!can_use_direction) {
+                        continue;
+                    }
+                    _ordering += ' ' + o;
+                    can_use_direction = false;
+                } else {
+                    _ordering += ', ' + escapeIdentifier(o);
+                    can_use_direction = true;
+                }
+            }
+            if (_ordering != '') {
+                sql = ` ORDER BY ${_ordering.substring(2)}`;
+            }
+        } else if (orderBy) {
+            /** Backward compatibility */
+            let s = orderBy.split(' ');
+            let d = (s[1] || 'ASC').toLowerCase() == 'asc' ? 'ASC' : 'DESC';
+            sql = ` ORDER BY ${escapeIdentifier(s[0])} ${d}`;
+        } else {
+            if (this.fields.id) {
+                sql = ` ORDER BY ${this.tableName}.id DESC`;
+            }
+        }
+        return sql;
+    }
+
     /**
      * 
      * @param {*} domains 
@@ -280,76 +391,18 @@ class Model extends EventEmitter {
      * @param {*} extra for internal server call.
      * @returns 
      */
-     async _search(domains, options, extra) {
+    async _search(domains, options, extra) {
         let field = this.tableName + '.*';
         options = options || {};
-        if (options.order_by){
+        if (options.order_by) {
             options.orderBy = options.order_by;
         }
         extra = extra || {}
-        if (extra.select){
+        if (extra.select) {
             field = extra.select;
-        }else{
-            if (options.fields) {
-                let select_fields = options.fields.map(field => {
-                    if (field == "*"){
-                        return this.tableName + ".*";
-                    }
-                    if (typeof field == "string"){
-                        let _f = escapeIdentifier(field);
-                        if (field.indexOf(this.tableName + ".") == 0){
-                            let as = field.replace(`${this.tableName}.`, '');
-                            if (as == '*'){
-                                return this.tableName + ".*";
-                            }
-                            return `${_f} as ${ utils.escapeAs(field.replace(`${this.tableName}.`, ''))}`
-                        }
-                        if (field.indexOf('.') > 0){
-                            return `${_f} as ${ utils.escapeAs(field.replace('_id.id', '_id').replace('.', '_'))}`
-                        }
-                        return _f;
-                    }else if (typeof field == "object"){
-                        let _f = escapeIdentifier(field.col);
-                        if (_f.indexOf(".") < 0){
-                            _f = this.tableName + "." + _f;
-                        }
-                        if (field.func && ALLOW_FUNCTIONS.includes(field.func.toLowerCase())){
-                            _f = `${field.func}(${_f})`;
-                        }
-                        if (field.as){
-                            _f = _f + ' AS ' + utils.escapeAs(field.as);
-                        }else{
-                            _f = _f + ' AS ' + utils.escapeAs(field.col.replace(/\./g, '_'));
-                        }
-                        return _f;
-                    }else{
-                        return undefined;
-                    }
-                })
-
-                //should validate fields of join table?
-                if (options.joins) {
-                    // for(let join of options.joins){
-                    //     for(let f of options.fields){
-                    //         if (!join.as){
-                    //             join.as = join.by;
-                    //         }
-                    //         // if (f.indexOf(join.as + '.') == 0){
-                    //         //     select_fields.push(`${escapeIdentifier(f)} AS ${escapeIdentifier(f.replace('.', '_'))}`);
-                    //         // }
-                    //     }    
-                    // }
-                }
-                field = select_fields.join(',');
-            }
-            if (options.distinct === true){
-                field = `DISTINCT ` + field;
-            }else if (options.distinct){
-                field = `DISTINCT ${escapeIdentifier(options.distinct)}, ` + field;
-            }else if (options.distinct_on){
-                field = `DISTINCT ON (${escapeIdentifier(options.distinct_on)}) ${this.tableName}.id,` + field;
-            }
-        } 
+        } else {
+            field = this._create_select_fields(options);
+        }
         //neu co truong tim kiem trung va model co dinh nghia danh sach cac truong de tim kiem
         if (options.q && this._query_search_fields) {
             for (let i = 0; i < this._query_search_fields.length - 1; i++) {
@@ -380,65 +433,19 @@ class Model extends EventEmitter {
             }
         }
         if (options.joins) {
-            for (let join of options.joins) {
-                let _col = this.fields[join.by];
-                if (!_col){
-                    //check if joining by another join
-                    let table = join.by.split('.')[0];
-                    if (options.joins.find(j => j.as == table)){
-                        _col = true;
-                        join.bridged = true;
-                    }
-                }
-                if (_col) {
-                    let other = this.db.getModel(join.to);
-                    let field = escapeIdentifier(join.column || 'id');
-                    if (!join.as){
-                        join.as = join.by;
-                    }
-                    let by = escapeIdentifier(join.by);
-                    sql.text += ` LEFT JOIN ${other.tableName} as ${join.as} ON ${join.bridged ? by : this.tableName + '.' + by} = ${join.as}.${field}`
-                }
-            }
+            sql.text += this._create_join(options.joins);
         }
         sql.text += ` WHERE ${where}`;
-        if (options.groupby){
-            if (Array.isArray(options.groupby)){
+        if (options.groupby) {
+            if (Array.isArray(options.groupby)) {
                 sql.text += ` GROUP BY ${options.groupby.map(c => escapeIdentifier(c)).join(',')}`;
-            }else{
+            } else {
                 sql.text += ` GROUP BY ${escapeIdentifier(options.groupby)}`;
             }
         }
-        if (options.orderBy == '' || options.orderBy === false){
-            //do not order by
-        }else if (Array.isArray(options.orderBy)){
-            let _ordering = '';
-            let can_use_direction = false;
-            for(let o of options.orderBy){
-                if (utils.isOrderDirection(o)){
-                    if (!can_use_direction){
-                        continue;
-                    }
-                    _ordering += ' ' + o;
-                    can_use_direction = false;
-                }else{
-                    _ordering += ', ' + escapeIdentifier(o);
-                    can_use_direction = true;
-                }
-            }
-            if (_ordering != ''){
-                sql.text += ` ORDER BY ${_ordering.substring(2)}`;
-            }
-        }else if (options.orderBy) {
-            /** Backward compatibility */
-            let s = options.orderBy.split(' ');
-            let d = (s[1] || 'ASC').toLowerCase() == 'asc' ? 'ASC' : 'DESC';
-            sql.text += ` ORDER BY ${escapeIdentifier(s[0])} ${d}`;
-        } else {
-            if (this.fields.id) {
-                sql.text += ` ORDER BY ${this.tableName}.id DESC`;
-            }
-        }
+        
+        sql.text += this._create_order_by(options.orderBy);
+
         if (options.limit && options.limit > 0) {
             sql.text += ` LIMIT $${sql.values.length + 1}`;
             sql.values.push(options.limit);
@@ -450,17 +457,17 @@ class Model extends EventEmitter {
         if (options.lock_update === true) {
             sql.text += ' FOR UPDATE';
         }
-        if (options._no_log !== true){
+        if (options._no_log !== true) {
             this.log.debug(sql, "sql");
         }
         let pool = options._client || this.pool;
         let result = await pool.query(sql);
         return result.rows;
     }
-    async search(domains, opts){
-        try{
+    async search(domains, opts) {
+        try {
             return this._search(domains, opts)
-        }catch(e){
+        } catch (e) {
             //throw error here for easy track
             throw e;
         }
@@ -473,21 +480,21 @@ class Model extends EventEmitter {
         delete options.lock_update;
 
         let over = '';
-        if (options.groupby){
+        if (options.groupby) {
             over = ' OVER()';
             options.limit = 1;
         }
 
         let s = `COUNT(*)${over} AS total`;
-        if (options.distinct === true){
+        if (options.distinct === true) {
             s = `COUNT(DISTINCT id)${over} AS total`;
-        }else if (options.distinct){
+        } else if (options.distinct) {
             s = `COUNT(DISTINCT ${escapeIdentifier(options.distinct)})${over} AS total`;
-        }else if (options.distinct_on){
+        } else if (options.distinct_on) {
             s = `COUNT(DISTINCT ${escapeIdentifier(options.distinct_on)})${over} AS total`;
         }
-        let result = await this._search(domains, options, {select: s});
-        if (!result || !result.length){
+        let result = await this._search(domains, options, { select: s });
+        if (!result || !result.length) {
             return 0;
         }
         return parseInt(result[0].total);
@@ -506,13 +513,13 @@ class Model extends EventEmitter {
             let field = this.fields[column];
             let label = field.label || column;
             let raw = data[column];
-            if (typeof raw == 'string'){
+            if (typeof raw == 'string') {
                 data[column] = raw = raw.trim();
             }
             if (insert && field.required && !field.computed && (raw === undefined || raw === "" || raw === null)) {
                 throw new Error(`Trường "${label}" là bắt buộc`);
             }
-            if (raw === undefined || raw === null){
+            if (raw === undefined || raw === null) {
                 delete data[column];
                 continue;
             }
@@ -522,9 +529,9 @@ class Model extends EventEmitter {
                 case DATATYPES.SMALLINT:
                 case DATATYPES.INTEGER:
                     if (data[column] === "") {
-                        if (field.required){
+                        if (field.required) {
                             delete data[column];
-                        }else{
+                        } else {
                             data[column] = null;
                         }
                         continue;
@@ -533,9 +540,9 @@ class Model extends EventEmitter {
                 case DATATYPES.FLOAT12:
                 case DATATYPES.FLOAT:
                     if (data[column] === "") {
-                        if (field.required){
+                        if (field.required) {
                             delete data[column];
-                        }else{
+                        } else {
                             data[column] = null;
                         }
                         continue;
@@ -546,12 +553,12 @@ class Model extends EventEmitter {
                     if (data[column] && !moment(data[column]).isValid()) {
                         throw new Error(`"${label}" không đúng định dạng`);
                     }
-                    if (!data[column]){
+                    if (!data[column]) {
                         delete data[column];
                     }
                     break;
                 case DATATYPES.BOOLEAN:
-                    if (typeof data[column] === 'string'){
+                    if (typeof data[column] === 'string') {
                         data[column] = data[column] === 'true'; break;
                     }
                     break;
@@ -565,7 +572,7 @@ class Model extends EventEmitter {
         }
     }
 
-    async _upsert(args, options={}) {
+    async _upsert(args, options = {}) {
         let self = this;
         delete args.created_at;
         delete args.updated_at;
@@ -575,10 +582,10 @@ class Model extends EventEmitter {
         //validate like it is an update.
         this.validate(args, false);
 
-        function to_value(id){
+        function to_value(id) {
             let field = self.fields[id];
             let val = args[id];
-            if ((field.datatype == DATATYPES.JSON || field.datatype == DATATYPES.JSONB) && typeof val == 'object'){
+            if ((field.datatype == DATATYPES.JSON || field.datatype == DATATYPES.JSONB) && typeof val == 'object') {
                 return JSON.stringify(val)
             }
             return val;
@@ -590,20 +597,20 @@ class Model extends EventEmitter {
         let fields = Object.keys(args).filter(f => self.columns.includes(f));
         sql.values = fields.map(to_value);
         let params = fields.map((f, i) => '$' + (i + 1));
-        
+
         //khong update id va created_at
-        let update_columns = options.update_columns || fields.filter(f => f != 'id' && f != 'created_at'); 
+        let update_columns = options.update_columns || fields.filter(f => f != 'id' && f != 'created_at');
 
         let update_set = update_columns.map(f => `${f}=$${fields.indexOf(f) + 1}`);
         let update_sql = `UPDATE SET ${update_set}`;
-        if (update_columns.length <= 0){
+        if (update_columns.length <= 0) {
             update_sql = 'NOTHING';
         }
-        
+
         //TODO: build primary key list
         let pkey = this.primaryKeys.join(',')
         sql.text = `INSERT INTO ${this.tableName} (${fields.join(',')}) VALUES (${params.join(',')}) ON CONFLICT (${pkey}) DO ${update_sql}`;
-        
+
         let returning = pkey;
         if (options.return !== undefined) {
             returning = options.return;
@@ -665,12 +672,12 @@ class Model extends EventEmitter {
         }
 
         if (options.write_only === true && _update) {
-            args.meta = {row_count: 0};
+            args.meta = { row_count: 0 };
             return args;
         }
 
         this.validate(args, !_update);
-        
+
         let changed_fields = [];
         if (_update) {
             //update current record
@@ -686,7 +693,7 @@ class Model extends EventEmitter {
             sql.values = fields.map(f => args[f]);
             //check if someone else modified the record
             if (this.fields.id) { //this.fields.updated_at
-                let dbrecord = await this.findOne(_domains, {_client: options._client});
+                let dbrecord = await this.findOne(_domains, { _client: options._client });
                 //should await?
                 this.beforeUpdate(args, dbrecord);
                 let updated_fields = [];
@@ -704,7 +711,7 @@ class Model extends EventEmitter {
                     fields = updated_fields;
                     changed_fields = updated_fields.slice();
                 } else {
-                    dbrecord.meta = {row_count: 0};
+                    dbrecord.meta = { row_count: 0 };
                     return dbrecord;
                 }
             }
@@ -743,7 +750,7 @@ class Model extends EventEmitter {
             sql.text += ' RETURNING ' + returning;
         }
         let result;
-        if (options._no_log !== true){
+        if (options._no_log !== true) {
             this.log.debug(sql, "sql");
         }
 
@@ -751,10 +758,10 @@ class Model extends EventEmitter {
 
         if (options._client) {
             let that = this;
-            if (options._client.getMaxListeners() < 100){
+            if (options._client.getMaxListeners() < 100) {
                 options._client.setMaxListeners(100);
             }
-            options._client.once('committed', function(){
+            options._client.once('committed', function () {
                 that._publish_change(r);
             })
             result = await options._client.query(sql);
@@ -768,33 +775,33 @@ class Model extends EventEmitter {
         r = {
             id: returning ? result.rows[0][returning] : false,
             meta: {
-                row_count:  result.rowCount,
+                row_count: result.rowCount,
                 is_update: _update,
                 changed: changed_fields,
                 user: this.user ? this.user.username : '',
             }
         }
-        if (!options._client){
+        if (!options._client) {
             this._publish_change(r);
         }
         this.emit('write', r);
         return r;
     }
-    async write(args, options){
-        options = Object.assign({}, options, {_no_log: false});
+    async write(args, options) {
+        options = Object.assign({}, options, { _no_log: false });
         let result = await this._write(args, options);
-        if (result.meta.row_count > 0 && this.user && this.user.username != 'system'){
+        if (result.meta.row_count > 0 && this.user && this.user.username != 'system') {
             this.db.log(
-                this.user ? this.user.username : 'nouser', 
-                result.meta.is_update ? 'cập nhật' : 'tạo mới', 
-                this.name, 
-                args, 
+                this.user ? this.user.username : 'nouser',
+                result.meta.is_update ? 'cập nhật' : 'tạo mới',
+                this.name,
+                args,
                 isNaN(result.id) ? 0 : result.id);
         }
         return result;
     }
-    _publish_change(result){
-        if (result.meta && result.meta.row_count > 0){
+    _publish_change(result) {
+        if (result.meta && result.meta.row_count > 0) {
             result.model = this.name;
             this.db.publish('model:change', JSON.stringify(result))
         }
@@ -808,20 +815,20 @@ class Model extends EventEmitter {
             _protected = `id > ${this.PROTECT_ID_BELOW} AND `;
         }
         sql.text = `DELETE FROM ${this.tableName} WHERE ${_protected} ${sql.text}`;
-        this.log.debug({sql}, `remove ${this.tableName}`);
+        this.log.debug({ sql }, `remove ${this.tableName}`);
         let result;
         if (options && options._client) {
             result = await options._client.query(sql);
         } else {
             result = await this.pool.query(sql);
         }
-        if (result.rowCount > 0){
+        if (result.rowCount > 0) {
             this.db.publish(`${this.name}:delete`, JSON.stringify({ count: result.rowCount }));
             this.db.log(
-                this.user ? this.user.username : 'nouser', 
-                'xóa', 
-                this.name, 
-                {domains, row_count: result.rowCount}, 0);
+                this.user ? this.user.username : 'nouser',
+                'xóa',
+                this.name,
+                { domains, row_count: result.rowCount }, 0);
             this.emit('removed', domains);
         }
         return result;
@@ -839,7 +846,7 @@ class Model extends EventEmitter {
     async findOne(domains, options) {
         let records = await this.search(domains, options);
         if (records.length != 1) {
-            throw new Error(records.length > 1 ? "More than 1 record found" :`No ${this.name} found`);
+            throw new Error(records.length > 1 ? "More than 1 record found" : `No ${this.name} found`);
         }
         return records[0];
     }
@@ -857,7 +864,7 @@ class Model extends EventEmitter {
     _user_can(action) {
         return this.db.app.auth.user_can(this.user, action);
     }
-    on_registered(db){}
+    on_registered(db) { }
 }
 
 module.exports = {

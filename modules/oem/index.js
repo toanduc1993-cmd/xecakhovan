@@ -14,6 +14,7 @@ var root = {
     models: [
         'oem.bom',
         'oem.report01',
+        'oem.report02',
         'oem.packing-list',
         'oem.packing-list.po-line',
         'oem.order',
