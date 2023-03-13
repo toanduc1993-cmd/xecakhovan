@@ -870,8 +870,28 @@ Vue.component("daterange-subheader", {
       placement: this.placement || "left"
     }
   },
+  watch: {
+    value: function(val){
+        if (val.start && val.end){
+          var range = moment(val.start).format('DD/MM/YYYY') + ' - ' + moment(val.end).format('DD/MM/YYYY');
+          if (range != this.range){
+            this.range = range;
+            var picker = this.picker.data('daterangepicker');
+            picker.setStartDate(moment(val.start));
+            picker.setEndDate(moment(val.end));
+          }
+        }else{
+          var start = moment();
+          this.range = start.format('DD/MM/YYYY') + ' - ' + start.format('DD/MM/YYYY');
+          var picker = this.picker.data('daterangepicker');
+          picker.setStartDate(start);
+          picker.setEndDate(start);
+          this.$emit('input', { start: start.startOf('day').toDate(), end: start.endOf('day').toDate() });
+        }
+    }
+  },
   mounted: function(){
-    var picker = $(this.$refs.picker);
+    this.picker = $(this.$refs.picker);
     var val = this.value || {};
     var start = moment(val.start) || moment();
     var end = moment(val.end) || moment();
@@ -890,7 +910,7 @@ Vue.component("daterange-subheader", {
       that.$emit('input', { start: start.startOf('day').toDate(), end: end.endOf('day').toDate() });
     }
     
-    picker.daterangepicker({
+    this.picker.daterangepicker({
       direction: KTUtil.isRTL(),
       startDate: start,
       endDate: end,
