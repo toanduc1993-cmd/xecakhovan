@@ -10,8 +10,6 @@ block subheader
       
     .kt-subheader__toolbar
       .kt-subheader__wrapper
-        button.btn.btn-icon.btn-success(@click="_save(false)", title="Lưu", v-show="edit")
-          i.fa.fa-save
         button.btn.btn-icon.btn-success(@click="export_excel()", title="Export excel", v-show="!model.print_category")
           i.fa.fa-print
         print-dialog(:category="model.print_category", :onprint="export_excel", title="Print", v-show="model.print_category")
@@ -378,6 +376,12 @@ block script
               if (this.model.read_options == null){
                 this.model.read_options = {};
               }
+              if (this.model.read_options.default_date_start && !isNaN(this.model.read_options.default_date_start)){
+                this.dates = {
+                  start: moment().add(0-this.model.read_options.default_date_start, 'days').startOf('day').toDate(), 
+                  end: new Date()
+                };
+              }
               this.model_change();
             }
           })
@@ -559,44 +563,6 @@ block script
           }).catch(res => {
             
           })
-        },
-        _save: async function(save_as){
-          if (this.busy) return;
-          this.busy = true;
-          var vm = this;
-          let args = {
-            id: this.model.id,
-            domains: JSON.stringify(this.model.domains),
-            fields: JSON.stringify(this.model.fields),
-            joins: JSON.stringify(this.model.joins),
-            groupby: this.model.groupby,
-            orderby: this.model.orderby,
-            timestamp: this.model.timestamp,
-            name: this.model.name,
-            model: this.model.model,
-            group_label: this.model.group_label,
-            display_index: this.model.display_index,
-            print_category: this.model.print_category,
-          };
-          if (save_as){
-            args.id = 0;
-            args.name = args.name + '(copy)';
-          }
-          var res = await this.$http.post(resources.WRITE, {
-            model: 'rp.basic',
-            args,
-          }).catch(function(res){
-            toastr.error(res.body.message || "failed");
-          });
-          vm.busy = false;
-          if (res && res.body.ok){
-            toastr.success(res.message);
-            if (this.recordId && save_as !== true){
-              this.refresh();
-            }else{
-              location.href = "?id=" + res.body.result.id; 
-            }
-          }
         },
         //end methods
       }
