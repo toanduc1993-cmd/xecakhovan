@@ -914,6 +914,7 @@ Vue.component("daterange-subheader", {
       direction: KTUtil.isRTL(),
       startDate: start,
       endDate: end,
+      showDropdowns: true,
       maxDate: moment(),
       dateLimit: { days: 365 },
       opens: this.placement,
