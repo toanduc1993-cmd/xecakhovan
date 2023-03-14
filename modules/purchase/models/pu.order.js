@@ -76,7 +76,7 @@ class PurchaseOrder extends Model {
             code: {datatype: DATATYPES.SHORT_STRING, required, label: 'Mã đơn hàng'},
             expected_delivery: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Giao hàng dự kiến'},
             owner: {datatype: DATATYPES.INTEGER, required, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
-            notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú'},
+            notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú', default: ''},
             payment_method: {datatype: DATATYPES.SMALLINT, required, label: 'Phương thức thanh toán', default: 0},
             payment_status: {datatype: DATATYPES.SMALLINT, required, label: 'Trạng thái thanh toán', default: 1},
             created_by: {datatype: DATATYPES.STRING, required, label: 'Người tạo'},
@@ -708,7 +708,7 @@ class PurchaseOrder extends Model {
                 }, {_client});
             }
             if (opts.notes) {
-                order.notes = opts.notes;
+                order.notes += '\n' + opts.notes;
             }
             let inv = await Inventory.write({
                 owner: order.owner,

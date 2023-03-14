@@ -91,6 +91,9 @@ block main
               label.col-lg-3.col-form-label Đơn hàng
               .col-lg-3
                 input.form-control(readonly, type="text", :value="dl_req.order.code")
+              label.col-lg-1.col-form-label Ghi chú đơn mua
+              .col-lg-5
+                textarea.form-control(readonly, :value="dl_req.order.notes")                
             .form-group.row
               label.col-lg-3.col-form-label Mã tham chiếu
               .col-lg-3
@@ -157,7 +160,7 @@ block main
             .col-lg-6
               date-picker(v-model="dl_req.form.expected_delivery")
           .form-group.row
-            label.col-lg-3.col-form-label Ghi chú
+            label.col-lg-3.col-form-label Ghi chú phiếu nhập hàng về
             .col-lg-6
               textarea.form-control(type='text', v-model="dl_req.form.notes", rows="5")
           h3.kt-section__title Vận đơn 
