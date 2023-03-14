@@ -707,7 +707,9 @@ class PurchaseOrder extends Model {
                     id: order.id, total_cost, discount
                 }, {_client});
             }
-
+            if (opts.notes) {
+                order.notes = opts.notes;
+            }
             let inv = await Inventory.write({
                 owner: order.owner,
                 reference: order.code,
