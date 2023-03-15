@@ -412,14 +412,12 @@ block script
         index: {},
         onproductchange: {},
       },
-      data: {
-        model: {
-          lines: [],
-          next_status: [],
-          spendables: [],
-          _editable: true,
-        },
-      },      
+      data: function(){
+        var unit = {rate: 1 , factor: 1}
+        return {
+          unit,
+        }
+      },     
       computed: {
         cost(){
           var item = this.item;
@@ -442,6 +440,7 @@ block script
             if (res.body.ok && res.body.result.price){
               let ps = res.body.result;
               for(var l of this.$root.model.lines){
+              let unit = ps.units.find(u => u.unit_id == l.unit)        
                 if (l.product == p.id){
                   this.item.product_code = p.code;
                   this.item.product_name = p.name;
@@ -449,9 +448,9 @@ block script
                   this.item.quantity = 1;
                   this.change_product = false;
                   this.item.base_price = ps.price;
-                  this.item.price = $fn.round(this.item.base_price * p.unit_factor, 4);
+                  this.item.price = $fn.round(this.item.base_price * unit.unit_factor, 4);
                   this.item.unit = p.default_uom;
-                  this.unit = { factor: p.unit_factor, rate: p.unit_rate };                      
+                  this.unit = { factor: unit.unit_factor, rate: unit.unit_rate };                                    
                 }
               }
             }        
@@ -465,7 +464,7 @@ block script
               unit.precision = 2;
             }
           if (!this.item.base_price){
-            this.item.base_price = $fn.round(this.item.price / this.unit.factor, 4)
+            this.item.base_price = $fn.round(this.item.price / this.item.unit_factor, 4)
           }
           if (unit.factor != 1){
             this.item.price = $fn.round(this.item.base_price * unit.factor, 2);

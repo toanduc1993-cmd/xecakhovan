@@ -534,7 +534,7 @@ class PurchaseOrder extends Model {
             record._editable = status._properties[record.status].update;
             let items = await Line.search([['order_id', '=', record.id]], {
                 includes: ['product', 'unit'],
-                fields: ['pu_order_line.*', 'product.code', 'product.name', 'unit.display_name', 'product.cogs', 'product.purchasable']
+                fields: ['pu_order_line.*', 'product.code', 'product.name', 'unit.display_name', 'unit.factor', 'unit.rate', 'product.cogs', 'product.purchasable']
             });            
             record.total_text = moneyToText(record.total_cost || 0);
             record.lines = items;
