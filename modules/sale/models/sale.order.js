@@ -459,13 +459,14 @@ class SaleOrder extends Model {
         }
     }
     _calc_cost(lines){
-        return lines.reduce((prev, cur) => {
+        let c = lines.reduce((prev, cur) => {
             cur.vat = utils.round(cur.vat, 2);
             if (cur.discount_rate > 0){
                 cur.discount = utils.round(cur.discount_rate * cur.price / 100, DISCOUNT_PRECISION);
             }
-            return utils.round(prev + (cur.price - cur.discount) * cur.quantity * (1 + cur.vat / 100), 2);
+            return prev + utils.round((cur.price - cur.discount) * cur.quantity * (1 + cur.vat / 100), 2);
         }, 0);
+        return utils.round(c, 2);
     }
     async update_receivables(data){
         const StorerUser = this.db.getModel('wh.storer.user', this.context);

@@ -73,7 +73,7 @@ class SaleLiability extends Model {
                 //lâu rồi nên quên trường hợp cụ thể.
                 cur.discount = utils.round(cur.discount_rate * cur.price / 100, 3);
             }
-            return prev + (cur.price - cur.discount) * cur.quantity * (1 + cur.vat / 100);
+            return prev + utils.round((cur.price - cur.discount) * cur.quantity * (1 + cur.vat / 100), 2);
         }, 0);
         return utils.round(c, 2);
     }
