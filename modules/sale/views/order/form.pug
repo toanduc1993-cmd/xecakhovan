@@ -877,7 +877,7 @@ block script
         total_cost_include_discount(){
           let cost = this.model.lines.reduce((prev, item) => { 
             let t = item.quantity * (item.price - item.discount) * (1+item.vat/100);
-            return prev + (isNaN(t) ? 0 : t);
+            return prev + $fn.round((isNaN(t) ? 0 : t), 2);
           }, 0);
           return $fn.round(cost, 2);
         },
