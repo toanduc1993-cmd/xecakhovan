@@ -150,30 +150,9 @@ block main
                  
                 tbody
                   template(v-for="item,index in model.lines")
-                    tr(v-if="item.edit===true")
-                      td
-                        label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
-                          input(type="checkbox", v-model="item.selected")
-                          span
-                      td {{index+1}}
-                      td(is="product", v-model="item.product", @change="product_change", :text="item.product_name")
-                      td.editable
-                        cleave(v-model.number="item.quantity", vnstyle="true", numeral="true").text-right
-                      td.editable
-                        model-select(model="product", v-model="item.unit", :domains="item.product", 
-                          method="get_units", label="name")
-                      td.text-right {{$fn.format.money(item.product_cogs)}}
-                      td.editable
-                        cleave(v-model.number="item.price", vnstyle="true", numeral="true").text-right
-                      td.editable
-                        cleave(v-model.number="item.discount", vnstyle="true", numeral="true").text-right
-                      td.editable
-                        cleave(v-model.number="item.discount_rate", vnstyle="true", numeral="true").text-right
-                      td.editable
-                        cleave(v-model.number="item.vat", vnstyle="true", numeral="true").text-right
-                      td.text-right {{$fn.format.money(cost(item))}}
-                      td
-                        
+                    tr(is="row-edit", :item="item",
+                      :index="index",
+                      :onproductchange="product_change")
                     tr(v-if="item.edit !== true")
                       td
                         label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
@@ -404,6 +383,30 @@ block script
   script(src="/themes/metronic/app/components.js")
   script(src="/themes/metronic/vendors/custom/vue/common.js")
   include ../com-product
+  script(type="text/x-template", id="tpl-row")
+    tr(v-if="item.edit===true")
+      td
+        label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+          input(type="checkbox", v-model="item.selected")
+          span
+      td {{index+1}}
+      td(is="product", v-model="item.product", @change="product_change", :text="item.product_name")
+      td.editable
+        cleave(v-model.number="item.quantity", vnstyle="true", numeral="true").text-right
+      td.editable
+        model-select(model="product", v-model="item.unit", :domains="item.product", 
+          @change = "unit_change" method="get_units", label="name")
+      td.text-right {{$fn.format.money(item.product_cogs)}}
+      td.editable
+        cleave(v-model.number="item.price", vnstyle="true", numeral="true").text-right
+      td.editable
+        cleave(v-model.number="item.discount", vnstyle="true", numeral="true").text-right
+      td.editable
+        cleave(v-model.number="item.discount_rate", vnstyle="true", numeral="true").text-right
+      td.editable
+        cleave(v-model.number="item.vat", vnstyle="true", numeral="true").text-right
+      td.text-right {{$fn.format.money(cost)}}
+      td
   script.
     var cols = {
     }
@@ -420,6 +423,72 @@ block script
     function unblock(){
       KTApp.unblock("#table_main");
     }
+    function calc_discount(item){
+      return $fn.round(item.price * item.discount_rate / 100, 3);
+    }
+    let com_edit_row = Vue.component('row-edit', {
+      template: '#tpl-row',
+      props: {
+        item: {type: Object, required: true},
+        index: {},
+        onproductchange: {},
+      },
+      data: function(){
+        var unit = {rate: 1 , factor: 1}
+        return {
+          unit,
+        }
+      },     
+      computed: {
+        cost(){
+          var item = this.item;
+          if (item.discount_rate > 0){
+            item.discount = calc_discount(item);
+          }
+          return $fn.round(item.quantity * (item.price - item.discount) * (1+item.vat/100), 2) ;
+        },       
+      },
+      methods: {
+        product_change(p){
+          this.$root.execute('pu.order', 'get_price', [p.id, this.$root.model.supplier, this.$root.model.owner]).then(res => {
+            if (res.body.ok && res.body.result.price){
+              let ps = res.body.result;
+              for(var l of this.$root.model.lines){
+              let unit = ps.units.find(u => u.unit_id == l.unit)        
+                if (l.product == p.id){
+                  this.item.product_code = p.code;
+                  this.item.product_name = p.name;
+                  this.item.vat = p.vat;
+                  this.item.quantity = 1;
+                  this.change_product = false;
+                  this.item.base_price = ps.price;
+                  this.item.price = $fn.round(this.item.base_price * unit.unit_factor, 4);
+                  this.item.unit = p.default_uom;
+                  this.unit = { factor: unit.unit_factor, rate: unit.unit_rate };                                    
+                }
+              }
+            }        
+          })          
+          if (this.onproductchange){
+            this.onproductchange(p);
+          }
+        },        
+        unit_change: function(unit){
+            if (unit.precision != 0 && !unit.precision){
+              unit.precision = 2;
+            }
+          if (!this.item.base_price){
+            this.item.base_price = $fn.round(this.item.price / this.item.unit_factor, 4)
+          }
+          if (unit.factor != 1){
+            this.item.price = $fn.round(this.item.base_price * unit.factor, 2);
+          }else{
+            this.item.price = this.item.base_price;
+          }
+          this.unit = unit;
+        },
+      }
+    })       
     var app = new Vue({
       el: '#vueapp',
       data: {
