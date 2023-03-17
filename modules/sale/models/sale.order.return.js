@@ -204,7 +204,7 @@ class SaleOrderReturn extends Model {
             }
             let returned = {}, returning = {};
             for(let row of temps){
-                let key = `${row.product}-${row.price}-${row.discount}`;
+                let key = `${row.product}-${row.price}`;
                 if (!returned[key]){ returned[key] = 0 }
                 returned[key] += row.quantity_return;
             }
@@ -212,7 +212,7 @@ class SaleOrderReturn extends Model {
                 if (line.quantity_return > line.quantity || line.quantity_return <= 0){
                     throw new Error('Invalid quantity_return')
                 }
-                let key = `${line.product}-${line.price}-${line.discount}`;
+                let key = `${line.product}-${line.price}`;
                 if (!returning[key]){
                     returning[key] = {
                         quantity: 0, quantity_return: 0
@@ -224,7 +224,7 @@ class SaleOrderReturn extends Model {
                 if (line.discount == null){
                     line.discount = 0;
                 }
-                let key = `${line.product}-${line.price}-${line.discount}`;
+                let key = `${line.product}-${line.price}`;
                 if (!returning[key]){
                     continue;
                 }
