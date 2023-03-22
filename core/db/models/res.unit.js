@@ -57,6 +57,9 @@ class UnitConverter {
     }
 
     async convert(quantity, from_unit, to_unit){
+        if (!from_unit || !to_unit){
+            throw new Error('Invalid unit');
+        }
         if (this.is_unit_equals(from_unit, to_unit)){
             return quantity;
         }

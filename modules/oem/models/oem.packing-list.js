@@ -245,7 +245,7 @@ class OEMPackingList extends Model {
                 }, {_client});
                 const source_line = await this.findById(line._source_id);
                 //convert ngược lại unit của nhập hàng để trừ cho đúng
-                const qty_change = await Converter.convert(line.quantity, line.unit_id, source_line.unit_id);
+                const qty_change = await Converter.convert(line.quantity, line.unit_id, source_line.unit);
                 await this._update_available(_client, line._source_id, -qty_change);
             }
             await _client.query("COMMIT");
