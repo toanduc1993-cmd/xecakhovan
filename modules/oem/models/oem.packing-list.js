@@ -12,7 +12,7 @@ class OEMPackingList extends Model {
             code: {datatype: DATATYPES.STRING, required, label: "Mã hàng về"},
             product: {datatype: DATATYPES.INTEGER, required, label: 'Sản phẩm', relationship: {model: 'product', ondelete: 'CASCADE'}},
             quantity: {datatype: DATATYPES.DECIMAL, required, label: 'Số lượng'},
-            qty_available: {datatype: DATATYPES.DECIMAL, required, label: 'Số lượng còn lại'},
+            qty_available: {datatype: DATATYPES.DECIMAL_3, required, label: 'Số lượng còn lại'},
             unit: {datatype: DATATYPES.INTEGER, required, label: "Đơn vị", relationship: {model: 'res.unit'}},
             picked_date: {datatype: DATATYPES.DATE, label: "Ngày bốc hàng"},
             warehouse: {datatype: DATATYPES.INTEGER, label: "Kho nhập", relationship: {model: 'wh.warehouse'}},
@@ -193,7 +193,7 @@ class OEMPackingList extends Model {
         ])
     }
     async _update_available(client, id, quantity){
-        quantity = round(quantity, 2);
+        quantity = round(quantity, 3);
         let rs = await client.query({
             text: `UPDATE ${this.tableName} SET qty_available=qty_available+$2 WHERE id=$1 RETURNING qty_available, quantity`,
             values: [id, quantity]
@@ -204,6 +204,14 @@ class OEMPackingList extends Model {
                 throw new Error('Số lượng không còn đủ');
             }else if (row.qty_available > row.quantity){
                 throw new Error('Số lượng không hợp lệ');
+            }else {
+                //nếu vẫn còn < 0.01 thì sẽ bị coi là dust. cho về 0.
+                if (row.qty_available < 0.01){
+                    await client.query({
+                        text: `UPDATE ${this.tableName} SET qty_available=0 WHERE id=$1 RETURNING qty_available, quantity`,
+                        values: [id]
+                    })
+                }
             }
         }
         return row;
@@ -213,6 +221,9 @@ class OEMPackingList extends Model {
         opts = opts || {};
         const PO = this.db.getModel('pu.order', this.context);
         const Map = this.db.getModel('oem.packing-list.po-line');
+        const Unit = this.db.getModel('res.unit');
+        const Converter = Unit.create_converter();
+
         let _client = await this.pool.connect();
         opts._client = _client;
         try{
@@ -232,7 +243,10 @@ class OEMPackingList extends Model {
                     quantity: line.quantity,
                     unit: line.unit_id
                 }, {_client});
-                await this._update_available(_client, line._source_id, -line.quantity);
+                const source_line = await this.findById(line._source_id);
+                //convert ngược lại unit của nhập hàng để trừ cho đúng
+                const qty_change = await Converter.convert(line.quantity, line.unit_id, source_line.unit_id);
+                await this._update_available(_client, line._source_id, -qty_change);
             }
             await _client.query("COMMIT");
             _client.emit('committed');
