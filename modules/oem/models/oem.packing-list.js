@@ -28,51 +28,72 @@ class OEMPackingList extends Model {
         }
     }
 
-    async get_next_order(after, selected){
+    /**
+     * Tìm đơn hàng để tạo ycnk.
+     * 
+     * Trường hợp chỉ định 1 đơn hàng, thì truyền opts.order_id hoặc opts.order_code
+     * 
+     * @param {*} after 
+     * @param {*} selected 
+     * @param {*} opts 
+     * @returns 
+     */
+    async get_next_order(after, selected, opts={}){
         let has_product = await this.count([['qty_available', '>', 0]]);
         if (has_product == 0){
             //no more product.
             return null;
         }
         const Order = this.db.getModel('pu.order', this.context);
-        if (!after || isNaN(after)){
-            after = 0;
-        }
-
+        let order = null;
         let fitler_domains = false;
-        const order_domains = [
-            ['type', 'STARTS', 'OEM'],
-            ['status', 'IN', [30, 40]], 
-        ]
 
-        if (after > 0){
-            const prev_order = await Order.findById(after);
-            if (prev_order.ordered_date){
-                order_domains.push(['ordered_date', '>=', prev_order.ordered_date])
-                order_domains.push(['id', '<>', after])    
-            }else{
-                order_domains.push(['id', '>', after])
+        if (opts.order_code){
+            order = await Order.first([['code', '=', opts.order_code.trim()]]);
+            if (order){
+                //dánh dấu để luôn return kể cả trong trường hợp khong có dòng sp nào.
+                opts.order_id = order.id;
             }
-        }
-
-        if (Array.isArray(selected) && selected.length > 0){
-            fitler_domains = [['id', 'IN', selected]];
-        }else if (typeof selected == 'object' && selected.domains){
-            fitler_domains = selected.domains;
-        }
-        if (fitler_domains){
-            const warehouses = await this._search(fitler_domains, {order_by: []}, {select: "distinct warehouse"});
-            if (warehouses.length > 1){
-                throw new Error('Dòng đã chọn thuộc các kho khác nhau');
+        }else if (opts.order_id > 0){
+            order = await Order.findById(opts.order_id);
+        }else{
+            if (!after || isNaN(after)){
+                after = 0;
             }
-            if (warehouses[0].warehouse){
-                order_domains.push(['destination', '=', warehouses[0].warehouse]);
+            const order_domains = [
+                ['type', 'STARTS', 'OEM'],
+                ['status', 'IN', [30, 40]], 
+            ]
+    
+            if (after > 0){
+                const prev_order = await Order.findById(after);
+                if (prev_order.ordered_date){
+                    order_domains.push(['ordered_date', '>=', prev_order.ordered_date])
+                    order_domains.push(['id', '<>', after])    
+                }else{
+                    order_domains.push(['id', '>', after])
+                }
             }
+    
+            if (Array.isArray(selected) && selected.length > 0){
+                fitler_domains = [['id', 'IN', selected]];
+            }else if (typeof selected == 'object' && selected.domains){
+                fitler_domains = selected.domains;
+            }
+            if (fitler_domains){
+                const warehouses = await this._search(fitler_domains, {order_by: []}, {select: "distinct warehouse"});
+                if (warehouses.length > 1){
+                    throw new Error('Dòng đã chọn thuộc các kho khác nhau');
+                }
+                if (warehouses[0].warehouse){
+                    order_domains.push(['destination', '=', warehouses[0].warehouse]);
+                }
+            }
+    
+            order = await Order.first(order_domains, {
+                order_by: [ 'ordered_date', 'asc nulls first', 'id', 'asc']
+            });
         }
-
-        let order = await Order.first(order_domains, {
-            order_by: [ 'ordered_date', 'asc nulls first', 'id', 'asc']
-        });
         if (order){
             const Lia = this.db.getModel('pu.liability.line');
             const Unit = this.db.getModel('res.unit');
@@ -151,7 +172,7 @@ class OEMPackingList extends Model {
                 }
             }
             lines = lines.filter(l => l.quantity > 0);
-            if (lines.length > 0){
+            if (lines.length > 0 || opts.order_id > 0){
                 return {
                     order: data,
                     lines,
