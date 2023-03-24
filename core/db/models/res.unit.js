@@ -3,6 +3,79 @@ const UnitCategory = require('./res.unit.category');
 const utils = require('../../lib/utils');
 const core = require('template-core');
 
+class UnitConverter {
+    constructor(unitmodel){
+        this.unit = unitmodel;
+        this.units = {};
+    }
+
+    async _get_unit(unit){
+        if (typeof unit == 'number'){
+            if (!this.units[unit]) {
+                let u = await this.unit.findById(unit);
+                u.unit_coeffection = u.factor > 1 ? u.factor : 1;
+                u.base_coeffection = u.rate > 1 ? u.rate : 1;
+                this.units[unit] = u;
+            }
+            return this.units[unit];
+        }else if (typeof unit == 'object'){
+            if (isNaN(unit.factor) || isNaN(unit.rate)){
+                throw new Error('Invalid unit');
+            }
+            unit.unit_coeffection = unit.factor > 1 ? unit.factor : 1;
+            unit.base_coeffection = unit.rate > 1 ? unit.rate : 1;
+            return unit;
+        }
+    }
+
+    is_unit_equals(a, b){
+        if (a == b){
+            return true;
+        }
+        if (typeof a == 'object' && typeof b == 'object'){
+            if ((a.id && a.id === b.id) || (a.factor && a.factor === b.factor) || (a.rate && a.rate === b.rate)){
+                return true;
+            }
+        }
+        return false;
+    }
+
+    async to_base_quantity(quantity, from_unit){
+        const unit_from = await this._get_unit(from_unit);
+        let out = quantity * unit_from.unit_coeffection / unit_from.base_coeffection;
+        return utils.round(out, 2);
+    }
+
+    async from_base_quantity(quantity, to_unit){
+        const unit_to = await this._get_unit(to_unit);
+        let scale = 2;
+        if (unit_to.precision || unit_to.precision == 0){
+            scale = unit_to.precision;
+        }
+        let out = quantity * unit_to.base_coeffection / unit_to.unit_coeffection;
+        return utils.round(out, scale);
+    }
+
+    async convert(quantity, from_unit, to_unit){
+        if (!from_unit || !to_unit){
+            throw new Error('Invalid unit');
+        }
+        if (this.is_unit_equals(from_unit, to_unit)){
+            return quantity;
+        }
+
+        const unit_from = await this._get_unit(from_unit);
+        const unit_to = await this._get_unit(to_unit);
+
+        let scale = 2;
+        if (unit_to.precision || unit_to.precision == 0){
+            scale = unit_to.precision;
+        }
+        let out = quantity * (unit_from.unit_coeffection * unit_to.base_coeffection) / (unit_from.base_coeffection * unit_to.unit_coeffection);
+        return utils.round(out, scale);
+    }
+}
+
 class ResourceUnit extends Model {
     constructor(db){
         let categories = new UnitCategory(db);
@@ -61,6 +134,10 @@ class ResourceUnit extends Model {
             includes: ['category_id'],
             fields: ['res_unit.id', 'res_unit.code', 'display_name', 'factor', 'precision', 'rate', 'symbol', 'category_id.name']
         })
+    }
+
+    create_converter(){
+        return new UnitConverter(this);
     }
 
     /**

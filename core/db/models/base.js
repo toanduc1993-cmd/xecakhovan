@@ -20,6 +20,7 @@ const DATATYPES = {
     JSONB: "JSONB",
     PERCENT: "NUMERIC(4,2)",
     DECIMAL: "NUMERIC(12,2)",
+    DECIMAL_3: "NUMERIC(13,3)",
     TSVECTOR: "TSVECTOR",
     DATE: "DATE",
 }
