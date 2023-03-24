@@ -48,6 +48,21 @@ class OEMPackingList extends Model {
         let order = null;
         let fitler_domains = false;
 
+        if (Array.isArray(selected) && selected.length > 0){
+            fitler_domains = [['id', 'IN', selected]];
+        }else if (typeof selected == 'object' && selected.domains){
+            fitler_domains = selected.domains;
+        }
+        if (fitler_domains){
+            const warehouses = await this._search(fitler_domains, {order_by: []}, {select: "distinct warehouse"});
+            if (warehouses.length > 1){
+                throw new Error('Dòng đã chọn thuộc các kho khác nhau');
+            }
+            if (warehouses[0].warehouse){
+                order_domains.push(['destination', '=', warehouses[0].warehouse]);
+            }
+        }
+
         if (opts.order_code){
             order = await Order.first([['code', '=', opts.order_code.trim()]]);
             if (order){
@@ -72,21 +87,6 @@ class OEMPackingList extends Model {
                     order_domains.push(['id', '<>', after])    
                 }else{
                     order_domains.push(['id', '>', after])
-                }
-            }
-    
-            if (Array.isArray(selected) && selected.length > 0){
-                fitler_domains = [['id', 'IN', selected]];
-            }else if (typeof selected == 'object' && selected.domains){
-                fitler_domains = selected.domains;
-            }
-            if (fitler_domains){
-                const warehouses = await this._search(fitler_domains, {order_by: []}, {select: "distinct warehouse"});
-                if (warehouses.length > 1){
-                    throw new Error('Dòng đã chọn thuộc các kho khác nhau');
-                }
-                if (warehouses[0].warehouse){
-                    order_domains.push(['destination', '=', warehouses[0].warehouse]);
                 }
             }
     
