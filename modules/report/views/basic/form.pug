@@ -89,6 +89,9 @@ block main
                   .form-group 
                     label Nâng cao
                     json-input.form-control(v-model="model.read_options")
+                    em 
+                      ul
+                        li default_date_start: số ngày lùi lại mặc định
           .col
             .my-datatable#lines
               datasource(:model="model.model", ref="datasource", :domains="domains", :options="ds_options")
@@ -355,7 +358,7 @@ block script
         if (urlParams.get('id')){
           this.edit = false;
           this.recordId = urlParams.get('id');
-          this.refresh();
+          this.refresh(true);
         }
       },
       methods: {
@@ -402,12 +405,20 @@ block script
           }
           return cls;
         },
-        refresh(){
+        refresh(update_dates=false){
           this.$execute('rp.basic', 'read', [[['id', '=',this.recordId]]]).then(res => {
             if (res.body.ok){
               this.model = res.body.result[0];
               if (this.model.read_options == null){
                 this.model.read_options = {};
+              }
+              if (update_dates){
+                if (this.model.read_options.default_date_start && !isNaN(this.model.read_options.default_date_start)){
+                  this.dates = {
+                    start: moment().add(0-this.model.read_options.default_date_start, 'days').startOf('day').toDate(), 
+                    end: new Date()
+                  };
+                }
               }
               this.sort_fields();
               this.model_change();
