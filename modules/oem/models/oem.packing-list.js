@@ -54,6 +54,20 @@ class OEMPackingList extends Model {
             fitler_domains = selected.domains;
         }
 
+        const order_domains = [
+            ['type', 'STARTS', 'OEM'],
+            ['status', 'IN', [30, 40]], 
+        ]
+        if (fitler_domains){
+            const warehouses = await this._search(fitler_domains, {order_by: []}, {select: "distinct warehouse"});
+            if (warehouses.length > 1){
+                throw new Error('Dòng đã chọn thuộc các kho khác nhau');
+            }
+            if (warehouses[0].warehouse){
+                order_domains.push(['destination', '=', warehouses[0].warehouse]);
+            }
+        }
+
         if (opts.order_code){
             order = await Order.first([['code', '=', opts.order_code.trim()]]);
             if (order){
@@ -66,11 +80,7 @@ class OEMPackingList extends Model {
             if (!after || isNaN(after)){
                 after = 0;
             }
-            const order_domains = [
-                ['type', 'STARTS', 'OEM'],
-                ['status', 'IN', [30, 40]], 
-            ]
-    
+            
             if (after > 0){
                 const prev_order = await Order.findById(after);
                 if (prev_order.ordered_date){
@@ -80,15 +90,7 @@ class OEMPackingList extends Model {
                     order_domains.push(['id', '>', after])
                 }
             }
-            if (fitler_domains){
-                const warehouses = await this._search(fitler_domains, {order_by: []}, {select: "distinct warehouse"});
-                if (warehouses.length > 1){
-                    throw new Error('Dòng đã chọn thuộc các kho khác nhau');
-                }
-                if (warehouses[0].warehouse){
-                    order_domains.push(['destination', '=', warehouses[0].warehouse]);
-                }
-            }
+            
             order = await Order.first(order_domains, {
                 order_by: [ 'ordered_date', 'asc nulls first', 'id', 'asc']
             });
