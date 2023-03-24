@@ -77,6 +77,7 @@ class OEMPackingList extends Model {
             const Lia = this.db.getModel('pu.liability.line');
             const Unit = this.db.getModel('res.unit');
             const SupplierUser = this.db.getModel('supplier.user', this.context);
+            const Conv = Unit.create_converter();
             
             const assigned = await SupplierUser.is_assigned(this.user.id, order.supplier);
             if (!assigned){
@@ -136,10 +137,7 @@ class OEMPackingList extends Model {
                         }
                         arrived_cached[cached_key].qty_available -= line.quantity;
                     }else{
-                        let unit = await Unit.findById(arrived.unit);
-                        let target = await Unit.findById(line.unit_id);
-                        let qty_base = await Unit.to_base_quantity(unit, arrived.qty_available);
-                        let quantity = await Unit.to_unit_quantity(target, qty_base);
+                        let quantity = await Conv.convert(arrived.quantity, arrived.unit, line.unit_id);
                         if (quantity < line.max){
                             line.quantity = quantity;
                         }
