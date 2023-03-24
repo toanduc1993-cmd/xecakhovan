@@ -59,7 +59,8 @@ block main
                         th(is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
                         th Kho nhập 
                         th Ngày bốc hàng
-                        th() Sản phẩm 
+                        th() Sản phẩm
+                        th() Ghi chú 
                         th() Số lượng 
                         th Đơn vị tính
                         th Còn lại
@@ -73,6 +74,7 @@ block main
                         td {{item.warehouse_name}}
                         td {{item.picked_date | date}}
                         td() {{item.product_code}}.{{item.product_name}}
+                        td() {{item.notes}}
                         td() {{item.quantity | number}}
                         td() {{item.unit_display_name}}
                         td {{item.qty_available | number}}
@@ -89,8 +91,9 @@ block main
               label.col-lg-3.col-form-label Đơn hàng
               .col-lg-3
                 input.form-control(readonly, type="text", :value="dl_req.order.code")
-              .col-lg-6
-                textarea.form-control(readonly, :value="dl_req.order.notes")
+              label.col-lg-1.col-form-label Ghi chú đơn mua
+              .col-lg-5
+                textarea.form-control(readonly, :value="dl_req.order.notes")                
             .form-group.row
               label.col-lg-3.col-form-label Mã tham chiếu
               .col-lg-3
@@ -156,6 +159,10 @@ block main
             label.col-lg-3.col-form-label Ngày dự kiến
             .col-lg-6
               date-picker(v-model="dl_req.form.expected_delivery")
+          .form-group.row
+            label.col-lg-3.col-form-label Ghi chú phiếu nhập hàng về
+            .col-lg-6
+              textarea.form-control(type='text', v-model="dl_req.form.notes", rows="5")
           h3.kt-section__title Vận đơn 
           .form-group.row
             label.col-lg-3.col-form-label
@@ -222,6 +229,10 @@ block main
               label.col-lg-3.col-form-label Ngày bốc hàng
               .col-lg-9
                 date-picker(v-model="dladd.picked_date")
+            .form-group.row
+              label.col-lg-3.col-form-label Ghi chú
+              .col-lg-9
+                textarea.form-control(type='text', v-model="dladd.notes", rows="5")
         .modal-footer
           button.btn.btn-primary(type='button', @click="dladd_create") Tạo 
           button.btn.btn-default(type='button', data-dismiss='modal') Hủy
@@ -257,7 +268,7 @@ block script
         dl_req: {
           form: {
             destination: 0, create_tporder: false, address: 0, planned_time: '', remove_price: true,
-            expected_delivery: null,
+            expected_delivery: null, notes: '',
             lines: [],
           },
           order: {},
@@ -279,7 +290,7 @@ block script
       },
       methods: {
         dladd_show(){
-          this.dladd = {code: '', product: 0, unit: 0, date_picked: null};
+          this.dladd = {code: '', product: 0, unit: 0, date_picked: null, notes: ''};
           $('#dladd').modal('show');
         },
         dladd_create(){

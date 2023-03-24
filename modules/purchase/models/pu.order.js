@@ -76,7 +76,7 @@ class PurchaseOrder extends Model {
             code: {datatype: DATATYPES.SHORT_STRING, required, label: 'Mã đơn hàng'},
             expected_delivery: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Giao hàng dự kiến'},
             owner: {datatype: DATATYPES.INTEGER, required, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
-            notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú'},
+            notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú', default: ''},
             payment_method: {datatype: DATATYPES.SMALLINT, required, label: 'Phương thức thanh toán', default: 0},
             payment_status: {datatype: DATATYPES.SMALLINT, required, label: 'Trạng thái thanh toán', default: 1},
             created_by: {datatype: DATATYPES.STRING, required, label: 'Người tạo'},
@@ -534,7 +534,7 @@ class PurchaseOrder extends Model {
             record._editable = status._properties[record.status].update;
             let items = await Line.search([['order_id', '=', record.id]], {
                 includes: ['product', 'unit'],
-                fields: ['pu_order_line.*', 'product.code', 'product.name', 'unit.display_name', 'product.cogs', 'product.purchasable']
+                fields: ['pu_order_line.*', 'product.code', 'product.name', 'unit.display_name', 'unit.factor', 'unit.rate', 'product.cogs', 'product.purchasable']
             });            
             record.total_text = moneyToText(record.total_cost || 0);
             record.lines = items;
@@ -707,7 +707,9 @@ class PurchaseOrder extends Model {
                     id: order.id, total_cost, discount
                 }, {_client});
             }
-
+            if (opts.notes) {
+                order.notes += '\n' + opts.notes;
+            }
             let inv = await Inventory.write({
                 owner: order.owner,
                 reference: order.code,

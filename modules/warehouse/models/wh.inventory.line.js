@@ -113,6 +113,18 @@ class WhInventoryLine extends Model {
     }
     async search(domains, opts){
         let lines = await super.search(domains, opts);
+        const Inv = this.db.getModel('wh.inventory', this.context);
+        const PO = this.db.getModel('pu.order', this.context);
+        let inventory = await Inv.findById(lines[0].inventory);
+        let purchase = await PO.search([['code', '=', inventory.reference]]);
+        if (purchase[0].type == "OEM") {
+            if (!this._user_can(auth.VIEW_PRICE)){
+                lines = lines.map(r => {
+                    r.price = 0;
+                    return r;
+                })
+            }
+        }
         lines.map(l => {
             if (!l.issue_code){
                 l.issue_code = 0;
