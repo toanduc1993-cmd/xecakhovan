@@ -53,15 +53,6 @@ class OEMPackingList extends Model {
         }else if (typeof selected == 'object' && selected.domains){
             fitler_domains = selected.domains;
         }
-        if (fitler_domains){
-            const warehouses = await this._search(fitler_domains, {order_by: []}, {select: "distinct warehouse"});
-            if (warehouses.length > 1){
-                throw new Error('Dòng đã chọn thuộc các kho khác nhau');
-            }
-            if (warehouses[0].warehouse){
-                order_domains.push(['destination', '=', warehouses[0].warehouse]);
-            }
-        }
 
         if (opts.order_code){
             order = await Order.first([['code', '=', opts.order_code.trim()]]);
@@ -89,7 +80,15 @@ class OEMPackingList extends Model {
                     order_domains.push(['id', '>', after])
                 }
             }
-    
+            if (fitler_domains){
+                const warehouses = await this._search(fitler_domains, {order_by: []}, {select: "distinct warehouse"});
+                if (warehouses.length > 1){
+                    throw new Error('Dòng đã chọn thuộc các kho khác nhau');
+                }
+                if (warehouses[0].warehouse){
+                    order_domains.push(['destination', '=', warehouses[0].warehouse]);
+                }
+            }
             order = await Order.first(order_domains, {
                 order_by: [ 'ordered_date', 'asc nulls first', 'id', 'asc']
             });
