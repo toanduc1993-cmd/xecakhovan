@@ -101,6 +101,10 @@ class OEMPackingList extends Model {
             
             const assigned = await SupplierUser.is_assigned(this.user.id, order.supplier);
             if (!assigned){
+                if (opts.order_id > 0){
+                    //dang lay don hang chi dinh. khong tim don tiep theo.
+                    return null;
+                }
                 return this.get_next_order(order.id, selected);
             }
 
