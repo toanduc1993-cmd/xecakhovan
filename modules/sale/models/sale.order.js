@@ -240,6 +240,7 @@ class SaleOrder extends Model {
             values: [id, amount]
         })
         let r = rs.rows[0];
+        core.curent_app.info({id, amount, result: r}, "increase sale.order payment");
         if (r.received < 0){
             throw new Error('Không thể thanh toán âm');
         }else if (r.received > r.total_receivable){
