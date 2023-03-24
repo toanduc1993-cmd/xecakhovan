@@ -71,13 +71,17 @@ class ResourceUnit extends Model {
      * @returns 
      */
     to_base_quantity(unit, quantity){
+        let r = 2;
+        if (unit.precision || unit.precision == 0){
+            r = unit.precision;
+        }
         if (unit.factor == 1) {
-            return quantity;
+            return utils.round(quantity, r);
         }
         if (unit.factor > 1){
-            return utils.round(quantity * unit.factor, 2);
+            return utils.round(quantity * unit.factor, r);
         }else{
-            return utils.round(quantity / unit.rate, 2);
+            return utils.round(quantity / unit.rate, r);
         }
     }
     to_unit_quantity(unit, base_quantity){
