@@ -311,7 +311,7 @@ block main
                       span(v-if="item.notes")
                         p {{item.notes}}
                     td.text-right {{$fn.format.number(item.max)}}
-                    td {{item.unit_display_name}}
+                    td {{item.unit}}
                     td.editable 
                       cleave(numeral="true", v-model="item.quantity").text-right
                     td.text-right {{$fn.format.money(item.product_cogs)}}
