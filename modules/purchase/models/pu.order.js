@@ -708,7 +708,7 @@ class PurchaseOrder extends Model {
                 }, {_client});
             }
             if (opts.notes) {
-                order.notes += '\n' + opts.notes;
+                order.notes += '/ ' + opts.notes;
             }
             let inv = await Inventory.write({
                 owner: order.owner,
@@ -892,7 +892,7 @@ class PurchaseOrder extends Model {
         //update quantity in transport order
 
         const Inv = this.db.getModel('wh.inventory', this.context);
-        const InvLine = this.db.getModel('wh.inventory.line');
+        const InvLine = this.db.getModel('wh.inventory.line', this.context);
         const Unit = this.db.getModel('res.unit');
         const LiaLine = this.db.getModel('pu.liability.line');
         const Lia = this.db.getModel('pu.liability', this.context);
