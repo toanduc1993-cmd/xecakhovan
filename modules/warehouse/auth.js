@@ -30,7 +30,7 @@ const arr = {
     GEN_BARCODE: {text: "Sinh mã barcode", id: "wh_gen_barcode"},
     CUST_WRITE: {text: "Thêm khách hàng", id: "wh_customer"},
     CUST_VIEW: {text: "Xem khách hàng", id: "wh_customer_view"},
-    VIEW_PRICE: {text: "Xem đơn giá", id: "wh_view_price"},
+    VIEW_PRICE: {text: "Xem đơn giá nhập", id: "wh_view_price"},
 };
 
 module.exports = arr;
