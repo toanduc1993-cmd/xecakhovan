@@ -103,10 +103,10 @@ block main
                   .form-group 
                     label Chiết khấu
                     .input-group
-                      cleave.form-control(numeral="true", vnstyle="true", v-model="model.discount", v-if='!show_discount_percent')
-                      cleave.form-control(numeral="true", vnstyle="true", v-model="model.discount_rate", v-if='show_discount_percent')
-                      .input-group-append.pointer(@click="show_discount_percent = !show_discount_percent") 
-                        span.input-group-text {{show_discount_percent ? '%': '₫'}}
+                      cleave.form-control(numeral="true", vnstyle="true", v-model="model.discount", v-if='!use_discount_percent')
+                      cleave.form-control(numeral="true", vnstyle="true", v-model="model.discount_rate", v-if='use_discount_percent')
+                      .input-group-append.pointer(@click="toggle_discount_mode()") 
+                        span.input-group-text {{use_discount_percent ? '%': '₫'}}
                   .form-group
                     label Trạng thái
                     select.form-control(type='text', v-model="model.status", disabled)
@@ -427,7 +427,7 @@ block script
         busy: false,
         options: {},
         domains: [],
-        show_discount_percent: true,
+        use_discount_percent: true,
         modelId: '#{modelId}',
         recordId: #{record  || 0},
         copyId: #{copy || 0},
@@ -496,7 +496,7 @@ block script
             }, 0);
         },
         order_discount(){
-          if (this.model.discount_rate >= 0){
+          if (this.model.discount_rate > 0){
             this.model.discount = $fn.round(this.model.discount_rate * this.total_cost / 100, 2);
           }
           return this.model.discount || 0;
@@ -527,6 +527,15 @@ block script
         //this.check();
       },
       methods: {
+        toggle_discount_mode(){
+          this.use_discount_percent = !this.use_discount_percent;
+          if (this.use_discount_percent){
+            this.model.discount_rate = $fn.round(this.model.discount * 100 / this.total_cost, 2);
+            this.model.discount = 0;
+          }else{
+            this.model.discount_rate = 0;
+          }
+        },
         dl_material_show(){
           $('#dl_material').modal('show');
           this.$refs.dlmaterial.refresh();
@@ -900,9 +909,9 @@ block script
         },
         _update_discount_input(){
           if (this.model.discount_rate > 0){
-            this.show_discount_percent = true;
+            this.use_discount_percent = true;
           }else if (this.model.discount > 0){
-            this.show_discount_percent = false;
+            this.use_discount_percent = false;
           }
         },
         _read: function(id){
