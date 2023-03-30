@@ -26,6 +26,21 @@ class OEMBillOfMaterials extends Model {
         }
     }
 
+    async validate(data, insert){
+        if (data.product == data.material){
+            throw new Error("Vật tư trùng thành phẩm");
+        }
+        return super.validate(data, insert);
+    }
+
+    async beforeUpdate(data, db){
+        if (!data.product && (data.material == db.product) ||
+        !data.material && (data.product == db.material)
+        ){
+            throw new Error("Vật tư trùng thành phẩm");
+        }
+    }
+
     async get_materials(id){
         try {
             const PO = this.db.getModel('pu.order');
