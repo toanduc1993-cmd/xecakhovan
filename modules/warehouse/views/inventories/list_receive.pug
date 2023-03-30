@@ -70,6 +70,7 @@ block main
                         th(is="sorting-cell", title="Trạng thái", field="status", @sorting="data.sort")
                         th(is="sorting-cell", title="Ghi chú", field="notes", @sorting="data.sort")
                         th(is="sorting-cell", title="Ngày cập nhật", field="updated_at", @sorting="data.sort")
+                        th(is="sorting-cell", title="Phiếu nhập/xuất liên quan", @sorting="data.sort")
                     tbody
                       tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
                         td 
@@ -89,7 +90,8 @@ block main
                           span(:class='{"kt-font-success": item.status==3}') {{status_text(item)}}
                         td(@click="edit(item)").cursor-pointer {{item.notes}}
                         td(@click="edit(item)").cursor-pointer {{item.updated_at | datetime}}
-
+                        td(v-if="item.meta && item.meta.related")
+                          a(:href="inv_url(inv)", v-for="inv in item.meta.related") {{inv.code}} 
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   link(rel='stylesheet', href='/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.css')
@@ -193,5 +195,8 @@ block script
         url: function(item){
           return '#{url("wh-inv-form", {operation: operation.key})}?id=' + item.id;
         },
+        inv_url(item){
+          return `#{url("wh-inv-form", {operation: "auto"})}?id=${item.id}`;
+        },        
       }
     });

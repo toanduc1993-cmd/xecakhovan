@@ -708,7 +708,8 @@ class PurchaseOrder extends Model {
                 }, {_client});
             }
             if (opts.notes) {
-                order.notes += '/ ' + opts.notes;
+                order.notes ? order.notes : order.notes = "";
+                order.notes = "" || !order.notes ? order.notes += opts.notes : order.notes += '/ ' + opts.notes;
             }
             let inv = await Inventory.write({
                 owner: order.owner,

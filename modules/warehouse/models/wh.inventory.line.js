@@ -113,28 +113,27 @@ class WhInventoryLine extends Model {
     }
     async search(domains, opts){
         let lines = await super.search(domains, opts);
-        if (lines.inventory) {
-            const Inv = this.db.getModel('wh.inventory', this.context);
-            const PO = this.db.getModel('pu.order', this.context);
-            let inventory = await Inv.findById(lines[0].inventory);
-            let purchase = await PO.search([['code', '=', inventory.reference]]);
-            if (inventory.code.includes("IN")) {
-                if (purchase[0].type == "OEM") {
-                    if (!this._user_can(auth.VIEW_PRICE)){
-                        lines = lines.map(r => {
-                            r.price = 0;
-                            return r;
-                        })
-                    }
-                }
-            }            
-        }
-
-
-        lines.map(l => {
+        const Inv = this.db.getModel('wh.inventory', this.context);
+        const PO = this.db.getModel('pu.order', this.context);
+        lines.map(async l => {
             if (!l.issue_code){
                 l.issue_code = 0;
             }
+            if (opts) {
+                let inventory = await Inv.findById(l.inventory, { _client: opts._client });
+                let purchase = await PO.search([["code", "=", inventory.reference]]);
+                console.log("purchase",purchase);
+                if (inventory.code.includes("IN") && purchase.length > 0) {
+                    if (purchase[0].type == "OEM") {
+                        if (!this._user_can(auth.VIEW_PRICE)) {
+                            lines = lines.map((r) => {
+                                r.price = 0;
+                                return r;
+                            });
+                        }
+                    }
+                }
+            }              
             if (l.status){
                 l.status_text = this.status_text(l.status);
             }

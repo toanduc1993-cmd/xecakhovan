@@ -6,7 +6,7 @@ async function get_materials(obj, id){
     if (inv.type != 15){
         throw new Error('Invalid operation')
     }
-    const Line = obj.db.getModel('wh.inventory.line');
+    const Line = obj.db.getModel('wh.inventory.line', this.context);
     const BOM = obj.db.getModel('oem.bom');
     const Product = obj.db.getModel('product');
 
