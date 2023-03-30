@@ -120,16 +120,18 @@ class WhInventoryLine extends Model {
                 l.issue_code = 0;
             }
             if (opts) {
-                let inventory = await Inv.findById(l.inventory, { _client: opts._client });
-                let purchase = await PO.search([["code", "=", inventory.reference]]);
-                console.log("purchase",purchase);
-                if (inventory.code.includes("IN") && purchase.length > 0) {
-                    if (purchase[0].type == "OEM") {
-                        if (!this._user_can(auth.VIEW_PRICE)) {
-                            lines = lines.map((r) => {
-                                r.price = 0;
-                                return r;
-                            });
+                // let inventory = await Inv.findById(l.inventory, { _client: opts._client });
+                let inventory = await Inv.first([["id", "=", l.inventory]], { _client: opts._client });
+                if(inventory) {
+                    let purchase = await PO.first([["code", "=", inventory.reference]]);
+                    if (inventory.code.includes("IN") && purchase) {
+                        if (purchase.type == "OEM") {
+                            if (!this._user_can(auth.VIEW_PRICE)) {
+                                lines = lines.map((r) => {
+                                    r.price = 0;
+                                    return r;
+                                });
+                            }
                         }
                     }
                 }
