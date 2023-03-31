@@ -26,7 +26,7 @@ class OEMBillOfMaterials extends Model {
         }
     }
 
-    async validate(data, insert){
+    validate(data, insert){
         if (data.product == data.material){
             throw new Error("Vật tư trùng thành phẩm");
         }
