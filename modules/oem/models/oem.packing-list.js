@@ -163,7 +163,7 @@ class OEMPackingList extends Model {
                         }
                         arrived_cached[cached_key].qty_available -= line.quantity;
                     }else{
-                        let quantity = await Conv.convert(arrived.quantity, arrived.unit, line.unit_id);
+                        let quantity = await Conv.convert(arrived.qty_available, arrived.unit, line.unit_id);
                         if (quantity < line.max){
                             line.quantity = quantity;
                         }
