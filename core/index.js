@@ -28,6 +28,17 @@ function SagaApp(config) {
     this.user = {name: "Guest"};
 }
 
+const { AsyncLocalStorage } = require('node:async_hooks');
+const asyncLocalStorage = new AsyncLocalStorage();
+
+SagaApp.prototype.attachContext = function(context, next){
+    asyncLocalStorage.run(context, next);
+}
+
+SagaApp.prototype.getContext = function(){
+    return asyncLocalStorage.getStore();
+}
+
 const DB = require('./db'),
     Navigation = require('./lib/nav'),
      _modules = require('./module');

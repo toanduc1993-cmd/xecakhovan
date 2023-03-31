@@ -76,6 +76,17 @@ class Model extends EventEmitter {
                 this.selectable = this.selectable.concat(fields.map(f => c + "." + f))
             }
         }
+
+        Object.defineProperty(this, "user", {
+            configurable: false,
+            get: function(){
+                const ctx = this.db.app.getContext();
+                if (ctx && ctx.user){
+                    return ctx.user;
+                }
+                return false;
+            }
+        })
     }
 
     compare(b) {
