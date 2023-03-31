@@ -386,6 +386,10 @@ class PurchaseOrder extends Model {
         if (data.discount_rate && data.discount_rate >= 0){
             data.discount = utils.round(data.discount_rate * data.total_cost / 100, 2);
         }
+
+        if (data.discount > data.total_cost){
+            throw new Error("Chiết khấu vượt giá trị đơn hàng");
+        }
         
         let _client = await this.pool.connect();
         try{
