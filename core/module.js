@@ -36,7 +36,10 @@ function load(app, modules){
             req.session.locale = req.session.locale || app.config.i18n.defaultLocale;
         }
         req.setLocale(req.session.locale);
-        next();
+        //set context here.
+        app.attachContext({
+            user: req.user
+        }, next);
     });
     for(let i=0; i<modules.length; i++){
         //delete cache of this provider, so the new code take effect

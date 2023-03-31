@@ -99,14 +99,13 @@ class TpOrder extends Model {
 
                 if (target == this.statuses.READY.id){
                     const TpOrderWh = this.db.getModel('tp.order.wh');
-                    const InvLine = this.db.getModel('wh.inventory.line', this.context);
+                    const InvLine = this.db.getModel('wh.inventory.line');
                     const OrderLine = this.db.getModel('tp.order.line');
                     //bat buoc phai nhap sp.
                     let line_count = await OrderLine.count([['tporder', '=', id]]);
                     if (line_count == 0){
                         throw new Error('Vận đơn phải có ít nhất một sản phẩm');
                     }
-
                     let lines = await TpOrderWh.search([['torder_line.tporder', '=', id]], {
                         includes: ['torder_line'],
                         fields: ['inventory_line', 'tp_order_wh.quantity', 'torder_line.quantity']
@@ -311,7 +310,7 @@ class TpOrder extends Model {
         should_removed = Array.from(should_removed);
         let new_lines = lines.filter(l => l.quantity > 0);
         const TpOrderWh = this.db.getModel('tp.order.wh');
-        const InvLine = this.db.getModel('wh.inventory.line', this.context);
+        const InvLine = this.db.getModel('wh.inventory.line');
         const SOLine = this.db.getModel('sale.order.line');
         const SO_TP_Map = this.db.getModel('sale.tp.order');
         let _client = options._client;
@@ -450,7 +449,7 @@ class TpOrder extends Model {
         if (!lines || lines.length < 1){
             return;
         }
-        const InvLine = this.db.getModel('wh.inventory.line', this.context);
+        const InvLine = this.db.getModel('wh.inventory.line');
         const TpInventory = this.db.getModel('tp.inventory');
 
         let invlines = await InvLine.search([['id', 'IN', lines]], {_select: 'DISTINCT inventory', orderBy: 'inventory'});

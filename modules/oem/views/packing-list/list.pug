@@ -11,8 +11,10 @@ block subheader
       :search-fields="search_fields", ref="searchbox")
     .kt-subheader__toolbar
       .kt-subheader__wrapper
-        button.btn.btn-success(@click="get_next_order", title="Yêu cầu nhập kho")
+        button.btn.btn-success(@click="open_req_modal", title="Yêu cầu nhập kho")
           | Yêu cầu nhập kho
+        button.btn.btn-warning(@click="open_req_for_select", title="Yêu cầu nhập kho cho đơn")
+          | Yêu cầu nhập kho cho đơn
         .dropdown.dropdown-inline()
           a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
             | Actions
@@ -90,10 +92,11 @@ block main
             .form-group.row
               label.col-lg-3.col-form-label Đơn hàng
               .col-lg-3
-                input.form-control(readonly, type="text", :value="dl_req.order.code")
-              label.col-lg-1.col-form-label Ghi chú đơn mua
-              .col-lg-5
-                textarea.form-control(readonly, :value="dl_req.order.notes")                
+                input.form-control(readonly, type="text", :value="dl_req.order.code", v-if="dl_req.select_order==false")
+                model-search(model="pu.order", label="code", v-model="dl_req.order.id", @change="on_order_change", v-if="dl_req.select_order==true")
+                a(href="javascript:;", @click="dl_req.select_order=true",  v-if="dl_req.select_order==false") Chọn đơn hàng khác 
+              .col-lg-6
+                textarea.form-control(readonly, :value="dl_req.order.notes")
             .form-group.row
               label.col-lg-3.col-form-label Mã tham chiếu
               .col-lg-3
@@ -271,6 +274,7 @@ block script
             expected_delivery: null, notes: '',
             lines: [],
           },
+          select_order: false,
           order: {},
           source_domains: [['type', '=', 'warehouse']],
         },
@@ -302,7 +306,18 @@ block script
             }
           })
         },
-        get_next_order(start=0){
+        on_order_change(order){
+          this.get_next_order(0, {order_id: order.id})
+        },
+        open_req_modal(){
+          this.dl_req.select_order = false;
+          this.get_next_order(0);
+        },
+        open_req_for_select(){
+          this.dl_req.select_order = true;
+          $('#dl_req').modal('show');
+        },
+        get_next_order(start=0, opts={}){
           //get selected lines
           let selected = false;
           if (this.$refs.datasource.all_checked){
@@ -319,7 +334,7 @@ block script
               selected = rows.map(r => r.id);
             }
           }
-          this.$execute('oem.packing-list', 'get_next_order', [start, selected]).then(res => {
+          this.$execute('oem.packing-list', 'get_next_order', [start, selected, opts]).then(res => {
             if (res.body.ok){
               if (res.body.result == null){
                  toastr.error('Không có đơn hàng có thể yêu cầu nhập kho');

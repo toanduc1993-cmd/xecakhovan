@@ -142,7 +142,7 @@ class WhInventory extends Model {
         }
     }
     lines(){
-        return this.db.getModel('wh.inventory.line', this.context);
+        return this.db.getModel('wh.inventory.line');
     }
     line_status_text(status){
         let s = Object.values(this.line_status).find(t => t.id == status);

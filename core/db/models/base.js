@@ -76,6 +76,17 @@ class Model extends EventEmitter {
                 this.selectable = this.selectable.concat(fields.map(f => c + "." + f))
             }
         }
+
+        Object.defineProperty(this, "user", {
+            configurable: false,
+            get: function(){
+                const ctx = this.db.app.getContext();
+                if (ctx && ctx.user){
+                    return ctx.user;
+                }
+                return false;
+            }
+        })
     }
 
     compare(b) {
@@ -792,12 +803,14 @@ class Model extends EventEmitter {
         options = Object.assign({}, options, { _no_log: false });
         let result = await this._write(args, options);
         if (result.meta.row_count > 0 && this.user && this.user.username != 'system') {
-            this.db.log(
-                this.user ? this.user.username : 'nouser',
-                result.meta.is_update ? 'cập nhật' : 'tạo mới',
-                this.name,
-                args,
-                isNaN(result.id) ? 0 : result.id);
+            if (result.id !== false) {
+                this.db.log(
+                    this.user ? this.user.username : 'nouser',
+                    result.meta.is_update ? 'cập nhật' : 'tạo mới',
+                    this.name,
+                    args,
+                    isNaN(result.id) ? 0 || false : result.id);
+            }
         }
         return result;
     }
