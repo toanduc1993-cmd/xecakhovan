@@ -90,8 +90,9 @@ block main
                           span(:class='{"kt-font-success": item.status==3}') {{status_text(item)}}
                         td(@click="edit(item)").cursor-pointer {{item.notes}}
                         td(@click="edit(item)").cursor-pointer {{item.updated_at | datetime}}
-                        td(v-if="item.meta && item.meta.related")
-                          a(:href="inv_url(inv)", v-for="inv in item.meta.related") {{inv.code}} 
+                        td()
+                          div(v-if="item.meta && item.meta.related")
+                            a(:href="inv_url(inv)", target="_blank" v-for="(inv,index) in item.meta.related") {{inv.code}} <br/>
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   link(rel='stylesheet', href='/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.css')

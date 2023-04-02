@@ -120,7 +120,6 @@ class WhInventoryLine extends Model {
                 l.issue_code = 0;
             }
             if (opts) {
-                // let inventory = await Inv.findById(l.inventory, { _client: opts._client });
                 let inventory = await Inv.first([["id", "=", l.inventory]], { _client: opts._client });
                 if(inventory) {
                     let purchase = await PO.first([["code", "=", inventory.reference]]);

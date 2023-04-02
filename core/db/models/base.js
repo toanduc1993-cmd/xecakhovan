@@ -80,7 +80,7 @@ class Model extends EventEmitter {
         Object.defineProperty(this, "user", {
             configurable: false,
             get: function(){
-                const ctx = this.db.app.getContext();
+                const ctx = this.db.app.getContext() || this.context;
                 if (ctx && ctx.user){
                     return ctx.user;
                 }
@@ -809,7 +809,7 @@ class Model extends EventEmitter {
                     result.meta.is_update ? 'cập nhật' : 'tạo mới',
                     this.name,
                     args,
-                    isNaN(result.id) ? 0 || false : result.id);
+                    isNaN(result.id) ? 0 : result.id);
             }
         }
         return result;
