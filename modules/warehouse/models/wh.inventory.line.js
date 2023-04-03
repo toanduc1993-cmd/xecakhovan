@@ -119,7 +119,7 @@ class WhInventoryLine extends Model {
             if (!l.issue_code){
                 l.issue_code = 0;
             }
-            if (opts) {
+            if (opts && !opts._get_oem_price) {
                 let inventory = await Inv.first([["id", "=", l.inventory]], { _client: opts._client });
                 if(inventory) {
                     let purchase = await PO.first([["code", "=", inventory.reference]]);

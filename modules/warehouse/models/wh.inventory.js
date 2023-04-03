@@ -1205,7 +1205,8 @@ class WhInventory extends Model {
             }
             let _line = await this.lines().findById(line.id, {
                 includes: ['product'],
-                fields: ['*', 'product.name', 'product.code', 'product.inv_receivable']
+                fields: ['*', 'product.name', 'product.code', 'product.inv_receivable'],
+                _get_oem_price: true,
             });
             history.info.lines.push({id: line.id, product: _line.product_name,  quantity: line._approved});
             if (_line.inventory != id){
