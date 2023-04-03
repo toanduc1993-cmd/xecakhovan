@@ -1,6 +1,7 @@
 const core = require('template-core');
 const {DATATYPES, Model} = core.models;
 const {round} = core.utils;
+const utils = require('template-core/db/utils');
 
 const auth = require('../auth');
 const required = true;
@@ -26,6 +27,36 @@ class OEMPackingList extends Model {
             get_next_order: auth.VIEW_ORDER.id,
             create_request: auth.REQUEST_INV.id,
         }
+    }
+
+
+    async find_order(domains, packing_domains){
+        let _domains = domains.map(d => {
+            if (Array.isArray(d)){
+                return ['T1.' + d[0], d[1], d[2]];
+            }else{
+                return d;
+            }
+        }).concat(packing_domains.map(d => {
+            if (Array.isArray(d)){
+                return ['T3.' + d[0].replace('oem_packing_list.', ''), d[1], d[2]];
+            }else{
+                return d;
+            }
+        }))
+        const where = utils.evalPrefix(_domains);
+        const sql = `SELECT T1.* FROM pu_order T1
+        JOIN pu_order_line T2 ON T1.id = T2.order_id
+        JOIN oem_packing_list T3 ON T2.product = T3.product
+        WHERE ${where.text}
+        ORDER BY T1.ordered_date ASC NULLS FIRST, T1.id ASC
+        LIMIT 1`;
+        
+        const rs = await this.pool.query({
+            text: sql,
+            values: where.values
+        });
+        return rs.rows[0];
     }
 
     /**
@@ -91,9 +122,10 @@ class OEMPackingList extends Model {
                 }
             }
             
-            order = await Order.first(order_domains, {
-                order_by: [ 'ordered_date', 'asc nulls first', 'id', 'asc']
-            });
+            // order = await Order.first(order_domains, {
+            //     order_by: [ 'ordered_date', 'asc nulls first', 'id', 'asc']
+            // });
+            order = await this.find_order(order_domains, fitler_domains);
         }
         if (order){
             const Lia = this.db.getModel('pu.liability.line');
@@ -163,7 +195,7 @@ class OEMPackingList extends Model {
                         }
                         arrived_cached[cached_key].qty_available -= line.quantity;
                     }else{
-                        let quantity = await Conv.convert(arrived.quantity, arrived.unit, line.unit_id);
+                        let quantity = await Conv.convert(arrived.qty_available, arrived.unit, line.unit_id);
                         if (quantity < line.max){
                             line.quantity = quantity;
                         }
