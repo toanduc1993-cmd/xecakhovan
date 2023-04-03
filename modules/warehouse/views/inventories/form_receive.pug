@@ -266,7 +266,7 @@ block main
             div
               div(v-if="model.meta && model.meta.related")
                 h5 Phiếu nhập/xuất liên quan
-                a(:href="inv_url(inv)", target="_blank", v-for="inv in model.meta.related") {{inv.code}}
+                a(:href="inv_url(inv)", target="_blank", v-for="inv in model.meta.related") {{inv.code}} </br>
 
   #dl_history.modal(data-backdrop='static', aria-hidden='false')
     .modal-dialog.modal-lg

@@ -76,6 +76,17 @@ class Model extends EventEmitter {
                 this.selectable = this.selectable.concat(fields.map(f => c + "." + f))
             }
         }
+
+        Object.defineProperty(this, "user", {
+            configurable: false,
+            get: function(){
+                const ctx = this.db.app.getContext() || this.context;
+                if (ctx && ctx.user){
+                    return ctx.user;
+                }
+                return false;
+            }
+        })
     }
 
     compare(b) {
@@ -797,7 +808,7 @@ class Model extends EventEmitter {
                 result.meta.is_update ? 'cập nhật' : 'tạo mới',
                 this.name,
                 args,
-                isNaN(result.id) ? 0 : result.id);
+                result.id > 0 ? result.id : 0);
         }
         return result;
     }

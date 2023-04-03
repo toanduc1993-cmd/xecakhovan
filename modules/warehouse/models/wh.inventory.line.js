@@ -113,10 +113,29 @@ class WhInventoryLine extends Model {
     }
     async search(domains, opts){
         let lines = await super.search(domains, opts);
+        const Inv = this.db.getModel('wh.inventory', this.context);
+        const PO = this.db.getModel('pu.order', this.context);
+        let hidePrice = false;
+        if (opts && !opts._get_oem_price && lines[0]) {
+            let inventory = await Inv.first([["id", "=", lines[0].inventory]], { _client: opts._client });
+            if (inventory) {
+                let purchase = await PO.first([["code", "=", inventory.reference]]);
+                if (inventory.operation == 1 && purchase) {
+                    if (purchase.type == "OEM") {
+                        if (!this._user_can(auth.VIEW_PRICE)) {
+                            hidePrice = true;
+                        }
+                    }
+                }
+            }
+        }    
         lines.map(l => {
             if (!l.issue_code){
                 l.issue_code = 0;
             }
+            if (hidePrice) {
+                l.price = 0;
+            }            
             if (l.status){
                 l.status_text = this.status_text(l.status);
             }
