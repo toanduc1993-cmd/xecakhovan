@@ -803,14 +803,12 @@ class Model extends EventEmitter {
         options = Object.assign({}, options, { _no_log: false });
         let result = await this._write(args, options);
         if (result.meta.row_count > 0 && this.user && this.user.username != 'system') {
-            if (result.id !== false) {
-                this.db.log(
-                    this.user ? this.user.username : 'nouser',
-                    result.meta.is_update ? 'cập nhật' : 'tạo mới',
-                    this.name,
-                    args,
-                    isNaN(result.id) ? 0 : result.id);
-            }
+            this.db.log(
+                this.user ? this.user.username : 'nouser',
+                result.meta.is_update ? 'cập nhật' : 'tạo mới',
+                this.name,
+                args,
+                result.id > 0 ? result.id : 0);
         }
         return result;
     }
