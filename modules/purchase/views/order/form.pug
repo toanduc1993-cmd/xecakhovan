@@ -380,7 +380,7 @@ block script
       td.editable
         cleave(v-model.number="item.discount", vnstyle="true", numeral="true").text-right
       td.editable
-        cleave(v-model.number="item.discount_rate", vnstyle="true", numeral="true").text-right
+        cleave(v-model.number="item.discount_rate", vnstyle="true", :options="clvDiscount", numeral="true").text-right
       td.text-right {{$fn.format.number(price_after_discount)}}  
       td.editable
         cleave(v-model.number="item.vat", vnstyle="true", numeral="true").text-right
@@ -416,15 +416,16 @@ block script
         var unit = {rate: 1 , factor: 1}
         return {
           unit,
+          clvDiscount: {numeralIntegerScale: 3}
         }
       },     
       computed: {
         cost(){
-          var item = this.item;
-          if (item.discount_rate > 0){
-            item.discount = calc_discount(item);
+          let discount = this.item.discount;
+          if (this.item.discount_rate > 0){
+            discount = calc_discount(this.item);
           }
-          return $fn.round(item.quantity * (item.price - item.discount) * (1+item.vat/100), 2) ;
+          return $fn.round(this.item.quantity * (this.item.price - discount) * (1+this.item.vat/100), 2);
         },
         price_after_discount(){
           var item = this.item;
