@@ -80,6 +80,11 @@ class Model extends EventEmitter {
         Object.defineProperty(this, "user", {
             configurable: false,
             get: function(){
+                //user trong context cua instance co uu tien cao hon
+                //vi doi khi can switch context
+                if (this.context && this.context.user){
+                    return this.context.user;
+                }
                 const ctx = this.db.app.getContext() || this.context;
                 if (ctx && ctx.user){
                     return ctx.user;
