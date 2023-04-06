@@ -38,13 +38,16 @@ class OEMPackingList extends Model {
             }else{
                 return d;
             }
-        }).concat(packing_domains.map(d => {
-            if (Array.isArray(d)){
-                return ['T3.' + d[0].replace('oem_packing_list.', ''), d[1], d[2]];
-            }else{
-                return d;
-            }
-        }))
+        });
+        if (packing_domains && packing_domains.length > 0){
+            _domains = _domains.concat(packing_domains.map(d => {
+                if (Array.isArray(d)){
+                    return ['T3.' + d[0].replace('oem_packing_list.', ''), d[1], d[2]];
+                }else{
+                    return d;
+                }
+            }))
+        }
         const where = utils.evalPrefix(_domains);
         const sql = `SELECT T1.* FROM pu_order T1
         JOIN pu_order_line T2 ON T1.id = T2.order_id
