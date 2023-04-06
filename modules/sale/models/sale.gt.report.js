@@ -70,7 +70,7 @@ class SaleGTReport extends Model {
             p.name as product_name,
             u.display_name as product_unit,
             p.items_per_box as product_items_per_box,
-            0 as product_issue_type,
+            invl.issue_code as product_issue_type,
             -line.quantity_return as quantity,
             line.price as price,
             line.price - COALESCE(line.discount, 0) as price_discounted,
@@ -84,6 +84,7 @@ class SaleGTReport extends Model {
         JOIN sale_order_return r ON line.order_return_id = r.id
         JOIN sale_order o ON r.order_id = o.id
         JOIN product p ON line.product = p.id
+        LEFT JOIN wh_inventory_line invl ON line.inventory_line_id = invl.id
         LEFT JOIN product_category cat ON p.category_id = cat.id
         LEFT JOIN res_unit u ON line.unit = u.id
         WHERE r.status <> 2
