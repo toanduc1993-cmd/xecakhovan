@@ -29,4 +29,152 @@ ctrl.import = async function(req, res, next){
         next(e);
     }
 }
+
+ctrl.getData = async function(req, res, next){
+    try {
+        req.required(_actions.VIEW);
+        let data = req.body;
+        const Report = req.db.getModel('rp.basic', {user: req.user});
+        if (!req.allowTo(_actions.MANAGE)){
+            let report = await Report.findById(data.options.report_id);
+            data.model = report.model;
+            let options = {
+                fields: report.fields.filter(f => f.computed !== true),
+                joins:  report.joins,
+                orderBy: report.orderby.split(/[,\s]/).map(f => f.trim()).filter(f => f),
+                groupby: report.groupby.split(/[,]/).map(f => f.trim()).filter(f => f),
+                summary: report.options.summary,
+            }
+            if (options.orderBy.length < 2){
+                delete options.orderBy;
+            }
+            if (options.groupby.length < 1){
+                delete options.groupby;
+            }
+            data.options = options;
+        }
+        let summary = data.options.summary;
+
+        if (!data.fetchall) {
+            if (data.page && data.page > 0) {
+                data.options.offset = (data.page - 1) * data.perpage;
+            } else {
+                data.page = 1;
+                data.options.offset = 0;
+            }
+            if (data.perpage) {
+                data.options.limit = data.perpage;
+            } else {
+                data.perpage = 20;
+                data.options.limit = 20;
+            }
+        }
+
+        //người có quyền xem báo cáo có thể read tất cả table.
+        //nếu không có quyền quản lí báo cáo thì sẽ bị chặn ở bước trên
+        const Model = req.db.getModel(data.model, {user: {admin: true}});
+        let count = 0;
+        let items = await Model.search(data.domains, data.options);
+        if (data.fetchall) {
+            count = items.length;
+        } else if (data.options.limit > items.length) {
+            count = items.length + data.options.offset;
+        } else {
+            count = await Model.count(data.domains, data.options);
+        }
+        if (Array.isArray(summary) && summary.length > 0){
+            let sum_options = {
+                fields: data.options.fields.filter(f => summary.includes(f.as)).map(f => { f.func = "sum"; return f}),
+                joins:  data.options.joins,
+                orderBy: [],
+            }
+            summary = await Model.first(data.domains, sum_options);
+        }
+
+        res.json({
+            data: items,
+            meta: {
+                page: data.page,
+                pages: parseInt(Math.ceil(count / data.perpage)),
+                perpage: data.perpage,
+                total: parseInt(count),
+                summary,
+            }
+        });
+    } catch (error) {
+        next(error);
+    }
+}
+
+ctrl.exportFile = async function(req, res, next){
+    try {
+        req.required(_actions.VIEW);
+        let data = req.body;
+        const Report = req.db.getModel('rp.basic', {user: req.user});
+        if (!req.allowTo(_actions.MANAGE)){
+            let report = await Report.findById(data.options.report_id);
+            data.model = report.model;
+            let options = {
+                fields: report.fields.filter(f => f.computed !== true),
+                joins:  report.joins,
+                orderBy: report.orderby.split(/[,\s]/).map(f => f.trim()).filter(f => f),
+                groupby: report.groupby.split(/[,]/).map(f => f.trim()).filter(f => f),
+            }
+            if (options.orderBy.length < 2){
+                delete options.orderBy;
+            }
+            if (options.groupby.length < 1){
+                delete options.groupby;
+            }
+            data.options = options;
+        }
+        const Model = req.db.getModel(data.model, {user: {admin: true}});
+        if (data.ids && data.ids.length > 0){
+            //export by selected ids
+            domains.push(['id', 'IN', data.ids]);
+        }
+        data.options.limit = 0;
+        let items = await Model.search(data.domains, data.options);
+        
+        if (data.filetype == 'xlsx'){
+            const Print = req.db.getModel("res.printable", {user: {admin: true}});
+            let filename = report.name;
+            res.setHeader('x-filename', encodeURIComponent(`${filename}-${moment().unix()}`));
+            let columns = data.columns;
+            if (!columns){
+                columns = report.fields.filter(f => f.order > 0).map(f => {
+                    return {
+                        order: f.order,
+                        label: f.label,
+                        col: f.as
+                    }
+                }).sort((a, b) => a.order - b.order);
+            }
+            if (!columns){
+                columns = Object.keys(items[0]).filter(key => {
+                    let ky = items[0][key];
+                    return ky == null || ky instanceof Date ||  typeof items[0][key] != 'object'
+                });
+            }
+            //let wb = Print.print_table({columns}, items);
+            Print.print_table_to_res(res, {columns}, items, {
+                format: 'excel',
+                filename: `${encodeURIComponent(filename)}-${moment().unix()}`
+            })
+            return;
+        }
+        res.setHeader('Content-Type', 'text/csv');
+        res.setHeader('Content-Disposition', `attachment; filename="${data.name}-${moment().unix()}.csv"`);
+        res.setHeader('Cache-Control', 'no-cache');
+        res.setHeader('Pragma', 'no-cache');
+        stringify(items, {header: true, cast: {
+            date: function(val, context){
+                return moment(val).format('YYYY-MM-DD HH:mm:ss')
+            }
+        }}).pipe(res);
+    } catch (error) {
+        next(error);
+    }
+}
+
 module.exports = ctrl;
