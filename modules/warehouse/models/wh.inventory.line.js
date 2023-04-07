@@ -112,7 +112,7 @@ class WhInventoryLine extends Model {
             case 1: return 'KM';
             case 2: return 'Hao hụt';
             case 4: return 'Mẫu';
-            case 5: return 'Biếu/Tặng';
+            case 5: return 'Biếu';
             default: return 'Bán';
         }
     }
