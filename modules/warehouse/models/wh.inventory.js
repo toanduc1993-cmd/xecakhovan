@@ -2383,31 +2383,32 @@ class WhInventory extends Model {
                 includes: ['product', 'unit'],
                 fields: ['wh_inventory_line.*', 'product.code', 'product.name', 'unit.display_name', 'unit.rate', 'unit.factor']
             });
-            let history = await History.search([['inventory', '=', inv.id], ['category', '=', 'inventory.ship']], 
-            {orderBy: 'id asc'});
-            let sub_code = {};
-            for(let i=0; i<history.length; i++){
-                for(let l of history[i].info.lines){
-                    sub_code[l.id] = i+1;
+
+            let date_indexes = {};
+            function get_date_index(key, date){
+                if (!date_indexes[key]){
+                    date_indexes[key] = {
+                        count: 0
+                    };
                 }
-            }
-            history = await History.search([['inventory', '=', inv.id], ['category', '=', 'inventory.receive']], 
-            {orderBy: 'id asc'});
-            let receive_code = {};
-            for(let i=0; i<history.length; i++){
-                for(let l of history[i].info.lines){
-                    receive_code[l.id] = i+1;
+                let data = date_indexes[key];
+                let date_key = date.toString();
+                if (!data[date_key]){
+                    data.count = data.count + 1;
+                    data[date_key] = data.count;
                 }
+                return data[date_key];
             }
+
             lines.map(l => {
                 let line = order_lines.find(li => li.product == l.product);
-                if (sub_code[l.id]){
-                    l.issue_code = `${inv.code}-${sub_code[l.id]}`;
+                if (l.ship_date){
+                    l.issue_code = `${inv.code}-${get_date_index('ship', l.ship_date)}`;
                 }else{
                     l.issue_code = '';
                 }
-                if (receive_code[l.id]){
-                    l.receive_code = `${inv.code}-${receive_code[l.id]}`;
+                if (l.receive_date){
+                    l.receive_code = `${inv.code}-${get_date_index('receive', l.receive_date)}`
                 }else{
                     l.receive_code = '';
                 }
