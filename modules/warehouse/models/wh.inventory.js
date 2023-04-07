@@ -2381,7 +2381,8 @@ class WhInventory extends Model {
             }
             let lines = await Line.search([['inventory', '=', inv.id]], {
                 includes: ['product', 'unit'],
-                fields: ['wh_inventory_line.*', 'product.code', 'product.name', 'unit.display_name', 'unit.rate', 'unit.factor']
+                fields: ['wh_inventory_line.*', 'product.code', 'product.name', 'unit.display_name', 'unit.rate', 'unit.factor'],
+                orderBy: ['receive_date', 'asc', 'ship_date', 'asc']
             });
 
             let date_indexes = {};
