@@ -223,6 +223,8 @@ block main
                         option(value=0) Bán
                         option(value=1) KM
                         option(value=2) Hao hụt
+                        option(value=4) Mẫu
+                        option(value=5) Biếu
                     td.editable(v-if="!(cols.ship_date && cols.ship_date.hide)")
                       date-picker(v-model="item.ship_date")
                     td.editable
@@ -472,6 +474,15 @@ block script
         availability: {},
       },
       computed: {
+        issue_text(code){
+          switch(code){
+            case 1: return 'KM';
+            case 2: return 'Hao hụt';
+            case 3: return 'Mẫu';
+            case 4: return 'Biếu';
+            default: return 'Bán';
+          }
+        },
         buttonNextVisible: function(){
           return this.model.id && this.model.state < #{operation.states.length-1};
         },

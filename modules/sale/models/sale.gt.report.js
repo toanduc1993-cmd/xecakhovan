@@ -166,6 +166,8 @@ class SaleGTReport extends Model {
             case 1:
             case 3:
                 return 'KM';
+            case 4: return 'Mẫu';
+            case 5: return 'Biếu';
             default:
                 return 'Bán';
         }
