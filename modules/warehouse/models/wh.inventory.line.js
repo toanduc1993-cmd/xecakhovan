@@ -95,7 +95,7 @@ class WhInventoryLine extends Model {
             {id: 0, text: 'Bán'},
             {id: 2, text: 'Hao hụt'},
             {id: 4, text: 'Mẫu'},
-            {id: 5, text: 'Biếu/Tặng'},
+            {id: 5, text: 'Biếu'},
         ]
     }
     status_list(){
