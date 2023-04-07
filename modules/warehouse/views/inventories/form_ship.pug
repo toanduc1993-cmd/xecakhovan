@@ -265,7 +265,7 @@ block main
                         )
                     td {{item.qty_base * item.product_weight | number}} 
                     td {{item.qty_box | number}}
-                    td {{issue_text(item.issue_code)}}
+                    td {{item.issue_text}}
                     td.editable(v-if="!(cols.ship_date && cols.ship_date.hide) && item.status === 9")
                       date-picker(v-model="item.ship_date")
                     td(v-else-if="!(cols.ship_date && cols.ship_date.hide)") {{item.ship_date | date}}
