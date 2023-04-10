@@ -4,29 +4,51 @@ const moment = require('moment');
 /**
  * Chưa hỗ trợ trường hợp dùng []
  */
-function parseValue(object, exp){
+function parseValue(object, exp) {
     let val;
-    if (exp.indexOf('.') > 0){
+    if (exp.indexOf('.') > 0) {
         let parts = exp.split('.');
         val = object;
-        while(parts.length > 0){
+        while (parts.length > 0) {
             let p = parts.shift();
             val = val[p];
-            if (val === undefined){
+            if (val === undefined) {
                 return '';
             }
         }
-    }else{
+    } else {
         val = object[exp]
     }
     let _date = moment(val, 'YYYY-MM-DDTHH:mm:ss.SSSZ', true);
-    if (_date.isValid()){
+    if (_date.isValid()) {
         return _date.toDate();
-    }else{
+    } else {
         return val;
     }
 }
-function print(model, data, prepare){
+
+const qr = require('qr-image');
+function addQR(ws, cell, text) {
+    var pictures = ws.getPictures();
+    let qrstream = qr.image(text, 'M');
+    try {
+        return new Promise((resolve, reject) => {
+            Cell.PictureCollection.addPictureFromStream(pictures, cell.getRow(), cell.getColumn(), qrstream,
+                function (index, err) {
+                    if (err){
+                        return reject(err);
+                    }else{
+                        resolve(true);
+                    }
+                }
+            );
+        });
+    } catch (error) {
+        //log
+    }
+    return true;
+}
+async function print(model, data, prepare) {
     let definitions = model.definition;
     definitions.sort((a, b) => {
         if (a.cols && !b.cols) return 1;
@@ -37,72 +59,76 @@ function print(model, data, prepare){
     let ws = wb.getWorksheets().get(model.sheet);
     let cells = ws.getCells();
 
-    if (prepare && typeof prepare === 'function'){
+    if (prepare && typeof prepare === 'function') {
         prepare(wb);
     }
 
-    if (this.user){
-        data['$user'] = {username: this.user.username, name: this.user.name, email: this.user.email};
+    if (this.user) {
+        data['$user'] = { username: this.user.username, name: this.user.name, email: this.user.email };
     }
 
     let offset = 0;
-    for(let def of definitions){
+    for (let def of definitions) {
         let cell;
-        if (def.cell){
+        if (def.cell) {
             cell = cells.get(def.cell);
-        }else{
+        } else {
             cell = cells.get(def.row, def.column);
         }
         let row = cell.getRow();
         let col = cell.getColumn();
-        if (offset > 0){
-            cell = cells.get(row + offset-1, col);
+        if (offset > 0) {
+            cell = cells.get(row + offset - 1, col);
         }
-        if (def.value == "$date"){
+        if (def.value == "$date") {
             cell.putValue(moment().format(def.format))
         } else if (def.value == '$f') {
             cell.putValue(def.format);
-        }else {
+        } else {
             let value = parseValue(data, def.value);
-            if (value instanceof Date){
+            if (value instanceof Date) {
                 cell.putValue(moment(value).format(def.format || 'DD/MM/YYYY'))
-            }else if (Array.isArray(value)){
+            } else if (Array.isArray(value)) {
                 let index = 0;
-                if (value.length > 1){
+                if (value.length > 1) {
                     cells.insertRows(row + offset + 1, value.length - 1);
                 }
                 //need to copy before first data is fill in.
-                for(let i=1; i<value.length; i++){
+                for (let i = 1; i < value.length; i++) {
                     cells.copyRows(cells, row + offset, row + offset + i, 1);
                 }
-                for(let item of value){
-                    for(let col of def.cols){
+                for (let item of value) {
+                    for (let col of def.cols) {
                         if (col.length < 2) continue;
                         item['$index'] = index + 1;
                         let col_val = parseValue(item, col[1]);
-                        if (col_val instanceof Date){
+                        if (col_val instanceof Date) {
                             col_val = moment(col_val).format('DD/MM/YYYY');
                         }
-                        if (col_val !== undefined && col_val != null){
-                            if (typeof col[0] === 'number'){
-                                cells.get(row+offset+index, col[0]).putValue(col_val);
-                            }else{
-                                cells.get(`${col[0]}${row+offset+index+1}`).putValue(col_val);
+                        if (col_val !== undefined && col_val != null) {
+                            if (typeof col[0] === 'number') {
+                                cells.get(row + offset + index, col[0]).putValue(col_val);
+                            } else {
+                                cells.get(`${col[0]}${row + offset + index + 1}`).putValue(col_val);
                             }
                         }
                     }
                     index++;
                 }
-                if (value.length > 1){
+                if (value.length > 1) {
                     offset += (value.length - 1);
                 }
-            }else{
-                if (value == null){
+            } else {
+                if (value == null) {
                     value = '';
                 }
-                if (def.format){
-                    cell.putValue(def.format.replace(/\{\}/g, value));
-                }else{
+                if (def.format) {
+                    if (def.format == 'qrcode') {
+                        await addQR(ws, cell, value);
+                    } else {
+                        cell.putValue(def.format.replace(/\{\}/g, value));
+                    }
+                } else {
                     cell.putValue(value);
                 }
             }
@@ -110,7 +136,7 @@ function print(model, data, prepare){
     }
     wb.calculateFormula();
     //try to autofit.
-    if (model.read_options._auto_fit !== false){
+    if (model.read_options._auto_fit !== false) {
         let options = new Cell.AutoFitterOptions();
         options.setAutoFitMergedCells(true);
         options.setOnlyAuto(true);
@@ -119,35 +145,35 @@ function print(model, data, prepare){
     return wb;
 }
 //data is sent through serialization so we lost date type.
-function print_table(model, data){
+function print_table(model, data) {
     let wb = new Cell.Workbook();
     let ws = wb.getWorksheets().get(0);
     let cells = ws.getCells();
 
-    for(let j=0; j < model.columns.length; j++){
+    for (let j = 0; j < model.columns.length; j++) {
         let col = model.columns[j];
-        if (col == null || col == undefined){
+        if (col == null || col == undefined) {
             continue;
         }
         let cell = cells.get(0, j);
-        if (typeof col === 'object'){
+        if (typeof col === 'object') {
             cell.putValue(col.label || '');
-        }else{
+        } else {
             cell.putValue(col);
         }
     }
 
-    for(let i=0; i<data.length; i++){
+    for (let i = 0; i < data.length; i++) {
         let row = data[i];
-        for(let j=0; j < model.columns.length; j++){
+        for (let j = 0; j < model.columns.length; j++) {
             let col = model.columns[j];
             let col_name = typeof col === 'object' ? col.col : col;
             let val = parseValue(row, col_name);
-            if (val == null || val == undefined || (typeof val === 'object' && !(val instanceof Date))){
+            if (val == null || val == undefined || (typeof val === 'object' && !(val instanceof Date))) {
                 continue;
             }
-            let cell = cells.get(i+1, j);
-            if (val instanceof Date){
+            let cell = cells.get(i + 1, j);
+            if (val instanceof Date) {
                 val = moment(val).format('YYYY-MM-DD HH:mm:ss');
             }
             cell.putValue(val);
@@ -159,19 +185,19 @@ function print_table(model, data){
 let timeout = setTimeout(() => {
     process.exit(3);
 }, 300 * 1000)
-process.on('message', (msg) => {
+process.on('message', async (msg) => {
     clearTimeout(timeout);
     try {
         let {
-            opts, 
-            data, 
-            template, 
+            opts,
+            data,
+            template,
             filepath,
             model,
         } = msg;
         opts = opts || { format: "excel" };
         let format;
-        switch(opts.format){
+        switch (opts.format) {
             case "pdf":
             case "print":
                 format = Cell.SaveFormat.PDF;
@@ -182,11 +208,11 @@ process.on('message', (msg) => {
         }
 
         let wb;
-        if (msg.print_template){
-            wb = print(template, data);
-        }else if (msg.print_table){
+        if (msg.print_template) {
+            wb = await print(template, data);
+        } else if (msg.print_table) {
             wb = print_table(model, data);
-        }else{
+        } else {
             process.exit(2);
         }
         wb.save(filepath, format);
