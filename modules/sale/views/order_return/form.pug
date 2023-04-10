@@ -467,10 +467,14 @@ block script
           this._read();
         },
         issue_text(code){
-          if (code == 1 || code == 3){
-            return 'KM';
+          switch(code){
+            case 1:
+            case 3:
+              return 'KM';
+            case 4: return 'Mẫu';
+            case 5: return 'Biếu';
+            default: return 'Bán';
           }
-          return 'Bán';
         },
         async change_out(item) {
           var self = this;
