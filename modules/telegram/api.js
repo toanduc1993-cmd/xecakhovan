@@ -1,18 +1,16 @@
 const moment = require('moment');
-const got = require('got');
+const axios = require('axios');
 
 async function send_command(token, command, message){
     try {
         if (!token){
             return;
         }
-        const resp = await got.post(`https://api.telegram.org/bot${token}/${command}`, {
-            json: message
-        }).json();
-        return resp;
+        const response = await axios.post(`https://api.telegram.org/bot${token}/${command}`, message);
+        return response.data;
     } catch (error) {
         console.log(`https://api.telegram.org/bot${token}/${command}`)
-        console.log(error);
+        console.log(error.message);
         console.log(message);
         //throw error;
     }
@@ -146,6 +144,85 @@ http://app.liberico.vn/admin/transport/trip/driver-view`,
     }
 }
 
+const Jimp = require('jimp'), jsqr = require('jsqr');
+const fs = require('fs'), path = require('path');
+const QrCode = require('qrcode-reader');
+async function qr_decode(file){
+    const image = await Jimp.read(file);
+    return new Promise((resolve, reject) => {
+        var qr = new QrCode();
+        qr.callback = function(err, value) {
+            if (err) {
+                reject(err)
+            }else{
+                resolve(value.result);
+            }
+        };
+        qr.decode(image.bitmap);
+    })
+}
+
+async function handle_photo(req, token, message){
+    //take the biggest file.
+    let photos = message.photo.sort((a, b) => b.file_size - a.file_size);
+    let photo = await send_command(token, 'getFile', {file_id: photos[0].file_id});
+    if (photo && photo.ok){
+        const tmpdir = await req.db.app.fs.mk_tmp();
+        const file_path = path.join(tmpdir, photo.result.file_unique_id + path.extname(photo.result.file_path));
+        const response = await axios({
+            method: "get",
+            url: `https://api.telegram.org/file/bot${token}/${photo.result.file_path}`,
+            responseType: "stream",
+        });
+        const ws = fs.createWriteStream(file_path);
+        response.data.pipe(ws);
+        ws.on('finish', async () => {
+            try{
+                const User = req.db.getModel('user');
+                const Driver = req.db.getModel('tp.driver');
+                let driver = await Driver.findOne([['telegram_group', '=', message.from.id]]);
+                let user = await User.findOne([['party_id', '=', driver.id]]);
+                const Notes = req.db.getModel('res.notes', {user});
+                const Inv = req.db.getModel('wh.inventory', {user: {admin: true}});
+                const TPOrder = req.db.getModel('tp.order', {user: {admin: true}});
+                
+                const qr = await qr_decode(file_path);
+                async function process_orders(orders, file_path){
+                    if (orders.length == 1){
+                        //create notes for this orders.
+                        const file = await req.db.app.fs.mv_to_public(file_path, "attachments");
+                        await Notes.write({
+                            oid: 'tp.order:' + orders[0].id,
+                            content: `![${path.basename(file)}](${file})`,
+                        }, { 
+                            url: {name: 'tp-orders-form', params: {id: orders[0].id}}
+                        });
+                        send_message(token, {chat_id: message.chat.id, text: `Photo uploaded to ${orders[0].code}`});
+                    }else{
+                        //prompt user to search for tp
+                        send_message(token, {chat_id: message.chat.id, text: `Không thể xác định được vận đơn đã chụp. Hãy chụp lại và Nhập mã vận đơn vào caption.`});
+                    }
+                }
+                
+                if (qr){
+                    let url = new URL(qr);
+                    if (url.protocol == 'lilog:' && url.searchParams.has('inv')){
+                        const orders = await Inv.find_tp_orders(url.searchParams.get('inv'));
+                        process_orders(orders, file_path);
+                    }
+                }else{
+                    if (message.caption){
+                        const orders = await TPOrder.search([['code', 'ilike', message.caption]]);
+                        process_orders(orders, file_path);
+                    }
+                }
+            }catch(e){
+                //error
+            }
+        })
+    }
+}
+
 async function handle_message(req, token, message){
     try {
         //message.text is the username.
@@ -167,7 +244,12 @@ async function handle_message(req, token, message){
                 send_message(token, {chat_id: message.chat.id, text: 'Không tim thấy tên đăng nhập'});
             }
         }else{
-            send_message(token, {chat_id: message.chat.id, text: 'Xin lỗi, Tôi không hiểu'});
+            //xu ly photo upload
+            if (message.photo){
+                await handle_photo(req, token, message);
+            }else{
+                send_message(token, {chat_id: message.chat.id, text: 'Xin lỗi, Tôi không hiểu'});
+            }
         }
     } catch (error) {
         send_message(token, {chat_id: message.chat.id, text: 'Không thể xử lý yêu cầu bây giờ'});

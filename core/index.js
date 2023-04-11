@@ -10,6 +10,7 @@ const Auth = require('./auth'),
     RouteBuilder = require('./lib/routebuilder');
 const View = require('./lib/view'), 
     Tasks = require('./services/tasks');
+const {File} = require('./services/fs');
 
 var saga = {
     appdir: path.resolve('.'),
@@ -26,6 +27,9 @@ function SagaApp(config) {
     this.log.init(this.config.log);
     this.logger = this.log.getLogger('app');
     this.user = {name: "Guest"};
+    this.working_dir = path.resolve('.');
+    this.app_dir = path.join(__dirname, '../');
+    this.fs = new File(this);
 }
 
 const { AsyncLocalStorage } = require('node:async_hooks');
@@ -154,8 +158,6 @@ SagaApp.prototype.start = async function () {
         process.env.NODE_ENV = this.config.env;
         saga.currentApp = this;
         this.auth = new Auth(this, this.config.security);
-        this.working_dir = path.resolve('.');
-        this.app_dir = path.join(__dirname, '../');
         this.navigation = new Navigation();
         this.portalnav = new Navigation();
         let db = new DB(this);

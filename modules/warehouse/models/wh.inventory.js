@@ -2115,6 +2115,7 @@ class WhInventory extends Model {
         for(let i=0; i<records.length; i++){
             let record = records[i];
             record.status = statuses.find(s => s.id == record.status) || {text: record.status, id: record.status};
+            record.qrcode = `lilog:?inv=${record.id}`;
             let items = await this.lines().search([['inventory', '=', records[i].id]], {
                 orderBy: 'id ASC',
                 includes: ['product', 'unit', 'location', 'loc_from'],
@@ -2454,6 +2455,20 @@ class WhInventory extends Model {
     get_materials(id){
         let helper = require('./wh.inventory.helper');
         return helper.get_materials(this, id);
+    }
+
+    async find_tp_orders(id){
+        let sql = `SELECT DISTINCT ON (T4.id) T4.* FROM wh_inventory_line T1 
+        JOIN tp_order_wh T2 ON T1.id = T2.inventory_line
+        JOIN tp_order_line T3 ON T2.torder_line = T3.id
+        JOIN tp_order T4 ON T3.tporder = T4.id
+        WHERE T1.inventory = $1`;
+
+        let rs = await this.pool.query({
+            text: sql,
+            values: [id]
+        });
+        return rs.rows;
     }
 }
 
