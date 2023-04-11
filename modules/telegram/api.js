@@ -144,7 +144,7 @@ http://app.liberico.vn/admin/transport/trip/driver-view`,
     }
 }
 
-const Jimp = require('jimp'), jsqr = require('jsqr');
+const Jimp = require('jimp');
 const fs = require('fs'), path = require('path');
 const QrCode = require('qrcode-reader');
 async function qr_decode(file){
@@ -203,7 +203,7 @@ async function handle_photo(req, token, message){
                         send_message(token, {chat_id: message.chat.id, text: `Không thể xác định được vận đơn đã chụp. Hãy chụp lại và Nhập mã vận đơn vào caption.`});
                     }
                 }
-                
+
                 if (qr){
                     let url = new URL(qr);
                     if (url.protocol == 'lilog:' && url.searchParams.has('inv')){
