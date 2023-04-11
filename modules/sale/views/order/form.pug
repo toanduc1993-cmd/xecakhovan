@@ -612,6 +612,8 @@ block script
         select.form-control(v-model="item.promotion_status", style="width: 75px", @change="issue_change(item)")
           option(value=0) Bán
           option(value=3) KM
+          option(value=4) Mẫu
+          option(value=5) Biếu
       td
   //- TODO: Goi API check xem co the tra lai tien coc hay khong va an/hien nut tra lai.   
   script.
@@ -1518,10 +1520,14 @@ block script
           return false;
         },
         issue_text(code){
-          if (code == 1 || code == 3){
-            return 'KM';
+          switch(code){
+            case 1:
+            case 3:
+              return 'KM';
+            case 4: return 'Mẫu';
+            case 5: return 'Biếu';
+            default: return 'Bán';
           }
-          return 'Bán';
         }
         //end methods
       }
