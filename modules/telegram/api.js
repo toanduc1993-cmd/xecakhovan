@@ -214,6 +214,8 @@ async function handle_photo(req, token, message){
                     if (message.caption){
                         const orders = await TPOrder.search([['code', 'ilike', message.caption]]);
                         process_orders(orders, file_path);
+                    }else{
+                        send_message(token, {chat_id: message.chat.id, text: `Không thể xác định được vận đơn đã chụp. Hãy chụp lại và Nhập mã vận đơn vào caption.`});
                     }
                 }
             }catch(e){
