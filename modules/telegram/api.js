@@ -218,6 +218,7 @@ async function handle_photo(req, token, message){
                 }
             }catch(e){
                 //error
+                console.log(e);
             }
         })
     }
@@ -398,7 +399,6 @@ var ctrl = {
                     }
                 }
             }else{
-                console.log('message', message.text);
                 handle_message(req, token, message);
             }
         }else if (req.body.callback_query){
