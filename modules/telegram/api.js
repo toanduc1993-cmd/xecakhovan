@@ -153,7 +153,8 @@ async function qr_decode(file){
         var qr = new QrCode();
         qr.callback = function(err, value) {
             if (err) {
-                reject(err)
+                console.log("error reading qr code", err);
+                resolve(null); //khong co hoac khong check duoc qr code
             }else{
                 resolve(value.result);
             }
