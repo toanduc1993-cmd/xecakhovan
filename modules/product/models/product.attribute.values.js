@@ -19,6 +19,15 @@ class ProductAttributeValue extends Model {
             read: auth.VIEW.id
         }
     }
+
+    async write(args, options){
+        const rs = await this._write(args, options);
+        // console.log(args, rs);
+        rs.product_id = args.product_id;
+        rs.attribute_id = args.attribute_id;
+        this._publish_change(rs);
+        return rs;
+    }
 }
 
 module.exports = ProductAttributeValue;

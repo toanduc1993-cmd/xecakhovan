@@ -4,9 +4,9 @@ const root = {
         const ProductQueue = db.queue('mro-product');
         ProductQueue.process(2, async (job) => {
             const Map = db.getModel('mro.product');
-            let product = await Map.first([['id', '=', job.data.id]]);
+            let product = await Map.first([['id', '=', job.data.id && job.data.id !== job.data.sale_price ? job.data.id : job.data.product_id]]);
             if (product) {
-              return Map.pushOne(job.data.id);
+                return Map.pushOne(job.data.id && job.data.id !== job.data.sale_price ? job.data.id : job.data.product_id);
             }
         })
         const OrderQueue = db.queue('mro-order');
@@ -63,8 +63,34 @@ const root = {
                 removeOnFail: true,
             });
         }
+      
+        async function on_product_attribute_update(data){
+            if (data.product_id && data.attribute_id) {
+              console.log("df", data.product_id);
+              db.addJob(ProductQueue, data, {
+                attempts: 5,
+                jobId: `update-mro-product-${data.product_id}`,
+                removeOnComplete: true,
+                removeOnFail: true,
+              });
+            }
+        }
+
+        async function on_sale_price_update(data){
+            if (data.product_id) {
+              db.addJob(ProductQueue, data, {
+                attempts: 5,
+                jobId: `update-mro-product-${data.product_id}`,
+                removeOnComplete: true,
+                removeOnFail: true,
+              });
+            }
+        }
         db.on('sale.order:update', on_order_status_changed);
         db.on('product:update', on_product_update);
+        db.on('product.attribute.values:update', on_product_attribute_update);
+        db.on('sale.price.item:update', on_sale_price_update);
+
     }
 }
 
