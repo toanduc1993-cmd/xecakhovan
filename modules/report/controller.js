@@ -43,7 +43,7 @@ ctrl.getData = async function(req, res, next){
                 joins:  report.joins,
                 orderBy: report.orderby.split(/[,\s]/).map(f => f.trim()).filter(f => f),
                 groupby: report.groupby.split(/[,]/).map(f => f.trim()).filter(f => f),
-                summary: report.options.summary,
+                summary: report.read_options.summary,
             }
             if (options.orderBy.length < 2){
                 delete options.orderBy;
@@ -51,7 +51,7 @@ ctrl.getData = async function(req, res, next){
             if (options.groupby.length < 1){
                 delete options.groupby;
             }
-            data.options = options;
+            data.options = Object.assign({}, report.read_options, options);
         }
         let summary = data.options.summary;
 
@@ -126,7 +126,7 @@ ctrl.exportFile = async function(req, res, next){
             if (options.groupby.length < 1){
                 delete options.groupby;
             }
-            data.options = options;
+            data.options = Object.assign({}, report.read_options, options);
         }
         const Model = req.db.getModel(data.model, {user: {admin: true}});
         if (data.ids && data.ids.length > 0){
