@@ -20,6 +20,7 @@ class PurchaseTpOrder extends Model {
             display_index: {datatype: DATATYPES.INTEGER, label: "Thứ tự", default: 0},
             print_category: {datatype: DATATYPES.STRING, label: "Nhóm in"},
             read_options: {datatype: DATATYPES.JSON, label: "Read Options"},
+            roles: {datatype: DATATYPES.ARRAY_INT, label: "Roles"},
         }, db);
     }
 
@@ -29,6 +30,16 @@ class PurchaseTpOrder extends Model {
             read: auth.VIEW.id,
             write: auth.MANAGE,
         }
+    }
+    
+    async search(domains, options){
+        if (!this.user){
+            return [];
+        }
+        if (!this._user_can(auth.MANAGE)){
+            domains.unshift(['roles', '&&', this.user.roles]);
+        }
+        return super.search(domains, options)
     }
 
     models(){

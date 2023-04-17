@@ -87,6 +87,10 @@ block main
                     label Mẫu in 
                     model-select(model="res.enum", label="text", method="printable", v-model="model.print_category")
                   .form-group 
+                    label Quyền xem báo cáo
+                    el-select(v-model="model.roles", multiple, placeholder="Phân quyền")
+                      el-option(v-for="role in roles", :key="role.id", :label="role.name", :value="role.id")
+                  .form-group 
                     label Nâng cao
                     json-input.form-control(v-model="model.read_options")
                     em 
@@ -94,7 +98,10 @@ block main
                         li default_date_start: số ngày lùi lại mặc định
           .col
             .my-datatable#lines
-              datasource(:model="model.model", ref="datasource", :domains="domains", :options="ds_options")
+              datasource(:model="model.model", 
+                url-read=url('rp-data'),
+                url-export=url('rp-export'),
+                ref="datasource", :domains="domains", :options="ds_options")
                 template(v-slot:default="data")
                   table.table.table-striped.table-hover
                     thead.my-datatable__head
@@ -300,6 +307,7 @@ block script
         dates: {start: moment().startOf('month').toDate(), end: new Date()},
         fields: {},
         filters: [],
+        roles: [],
       },
       computed: {
         domains(){
@@ -341,6 +349,7 @@ block script
             orderBy: this.model.orderby.split(/[,\s]/).map(f => f.trim()).filter(f => f),
             groupby: this.model.groupby.split(/[,]/).map(f => f.trim()).filter(f => f),
             post_join_process: true,
+            report_id: this.model.id,
           }
           if (t.orderBy.length < 2){
             delete t.orderBy;
@@ -360,6 +369,13 @@ block script
           this.recordId = urlParams.get('id');
           this.refresh(true);
         }
+        //load roles
+        const that = this;
+        this.$execute('role', 'search', [[]]).then(res => {
+          if (res.body.ok){
+            that.roles = res.body.result;
+          }
+        })
       },
       methods: {
         print_field(item, field){
@@ -613,7 +629,7 @@ block script
           let args = {
             id: this.model.id,
             domains: JSON.stringify(this.model.domains),
-            fields: JSON.stringify(this.model.fields),
+            fields: JSON.stringify(this.model.fields.filter(f => f.col && f.label)),
             joins: JSON.stringify(this.model.joins),
             groupby: this.model.groupby,
             orderby: this.model.orderby,
@@ -624,6 +640,7 @@ block script
             display_index: this.model.display_index,
             print_category: this.model.print_category,
             read_options: JSON.stringify(this.model.read_options),
+            roles: this.model.roles,
           };
           if (save_as){
             args.id = 0;

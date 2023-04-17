@@ -23,6 +23,7 @@ const DATATYPES = {
     DECIMAL_3: "NUMERIC(13,3)",
     TSVECTOR: "TSVECTOR",
     DATE: "DATE",
+    ARRAY_INT: "integer[]",
 }
 /**
  * Copy from pg source code
@@ -215,6 +216,7 @@ class Model extends EventEmitter {
             'boolean': 'bool',
             'float': 'float8',
             'bigserial': 'int8',
+            'integer[]': '_int4',
         }
         let dbColumns = current.rows;
         //drop column

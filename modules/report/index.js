@@ -49,6 +49,8 @@ root.router.use(function(req, res, next){
 
 const controller = require('./controller');
 rt.get('rp-startpage', '/', controller.startpage);
+rt.post('rp-data', '/data', controller.getData);
+rt.post('rp-export', '/export', controller.exportFile);
 
 const fs = require('fs');
 rt.get('rp-get', '/:folder/:file', function(req, res, next){
