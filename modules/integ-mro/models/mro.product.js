@@ -45,6 +45,8 @@ class MROProduct extends Model {
         const Product = this.db.getModel('product');
         const SalePrice = this.db.getModel('sale.price.item');
         const Setting = this.db.getModel('res.setting');
+        const Unit = this.db.getModel('res.unit');
+
         let config = await Setting.read_to_object('integ.mro');
 
         function compare(a, b){
@@ -71,7 +73,15 @@ class MROProduct extends Model {
             }
             let sale_price_id = parseInt(config['integ.mro.default_sale_price']);
             let sale_price = await SalePrice.first([['product', '=', product.id], ['sale_price', '=', sale_price_id]]);
-            let base_unit = await Product.get_base_unit(product.id);
+            //https://jira.synodus.com/browse/I23DALIBELBRC-45
+            //lấy đơn vị tính từ trường default_uom thay vì lấy đơn vị cơ bản.
+            let base_unit;
+            if (product.default_uom > 0){
+                base_unit = await Unit.findById(product.default_uom);
+            }else{
+                base_unit = await Product.get_base_unit(product.id);
+            }
+            
             let p = {
                 mro_id: map.mro_id,
                 category_id: cat.mro_id,
