@@ -4,9 +4,9 @@ const root = {
         const ProductQueue = db.queue('mro-product');
         ProductQueue.process(2, async (job) => {
             const Map = db.getModel('mro.product');
-            let product = await Map.first([['id', '=', job.data.id && job.data.id !== job.data.sale_price ? job.data.id : job.data.product_id]]);
+            let product = await Map.first([['id', '=', job.data.id && job.data.id == job.data.product_id ? job.data.id : job.data.product_id]]);
             if (product) {
-                return Map.pushOne(job.data.id && job.data.id !== job.data.sale_price ? job.data.id : job.data.product_id);
+                return Map.pushOne(job.data.id && job.data.id == job.data.product_id ? job.data.id : job.data.product_id);
             }
         })
         const OrderQueue = db.queue('mro-order');
