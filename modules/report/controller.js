@@ -39,7 +39,7 @@ ctrl.getData = async function(req, res, next){
             let report = await Report.findById(data.options.report_id);
             data.model = report.model;
             let options = {
-                fields: report.fields.filter(f => f.computed !== true),
+                fields: report.fields.filter(f => f.computed !== true && f.col),
                 joins:  report.joins,
                 orderBy: report.orderby.split(/[,\s]/).map(f => f.trim()).filter(f => f),
                 groupby: report.groupby.split(/[,]/).map(f => f.trim()).filter(f => f),
@@ -115,7 +115,7 @@ ctrl.exportFile = async function(req, res, next){
             let report = await Report.findById(data.options.report_id);
             data.model = report.model;
             let options = {
-                fields: report.fields.filter(f => f.computed !== true),
+                fields: report.fields.filter(f => f.computed !== true && f.col),
                 joins:  report.joins,
                 orderBy: report.orderby.split(/[,\s]/).map(f => f.trim()).filter(f => f),
                 groupby: report.groupby.split(/[,]/).map(f => f.trim()).filter(f => f),

@@ -629,7 +629,7 @@ block script
           let args = {
             id: this.model.id,
             domains: JSON.stringify(this.model.domains),
-            fields: JSON.stringify(this.model.fields),
+            fields: JSON.stringify(this.model.fields.filter(f => f.col && f.label)),
             joins: JSON.stringify(this.model.joins),
             groupby: this.model.groupby,
             orderby: this.model.orderby,
