@@ -14,6 +14,7 @@ var root = {
     models: [
         'oem.bom',
         'oem.report01',
+        'oem.report02',
         'oem.packing-list',
         'oem.packing-list.po-line',
         'oem.order',
@@ -47,11 +48,23 @@ root.init = function(app){
 var nav = new NavigationBuilder();
 var rt = new RouteBuilder(root.prefix);
 root.router.use(core.auth.authenticated);
-root.router.use(function(req, res, next){
-    res.locals.moduleNavigations = nav.build(req);
+root.router.use(async function(req, res, next){
+    //load dynamic menu
+    try {
+        const Report = req.db.getModel('rp.basic');
+        let reports = await Report.search([['group_label', '=', 'OEM']], {orderBy: 'display_index DESC'});
+        let pages = nav.pages.concat(reports.map(r => {
+            return {
+                parent: 'oem-report', text: r.name, id: 'oem-report' + r.id, url: 'oem-get', params: {folder: 'report', file: 'view', id: r.id}
+            }
+        }))
+        res.locals.moduleNavigations = nav.build_pages(pages, req);
+    } catch (error) {
+        
+    }
     res.locals.moduleName = root.name;
     next();    
-})
+});
 
 const controller = require('./controller');
 rt.get('oem-startpage', '/', controller.startpage);
@@ -87,6 +100,7 @@ nav.register([
     {parent: 'root', id: 'oem-packing-list', url: "oem-get", text: 'Nhập hàng về', p: p.VIEW_ORDER, params: {folder: 'packing-list', file: 'list'}},
     {parent: 'root', id: 'pu-returns', url: "pu-returns", text: 'Trả hàng', p: p.VIEW_ORDER},
     {parent: 'root', id: 'pu-liability', url: "pu-get", params: {folder: 'liabilities', file: 'list'}, text: 'Công nợ', p: p.VIEW_ORDER},
+    {parent: 'root', id: 'oem-report', url: "#", text: 'Báo cáo', children: []},
     {parent: 'root', id: 'oem-setting', url: "#", text: 'Cài đặt', p: p.MANAGE, 
         children: [
             {text: 'Định mức vật tư', id: 'oem-setting-bom', url: 'oem-get', params: {folder: 'settings', file: 'bill-of-materials'}},

@@ -1,8 +1,8 @@
 const core = require('template-core');
 const {DATATYPES, Model} = core.models;
-
 const auth = require('../auth');
 const required = true;
+const utils = core.utils;
 
 const status = {
     DRAFT: 1,
@@ -31,6 +31,7 @@ const status_flow = [
     {from: status.APPROVED, to: status.SENT, perm: auth.QUOTE_CREATE},
     {from: status.APPROVED, to: status.CANCEL, perm: auth.QUOTE_CREATE},
     {from: status.SENT, to: status.ORDER_CREATED, perm: auth.QUOTE_CREATE},
+    {from: status.PRICE_OK, to: status.ORDER_CREATED, perm: auth.QUOTE_CREATE},
     {from: status.APPROVED, to: status.ORDER_CREATED, perm: auth.QUOTE_CREATE},
 ]
 
@@ -48,6 +49,7 @@ class SaleQuotation extends Model {
             sale_price: {datatype: DATATYPES.INTEGER, relationship: {model: 'sale.price'}, required, label: 'Bảng giá'},
             discount: {datatype: DATATYPES.FLOAT, label: 'Khuyến mãi', default: 0},
             discount_rate: {datatype: DATATYPES.PERCENT, label: 'Khuyến mãi (%)', default: 0},
+            total_value: {datatype: DATATYPES.FLOAT, label: "Tổng giá trị hàng hóa", default: 0}
         }, db);
         this.STATUS = status;
     }
@@ -156,7 +158,11 @@ class SaleQuotation extends Model {
                 throw new Error(`Sản phẩm ${line.product_code}.${line.product_name} không được phép báo giá`);
             }
         }
-        
+        let cost = lines.reduce((prev, item) => { 
+            let t = item.quantity * (item.price - item.discount) * (1+item.vat/100);
+            return prev + (isNaN(t) ? 0 : t);
+          }, 0);
+        data.total_value = utils.round(cost, 2);
         if (data.id){
             let order = await this.findById(data.id);
             if (status._properties[order.status].update !== true){
@@ -232,6 +238,22 @@ class SaleQuotation extends Model {
             if (record.status){
                 record.status_text = this.status(record.status).text;
             }
+            if (record.customer) {
+              const customer = this.db.getModel("wh.customer", this.context);
+              let current = await customer.findById(record.customer);
+              record.customer_code = current.code;
+              record.customer_name = current.name;
+            }
+            if (record.owner) {
+                const storer = this.db.getModel("wh.storer", this.context);
+                let current = await storer.findById(record.owner);
+                record.owner_name = current.name;
+              }
+            if (record.sale_price) {
+                const sale_price = this.db.getModel("sale.price", this.context);
+                let current = await sale_price.findById(record.sale_price);
+                record.sale_price_name = current.name;
+              }
         }
         return records;
     }

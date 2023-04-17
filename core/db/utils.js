@@ -16,7 +16,9 @@ function evalPrefix(domains, values){
         }
     }
     let stack = [];
-    const validOperators = ['>', '<', '=', '>=', '<=', '<>', 'IN', 'LIKE', 'ILIKE', 'STARTS', 'ENDS', 'TSPLAIN', 'IEQ'];
+    const validOperators = ['>', '<', '=', '>=', '<=', '<>', 'IN', 'LIKE', 'ILIKE', 'STARTS', 'ENDS', 'TSPLAIN', 'IEQ',
+        '&&'
+    ];
     values = values || [];
     for(let i=domains.length-1; i >= 0; i--){
         if (isOperand(domains[i])){

@@ -6,7 +6,12 @@ DB = require('template-core/db');
 const Auth = require('template-core/auth');
 logger.init(config.log);
 let app = {
-    config: config
+    config: config,
+    getContext(){
+        return {
+            user: {admin: true, username: 'System'}
+        }
+    }
 };
 const user = {
     command: 'sync',

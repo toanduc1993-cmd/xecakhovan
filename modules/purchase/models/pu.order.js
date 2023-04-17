@@ -76,7 +76,7 @@ class PurchaseOrder extends Model {
             code: {datatype: DATATYPES.SHORT_STRING, required, label: 'Mã đơn hàng'},
             expected_delivery: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Giao hàng dự kiến'},
             owner: {datatype: DATATYPES.INTEGER, required, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
-            notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú'},
+            notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú', default: ''},
             payment_method: {datatype: DATATYPES.SMALLINT, required, label: 'Phương thức thanh toán', default: 0},
             payment_status: {datatype: DATATYPES.SMALLINT, required, label: 'Trạng thái thanh toán', default: 1},
             created_by: {datatype: DATATYPES.STRING, required, label: 'Người tạo'},
@@ -144,15 +144,30 @@ class PurchaseOrder extends Model {
      * @param {*} supplier 
      * @returns 
      */
-    async get_price(product, supplier){
+    async get_price(product, supplier, owner){
         const Line = this.db.getModel('pu.order.line', this.context);
         const ProductUnit = this.db.getModel('product.units');
         let price = 0;
         let factor = 1;
+
+        //check owner permission.
+        if (owner){
+            const Storer = this.db.getModel('wh.storer', this.context);
+            if (! (await Storer.can_user_view_all(this.user))){
+                const StorerUser = this.db.getModel('wh.storer.user', this.context);
+                let my_storer = await StorerUser.first([['party', '=', this.user.party_id], ['storer', '=', owner]]);
+                if (!my_storer){
+                    owner = -1;
+                }
+            }
+        }
+
         let line = await Line.first([
             ['product', '=', product], 
             ['po.status', 'IN', [status.ORDERED, status.RECEIVED, status.COMPLETED, status.ARRIVED]],
-            ['po.supplier', '=', supplier]], {
+            ['po.supplier', '=', supplier],
+            ['po.owner', '=', owner]
+        ], {
             joins: [{to: 'pu.order', by: 'order_id', as: 'po'}],
             orderBy: 'pu_order_line.id DESC'
         });
@@ -171,8 +186,12 @@ class PurchaseOrder extends Model {
                 price = line.price;
             }
         }else{
-            const ProductSup = this.db.getModel('supplier.product');
-            let map = await ProductSup.first([['product', '=', product], ['supplier', '=', supplier]]);
+            const ProductSup = this.db.getModel('supplier.product', this.context);
+            let map = await ProductSup.first([
+                ['product', '=', product], ['supplier', '=', supplier], '|', ['owner', '=', owner], ['owner', '=', 'NULL']
+            ], {
+                orderBy: ['owner', 'asc nulls last']
+            });
             if (map){
                 price = map.price;
             }
@@ -186,21 +205,26 @@ class PurchaseOrder extends Model {
     async _map_product_to_supplier(id){
         try {
             const Line = this.db.getModel('pu.order.line', this.context);
-            const ProductSup = this.db.getModel('supplier.product');
+            const ProductSup = this.db.getModel('supplier.product', this.context);
             let order = await this.findById(id);
-            //do not update price if this is an OEM order
-            //type OEM or OEM_MATERIALS
-            let hide_price = order.type && order.type.indexOf("OEM") >= 0;
-
+            
             let lines = await Line.search([['order_id', '=', id]]);
             for(let line of lines){
-                let map = await ProductSup.first([['product', '=', line.product], ['supplier', '=', order.supplier]]);
+                let map = await ProductSup.first([['product', '=', line.product], ['supplier', '=', order.supplier], ['owner', '=', order.owner]]);
                 if (!map){
                     await ProductSup.write({
                         product: line.product,
                         supplier: order.supplier,
-                        price: hide_price ? 0 : line.price,
+                        price: line.price,
+                        owner: order.owner
                     })
+                }else{
+                    await ProductSup.write({
+                        id: map.id,
+                        supplier: order.supplier,
+                        price: line.price,
+                        owner: order.owner
+                    }) 
                 }
             }
         } catch (error) {
@@ -362,6 +386,10 @@ class PurchaseOrder extends Model {
         if (data.discount_rate && data.discount_rate >= 0){
             data.discount = utils.round(data.discount_rate * data.total_cost / 100, 2);
         }
+
+        if (data.discount > data.total_cost){
+            throw new Error("Chiết khấu vượt giá trị đơn hàng");
+        }
         
         let _client = await this.pool.connect();
         try{
@@ -510,7 +538,7 @@ class PurchaseOrder extends Model {
             record._editable = status._properties[record.status].update;
             let items = await Line.search([['order_id', '=', record.id]], {
                 includes: ['product', 'unit'],
-                fields: ['pu_order_line.*', 'product.code', 'product.name', 'unit.display_name', 'product.cogs', 'product.purchasable']
+                fields: ['pu_order_line.*', 'product.code', 'product.name', 'unit.display_name', 'unit.factor', 'unit.rate', 'product.cogs', 'product.purchasable']
             });            
             record.total_text = moneyToText(record.total_cost || 0);
             record.lines = items;
@@ -683,7 +711,10 @@ class PurchaseOrder extends Model {
                     id: order.id, total_cost, discount
                 }, {_client});
             }
-
+            if (opts.notes) {
+                order.notes ? order.notes : order.notes = "";
+                order.notes = "" || !order.notes ? order.notes += opts.notes : order.notes += '/ ' + opts.notes;
+            }
             let inv = await Inventory.write({
                 owner: order.owner,
                 reference: order.code,

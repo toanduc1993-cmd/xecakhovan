@@ -28,10 +28,6 @@ block subheader
                 a.kt-nav__link(href=url('product-import', {model: 'product'}))
                   i.kt-nav__link-icon.flaticon2-layers-1
                   span.kt-nav__link-text Import
-              li.kt-nav__item
-                a.kt-nav__link(href='javascript:;', @click='sync_mro_product')
-                  i.kt-nav__link-icon.flaticon-refresh
-                  span.kt-nav__link-text Đồng bộ từ super-mro
               li.kt-nav__separator
               li.kt-nav__item
                 a.kt-nav__link(href='#', @click="remove")
@@ -418,17 +414,6 @@ block script
             this.busy = false;
             toastr.error(res.body.message || "failed");
           });
-        },
-        sync_mro_product: function(){
-          this.$execute('product.mro', 'pull', []).then(res => {
-            if (res.body.ok){
-              toastr.success("Bắt đầu quá trình đồng bộ sản phẩm");
-            }else{
-              toastr.error(res.body.message);
-            }
-          }).catch(res => {
-            toastr.error(res.body.message);
-          })
         },
         remove: function(){
           //remove selected

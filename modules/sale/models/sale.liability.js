@@ -73,7 +73,7 @@ class SaleLiability extends Model {
                 //lâu rồi nên quên trường hợp cụ thể.
                 cur.discount = utils.round(cur.discount_rate * cur.price / 100, 3);
             }
-            return prev + (cur.price - cur.discount) * cur.quantity * (1 + cur.vat / 100);
+            return prev + utils.round((cur.price - cur.discount) * cur.quantity * (1 + cur.vat / 100), 2);
         }, 0);
         return utils.round(c, 2);
     }
@@ -88,7 +88,7 @@ class SaleLiability extends Model {
     async _increase_payment(client, id, amount){
         amount = utils.round(amount, 2);
         let rs = await client.query({
-            text: `UPDATE ${this.tableName} SET collected_amount=collected_amount+$2 WHERE id=$1 RETURNING collected_amount, amount`,
+            text: `UPDATE ${this.tableName} SET collected_amount=ROUND(collected_amount::numeric + $2, 3) WHERE id=$1 RETURNING collected_amount, amount`,
             values: [id, amount]
         })
         let row = rs.rows[0];

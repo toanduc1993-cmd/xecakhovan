@@ -612,6 +612,8 @@ block script
         select.form-control(v-model="item.promotion_status", style="width: 75px", @change="issue_change(item)")
           option(value=0) Bán
           option(value=3) KM
+          option(value=4) Mẫu
+          option(value=5) Biếu
       td
   //- TODO: Goi API check xem co the tra lai tien coc hay khong va an/hien nut tra lai.   
   script.
@@ -877,7 +879,7 @@ block script
         total_cost_include_discount(){
           let cost = this.model.lines.reduce((prev, item) => { 
             let t = item.quantity * (item.price - item.discount) * (1+item.vat/100);
-            return prev + (isNaN(t) ? 0 : t);
+            return prev + $fn.round((isNaN(t) ? 0 : t), 2);
           }, 0);
           return $fn.round(cost, 2);
         },
@@ -1336,6 +1338,7 @@ block script
                 discount: quote.discount,
                 discount_rate: quote.discount_rate,
                 sale_price: quote.sale_price,
+                meta: {has_packing_code: false},
                 promotion_status: 0,
                 "lines":quote.lines.map(l => {
                   return {
@@ -1344,6 +1347,7 @@ block script
                     product_name: l.product_name,
                     discount: l.discount,
                     discount_rate: l.discount_rate,
+                    meta: {packing_code: l.packing_code},
                     product: l.product, price: l.price, quantity: l.quantity, vat: l.vat, unit: l.unit, selected: false, edit: false}
                 }),
                 next_status: [],
@@ -1516,10 +1520,14 @@ block script
           return false;
         },
         issue_text(code){
-          if (code == 1 || code == 3){
-            return 'KM';
+          switch(code){
+            case 1:
+            case 3:
+              return 'KM';
+            case 4: return 'Mẫu';
+            case 5: return 'Biếu';
+            default: return 'Bán';
           }
-          return 'Bán';
         }
         //end methods
       }

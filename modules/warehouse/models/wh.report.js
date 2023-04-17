@@ -166,7 +166,9 @@ class WhReport extends Model {
                 }]
             }
             start = moment.unix(start).toDate();
-            end = moment.unix(end).toDate();
+            
+            //phai goi endOf day vi thời gian tính đến milliseconds.
+            end = moment.unix(end).endOf('day').toDate();
             let pre = await this.instock_to_date(warehouse, start, owner, category);
             let bet = await this.inventory_between(warehouse, start, end, owner, category);
             let pending = await this.count_pending(warehouse, end, owner, category);

@@ -103,10 +103,10 @@ block main
                   .form-group 
                     label Chiết khấu
                     .input-group
-                      cleave.form-control(numeral="true", vnstyle="true", v-model="model.discount", v-if='!show_discount_percent')
-                      cleave.form-control(numeral="true", vnstyle="true", v-model="model.discount_rate", v-if='show_discount_percent')
-                      .input-group-append.pointer(@click="show_discount_percent = !show_discount_percent") 
-                        span.input-group-text {{show_discount_percent ? '%': '₫'}}
+                      cleave.form-control(numeral="true", vnstyle="true", v-model="model.discount", v-if='!use_discount_percent')
+                      cleave.form-control(numeral="true", vnstyle="true", v-model="model.discount_rate", v-if='use_discount_percent')
+                      .input-group-append.pointer(@click="toggle_discount_mode()") 
+                        span.input-group-text {{use_discount_percent ? '%': '₫'}}
                   .form-group
                     label Trạng thái
                     select.form-control(type='text', v-model="model.status", disabled)
@@ -150,30 +150,9 @@ block main
                  
                 tbody
                   template(v-for="item,index in model.lines")
-                    tr(v-if="item.edit===true")
-                      td
-                        label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
-                          input(type="checkbox", v-model="item.selected")
-                          span
-                      td {{index+1}}
-                      td(is="product", v-model="item.product", @change="product_change", :text="item.product_name")
-                      td.editable
-                        cleave(v-model.number="item.quantity", vnstyle="true", numeral="true").text-right
-                      td.editable
-                        model-select(model="product", v-model="item.unit", :domains="item.product", 
-                          method="get_units", label="name")
-                      td.text-right {{$fn.format.money(item.product_cogs)}}
-                      td.editable
-                        cleave(v-model.number="item.price", vnstyle="true", numeral="true").text-right
-                      td.editable
-                        cleave(v-model.number="item.discount", vnstyle="true", numeral="true").text-right
-                      td.editable
-                        cleave(v-model.number="item.discount_rate", vnstyle="true", numeral="true").text-right
-                      td.editable
-                        cleave(v-model.number="item.vat", vnstyle="true", numeral="true").text-right
-                      td.text-right {{$fn.format.money(cost(item))}}
-                      td
-                        
+                    tr(is="row-edit", :item="item",
+                      :index="index",
+                      :onproductchange="product_change")
                     tr(v-if="item.edit !== true")
                       td
                         label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
@@ -320,7 +299,7 @@ block main
                     td 
                       a(:href="product_url(item.product)", target="_blank") {{item.code}}.{{item.name}}
                     td.text-right {{$fn.format.number(item.max)}}
-                    td {{item.unit_display_name}}
+                    td {{item.unit}}
                     td.editable 
                       cleave(numeral="true", v-model="item.quantity").text-right
                     td.text-right {{$fn.format.money(item.product_cogs)}}
@@ -404,6 +383,30 @@ block script
   script(src="/themes/metronic/app/components.js")
   script(src="/themes/metronic/vendors/custom/vue/common.js")
   include ../com-product
+  script(type="text/x-template", id="tpl-row")
+    tr(v-if="item.edit===true")
+      td
+        label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+          input(type="checkbox", v-model="item.selected")
+          span
+      td {{index+1}}
+      td(is="product", v-model="item.product", @change="product_change", :text="item.product_name")
+      td.editable
+        cleave(v-model.number="item.quantity", vnstyle="true", numeral="true").text-right
+      td.editable
+        model-select(model="product", v-model="item.unit", :domains="item.product", 
+          @change = "unit_change" method="get_units", label="name")
+      td.text-right {{$fn.format.money(item.product_cogs)}}
+      td.editable
+        cleave(v-model.number="item.price", vnstyle="true", numeral="true").text-right
+      td.editable
+        cleave(v-model.number="item.discount", vnstyle="true", numeral="true").text-right
+      td.editable
+        cleave(v-model.number="item.discount_rate", vnstyle="true", numeral="true").text-right
+      td.editable
+        cleave(v-model.number="item.vat", vnstyle="true", numeral="true").text-right
+      td.text-right {{$fn.format.money(cost)}}
+      td
   script.
     var cols = {
     }
@@ -420,6 +423,72 @@ block script
     function unblock(){
       KTApp.unblock("#table_main");
     }
+    function calc_discount(item){
+      return $fn.round(item.price * item.discount_rate / 100, 3);
+    }
+    let com_edit_row = Vue.component('row-edit', {
+      template: '#tpl-row',
+      props: {
+        item: {type: Object, required: true},
+        index: {},
+        onproductchange: {},
+      },
+      data: function(){
+        var unit = {rate: 1 , factor: 1}
+        return {
+          unit,
+        }
+      },     
+      computed: {
+        cost(){
+          var item = this.item;
+          if (item.discount_rate > 0){
+            item.discount = calc_discount(item);
+          }
+          return $fn.round(item.quantity * (item.price - item.discount) * (1+item.vat/100), 2) ;
+        },       
+      },
+      methods: {
+        product_change(p){
+          this.$root.execute('pu.order', 'get_price', [p.id, this.$root.model.supplier, this.$root.model.owner]).then(res => {
+            if (res.body.ok && res.body.result.price){
+              let ps = res.body.result;
+              for(var l of this.$root.model.lines){
+              let unit = ps.units.find(u => u.unit_id == l.unit)        
+                if (l.product == p.id){
+                  this.item.product_code = p.code;
+                  this.item.product_name = p.name;
+                  this.item.vat = p.vat;
+                  this.item.quantity = 1;
+                  this.change_product = false;
+                  this.item.base_price = ps.price;
+                  this.item.price = $fn.round(this.item.base_price * unit.unit_factor, 4);
+                  this.item.unit = p.default_uom;
+                  this.unit = { factor: unit.unit_factor, rate: unit.unit_rate };                                    
+                }
+              }
+            }        
+          })          
+          if (this.onproductchange){
+            this.onproductchange(p);
+          }
+        },        
+        unit_change: function(unit){
+            if (unit.precision != 0 && !unit.precision){
+              unit.precision = 2;
+            }
+          if (!this.item.base_price){
+            this.item.base_price = $fn.round(this.item.price / this.item.unit_factor, 4)
+          }
+          if (unit.factor != 1){
+            this.item.price = $fn.round(this.item.base_price * unit.factor, 2);
+          }else{
+            this.item.price = this.item.base_price;
+          }
+          this.unit = unit;
+        },
+      }
+    })       
     var app = new Vue({
       el: '#vueapp',
       data: {
@@ -427,7 +496,7 @@ block script
         busy: false,
         options: {},
         domains: [],
-        show_discount_percent: true,
+        use_discount_percent: true,
         modelId: '#{modelId}',
         recordId: #{record  || 0},
         copyId: #{copy || 0},
@@ -496,7 +565,7 @@ block script
             }, 0);
         },
         order_discount(){
-          if (this.model.discount_rate >= 0){
+          if (this.model.discount_rate > 0){
             this.model.discount = $fn.round(this.model.discount_rate * this.total_cost / 100, 2);
           }
           return this.model.discount || 0;
@@ -527,6 +596,15 @@ block script
         //this.check();
       },
       methods: {
+        toggle_discount_mode(){
+          this.use_discount_percent = !this.use_discount_percent;
+          if (this.use_discount_percent){
+            this.model.discount_rate = $fn.round(this.model.discount * 100 / this.total_cost, 2);
+            this.model.discount = 0;
+          }else{
+            this.model.discount_rate = 0;
+          }
+        },
         dl_material_show(){
           $('#dl_material').modal('show');
           this.$refs.dlmaterial.refresh();
@@ -751,6 +829,8 @@ block script
               edit: false,
             });
           }
+          //fire this event manually to update price.
+          this.product_change({id: item.product, default_uom: item.unit, cogs: item.cogs})
         },
         dlsale_badge(item){
           if (item.qty_base <= item.instock){
@@ -802,7 +882,7 @@ block script
               }
             }
           }
-          this.execute('pu.order', 'get_price', [product.id, this.model.supplier]).then(res => {
+          this.execute('pu.order', 'get_price', [product.id, this.model.supplier, this.model.owner]).then(res => {
             if (res.body.ok && res.body.result.price){
               let ps = res.body.result;
               for(var l of this.model.lines){
@@ -898,9 +978,9 @@ block script
         },
         _update_discount_input(){
           if (this.model.discount_rate > 0){
-            this.show_discount_percent = true;
+            this.use_discount_percent = true;
           }else if (this.model.discount > 0){
-            this.show_discount_percent = false;
+            this.use_discount_percent = false;
           }
         },
         _read: function(id){

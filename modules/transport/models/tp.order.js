@@ -106,7 +106,6 @@ class TpOrder extends Model {
                     if (line_count == 0){
                         throw new Error('Vận đơn phải có ít nhất một sản phẩm');
                     }
-
                     let lines = await TpOrderWh.search([['torder_line.tporder', '=', id]], {
                         includes: ['torder_line'],
                         fields: ['inventory_line', 'tp_order_wh.quantity', 'torder_line.quantity']

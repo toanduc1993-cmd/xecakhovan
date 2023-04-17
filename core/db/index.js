@@ -163,7 +163,7 @@ class Db extends EventEmitter {
                 let _class = this[model].constructor;
                 let instance = new _class(this);
                 instance.context = context;
-                instance.user = context.user || false;
+                //instance.user = context.user || false;
                 instance.name = model;
                 return instance;
             }

@@ -223,6 +223,8 @@ block main
                         option(value=0) Bán
                         option(value=1) KM
                         option(value=2) Hao hụt
+                        option(value=4) Mẫu
+                        option(value=5) Biếu
                     td.editable(v-if="!(cols.ship_date && cols.ship_date.hide)")
                       date-picker(v-model="item.ship_date")
                     td.editable
@@ -263,7 +265,7 @@ block main
                         )
                     td {{item.qty_base * item.product_weight | number}} 
                     td {{item.qty_box | number}}
-                    td {{item.issue_code == 1 ? "KM" : (item.issue_code == 2 ? "Hao hụt" : "Bán")}}
+                    td {{item.issue_text}}
                     td.editable(v-if="!(cols.ship_date && cols.ship_date.hide) && item.status === 9")
                       date-picker(v-model="item.ship_date")
                     td(v-else-if="!(cols.ship_date && cols.ship_date.hide)") {{item.ship_date | date}}
@@ -274,6 +276,9 @@ block main
             br
             table.table.table-striped.table-hover.table-bordered
               tbody 
+                tr 
+                  td Số mục đã xuất 
+                  td {{shipped_amount | number}} / {{total_products}}  
                 tr 
                   td Tổng số kiện 
                   td {{total_box | number}}
@@ -468,7 +473,7 @@ block script
         ship_opts: {owner: 0},
         availability: {},
       },
-      computed: {
+      computed: {        
         buttonNextVisible: function(){
           return this.model.id && this.model.state < #{operation.states.length-1};
         },
@@ -506,6 +511,23 @@ block script
           }
           return false;
         },
+        shipped_amount(){
+          let count = 0;
+          const uniqueLines = [...new Set(this.model.lines.map(v => v.product_code))];
+          const uniqueReadOnlyLines = [...new Set(this.model.lines_readonly.map(v => v.product_code))];
+            for (let i = 0; i < uniqueReadOnlyLines.length; i++) {
+              if (!uniqueLines.includes(uniqueReadOnlyLines[i])) {
+                count += 1;
+              }            
+            }
+            return count;             
+        },
+        total_products(){
+          let uniqueLines = [...new Set(this.model.lines.map(v => v.product_code))];
+          let uniqueReadOnlyLines = [...new Set(this.model.lines_readonly.map(v => v.product_code))];
+          let unique = [...new Set([...uniqueLines, ...uniqueReadOnlyLines])];      
+          return unique.length;           
+        },                        
         total_cost(){
           let c = this.model.lines.reduce((prev, item) => {
             return prev + item.price * item.quantity;
@@ -572,6 +594,15 @@ block script
         //this.check();
       },
       methods: {
+        issue_text(code){
+          switch(code){
+            case 1: return 'KM';
+            case 2: return 'Hao hụt';
+            case 3: return 'Mẫu';
+            case 4: return 'Biếu';
+            default: return 'Bán';
+          }
+        },
         print_history(item){
           //select all lines
           for(let l of item.info.lines){

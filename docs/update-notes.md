@@ -32,3 +32,19 @@ node scripts/mro.js map-xa -d ./assets/mro-districts.json
 
 db --sync pu.status pu.source.oem pu.order oem.order oem.order.map
 install purchase
+
+## 1.2.7
+
+update OEM
+1. backup table
+```sql
+CREATE TABLE tmp_supplier_product AS TABLE product_supplier_product;
+```
+
+2. Sync db: setup.js db --sync supplier.product
+3. Copy data back
+
+```sql
+INSERT INTO product_supplier_product (product, supplier, price, updated_at, created_at)
+SELECT product, supplier, price, updated_at, created_at FROM tmp_supplier_product;
+```

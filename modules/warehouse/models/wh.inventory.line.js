@@ -51,6 +51,7 @@ class WhInventoryLine extends Model {
             order_line_id: {datatype: DATATYPES.INTEGER, label: 'Order Line'},
             issue_code: {datatype: DATATYPES.SMALLINT, label: 'Mã vụ việc', default: 0},
             meta: {datatype: DATATYPES.JSONB, label: "Meta"},
+            packing_list: {datatype: DATATYPES.BIGINT, label: "ID Nhập hàng"},
         }, db);
         this.statuses = statuses;
         this.ISSUE_PROMOTION = 1;
@@ -92,6 +93,9 @@ class WhInventoryLine extends Model {
         return [
             {id: 1, text: 'Khuyến mãi'},
             {id: 0, text: 'Bán'},
+            {id: 2, text: 'Hao hụt'},
+            {id: 4, text: 'Mẫu'},
+            {id: 5, text: 'Biếu'},
         ]
     }
     status_list(){
@@ -107,15 +111,36 @@ class WhInventoryLine extends Model {
         switch(code){
             case 1: return 'KM';
             case 2: return 'Hao hụt';
+            case 4: return 'Mẫu';
+            case 5: return 'Biếu';
             default: return 'Bán';
         }
     }
     async search(domains, opts){
         let lines = await super.search(domains, opts);
+        const Inv = this.db.getModel('wh.inventory', this.context);
+        const PO = this.db.getModel('pu.order', this.context);
+        let hidePrice = false;
+        if (opts && !opts._get_oem_price && lines[0]) {
+            let inventory = await Inv.first([["id", "=", lines[0].inventory]], { _client: opts._client });
+            if (inventory) {
+                let purchase = await PO.first([["code", "=", inventory.reference]]);
+                if (inventory.operation == 1 && purchase) {
+                    if (purchase.type == "OEM") {
+                        if (!this._user_can(auth.VIEW_PRICE)) {
+                            hidePrice = true;
+                        }
+                    }
+                }
+            }
+        }    
         lines.map(l => {
             if (!l.issue_code){
                 l.issue_code = 0;
             }
+            if (hidePrice) {
+                l.price = 0;
+            }            
             if (l.status){
                 l.status_text = this.status_text(l.status);
             }
