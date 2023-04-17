@@ -81,6 +81,9 @@ block main
                     select.form-control(type='text', v-model="model.status", disabled)
                       each t in statuses
                         option(value=t.id) #{t.text}
+                  .form-group
+                    label Người tạo 
+                    input.form-control(readonly, :value="model.created_by")
                 #kt_tabs_2.tab-pane(role='tabpanel')
 
           .col-md-9
