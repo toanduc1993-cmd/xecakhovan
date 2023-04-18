@@ -28,9 +28,12 @@ function parseValue(object, exp) {
 }
 
 const qr = require('qr-image');
-function addQR(ws, cell, text) {
+function addQR(ws, cell, text, opts={}) {
     var pictures = ws.getPictures();
-    let qrstream = qr.image(text, 'M');
+    let qrstream = qr.image(text, Object.assign({
+        ec_level: 'M',
+        margin: 1
+    }, opts));
     try {
         return new Promise((resolve, reject) => {
             Cell.PictureCollection.addPictureFromStream(pictures, cell.getRow(), cell.getColumn(), qrstream,
@@ -123,8 +126,17 @@ async function print(model, data, prepare) {
                     value = '';
                 }
                 if (def.format) {
-                    if (def.format == 'qrcode') {
-                        await addQR(ws, cell, value);
+                    if (def.format.startsWith('qrcode')) {
+                        let opts = {};
+                        let ec_level = def.format[7];
+                        let margin = def.format[8];
+                        if (['L', 'M', 'Q', 'H'].includes(ec_level)){
+                            opts.ec_level = ec_level;
+                        }
+                        if (!isNaN(margin) && margin >= 1 && margin <= 4){
+                            opts.margin = margin;
+                        }
+                        await addQR(ws, cell, value, opts);
                     } else {
                         cell.putValue(def.format.replace(/\{\}/g, value));
                     }
