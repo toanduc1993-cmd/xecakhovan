@@ -208,7 +208,10 @@ async function handle_photo(req, token, message){
                 if (qr){
                     let url = new URL(qr);
                     if (url.protocol == 'lilog:' && url.searchParams.has('inv')){
-                        const orders = await Inv.find_tp_orders(url.searchParams.get('inv'));
+                        let orders = await Inv.find_tp_orders(url.searchParams.get('inv'));
+                        if (orders.length == 0 && message.caption){
+                            orders = await TPOrder.search([['code', 'ilike', message.caption]], {limit: 5});
+                        }
                         process_orders(orders, file_path);
                     }
                 }else{
