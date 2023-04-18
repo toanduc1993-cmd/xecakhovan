@@ -3394,8 +3394,8 @@ exports.PictureCollection.addPictureFromStream = function(pictures, arg2, arg3, 
 		throw new Error("Invalid arguments");
 	}
 
-	if (__typeof__(readStream) != "ReadStream") {
-		throw new Error("Invalid stream");
+	if (__typeof__(readStream) != "ReadStream" && __typeof__(readStream) != "Readable") {
+		throw new Error("Invalid stream: " + __typeof__(readStream));
 	}
 	if (__typeof__(callback) != "Function") {
 		throw new Error("Invalid callback function");
