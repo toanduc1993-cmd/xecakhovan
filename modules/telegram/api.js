@@ -72,7 +72,7 @@ ${trip.notes}`
                         }
                         send_message(token, {
                             chat_id: driver.telegram_group,
-                            text: `${line.order.reference}\nHàng: 
+                            text: `${line.order.reference} - ${line.order.code}\nHàng: 
 ${line.order.product_desc}
 ----
 ${line.order.receiver_phone} - ${line.order.receiver_name}
