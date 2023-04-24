@@ -21,6 +21,13 @@ class SalePriceItem extends Model {
             delete: auth.MANAGE.id,
         }
     }
+    async write(args, options){
+        const rs = await this._write(args, options);
+        rs.product_id = args.product;
+        rs.sale_price = args.sale_price;
+        this._publish_change(rs);
+        return rs;
+    }
 }
 
 module.exports = SalePriceItem;
