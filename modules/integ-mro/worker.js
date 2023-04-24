@@ -4,9 +4,6 @@ const root = {
         const ProductQueue = db.queue('mro-product');
         ProductQueue.process(2, async (job) => {
             const Map = db.getModel('mro.product');
-            if (job.data.product_id) {
-                job.data.id = job.data.product_id;
-            }
             let product = await Map.first([['id', '=', job.data.id]]);
             if (product) {
                 return Map.pushOne(job.data.id);
@@ -69,9 +66,9 @@ const root = {
       
         async function on_product_attribute_update(data){
             if (data.product_id && data.attribute_id) {
-              db.addJob(ProductQueue, data, {
+              db.addJob(ProductQueue, {id: data.product_id}, {
                 attempts: 5,
-                jobId: `update-mro-product-${data.product_id}`,
+                jobId: `update-mro-product-${data.id}`,
                 removeOnComplete: true,
                 removeOnFail: true,
               });
@@ -80,9 +77,9 @@ const root = {
 
         async function on_sale_price_update(data){
             if (data.product_id) {
-              db.addJob(ProductQueue, data, {
+              db.addJob(ProductQueue, {id: data.product_id}, {
                 attempts: 5,
-                jobId: `update-mro-product-${data.product_id}`,
+                jobId: `update-mro-product-${data.id}`,
                 removeOnComplete: true,
                 removeOnFail: true,
               });
