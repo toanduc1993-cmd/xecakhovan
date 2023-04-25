@@ -28,7 +28,8 @@ class OEMOrder extends Model {
     }
 
     can_build_material(order){
-        return order.status == 30 || order.status == 90;// Don hang da dat mua.
+        //nếu đơn bị hủy hoặc hoàn thành thì cũng update để sl giảm đi.
+        return order.status == 30 || order.status == 90 || order.status == 80;// Don hang da dat mua. 
     }
 
     async on_purchase_order_created(client, line, source){

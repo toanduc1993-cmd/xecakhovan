@@ -582,6 +582,16 @@ block script
         can_request(){
           return this.model._status && this.model._status.can_request;
         },
+        dlsale_domains(){
+          let domains = [];
+          if (this.model.supplier){
+            domains.push(['supplier', '=', this.model.supplier]);
+          }
+          if (this.model.owner){
+            domains.push(['owner', '=', this.model.owner]);
+          }
+          return domains.concat(this.dlsale.domains);
+        }
       },
       created: function(){
       },
@@ -768,14 +778,6 @@ block script
           return item.orders.reduce((prev, order) => {return prev + (parseFloat(order.select_quantity) || 0)}, 0)
         },
         dlsale_show(){
-          let domains = [];
-          if (this.model.supplier){
-            domains.push(['supplier', '=', this.model.supplier]);
-          }
-          if (this.model.owner){
-            domains.push(['owner', '=', this.model.owner]);
-          }
-          this.dlsale.domains = domains;
           $('#dl_sale').modal('show');
         },
         dlsale_is_item_selected(item){

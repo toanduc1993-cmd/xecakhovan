@@ -14,14 +14,18 @@ const root = {
                     const Product = db.getModel('product');
                     const order = await Order.findById(data.id);
 
-                    async function calc_quantity(owner, ref, product){
+                    async function calc_quantity(owner, ref, product, product_facturing){
                         let sql = `SELECT 
                             SUM(l.qty_base * m.quantity / m.finished_qty) as quantity
                         FROM pu_order_line AS l
                         JOIN pu_order AS o ON l.order_id = o.id
                         LEFT JOIN oem_bill_of_materials AS m ON l.product = m.product
-                        WHERE o.type = 'OEM' AND o.status <> 90 AND o.status >= 30 AND LOWER(o.reference) = $1 AND m.material = $2 AND o.owner = $3`;
-                        let {rows} = await db.pool.query({text: sql, values: [ref, product, owner]});
+                        WHERE o.type = 'OEM' AND o.status < 80 AND o.status >= 30 
+                            AND LOWER(o.reference) = $1 
+                            AND m.material = $2 
+                            AND o.owner = $3
+                            AND m.product = $4`;
+                        let {rows} = await db.pool.query({text: sql, values: [ref, product, owner, product_facturing]});
                         let row = rows[0];
                         if (row && row.quantity > 0){
                             return row;
@@ -43,7 +47,11 @@ const root = {
                                         ['product', '=', m.material],
                                         ['product_facturing', '=', line.product]
                                     ]);
-                                    let material = await calc_quantity(order.owner, ref, m.material);
+                                    let material = await calc_quantity(
+                                        order.owner, 
+                                        ref, 
+                                        m.material,
+                                        line.product);
                                     db.app.logger.debug({
                                         item: current,
                                         to_quantity: material

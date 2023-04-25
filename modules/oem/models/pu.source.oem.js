@@ -153,6 +153,7 @@ class PUSourceOEM extends Model {
                 to: 'supplier.product', as: 'sp', by: 'product', column: 'product'
             })
             domain_sup[0] = 'sp.supplier';
+            domains.push(['sp.owner', '=', 'NULL']);
         }
         const Storer = this.db.getModel('wh.storer');
         if (!Storer.can_user_view_all(this.user)){

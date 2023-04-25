@@ -7,7 +7,7 @@
       .modal-body
         search-box(model='pu.source.oem', v-model="dlsale.domains", :search-fields="dlsale.search_fields", :favourite='false')
         .my-datatable
-          datasource(model='pu.source.oem', ref="source_sale", :domains="dlsale.domains", :options="dlsale.options")
+          datasource(model='pu.source.oem', ref="source_sale", :domains="dlsale_domains", :options="dlsale.options")
             template(v-slot:default="data")
               table.table.table-striped.table-hover
                 thead.my-datatable__head
