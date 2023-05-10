@@ -147,13 +147,18 @@ class PUSourceOEM extends Model {
             joins: [],
             order_by: ['product', 'desc']
         };
-        let domain_sup = domains.find(d => d[0] == 'vw_pu_source_oem.supplier' || d[0] == 'supplier')
+        let domain_sup = domains.find(d => d[0] == 'vw_pu_source_oem.supplier' || d[0] == 'supplier');
+        let domain_owner = domains.find(d => d[0] == 'vw_pu_source_oem.owner' || d[0] == 'owner');
         if (domain_sup){
             options.joins.push({
                 to: 'supplier.product', as: 'sp', by: 'product', column: 'product'
             })
             domain_sup[0] = 'sp.supplier';
-            domains.push(['sp.owner', '=', 'NULL']);
+            if (domain_owner && domain_owner[2]){
+                domains.push(['sp.owner', '=', domain_owner[2]]);    
+            }else{
+                domains.push(['sp.owner', '=', 'NULL']);
+            }
         }
         const Storer = this.db.getModel('wh.storer');
         if (!Storer.can_user_view_all(this.user)){
