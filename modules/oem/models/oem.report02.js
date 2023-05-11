@@ -29,7 +29,7 @@ class OEMReport02 extends Model {
             invl.order_line_id,
             pl.purchase_order,
             invl.qty_approved AS qty_received_base,
-            date_trunc('day', invl.receive_date at time zone '+07') as receive_date
+            date_trunc('day', invl.receive_date at time zone 'Asia/Ho_Chi_Minh') as receive_date
         FROM wh_inventory_line invl
         INNER JOIN pu_liability pl ON pl.inventory = invl.inventory
         WHERE invl.status = 3`;
