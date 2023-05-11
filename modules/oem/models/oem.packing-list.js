@@ -186,10 +186,11 @@ class OEMPackingList extends Model {
                     if (fitler_domains){
                         domains = domains.concat(fitler_domains);
                     }
-                    arrived = await this.first(domains);
-                }
-                if (arrived){
+                    arrived = await this.search(domains);
                     arrived_cached[cached_key] = arrived;
+                }
+                if (arrived && arrived.length > 0){
+                    let cached = arrived[0];
                     line._source = arrived.code;
                     line._source_id = arrived.id;
                     //convert quantity to unit
@@ -197,15 +198,31 @@ class OEMPackingList extends Model {
                         if (arrived.qty_available < line.max){
                             line.quantity = arrived.qty_available;
                         }
-                        arrived_cached[cached_key].qty_available -= line.quantity;
+                        cached.qty_available -= line.quantity;
                     }else{
-                        let quantity = await Conv.convert(arrived.qty_available, arrived.unit, line.unit_id);
+                        let quantity = await Conv.convert(cached.qty_available, cached.unit, line.unit_id);
                         if (quantity < line.max){
                             line.quantity = quantity;
                         }
-                        arrived_cached[cached_key].unit = line.unit_id;
-                        arrived_cached[cached_key].qty_available = quantity - line.quantity;
-                    } 
+                        cached.unit = line.unit_id;
+                        cached.qty_available = quantity - line.quantity;
+                    }
+                    //đã dùng hết hàng về, nhưng vẫn còn.
+                    //tìm kiếm hàng về trong dòng khác
+                    if (cached.qty_available <= 0){
+                        //remove first element.
+                        arrived.shift();
+                        cached = undefined;
+                        if (line.quantity < line.max){
+                            let split_line = Object.assign({}, line);
+                            delete split_line._source;
+                            delete split_line._source_id;
+                            split_line.quantity = line.max - line.quantity;
+                            split_line.max = split_line.quantity;
+                            line.max = line.quantity;
+                            lines.push(split_line);
+                        }
+                    }
                 }else{
                     line.quantity = 0;
                 }
