@@ -87,6 +87,7 @@ class PurchaseOrder extends Model {
             discount: {datatype: DATATYPES.DECIMAL, label: 'Khuyến mãi', default: 0},
             discount_rate: {datatype: DATATYPES.PERCENT, label: 'Khuyến mãi (%)', default: 0},
             ordered_date: {datatype: DATATYPES.TIMESTAMPTZ, label: "Ngày đặt hàng"},
+            completed_date: {datatype: DATATYPES.TIMESTAMPTZ, label: "Ngày hoàn thành"},
         }, db);
         this.STATUS = status;
         this.fields.status.options = this.statuses();
@@ -260,6 +261,9 @@ class PurchaseOrder extends Model {
                 if (target == status.ORDERED){
                     _update.ordered_date = new Date();
                 }
+                if (target == status.COMPLETED){
+                    _update.completed_date = new Date();
+                }
                 let rs = await this._write(_update, {_client});
                 await this._write_note(id, `Cập nhật trạng thái: ${_target.text}`, _client);
                 await _client.query("COMMIT");
@@ -309,6 +313,9 @@ class PurchaseOrder extends Model {
                 }
                 if (target == status.ORDERED){
                     _update.ordered_date = new Date();
+                }
+                if (target == status.COMPLETED){
+                    _update.completed_date = new Date();
                 }
                 let rs = await this._write(_update, {_client});
                 await this._write_note(id, `Cập nhật trạng thái: ${_target.text}`, _client);
