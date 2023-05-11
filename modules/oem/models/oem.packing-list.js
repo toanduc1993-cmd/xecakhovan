@@ -191,12 +191,12 @@ class OEMPackingList extends Model {
                 }
                 if (arrived && arrived.length > 0){
                     let cached = arrived[0];
-                    line._source = arrived.code;
-                    line._source_id = arrived.id;
+                    line._source = cached.code;
+                    line._source_id = cached.id;
                     //convert quantity to unit
-                    if (arrived.unit == line.unit_id){
-                        if (arrived.qty_available < line.max){
-                            line.quantity = arrived.qty_available;
+                    if (cached.unit == line.unit_id){
+                        if (cached.qty_available < line.max){
+                            line.quantity = cached.qty_available;
                         }
                         cached.qty_available -= line.quantity;
                     }else{
