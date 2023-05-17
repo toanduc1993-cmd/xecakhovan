@@ -380,6 +380,9 @@ class PurchaseOrder extends Model {
             data.status = status.DRAFT;
             data.created_by = this.user.username;
         }
+        //make sure these dates are not set on creation or update.
+        delete data.completed_date;
+        delete data.ordered_date;
         
         //prepare lines
         let {to_remove} = utils.prepare_lines(lines, current_lines);
