@@ -77,6 +77,8 @@ block main
                 a.nav-link(data-toggle='tab', href='#kt_tabs_2', role='tab') Vận chuyển
               li.nav-item(v-if="model.operation==2 || model.type==12")
                 a.nav-link(data-toggle='tab', href='#kt_tabs_3', role='tab') Người mua
+              li.nav-item
+                a.nav-link(data-toggle='tab', href='#kt_tabs_4', role='tab') Hóa đơn
             .sidebar.scrollbar
               .tab-content
                 #kt_tabs_1.tab-pane.active(role='tabpanel')
@@ -144,6 +146,13 @@ block main
                   .form-group
                     label Email 
                     input.form-control(type="text", v-model="model.buyer.email")
+                #kt_tabs_4.tab-pane(role='tabpanel')
+                  .form-group
+                    label Số hóa đơn 
+                    input.form-control(v-model="model.meta.kt_invoice_code", :disabled="model.status != 22")
+                  .form-group
+                    label Ngày hóa đơn 
+                    date-picker(v-model="model.meta.kt_invoice_date", :disabled="model.status != 22")
           .col-md-9
             .my-datatable#lines
               table.table.table-striped.table-hover.table-bordered

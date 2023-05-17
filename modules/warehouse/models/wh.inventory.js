@@ -1730,6 +1730,13 @@ class WhInventory extends Model {
             operation_id = inv.operation;
             source = inv.source;
             destination = inv.destination;
+
+            if (inv.status != this.statuses.SHIPPED.id){
+                if (data.meta){
+                    delete data.meta.kt_invoice_code;
+                    delete data.meta.kt_invoice_date;
+                }
+            }
             if (inv.status != this.statuses.DRAFT.id && 
                 inv.status != this.statuses.SHIPPABLE.id && 
                 inv.status != this.statuses.IN_RECEIVING.id &&
