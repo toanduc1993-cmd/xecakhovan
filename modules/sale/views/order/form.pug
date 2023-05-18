@@ -610,10 +610,7 @@ block script
       td.text-right {{$fn.format.money(cost)}}
       td.editable
         select.form-control(v-model="item.promotion_status", style="width: 75px", @change="issue_change(item)")
-          option(value=0) Bán
-          option(value=3) KM
-          option(value=4) Mẫu
-          option(value=5) Biếu
+          option(:value="item.id", v-for="item in issue_codes") {{item.text}}
       td
   //- TODO: Goi API check xem co the tra lai tien coc hay khong va an/hien nut tra lai.   
   script.
@@ -638,6 +635,7 @@ block script
     function calc_discount(item){
       return $fn.round(item.price * item.discount_rate / 100, 3);
     }
+    var issue_codes = [];
     let com_edit_row = Vue.component('row-edit', {
       template: '#tpl-row',
       props: {
@@ -657,6 +655,9 @@ block script
         }
       },
       computed: {
+        issue_codes(){
+          return issue_codes;
+        },
         product_args(){
           let args = [[['salable', '=', true]], {limit: 25, owner: this.owner}];
           if (this.sale_price){
@@ -940,6 +941,7 @@ block script
       },
       created: function(){
         this.model.status = 1;
+        this.load_issue_codes();
       },
       mounted: function(){
         const urlParams = new URLSearchParams(window.location.search);
@@ -955,6 +957,12 @@ block script
         //this.check();
       },
       methods: {
+        load_issue_codes(){
+          this.execute(this.modelId, 'issue_types', []).then(res => {
+            issue_codes = res.body.result;
+          }, res => {
+          })
+        },
         payment_method_change(e){
           if (this.model.payment_method == 1){
             this.model.cod_amount = this.total_receivable;
@@ -1520,14 +1528,11 @@ block script
           return false;
         },
         issue_text(code){
-          switch(code){
-            case 1:
-            case 3:
-              return 'KM';
-            case 4: return 'Mẫu';
-            case 5: return 'Biếu';
-            default: return 'Bán';
+          let i = issue_codes.find(item => item.id == code);
+          if (i){
+            return i.text;
           }
+          return 'Bán';
         }
         //end methods
       }

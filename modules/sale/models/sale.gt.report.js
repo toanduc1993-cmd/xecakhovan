@@ -163,15 +163,8 @@ class SaleGTReport extends Model {
         return rs.rows;
     }
     to_issue_code(type){
-        switch(type){
-            case 1:
-            case 3:
-                return 'KM';
-            case 4: return 'Mẫu';
-            case 5: return 'Biếu';
-            default:
-                return 'Bán';
-        }
+        const { getIssueTypeText } = require('./sale.common');
+        return getIssueTypeText(type);
     }
 
     async search_meta(domains){

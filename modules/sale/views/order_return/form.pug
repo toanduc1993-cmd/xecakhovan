@@ -276,6 +276,7 @@ block script
   script(src="/themes/metronic/vendors/custom/vue/common.js")
 
   script.
+    var issue_codes = [];
     var app = new Vue({
       el: '#vueapp',
       data: {
@@ -387,6 +388,7 @@ block script
       },
       created: function(){
         this.model.status = 1;
+        this.load_issue_codes();
       },
       mounted: function() {
         this._read_return(this.return_recordId);
@@ -397,6 +399,12 @@ block script
         }
       },
       methods: {
+        load_issue_codes(){
+          this.execute('sale.order', 'issue_types', []).then(res => {
+            issue_codes = res.body.result;
+          }, res => {
+          })
+        },
         dl_req_create(){
           if (!this.dl_req.form.destination){
             return toastr.error('Chưa chọn kho')
@@ -467,14 +475,11 @@ block script
           this._read();
         },
         issue_text(code){
-          switch(code){
-            case 1:
-            case 3:
-              return 'KM';
-            case 4: return 'Mẫu';
-            case 5: return 'Biếu';
-            default: return 'Bán';
+          let i = issue_codes.find(item => item.id == code);
+          if (i){
+            return i.text;
           }
+          return 'Bán';
         },
         async change_out(item) {
           var self = this;

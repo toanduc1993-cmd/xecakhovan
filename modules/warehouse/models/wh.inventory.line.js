@@ -96,6 +96,7 @@ class WhInventoryLine extends Model {
             {id: 2, text: 'Hao hụt'},
             {id: 4, text: 'Mẫu'},
             {id: 5, text: 'Biếu'},
+            {id: 6, text: 'Đổi'},
         ]
     }
     status_list(){
@@ -113,6 +114,7 @@ class WhInventoryLine extends Model {
             case 2: return 'Hao hụt';
             case 4: return 'Mẫu';
             case 5: return 'Biếu';
+            case 6: return 'Đổi';
             default: return 'Bán';
         }
     }

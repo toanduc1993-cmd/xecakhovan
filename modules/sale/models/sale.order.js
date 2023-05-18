@@ -154,6 +154,7 @@ class SaleOrder extends Model {
             modify: auth.CANCEL_REQUEST.id,
             statuses: true,
             mark_invoice_issued: auth.ORDER_ISSUE_INVOICE.id,
+            issue_types: true,
         }
     }
     static STATUS = status;
@@ -164,6 +165,11 @@ class SaleOrder extends Model {
                 id: s, text: status._properties[s].text
             }
         })
+    }
+
+    issue_types(){
+        const {ISSUES_TYPES} = require('./sale.common');
+        return Object.values(ISSUES_TYPES._properties).filter(i => i.id != 1);
     }
 
     payment_methods(){
