@@ -742,7 +742,9 @@ block script
         },
         issue_change(item){
           //Hàng mẫu hoặc biếu tặng có giá = 0;
-          if (item.promotion_status == 3 || item.promotion_status == 4 || item.promotion_status == 5){
+          if (item.promotion_status == 3 || item.promotion_status == 4 
+          || item.promotion_status == 5
+          || item.promotion_status == 6){
             item._original_price = item.price;
             item.price = 0;
           }else if (item._original_price){
