@@ -39,6 +39,7 @@ class PromoProvider{
                 return 1;
             case 4: return 4; //hàng mẫu
             case 5: return 5; //hàng biếu tặng
+            case 6: return 6; //đổi hàng
             default:
                 return 0;
         }
