@@ -447,6 +447,13 @@ class WhInventory extends Model {
         r.expiring = expiring.rows[0].quantity;
         return r;
     }
+
+    /**
+     * update obj.meta and return obj.meta
+     * @param {*} obj 
+     * @param {*} data 
+     * @returns 
+     */
     add_meta(obj, data){
         if (!obj.meta){
             obj.meta = data;
@@ -1723,6 +1730,13 @@ class WhInventory extends Model {
             operation_id = inv.operation;
             source = inv.source;
             destination = inv.destination;
+
+            if (inv.status != this.statuses.SHIPPED.id){
+                if (data.meta){
+                    delete data.meta.kt_invoice_code;
+                    delete data.meta.kt_invoice_date;
+                }
+            }
             if (inv.status != this.statuses.DRAFT.id && 
                 inv.status != this.statuses.SHIPPABLE.id && 
                 inv.status != this.statuses.IN_RECEIVING.id &&
@@ -1731,11 +1745,24 @@ class WhInventory extends Model {
                 if (inv.status == this.statuses.CANCELLED.id){
                     throw new Error('Không thể cập nhật ở trạng thái này');
                 }else{
+                    //đã xuất kho có thể cập nhật số hóa đơn
+                    let meta = inv.meta;
+                    if (inv.status == this.statuses.SHIPPED.id){
+                        if (!data.meta){
+                            data.meta = inv.meta || {};
+                        }
+                        meta = this.add_meta(inv, {
+                            kt_invoice_code: data.meta.kt_invoice_code,
+                            kt_invoice_date: data.meta.kt_invoice_date
+                        })
+                    }
+
                     //in this case, only notes and references are allowed to change.
                     return super.write({
                         id: data.id,
                         notes: data.notes,
-                        reference: data.reference
+                        reference: data.reference,
+                        meta
                     }, options);
                 }
             }
