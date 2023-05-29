@@ -13,7 +13,7 @@ class OEMBillOfMaterials extends Model {
             material: {datatype: DATATYPES.INTEGER, required, label: 'Vật tư', relationship: {model: 'product', ondelete: 'CASCADE'}},
             finished_qty: {datatype: DATATYPES.DECIMAL, required, label: 'Số lượng thành phẩm', default: 1},
             quantity: {datatype: DATATYPES.DECIMAL, required, label: 'Số lượng vật tư'},
-            attrition: {datatype: DATATYPES.PERCENT, required, label: 'Hao hụt (%)'},
+            attrition: {datatype: DATATYPES.PERCENT_HIGH_PRECISION, required, label: 'Hao hụt (%)'},
         }, db);
         this._unique = ['product', 'material'];
     }

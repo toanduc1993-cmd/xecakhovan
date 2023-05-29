@@ -89,7 +89,7 @@ block main
       .form-group.row
         label.col-2.col-form-label Tỉ lệ hao hụt (%)
         .col-10
-          cleave.form-control(numeral="true", vnstyle='true', v-model="fdialog.form.attrition")
+          cleave.form-control(numeral="true", vnstyle='true', v-model="fdialog.form.attrition", :options="cleave.attrition")
     span(slot="footer")
       button.btn.btn-secondary(@click="fdialog.visible=false") Đóng
       |  
@@ -120,6 +120,11 @@ block script
         modelId: 'oem.bom',
         filters: {q: ""},
         product: 0,
+        cleave: {
+          attrition: {
+            numeralDecimalScale: 5
+          }
+        }
       },
       mounted: function(){
         const urlParams = new URLSearchParams(window.location.search);
