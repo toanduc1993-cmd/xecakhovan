@@ -1450,7 +1450,7 @@ block script
             toastr.success(res.message);
               if (this.recordId){
               this._read();
-              //this.$refs.notes.refresh();
+              this.$refs.notes.refresh();
             }else{
               location.href = "?id=" + res.result.id; 
             }

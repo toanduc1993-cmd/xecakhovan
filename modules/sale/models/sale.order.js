@@ -1,4 +1,3 @@
-const { ControlScrollOrientation } = require('aspose.cells');
 const core = require('template-core'), 
       numeral = require('numeral');
 const { moneyToText } = require('template-core/lib/utils');
@@ -436,7 +435,7 @@ class SaleOrder extends Model {
         }
     }
 
-    _write_after_draft(data, options){
+    async _write_after_draft(data, options){
         let allow_changes = {
             id: data.id,
             notes: data.notes,
@@ -445,6 +444,7 @@ class SaleOrder extends Model {
             shipping_mobile: data.shipping_mobile,
             shipping_address: data.shipping_address,
             shipping_name: data.shipping_name,
+            support: data.support, //nv kinh doanh
         }
         const Hashtag = this.db.getModel('sys.hashtag');
         Hashtag.process(data.notes, {
@@ -453,7 +453,25 @@ class SaleOrder extends Model {
                 url: {name: 'sale-orders-form', params: {id: data.id}}
             }
         });
-        return super.write(allow_changes, options);
+        const rs = await super.write(allow_changes, options);
+        if (rs.meta && rs.meta.changed){
+            const Notes = this.db.getModel('res.notes', this.context);
+            const User = this.db.getModel('res.party');
+            let content = 'Cập nhật:';
+            for(let changed of rs.meta.changed){
+                //cần tên user?
+                let f = changed;
+                let v = data[changed];
+                if (changed == 'support'){
+                    const user = await User.findById(data[changed]);
+                    f = 'NV bán hàng';
+                    v = user.name;
+                }
+                content += `\n- ${f}: ${v}`;
+            }
+            await Notes.write({oid: 'sale.order:' + data.id, content}, options);
+        }
+        return rs;
     }
 
     validate(data, is_insert){
