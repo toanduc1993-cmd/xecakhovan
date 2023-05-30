@@ -14,7 +14,7 @@ class OEMOrder extends Model {
             product_facturing: {datatype: DATATYPES.INTEGER, required, label: "thành phẩm", relationship: {model: 'product'}},
             quantity: {datatype: DATATYPES.DECIMAL, required, label: 'Số lượng'},
             unit: {datatype: DATATYPES.INTEGER, required, label: "Đơn vị", relationship: {model: 'res.unit'}},
-            attrition: {datatype: DATATYPES.PERCENT, required, label: 'Hao hụt (%)'},
+            attrition: {datatype: DATATYPES.PERCENT_HIGH_PRECISION, required, label: 'Hao hụt (%)'},
             qty_ordered: {datatype: DATATYPES.DECIMAL, required, label: 'Đã mua'},
             owner: {datatype: DATATYPES.INTEGER, required, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
         }, db);
