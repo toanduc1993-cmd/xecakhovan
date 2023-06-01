@@ -633,6 +633,7 @@ ctrl.import = async function(req, res, next){
             }
         }
         let success = [], failed = [];
+        const data = {};
         for(let i=1; i<=maxRow; i++){
             try{
                 let row = {};
@@ -642,10 +643,32 @@ ctrl.import = async function(req, res, next){
                         travel(row, header.field, cell.getValue());
                     }
                 }
-                let rs = await model._import(row);
-                success.push(rs);
+                if (row.external_id){
+                    row._row_number = i;
+                    if (data[row.external_id]){
+                        data[row.external_id].push(row);
+                    }else{
+                        data[row.external_id] = [row];
+                    }
+                }else{
+                    let rs = await model._import(row);
+                    success.push(rs);    
+                }
             }catch(e){
                 failed.push({row: i, message: e.message})
+            }
+        }
+        for(const row of Object.values(data)){
+            try {
+                let rs;
+                if (row.length == 1){
+                    rs = await model._import(row[0]);
+                }else{
+                    rs = await model._import(row);
+                }
+                success.push(rs);
+            } catch (e) {
+                failed.push({row: row._row_number, message: e.message})
             }
         }
         res.json({ok: true, success, failed});

@@ -128,6 +128,7 @@ class SaleOrder extends Model {
             cod_amount: {datatype: DATATYPES.FLOAT, label: 'Giá trị COD', default: 0},
             promotion_status: {datatype: DATATYPES.INTEGER, label: 'TTKM', default: 0},
             meta: {datatype: DATATYPES.JSON, label: "Meta"},
+            external_id: {datatype: DATATYPES.STRING, label: "External ID"},
         }, db);
         this.STATUS = status;
         this.fields.status.options = this.statuses();
@@ -1556,6 +1557,31 @@ class SaleOrder extends Model {
             throw e;
         } finally {
             _client.release();
+        }
+    }
+
+    async _import(args){
+        if (Array.isArray(args)){
+            if (args.length > 0){
+                const Product = this.db.getModel('product');
+                let first = args[0];
+                if (first.id){
+                    throw new Error('Update import is not supported');
+                }
+                first.lines = [];
+                for(const row of args){
+                    if (!row.line) continue;
+                    if (row.line.product_code && !row.line.product){
+                        const product = await Product.findOne([['code', '=', args.line.product_code]]);
+                        row.line.product = product.id;
+                    }
+                    first.lines.push(row.line);
+                }
+                delete first.line;
+                return this.write(first);
+            }
+        }else{
+            return this._import([args]);
         }
     }
 }
