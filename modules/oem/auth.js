@@ -13,6 +13,7 @@ const arr = {
     VIEW_ORDER: {text: "Xem đơn mua", id: "oem_view_order"},
     CREATE_ORDER: {text: "Tạo đơn mua", id: "oem_create_order"},
     REQUEST_INV: {text: "Yêu cầu nhập kho", id: "oem_request_inventory"},
+    ORDER_SPLIT: {text: "Tách đơn", id: "oem_order_split"},
 };
 
 module.exports = arr;

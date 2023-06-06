@@ -17,6 +17,7 @@ class PurchaseOrderLine extends Model {
             discount: {datatype: DATATYPES.FLOAT, label: 'Khuyến mãi', default: 0},
             discount_rate: {datatype: DATATYPES.PERCENT, label: 'Khuyến mãi (%)', default: 0},
             vat: {datatype: DATATYPES.PERCENT, label: 'VAT', default: 0}, //00.00
+            meta: {datatype: DATATYPES.JSONB, label: 'Meta data', computed: true},
         }, db);
     }
 
