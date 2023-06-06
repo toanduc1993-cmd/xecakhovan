@@ -65,6 +65,10 @@ block subheader
                   i.kt-nav__link-icon.fa.fa-edit
                   span.kt-nav__link-text Tách kho nhập
               li.kt-nav__item
+                a.kt-nav__link(href='#', @click="dl_split_return_open()")
+                  i.kt-nav__link-icon.fa.fa-reply
+                  span.kt-nav__link-text Trả lại đơn đã tách
+              li.kt-nav__item
                 a.kt-nav__link(href='#', @click="cancel")
                   i.kt-nav__link-icon.fa.fa-ban
                   span.kt-nav__link-text Hủy
@@ -269,6 +273,7 @@ block main
           button.btn.btn-primary(type='button', @click="dl_upload_submit") Upload
           button.btn.btn-default(type='button', data-dismiss='modal') Đóng
   include ./dl-split
+  include ./dl-split-return
   include ./dl-req
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
@@ -450,6 +455,13 @@ block script
           source_domains: [['type', '=', 'warehouse']],
         },
         dl_split: {
+          form: {
+            destination: 0, 
+            lines: [],
+          },
+          source_domains: [['type', '=', 'warehouse']],
+        },
+        dl_split_return: {
           form: {
             destination: 0, 
             lines: [],
@@ -682,6 +694,67 @@ block script
             vm.busy = false;
           })
         },
+
+        dl_split_return_open(){
+          if (!(this.model.meta && this.model.meta.splitted_from)){
+            return toastr.error('Không phải đơn tách');
+          }
+          //prepare lines
+          this.$execute('pu.liability.line', 'count_created', [this.model.id]).then(res =>{
+            if (!res.body.ok){
+              return toastr.error(res.body.message);
+            }
+            let created = res.body.result;
+            this.dl_split_return.form.lines = this.model.lines.map(l => {
+              let c = created.find(line => line.id == l.id);
+              let quantity = parseFloat(l.quantity);
+              if (c){
+                quantity = $fn.round(quantity - c.quantity, 2);
+              }
+              return {
+                selected: true,
+                product: l.product,
+                unit_obj: l.unit_obj,
+                code: l.product_code,
+                name: l.product_name,
+                vat: l.vat,
+                quantity: 0,
+                price: l.price,
+                discount: l.discount,
+                discount_rate: l.discount_rate,
+                unit: l.unit_display_name,
+                unit_id: l.unit,
+                order_line_id: l.id,
+                max: quantity,
+              }
+            }).filter(l => l.max > 0);
+
+            $('#dl_split_return').modal('show');
+          }).catch(res => {
+            toastr.error(res.body.message);
+          })
+        },
+        dl_split_return_create(){
+          if (this.busy) return;
+          this.busy = true;
+          let lines = this.dl_split_return.form.lines.filter(l => l.selected && l.quantity > 0);
+          this.dl_split_return.form.lines = lines;
+          let vm = this;
+          this.execute(this.modelId, 'split_return', [this.recordId, this.dl_split_return.form]).then(res => {
+            vm.busy = false;
+            if (res.body.ok){
+              toastr.success('Thành công');
+              $('#dl_split_return').modal('hide');
+              vm._read();
+            }else{
+              toastr.error(res.body.message);
+            }
+          }, res => {
+            toastr.error('Error');
+            vm.busy = false;
+          })
+        },
+
         dl_req_show(){
           this.dl_req.form.destination = this.model.destination;
           this.dl_req.form.expected_delivery = this.model.expected_delivery;
