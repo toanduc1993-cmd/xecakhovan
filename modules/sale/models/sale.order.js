@@ -1564,6 +1564,7 @@ class SaleOrder extends Model {
         if (Array.isArray(args)){
             if (args.length > 0){
                 const Product = this.db.getModel('product');
+                const Unit = this.db.getModel('res.unit');
                 let first = args[0];
                 if (first.id){
                     throw new Error('Update import is not supported');
@@ -1572,8 +1573,12 @@ class SaleOrder extends Model {
                 for(const row of args){
                     if (!row.line) continue;
                     if (row.line.product_code && !row.line.product){
-                        const product = await Product.findOne([['code', '=', args.line.product_code]]);
+                        const product = await Product.findOne([['code', '=', row.line.product_code]]);
                         row.line.product = product.id;
+                    }
+                    if (row.line.unit_code){
+                        const unit = await Unit.findOne([['code', '=', row.line.unit_code]]);
+                        row.line.unit = unit.id;
                     }
                     first.lines.push(row.line);
                 }
