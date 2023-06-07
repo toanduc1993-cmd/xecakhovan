@@ -1,6 +1,6 @@
 {
   "name": "cmstemplate",
-  "version": "1.2.30",
+  "version": "1.2.31",
   "private": true,
   "scripts": {
     "start": "supervisor -w modules,core app.js",
