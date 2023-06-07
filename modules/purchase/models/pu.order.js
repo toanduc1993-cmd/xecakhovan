@@ -108,6 +108,7 @@ class PurchaseOrder extends Model {
             get_price: auth.VIEW_ORDER.id,
             get_unreceived_lines: auth.VIEW_ORDER.id,
             split: 'oem_order_split',
+            split_return: 'oem_order_split',
         }
     }
 
@@ -946,7 +947,10 @@ class PurchaseOrder extends Model {
                 (c && c.quantity + line.quantity > c.qty_max)){
                 throw new Error('Số lượng vượt quá số lượng trong đơn hàng');
             }
-            let order_line = await OrderLine.findById(line.order_line_id);
+            let order_line = await OrderLine.findById(line.order_line_id, {
+                fields: ['*', 'product.code'],
+                includes: ['product']
+            });
             if (!c && line.quantity > order_line.quantity){
                 throw new Error('Số lượng vượt quá số lượng trong đơn hàng');
             }
@@ -963,7 +967,6 @@ class PurchaseOrder extends Model {
         let _client = opts._client;
         try{
             //tạo đơn hàng mới.
-            
             let new_order = Object.assign({}, orginal_order);
             delete new_order.id;
             new_order.reference = orginal_order.code;
@@ -978,7 +981,9 @@ class PurchaseOrder extends Model {
 
             new_order.meta = Object.assign({}, new_order.meta, {splitted_from: orginal_order.id});
 
+            let notes = `Tách sản phẩm sang đơn ${new_order.code}:`;
             const new_order_lines = lines.map(l => {
+                notes += `\n\n${l._original.product_code}: ${l.quantity}`
                 return {
                     order_id: 0,
                     product: l._original.product,
@@ -1019,6 +1024,7 @@ class PurchaseOrder extends Model {
             for(const line of lines){
                 await OrderLine.write({id: line._original.id, unit: line._original.unit, quantity: line._original.quantity - line.quantity}, {_client});
             }
+            await this._write_note(orginal_order.id, notes, _client);
             await this._recalculate_order(orginal_order, _client);
             
             return {
@@ -1109,7 +1115,10 @@ class PurchaseOrder extends Model {
                 (c && c.quantity + line.quantity > c.qty_max)){
                 throw new Error('Số lượng vượt quá số lượng trong đơn hàng');
             }
-            let order_line = await OrderLine.findById(line.order_line_id);
+            let order_line = await OrderLine.findById(line.order_line_id, {
+                fields: ['*', 'product.code'],
+                includes: ['product']
+            });
             if (!c && line.quantity > order_line.quantity){
                 throw new Error('Số lượng vượt quá số lượng trong đơn hàng');
             }
@@ -1122,6 +1131,7 @@ class PurchaseOrder extends Model {
         let splitting_order_id = order.meta ? order.meta.splitted_from : 0;
         try{
             //cập nhật đơn hàng cũ.
+            let notes = "";
             for(const line of lines){
                 const splitted_line = line._original;
                 if (!splitted_line.meta || !splitted_line.meta.splitted_from){
@@ -1130,9 +1140,13 @@ class PurchaseOrder extends Model {
                 const original_line = await OrderLine.findById(splitted_line.meta.splitted_from, {_client});
                 splitting_order_id = original_line.order_id;
 
+                notes += `\n\n${splitted_line.product_code}: ${line.quantity}`
+
                 await OrderLine.write({id: splitted_line.id, unit: splitted_line.unit, quantity: splitted_line.quantity - line.quantity}, {_client});
                 await OrderLine.write({id: original_line.id, unit: original_line.unit, quantity: original_line.quantity + line.quantity}, {_client});
             }
+
+            await this._write_note(order.id, 'Trả sản phẩm đã tách lại đơn gốc', _client);
 
             //update splitted order
             await this._recalculate_order(order, _client);
@@ -1147,6 +1161,25 @@ class PurchaseOrder extends Model {
         }catch(e){
             console.log(e);
             throw e;
+        }
+    }
+
+    async split_return(id, opts){
+        opts = opts || {};
+        let _client = await this.pool.connect();
+        opts._client = _client;
+        try{
+            await _client.query("BEGIN");
+            let {order} = await this._split_return(id, opts);
+            await _client.query("COMMIT");
+            _client.emit('committed');
+            return order;
+        }catch(e){
+            await _client.query("ROLLBACK");
+            throw e;
+        } finally {
+            //if the client is from options, do not release.
+            _client.release();
         }
     }
 
