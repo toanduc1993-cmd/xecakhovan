@@ -969,7 +969,6 @@ class PurchaseOrder extends Model {
             //tạo đơn hàng mới.
             let new_order = Object.assign({}, orginal_order);
             delete new_order.id;
-            new_order.reference = orginal_order.code;
             new_order.code = await Sequence.generate({
                 format: orginal_order.code + "-{sequence:0}",
                 key: orginal_order.code,
