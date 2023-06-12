@@ -1021,7 +1021,12 @@ class PurchaseOrder extends Model {
 
             //cập nhật đơn hàng cũ.
             for(const line of lines){
-                await OrderLine.write({id: line._original.id, unit: line._original.unit, quantity: line._original.quantity - line.quantity}, {_client});
+                await OrderLine.write({
+                    id: line._original.id, 
+                    unit: line._original.unit, 
+                    quantity: line._original.quantity - line.quantity,
+                    vat: line._original.vat,
+                }, {_client});
             }
             await this._write_note(orginal_order.id, notes, _client);
             await this._recalculate_order(orginal_order, _client);
@@ -1141,8 +1146,18 @@ class PurchaseOrder extends Model {
 
                 notes += `\n\n${splitted_line.product_code}: ${line.quantity}`
 
-                await OrderLine.write({id: splitted_line.id, unit: splitted_line.unit, quantity: splitted_line.quantity - line.quantity}, {_client});
-                await OrderLine.write({id: original_line.id, unit: original_line.unit, quantity: original_line.quantity + line.quantity}, {_client});
+                await OrderLine.write({
+                    id: splitted_line.id, 
+                    unit: splitted_line.unit, 
+                    quantity: splitted_line.quantity - line.quantity,
+                    vat: splitted_line.vat,
+                }, {_client});
+                await OrderLine.write({
+                    id: original_line.id, 
+                    unit: original_line.unit, 
+                    quantity: original_line.quantity + line.quantity,
+                    vat: original_line.vat,
+                }, {_client});
             }
 
             await this._write_note(order.id, 'Trả sản phẩm đã tách lại đơn gốc', _client);
