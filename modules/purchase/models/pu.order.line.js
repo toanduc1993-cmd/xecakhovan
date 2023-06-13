@@ -30,8 +30,10 @@ class PurchaseOrderLine extends Model {
     }
 
     async write(data, options){
-        const Unit = this.db.getModel('res.unit');
-        if (data.quantity){
+        if (data.quantity == 0){
+            data.qty_base = 0
+        }else if (data.quantity){
+            const Unit = this.db.getModel('res.unit');
             let unit = await Unit.findById(data.unit);
             data.qty_base = Unit.to_base_quantity(unit, data.quantity);
         }
