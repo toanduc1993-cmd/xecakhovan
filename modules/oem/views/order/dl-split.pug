@@ -1,0 +1,46 @@
+#dl_split.modal(data-backdrop='static', aria-hidden='false')
+  .modal-dialog.modal-xl
+    .modal-content
+      .modal-header
+        h5.modal-title Tách kho nhập
+        button.close(type='button', data-dismiss='modal', aria-hidden='true')
+      .modal-body
+        h3.kt-section__title Chọn hàng hóa và số lượng
+        div
+          table.table.table-striped.table-hover.table-bordered
+            thead.my-datatable__head
+              tr.heading(role='row')
+                th()
+                  //- label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                  //-   input(type="checkbox", @change="toggle")
+                  //-   span
+                th STT
+                th(style="min-width: 230px;") Sản phẩm
+                th() Số lượng đặt
+                th Số lượng tách
+                th() Đơn giá 
+                th() ĐVT 
+            tbody
+              template(v-for="item,index in dl_split.form.lines")
+                tr
+                  td
+                    label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                      input(type="checkbox", v-model="item.selected")
+                      span
+                  td {{index+1}}
+                  td 
+                    a(:href="product_url(item.product)", target="_blank") {{item.code}}.{{item.name}}
+                  td.text-right {{$fn.format.number(item.max)}}
+                  td.editable 
+                    cleave(numeral="true", v-model="item.quantity").text-right
+                  td.editable 
+                    cleave(numeral="true", v-model="item.price").text-right
+                  td {{item.unit}}
+        h3.kt-section__title Nhập kho
+        .form-group.row
+          label.col-lg-3.col-form-label Kho nhập
+          .col-lg-6
+            model-select(model="wh.warehouse", label="name", v-model="dl_split.form.destination", :domains="dl_split.source_domains")
+      .modal-footer
+        button.btn.btn-primary(type='button', @click="dl_split_create") Tạo 
+        button.btn.btn-default(type='button', data-dismiss='modal') Hủy

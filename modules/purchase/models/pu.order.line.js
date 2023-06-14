@@ -17,6 +17,7 @@ class PurchaseOrderLine extends Model {
             discount: {datatype: DATATYPES.FLOAT, label: 'Khuyến mãi', default: 0},
             discount_rate: {datatype: DATATYPES.PERCENT, label: 'Khuyến mãi (%)', default: 0},
             vat: {datatype: DATATYPES.PERCENT, label: 'VAT', default: 0}, //00.00
+            meta: {datatype: DATATYPES.JSONB, label: 'Meta data', computed: true},
         }, db);
     }
 
@@ -29,8 +30,10 @@ class PurchaseOrderLine extends Model {
     }
 
     async write(data, options){
-        const Unit = this.db.getModel('res.unit');
-        if (data.quantity){
+        if (data.quantity == 0){
+            data.qty_base = 0
+        }else if (data.quantity){
+            const Unit = this.db.getModel('res.unit');
             let unit = await Unit.findById(data.unit);
             data.qty_base = Unit.to_base_quantity(unit, data.quantity);
         }

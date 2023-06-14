@@ -21,7 +21,7 @@ const status = {
         1:  { text: 'Mới', update: true},
         10: { text: 'Đã xác nhận', update: true, prepaid: true},
         20: { text: 'Đã duyệt', prepaid: true},
-        30: { text: 'Đã đặt mua', can_request: true, prepaid: true},
+        30: { text: 'Đã đặt mua', can_request: true, prepaid: true, can_split: true},
         40: { text: 'Hàng đã về', can_request: true, can_return: true},
         50: { text: 'Đã nhập kho', can_return: true},
         80: { text: 'Hoàn thành', can_return: true},
@@ -88,6 +88,7 @@ class PurchaseOrder extends Model {
             discount_rate: {datatype: DATATYPES.PERCENT, label: 'Khuyến mãi (%)', default: 0},
             ordered_date: {datatype: DATATYPES.TIMESTAMPTZ, label: "Ngày đặt hàng"},
             completed_date: {datatype: DATATYPES.TIMESTAMPTZ, label: "Ngày hoàn thành"},
+            meta: {datatype: DATATYPES.JSONB, label: "Meta", computed: true},
         }, db);
         this.STATUS = status;
         this.fields.status.options = this.statuses();
@@ -106,6 +107,8 @@ class PurchaseOrder extends Model {
             cancel_request: auth.CANCEL_REQUEST.id,
             get_price: auth.VIEW_ORDER.id,
             get_unreceived_lines: auth.VIEW_ORDER.id,
+            split: 'oem_order_split',
+            split_return: 'oem_order_split',
         }
     }
 
@@ -551,7 +554,9 @@ class PurchaseOrder extends Model {
                 fields: ['pu_order_line.*', 'product.code', 'product.name', 'unit.display_name', 'unit.factor', 'unit.rate', 'product.cogs', 'product.purchasable']
             });            
             record.total_text = moneyToText(record.total_cost || 0);
-            record.lines = items;
+            //vì tách đơn, 1 dòng có thể có số lượng = 0. ẩn những dòng này đi.
+            //không xóa db vì có thể sẽ được khôi phục.
+            record.lines = items.filter(i => i.quantity > 0);
             record.next_status = status_flow.filter(s => s.from == record.status && s.to != status.DRAFT).map(s => {
                 return {
                     id: s.to,
@@ -564,6 +569,14 @@ class PurchaseOrder extends Model {
             record.inventories = await this._get_inventory(record.id);
             record.payments = await PaymentDetail.get_order_payment(record.id);
             record.payment_total = record.payments.reduce((prev, p) => { return prev + p.amount}, 0);
+
+            //tìm các đơn tách từ đơn này ra.
+            const splitted = await this.search([['code', 'STARTS', record.code + "-"]]);
+            record.splitted_to = splitted.map(i => {
+                return {
+                    id: i.id, code: i.code
+                }
+            })
         }
         return records;
     }
@@ -870,6 +883,308 @@ class PurchaseOrder extends Model {
         try{
             await _client.query("BEGIN");
             let {order} = await this._create_request(id, opts);
+            await _client.query("COMMIT");
+            _client.emit('committed');
+            return order;
+        }catch(e){
+            await _client.query("ROLLBACK");
+            throw e;
+        } finally {
+            //if the client is from options, do not release.
+            _client.release();
+        }
+    }
+
+    /**
+     * Tách đơn hàng để đổi kho nhập
+     * @param {number} id 
+     * @param {*} opts 
+     * @returns 
+     */
+    async _split(id, opts){
+        opts = opts || {};
+        const Warehouse = this.db.getModel("wh.warehouse");
+        const LiabilityLine = this.db.getModel('pu.liability.line');
+        const OrderLine = this.db.getModel('pu.order.line', this.context);
+        const Sequence = this.db.getModel('res.sequence', this.context);
+
+        let blackhole = await Warehouse.search([['type', '=', 'blackhole']]);
+        if (blackhole.length){
+            blackhole = blackhole[0].id;
+        }else{
+            blackhole = 0;
+        }
+        const orginal_order = await this.findById(id);
+
+        if (opts.destination == orginal_order.destination){
+            throw new Error('Hãy chọn kho khác kho gốc');
+        }
+
+        //TODO: check quyền kho đến?
+
+        let s = status._properties[orginal_order.status];
+        if (s.can_split !== true){
+            throw new Error('Không thể tách đơn ở trạng thái ' + s.text);
+        }
+
+        //
+        const StorerUser = this.db.getModel('wh.storer.user', this.context);
+        if (!(await StorerUser.has_access(orginal_order.owner))){
+            throw new Error('E001: Bạn không có quyền thực hiện với chủ hàng này');
+        }
+        
+
+        let lines = opts.lines;
+        if (!lines || !lines.length){
+            throw new Error('Chưa chọn sản phẩm')
+        }
+        let created = await LiabilityLine.count_created(orginal_order.id);
+        for(let line of lines){
+            //parse number and round to 2 digits
+            line.quantity = utils.round(line.quantity, 2);
+            let c = created.find(l => l.id == line.order_line_id);
+            if ((line.quantity > line.max) || 
+                (c && c.quantity + line.quantity > c.qty_max)){
+                throw new Error('Số lượng vượt quá số lượng trong đơn hàng');
+            }
+            let order_line = await OrderLine.findById(line.order_line_id, {
+                fields: ['*', 'product.code'],
+                includes: ['product']
+            });
+            if (!c && line.quantity > order_line.quantity){
+                throw new Error('Số lượng vượt quá số lượng trong đơn hàng');
+            }
+            line._original = order_line;
+            if (line.unit_id != order_line.unit){
+                throw new Error('Invalid Data'); //should never happen
+            }
+            if (order_line.price != line.price){
+                if (!this._user_can(auth.CHANGE_REQUEST_PRICE)){
+                    throw new Error('Bạn không được phép đổi giá')
+                }
+            }
+        }
+        let _client = opts._client;
+        try{
+            //tạo đơn hàng mới.
+            let new_order = Object.assign({}, orginal_order);
+            delete new_order.id;
+            new_order.code = await Sequence.generate({
+                format: orginal_order.code + "-{sequence:0}",
+                key: orginal_order.code,
+                start: 1,
+                step: 1,
+                lifetime: 0
+            }, new_order);
+            new_order.destination = opts.destination;
+
+            new_order.meta = Object.assign({}, new_order.meta, {splitted_from: orginal_order.id});
+
+            let notes = `Tách sản phẩm sang đơn ${new_order.code}:`;
+            const new_order_lines = lines.map(l => {
+                notes += `\n\n${l._original.product_code}: ${l.quantity}`
+                return {
+                    order_id: 0,
+                    product: l._original.product,
+                    quantity: l.quantity,
+                    price: l.price,
+                    owner: l._original.owner,
+                    unit: l._original.unit,
+                    discount: l._original.discount,
+                    discount_rate: l._original.discount_rate,
+                    vat:l._original.vat,
+                    meta: {
+                        splitted_from: l._original.id
+                    }
+                }
+            });
+
+            new_order.total_cost = new_order_lines.reduce((prev, item) => { 
+                return prev + utils.round(item.quantity * (item.price -item.discount) * ( 1 + item.vat / 100), 2); 
+            }, 0);
+    
+            if (new_order.discount_rate && new_order.discount_rate >= 0){
+                new_order.discount = utils.round(new_order.discount_rate * new_order.total_cost / 100, 2);
+            }
+            if (new_order.discount > new_order.total_cost){
+                throw new Error("Chiết khấu vượt giá trị đơn hàng");
+            }
+
+            const no = await this._write(new_order, {_client});
+            new_order.id = no.id;
+
+            for(let line of new_order_lines){
+                line.order_id = new_order.id;
+                line.owner = new_order.owner;
+                let rs = await OrderLine.write(line, {_client});
+            }
+
+            //cập nhật đơn hàng cũ.
+            for(const line of lines){
+                await OrderLine.write({
+                    id: line._original.id, 
+                    unit: line._original.unit, 
+                    quantity: line._original.quantity - line.quantity,
+                    vat: line._original.vat,
+                }, {_client});
+            }
+            await this._write_note(orginal_order.id, notes, _client);
+            await this._recalculate_order(orginal_order, _client);
+            
+            return {
+                order: orginal_order,
+                new_order
+            };
+        }catch(e){
+            console.log(e);
+            throw e;
+        }
+    }
+
+    async split(id, opts){
+        opts = opts || {};
+        let _client = await this.pool.connect();
+        opts._client = _client;
+        try{
+            await _client.query("BEGIN");
+            let {order} = await this._split(id, opts);
+            await _client.query("COMMIT");
+            _client.emit('committed');
+            return order;
+        }catch(e){
+            await _client.query("ROLLBACK");
+            throw e;
+        } finally {
+            //if the client is from options, do not release.
+            _client.release();
+        }
+    }
+
+    async _recalculate_order(order, client){
+        const OrderLine = this.db.getModel('pu.order.line', this.context);
+        let order_lines = await OrderLine.search([['order_id', '=', order.id]], {_client: client});
+        let discount = order.discount;
+        let total_cost = order_lines.reduce((prev, item) => { 
+            return prev + utils.round(item.quantity * (item.price -item.discount) * ( 1 + item.vat / 100), 2); 
+        }, 0);
+        if (order.discount_rate && order.discount_rate >= 0){
+            discount = utils.round(order.discount_rate * order.total_cost / 100, 2);
+        }
+        return await this._write({
+            id: order.id, total_cost, discount
+        }, {_client: client});
+    }
+    /**
+     * Trả lại đơn đã tách
+     * @param {number} id 
+     * @param {*} opts 
+     * @returns 
+     */
+    async _split_return(id, opts){
+        opts = opts || {};
+        const Warehouse = this.db.getModel("wh.warehouse");
+        const LiabilityLine = this.db.getModel('pu.liability.line');
+        const OrderLine = this.db.getModel('pu.order.line', this.context);
+
+        let blackhole = await Warehouse.search([['type', '=', 'blackhole']]);
+        if (blackhole.length){
+            blackhole = blackhole[0].id;
+        }else{
+            blackhole = 0;
+        }
+        const order = await this.findById(id);
+
+        //TODO: check quyền kho đến?
+        let s = status._properties[order.status];
+        if (s.can_split !== true){
+            throw new Error('Không thể trả lại đơn tách ở trạng thái ' + s.text);
+        }
+
+        //
+        const StorerUser = this.db.getModel('wh.storer.user', this.context);
+        if (!(await StorerUser.has_access(order.owner))){
+            throw new Error('E001: Bạn không có quyền thực hiện với chủ hàng này');
+        }
+
+        let lines = opts.lines;
+        if (!lines || !lines.length){
+            throw new Error('Chưa chọn sản phẩm')
+        }
+        let created = await LiabilityLine.count_created(order.id);
+        for(let line of lines){
+            //parse number and round to 2 digits
+            line.quantity = utils.round(line.quantity, 2);
+            let c = created.find(l => l.id == line.order_line_id);
+            if ((line.quantity > line.max) || 
+                (c && c.quantity + line.quantity > c.qty_max)){
+                throw new Error('Số lượng vượt quá số lượng trong đơn hàng');
+            }
+            let order_line = await OrderLine.findById(line.order_line_id, {
+                fields: ['*', 'product.code'],
+                includes: ['product']
+            });
+            if (!c && line.quantity > order_line.quantity){
+                throw new Error('Số lượng vượt quá số lượng trong đơn hàng');
+            }
+            line._original = order_line;
+            if (line.unit_id != order_line.unit){
+                throw new Error('Invalid Data'); //should never happen
+            }
+        }
+        let _client = opts._client;
+        let splitting_order_id = order.meta ? order.meta.splitted_from : 0;
+        try{
+            //cập nhật đơn hàng cũ.
+            let notes = "";
+            for(const line of lines){
+                const splitted_line = line._original;
+                if (!splitted_line.meta || !splitted_line.meta.splitted_from){
+                    throw new Error("Không thể thu hồi");
+                }
+                const original_line = await OrderLine.findById(splitted_line.meta.splitted_from, {_client});
+                splitting_order_id = original_line.order_id;
+
+                notes += `\n\n${splitted_line.product_code}: ${line.quantity}`
+
+                await OrderLine.write({
+                    id: splitted_line.id, 
+                    unit: splitted_line.unit, 
+                    quantity: splitted_line.quantity - line.quantity,
+                    vat: splitted_line.vat,
+                }, {_client});
+                await OrderLine.write({
+                    id: original_line.id, 
+                    unit: original_line.unit, 
+                    quantity: original_line.quantity + line.quantity,
+                    vat: original_line.vat,
+                }, {_client});
+            }
+
+            await this._write_note(order.id, 'Trả sản phẩm đã tách lại đơn gốc', _client);
+
+            //update splitted order
+            await this._recalculate_order(order, _client);
+            //update splitting order
+            const splitting_order = await this.findById(splitting_order_id);
+            await this._recalculate_order(splitting_order, _client);
+            
+            return {
+                order,
+                splitting_order
+            };
+        }catch(e){
+            console.log(e);
+            throw e;
+        }
+    }
+
+    async split_return(id, opts){
+        opts = opts || {};
+        let _client = await this.pool.connect();
+        opts._client = _client;
+        try{
+            await _client.query("BEGIN");
+            let {order} = await this._split_return(id, opts);
             await _client.query("COMMIT");
             _client.emit('committed');
             return order;

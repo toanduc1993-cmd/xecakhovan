@@ -1,0 +1,38 @@
+#dl_split_return.modal(data-backdrop='static', aria-hidden='false')
+  .modal-dialog.modal-xl
+    .modal-content
+      .modal-header
+        h5.modal-title Trả lại đơn đã tách
+        button.close(type='button', data-dismiss='modal', aria-hidden='true')
+      .modal-body
+        h3.kt-section__title Chọn hàng hóa và số lượng
+        div
+          table.table.table-striped.table-hover.table-bordered
+            thead.my-datatable__head
+              tr.heading(role='row')
+                th()
+                  //- label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                  //-   input(type="checkbox", @change="toggle")
+                  //-   span
+                th STT
+                th(style="min-width: 230px;") Sản phẩm
+                th() Số lượng đặt
+                th Số lượng tách
+                th() ĐVT 
+            tbody
+              template(v-for="item,index in dl_split_return.form.lines")
+                tr
+                  td
+                    label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                      input(type="checkbox", v-model="item.selected")
+                      span
+                  td {{index+1}}
+                  td 
+                    a(:href="product_url(item.product)", target="_blank") {{item.code}}.{{item.name}}
+                  td.text-right {{$fn.format.number(item.max)}}
+                  td.editable 
+                    cleave(numeral="true", v-model="item.quantity").text-right
+                  td {{item.unit}}
+      .modal-footer
+        button.btn.btn-primary(type='button', @click="dl_split_return_create") Tạo 
+        button.btn.btn-default(type='button', data-dismiss='modal') Hủy
