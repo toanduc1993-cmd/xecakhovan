@@ -29,7 +29,7 @@ class OEMReport02 extends Model {
             invl.order_line_id,
             pl.purchase_order,
             invl.qty_approved AS qty_received_base,
-            date_trunc('day', invl.receive_date at time zone '+07') as receive_date
+            date_trunc('day', invl.receive_date at time zone 'Asia/Ho_Chi_Minh') as receive_date
         FROM wh_inventory_line invl
         INNER JOIN pu_liability pl ON pl.inventory = invl.inventory
         WHERE invl.status = 3`;
@@ -99,11 +99,12 @@ class OEMReport02 extends Model {
             COALESCE(SUM(invl.qty_approved), 0) AS qty_received_base,
             SUM(l.qty_base - COALESCE(invl.qty_approved, 0)) as qty_remain
             FROM pu_order_line AS l
+            JOIN pu_order AS po ON l.order_id = po.id
             LEFT JOIN
-            (SELECT purchase_order, order_line_id, SUM(qty_received_base) as qty_approved FROM vw_inv_received_with_date
-            WHERE receive_date <= '${date}'
-            GROUP BY purchase_order, order_line_id)
-            AS invl ON invl.order_line_id = l.id
+                (SELECT purchase_order, order_line_id, SUM(qty_received_base) as qty_approved FROM vw_inv_received_with_date
+                WHERE receive_date <= '${date}'
+                GROUP BY purchase_order, order_line_id) AS invl ON invl.order_line_id = l.id
+            WHERE po.completed_date IS NULL OR po.completed_date > '${date}'
             GROUP BY l.order_id, l.product, l.unit) AS ${this.tableName}`;
         if (options.includes) {
             for (let column of options.includes) {

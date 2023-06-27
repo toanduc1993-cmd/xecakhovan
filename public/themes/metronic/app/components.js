@@ -1086,6 +1086,11 @@ Vue.component("date-picker", {
   },
   watch: {
     value: function(val){
+      if (this.initial == ""){
+        //khi co attr disable, kể cả == false thì cũng sẽ k hiện giá trị.
+        //phải fix bằng cách set initial.
+        this.initial = moment(val).format("DD/MM/YYYY");
+      }
       $(this.$refs.picker).datepicker('update', moment(val).toDate());
     }
   },

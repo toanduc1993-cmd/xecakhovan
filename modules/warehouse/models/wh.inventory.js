@@ -447,6 +447,13 @@ class WhInventory extends Model {
         r.expiring = expiring.rows[0].quantity;
         return r;
     }
+
+    /**
+     * update obj.meta and return obj.meta
+     * @param {*} obj 
+     * @param {*} data 
+     * @returns 
+     */
     add_meta(obj, data){
         if (!obj.meta){
             obj.meta = data;
@@ -1723,6 +1730,13 @@ class WhInventory extends Model {
             operation_id = inv.operation;
             source = inv.source;
             destination = inv.destination;
+
+            if (inv.status != this.statuses.SHIPPED.id){
+                if (data.meta){
+                    delete data.meta.kt_invoice_code;
+                    delete data.meta.kt_invoice_date;
+                }
+            }
             if (inv.status != this.statuses.DRAFT.id && 
                 inv.status != this.statuses.SHIPPABLE.id && 
                 inv.status != this.statuses.IN_RECEIVING.id &&
@@ -1731,11 +1745,24 @@ class WhInventory extends Model {
                 if (inv.status == this.statuses.CANCELLED.id){
                     throw new Error('Không thể cập nhật ở trạng thái này');
                 }else{
+                    //đã xuất kho có thể cập nhật số hóa đơn
+                    let meta = inv.meta;
+                    if (inv.status == this.statuses.SHIPPED.id){
+                        if (!data.meta){
+                            data.meta = inv.meta || {};
+                        }
+                        meta = this.add_meta(inv, {
+                            kt_invoice_code: data.meta.kt_invoice_code,
+                            kt_invoice_date: data.meta.kt_invoice_date
+                        })
+                    }
+
                     //in this case, only notes and references are allowed to change.
                     return super.write({
                         id: data.id,
                         notes: data.notes,
-                        reference: data.reference
+                        reference: data.reference,
+                        meta
                     }, options);
                 }
             }
@@ -2115,6 +2142,7 @@ class WhInventory extends Model {
         for(let i=0; i<records.length; i++){
             let record = records[i];
             record.status = statuses.find(s => s.id == record.status) || {text: record.status, id: record.status};
+            record.qrcode = `lilog:?inv=${record.id}`;
             let items = await this.lines().search([['inventory', '=', records[i].id]], {
                 orderBy: 'id ASC',
                 includes: ['product', 'unit', 'location', 'loc_from'],
@@ -2454,6 +2482,20 @@ class WhInventory extends Model {
     get_materials(id){
         let helper = require('./wh.inventory.helper');
         return helper.get_materials(this, id);
+    }
+
+    async find_tp_orders(id){
+        let sql = `SELECT DISTINCT ON (T4.id) T4.* FROM wh_inventory_line T1 
+        JOIN tp_order_wh T2 ON T1.id = T2.inventory_line
+        JOIN tp_order_line T3 ON T2.torder_line = T3.id
+        JOIN tp_order T4 ON T3.tporder = T4.id
+        WHERE T1.inventory = $1`;
+
+        let rs = await this.pool.query({
+            text: sql,
+            values: [id]
+        });
+        return rs.rows;
     }
 }
 

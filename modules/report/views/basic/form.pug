@@ -277,6 +277,18 @@ block script
     function unblock(){
       KTApp.unblock("#table_main");
     }
+    function get_val(obj, path){
+      const attrs = path.split('.');
+      let a = obj;
+      for(let attr of attrs){
+        if (a && a[attr]){
+          a = a[attr];
+        }else{
+          return '';
+        }
+      }
+      return a;
+    }
     var app = new Vue({
       el: '#vueapp',
       data: {
@@ -380,11 +392,15 @@ block script
       methods: {
         print_field(item, field){
           let val = item[field.as];
-          if (item._is_summary){
-            if (val == null || val == undefined || val == ''){
-              return '';
-            }
+
+          if (!val && field.as.includes('.')){
+            val = get_val(item, field.as);
           }
+
+          if (val == null || val == undefined || val == ''){
+            return '';
+          }
+
           if (field.format){
             let [type, format] = field.format.split(':').map(r => r.trim());
             switch(type){

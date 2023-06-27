@@ -1,4 +1,3 @@
-const { ControlScrollOrientation } = require('aspose.cells');
 const core = require('template-core'), 
       numeral = require('numeral');
 const { moneyToText } = require('template-core/lib/utils');
@@ -129,6 +128,7 @@ class SaleOrder extends Model {
             cod_amount: {datatype: DATATYPES.FLOAT, label: 'Giá trị COD', default: 0},
             promotion_status: {datatype: DATATYPES.INTEGER, label: 'TTKM', default: 0},
             meta: {datatype: DATATYPES.JSON, label: "Meta"},
+            external_id: {datatype: DATATYPES.STRING, label: "External ID"},
         }, db);
         this.STATUS = status;
         this.fields.status.options = this.statuses();
@@ -154,6 +154,7 @@ class SaleOrder extends Model {
             modify: auth.CANCEL_REQUEST.id,
             statuses: true,
             mark_invoice_issued: auth.ORDER_ISSUE_INVOICE.id,
+            issue_types: true,
         }
     }
     static STATUS = status;
@@ -164,6 +165,11 @@ class SaleOrder extends Model {
                 id: s, text: status._properties[s].text
             }
         })
+    }
+
+    issue_types(){
+        const {ISSUES_TYPES} = require('./sale.common');
+        return Object.values(ISSUES_TYPES._properties).filter(i => i.id != 1);
     }
 
     payment_methods(){
@@ -430,7 +436,7 @@ class SaleOrder extends Model {
         }
     }
 
-    _write_after_draft(data, options){
+    async _write_after_draft(data, options){
         let allow_changes = {
             id: data.id,
             notes: data.notes,
@@ -439,6 +445,7 @@ class SaleOrder extends Model {
             shipping_mobile: data.shipping_mobile,
             shipping_address: data.shipping_address,
             shipping_name: data.shipping_name,
+            support: data.support, //nv kinh doanh
         }
         const Hashtag = this.db.getModel('sys.hashtag');
         Hashtag.process(data.notes, {
@@ -447,7 +454,25 @@ class SaleOrder extends Model {
                 url: {name: 'sale-orders-form', params: {id: data.id}}
             }
         });
-        return super.write(allow_changes, options);
+        const rs = await super.write(allow_changes, options);
+        if (rs.meta && rs.meta.changed){
+            const Notes = this.db.getModel('res.notes', this.context);
+            const User = this.db.getModel('res.party');
+            let content = 'Cập nhật:';
+            for(let changed of rs.meta.changed){
+                //cần tên user?
+                let f = changed;
+                let v = data[changed];
+                if (changed == 'support'){
+                    const user = await User.findById(data[changed]);
+                    f = 'NV bán hàng';
+                    v = user.name;
+                }
+                content += `\n- ${f}: ${v}`;
+            }
+            await Notes.write({oid: 'sale.order:' + data.id, content}, options);
+        }
+        return rs;
     }
 
     validate(data, is_insert){
@@ -1532,6 +1557,36 @@ class SaleOrder extends Model {
             throw e;
         } finally {
             _client.release();
+        }
+    }
+
+    async _import(args){
+        if (Array.isArray(args)){
+            if (args.length > 0){
+                const Product = this.db.getModel('product');
+                const Unit = this.db.getModel('res.unit');
+                let first = args[0];
+                if (first.id){
+                    throw new Error('Update import is not supported');
+                }
+                first.lines = [];
+                for(const row of args){
+                    if (!row.line) continue;
+                    if (row.line.product_code && !row.line.product){
+                        const product = await Product.findOne([['code', '=', row.line.product_code]]);
+                        row.line.product = product.id;
+                    }
+                    if (row.line.unit_code){
+                        const unit = await Unit.findOne([['code', '=', row.line.unit_code]]);
+                        row.line.unit = unit.id;
+                    }
+                    first.lines.push(row.line);
+                }
+                delete first.line;
+                return this.write(first);
+            }
+        }else{
+            return this._import([args]);
         }
     }
 }

@@ -14,7 +14,7 @@ class OEMOrder extends Model {
             product_facturing: {datatype: DATATYPES.INTEGER, required, label: "thành phẩm", relationship: {model: 'product'}},
             quantity: {datatype: DATATYPES.DECIMAL, required, label: 'Số lượng'},
             unit: {datatype: DATATYPES.INTEGER, required, label: "Đơn vị", relationship: {model: 'res.unit'}},
-            attrition: {datatype: DATATYPES.PERCENT, required, label: 'Hao hụt (%)'},
+            attrition: {datatype: DATATYPES.PERCENT_HIGH_PRECISION, required, label: 'Hao hụt (%)'},
             qty_ordered: {datatype: DATATYPES.DECIMAL, required, label: 'Đã mua'},
             owner: {datatype: DATATYPES.INTEGER, required, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
         }, db);
@@ -28,7 +28,8 @@ class OEMOrder extends Model {
     }
 
     can_build_material(order){
-        return order.status == 30 || order.status == 90;// Don hang da dat mua.
+        //nếu đơn bị hủy hoặc hoàn thành thì cũng update để sl giảm đi.
+        return order.status == 30 || order.status == 90 || order.status == 80;// Don hang da dat mua. 
     }
 
     async on_purchase_order_created(client, line, source){
