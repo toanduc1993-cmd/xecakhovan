@@ -57,6 +57,16 @@ root.install = async function(db){
         {id: 'sale.order.return.fee.2',name: 'Trả hàng - chi khác',module: 'sale', category: 'sale.order.return.fee', evalue: 'TH-CK00001', description: ""},
         {id: 'sale.order.return.print',name: 'Trả hàng In phiếu trả hàng bán',module: 'sale',category: Enum.categories.PRINTABLE,evalue: 'sale.order.return',description: ""},
         {id: 'sale.liability.seq',name: 'Công nợ',module: 'sale',category: Enum.categories.SEQUENCE,evalue: 'sale.liability',description: ""},
+
+        {id: 'sale.issue-type.0',name: 'Bán',module: 'sale;warehouse',category: 'sale.issue-types',evalue: '0',description: "Mã vụ việc: Bán"},
+        {id: 'sale.issue-type.1',name: 'KM',module: 'sale;warehouse',category: 'sale.issue-types',evalue: '1',description: "Mã vụ việc: Khuyến mãi"},
+        {id: 'sale.issue-type.2',name: 'Hao hụt',module: 'warehouse',category: 'sale.issue-types',evalue: '2',description: "Mã vụ việc: Hao hụt"},
+        {id: 'sale.issue-type.3',name: 'KM',module: 'sale',category: 'sale.issue-types',evalue: '3',description: "Mã vụ việc: Khuyến mãi"},
+        {id: 'sale.issue-type.4',name: 'Mẫu',module: 'sale;warehouse',category: 'sale.issue-types',evalue: '4',description: "Mã vụ việc: Mẫu"},
+        {id: 'sale.issue-type.5',name: 'Biếu',module: 'sale;warehouse',category: 'sale.issue-types',evalue: '5',description: "Mã vụ việc: Biếu"},
+        {id: 'sale.issue-type.6',name: 'Đổi',module: 'sale;warehouse',category: 'sale.issue-types',evalue: '6',description: "Mã vụ việc: Đổi"},
+        {id: 'sale.issue-type.7',name: 'Clear',module: 'sale;warehouse',category: 'sale.issue-types',evalue: '7',description: "Mã vụ việc: Clear"},
+        {id: 'sale.issue-type.8',name: 'Deal',module: 'sale;warehouse',category: 'sale.issue-types',evalue: '8',description: "Mã vụ việc: Deal"},
     ]
     const settings = [
         {id: 'sale.default_vat', name: 'VAT mặc định (%)', description: '', category: 'sale.default', module: 'sale',datatype:'number', _value: '10'},

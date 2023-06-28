@@ -276,7 +276,7 @@ block script
   script(src="/themes/metronic/vendors/custom/vue/common.js")
 
   script.
-    var issue_codes = [];
+    var issue_codes = !{JSON.stringify(issue_types)};
     var app = new Vue({
       el: '#vueapp',
       data: {
@@ -388,7 +388,6 @@ block script
       },
       created: function(){
         this.model.status = 1;
-        this.load_issue_codes();
       },
       mounted: function() {
         this._read_return(this.return_recordId);
@@ -399,12 +398,6 @@ block script
         }
       },
       methods: {
-        load_issue_codes(){
-          this.execute('sale.order', 'issue_types', []).then(res => {
-            issue_codes = res.body.result;
-          }, res => {
-          })
-        },
         dl_req_create(){
           if (!this.dl_req.form.destination){
             return toastr.error('Chưa chọn kho')

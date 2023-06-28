@@ -3,7 +3,7 @@ const auth = require('../auth');
 const moment = require('moment');
 
 const SaleOrder = require('./sale.order');
-
+let issue_codes = {};
 class SaleGTReport extends Model {
     constructor(db){
         super("vw_sale_gt_report", {
@@ -23,6 +23,12 @@ class SaleGTReport extends Model {
             discount_rate: {datatype: DATATYPES.PERCENT, label: "Tỉ lệ CK"},
         }, db);
         this.name = "sale.gt.report";
+        let that = this;
+        db.on('res.enum:change', function(data){
+            if (data.id && data.id.indexOf('sale.issue-type.') >= 0){
+                that.update_issue_code();
+            }
+        });
     }
     async init(){
         let text = `DROP VIEW IF EXISTS ${this.tableName};
@@ -162,9 +168,22 @@ class SaleGTReport extends Model {
         });
         return rs.rows;
     }
+
+    async update_issue_code(){
+        const Enum = this.db.getModel('res.enum');
+        const enums = await Enum.search([
+            ['category', '=', 'sale.issue-types']
+        ]);
+        for(let e of enums){
+            issue_codes[e.evalue] = e;
+        }
+    }
     to_issue_code(type){
-        const { getIssueTypeText } = require('./sale.common');
-        return getIssueTypeText(type);
+        let e = issue_codes[type];
+        if (e){
+            return e.name;
+        }
+        return 'Bán';
     }
 
     async search_meta(domains){

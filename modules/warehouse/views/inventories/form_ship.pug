@@ -229,12 +229,9 @@ block main
                     td {{item.qty_box | number}}
                     td.editable 
                       select.form-control(v-model="item.issue_code", style="width: 75px")
-                        option(value=0) Bán
-                        option(value=1) KM
-                        option(value=2) Hao hụt
-                        option(value=4) Mẫu
-                        option(value=5) Biếu
-                        option(value=6) Đổi
+                        for item in issue_types
+                          option(value=item.id) #{item.text}
+                        
                     td.editable(v-if="!(cols.ship_date && cols.ship_date.hide)")
                       date-picker(v-model="item.ship_date")
                     td.editable
@@ -408,6 +405,7 @@ block script
         expired_date: {hide: true}
       }
     }
+    const issue_codes = !{JSON.stringify(issue_types)};
     var units = {};
     function blockTable(text){
       text = text || "Please wait..."
@@ -605,14 +603,8 @@ block script
       },
       methods: {
         issue_text(code){
-          switch(code){
-            case 1: return 'KM';
-            case 2: return 'Hao hụt';
-            case 3: return 'Mẫu';
-            case 4: return 'Biếu';
-            case 6: return 'Đổi';
-            default: return 'Bán';
-          }
+          const item = issue_codes.find(i => i.id == code);
+          return item ? item.text : 'Bán';
         },
         print_history(item){
           //select all lines

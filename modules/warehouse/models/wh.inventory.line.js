@@ -20,6 +20,7 @@ const status_map = {
     9: statuses.ON_HOLD,
     8: statuses.CANCELED,
 }
+var issue_codes = {};
 
 class WhInventoryLine extends Model {
     constructor(db){
@@ -55,6 +56,13 @@ class WhInventoryLine extends Model {
         }, db);
         this.statuses = statuses;
         this.ISSUE_PROMOTION = 1;
+        //update issue_codes when there are changes.
+        let that = this;
+        db.on('res.enum:change', function(data){
+            if (data.id && data.id.indexOf('sale.issue-type.') >= 0){
+                that.issue_list();
+            }
+        })
     }
     permissions(){
         return {
@@ -89,15 +97,21 @@ class WhInventoryLine extends Model {
 
     }
 
-    issue_list(){
-        return [
-            {id: 1, text: 'Khuyến mãi'},
-            {id: 0, text: 'Bán'},
-            {id: 2, text: 'Hao hụt'},
-            {id: 4, text: 'Mẫu'},
-            {id: 5, text: 'Biếu'},
-            {id: 6, text: 'Đổi'},
-        ]
+    async issue_list(){
+        const Enum = this.db.getModel('res.enum');
+        const enums = await Enum.search([
+            ['category', '=', 'sale.issue-types'], 
+            ['module', 'FLAT_ARRAY_CONTAINS', 'warehouse'],
+        ]);
+        for(let e of enums){
+            issue_codes[e.evalue] = e;
+        }
+        return enums.map(e => {
+            return {
+                id: parseInt(e.evalue),
+                text: e.name,
+            }
+        }).sort((a, b) => a.id - b.id);
     }
     status_list(){
         return Object.values(status_map);
@@ -109,14 +123,11 @@ class WhInventoryLine extends Model {
         return status;
     }
     issue_text(code){
-        switch(code){
-            case 1: return 'KM';
-            case 2: return 'Hao hụt';
-            case 4: return 'Mẫu';
-            case 5: return 'Biếu';
-            case 6: return 'Đổi';
-            default: return 'Bán';
+        const e = issue_codes[code];
+        if (e){
+            return e.name;
         }
+        return 'Bán';
     }
     async search(domains, opts){
         let lines = await super.search(domains, opts);
@@ -136,6 +147,9 @@ class WhInventoryLine extends Model {
                 }
             }
         }    
+        if (!issue_codes[0]){
+            await this.issue_list();
+        }
         lines.map(l => {
             if (!l.issue_code){
                 l.issue_code = 0;

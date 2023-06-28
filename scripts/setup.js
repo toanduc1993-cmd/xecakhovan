@@ -6,7 +6,13 @@ const config = require('../config'),
 const Auth = require('../core/auth');
 logger.init(config.log);
 let app = {
-    config: config
+    config: config,
+    getContext: function(){
+        return {user: {
+            username: 'script',
+            admin: true
+        }}
+    }
 };
 const user = {
     command: 'admin',

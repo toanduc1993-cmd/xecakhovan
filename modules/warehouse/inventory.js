@@ -91,8 +91,22 @@ ctrl.form = async function (req, res, next){
             default:
                 break;
         }
+
+        const Enum = req.db.getModel('res.enum');
+        const enums = await Enum.search([
+            ['category', '=', 'sale.issue-types'], 
+            ['module', 'FLAT_ARRAY_CONTAINS', 'warehouse'],
+        ]);
+        const issue_types = enums.map(e => {
+            return {
+                id: parseInt(e.evalue),
+                text: e.name,
+            }
+        }).sort((a, b) => a.id - b.id);
+
         res.render(view, {
             operation,
+            issue_types,
             statuses: Object.values(Inventory.statuses),
             line_status,
             state,

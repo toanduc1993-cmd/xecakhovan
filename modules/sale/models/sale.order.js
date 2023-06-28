@@ -167,9 +167,20 @@ class SaleOrder extends Model {
         })
     }
 
-    issue_types(){
-        const {ISSUES_TYPES} = require('./sale.common');
-        return Object.values(ISSUES_TYPES._properties).filter(i => i.id != 1);
+    async issue_types(){
+        const Enum = this.db.getModel('res.enum');
+        const enums = await Enum.search([
+            ['category', '=', 'sale.issue-types'], 
+            ['module', 'FLAT_ARRAY_CONTAINS', 'sale'],
+        ]);
+        return enums.map(e => {
+            return {
+                id: parseInt(e.evalue),
+                text: e.name,
+            }
+        }).sort((a, b) => a.id - b.id);
+        // const {ISSUES_TYPES} = require('./sale.common');
+        // return Object.values(ISSUES_TYPES._properties).filter(i => i.id != 1);
     }
 
     payment_methods(){

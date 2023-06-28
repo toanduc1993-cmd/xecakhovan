@@ -29,8 +29,21 @@ ctrl.order_form = async function (req, res, next){
         const Receivables = req.db.getModel('sale.receivable');
         const Setting = req.db.getModel("res.setting");
         let settings = await Setting.read_to_object('sale.default');
+        const Enum = req.db.getModel('res.enum');
+        const enums = await Enum.search([
+            ['category', '=', 'sale.issue-types'], 
+            ['module', 'FLAT_ARRAY_CONTAINS', 'sale'],
+        ]);
+        const issue_types = enums.map(e => {
+            return {
+                id: parseInt(e.evalue),
+                text: e.name,
+            }
+        }).sort((a, b) => a.id - b.id);
+
         res.render('sale:order/form', {
             statuses: Order.statuses(),
+            issue_types,
             payment_methods: Order.payment_methods(),
             record: req.query.id,
             copy: req.query.copy,
@@ -154,8 +167,20 @@ ctrl.order_return_form = async function (req, res, next){
             }
         }
 
+        const Enum = req.db.getModel('res.enum');
+        const enums = await Enum.search([
+            ['category', '=', 'sale.issue-types'], 
+            ['module', 'FLAT_ARRAY_CONTAINS', 'sale'],
+        ]);
+        const issue_types = enums.map(e => {
+            return {
+                id: parseInt(e.evalue),
+                text: e.name,
+            }
+        }).sort((a, b) => a.id - b.id);
         res.render('sale:order_return/form', {
             statuses: OrderReturn.statuses(),
+            issue_types,
             record: req.query.id,
             order_id: oid,
             settings,

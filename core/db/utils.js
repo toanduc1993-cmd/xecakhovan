@@ -17,7 +17,8 @@ function evalPrefix(domains, values){
     }
     let stack = [];
     const validOperators = ['>', '<', '=', '>=', '<=', '<>', 'IN', 'LIKE', 'ILIKE', 'STARTS', 'ENDS', 'TSPLAIN', 'IEQ',
-        '&&'
+        '&&',
+        'FLAT_ARRAY_CONTAINS',
     ];
     values = values || [];
     for(let i=domains.length-1; i >= 0; i--){
@@ -58,6 +59,10 @@ function evalPrefix(domains, values){
                     case 'IN':
                         values.push(domain[2]);
                         stack.push(`${domain[0]} = ANY($${values.length})`);
+                        break;
+                    case 'FLAT_ARRAY_CONTAINS':
+                        values.push(domain[2]);
+                        stack.push(`$${values.length} = ANY(STRING_TO_ARRAY(${domain[0]}, ';'))`);
                         break;
                     case 'TSPLAIN':
                         values.push(domain[2]);

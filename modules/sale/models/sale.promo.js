@@ -33,15 +33,13 @@ class PromoProvider{
     static MANUAL_PROMO = 3; //sản phẩm KM tự thêm bằng tay
 
     static to_issue_code(val){
+        if (val >= 4) return val;
         switch(val){
             case 1:
             case 3:
                 return 1;
-            case 4: return 4; //hàng mẫu
-            case 5: return 5; //hàng biếu tặng
-            case 6: return 6; //đổi hàng
             default:
-                return 0;
+                return 0; //Bán
         }
     }
 
