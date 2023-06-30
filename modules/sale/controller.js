@@ -152,15 +152,12 @@ ctrl.order_return_form = async function (req, res, next){
         let settings = await Setting.read_to_object('sale.default');
         const operation = Inventory.operations['SHIP'];
 
-        let status_allow = [40, 50, 60, 61, 80];
         let oid = req.query.order;
         if(req.query.order) {
             try {
                 let rs = await Order.findById(req.query.order);
-                if(rs) {
-                    if(status_allow.indexOf(rs.status) < 0) {
-                        oid = 0;
-                    }
+                if (!rs._status.can_return){
+                    oid = 0;
                 }
             } catch (e) {
                 oid = 0;
