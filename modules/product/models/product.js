@@ -312,7 +312,7 @@ tsvector_update_trigger(tsv, 'public.vn', name);
         return records;
     }
 
-    async from_codes(codes){
+    async from_codes(codes, opts){
         let result = {};
         if (codes.length <= 100){
             let products = await this.search([['code', 'IN', codes]]);
@@ -322,6 +322,13 @@ tsvector_update_trigger(tsv, 'public.vn', name);
         }else{
             for(let code of codes){
                 let product = await this.first([['code', '=', code]]);
+                if (!product){
+                    if (opts && opts.strict === false){
+                        //bỏ qua, không báo lỗi.
+                        continue;
+                    }
+                    throw new Error(`Không tìm thấy sản phẩm: "${code}"`);
+                }
                 result[product.code] = product;
             }
         }
