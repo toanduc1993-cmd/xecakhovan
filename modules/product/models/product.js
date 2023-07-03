@@ -314,7 +314,7 @@ tsvector_update_trigger(tsv, 'public.vn', name);
 
     async from_codes(codes, opts){
         let result = {};
-        codes = codes.filter(c => c).map(c => c.trim());
+        codes = codes.filter(c => c).map(c => c.toString().trim());
         if (codes.length <= 100){
             let products = await this.search([['code', 'IN', codes]]);
             for(let p of products){
