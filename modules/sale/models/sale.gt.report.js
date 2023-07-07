@@ -23,6 +23,8 @@ class SaleGTReport extends Model {
             discount_rate: {datatype: DATATYPES.PERCENT, label: "Tỉ lệ CK"},
         }, db);
         this.name = "sale.gt.report";
+        this.update_issue_code();
+
         let that = this;
         db.on('res.enum:change', function(data){
             if (data.id && data.id.indexOf('sale.issue-type.') >= 0){
