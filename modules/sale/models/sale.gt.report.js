@@ -47,7 +47,12 @@ class SaleGTReport extends Model {
             line.name as product_name,
             line.unit as product_unit,
             COALESCE(p.items_per_box, 1) as product_items_per_box,
-            COALESCE(ol.promotion_status, 0) as product_issue_type,
+            CASE 
+                WHEN ol.promotion_status = 2 THEN 0
+                WHEN ol.promotion_status = 3 THEN 1
+                WHEN ol.promotion_status > 0 THEN ol.promotion_status
+                ELSE 0
+            END as product_issue_type,
             line.quantity as quantity,
             line.price as price,
             line.price - COALESCE(line.discount, 0) as price_discounted,
