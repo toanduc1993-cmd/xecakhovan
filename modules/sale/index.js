@@ -74,6 +74,7 @@ root.install = async function(db){
         {id: 'sale.api.mro.default_customer', name: 'Khách hàng SuperMRO mặc định', description: '', category: 'sale.api', module: 'sale',datatype:'number', _value: '1'},
         {id: 'sale.api.mro.skip_orders', name: 'Bỏ qua số lượng đơn hàng', description: '', category: 'sale.api', module: 'sale',datatype:'number', _value: '1'},
         {id: 'sale.api.mro.min-order-id', name: 'SuperMRO Min Order ID', description: 'Bỏ qua các đơn hàng có ID nhỏ hơn hoặc bằng giá trị ngày', category: 'sale.api', module: 'sale',datatype:'number', _value: '0'},
+        {id: 'sale.promotion.ignore-status', name: 'Promotion Ignore Status', description: 'Các mã vụ việc không được tính CTKM', category: 'sale.promo', module: 'sale',datatype:'string', _value: '1,3,4,5,6'},
     ]
     for(let setting of settings){
         await Setting.write(setting, {write_only: true});
