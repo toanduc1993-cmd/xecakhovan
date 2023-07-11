@@ -288,7 +288,7 @@ class DiscountLine extends PromoProvider{
         let applied = false;
         for(let line of this.applicable_lines(lines)){
             if (this.opts.products.find(p => p.id == line.product)){
-                if (line.promotion_status != PromoProvider.DISCOUNT && (line.discount_rate > 0 || line.discount > 0)){
+                if ((line.discount_rate > 0 || line.discount > 0)){
                     //this line does not have promotion but have discount
                     //do not apply promotion.
                     continue;
@@ -298,7 +298,9 @@ class DiscountLine extends PromoProvider{
                 }
                 applied = true;
                 line.promotion_priority = this.opts.priority;
-                line.promotion_status = PromoProvider.DISCOUNT;
+                if (!line.promotion_status){
+                    line.promotion_status = PromoProvider.DISCOUNT;
+                }
                 switch(this.opts.promo){
                     case 'rate':
                         line.discount_rate += parseFloat(selected_step.value);
@@ -354,7 +356,7 @@ class ProductPrice extends PromoProvider{
         for(let line of this.applicable_lines(lines)){
             let promo_product = this.opts.products.find(p => p.id == line.product)
             if (promo_product){
-                if (line.promotion_status != PromoProvider.DISCOUNT && (line.discount_rate > 0 || line.discount > 0)){
+                if ((line.discount_rate > 0 || line.discount > 0)){
                     //this line does not have promotion but have discount
                     //do not apply promotion.
                     continue;
@@ -367,7 +369,9 @@ class ProductPrice extends PromoProvider{
                 if (!isNaN(promo_product.price)){
                     line.price = parseFloat(promo_product.price);
                 }
-                line.promotion_status = PromoProvider.DISCOUNT;
+                if (!line.promotion_status){
+                    line.promotion_status = PromoProvider.DISCOUNT;
+                }
                 switch(this.opts.promo){
                     case 'rate':
                         line.discount_rate += parseFloat(selected_step.value);
@@ -410,7 +414,7 @@ class ProductDiscount extends PromoProvider{
         for(let line of this.applicable_lines(lines)){
             let promo_product = this.opts.products.find(p => p.id == line.product)
             if (promo_product){
-                if (line.promotion_status != PromoProvider.DISCOUNT && (line.discount_rate > 0 || line.discount > 0)){
+                if ((line.discount_rate > 0 || line.discount > 0)){
                     //this line does not have promotion but have discount
                     //do not apply promotion.
                     continue;
@@ -422,7 +426,9 @@ class ProductDiscount extends PromoProvider{
                 line.promotion_priority = this.opts.priority;
                 line.discount_rate = promo_product.discount_rate;
                 line.discount = promo_product.discount;
-                line.promotion_status = PromoProvider.DISCOUNT;
+                if (!line.promotion_status){
+                    line.promotion_status = PromoProvider.DISCOUNT;
+                }
                 if (line.discount > line.price || line.discount_rate > 100){
                     throw new Error('Khuyến mãi lơn hơn giá trị sản phẩm');
                 }
@@ -653,9 +659,19 @@ class SalePromo extends Model {
             order_by: ['priority', 'desc', 'id', 'asc'],
         });
 
+        let ignore_status = [1,3,4,5,6];
+        try {
+            const Setting = db.getModel('res.setting');
+            const status = await Setting.readStr('sale.promotion.ignore-status');
+            if (status){
+                ignore_status = status.split(',').map(s => parseInt(s));
+            }    
+        } catch (error) {
+            
+        }
         //reset
         for(let line of lines){
-            if (line.promotion_status == PromoProvider.DISCOUNT){
+            if (line.promotion_status && !ignore_status.includes(line.promotion_status)){
                 line.discount = 0;
                 line.discount_rate = 0;
             }
