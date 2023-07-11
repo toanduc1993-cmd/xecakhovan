@@ -6,7 +6,10 @@ const auth = require('../auth');
 const required = true;
 
 class PromoProvider{
-    constructor(){}
+    constructor(){
+        //cac mã vụ việc không được áp dụng ctkm
+        this.ignore_status = [1,3, 4, 5, 6];
+    }
     async apply(order, db){ return false; }
     static create(name, opts){
         /**
@@ -44,15 +47,24 @@ class PromoProvider{
     }
 
     applicable_lines(lines){
-        return lines.filter(l => 
-            l.promotion_status != PromoProvider.FREE_PRODUCT &&
-            l.promotion_status != PromoProvider.MANUAL_PROMO);
+        return lines.filter(l => !this.ignore_status.includes(l.promotion_status));
     }
-
+    async sync_settings(db){
+        try {
+            const Setting = db.getModel('res.setting');
+            const status = await Setting.readStr('sale.promotion.ignore-status');
+            if (status){
+                this.ignore_status = status.split(',').map(s => parseInt(s));
+            }    
+        } catch (error) {
+            
+        }
+    }
     async calc_value(db, domain, lines){
         if (!this.opts.products || this.opts.products.length == 0){
             return 0;
         }
+        await this.sync_settings(db);        
         const Unit = db.getModel('res.unit');
         if (domain == 'value'){
             return this.applicable_lines(lines).reduce((prev, item) => {
