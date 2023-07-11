@@ -175,7 +175,12 @@ ctrl.order_return_form = async function (req, res, next){
                 text: e.name,
             }
         }).sort((a, b) => a.id - b.id);
-        res.render('sale:order_return/form', {
+
+        let view = 'sale:order_return/form';
+        if (req.query.id){
+            view = 'sale:order_return/view';
+        }
+        res.render(view, {
             statuses: OrderReturn.statuses(),
             issue_types,
             record: req.query.id,

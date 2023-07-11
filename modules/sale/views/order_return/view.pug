@@ -1,0 +1,807 @@
+extends /layout 
+block vars
+  - var title = 'Trả hàng'
+  - var modelId = "sale.order.return"
+  - var default_vat = settings['sale.default_vat'] || 0
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      a.btn.btn-secondary(href=url("sale-returns"))
+        i.flaticon2-back
+        | Quay lại
+      h3.kt-subheader__title #{title}: {{title}}
+      
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        button.btn.btn-secondary(@click="dlfee_show")
+          | Chi phí
+        |&nbsp;&nbsp;
+        button.btn.btn-primary(@click="dlpayment_show(true)", title="Xác nhận thanh toán", :disabled="!disabled")
+          | Trả tiền
+        |&nbsp;&nbsp;
+        button.btn.btn-success(v-if="disabled", @click="_save", title="Trả hàng")
+          | Trả hàng
+        |&nbsp;&nbsp;
+        button.btn.btn-success(@click="dl_req_show", :disabled='disabled', title="Tạo yêu cầu nhập kho")
+          | Y/c nhập kho
+        |&nbsp;&nbsp;
+        print-dialog(title="In đơn hàng", model="sale.order.return", recordid=record, :category="print_category")
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="_cancel")
+                  i.kt-nav__link-icon.fa.fa-ban
+                  span.kt-nav__link-text Hủy
+
+block main
+  .kt-portlet.kt-portlet--height-fluid
+    .kt-portlet__body
+      .kt-form
+        .row
+          .col-md-3
+            ul.nav.nav-tabs.nav-tabs-line(role='tablist')
+              li.nav-item
+                a.nav-link.active(data-toggle='tab', href='#kt_tabs_0', role='tab') Chung
+              li.nav-item
+                a.nav-link(data-toggle='tab', href='#kt_tabs_1', role='tab') Khách hàng
+            .sidebar.scrollbar
+              .tab-content
+                #kt_tabs_0.tab-pane.active(role='tabpanel')
+                  .form-group
+                    label Đơn hàng cần trả
+                    input.form-control(type="text", v-model="order_return.sale_order.code", disabled)
+                  .form-group
+                    label Phiếu xuất kho
+                    input.form-control(type="text", v-model="order_return.inventory.code", disabled)
+                  .form-group
+                    label Ngày trả hàng
+                    date-picker(type='text', v-model="order_return.effective_date", :options="opts_return_date", :disabled="!!return_recordId")
+                  .form-group
+                    label Ghi chú 
+                    textarea.form-control(:disabled="!!return_recordId", type='text', v-model="order_return.notes", rows="5")
+                  .form-group
+                    label Trạng thái
+                    select.form-control(type='text', v-model="order_return.status", disabled)
+                      each t in statuses
+                        option(value=t.id) #{t.text}
+                #kt_tabs_1.tab-pane(role='tabpanel')
+                  .form-group 
+                    label Tên 
+                    input.form-control(type="text", v-model="order_return.sale_order.shipping_name", disabled)
+                  .form-group 
+                    label Địa chỉ
+                    address-input(v-model="order_return.sale_order.shipping_address")
+                  .form-group 
+                    label Số điện thoại
+                    input.form-control(type="text", v-model="order_return.sale_order.shipping_mobile", disabled)
+
+          .col-md-9
+            .my-datatable#lines
+              table.table.table-striped.table-hover.table-bordered
+                thead.my-datatable__head
+                  tr.heading(role='row')
+                    th(rowspan="2")
+                      label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                        input(type="checkbox", @change="toggle")
+                        span
+                    th(rowspan="2", style="min-width: 230px;") Sản phẩm
+                    th(v-if="!disabled", colspan="2") Số lượng
+                    th(v-if="disabled", colspan="3") Số lượng
+                    th(rowspan="2") ĐVT 
+                    th(rowspan="2") Đơn giá
+                    th(colspan="2") Khuyến mãi
+                    th(rowspan="2") Thuế VAT (%)
+                    th(rowspan="2") Mã vụ việc
+                    th(rowspan="2", data-toggle="kt-tooltip", title="= [Số lượng] * ([Đơn giá] - [Khuyến mãi]) * VAT") Thành tiền 
+                  tr.heading(role='row')
+                    th(width="80px") Đặt
+                    th(v-if="disabled", width="80px") Đã trả
+                    th(width="80px") Trả
+                    th Giá trị
+                    th %
+                tbody
+                  tr(v-for="item,index in order_return.lines")
+                    td
+                      label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                        input(type="checkbox", v-model="item.selected")
+                        span
+                    td  
+                      span(v-show="!item.product_salable").kt-badge.kt-badge--warning.kt-badge--inline.kt-badge--pill.kt-badge--rounded Ngừng kinh doanh
+                      span  {{item.product_code}}.{{item.product_name}}
+                    td.text-right {{item.quantity | number}}
+                    td(v-if="disabled").text-right {{item.quantity_returned | number}}
+                    td(v-if="disabled").text-right.editable
+                      cleave(v-model.number="item.quantity_return", numeral="true", v-if="disabled").text-right
+                    td(v-if="!disabled").text-right {{item.quantity_return | number}}
+                    td {{item.unit_display_name}}
+                    td.text-right {{item.price | number}}
+                    td.text-right {{item.discount | number}}
+                    td.text-right {{item.discount_rate | number}}
+                    td.text-right {{item.vat}}
+                    td.text-right {{issue_text(item.invl_issue_code)}}                    
+                    td.text-right {{cost(item) | number}}
+                tbody
+                  tr
+                    td
+                    td(v-if="!disabled", colspan="9") 
+                      strong Giá trị hàng hóa trả lại
+                    td(v-if="disabled", colspan="10") 
+                      strong Giá trị hàng hóa trả lại
+                    td.text-right 
+                      strong {{total_cost_return | number}}
+                  tr
+                    td
+                    td(v-if="!disabled", colspan="9") 
+                      strong Chiết khấu {{'(' + discount_rate + '%)' || ''}}
+                    td(v-if="disabled", colspan="10") 
+                      strong Chiết khấu {{'(' + discount_rate + '%)' || ''}}
+                    td.text-right 
+                      strong {{total_discount_return | number}}
+                  tr(v-for="item2,i in order_return.fee")
+                    td
+                    td(v-if="!disabled", colspan="9") {{item2.reason}}
+                    td(v-if="disabled", colspan="10") {{item2.reason}}
+                    td.text-right
+                      strong {{Math.abs(item2.amount) | number}}
+                  tr
+                    td
+                    td(v-if="!disabled", colspan="9") 
+                      strong Tổng giá trị
+                    td(v-if="disabled", colspan="10") 
+                      strong Tổng giá trị
+                    td.text-right 
+                      strong {{total_cost - total_discount_return | number}}
+                  tr(v-if="order_return.paid")
+                    td
+                    td(v-if="!disabled", colspan="9") 
+                      strong Đã trả cho khách
+                      i.pull-right {{order_return.shipping_notes}}
+                    td(v-if="disabled", colspan="10") 
+                      strong Đã trả cho khách
+                      i.pull-right {{order_return.shipping_notes}}
+                    td.text-right 
+                      strong {{order_return.paid | number}}
+            .row 
+              .col-8
+                if record
+                  notes(oid=modelId + ':' + record, ref='notes') 
+  #dl_payment.modal(data-backdrop='static', aria-hidden='false')
+    .modal-dialog.modal-lg
+      .modal-content
+        .modal-header
+          h5.modal-title Xác nhận thanh toán
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+          .form-group
+            label Cần trả
+            input.form-control(type="text", :value="total_cost - total_discount_return | number", readonly)
+          .form-group
+            label Số tiền trả 
+            cleave.form-control(numeral="true", v-model.number="dlpayment.paid")
+          .form-group
+            label Ghi chú
+            input.form-control(type='text', v-model="dlpayment.shipping_notes")
+                        
+        .modal-footer
+          button.btn.btn-primary(type='button', @click="dlpayment_submit") Xác nhận
+          button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+  
+  #dl_fee.modal(data-backdrop='static', aria-hidden='false')
+    .modal-dialog.modal-lg
+      .modal-content
+        .modal-header
+          h5.modal-title Chi phí
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+
+          .my-datatable
+            table.table.table-striped.table-hover    
+              thead.my-datatable__head
+                tr.heading(role='row')
+                  th Mã
+                  th Loại
+                  th Mức
+                  th
+              tbody
+                tr(v-if="disabled")
+                  td 
+                    select.form-control(v-model="dlfee.form.category")
+                      option(v-for="cat in dlfee.categories", :value="cat.evalue") {{cat.name}}
+                  td
+                    input.form-control(type="text", v-model="dlfee.form.reason")
+                  td 
+                    cleave.form-control(numeral="true", v-model="dlfee.form.amount")
+                  td
+                    button.btn.btn-primary(@click="dlfee_add") Thêm
+                tr(v-for="item,i in order_return.fee")
+                  td {{item.category}}
+                  td {{item.reason}}
+                  td.text-right {{item.amount | number}}
+                  td
+                    a(href="javascript:;", @click="dlfee_rem(i)") Xóa
+                        
+        .modal-footer
+          button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+
+  #dl_req.modal(data-backdrop='static', aria-hidden='false')
+    .modal-dialog.modal-lg
+      .modal-content
+        .modal-header
+          h5.modal-title Tạo yêu cầu nhập kho/vận đơn
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+          h3.kt-section__title Nhập kho
+          .form-group.row
+            label.col-lg-3.col-form-label Kho nhập
+            .col-lg-6
+              model-select(model="wh.warehouse", label="name", v-model="dl_req.form.destination", :domains="dl_req.source_domains")
+          h3.kt-section__title Vận đơn 
+          .form-group.row
+            label.col-lg-3.col-form-label
+            .col-lg-6
+              label
+                div
+                  label.kt-checkbox.kt-checkbox--brand
+                    input.form-control(type="checkbox", v-model="dl_req.form.create_tporder")
+                    | Tạo vận đơn
+                    span
+        .modal-footer
+          button.btn.btn-primary(type='button', @click="dl_req_create") Tạo 
+          button.btn.btn-default(type='button', data-dismiss='modal') Hủy
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  link(rel='stylesheet', href='/vendors/perfect-scrollbar/perfect-scrollbar.css')
+  style.
+    .sidebar { max-height: 660px; position: relative; padding-right: 10px;}
+    .form-group {margin-bottom: 0.5rem;}
+    #lines .heading th {vertical-align: top;}
+    td .actions .btn {padding: 0.2rem 1rem;}
+block script
+  include /components/productInput
+  include /components/partyInput
+  include /components/addressInput
+  include /components/searchBox
+  include /components/notes
+  //- include ./dl-inventory
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/vendors/perfect-scrollbar/perfect-scrollbar.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+
+  script.
+    var issue_codes = !{JSON.stringify(issue_types)};
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        dummy: {},
+        opts_return_date: {
+          endDate: new Date()
+        },
+        busy: false,
+        options: {},
+        domains: [],
+        modelId: '#{modelId}',
+        return_recordId: #{record || 0},
+        recordId: 0,
+        order_domains: [['status', 'IN', [40, 50, 60, 61, 63, 80]]],
+        out_list: [],
+        out_id: '',
+        out_code: '',
+        _order_lines: [],
+        title: 'Thêm mới',
+        order_id: #{order_id || 0},
+        order_return: {
+          status: 1,
+          paid: 0,
+          shipping_notes: '',
+          effective_date: null,
+          sale_order: {},
+          inventory: {},
+        },
+        dlpayment: {},
+        model: {
+          status: 1,
+          lines: [],
+          discount: 0,
+          discount_rate: 0,
+          support: #{user.party_id},
+          next_status: [],
+          fee: [],
+          _editable: true,
+        },
+        discount_rate: 0,
+        dlfee: {
+          form: {category: '', amount: 0, reason: ''},
+          categories: !{JSON.stringify(fee_categories)}
+        },
+        dl_req: {
+          form: {
+            destination: 0, create_tporder: true, address: 0, planned_time: '',
+          },
+          source_domains: [['type', '=', 'warehouse']],
+        },
+        operation: !{JSON.stringify(operation)}
+      },
+      computed: {
+        editable(){
+          return this.model._editable === true;
+        },
+        disabled() {
+          if(this.return_recordId) {
+            return false;
+          }
+          return true;
+        },
+        disabled_search() {
+          if(this.order_id) {
+            return false;
+          }
+          return true;
+        },
+        total_cost_return(){
+          if(!this.model.lines) return;
+          return this.model.lines.reduce((prev, item) => {
+            if (item.discount_rate > 0){
+              item.discount = Math.floor(item.price * item.discount_rate * 100) / 10000;
+            }
+            let t = item.quantity_return * (item.price - item.discount) * (1+item.vat/100);
+            return prev + (isNaN(t) ? 0 : $fn.round(t, 2));
+          }, 0);
+        },
+        total_discount_return(){
+          if(!this.model.lines) return;
+          let discount_rate = 0;
+          if(this.model.discount > 0) {
+            discount_rate = this.model.discount * 100 / this.model.total_cost;
+          }
+          this.discount_rate = discount_rate;
+          return this.model.lines.reduce((prev, item) => {
+            if (item.discount_rate > 0){
+              item.discount = Math.floor(item.price * item.discount_rate * 100) / 10000;
+            }
+            let t = item.quantity_return * (item.price - item.discount) * (1+item.vat/100);
+            t = t * discount_rate / 100;
+            return prev + (isNaN(t) ? 0 : t);
+          }, 0);
+        },
+        total_cost(){
+          let other_fee = 0;
+          if (this.model.fee){
+            other_fee = this.model.fee.reduce((prev, item) => {
+              return prev + item.amount;
+            }, 0)
+          }
+          return this.total_cost_return - other_fee;
+        },
+        print_category(){
+          let start = 'sale.order.return';
+          if (this.model.owner){
+            start += '.' + this.model.owner;
+          }
+          return start;
+        }
+      },
+      created: function(){
+        this.model.status = 1;
+      },
+      mounted: function() {
+        this._read_return(this.return_recordId);
+        new PerfectScrollbar('.scrollbar');
+      },
+      methods: {
+        dl_req_create(){
+          if (!this.dl_req.form.destination){
+            return toastr.error('Chưa chọn kho')
+          }
+
+          if (this.busy) return;
+          this.busy = true;
+          let vm = this;
+          this.dl_req.form.address = vm.model.shipping_address;
+          this.execute(this.modelId, 'create_request', [this.return_recordId, this.dl_req.form, 1]).then(async res => {
+            vm.busy = false;
+            if (res.body.ok){
+              toastr.success('Thành công');
+              $('#dl_req').modal('hide');
+              this.order_return.status = 20;
+            }else{
+              toastr.error(res.body.message);
+            }
+          }, res => {
+            toastr.error('Error');
+            vm.busy = false;
+          })
+        },
+        dl_req_show(){
+          $('#dl_req').modal('show');
+          let vm = this;
+          vm.$refs.notes.refresh();
+        },
+        dlfee_add(){
+          if (this.dlfee.form.amount > 0){
+            if (!this.dlfee.form.reason){
+              let cat = this.dlfee.categories.find(c => c.evalue == this.dlfee.form.category);
+              this.dlfee.form.reason = cat.name;
+            }
+            let amount = parseFloat(this.dlfee.form.amount);
+            if (this.dlfee.form.category == 'TH-CK00001'){
+              amount = -1 * Math.abs(amount);
+            }
+            this.model.fee.push({
+              category: this.dlfee.form.category, 
+              reason: this.dlfee.form.reason, 
+              amount,
+            });
+            this.dlfee.form.amount = 0;
+            this.dlfee.form.reason = '';
+          }
+        },
+        dlfee_rem(i){
+          this.model.fee.splice(i, 1);
+        },
+        dlfee_show(){
+          $('#dl_fee').modal('show');
+        },
+        dlpayment_submit() {
+          this.order_return.shipping_notes = this.dlpayment.shipping_notes;
+          this.order_return.paid = this.dlpayment.paid;
+          this.dlpayment_show(false);
+          this.$refs.notes.refresh();
+        },
+        dlpayment_show(show){
+          $('#dl_payment').modal(show ? 'show' : 'hide');
+        },
+        change_order(order) {
+          this.recordId = order.id;
+          this.model = order;
+          this.order_return.order_id = order.id;
+          this.out_id = '';
+          this._read();
+        },
+        issue_text(code){
+          let i = issue_codes.find(item => item.id == code);
+          if (i){
+            return i.text;
+          }
+          return 'Bán';
+        },
+        async change_out(item) {
+          var self = this;
+
+          let selected_item = self.out_list.find(i => i.id == item);
+          item = selected_item;
+          let real_lines = item.lines;
+          self.model.lines = [];
+          let order_id = self._order_lines[0].order_id;
+          let apply_lines = real_lines.map(l => {
+            let order_line = self._order_lines.find(o => o.id == l.order_line_id);
+            if (!order_line){
+              order_line = self._order_lines.find(o => o.product == l.product);
+            }
+            if (!order_line) return;
+            return {
+              order_id,
+              product: l.product,
+              quantity: l.quantity,
+              quantity_return: 0,
+              quantity_returned: 0,
+              qty_base: l.qty_base,
+              price: order_line.price,
+              discount: order_line.discount,
+              discount_rate: order_line.discount_rate,
+              vat: order_line.vat,
+              issue_code: l.issue_code, 
+              issued: 0,
+              owner: order_line.owner,
+              unit: l.unit,
+              inventory: l.inventory,
+              inventory_line_id: l.id,
+              product_name: order_line.product_name,
+              product_code: order_line.product_code,
+              product_salable: order_line.product_salable,
+            }
+          })
+          self.out_id = item.id;
+          self.model.lines = apply_lines;
+          self.model.inventory = item.id;
+          self._read_return_before(this.recordId);
+        },
+        cost(item){
+          if (item.discount_rate > 0){
+            item.discount = Math.floor(item.price * item.discount_rate * 100) / 10000;
+          }
+          return item.quantity_return * (item.price - item.discount) * (1+item.vat/100);
+        },
+        execute(model, method, args){
+          return this.$http.post(resources.EXECUTE, {model, method, args});
+        },
+        toggle(v){
+          for(var l of this.model.lines){
+            l.selected = v.target.checked;
+          }
+          for(var l of this.model.lines_readonly){
+            l.selected = v.target.checked;
+          }
+        },
+        //common methods
+        remove: function(){
+          //remove selected
+          var vm = this;
+          Swal.fire({
+            title: 'Bạn có chắc chắn muốn xóa?',
+            text: 'Hành động sẽ này không thể bị đảo ngược.',
+            type: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Xóa!',
+            cancelButtonText: 'Hủy'
+          }).then((result) => {
+            if (result.value) {
+              if (vm.busy) return;
+              vm.busy = true;
+              vm.$http.post('#{url("common-model-delete")}', {model: vm.modelId, ids: [vm.recordId]}).then(function(res){
+                toastr.success("Đã xóa");
+                vm.busy = false;
+                location.href="?";
+              }, function(res){
+                vm.busy = false;
+                toastr.error("Cannot delete selected records!");
+              });
+            }
+          })
+        },
+        _read_return: function(id){
+          var self = this;
+          if (id) {
+            $fn.model.read(this.modelId, id).then(async res => {
+              self.order_return = res.data;
+              self.recordId = res.data.order_id;
+              self.title = self.order_return.code;
+            }).catch(res => {
+              console.log(res);
+            })
+          }
+        },
+        _read: async function(id){
+          var self = this;
+          let temp = [];
+          let temp_fee = [];
+
+          if(id) {
+            await self.execute('sale.order.return.line', 'read', [[['order_return_id', '=', id]]]).then(res2 => {
+              if (res2 && res2.ok){
+                temp = res2.body.result ? res2.body.result : [];
+              }
+            }).catch(res2 => {
+              console.log(res2);
+            });
+
+            await self.execute('sale.order.return.fee', 'read', [[['order_return_id', '=', id]]]).then(res2 => {
+              if (res2 && res2.ok){
+                temp_fee = res2.body.result ? res2.body.result : [];
+              }
+            }).catch(res2 => {
+              console.log(res2);
+            });
+          }
+
+          if (this.recordId) {
+            await $fn.model.read('sale.order', this.recordId).then(async res => {
+              res.data.fee = [];
+              res.data.lines = res.data.lines.map(l => {
+                l.selected = false;
+                l.edit = true;
+                l.quantity_returned = 0;
+                return l;
+              })
+
+              self._order_lines = res.data.lines;
+              if(!id) {
+                res.data.lines = [];
+              } else {
+                res.data.lines = temp;
+                for(let i in self._order_lines) {
+                  temp.map(function(e) {
+                    if(e.product == self._order_lines[i].product
+                    && e.price == self._order_lines[i].price
+                    //giai phap tam thoi. no lech nhau vi lam tron khac nhau.
+                    && Math.abs(e.discount - self._order_lines[i].discount) <= 0.01) {
+                      e.product_name = self._order_lines[i].product_name;
+                      e.unit_display_name = self._order_lines[i].unit_display_name;
+                      e.product_code = self._order_lines[i].product_code;
+                      e.issue_code = self._order_lines[i].promotion_status;
+                    }
+                  });
+                }
+              }
+              
+              res.data.fee = temp_fee;
+              self.model = res.data;
+
+              await $fn.model.execute('wh.inventory', 'read', [[['reference', '=', self.model.code], ['operation', '=', self.operation.id]]]).then(res2 => {
+                if(res2.ok) {
+                  let d = res2.result;
+                  self.out_list = d;
+                } else {
+                  toastr.error(res2.message);
+                  return;
+                }
+              });
+            }).catch(res => {
+              console.log(res);
+            })
+          }
+        },
+        _save: async function(){
+          //TODO: kiem tra xem khach hang nay con cong no khong,
+          //neu con cong no thi hien canh bao nhu Kiotviet.
+          Swal.fire({
+            title: 'Bạn có chắc chắn muốn trả hàng',
+            text: 'Hành động sẽ này không thể bị đảo ngược.',
+            type: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Xác nhận',
+            cancelButtonText: 'Hủy'
+          }).then(async (rw) => {
+            if (rw.value) {
+              if(!this.order_return.id) {
+                if (!this.model.lines || this.model.lines.length <= 0) {
+                  toastr.error('Chọn phiếu xuất để lấy thông tin sản phẩm cần trả lại');
+                  return;
+                }
+                this.order_return.lines = this.model.lines;
+                this.order_return.order_code = this.model.code;
+                this.order_return.order_id = this.model.id;
+                this.order_return.amount = this.total_cost - this.total_discount_return;
+                this.order_return.shipping_name = this.model.shipping_name;
+                this.order_return.shipping_mobile = this.model.shipping_mobile;
+                this.order_return.fee = this.model.fee;
+                this.order_return.inventory = this.model.inventory;
+                this.order_return.discount = this.total_discount_return;
+
+                if (this.order_return.paid > this.total_cost - this.total_discount_return) {
+                  toastr.error('Số tiền thu không thể lớn hơn giá trị cần thu');
+                  return;
+                }
+
+                if(this.model.lines.length == 1) {
+                  if(this.model.lines.find(e => e.quantity_return <= 0)) {
+                    toastr.error('Số lượng trả cần lớn hơn 0');
+                    return;
+                  }
+                }
+
+                if(this.model.lines.find(e => e.quantity_return < 0)) {
+                  toastr.error('Số lượng trả cần lớn hơn 0');
+                  return;
+                }
+                
+                let valid_lines = this.model.lines.filter(l => l.quantity_return && l.quantity_return > 0);
+                this.order_return.lines = valid_lines;
+
+                if(valid_lines.length <= 0) {
+                  toastr.error('Không tìm thấy sản phẩm có số lượng trả lại');
+                  return;
+                }
+
+                if(this.order_return.lines.find(e => e.quantity - e.quantity_returned < e.quantity_return)) {
+                  toastr.error('Không thể số lượng trả lại lớn hơn số lượng bán và đã trả trước đó');
+                  return;
+                }
+
+                if(this.order_return.lines.find(e => e.quantity_return < 0)) {
+                  toastr.error('Không thể trả lại số lượng giá trị âm');
+                  return;
+                }
+
+                this.model.lines = this.model.lines.filter(l => l.quantity_return && l.quantity_return > 0);
+              } else {
+                delete this.order_return.lines;
+                delete this.order_return.code;
+              }
+
+              if (this.busy) return;
+              this.busy = true;
+              var vm = this;
+              var res = await $fn.model.write(this.modelId, this.order_return).catch(function(body, text, res){
+                var r = body.responseJSON;
+                toastr.error(r.message || "failed");
+              });
+              vm.busy = false;
+              if (res && res.ok){
+                toastr.success(res.message);
+                if (vm.return_recordId) {
+                  vm._read_return(res.result.id);
+                  vm.return_recordId = res.result.id
+                }else{
+                  location.href = "?id=" + res.result.id; 
+                }
+              }
+            }
+          });
+        },
+        _cancel: async function(){
+          Swal.fire({
+            title: 'Bạn có chắc chắn muốn hủy phiếu trả hàng',
+            text: 'Hành động sẽ này không thể bị đảo ngược.',
+            type: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Xác nhận',
+            cancelButtonText: 'Hủy'
+          }).then(async (rw) => {
+            if (rw.value) {
+              if(!this.order_return.id) {
+                toastr.error("Something wrong");
+                return;
+              }
+              if (this.busy) return;
+              this.busy = true;
+              this.$execute(this.modelId, 'cancel', [this.order_return.id]).then(res => {
+                this.busy = false;
+                if (res.body.ok){
+                  toastr.success('Thành công');
+                  this._read_return(this.order_return.id);
+                  this.$refs.notes.refresh();
+                }else{
+                  toastr.error(res.body.message);
+                }
+              }).catch(res => {
+                this.busy = false;
+                toastr.error(res.body.message || 'failed');
+              })
+            }
+          });
+        },
+        _read_return_before: async function(order_id){
+          var self = this;
+          let temp = [];
+
+          let domains = [['order_id', '=', order_id], ['inventory', '=', self.model.inventory], ['o.status', '<>', 2]];
+          
+          let opts = {
+            includes: ['sale_order_return'],
+            fields: ['sale_order_return_line.*', 'o.status'],
+            joins: [
+              {to: 'sale.order.return', by: 'order_return_id', as: 'o'},
+            ],
+          };
+
+          if(order_id) {
+            await self.execute('sale.order.return.line', 'read', [domains, opts]).then(res2 => {
+              if (res2 && res2.ok){
+                temp = res2.body.result ? res2.body.result : [];
+              }
+
+              for(let i in self.model.lines.sort((a, b) => b.quantity - a.quantity)) {
+                for(let j=0; j<temp.length; j++){
+                  let e = temp[j];
+                  if(e.product == self.model.lines[i].product
+                  && e.price == self.model.lines[i].price
+                  && e.discount == self.model.lines[i].discount
+                  && e.quantity_return > 0) {
+                    let line = self.model.lines[i];
+                    if (!line.quantity_returned){
+                      line.quantity_returned = 0;
+                    }
+                    if (line.quantity > line.quantity_returned){
+                      let changes = Math.min(line.quantity - line.quantity_returned, e.quantity_return);
+                      line.quantity_returned += changes;
+                      e.quantity_return -= changes;
+                      self.model.lines[i] = line;
+                    }
+                  }
+                }
+              }
+            }).catch(res2 => {
+              console.log(res2);
+            });
+          }
+        },
+        url(order){
+          return "?id=" + order.id;
+        },
+        //end methods
+      }
+    });

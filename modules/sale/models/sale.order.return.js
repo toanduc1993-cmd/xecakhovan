@@ -155,6 +155,31 @@ class SaleOrderReturn extends Model {
         return records;
     }
 
+    async read(domains, options){
+        let records = await this.search(domains, options);
+        const Line = this.db.getModel('sale.order.return.line');
+        const Sale = this.db.getModel('sale.order');
+        const Inv = this.db.getModel('wh.inventory');
+        const Fee = this.db.getModel('sale.order.return.fee');
+        for(let record of records){
+            //read lines.
+            let lines = await Line.search([['order_return_id', '=', record.id]], {
+                includes: ['product', 'unit'],
+                joins: [
+                    {to: 'wh.inventory.line', as: 'invl', by: 'inventory_line_id'}
+                ],
+                fields: ['*', 'product.code', 'product.name', 'unit.display_name', 'invl.issue_code']
+            });
+
+            record.lines = lines;
+            record.sale_order = await Sale.findById(record.order_id);
+            record.inventory = await Inv.findById(record.inventory);
+            record.fee = await Fee.search([['order_return_id', '=', record.id]]);
+            //read fee
+        }
+        return records;
+    }
+
     async write(data, options) {
         const Line = this.db.getModel('sale.order.return.line', this.context);
         const Sequence = this.db.getModel('res.sequence', this.context);
