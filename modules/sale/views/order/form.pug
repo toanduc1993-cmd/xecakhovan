@@ -715,6 +715,7 @@ block script
           this.item.price = $fn.round(this.item.base_price * p.unit_factor, 4);
           this.item.unit = p.default_uom;
           this.unit = { factor: p.unit_factor, rate: p.unit_rate };
+          console.log('product change', p)
           if (this.onproductchange){
             this.onproductchange(p);
           }
@@ -741,8 +742,21 @@ block script
           }
           this.unit = unit;
         },
+        refresh_product(){
+          let item = this.item;
+          this.$http.post(resources.EXECUTE, {
+            model: 'sale.price', 
+            method: 'products', 
+            args: [[['id', '=', this.item.product]], {sale_price: this.sale_price, owner: this.owner}]
+          }).then(res => {
+            if (res.body.ok){
+              let product = res.body.result[0];
+              item.base_price = product.price || product.list_price;
+              item.price = $fn.round(item.base_price * product.unit_factor, 4);
+            }
+          })
+        },
         issue_change(item){
-          //Hàng mẫu hoặc biếu tặng có giá = 0;
           if (item.promotion_status == 3 || item.promotion_status == 4 
           || item.promotion_status == 5
           || item.promotion_status == 6){
@@ -750,6 +764,9 @@ block script
             item.price = 0;
           }else if (item._original_price){
             item.price = item._original_price;
+          } else if (item.promotion_status == 0 && item.price == 0){
+            //khi chuyển về bán mà giá đang bằng 0.
+            this.refresh_product();
           }
         },
       }
