@@ -313,7 +313,7 @@ block main
                       td.editable(style="vertical-align: middle")
                         button(class="btn btn-sm btn-clean btn-icon btn-icon-md", 
                         v-if="editable"
-                        @click="item.edit = true", title="Cập nhật")
+                        @click="edit(item)", title="Cập nhật")
                           i.la.la-edit
                 //- total
                 tbody
@@ -960,6 +960,12 @@ block script
         //this.check();
       },
       methods: {
+        edit(item){
+          item.edit = true
+          if (item.promotion_status == 2){
+            item.promotion_status = 0;
+          }
+        },
         payment_method_change(e){
           if (this.model.payment_method == 1){
             this.model.cod_amount = this.total_receivable;
