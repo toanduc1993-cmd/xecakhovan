@@ -147,14 +147,19 @@ class BuyOneGetOne extends PromoProvider{
         if (this.opts.promo == 'rate'){
             let r = Math.floor(val / this.opts.rate_buy);
             let quantity = Math.floor(r * this.opts.rate_get);
-            add_product(quantity);
-            return true;
+            if (quantity > 0){
+                add_product(quantity);
+                return true;
+            }
         } else if (this.opts.promo == 'step_rate'){
             this.opts.steps.sort((a, b) => b.step - a.step);
             for(let step of this.opts.steps){
                 if (val >= step.step){
                     let r = Math.floor(val / step.quantity_buy);
                     let quantity = Math.floor(r * step.quantity);
+                    if (quantity <= 0){
+                        continue;
+                    }
                     add_product(quantity);
                     applied = true;
                     if (this.opts.use_last_step == true){
@@ -247,6 +252,9 @@ class BuyXGetY extends PromoProvider{
                     if (this.opts.promo_type == 'ratio'){
                         let rate = Math.floor(val / step.step);
                         qty = Math.floor(rate * step.quantity);
+                        if (qty <= 0){
+                            continue;
+                        }
                     }
                     await add_product(step.product, step.unit, qty);
                     if (this.opts.multiple_value !== true){
@@ -488,8 +496,10 @@ class FreeProduct extends PromoProvider{
         if (this.opts.promo == 'rate'){
             let r = Math.floor(val / this.opts.rate_buy);
             let quantity = Math.floor(r * this.opts.rate_get);
-            add_product(quantity);
-            return true;
+            if (quantity > 0){
+                add_product(quantity);
+                return true;
+            }
         }else{
             this.opts.steps.sort((a, b) => b.step - a.step);
             for(let step of this.opts.steps){
