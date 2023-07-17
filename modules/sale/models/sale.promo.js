@@ -644,6 +644,11 @@ class SalePromo extends Model {
 
     async find_and_apply(order, lines){
         order._promotion_lines = [];
+        if (!order.meta){
+            order.meta = {promotions: []}
+        }else{
+            order.meta.promotions = [];
+        }
         //skip apply for this order
         if (order._skip_promotion){
             order.promotion_status = PromoProvider.MANUAL_PROMO;
@@ -697,11 +702,6 @@ class SalePromo extends Model {
             order.discount_rate = 0;
         }
         order.promotion_status = 0;
-        if (!order.meta){
-            order.meta = {promotions: []}
-        }else{
-            order.meta.promotions = [];
-        }
         let _used = {};
         for(let promo of promos){
             //apply each programe only once.
