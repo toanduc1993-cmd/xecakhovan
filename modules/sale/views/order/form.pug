@@ -757,6 +757,8 @@ block script
           })
         },
         issue_change(item){
+          item.discount = 0;
+          item.discount_rate = 0;
           if (item.issue_code == 3 || item.issue_code == 4 
           || item.issue_code == 5
           || item.issue_code == 6){
