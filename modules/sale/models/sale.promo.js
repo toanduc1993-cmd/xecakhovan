@@ -328,7 +328,7 @@ class DiscountLine extends PromoProvider{
                         }
                 }
                 if (line.discount > line.price || line.discount_rate > 100){
-                    throw new Error('Khuyến mãi lơn hơn giá trị sản phẩm');
+                    throw new Error('Khuyến mãi lớn hơn giá trị sản phẩm');
                 }
             }
         }
@@ -393,7 +393,7 @@ class ProductPrice extends PromoProvider{
                         line.discount += parseFloat(selected_step.value);
                 }
                 if (line.discount > line.price || line.discount_rate > 100){
-                    throw new Error('Khuyến mãi lơn hơn giá trị sản phẩm');
+                    throw new Error('Khuyến mãi lớn hơn giá trị sản phẩm');
                 }
             }
         }
@@ -440,7 +440,7 @@ class ProductDiscount extends PromoProvider{
                     line.promotion_status = PromoProvider.DISCOUNT;
                 }
                 if (line.discount > line.price || line.discount_rate > 100){
-                    throw new Error('Khuyến mãi lơn hơn giá trị sản phẩm');
+                    throw new Error('Khuyến mãi lớn hơn giá trị sản phẩm');
                 }
             }
         }
