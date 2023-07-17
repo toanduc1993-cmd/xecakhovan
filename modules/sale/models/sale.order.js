@@ -551,6 +551,9 @@ class SaleOrder extends Model {
         });
 
         for (let line of lines) {
+            if (line.issue_code == 3 || line.issue_code == 1){
+                line.promotion_status = 3;//KM bang tay
+            }
             let product = await Product.findById(line.product)
             if(!product.salable){
                 throw new Error(`Sản phẩm ${product.code}.${product.name} không được phép bán`);

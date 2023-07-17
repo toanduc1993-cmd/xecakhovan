@@ -140,6 +140,7 @@ class BuyOneGetOne extends PromoProvider{
                     owner: order.owner,
                     unit,
                     promotion_status: PromoProvider.FREE_PRODUCT,
+                    issue_code: 1,
                 });
             }
         }
@@ -231,6 +232,7 @@ class BuyXGetY extends PromoProvider{
                     owner: order.owner,
                     unit,
                     promotion_status: PromoProvider.FREE_PRODUCT,
+                    issue_code: 1,
                 });
             }
         }
@@ -488,6 +490,7 @@ class FreeProduct extends PromoProvider{
                     owner: order.owner,
                     unit,
                     promotion_status: PromoProvider.FREE_PRODUCT,
+                    issue_code: 1,
                 });
             }
             order.promotion_status = PromoProvider.FREE_PRODUCT;
@@ -594,6 +597,7 @@ class FreeProductTable extends PromoProvider{
                     owner: order.owner,
                     unit,
                     promotion_status: PromoProvider.FREE_PRODUCT,
+                    issue_code: 1,
                 });
             }
             order.promotion_status = PromoProvider.FREE_PRODUCT;
