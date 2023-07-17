@@ -551,8 +551,11 @@ class SaleOrder extends Model {
         });
 
         for (let line of lines) {
-            if (line.issue_code == 3 || line.issue_code == 1){
-                line.promotion_status = 3;//KM bang tay
+            if (line.issue_code == 3){
+                line.issue_code = 1;
+            }
+            if (line.issue_code == 1 && line.promotion_status != 1){
+                line.promotion_status = 3;
             }
             let product = await Product.findById(line.product)
             if(!product.salable){

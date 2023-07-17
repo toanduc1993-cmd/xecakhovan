@@ -656,8 +656,7 @@ block script
       },
       computed: {
         issue_codes(){
-          //1 là KM tự động, không thể chọn.
-          return issue_codes.filter(i => i.id != 1);
+          return issue_codes;
         },
         product_args(){
           let args = [[['salable', '=', true]], {limit: 25, owner: this.owner}];
@@ -759,10 +758,14 @@ block script
         issue_change(item){
           item.discount = 0;
           item.discount_rate = 0;
-          if (item.issue_code == 3 || item.issue_code == 4 
+          if (item.issue_code == 3 
+          || item.issue_code == 1
+          || item.issue_code == 4 
           || item.issue_code == 5
           || item.issue_code == 6){
-            item._original_price = item.price;
+            if (!item._original_price){
+              item._original_price = item.price;
+            }
             item.price = 0;
           }else if (item._original_price){
             item.price = item._original_price;
