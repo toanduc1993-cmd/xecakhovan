@@ -758,6 +758,8 @@ block script
         issue_change(item){
           item.discount = 0;
           item.discount_rate = 0;
+          item.promotion_status = 0;
+
           if (item.issue_code == 3 
           || item.issue_code == 1
           || item.issue_code == 4 
