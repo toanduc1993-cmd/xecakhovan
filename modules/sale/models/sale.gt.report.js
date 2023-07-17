@@ -48,9 +48,9 @@ class SaleGTReport extends Model {
             line.unit as product_unit,
             COALESCE(p.items_per_box, 1) as product_items_per_box,
             CASE 
-                WHEN ol.promotion_status = 2 THEN 0
-                WHEN ol.promotion_status = 3 THEN 1
-                WHEN ol.promotion_status > 0 THEN ol.promotion_status
+                WHEN ol.issue_code = 2 THEN 0
+                WHEN ol.issue_code = 3 THEN 1
+                WHEN ol.issue_code > 0 THEN ol.issue_code
                 ELSE 0
             END as product_issue_type,
             line.quantity as quantity,

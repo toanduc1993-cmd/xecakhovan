@@ -682,7 +682,7 @@ class SalePromo extends Model {
         //reset
         for(let line of lines){
             //với sp bán hoặc các mã có trạng thái được tính ctkm thì reset để tính lại
-            if (line.promotion_status == 0 || (line.promotion_status && !ignore_status.includes(line.promotion_status))){
+            if (line.promotion_status == PromoProvider.DISCOUNT){
                 line.discount = 0;
                 line.discount_rate = 0;
             }

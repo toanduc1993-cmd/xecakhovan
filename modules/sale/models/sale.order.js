@@ -1164,6 +1164,7 @@ class SaleOrder extends Model {
                     throw new Error("Invalid data");
                 }
             line.promotion_status = ol.promotion_status;
+            line.issue_code = ol.issue_code;
         }
 
         let _client = opts._client || (await this.pool.connect());
@@ -1188,7 +1189,7 @@ class SaleOrder extends Model {
                       quantity: l.quantity, 
                       price: l.price,
                       order_line_id: l.order_line_id,
-                      issue_code: SalePromo.to_issue_code(l.promotion_status),
+                      issue_code: SalePromo.to_issue_code(l.issue_code),
                       meta: meta
                     }
                 }),

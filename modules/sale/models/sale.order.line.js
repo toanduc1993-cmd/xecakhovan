@@ -19,6 +19,7 @@ class SaleOrderLine extends Model {
             owner: {datatype: DATATYPES.INTEGER, required, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
             unit: {datatype: DATATYPES.INTEGER, required, label: "Đơn vị tính", relationship: {model: 'res.unit'}},
             promotion_status: {datatype: DATATYPES.INTEGER, label: 'TTKM', default: 0},
+            issue_code: {datatype: DATATYPES.INTEGER, label: "Mã vụ việc", default: 0},
             meta: {datatype: DATATYPES.JSONB, label: "Meta"},
         }, db);
     }

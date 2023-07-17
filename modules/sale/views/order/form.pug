@@ -255,7 +255,7 @@ block main
                     td.text-right {{$fn.format.number(price_after_discount(item))}}
                     td.text-right {{$fn.format.number(item.vat)}}
                     td.text-right {{$fn.format.money(cost(item))}}
-                    td {{issue_text(item.promotion_status)}}
+                    td {{issue_text(item.issue_code)}}
                     td
                   tr(v-for="item,i in child.receivables")
                     td
@@ -309,7 +309,7 @@ block main
                       td.text-right {{$fn.format.number(price_after_discount(item))}}
                       td.text-right {{$fn.format.number(item.vat)}}
                       td.text-right {{$fn.format.money(cost(item))}}
-                      td {{issue_text(item.promotion_status)}}
+                      td {{issue_text(item.issue_code)}}
                       td.editable(style="vertical-align: middle")
                         button(class="btn btn-sm btn-clean btn-icon btn-icon-md", 
                         v-if="editable"
@@ -609,7 +609,7 @@ block script
         cleave(v-model.number="item.vat", numeral="true", vnstyle="true").text-right
       td.text-right {{$fn.format.money(cost)}}
       td.editable
-        select.form-control(v-model="item.promotion_status", style="width: 75px", @change="issue_change(item)")
+        select.form-control(v-model="item.issue_code", style="width: 75px", @change="issue_change(item)")
           option(:value="item.id", v-for="item in issue_codes") {{item.text}}
       td
   //- TODO: Goi API check xem co the tra lai tien coc hay khong va an/hien nut tra lai.   
@@ -757,14 +757,14 @@ block script
           })
         },
         issue_change(item){
-          if (item.promotion_status == 3 || item.promotion_status == 4 
-          || item.promotion_status == 5
-          || item.promotion_status == 6){
+          if (item.issue_code == 3 || item.issue_code == 4 
+          || item.issue_code == 5
+          || item.issue_code == 6){
             item._original_price = item.price;
             item.price = 0;
           }else if (item._original_price){
             item.price = item._original_price;
-          } else if (item.promotion_status == 0 && item.price == 0){
+          } else if (item.issue_code == 0 && item.price == 0){
             //khi chuyển về bán mà giá đang bằng 0.
             this.refresh_product();
           }
@@ -979,9 +979,6 @@ block script
       methods: {
         edit(item){
           item.edit = true
-          if (item.promotion_status == 2){
-            item.promotion_status = 0;
-          }
         },
         payment_method_change(e){
           if (this.model.payment_method == 1){
@@ -1171,7 +1168,7 @@ block script
           return this.$http.post(resources.EXECUTE, {model, method, args});
         },
         add_blank(){
-          this.model.lines.push({quantity: 0, price: 0, selected: false,  discount: 0, discount_rate: 0, status: 1, promotion_status: 0, vat: #{default_vat}, edit: true, meta: {packing_code: ''}});
+          this.model.lines.push({quantity: 0, price: 0, selected: false,  discount: 0, discount_rate: 0, status: 1, issue_code: 0, promotion_status: 0, vat: #{default_vat}, edit: true, meta: {packing_code: ''}});
         },
         line_delete(){
           this.model.lines = this.model.lines.filter(l => !l.selected);

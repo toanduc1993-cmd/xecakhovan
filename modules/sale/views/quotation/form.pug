@@ -386,7 +386,7 @@ block script
           this.unit = unit;
         },
         issue_change(item){
-          if (item.promotion_status == 3){
+          if (item.issue_code == 3){
             item._original_price = item.price;
             item.price = 0;
           }else if (item._original_price){

@@ -155,6 +155,7 @@ class MROSaleOrder extends Model {
                                 issued: 0,
                                 unit: product.default_uom,
                                 promotion_status: 0,
+                                issue_code: 0,
                             })
                         }
                         let address = await MROAddress.get_address({ward_id: order.customer_ward_id, line1: order.customer_address});
