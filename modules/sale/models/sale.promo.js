@@ -47,7 +47,7 @@ class PromoProvider{
     }
 
     applicable_lines(lines){
-        return lines.filter(l => !this.ignore_status.includes(l.promotion_status));
+        return lines.filter(l => !this.ignore_status.includes(l.issue_code));
     }
     async sync_settings(db){
         try {
