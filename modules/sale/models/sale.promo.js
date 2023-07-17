@@ -685,6 +685,7 @@ class SalePromo extends Model {
             if (line.promotion_status == PromoProvider.DISCOUNT){
                 line.discount = 0;
                 line.discount_rate = 0;
+                line.promotion_status = 0;
             }
         }
         if (order.promotion_status){
