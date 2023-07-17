@@ -649,6 +649,15 @@ class SalePromo extends Model {
         }else{
             order.meta.promotions = [];
         }
+        //reset
+        for(let line of lines){
+            //với sp bán hoặc các mã có trạng thái được tính ctkm thì reset để tính lại
+            if (line.promotion_status == PromoProvider.DISCOUNT){
+                line.discount = 0;
+                line.discount_rate = 0;
+                line.promotion_status = 0;
+            }
+        }
         //skip apply for this order
         if (order._skip_promotion){
             order.promotion_status = PromoProvider.MANUAL_PROMO;
@@ -688,15 +697,7 @@ class SalePromo extends Model {
         } catch (error) {
             
         }
-        //reset
-        for(let line of lines){
-            //với sp bán hoặc các mã có trạng thái được tính ctkm thì reset để tính lại
-            if (line.promotion_status == PromoProvider.DISCOUNT){
-                line.discount = 0;
-                line.discount_rate = 0;
-                line.promotion_status = 0;
-            }
-        }
+        
         if (order.promotion_status){
             order.discount = 0;
             order.discount_rate = 0;
