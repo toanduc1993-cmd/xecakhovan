@@ -557,9 +557,6 @@ class SaleOrder extends Model {
             if (line.issue_code == 1 && line.promotion_status != 1){
                 line.promotion_status = 3;
             }
-            if (line.issue_code == 0){
-                line.promotion_status = 0;
-            }
             let product = await Product.findById(line.product)
             if(!product.salable){
                 throw new Error(`Sản phẩm ${product.code}.${product.name} không được phép bán`);
