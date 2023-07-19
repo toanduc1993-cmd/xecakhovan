@@ -17,6 +17,7 @@ class WhStorer extends Model {
     permissions(){
         return {
             read: true,
+            list: true,
             write: auth.MANAGE.id
         }
     }
@@ -40,6 +41,16 @@ class WhStorer extends Model {
             domains.push(['id', 'IN', my_storer.map(s => s.storer)]);
         }
         return super.search(domains, options);
+    }
+
+    async list(domains, options){
+        const items = await this.search(domains, options);
+        return items.map(item => {
+            return {
+                id: item.id,
+                name: item.name
+            }
+        })
     }
 }
 

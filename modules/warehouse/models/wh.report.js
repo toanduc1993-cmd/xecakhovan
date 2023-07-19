@@ -30,7 +30,9 @@ class WhReport extends Model {
             ['v.effective_date', '<', date],
             ['status', '<>', 9],
         ]
-        if (owner > 0){
+        if (Array.isArray(owner) && owner.length > 0){
+            domains.push(['v.owner', 'IN', owner.map(o => o.id)]);
+        }else if (owner > 0){
             domains.push(['v.owner', '=', owner]);
         }
         if (category > 0){
@@ -51,7 +53,9 @@ class WhReport extends Model {
 
     async inventory_between(warehouse, from, to, owner, category){
         let domains = [];
-        if (owner > 0){
+        if (Array.isArray(owner) && owner.length > 0){
+            domains.push(['i.owner', 'IN', owner.map(o => o.id)]);
+        }else if (owner > 0){
             domains.push(['i.owner', '=', owner]);
         }
         if (category > 0){
@@ -97,7 +101,9 @@ class WhReport extends Model {
             '|', ['i.status', '=', 1],
             '|', ['i.status', '=', 11], ['i.status', '=', 9] //moi hoac cho xuat kho hoac tam giu
         ]
-        if (owner > 0){
+        if (Array.isArray(owner) && owner.length > 0){
+            domains.push(['i.owner', 'IN', owner.map(o => o.id)]);
+        }else if (owner > 0){
             domains.push(['i.owner', '=', owner]);
         }
         if (category > 0){
@@ -425,10 +431,17 @@ class WhReport extends Model {
         WHERE l.warehouse=$1 AND v.effective_date<$2 AND status != 9 AND v.product=$3`;
         let pre_val = [warehouse, start, product];
         let bet_val = [warehouse, start, end, product];
-        if (owner > 0){
+        let owner_where = '';
+        if (Array.isArray(owner) && owner.length > 0){
+            pre_val.push(owner.map(o => o.id));
+            bet_val.push(owner.map(o => o.id));
+            pre_sql += ` AND v.owner IN ($${pre_val.length})`
+            owner_where = ' AND i.owner IN ($5)'
+        }else if (owner > 0){
             pre_val.push(owner);
             bet_val.push(owner);
-            pre_sql += ` AND v.owner=$${pre_val.length}`
+            pre_sql += ` AND v.owner=$${pre_val.length}`;
+            owner_where = 'AND i.owner=$5';
         }
         let pre = await this._query(pre_sql, pre_val);
         
@@ -441,7 +454,7 @@ class WhReport extends Model {
         JOIN wh_inventory t ON i.inventory = t.id
         JOIN wh_location l ON i.location = l.id
         ${args.party ? 'LEFT JOIN product_supplier s ON t.supplier=s.id' : ''}
-        WHERE l.warehouse=$1 AND i.receive_date >= $2 AND i.receive_date <= $3 AND i.status=3 AND i.product=$4 ${owner > 0 ? 'AND i.owner=$5': ''}
+        WHERE l.warehouse=$1 AND i.receive_date >= $2 AND i.receive_date <= $3 AND i.status=3 AND i.product=$4 ${owner_where}
         UNION
         SELECT i.id, i.inventory, t.code, t.reference, i.product, -lo.quantity as quantity, i.ship_date as effective_date,
         ls.expired_date,
