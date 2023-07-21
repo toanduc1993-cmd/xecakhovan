@@ -1428,7 +1428,13 @@ Vue.component("print-dialog", {
           if (val instanceof Date){
             val = moment(val).format('YYYY-MM-DD HH:mm:ss')
           }
-          extra.push(arg + '=' + val);
+          if (Array.isArray(val)){
+            for(let i of val){
+              extra.push(arg + '=' + i);    
+            }
+          }else{
+            extra.push(arg + '=' + val);
+          }
         }
         if (extra.length > 0){
           base_url += '&' + extra.join('&');

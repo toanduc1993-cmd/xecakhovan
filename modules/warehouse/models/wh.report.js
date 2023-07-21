@@ -146,8 +146,10 @@ class WhReport extends Model {
         }
         let owner = 0;
         let own = {};
-
-        if(!isNaN(req.query.owner) && req.query.owner > 0) {
+        
+        if (Array.isArray(req.query.owner) && req.query.owner.length > 0){
+            owner = req.query.owner;
+        }else if(!isNaN(req.query.owner) && req.query.owner > 0) {
             owner = parseInt(req.query.owner);
             const Storer = this.db.getModel('wh.storer', this.context);
             own = await Storer.findById(owner);
