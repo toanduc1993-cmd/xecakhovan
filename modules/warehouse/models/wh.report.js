@@ -148,7 +148,12 @@ class WhReport extends Model {
         let own = {};
         
         if (Array.isArray(req.query.owner) && req.query.owner.length > 0){
-            owner = req.query.owner;
+            //vi truyen qua query
+            owner = req.query.owner.map(o => {
+                return {
+                    id: o
+                }
+            });
         }else if(!isNaN(req.query.owner) && req.query.owner > 0) {
             owner = parseInt(req.query.owner);
             const Storer = this.db.getModel('wh.storer', this.context);
