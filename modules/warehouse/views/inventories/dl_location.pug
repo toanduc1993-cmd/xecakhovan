@@ -58,7 +58,7 @@ script(type="text/x-template", id="tpl-location-picker")
                       td {{d.qty_instock | number}}
                       td {{baseUnit.name}}
                       td.editable
-                        input(v-model.number="d.qty_select")
+                        cleave(v-model.number="d.qty_select", numeral=true).text-right
                       td {{d.expired_date | date}}
                     
       span(slot="footer")
