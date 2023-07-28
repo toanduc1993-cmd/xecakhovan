@@ -320,6 +320,8 @@ class DiscountLine extends PromoProvider{
                         break;
                     case 'price': 
                         line.discount = core.utils.round(line.price - selected_step.value, 0);
+                        line.promotion_ids = [this.id];
+                        applied = 2;
                         break;
                     case 'value':
                         line.discount += parseFloat(selected_step.value);
@@ -388,6 +390,8 @@ class ProductPrice extends PromoProvider{
                         break;
                     case 'price': 
                         line.discount = core.utils.round(line.price - selected_step.value, 0);
+                        line.promotion_ids = [this.id];
+                        applied = 2;
                         break;
                     case 'value':
                         line.discount += parseFloat(selected_step.value);
@@ -432,7 +436,8 @@ class ProductDiscount extends PromoProvider{
                 if (line.promotion_priority && this.opts.priority > line.promotion_priority){
                     continue;
                 }
-                applied = true;
+                applied = 2;
+                line.promotion_ids = [this.id];
                 line.promotion_priority = this.opts.priority;
                 line.discount_rate = promo_product.discount_rate;
                 line.discount = promo_product.discount;
@@ -704,7 +709,19 @@ class SalePromo extends Model {
         }
         order.promotion_status = 0;
         let _used = {};
-        for(let promo of promos){
+
+        //reorder promos: những km k áp dụng chung được cho lên đầu. những ct này sắp xếp theo ưu tiên 0 -> 9
+        //nhưng ct km khác, sắp xếp 9 -> 0
+        for(let promo of promos.sort((a, b) => {
+            if (a.opt_exclusive != b.opt_exclusive){
+                if (a.opt_exclusive) return -1;
+                return 1;
+            }
+            if (a.opt_exclusive){
+                return a.priority - b.priority;
+            }
+            return b.priority - a.priority;
+        })){
             //apply each programe only once.
             if (_used[promo.id]){
                 continue;
@@ -719,19 +736,23 @@ class SalePromo extends Model {
             }else{
                 promo.config.priority = 20;//?
             }
-            if (promo.opt_exclusive && order.meta.promotions.length > 0){
-                continue;
-            }
             let p = PromoProvider.create(promo.provider, promo.config);
+            p.id = promo.id;
             let applied = await p.apply(order, lines, this.db);
             if (applied){
-                order.meta.promotions.push({id: promo.id, name: promo.name, provider: promo.provider});
+                order.meta.promotions.push({id: promo.id, name: promo.name, provider: promo.provider, applied});
                 if (promo.opt_exclusive){
                     break;
                 }
             }
         }
         order._promotion_lines = order._promotion_lines.filter(l => l.quantity > 0);
+        order.meta.promotions = order.meta.promotions.filter(p => {
+            if (p.applied === true){
+                return true;
+            }
+            return lines.find(l => l.promotion_ids.includes(p.id));
+        })
     }
 
     async write(data, opts) {
