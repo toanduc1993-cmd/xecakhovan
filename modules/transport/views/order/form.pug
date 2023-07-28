@@ -469,8 +469,11 @@ block script
                 return l;
               })
               res.data.lines = res.data.lines;
+              if (!res.data.carrier_info){
+                res.data.carrier_info = {};
+              }
               self.model = res.data;
-              self.carrier_info = res.data.carrier_info || {};
+              self.carrier_info = res.data.carrier_info;
             }).catch(res => {
               
             })
