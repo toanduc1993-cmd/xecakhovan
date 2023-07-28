@@ -298,7 +298,7 @@ class DiscountLine extends PromoProvider{
         let applied = false;
         for(let line of this.applicable_lines(lines)){
             if (this.opts.products.find(p => p.id == line.product)){
-                if ((line.discount_rate > 0 || line.discount > 0)){
+                if (line.promotion_status != PromoProvider.DISCOUNT && (line.discount_rate > 0 || line.discount > 0)){
                     //this line does not have promotion but have discount
                     //do not apply promotion.
                     continue;
@@ -366,7 +366,7 @@ class ProductPrice extends PromoProvider{
         for(let line of this.applicable_lines(lines)){
             let promo_product = this.opts.products.find(p => p.id == line.product)
             if (promo_product){
-                if ((line.discount_rate > 0 || line.discount > 0)){
+                if (line.promotion_status != PromoProvider.DISCOUNT && (line.discount_rate > 0 || line.discount > 0)){
                     //this line does not have promotion but have discount
                     //do not apply promotion.
                     continue;
@@ -424,7 +424,7 @@ class ProductDiscount extends PromoProvider{
         for(let line of this.applicable_lines(lines)){
             let promo_product = this.opts.products.find(p => p.id == line.product)
             if (promo_product){
-                if ((line.discount_rate > 0 || line.discount > 0)){
+                if (line.promotion_status != PromoProvider.DISCOUNT && (line.discount_rate > 0 || line.discount > 0)){
                     //this line does not have promotion but have discount
                     //do not apply promotion.
                     continue;
