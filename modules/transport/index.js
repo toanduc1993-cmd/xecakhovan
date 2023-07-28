@@ -12,7 +12,9 @@ var root = {
     startpage: 'tp-orders',
     router: core.Router(),
     models: [
-        'tp.order', 'tp.vehicle', 'tp.driver', 'tp.trip', 'tp.order.history',
+        'tp.carrier',
+        'tp.order', 
+        'tp.vehicle', 'tp.driver', 'tp.trip', 'tp.order.history',
         'tp.order.line',
         'tp.trip.line',
         'tp.order.wh',
@@ -85,6 +87,7 @@ nav.register([
     {parent: 'root', id: 'tp-setting', url: "#", text: 'Cài đặt', p: p.INV_INBOUND, children: [
             {text: 'Xe', id: 'tp-setting-vehicle', url: 'tp-get', params: {folder: 'settings', file: 'vehicles'}},
             {text: 'Lái Xe', id: 'tp-setting-driver', url: 'tp-get', params: {folder: 'settings', file: 'drivers'}},
+            {text: 'Đơn vị vận chuyển', id: 'tp-setting-carrier', url: 'tp-get', params: {folder: 'settings', file: 'carriers'}},
         ]
     },
 

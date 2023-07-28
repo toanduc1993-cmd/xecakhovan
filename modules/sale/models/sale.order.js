@@ -113,6 +113,7 @@ class SaleOrder extends Model {
             shipping_address: {datatype: DATATYPES.INTEGER, label: 'Địa chỉ nhận', relationship: {model: 'res.address'}},
             shipping_notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú giao hàng'},
             shipping_mobile: {datatype: DATATYPES.STRING, label: 'SĐT người nhận', required, default: '0'},
+            shipping_carrier: {datatype: DATATYPES.INTEGER, label:'Đơn vị vận chuyển', relationship: {model: 'tp.carrier'}},
 
             code: {datatype: DATATYPES.SHORT_STRING, required, label: 'Mã đơn hàng', unique: true},
             sale_price: {datatype: DATATYPES.INTEGER, relationship: {model: 'sale.price'}, required, label: "Bảng giá"},
@@ -456,6 +457,7 @@ class SaleOrder extends Model {
             shipping_mobile: data.shipping_mobile,
             shipping_address: data.shipping_address,
             shipping_name: data.shipping_name,
+            shipping_carrier: data.shipping_carrier,
             support: data.support, //nv kinh doanh
         }
         const Hashtag = this.db.getModel('sys.hashtag');
@@ -539,7 +541,7 @@ class SaleOrder extends Model {
             _client.release();
         }
     }
-    async write(data, options={}){
+    async _do_write(data, options={}){
         const Line = this.db.getModel('sale.order.line', this.context);
         const Sequence = this.db.getModel('res.sequence', this.context);
         const StorerUser = this.db.getModel('wh.storer.user', this.context);
@@ -567,6 +569,15 @@ class SaleOrder extends Model {
         if (data.id){
             let order = await this.findById(data.id);
             if (status._properties[order.status].update !== true){
+                if (data.shipping_carrier && data.shipping_carrier != order.shipping_carrier){
+                    const Map = this.db.getModel('sale.tp.order');
+                    const map = await Map.search([['sale_order', '=', order.id]]);
+                    const TpOrder = this.db.getModel('tp.order');
+                    for(let m of map){
+                        await TpOrder.update_carrier(m.tp_order, data.shipping_carrier, {_client: options._client});
+                    }
+                }
+
                 return this._write_after_draft(data, options);
             }
             current_lines = await Line.search([['order_id', '=', data.id]], {});
@@ -650,123 +661,74 @@ class SaleOrder extends Model {
         should_removed = Array.from(should_removed);
         let new_lines = lines.filter(l => l.quantity > 0);
         
-        if (options && options._client){
-            let lines_changed = false;
-            let _client = options._client;
-            let order = await super.write(data, {_client});
-            await Hashtag.process(data.notes, {
-                oid: `sale.order:${order.id}`,
-                meta: {
-                    url: {name: 'sale-orders-form', params: {id: order.id}}
-                },
-                _client,
-            })
+        let lines_changed = false;
+        let _client = options._client;
+        let order = await super.write(data, {_client});
+        await Hashtag.process(data.notes, {
+            oid: `sale.order:${order.id}`,
+            meta: {
+                url: {name: 'sale-orders-form', params: {id: order.id}}
+            },
+            _client,
+        })
 
-            for(let line of should_removed){
-                await Line.remove([['id', '=', line]], {_client});
+        for(let line of should_removed){
+            await Line.remove([['id', '=', line]], {_client});
+        }
+        for(let line of new_lines){
+            line.order_id = order.id;
+            line.owner = data.owner;
+            let rs = await Line.write(line, {_client});
+            if (rs.meta.row_count > 0){
+                lines_changed = true;
             }
-            for(let line of new_lines){
-                line.order_id = order.id;
-                line.owner = data.owner;
-                let rs = await Line.write(line, {_client});
-                if (rs.meta.row_count > 0){
-                    lines_changed = true;
+        }
+        if (data.quotation){
+            const Quote = this.db.getModel('sale.order.quotation');
+            await Quote.write({
+                id: order.id,
+                quotation: data.quotation
+            }, {_client});
+            const Quotation = this.db.getModel('sale.quotation', {user: {admin: true, username: 'system', party_id: this.user.party_id}});
+            await Quotation.set_status(data.quotation, Quotation.STATUS.ORDER_CREATED);
+        }
+        if (data.receivables){
+            const Receivable = this.db.getModel('sale.receivable');
+            let db_receivables = await Receivable.search([['order_id', '=', order.id]], {_client});
+            //fix loi khi copy. vi khi copy thi receivable co id cua don hang goc.
+            for(let r of data.receivables){
+                let indb = db_receivables.find(re => re.id == r.id);
+                if (!indb){
+                    delete r.id;
                 }
             }
-            if (data.quotation){
-                const Quote = this.db.getModel('sale.order.quotation');
-                await Quote.write({
-                    id: order.id,
-                    quotation: data.quotation
-                }, {_client});
-                const Quotation = this.db.getModel('sale.quotation', {user: {admin: true, username: 'system', party_id: this.user.party_id}});
-                await Quotation.set_status(data.quotation, Quotation.STATUS.ORDER_CREATED);
-            }
-            if (data.receivables){
-                const Receivable = this.db.getModel('sale.receivable');
-                let db_receivables = await Receivable.search([['order_id', '=', order.id]], {_client});
-                //fix loi khi copy. vi khi copy thi receivable co id cua don hang goc.
-                for(let r of data.receivables){
-                    let indb = db_receivables.find(re => re.id == r.id);
-                    if (!indb){
-                        delete r.id;
-                    }
-                }
-                for(let r of db_receivables){
-                    if (!data.receivables.find(re => re.id == r.id)){
-                        await Receivable.remove([['id', '=', r.id]], {_client});
-                    }
-                }
-                for(let r of data.receivables){
-                    r.order_id = order.id;
-                    await Receivable.write(r, {_client});
+            for(let r of db_receivables){
+                if (!data.receivables.find(re => re.id == r.id)){
+                    await Receivable.remove([['id', '=', r.id]], {_client});
                 }
             }
-            if (order.meta.row_count > 0 || lines_changed){
-                //username, action, category, info, objectid
-                this.db.log(this.user.username, order.meta.is_update ? 'cập nhật' : 'tạo đơn', 'sale.order', data, order.id);
+            for(let r of data.receivables){
+                r.order_id = order.id;
+                await Receivable.write(r, {_client});
             }
-            return order;
+        }
+        if (order.meta.row_count > 0 || lines_changed){
+            //username, action, category, info, objectid
+            this.db.log(this.user.username, order.meta.is_update ? 'cập nhật' : 'tạo đơn', 'sale.order', data, order.id);
+        }
+        return order;
+    }
+
+    async write(data, options={}){
+        if (options._client){
+            return this._do_write(data, options);
         }else{
             let _client = await this.pool.connect();
             try{
-                let lines_changed = false;
-                //start transaction
                 await _client.query("BEGIN");
-                let order = await super.write(data, {_client});
-                await Hashtag.process(data.notes, {
-                    oid: `sale.order:${order.id}`,
-                    meta: {
-                        url: {name: 'sale-orders-form', params: {id: order.id}}
-                    },
-                    _client,
-                })
-                for(let line of should_removed){
-                    await Line.remove([['id', '=', line]], {_client});
-                }
-                for(let line of new_lines){
-                    line.order_id = order.id;
-                    line.owner = data.owner;
-                    let rs = await Line.write(line, {_client});
-                    if (rs.meta.row_count > 0){
-                        lines_changed = true;
-                    }
-                }
-                if (data.quotation){
-                    const Quote = this.db.getModel('sale.order.quotation');
-                    await Quote.write({
-                        id: order.id,
-                        quotation: data.quotation
-                    }, {_client});
-                    const Quotation = this.db.getModel('sale.quotation', {user: {admin: true, username: 'system', party_id: this.user.party_id}});
-                    await Quotation.set_status(data.quotation, Quotation.STATUS.ORDER_CREATED);
-                }
-                if (data.receivables){
-                    const Receivable = this.db.getModel('sale.receivable');
-                    let db_receivables = await Receivable.search([['order_id', '=', order.id]], {_client});
-                    //fix loi khi copy. vi khi copy thi receivable co id cua don hang goc.
-                    for(let r of data.receivables){
-                        let indb = db_receivables.find(re => re.id == r.id);
-                        if (!indb){
-                            delete r.id;
-                        }
-                    }
-                    for(let r of db_receivables){
-                        if (!data.receivables.find(re => re.id == r.id)){
-                            await Receivable.remove([['id', '=', r.id]], {_client});
-                        }
-                    }
-                    for(let r of data.receivables){
-                        r.order_id = order.id;
-                        await Receivable.write(r, {_client});
-                    }
-                }
+                let order = await this._do_write(data, Object.assign({_client}, options));
                 await _client.query("COMMIT");
                 _client.emit('committed');
-                if (order.meta.row_count > 0 || lines_changed){
-                    //username, action, category, info, objectid
-                    this.db.log(this.user.username, order.meta.is_update ? 'cập nhật' : 'tạo đơn', 'sale.order', data, order.id);
-                }
                 return order;
             }catch(e){
                 await _client.query("ROLLBACK");
@@ -776,6 +738,7 @@ class SaleOrder extends Model {
             }
         }
     }
+
     async search(domains, options, extra){
         if (!this._user_can(auth.ALL_STORER)){
             //dung chung config owner voi module warehouse.
@@ -888,10 +851,20 @@ class SaleOrder extends Model {
                 }
             })
             record.inventories = await this._get_inventory(record.id);
+            record.tporders = await this._get_transportation(record.id);
             record.payments = await PaymentDetail.get_order_payment(record.id);
             record.payment_total = record.payments.reduce((prev, p) => { return prev + p.amount}, 0);
         }
         return records;
+    }
+
+    async _get_transportation(order){
+        const TpOrder = this.db.getModel('tp.order');
+        const tporders = await TpOrder.search([['m.sale_order', '=', order]], {
+            joins: [{to: 'sale.tp.order', by: 'id', column: 'tp_order', as: 'm'}],
+            fields: ['tp_order.id', 'tp_order.code', 'tp_order.carrier_info']
+        });
+        return tporders;
     }
 
     async _get_inventory(order){
@@ -1306,6 +1279,7 @@ class SaleOrder extends Model {
                     receiver_name: order.shipping_name || order.shipping_mobile,
                     receiver_phone: order.shipping_mobile,
                     owner: order.owner,
+                    carrier: order.shipping_carrier,
                     lines
                 }, {_client});
                 //map

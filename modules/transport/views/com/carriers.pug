@@ -1,0 +1,25 @@
+script(type="text/x-template", id="tpl_carrier_general")
+  div.kt-form
+    .form-group.row
+      label.col-md-2 Status URL
+      .col
+        input.form-control(type='text', v-model="status_url", @change="onchange")
+script.
+  Vue.component('carrierGeneral', {
+    template: '#tpl_carrier_general',
+    props: {
+      value: {type: Object, required: true, default: {}}
+    },
+    data: function(){
+      return {
+        status_url: this.value.status_url || ''
+      }
+    },
+    methods: {
+      onchange(){
+        let val = Object.assign(this.value, {status_url: this.status_url});
+        this.$emit('input', val);
+        this.$emit('change', val);
+      },
+    }
+  })

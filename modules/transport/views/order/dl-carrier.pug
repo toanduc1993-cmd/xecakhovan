@@ -1,0 +1,12 @@
+#dl_carrier.modal(data-backdrop='static', aria-hidden='false')
+  .modal-dialog.modal-lg
+    .modal-content
+      .modal-header
+        h5.modal-title Thông tin vận chuyển
+        button.close(type='button', data-dismiss='modal', aria-hidden='true')
+      .modal-body
+        div(v-bind:is="carrier_form", v-model="carrier_info")
+                      
+      .modal-footer
+        button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+        button.btn.btn-success(type='button', @click="dl_carrier_submit") Ok
