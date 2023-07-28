@@ -4,10 +4,9 @@ class BaseProvider{
     }
 
     config(){
-        return {
+        return Object.assign({
             pick_disable: true,
-            pick_fields: []
-        }
+        }, this.opts);
     }
 }
 

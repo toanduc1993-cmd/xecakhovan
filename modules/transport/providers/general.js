@@ -2,10 +2,10 @@ const BaseProvider = require('./base');
 
 class General extends BaseProvider{
     config(){
-        return {
+        return Object.assign({
             pick_disable: false,
             form: 'carrier-general'
-        }
+        }, this.opts);
     }
 }
 
