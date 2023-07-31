@@ -1238,7 +1238,6 @@ class SaleOrder extends Model {
 
             if (opts.create_tporder){
                 const InvLine = this.db.getModel('wh.inventory.line', this.context);
-                const SaleTpOrder = this.db.getModel('sale.tp.order');
                 const inv_lines = await InvLine.search([['inventory', '=', inv.id]],
                 {
                   includes: ['product', 'unit'],
@@ -1267,7 +1266,7 @@ class SaleOrder extends Model {
                         size_d: 0,
                     }
                 })
-                let tpo = await TpOrder.write({
+                await TpOrder.write({
                     pickup: source.address,
                     drop_point: order.shipping_address,
                     reference: order.code,
@@ -1282,8 +1281,6 @@ class SaleOrder extends Model {
                     carrier: order.shipping_carrier,
                     lines
                 }, {_client});
-                //map
-                await SaleTpOrder.write({tp_order: tpo.id, sale_order: order.id}, {_client});
             }
             if (order.status != status.REQUESTED 
                 && order.status != status.ISSUED_PARTLY
