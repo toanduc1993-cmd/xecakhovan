@@ -18,6 +18,7 @@ var root = {
         'sys.follow',
         'user.preference',
         'sys.hashtag',
+        'sys.service.provider',
     ]
 };
 
@@ -26,6 +27,7 @@ var root = {
  */
 
 var nav = new NavigationBuilder();
+root.nav = nav;
 const home = require('./home');
 
 let public = new RouteBuilder(root.prefix);
@@ -132,6 +134,9 @@ rt.get('sys-get', '/:folder/:file', function(req, res, next){
 
 rt.build(root.router);
 
+const providers = require('template-core/services/providers');
+providers.register_file(path.resolve(__dirname, './providers/ftp-sms'));
+
 root.init = function(app){
     schedule.run(app);
 }
@@ -157,6 +162,7 @@ nav.register([
     {parent: 'system-settings', id: 'system-print-template', url: 'res-printable', text: 'Mẫu In', p: p.MANAGE_PRINT_TEMPLATE},
     {parent: 'system-settings', id: 'system-setting-tech', url: 'admin-settings-tech', text: 'Technical', p: p.MANAGER},
     {parent: 'system-settings', id: 'system-setting-enum', url: 'sys-get', params: {folder: 'settings', file: 'enum'}, text: 'Technical - Enum', p: p.MANAGER},
+    {parent: 'system-settings', id: 'system-setting-provider', url: 'sys-get', params: {folder: 'settings', file: 'providers'}, text: 'Service Providers', p: p.MANAGER},
     {parent: 'root', id: 'system-logs', url: 'sys-log', text: 'Logs', p: p.MANAGER},
 ])
 

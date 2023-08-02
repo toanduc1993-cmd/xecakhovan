@@ -1,0 +1,173 @@
+script(type="text/x-template", id="tplMonaco")
+  div(class="monaco_editor_container" :style="style")
+
+script.
+  var require = { paths: { vs: '/vendors/monaco/vs' } };
+script(src="/vendors/monaco/vs/loader.js")
+script(src="/vendors/monaco/vs/editor/editor.main.nls.js")
+script(src="/vendors/monaco/vs/editor/editor.main.js")
+script.
+  function noop() { }
+  Vue.component('monaco', {
+    template: '#tplMonaco',
+    props: {
+      diffEditor: { type: Boolean, default: false },
+      width: {type: [String, Number], default: '100%'},
+      height: {type: [String, Number], default: '100%'},
+      original: String,
+      value: String,
+      json: Object,
+      language: {type: String, default: 'json'},
+      theme: {type: String, default: 'vs'},
+      options: {type: Object, default() {return {
+        minimap: {enabled: false}
+      };}},
+      editorMounted: {type: Function, default: noop},
+      editorBeforeMount: {type: Function, default: noop}
+    },
+    data: function () {
+      return {
+        
+      }
+    },
+    watch: {
+      options: {
+        deep: true,
+        handler(options) {
+          this.editor && this.editor.updateOptions(options);
+        }
+      },
+
+      value() {
+        this.editor && this.value !== this._getValue() && this._setValue(this.value);
+      },
+
+      json(v){
+        if (this.json && typeof this.json == 'object'){
+          let _val = JSON.parse(this._getValue());
+          let val = JSON.stringify(this.json, null, "  ");
+          this.editor && !_.isEqual(this.json, _val) && this._setValue(val);
+        }
+      },
+
+      language() {
+        if(!this.editor) return;
+        if(this.diffEditor){
+          const { original, modified } = this.editor.getModel();
+          monaco.editor.setModelLanguage(original, this.language);
+          monaco.editor.setModelLanguage(modified, this.language);
+        }else
+          monaco.editor.setModelLanguage(this.editor.getModel(), this.language);
+      },
+
+      theme() {
+        this.editor && monaco.editor.setTheme(this.theme);
+      },
+
+      style() {
+        this.editor && this.$nextTick(() => {
+          this.editor.layout();
+        });
+      }
+    },
+    computed: {
+      style() {
+        return {
+          width: !/^\d+$/.test(this.width) ? this.width : `${this.width}px`,
+          height: !/^\d+$/.test(this.height) ? this.height : `${this.height}px`
+        }
+      }
+    },
+    mounted () {
+      this.initMonaco();
+    },
+
+    beforeDestroy() {
+      this.editor && this.editor.dispose();
+    },
+    methods: {
+    layout(){
+      this.editor && this.editor.layout();
+    },
+    refresh(){
+      let _val = JSON.parse(this._getValue());
+      if (!_.isEqual(this.json, _val)){
+        let val = JSON.stringify(this.json, null, "  ");
+        this._setValue(val);
+      }
+      this.editor.layout()
+    },
+    initMonaco() {
+      const { value, json, language, theme, options } = this;
+      Object.assign(options, this._editorBeforeMount());
+      let modelValue = value;
+      if (!modelValue && json){
+        modelValue = JSON.stringify(json, null, "  ");
+      }
+      this.editor = monaco.editor[this.diffEditor ? 'createDiffEditor' : 'create'](this.$el, {
+        value: modelValue,
+        language: language,
+        theme: theme,
+        ...options
+      });
+      
+      this.diffEditor && this._setModel(modelValue, this.original);
+      this._editorMounted(this.editor);
+    },
+
+    _getEditor() {
+      if(!this.editor) return null;
+      return this.diffEditor ? this.editor.modifiedEditor : this.editor;
+    },
+
+    _setModel(value, original) { 
+      const { language } = this;
+      const originalModel = monaco.editor.createModel(original, language);
+      const modifiedModel = monaco.editor.createModel(value, language);
+      this.editor.setModel({
+        original: originalModel,
+        modified: modifiedModel
+      });
+    },
+
+    _setValue(value) {
+      if (value === undefined) return;
+      let editor = this._getEditor();
+      if(editor) return editor.setValue(value);
+    },
+
+    _getValue() {
+      let editor = this._getEditor();
+      if(!editor) return '';
+      return editor.getValue();
+    },
+
+    _editorBeforeMount() {
+      const options = this.editorBeforeMount(monaco);
+      return options || {};
+    },
+
+    _editorMounted(editor) {
+      this.editorMounted(editor, monaco);
+      if(this.diffEditor){
+        editor.onDidUpdateDiff((event) => {
+          const value = this._getValue();
+          this._emitChange(value, event);
+        });
+      }else{
+        editor.onDidChangeModelContent(event => {
+          const value = this._getValue();
+          this._emitChange(value, event);
+        });
+      }
+    },
+
+    _emitChange(value, event) {
+        this.$emit('change', value, event);
+        this.$emit('input', value);
+      }
+    }
+  })
+
+
+  
