@@ -715,7 +715,7 @@ class Model extends EventEmitter {
             if (this.fields.id) { //this.fields.updated_at
                 let dbrecord = await this.findOne(_domains, { _client: options._client });
                 //should await?
-                this.beforeUpdate(args, dbrecord);
+                await this.beforeUpdate(args, dbrecord, options);
                 let updated_fields = [];
                 for (let field of fields) {
                     if (dbrecord[field] != args[field]) {

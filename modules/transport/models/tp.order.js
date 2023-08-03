@@ -24,17 +24,18 @@ class TpOrder extends Model {
             receiver_phone: {datatype: DATATYPES.SHORT_STRING, label: 'SĐT người nhận', required: true},
             owner: {datatype: DATATYPES.INTEGER, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
             product_value: {datatype: DATATYPES.FLOAT, label: "Giá trị hàng hóa", default: 0},
+            carrier: {datatype: DATATYPES.INTEGER, label:'Đơn vị vận chuyển', relationship: {model: 'tp.carrier'}},
+            carrier_info: {datatype: DATATYPES.JSONB, label: 'Thông tin vận chuyển'},
         }, db)
 
         this.statuses = {
-            DRAFT: {id: 1, text: "Mới"},
-            READY: {id: 20, text: "Sẵn sàng"},
+            DRAFT: {id: 1, text: "Mới", change_carrier: true},
+            READY: {id: 20, text: "Sẵn sàng", change_carrier: true},
             PICKED: {id: 30, text: "Đang vận chuyển"},
             DELIVERED: {id: 35, text: "Đã giao"},
             COMPLETED: {id: 80, text: "Hoàn thành"},
             CANCELLED: {id: 99, text: "Hủy"},
-        }
-
+        };
         this.fields.status.options = Object.values(this.statuses);
         this.sequence = db.getModel("res.sequence");
     }
@@ -54,10 +55,12 @@ class TpOrder extends Model {
             delete: auth.DELETE.id,
             write: auth.CREATE_ORDER.id,
             ready: auth.STATUS_READY.id,
+            pick: auth.STATUS_READY.id,
             complete: auth.STATUS_COMPLETED.id,
             cancel: auth.STATUS_CANCEL.id,
             reset_status: auth.MANAGE.id,
             status_list: true,
+            update_carrier_info: auth.UPDATE_ORDER_CARRIER,
         }
     }
 
@@ -184,6 +187,22 @@ class TpOrder extends Model {
     async ready(id){
         return this._update_status(id, this.statuses.DRAFT.id, this.statuses.READY.id);
     }
+    async pick(id, data){
+        await this._update_status(id, this.statuses.READY.id, this.statuses.PICKED.id);
+        await this._write({
+            id,
+            carrier_info: data
+        });
+        return true;
+    }
+    async update_carrier_info(id, data){
+        await this._write({
+            id,
+            carrier_info: data
+        });
+        return true;
+    }
+
     async complete(id, extra){
         let info = {
             unplanned_fee: extra.unplanned_fee,
@@ -267,6 +286,17 @@ class TpOrder extends Model {
         } finally {
             _client.release();
         }
+    }
+
+    async update_carrier(id, carrier, opts){
+        //should use transaction too
+        const order = await this.findById(id);
+        let status = this.status(order.status);
+        if (status && status.change_carrier){
+            await this._write({id, carrier}, opts);
+            return true;
+        }
+        throw new Error('Không thể cập nhật đơn vị vận chuyển');
     }
 
     async write(data, options){
@@ -400,6 +430,19 @@ class TpOrder extends Model {
             //write changes to notes
             let changes = '';
             if (order.meta.is_update && order.meta.row_count == 1){
+                //nếu có cập nhật carrier thì update ở đơn hàng.
+                if (order.meta.changed.includes('carrier')){
+                    const Map = this.db.getModel('sale.tp.order');
+                    let map = await Map.first([['tp_order', '=', order.id]]);
+                    if (map){
+                        const SaleOrder = this.db.getModel('sale.order');
+                        await SaleOrder._write({
+                            id: map.sale_order,
+                            shipping_carrier: data.carrier
+                        }, {_client});
+                    }
+                }
+
                 changes = 'Cập nhật:  \n';
                 for(let c of order.meta.changed){
                     let field = this.fields[c];
@@ -513,6 +556,9 @@ class TpOrder extends Model {
     async read(domains, options){
         let records = await super.search(domains, options);
         const TripLine = this.db.getModel('tp.trip.line');
+        const Carrier = this.db.getModel('tp.carrier');
+        const providers = require('../providers');
+
         for(let i=0; i<records.length; i++){
             let record = records[i];
             record.status_text = this.status(record.status).text;
@@ -524,6 +570,15 @@ class TpOrder extends Model {
             }).join('\n');
             record.pickup_address = [record.pickup_line1, record.pickup_ward, record.pickup_district, record.pickup_province].join(', ');
             record.drop_point_address = [record.drop_point_line1, record.drop_point_ward, record.drop_point_district, record.drop_point_province].join(', ');
+
+            //get carrier config
+            if (record.carrier && record.carrier > 0){
+                const carrier_db = await Carrier.findById(record.carrier);
+                const carrier = providers.create(carrier_db);
+                record.carrier_config = carrier.config();
+            }else{
+                record.carrier_config = {};
+            }
         }
         return records;
     }

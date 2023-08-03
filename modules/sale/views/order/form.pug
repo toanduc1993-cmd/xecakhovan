@@ -101,7 +101,7 @@ block main
                   span(v-if="model.invoice_issued") &nbsp;
                     i.la.la-check-circle.kt-font-success
               li.nav-item
-                a.nav-link(data-toggle='tab', href='#kt_tabs_3', role='tab') Người nhận
+                a.nav-link(data-toggle='tab', href='#kt_tabs_3', role='tab') Vận chuyển
               li.nav-item
                 a.nav-link(data-toggle='tab', href='#kt_tabs_4', role='tab') Khác
             .sidebar.scrollbar
@@ -182,6 +182,9 @@ block main
                   .form-group 
                     label Giá trị COD
                     cleave.form-control(numeral="true", v-model.number="model.cod_amount")
+                  .form-group 
+                    label Đơn vị vận chuyển
+                    model-select(v-model="model.shipping_carrier", model="tp.carrier", method="list" label="name",) 
                   .form-group 
                     label Ghi chú 
                     textarea.form-control(type="text", v-model="model.shipping_notes")
@@ -404,6 +407,12 @@ block main
                     a(:href="inv_url(inv)", target="_blank") {{inv.code}} - {{inv.status_text}}
                     span &nbsp;{{inv.ship_date | date}}
                     span &nbsp;{{inv.receive_date | date}}
+                .form-group 
+                  div(v-for="item in model.tporders")
+                    a(:href="tp_url(item.id)", target="_blank") {{item.code}}
+                    span(v-if="item.carrier_info && item.carrier_info.status_url")
+                      |  -  
+                      a(:href="item.carrier_info.status_url", target="_blank") Theo dõi
               .col-8
                 if record
                   notes(oid=modelId + ':' + record, ref='notes')      
@@ -1539,6 +1548,9 @@ block script
         },
         product_url(id){
           return `#{url("product-view")}?id=${id}`;
+        },
+        tp_url(id){
+          return `#{url("tp-orders-form")}?id=${id}`;
         },
         url_th(item){
           let check = this.check_status_th(item);
