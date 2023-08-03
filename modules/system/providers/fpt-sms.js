@@ -62,7 +62,7 @@ class FPT_SMS extends BaseProvider{
                 grant_type: "client_credentials",
                 client_id: this.opts.clientId,
                 client_secret: this.opts.clientSecret,
-                scope: "end_brandname_otp send_brandname",
+                scope: "send_brandname_otp send_brandname",
                 session_id: this.get_session_id()
             });
             let res = await this._login_req;
@@ -96,7 +96,7 @@ class FPT_SMS extends BaseProvider{
             throw err;
         }
     }
-    async _post(url, params, context){
+    async _post(url, params, context={}){
         await this.might_login();
         try {
             //Save request/response to database?

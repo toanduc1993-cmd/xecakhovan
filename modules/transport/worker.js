@@ -44,7 +44,7 @@ const root = {
                 }
                 return true;
             } catch (error) {
-                console.log(error);
+                db.log('system', 'Gửi tin nhắn: ' + error.message, 'tp.send-sms', {stack: error.stack});
                 throw error;
             }
         })
