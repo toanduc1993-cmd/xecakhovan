@@ -9,6 +9,8 @@ block subheader
         | Thêm
       search-box(model=modelId, v-model="domains", 
       :search-fields="search_fields", ref="searchbox")
+      button.btn.btn-label-success.btn-bold(@click="test_sms")
+        | Test SMS
     .kt-subheader__toolbar
       .kt-subheader__wrapper
         .dropdown.dropdown-inline()
@@ -83,8 +85,27 @@ block main
                                  
           .modal-footer
             button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+            button.btn.btn-success(type='button', @click="test_config", v-show="modal.form.id") Test
             button.btn.btn-primary(type='button', @click="_save") Lưu lại
-
+    #modal_sms.modal(data-backdrop='static', aria-hidden='false')
+      .modal-dialog.modal-lg
+        .modal-content
+          .modal-header
+            h5.modal-title Test sms
+            button.close(type='button', data-dismiss='modal', aria-hidden='true')
+          .modal-body
+            .form-group
+              label Provider
+              model-select(model="sys.service.provider", label="name", v-model="test_data.provider")
+            .form-group
+              label Số điện thoại
+              input.form-control(type='text', v-model="test_data.phone")
+            .form-group
+              label Nội dung
+              input.form-control(type='text', v-model="test_data.message")
+          .modal-footer
+            button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+            button.btn.btn-primary(type='button', @click="send_sms") Gửi
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   link(rel='stylesheet', href='/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.css')
@@ -113,6 +134,7 @@ block script
           _config: {},
           form: Object.assign({}, templateModel)
         },
+        test_data: {}
       },
       computed: {
       },
@@ -148,6 +170,32 @@ block script
             $('#form_modal').modal('show');
             this.$refs.config.layout();
           });
+        },
+        test_sms(){
+          $('#modal_sms').modal('show')
+        },
+        send_sms(){
+          this.$execute(this.modelId, 'test', [this.test_data.provider, this.test_data]).then(function(res){
+            if (res.body.ok){
+              toastr.success(res.body.result.message);
+            }else{
+              toastr.error(res.body.message);  
+            }
+          }, function(res){
+            toastr.error(res.body.message || "failed");
+          })
+        },
+        test_config: function(){
+          //request user to enter phone number and a message.
+          this.$execute(this.modelId, 'test', [this.modal.form.id, this.test_data]).then(function(res){
+            if (res.body.ok){
+              toastr.success(res.body.result.message);
+            }else{
+              toastr.error(res.body.message);  
+            }
+          }, function(res){
+            toastr.error(res.body.message || "failed");
+          })
         },
         _save: function(){
           if (this.busy) return;

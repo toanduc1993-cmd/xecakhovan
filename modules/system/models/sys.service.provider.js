@@ -27,6 +27,7 @@ class SysServiceProvider extends Model {
             write: auth.MANAGER.id,
             read: auth.MANAGER.id,
             provider_classes: true,
+            test: auth.MANAGER.id,
         }
     }
 
@@ -121,9 +122,9 @@ class SysServiceProvider extends Model {
             delete _provider_instances[id];
         }
     }
-    async test(id){
+    async test(id, data){
         let provider = await this.get_provider(id, true);
-        return provider.test();
+        return provider.test(data);
     }
 }
 

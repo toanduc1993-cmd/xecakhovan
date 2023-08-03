@@ -147,6 +147,19 @@ class FPT_SMS extends BaseProvider{
         });
         return rs;
     }
+
+    async test(data){
+        await this.might_login();
+        if (data && data.phone){
+            let ra = await this.send_sms(data);
+            if (ra.error){
+                throw new Error(ra.error_description);
+            }
+        }
+        return {
+            message: 'Ok'
+        }
+    }
 }
 
 module.exports = FPT_SMS;
