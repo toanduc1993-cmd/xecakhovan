@@ -18,6 +18,7 @@ var root = {
         'tp.order.wh',
         'tp.inventory',
         'tp.report',
+        'tp.notification',
     ]
 };
 root.install = async function(db){
@@ -85,9 +86,13 @@ nav.register([
     {parent: 'root', id: 'tp-setting', url: "#", text: 'Cài đặt', p: p.INV_INBOUND, children: [
             {text: 'Xe', id: 'tp-setting-vehicle', url: 'tp-get', params: {folder: 'settings', file: 'vehicles'}},
             {text: 'Lái Xe', id: 'tp-setting-driver', url: 'tp-get', params: {folder: 'settings', file: 'drivers'}},
+            {text: 'Thông báo', id: 'tp-setting-noti', url: 'tp-get', params: {folder: 'settings', file: 'notifications'}},
         ]
     },
 
 ])
-
+const worker = require('./worker');
+root.init = function(app){
+    worker.listen(app.db);
+}
 module.exports = root;

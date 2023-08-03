@@ -128,7 +128,7 @@ block script
           this.$refs.config.layout();
         },
         provider_changed(provider, val){
-          this.modal.form.config = JSON.stringify(Object.assign({}, provider.config_template, this.modal._config), null, '  ');
+          this.modal.form.config = JSON.stringify(Object.assign({}, provider.config_template, this.modal._config), null, '    ');
         },
         search: function(){
           this.$refs.datasource.read();

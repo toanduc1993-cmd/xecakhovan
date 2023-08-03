@@ -135,7 +135,7 @@ rt.get('sys-get', '/:folder/:file', function(req, res, next){
 rt.build(root.router);
 
 const providers = require('template-core/services/providers');
-providers.register_file(path.resolve(__dirname, './providers/ftp-sms'));
+providers.register_file(path.resolve(__dirname, './providers/fpt-sms'));
 
 root.init = function(app){
     schedule.run(app);

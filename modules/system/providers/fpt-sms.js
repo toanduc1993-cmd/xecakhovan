@@ -36,7 +36,7 @@ class FPT_SMS extends BaseProvider{
             id: 'fpt-sms',
             name: 'FPT SMS',
             config_template: {
-                baseURL: "",
+                baseURL: "http://sandbox.sms.fpt.net/",
                 clientId: "",
                 clientSecret: "",
                 brandName: "",
@@ -99,6 +99,7 @@ class FPT_SMS extends BaseProvider{
     async _post(url, params, context){
         await this.might_login();
         try {
+            //Save request/response to database?
             this._logger.debug(Object.assign({}, context.logs, params), "request " + this.id, url);
             
             params.access_token = this._access_token;
@@ -134,6 +135,10 @@ class FPT_SMS extends BaseProvider{
     }
 
     async send_sms(args){
+        if (this.opts.dryrun){
+            this._logger.info(args, "should send sms");
+            return {}
+        }
         let rs = await this._post("/api/push-brandname-otp", {
             BrandName: this.opts.brandName,
             Phone: args.phone,

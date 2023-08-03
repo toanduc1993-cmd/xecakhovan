@@ -86,9 +86,10 @@ class SysServiceProvider extends Model {
         try {
             if (!_provider_instances[id] || force){
                 let provider = await this.findById(id);
-                provider.config.logger = this.log;
-                provider.config.db = this.db;
-                _provider_instances[id] = Providers.create(provider.provider_class, provider.config);
+                let config = JSON.parse(provider.config)
+                config.logger = this.log;
+                config.db = this.db;
+                _provider_instances[id] = Providers.create(provider.provider_class, config);
                 _provider_instances[id].id = id;
             }
             return _provider_instances[id]

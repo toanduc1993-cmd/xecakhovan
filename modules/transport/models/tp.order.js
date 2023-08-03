@@ -57,8 +57,14 @@ class TpOrder extends Model {
             complete: auth.STATUS_COMPLETED.id,
             cancel: auth.STATUS_CANCEL.id,
             reset_status: auth.MANAGE.id,
+            status_list: true,
         }
     }
+
+    status_list(){
+        return Object.values(this.statuses);
+    }
+
     async init(){
         await super.init();
     }
