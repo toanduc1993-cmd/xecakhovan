@@ -6,13 +6,20 @@ const root = {
                 try {
                     const TpOrder = db.getModel('tp.order', {user: {admin: true}});
                     const Noti = db.getModel('tp.notification');
+                    const Carrier = db.getModel('tp.carrier');
+
                     const order = (await TpOrder.read([['id', '=', data.id]]))[0];
-                    let noti = await Noti.first([['owner', '=', order.owner], ['status', '=', order.status]]);
-                    if (!noti){
-                        noti = await Noti.first([['owner', '=', 'NULL'], ['status', '=', order.status]]);
+                    if (order.carrier){
+                        const carrier = await Carrier.findById(order.carrier);
+                        if (carrier &&
+                            carrier.config && 
+                            Array.isArray(carrier.config.no_notification) && 
+                            carrier.config.no_notification.includes(order.status)){
+                            return;
+                        }
                     }
+                    let noti = await Noti.find_config(order);
                     if (noti){
-                        //TODO: phụ thuộc vào đơn vị vận chuyển nữa.
                         await db.createJob('tp-notify', {
                             provider: noti.provider,
                             phone: order.receiver_phone,
