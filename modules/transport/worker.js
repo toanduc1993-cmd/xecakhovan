@@ -21,6 +21,7 @@ const root = {
                     let noti = await Noti.find_config(order);
                     if (noti){
                         await db.createJob('tp-notify', {
+                            id: data.id,
                             provider: noti.provider,
                             phone: order.receiver_phone,
                             message: ejs.render(noti.template, order),
@@ -44,14 +45,17 @@ const root = {
                 const ServiceProvider = db.getModel('sys.service.provider');
                 const provider = await ServiceProvider.get_provider(data.provider);
                 if (provider){
-                    return provider.send_sms({
+                    let result = await provider.send_sms({
                         phone: data.phone,
                         message: data.message
                     });
+                    //update thong tin vao
+                    db.log('system', 'Gửi tin nhắn thành công', 'tp.send-sms', result, data.id);
+                    return result;
                 }
                 return true;
             } catch (error) {
-                db.log('system', 'Gửi tin nhắn: ' + error.message, 'tp.send-sms', {stack: error.stack});
+                db.log('system', 'Gửi tin nhắn: ' + error.message, 'tp.send-sms.error', {stack: error.stack});
                 throw error;
             }
         })
