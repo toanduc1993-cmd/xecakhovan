@@ -87,7 +87,7 @@ block main
               model-select(model="tp.carrier", label="text", v-model="modal.form.provider", method="providers")
             .form-group
               label Cấu hình
-              textarea.form-control(v-model="modal.form.config")
+              monaco(v-model="modal.form.config", language="json", style="width: 100%; height: 200px", ref="config")
 
           .modal-footer
             button.btn.btn-default(type='button', data-dismiss='modal') Đóng
@@ -95,12 +95,14 @@ block main
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   link(rel='stylesheet', href='/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.css')
+  link(rel='stylesheet', data-name="vs/editor/editor.main", href='/vendors/monaco/vs/editor/editor.main.css')
 block script
   include /components/searchBox
   script(src="/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.js")
   script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
   script(src="/themes/metronic/vendors/custom/vue/common.js")
+  include /components/monaco
   script.
     var templateModel = { status: 1 };
     var app = new Vue({
@@ -126,6 +128,7 @@ block script
           this.modal.title = "Tạo mới";
           this.modal.form = Object.assign({}, templateModel);
           $('#form_modal').modal('show');
+          this.$refs.config.layout();
         },
         search: function(){
           this.$refs.datasource.read();
@@ -139,10 +142,11 @@ block script
         edit: function(item){
           var vm = this;
           this.$refs.datasource.get(item.id).then(function(res){
-            res.body.data.config = JSON.stringify(res.body.data.config, null, "  ")
+            res.body.data.config = JSON.stringify(res.body.data.config, null, "    ")
             vm.modal.form = res.body.data;
             vm.modal.title = "Cập nhật: " + vm.modal.form.id;
             $('#form_modal').modal('show');
+            vm.$refs.config.layout();
           });
         },
         _save(){
