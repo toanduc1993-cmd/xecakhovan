@@ -99,6 +99,7 @@ ctrl.execute = async function(req, res, next){
             throw new Error("method not supported");
         }
         req._usage_object.action = `[${data.model}].${data.method}`;
+        req._usage_object.info.body = data;
         let model = req.db.getModel(req.body.model, {user: req.user});
         let permission = model.permissions();
         permission.search = permission.read;
