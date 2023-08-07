@@ -1,6 +1,6 @@
 {
   "name": "lilog",
-  "version": "1.2.38",
+  "version": "1.2.39",
   "private": true,
   "scripts": {
     "start": "supervisor -w modules,core app.js",
