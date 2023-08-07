@@ -1,0 +1,33 @@
+script(type="text/x-template", id="tpl_carrier_general")
+  div.kt-form
+    .form-group.row
+      label.col-md-2 Mã vận đơn
+      .col
+        input.form-control(type='text', v-model="tracking_code", @change="onchange")
+    .form-group.row
+      label.col-md-2 Status URL
+      .col
+        input.form-control(type='text', v-model="status_url", @change="onchange")
+script.
+  Vue.component('carrierGeneral', {
+    template: '#tpl_carrier_general',
+    props: {
+      value: {type: Object, required: true, default: {}}
+    },
+    data: function(){
+      return {
+        status_url: this.value.status_url || '',
+        tracking_code: this.value.tracking_code || '',
+      }
+    },
+    methods: {
+      onchange(){
+        let val = Object.assign(this.value, {
+          status_url: this.status_url,
+          tracking_code: this.tracking_code,
+        });
+        this.$emit('input', val);
+        this.$emit('change', val);
+      },
+    }
+  })

@@ -23,6 +23,8 @@ block subheader
         |&nbsp;&nbsp;&nbsp;&nbsp;
         button.btn.btn-icon.btn-success(@click="set_ready()", title="Chuẩn bị xong", :disabled="!editable")
           i.fa.fa-check
+        button.btn.btn-success(@click="dl_carrier_show()", title="Đã giao cho shipper", v-show="!model.carrier_config.pick_disable && model.status == 20")
+          | Đã giao shipper
         |&nbsp;&nbsp;&nbsp;&nbsp;
         button.btn.btn-icon.btn-danger(@click="line_delete()", title="Xóa dòng", :disabled="!editable")
           i.flaticon2-trash
@@ -35,6 +37,10 @@ block subheader
                 a.kt-nav__link(href='?copy=' + record)
                   i.kt-nav__link-icon.fa.fa-copy
                   span.kt-nav__link-text Nhân đôi
+              li.kt-nav__item
+                a.kt-nav__link(href='javascript:;', @click="dl_carrier_show")
+                  i.kt-nav__link-icon.fa.fa-copy
+                  span.kt-nav__link-text Cập nhật thông tin đơn vị vận chuyển
               li.kt-nav__item
                 a.kt-nav__link(href='#', @click="cancel")
                   i.kt-nav__link-icon.fa.fa-ban
@@ -77,6 +83,9 @@ block main
                       span.kt-font-danger *
                     address-input(v-model="model.drop_point")
                     span.form-text.text-muted {{model.tmp_droppoint}}
+                  .form-group 
+                    label Đơn vị vận chuyển
+                    model-select(v-model="model.carrier", model="tp.carrier", method="list" label="name",) 
                   .form-group
                     label Ngày dự kiến
                     date-picker(v-model="model.planned_date")
@@ -174,10 +183,14 @@ block main
                 .form-group
                   h3 Ghi chú 
                   textarea.form-control(type='text', v-model="model.notes", rows="5")
+                .form-group
+                  div
+                    a(:href="model.carrier_info.status_url", v-if="model.carrier_info.status_url", target="_blank") Theo dõi vận đơn
               .col-6
                 if record
                   notes(oid=modelId + ':' + record, ref='notes')      
   include ./dl-history
+  include ./dl-carrier
   dl-inventory(:visible.sync="dl_inventory.visible", @selected="inv_selected")
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
@@ -192,6 +205,8 @@ block script
   include /components/searchBox
   include /components/notes
   include ./dl-inventory
+  include ../com/carriers
+
   script(src="/vendors/vue-element/element.min.js")
   script(src="/vendors/perfect-scrollbar/perfect-scrollbar.min.js")
   script(src="/themes/metronic/app/components.js")
@@ -228,7 +243,12 @@ block script
           code: 'Mới',
           is_cod: false,
           lines: [],
+          carrier_info: {},
+          carrier_config: {
+            pick_disable: true
+          }
         },
+        carrier_info: {},
         dl_inventory: {visible: false},
         showAddLine: false,
         dl_history: {
@@ -240,6 +260,12 @@ block script
       computed: {
         editable(){
           return this.model.status == 1;
+        },
+        carrier_form(){
+          if (this.model && this.model.carrier_config && this.model.carrier_config.form){
+            return this.model.carrier_config.form;
+          }
+          return false;
         }
       },
       created: function(){
@@ -319,6 +345,37 @@ block script
               toastr.error(res.body.message);
             }
           })
+        },
+        dl_carrier_show(){
+          //show popup for required information.
+          $('#dl_carrier').modal('show');
+        },
+        do_pick(){
+          //update info.
+          this.execute(this.modelId, 'pick', [this.recordId, this.carrier_info]).then(res => {
+            if (res.body.ok){
+              toastr.success('Thành công');
+              $('#dl_carrier').modal('hide');
+              this._read();
+            }else{
+              toastr.error(res.body.message);
+            }
+          })
+        },
+        dl_carrier_submit(){
+          if (this.model.status == 20){
+            this.do_pick();
+          }else{
+            this.execute(this.modelId, 'update_carrier_info', [this.recordId, this.carrier_info]).then(res => {
+              if (res.body.ok){
+                toastr.success('Thành công');
+                $('#dl_carrier').modal('hide');
+                this._read();
+              }else{
+                toastr.error(res.body.message);
+              }
+            })
+          }
         },
         add_blank(){
           this.model.lines.push({price: 0, selected: false, status: 1});
@@ -412,7 +469,11 @@ block script
                 return l;
               })
               res.data.lines = res.data.lines;
+              if (!res.data.carrier_info){
+                res.data.carrier_info = {};
+              }
               self.model = res.data;
+              self.carrier_info = res.data.carrier_info;
             }).catch(res => {
               
             })
