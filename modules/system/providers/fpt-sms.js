@@ -3,6 +3,7 @@ const {
 } = require('template-core/services/providers');
 const axios = require('axios');
 const moment = require('moment');
+const crypto = require('crypto');
 
 class FPT_SMS extends BaseProvider{
     constructor(opts){
@@ -30,6 +31,7 @@ class FPT_SMS extends BaseProvider{
         //     config.headers['Authorization'] = 'Bearer ' + self._access_token;
         //     return config;
         // });
+        this._session_id = crypto.randomBytes(8).toString('hex');
     }
     static get_config(){
         return {
@@ -45,7 +47,7 @@ class FPT_SMS extends BaseProvider{
     }
 
     get_session_id(){
-        return "5c22be0c0396440829c98d7ba124092020145753420"
+        return this._session_id;
     }
 
     async might_login(){
