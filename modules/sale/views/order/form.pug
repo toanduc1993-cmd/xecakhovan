@@ -301,9 +301,9 @@ block main
                         a(:href="product_url(item.product)", target="_blank")  {{item.product_code}}.{{item.product_name}}  
                       td.text-right {{$fn.format.number(item.quantity)}}
                       td.text-right 
-                        instock(:source="availability[item.product]", :ordered="item.quantity", :unit="item.unit_obj", @click="show_instock_data(availability[item.product])")
+                        instock(:source="availability[item.product]", :ordered="item.quantity", :unit="item.unit_obj", @click="show_instock_data(item)")
                       td.text-right 
-                        a(href="javascript:;", @click="show_pending_detail(availability[item.product])") 
+                        a(href="javascript:;", @click="show_pending_detail(item)") 
                           | {{$fn.format.number(avail(item, 'pending'))}}
                       td {{item.unit_display_name}}
                       td.text-right {{$fn.format.money(item.price)}}
@@ -1023,11 +1023,35 @@ block script
           this.$refs.dlpay.pay();
         },
         show_pending_detail(data){
-          this.dlpending.rows = data.pending_detail;
+          let av = this.availability[data.product];
+          let that =this;
+          if (!av.pending_detail){
+            this.$execute('sale.order', 'availability_details', [data.order_id, data.owner, data.product]).then(res => {
+              if (res.body.ok){
+                av.instock_data = res.body.result.instock_data;
+                av.pending_detail = res.body.result.pending_detail;
+                that.dlpending.rows = av.pending_detail;
+              }
+            })
+          }else{
+            this.dlpending.rows = av.pending_detail;
+          }
           $('#dl_pending').modal('show');
         },
         show_instock_data(data){
-          this.dlpending.instocks = data.instock_data;
+          let av = this.availability[data.product];
+          let that =this;
+          if (!av.instock_data){
+            this.$execute('sale.order', 'availability_details', [data.order_id, data.owner, data.product]).then(res => {
+              if (res.body.ok){
+                av.instock_data = res.body.result.instock_data;
+                av.pending_detail = res.body.result.pending_detail;
+                that.dlpending.instocks = av.instock_data;
+              }
+            })
+          }else{
+            this.dlpending.instocks = av.instock_data;
+          }
           $('#dl_instock').modal('show');
         },
         on_saleprice_change(sp, m){
@@ -1458,6 +1482,9 @@ block script
             res.data.code = 'Mới';
             res.data.status = 1;
             res.data.invoice_issued = false;
+            res.data.inventories = [];
+            res.data.tporders = [];
+            res.data.next_status = [];
             self.model = res.data;
             self.recordId = 0;
             self.update_liabilities();
