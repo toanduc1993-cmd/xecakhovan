@@ -81,8 +81,9 @@ class TpTrip extends Model {
         }
         const Order = this.db.getModel("tp.order", this.context);
         const History = this.db.getModel('tp.order.history');
+        let trip;
         if (!this._user_can(auth.TRIP_VIEW_ALL.id)){
-            let trip = await this.findById(line.trip);
+            trip = await this.findById(line.trip);
             if (trip.driver != this.user.party_id && trip.assistant != this.user.party_id){
                 throw new Error('Bạn không phải là lái hoặc phụ xe');
             }
@@ -114,7 +115,17 @@ class TpTrip extends Model {
             await this.lines().write(line, { _client });
             let order = await Order.findById(line.tporder);
             if (order.status == Order.statuses.READY.id) {
-                await Order._update_status_forced(line.tporder, Order.statuses.PICKED.id, { _client });
+                if (!trip){
+                    trip = await this.findById(line.trip);
+                }
+                //get assistant name and mobile
+                let opts = {_client}
+                try {
+                    const Party = this.db.getModel('res.party');
+                    opts.shipper =  await Party.findById(trip.assistant);    
+                } catch (error) {
+                }
+                await Order._update_status_forced(line.tporder, Order.statuses.PICKED.id, opts);
             }
             //set history
             await History.write({
