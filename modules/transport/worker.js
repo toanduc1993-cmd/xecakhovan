@@ -26,8 +26,6 @@ const root = {
                         includes: ['pickup', 'drop_point'],
                         fields: ['tp_order.*', 'pickup.line1', 'pickup.province', 'pickup.district', 'pickup.ward',
                             'drop_point.line1', 'drop_point.province', 'drop_point.district', 'drop_point.ward',
-                            'owner.name',
-                            'carrier.name',
                         ]
                     }))[0];
                     if (order.carrier) {
