@@ -1,30 +1,42 @@
 const ejs = require('ejs');
+
+const ejs_options = {
+    escape: function (markup) {
+        //bo dau tieng viet
+        return markup.normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .replace(/đ/g, 'd').replace(/Đ/g, 'D');
+    }
+}
+
 const root = {
-    listen: async function(db){
-        async function on_tporder_status_changed(data){
-            if (data.meta.changed.includes('status')){
+    listen: async function (db) {
+        async function on_tporder_status_changed(data) {
+            if (data.meta.changed.includes('status')) {
                 try {
-                    const TpOrder = db.getModel('tp.order', {user: {admin: true}});
+                    const TpOrder = db.getModel('tp.order', { user: { admin: true } });
                     const Noti = db.getModel('tp.notification');
                     const Carrier = db.getModel('tp.carrier');
 
-                    const order = (await TpOrder.read([['id', '=', data.id]]))[0];
-                    if (order.carrier){
+                    const order = (await TpOrder.read([['id', '=', data.id]], {
+                        includes: ['pickup', 'drop_point']
+                    }))[0];
+                    if (order.carrier) {
                         const carrier = await Carrier.findById(order.carrier);
                         if (carrier &&
-                            carrier.config && 
-                            Array.isArray(carrier.config.no_notification) && 
-                            carrier.config.no_notification.includes(order.status)){
+                            carrier.config &&
+                            Array.isArray(carrier.config.no_notification) &&
+                            carrier.config.no_notification.includes(order.status)) {
                             return;
                         }
                     }
                     let noti = await Noti.find_config(order);
-                    if (noti){
+                    if (noti) {
                         await db.createJob('tp-notify', {
                             id: data.id,
                             provider: noti.provider,
                             phone: order.receiver_phone,
-                            message: ejs.render(noti.template, order),
+                            message: ejs.render(noti.template, order, ejs_options),
                         }, {
                             attempts: 5,
                             jobId: `send-sms-${order.id}-${order.status}`,
@@ -44,7 +56,7 @@ const root = {
                 let data = job.data;
                 const ServiceProvider = db.getModel('sys.service.provider');
                 const provider = await ServiceProvider.get_provider(data.provider);
-                if (provider){
+                if (provider) {
                     let result = await provider.send_sms({
                         phone: data.phone,
                         message: data.message
@@ -55,7 +67,7 @@ const root = {
                 }
                 return true;
             } catch (error) {
-                db.log('system', 'Gửi tin nhắn: ' + error.message, 'tp.send-sms.error', {stack: error.stack});
+                db.log('system', 'Gửi tin nhắn: ' + error.message, 'tp.send-sms.error', { stack: error.stack });
                 throw error;
             }
         })
