@@ -3,9 +3,13 @@ const ejs = require('ejs');
 const ejs_options = {
     escape: function (markup) {
         //bo dau tieng viet
-        return markup.normalize('NFD')
+        if (!markup) return "";
+        if (typeof markup == 'string'){
+            return markup.normalize('NFD')
             .replace(/[\u0300-\u036f]/g, '')
             .replace(/đ/g, 'd').replace(/Đ/g, 'D');
+        }
+        return markup.toString();
     }
 }
 
