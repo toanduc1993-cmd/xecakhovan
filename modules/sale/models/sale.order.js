@@ -146,6 +146,7 @@ class SaleOrder extends Model {
             set_status: true, //trang thai se duoc check cu the sau
             payment_complete: auth.ORDER_CONFIRM_PAYMENT.id,
             check_availability: auth.VIEW_ORDER.id,
+            availability_details: auth.VIEW_ORDER.id,
             create_request: auth.CREATE_REQUEST.id,
             split: auth.SPLIT.id,
             prepare_misa: auth.VIEW_ORDER.id,
@@ -200,48 +201,85 @@ class SaleOrder extends Model {
         })
     }
 
-    async check_availability(order_id, owner, product_ids){
-        let rs = {};
+    async availability_details(order_id, owner, product_id){
         const Line = this.db.getModel('sale.order.line');
         const Inventory = this.db.getModel('wh.inventory');
         const WhLine = this.db.getModel('wh.inventory.line');
-        for(let product of product_ids){
-            let pending_orders = await Line._search([
-                ['order_id', '<>', order_id], 
-                ['product', '=', product],
-                ['o.status', '>', 1],
-                ['o.status', '<=', status.ISSUED_PARTLY], //lay ca nhung don da xuat mot phan roi se tru di so thuc xuat
-                ['o.status', '<>', 31], //khong lay don hang da bi tach
-            ], {
-                joins: [
-                    {to: 'sale.order', by: 'order_id', as: 'o'},
-                    {to: 'wh.storer', by: 'o.owner', as: 's'}
-                ],
+        let pending_orders = await Line._search([
+            ['order_id', '<>', order_id], 
+            ['product', '=', product_id],
+            ['o.status', '>', 1],
+            ['o.status', '<=', status.ISSUED_PARTLY], //lay ca nhung don da xuat mot phan roi se tru di so thuc xuat
+            ['o.status', '<>', 31], //khong lay don hang da bi tach
+        ], {
+            joins: [
+                {to: 'sale.order', by: 'order_id', as: 'o'},
+                {to: 'wh.storer', by: 'o.owner', as: 's'}
+            ],
+            orderBy: false,
+        }, {select: 'sale_order_line.id as line_id, o.code, o.id, o.owner, s.name as owner_name, qty_base, COALESCE(issued, 0) as issued'});
+        
+        for(let line of pending_orders){
+            let issued = await WhLine._search([['order_line_id', '=', line.line_id], ['inventory.operation', '=', 2], ['status', 'IN', [2,3]]], {
                 orderBy: false,
-            }, {select: 'sale_order_line.id as line_id, o.code, o.id, o.owner, s.name as owner_name, qty_base, COALESCE(issued, 0) as issued'});
-            
-            for(let line of pending_orders){
-                let issued = await WhLine._search([['order_line_id', '=', line.line_id], ['inventory.operation', '=', 2], ['status', 'IN', [2,3]]], {
-                    orderBy: false,
-                    includes: ['inventory']
-                }, {
-                    select: 'SUM(qty_base) as qty_base'
-                });
-                line.issued = issued[0].qty_base || 0;
-            }
+                includes: ['inventory']
+            }, {
+                select: 'SUM(qty_base) as qty_base'
+            });
+            line.issued = issued[0].qty_base || 0;
+        }
 
-            let pending = pending_orders.filter(p => p.owner == owner)
-                                        .reduce((prev, item) => { return prev + item.qty_base - item.issued}, 0)
-            
-            let instock_data = await Inventory.instock_by_warehouse(product);
-            
-            let instock = instock_data.filter(t => t.owner_id == owner)
-                                      .reduce((prev, item) => {return prev + item.quantity}, 0);
-            rs[product] = {
-                pending,
-                instock,
-                pending_detail: pending_orders,
-                instock_data,
+        let instock_data = await Inventory.instock_by_warehouse(product_id);
+        return {
+            pending_detail: pending_orders,
+            instock_data,
+        }
+    }
+    async check_availability(order_id, owner, product_ids){
+        let rs = {};
+        const sql = `SELECT 
+        l.product, SUM(l.qty_base) AS qty_base, SUM(COALESCE(invl.qty_base, 0)) as issued
+        FROM sale_order_line AS l
+        LEFT JOIN sale_order AS o ON l.order_id = o.id
+        LEFT JOIN (
+           SELECT qty_base, order_line_id FROM wh_inventory_line t0
+           JOIN wh_inventory t1 ON t0.inventory = t1.id AND t1.operation = 2
+           WHERE t0.status IN (2,3)
+        ) invl ON invl.order_line_id = l.id 
+        WHERE l.order_id <> $1 AND l.product = ANY($2) AND o.status > 1 AND o.status <> 31 AND o.status <= $3
+        AND o.owner = $4
+        GROUP BY l.product`;
+
+        let pendings = await this.pool.query({
+            text: sql,
+            values: [order_id, product_ids, status.ISSUED_PARTLY, owner]
+        });
+        const sql_instock = `SELECT i.product, SUM(i.qty_instock) as quantity 
+        FROM wh_inventory_line i
+        WHERE i.qty_instock > 0 AND i.product = ANY($1) AND i.owner = $2
+        GROUP BY i.product`
+        let instock = await this.pool.query({
+            text: sql_instock,
+            values: [product_ids, owner]
+        });
+        for(let p of pendings.rows){
+            rs[p.product] = {
+                pending: p.qty_base - p.issued,
+                instock: 0,
+                pending_detail: null,
+                instock_data: null,
+            }
+        }
+        for(let i of instock.rows){
+            if (rs[i.product]){
+                rs[i.product].instock = i.quantity;
+            }else{
+                rs[i.product] = {
+                    pending: 0,
+                    instock: i.quantity,
+                    pending_detail: null,
+                    instock_data: null
+                }
             }
         }
         return rs;
