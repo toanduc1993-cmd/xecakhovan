@@ -23,7 +23,12 @@ const root = {
                     const Carrier = db.getModel('tp.carrier');
 
                     const order = (await TpOrder.read([['id', '=', data.id]], {
-                        includes: ['pickup', 'drop_point']
+                        includes: ['pickup', 'drop_point'],
+                        fields: ['tp_order.*', 'pickup.line1', 'pickup.province', 'pickup.district', 'pickup.ward',
+                            'drop_point.line1', 'drop_point.province', 'drop_point.district', 'drop_point.ward',
+                            'owner.name',
+                            'carrier.name',
+                        ]
                     }))[0];
                     if (order.carrier) {
                         const carrier = await Carrier.findById(order.carrier);
