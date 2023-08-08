@@ -65,8 +65,13 @@ const root = {
                         phone: data.phone,
                         message: data.message
                     });
-                    //update thong tin vao
-                    db.log('system', 'Gửi tin nhắn thành công', 'tp.send-sms', result, data.id);
+                    if (result.error){
+                        db.log('system', 'Gửi tin nhắn thất bại: ' + result.error_description, 'tp.send-sms.error', result, data.id);
+                    }else{
+                        //update thong tin vao
+                        db.log('system', 'Gửi tin nhắn thành công', 'tp.send-sms', result, data.id);
+                    }
+                    
                     return result;
                 }
                 return true;
