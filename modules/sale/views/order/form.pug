@@ -1482,6 +1482,9 @@ block script
             res.data.code = 'Mới';
             res.data.status = 1;
             res.data.invoice_issued = false;
+            res.data.inventories = [];
+            res.data.tporders = [];
+            res.data.next_status = [];
             self.model = res.data;
             self.recordId = 0;
             self.update_liabilities();

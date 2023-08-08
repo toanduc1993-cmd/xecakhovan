@@ -1185,6 +1185,9 @@ class SaleOrder extends Model {
                 throw new Error('Số lượng vượt quá số lượng trong đơn hàng');
             }
             let ol = await OrderLine.findById(line.order_line_id);
+            if (line.quantity > ol.quantity){
+                throw new Error('Số lượng vượt quá số lượng trong đơn hàng');
+            }
             if (line.product != ol.product ||
                 line.unit_id != ol.unit ||
                 line.price != ol.price){
