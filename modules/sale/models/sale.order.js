@@ -282,6 +282,16 @@ class SaleOrder extends Model {
                 }
             }
         }
+        for(let p of product_ids){
+            if (!rs[p]){
+                rs[p] = {
+                    pending: 0,
+                    instock: 0,
+                    pending_detail: null,
+                    instock_data: null
+                }
+            }
+        }
         return rs;
     }
 
