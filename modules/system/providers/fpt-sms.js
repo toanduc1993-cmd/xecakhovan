@@ -139,7 +139,7 @@ class FPT_SMS extends BaseProvider{
     async send_sms(args){
         if (this.opts.dryrun){
             this._logger.info(args, "should send sms");
-            return {}
+            return args;
         }
         let rs = await this._post("/api/push-brandname-otp", {
             BrandName: this.opts.brandName,
