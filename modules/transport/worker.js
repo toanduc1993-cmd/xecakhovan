@@ -49,7 +49,9 @@ const root = {
                             attempts: 5,
                             jobId: `send-sms-${order.id}-${order.status}`,
                             removeOnFail: true,
-                            removeOnComplete: true,
+                            removeOnComplete: {
+                                age: 1 * 60 * 60
+                            },
                         });
                     }
                 } catch (error) {
