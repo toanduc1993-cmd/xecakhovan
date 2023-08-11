@@ -77,7 +77,7 @@ block main
                     td(@click="edit(item)").cursor-pointer.text-right {{item.cogs | number}}
                     td(@click="edit(item)").cursor-pointer.text-right {{item.list_price | number}}
                     td().text-right
-                      a(href="javascript:;", @click="dlinstock_show(item.instock_data)") {{item.instock | number}}
+                      a(href="javascript:;", @click="dlinstock_show(item)") {{item.instock_quantity | number}}
                     td(@click="edit(item)").cursor-pointer 
                     td.editable
                       .dropdown.dropdown-inline
@@ -284,7 +284,7 @@ block script
         page: 1,
         perpage: 20,
         options: {
-          get_instock: true,
+          get_instock: false,
           joins: [
             {to: 'product.instock', by: 'id', column: 'id', as: 'instock'}
           ],
@@ -328,8 +328,13 @@ block script
           return `#{url("pu-get", {folder: "settings", file: "limit"})}?product=${id}`;
         },
         dlinstock_show(data){
-          this.dlinstock.instocks = data;
-          $("#dl_instock").modal('show')
+          let that = this;
+          this.$execute('sale.order', 'availability_details', [0, 0, data.id]).then(res => {
+            if (res.body.ok){
+              that.dlinstock.instocks = res.body.result.instock_data;
+              $("#dl_instock").modal('show');
+            }
+          })
         },
         unitSearch(query){
           if (query !== '') {
