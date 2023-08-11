@@ -231,7 +231,7 @@ class SaleOrder extends Model {
 
         let instock_data = await Inventory.instock_by_warehouse(product_id);
         return {
-            pending_detail: pending_orders,
+            pending_detail: pending_orders.filter(p => p.qty_base > p.issued),
             instock_data,
         }
     }
