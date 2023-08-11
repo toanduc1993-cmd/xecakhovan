@@ -242,9 +242,10 @@ class SaleOrder extends Model {
         FROM sale_order_line AS l
         LEFT JOIN sale_order AS o ON l.order_id = o.id
         LEFT JOIN (
-           SELECT qty_base, order_line_id FROM wh_inventory_line t0
+           SELECT SUM(qty_base) as qty_base, order_line_id FROM wh_inventory_line t0
            JOIN wh_inventory t1 ON t0.inventory = t1.id AND t1.operation = 2
            WHERE t0.status IN (2,3)
+           GROUP BY order_line_id
         ) invl ON invl.order_line_id = l.id 
         WHERE l.order_id <> $1 AND l.product = ANY($2) AND o.status > 1 AND o.status <> 31 AND o.status <= $3
         AND o.owner = $4
