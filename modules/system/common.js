@@ -311,6 +311,7 @@ ctrl.export_excel = async function(req, res, next){
     try {
         let payload = req.body;
         req._usage_object.action = `[${payload.model}]`;
+        req._usage_object.info.body = payload;
         const Model = req.db.getModel(payload.model, {user: req.user});
         let method = payload.method || 'read';
         if (method == "init" || method == "sync" || method.indexOf("_") == 0){
@@ -386,6 +387,7 @@ ctrl.export_excel = async function(req, res, next){
 ctrl.export = async function(req, res, next){
     try {
         let data = req.body;
+        req._usage_object.info.body = data;
         //restrict access to model by user/roles
         let model = req.db.getModel(req.body.model, {user: req.user});
         let permission = model.permissions();
