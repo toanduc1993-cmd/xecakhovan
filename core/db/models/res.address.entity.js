@@ -16,8 +16,19 @@ class AddressEntity extends Model {
     permissions(){
         return {
             read: true,
-            write: 'res_address'
+            write: 'res_address',
+            list: true,
         }
+    }
+
+    async list(args, options){
+        let entities = await this.search(args, options);
+        return entities.map(e => {
+            return {
+                id: e.id,
+                name: e.name || "(EMPTY)"
+            }
+        });
     }
 }
 

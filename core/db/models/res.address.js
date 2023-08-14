@@ -67,6 +67,16 @@ class Address extends Model {
         }
         return results;
     }
+
+    async write(data, options={}){
+        const Entity = this.db.getModel('res.address.entity');
+        if (data.ward_id){
+            const ward = await Entity.findById(data.ward_id);
+            data.ward = ward.name;
+        }
+        return this._write(data, options);
+    }
+
     async init(){
         await super.init();
         //create default address

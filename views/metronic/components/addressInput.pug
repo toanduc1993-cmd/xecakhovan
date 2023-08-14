@@ -49,7 +49,7 @@ script(type="text/x-template", id="tplAddressInput")
         .form-group.row
           label.col-2 Xã/Phường
           .col-10
-            model-select(v-model="modal.form.ward_id", model="res.address.entity", label="name", :domains="wardDomains", @change="onWardChanged")
+            model-select(v-model="modal.form.ward_id", method="list", model="res.address.entity", label="name", :domains="wardDomains", @change="onWardChanged")
         .form-group.row
           label.col-2 Số nhà
           .col-10
