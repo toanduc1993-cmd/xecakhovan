@@ -400,7 +400,7 @@ block script
           if (this.busy) return;
           this.busy = true;
           let vm = this;
-          this.dl_req.form.address = vm.model.shipping_address;
+          this.dl_req.form.address = vm.order_return.sale_order.shipping_address;
           this.execute(this.modelId, 'create_request', [this.return_recordId, this.dl_req.form, 1]).then(async res => {
             vm.busy = false;
             if (res.body.ok){
