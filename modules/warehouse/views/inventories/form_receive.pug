@@ -49,6 +49,9 @@ block subheader
                   i.kt-nav__link-icon.fa.fa-barcode
                   span.kt-nav__link-text Barcode
               li.kt-nav__item
+                a.kt-nav__link(href='#', @click="push_btcom_v3")
+                  span.kt-nav__link-text Đẩy sang v3
+              li.kt-nav__item
                 a.kt-nav__link(href='#', @click="line_cancel")
                   i.kt-nav__link-icon.fa.fa-ban
                   span.kt-nav__link-text Hủy dòng đã chọn
@@ -638,6 +641,17 @@ block script
                   line.location = loc.location;
                 }
               }
+            }
+          }).catch(res => {
+            toastr.error(res.body.message || 'Error');
+          });
+        },
+        push_btcom_v3(){
+          //can only work with line that has base_unit
+          var lines = this.model.lines.filter(l => l.status == 1 && !!l.base_unit && !l.location);
+          this.$execute('wh.inventory', 'push_btcom_v3', [this.model.id]).then(res => {
+            if (res.body.ok){
+              toastr.success('Đã tạo job');
             }
           }).catch(res => {
             toastr.error(res.body.message || 'Error');

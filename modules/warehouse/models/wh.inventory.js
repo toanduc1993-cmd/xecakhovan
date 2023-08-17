@@ -139,6 +139,7 @@ class WhInventory extends Model {
             suggest_location: auth.VIEW.id,
             write_itf: auth.INV_CREATE_ITF.id,
             get_materials: true,
+            push_btcom_v3: auth.INV_CREATE.id,
         }
     }
     lines(){
@@ -2496,6 +2497,17 @@ class WhInventory extends Model {
             values: [id]
         });
         return rs.rows;
+    }
+
+    async push_btcom_v3(id){
+        const SyncQueue = this.db.queue('btcomv3');
+        this.db.addJob(SyncQueue, {id, meta: {user: 'lilog'}}, {
+            attempts: 5,
+            jobId: `sync-btcom-inventory-${id}`,
+            removeOnFail: true,
+            removeOnComplete: true,
+        });
+        return true;
     }
 }
 

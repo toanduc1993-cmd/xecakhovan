@@ -4,6 +4,7 @@ const Redis = require("ioredis");
 const RedLock = require("redlock");
 const Bull = require('bull');
 
+const _queue = {};
 class Db extends EventEmitter {
     constructor(app){
         super();
@@ -259,7 +260,10 @@ class Db extends EventEmitter {
     }
 
     queue(job){
-        return new Bull(job, Object.assign({redis: this._opts.redis}, this._opts.queue));
+        if (!_queue[job]){
+            _queue[job] = new Bull(job, Object.assign({redis: this._opts.redis}, this._opts.queue));
+        }   
+        return _queue[job];
     }
     createJob(job, data, options={}){
         let opts = Object.assign({
