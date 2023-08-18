@@ -751,7 +751,7 @@ class SalePromo extends Model {
             if (p.applied === true){
                 return true;
             }
-            return lines.find(l => l.promotion_ids.includes(p.id));
+            return lines.find(l => l.promotion_ids && l.promotion_ids.includes(p.id));
         })
     }
 
