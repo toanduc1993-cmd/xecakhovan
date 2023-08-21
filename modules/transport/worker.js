@@ -1,4 +1,6 @@
 const ejs = require('ejs');
+const moment = require('moment');
+const numeral = require('numeral');
 
 const ejs_options = {
     escape: function (markup) {
@@ -11,6 +13,19 @@ const ejs_options = {
         }
         return markup.toString();
     }
+}
+
+const helpers = {
+    format_date(date, fmt="DD/MM/YYYY"){
+        let m = moment(date);
+        if (m.isValid()){
+            return m.isValid().format(fmt)
+        }
+        return date;
+    },
+    format_number(n, fmt="0,0"){
+        return numeral(n).format(fmt);
+    },
 }
 
 const root = {
@@ -44,7 +59,7 @@ const root = {
                             id: data.id,
                             provider: noti.provider,
                             phone: order.receiver_phone,
-                            message: ejs.render(noti.template, order, ejs_options),
+                            message: ejs.render(noti.template, Object.assign({}, order, helpers), ejs_options),
                         }, {
                             attempts: 5,
                             jobId: `send-sms-${order.id}-${order.status}`,
