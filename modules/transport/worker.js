@@ -19,7 +19,7 @@ const helpers = {
     format_date(date, fmt="DD/MM/YYYY"){
         let m = moment(date);
         if (m.isValid()){
-            return m.isValid().format(fmt)
+            return m.format(fmt)
         }
         return date;
     },
