@@ -42,6 +42,9 @@ block main
               label Tên
               input.form-control(type='text', required='required', autocomplete='off', v-model="model.name")
             .form-group
+              label Số điện thoại
+              input.form-control(type='text', required='required', autocomplete='off', v-model="model.mobile")
+            .form-group
               label Avatar 
               file-input(v-model="model.avatar")
         .kt-portlet__foot

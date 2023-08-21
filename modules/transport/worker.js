@@ -1,12 +1,31 @@
 const ejs = require('ejs');
+const moment = require('moment');
+const numeral = require('numeral');
 
 const ejs_options = {
     escape: function (markup) {
         //bo dau tieng viet
-        return markup.normalize('NFD')
+        if (!markup) return "";
+        if (typeof markup == 'string'){
+            return markup.normalize('NFD')
             .replace(/[\u0300-\u036f]/g, '')
             .replace(/đ/g, 'd').replace(/Đ/g, 'D');
+        }
+        return markup.toString();
     }
+}
+
+const helpers = {
+    format_date(date, fmt="DD/MM/YYYY"){
+        let m = moment(date);
+        if (m.isValid()){
+            return m.format(fmt)
+        }
+        return date;
+    },
+    format_number(n, fmt="0,0"){
+        return numeral(n).format(fmt);
+    },
 }
 
 const root = {
@@ -19,7 +38,11 @@ const root = {
                     const Carrier = db.getModel('tp.carrier');
 
                     const order = (await TpOrder.read([['id', '=', data.id]], {
-                        includes: ['pickup', 'drop_point']
+                        includes: ['pickup', 'drop_point', 'carrier'],
+                        fields: ['tp_order.*', 'pickup.line1', 'pickup.province', 'pickup.district', 'pickup.ward',
+                            'drop_point.line1', 'drop_point.province', 'drop_point.district', 'drop_point.ward',
+                            'carrier.name',
+                        ]
                     }))[0];
                     if (order.carrier) {
                         const carrier = await Carrier.findById(order.carrier);
@@ -36,12 +59,14 @@ const root = {
                             id: data.id,
                             provider: noti.provider,
                             phone: order.receiver_phone,
-                            message: ejs.render(noti.template, order, ejs_options),
+                            message: ejs.render(noti.template, Object.assign({}, order, helpers), ejs_options),
                         }, {
                             attempts: 5,
                             jobId: `send-sms-${order.id}-${order.status}`,
                             removeOnFail: true,
-                            removeOnComplete: true,
+                            removeOnComplete: {
+                                age: 1 * 60 * 60
+                            },
                         });
                     }
                 } catch (error) {
@@ -61,8 +86,13 @@ const root = {
                         phone: data.phone,
                         message: data.message
                     });
-                    //update thong tin vao
-                    db.log('system', 'Gửi tin nhắn thành công', 'tp.send-sms', result, data.id);
+                    if (result.error){
+                        db.log('system', 'Gửi tin nhắn thất bại: ' + result.error_description, 'tp.send-sms.error', result, data.id);
+                    }else{
+                        //update thong tin vao
+                        db.log('system', 'Gửi tin nhắn thành công', 'tp.send-sms', result, data.id);
+                    }
+                    
                     return result;
                 }
                 return true;

@@ -76,13 +76,21 @@ class TpOrder extends Model {
     }
     async _update_status_forced(id, target, options){
         let deliver_time = null;
+        let _update = {
+            id,
+            status: target
+        }
         if (target == this.statuses.DELIVERED.id){
             deliver_time = new Date();
         }
-        return super.write({
-            id,
-            status: target
-        }, options);
+        if (options.shipper){
+            const order = await this.findById(id);
+            _update.carrier_info = Object.assign({}, order.carrier_info, {
+                shipper_name: options.shipper.name,
+                shipper_mobile: options.shipper.mobile,
+            });
+        }
+        return super.write(_update, options);
     }
     async _update_status(id, pre, target, info){
         let order = await this.findById(id);

@@ -96,7 +96,7 @@ block main
               model-select(model="sys.service.provider", v-model="modal.form.provider", label="name")
             .form-group
               label Template
-              textarea.form-control(v-model="modal.form.template")
+              monaco(language="ejs", style="width: 100%; height: 150px", v-model="modal.form.template", ref="config")
             .form-group 
               label Helper 
               pre.
@@ -110,14 +110,67 @@ block main
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   link(rel='stylesheet', href='/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.css')
+  link(rel='stylesheet', data-name="vs/editor/editor.main", href='/vendors/monaco/vs/editor/editor.main.css')
 block script
   include /components/searchBox
   script(src="/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.js")
   script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
   script(src="/themes/metronic/vendors/custom/vue/common.js")
+  include /components/monaco
+  script(src="/vendors/monaco/ejs.js")
   script.
     var templateModel = { };
+    function predefinedCiCdVariables(range) {
+      const vars = [
+        'id',                  'code',
+        'pickup',              'drop_point',
+        'reference',           'effective_date',
+        'planned_date',        'status',
+        'notes',               'is_cod',
+        'cod_amount',          'updated_at',
+        'created_at',          'deliver_time',
+        'receiver_name',       'receiver_phone',
+        'planned_time',        'cod_collected',
+        'owner',               'product_value',
+        'carrier',             'carrier_info',
+        'pickup_address',      'pickup_province',
+        'pickup_district',     'pickup_ward',
+        'drop_point_address',  'drop_point_province',
+        'drop_point_district', 'drop_point_ward',
+        'owner_name',          'carrier_name',
+        'status_text',         'trips',
+        'carrier_info.shipper_name',
+        'carrier_info.shipper_mobile',
+      ]
+      return vars.map(v => {
+        return {
+          label: v,
+          kind: monaco.languages.CompletionItemKind.Variable,
+          insertText: v,
+          range,
+        }
+      });
+    }
+
+    monaco.languages.registerCompletionItemProvider('ejs', {
+      triggerCharacters: ['='],
+      provideCompletionItems: function(model, position) {
+        const { startColumn, endColumn } = model.getWordUntilPosition(position);
+        const { lineNumber } = position;
+        const range = {
+          startLineNumber: lineNumber,
+          endLineNumber: lineNumber,
+          startColumn,
+          endColumn,
+        };
+
+        return {
+          suggestions: predefinedCiCdVariables(range)
+        };
+      }
+    });
+
     var app = new Vue({
       el: '#vueapp',
       data: {
@@ -142,6 +195,7 @@ block script
           this.modal.title = "Tạo mới";
           this.modal.form = Object.assign({}, templateModel);
           $('#form_modal').modal('show');
+          this.$refs.config.layout();
         },
         search: function(){
           this.$refs.datasource.read();
@@ -158,6 +212,7 @@ block script
             vm.modal.form = res.body.data;
             vm.modal.title = "Cập nhật: " + vm.modal.form.id;
             $('#form_modal').modal('show');
+            vm.$refs.config.layout();
           });
         },
         _save(){
