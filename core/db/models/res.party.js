@@ -3,9 +3,9 @@ const {Model, DATATYPES} = require('./base');
 class Party extends Model {
     constructor(db){
         super("res_party", {
-            id: {pk: true, datatype: "serial"},
-            name: {datatype: "VARCHAR(250)", required: true},
-            mobile: {datatype: DATATYPES.SHORT_STRING},
+            id: {pk: true, datatype: "serial", label: "ID"},
+            name: {datatype: "VARCHAR(250)", required: true, label: "Name"},
+            mobile: {datatype: DATATYPES.SHORT_STRING, label: "Mobile"},
             avatar: {datatype: DATATYPES.STRING, label: "Avatar"},
         }, db)
         this.name = "res.party";
