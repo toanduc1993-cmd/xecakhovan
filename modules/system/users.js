@@ -77,9 +77,10 @@ ctrl.profile = async function (req, res, next) {
         const User = req.db.getModel('user');
         let user = await User.findById(req.user.id, {
             includes: ['party_id'],
-            fields: ['account.*', 'party_id.avatar']
+            fields: ['account.*', 'party_id.avatar', 'party_id.mobile']
         });
         user.avatar = user.party_id_avatar;
+        user.mobile = user.party_id_mobile;
 
         const Preference = req.db.getModel('user.preference');
         let pref = await Preference.search([['userid', '=', req.user.id]]);
@@ -105,6 +106,7 @@ ctrl.updateProfile = async function(req, res, next){
             name: req.body.name,
             email: req.body.email,
             avatar: req.body.avatar,
+            mobile: req.body.mobile,
         }
         let result = await core.currentApp.db.write("user", args);
         res.json({ok: true, message: "Thành công!"});
