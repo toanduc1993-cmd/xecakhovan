@@ -174,7 +174,7 @@ class MROSaleOrder extends Model {
                                 contact_number: order.customer_phone,
                                 address: address.id,
                                 address_raw: '',
-                                tax_code: '',
+                                tax_code: null,
                                 notes: 'Tự động tạo từ đơn hàng MRO ' + order.code,
                             });
                             customer = cust.id;
