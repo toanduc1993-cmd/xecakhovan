@@ -119,8 +119,14 @@ class OEMPackingList extends Model {
             if (after > 0){
                 const prev_order = await Order.findById(after);
                 if (prev_order.ordered_date){
-                    order_domains.push(['ordered_date', '>=', prev_order.ordered_date])
-                    order_domains.push(['id', '<>', after])    
+                    //JS Date chỉ có đến miliseconds 0.000
+                    //Postgres NOW() có đến sub miliseconds 0.000000
+                    //nếu ordered_date bị set bằng now() thì sẽ bị loop.
+                    order_domains.push('|');  
+                    order_domains.push(['ordered_date', '>', prev_order.ordered_date])
+                    order_domains.push('&');
+                    order_domains.push(['ordered_date', '=', prev_order.ordered_date])
+                    order_domains.push(['id', '>', after])    
                 }else{
                     order_domains.push(['id', '>', after])
                 }
