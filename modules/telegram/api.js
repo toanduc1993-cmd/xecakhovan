@@ -10,7 +10,7 @@ async function send_command(token, command, message){
         return response.data;
     } catch (error) {
         console.log(`https://api.telegram.org/bot${token}/${command}`)
-        console.log(error.message);
+        console.log(error.message, error.response);
         console.log(message);
         //throw error;
     }
