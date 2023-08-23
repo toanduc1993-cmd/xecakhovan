@@ -398,6 +398,7 @@ var ctrl = {
             let token = await Settings.readStr('sys.telegram.token');
             if (req.body.message){
                 let message = req.body.message;
+                log.info(message, 'telegram message');
                 if (message.entities && Array.isArray(message.entities)){
                     for(let entity of req.body.message.entities){
                         if (entity.type == 'bot_command'){
@@ -416,6 +417,7 @@ var ctrl = {
                 }
             }else if (req.body.callback_query){
                 //handle button click.
+                log.info(req.body.callback_query, 'telegram callback query');
                 let query = req.body.callback_query;
                 let data = query.data.split('|');
                 let cmd = data.shift();
@@ -427,6 +429,7 @@ var ctrl = {
                     answer_callback(token, {callback_query_id: query.id});
                 }
             }
+            log.info('telegram answered');
             res.send("True");
         } catch (error) {
             log.error({stack: error.stack, data: error.data}, error.message);
