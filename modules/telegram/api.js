@@ -102,7 +102,6 @@ http://app.liberico.vn/admin/transport/trip/driver-view`,
         }
 
         async function handle_trip_change(msg){
-            log.info(msg, 'New message');
             let trip = await Trip.read([['id', '=', msg.id]]);
             if (trip && trip.length == 1){
                 trip = trip[0];
@@ -387,6 +386,7 @@ var ctrl = {
     listen,
     callback: async (req, res, next) => {
         let cat = 'api';
+        const log = req.db.app.logger;
         try {
             let Settings = req.db.getModel('res.setting');
             let callback_token = await Settings.readStr('sys.telegram.callback_token');
@@ -428,6 +428,7 @@ var ctrl = {
             }
             res.send("True");
         } catch (error) {
+            log.error({stack: error.stack, data: error.data}, error.message);
             req.db.log('system', error.message, `telegram.${cat}.error`, {stack: error.stack, data: error.data});
             res.send("True");
         }
