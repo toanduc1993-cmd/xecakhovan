@@ -329,6 +329,7 @@ const commands = {
             })
         } catch (error) {
             console.log(error);
+            db.log('system', error.message, `telegram.api.error`, {stack: error.stack, data: data, query});
             answer_callback(token, {callback_query_id: query.id, text: error.message});
         }
     },
