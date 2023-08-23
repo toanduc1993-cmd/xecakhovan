@@ -9,10 +9,13 @@ async function send_command(token, command, message){
         const response = await axios.post(`https://api.telegram.org/bot${token}/${command}`, message);
         return response.data;
     } catch (error) {
-        console.log(`https://api.telegram.org/bot${token}/${command}`)
-        console.log(error.message, error.response);
-        console.log(message);
-        //throw error;
+        let err = new Error(error.message);
+        err.data = {
+            command,
+            message,
+            response: error.response ? error.response.data : {}
+        }
+        throw err;
     }
 }
 
@@ -383,42 +386,51 @@ const commands = {
 var ctrl = {
     listen,
     callback: async (req, res, next) => {
-        let Settings = req.db.getModel('res.setting');
-        let callback_token = await Settings.readStr('sys.telegram.callback_token');
-        if (req.params.token != callback_token){
-            return res.send('');
-        }
+        let cat = 'api';
+        try {
+            let Settings = req.db.getModel('res.setting');
+            let callback_token = await Settings.readStr('sys.telegram.callback_token');
+            if (req.params.token != callback_token){
+                return res.send('');
+            }
 
-        let token = await Settings.readStr('sys.telegram.token');
-        if (req.body.message){
-            let message = req.body.message;
-            if (message.entities && Array.isArray(message.entities)){
-                for(let entity of req.body.message.entities){
-                    if (entity.type == 'bot_command'){
-                        let matches = message.text.substr(entity.offset, entity.length).match(/\/([a-z0-9_A-Z]{1,32})/);
-                        if (Array.isArray(matches) && matches[1]){
-                            let cmd = matches[1];
-                            if (commands[cmd]){
-                                commands[cmd](token, message, req);
+            let token = await Settings.readStr('sys.telegram.token');
+            if (req.body.message){
+                let message = req.body.message;
+                if (message.entities && Array.isArray(message.entities)){
+                    for(let entity of req.body.message.entities){
+                        if (entity.type == 'bot_command'){
+                            let matches = message.text.substr(entity.offset, entity.length).match(/\/([a-z0-9_A-Z]{1,32})/);
+                            if (Array.isArray(matches) && matches[1]){
+                                let cmd = matches[1];
+                                cat += "." + cmd;
+                                if (commands[cmd]){
+                                    commands[cmd](token, message, req);
+                                }
                             }
                         }
                     }
+                }else{
+                    handle_message(req, token, message);
                 }
-            }else{
-                handle_message(req, token, message);
+            }else if (req.body.callback_query){
+                //handle button click.
+                let query = req.body.callback_query;
+                let data = query.data.split('|');
+                let cmd = data.shift();
+                if (commands[cmd]){
+                    cat += "." + cmd;
+                    commands[cmd](token, req.db, query, data);
+                }else{
+                    cat += ".answer-callback";
+                    answer_callback(token, {callback_query_id: query.id});
+                }
             }
-        }else if (req.body.callback_query){
-            //handle button click.
-            let query = req.body.callback_query;
-            let data = query.data.split('|');
-            let cmd = data.shift();
-            if (commands[cmd]){
-                commands[cmd](token, req.db, query, data);
-            }else{
-                answer_callback(token, {callback_query_id: query.id});
-            }
+            res.send("True");
+        } catch (error) {
+            req.db.log('system', error.message, `telegram.${cat}.error`, {stack: error.stack, data: error.data});
+            res.send("True");
         }
-        res.send("True");
     }
 };
 
