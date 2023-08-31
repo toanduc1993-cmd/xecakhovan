@@ -9,6 +9,7 @@ block subheader
         | Thêm
       search-box(model=modelId, v-model="domains", 
         :search-fields="search_fields", 
+        :custom-fields="customFields",
         ref="searchbox")
     .kt-subheader__toolbar
       .kt-subheader__wrapper
@@ -95,6 +96,13 @@ block script
           get_columns: false,
         },
         domains: [],
+        customFields: [
+          {
+            label: 'Ngày hết hạn', ops: ['>', '<', '=', '>=', '<='], operator: '>=', value: new Date(), ops_type: 'date',
+            domains: [],
+            field: 'expires_date'
+          }
+        ],
         search_fields: ['sale_promo.name', 'owner.name'],
         modelId: '#{modelId}',
         modal: {
