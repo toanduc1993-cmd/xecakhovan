@@ -251,8 +251,7 @@ ctrl.print_post = async function(req, res, next){
     try {
         let payload = req.body;
         req._usage_object.action = `[${payload.model}]`;
-        req._usage_object.info.format = payload.format;
-        req._usage_object.info.template = payload.template;
+        req._usage_object.info.body = payload;
         
         const Model = req.db.getModel(payload.model, {user: req.user});
         let method = payload.method || 'read';
