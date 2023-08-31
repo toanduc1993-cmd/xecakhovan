@@ -2370,13 +2370,20 @@ class WhInventory extends Model {
         const PLine = this.db.getModel('pu.order.line');
         const SO = this.db.getModel('sale.order', this.context);
         const SLine = this.db.getModel('sale.order.line');
+
+        const _customers = {};
         for(let inv of inventories){
             let buyer = await this.buyers().first([['wh_inventory_buyer.id', '=', inv.id]]);
             let customer = {};
             if (buyer){
-                customer = await Customer.findById(buyer.customer);
-                let addr = await Address.findById(customer.address).catch(e => {});
-                customer.address = addr ? addr.display_text : '';
+                if (_customers[buyer.customer]){
+                    customer = _customers[buyer.customer];
+                }else{
+                    customer = await Customer.findById(buyer.customer);
+                    let addr = await Address.findById(customer.address).catch(e => {});
+                    customer.address = addr ? addr.display_text : '';
+                    _customers[buyer.customer] = customer;
+                }
             }else{
                 customer = {};
             }
