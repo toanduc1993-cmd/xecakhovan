@@ -94,7 +94,9 @@ script.
           payment_method: 1,
           notes: '',
           owner: this.owner,
-          customer: this.customer},
+          customer: this.customer,
+          bank_account: 0,
+        },
       }
     },
     computed: {
@@ -159,6 +161,7 @@ script.
       load(customer, owner, order_id){
         this.model.amount = 0;
         this.model.notes = '';
+        this.model.bank_account = 0;
         this.lib.balance = 0;
         this.get_liabilities(customer, owner);
         this.get_orders(customer, owner, order_id);
