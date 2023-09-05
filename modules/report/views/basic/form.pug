@@ -33,6 +33,10 @@ block subheader
                   i.kt-nav__link-icon.fa.fa-edit
                   span.kt-nav__link-text Chỉnh sửa
               li.kt-nav__item
+                a.kt-nav__link(href='#', @click="edit_json")
+                  i.kt-nav__link-icon.fa.fa-edit
+                  span.kt-nav__link-text JSON
+              li.kt-nav__item
                 a.kt-nav__link(href='#', @click="_save(true)")
                   i.kt-nav__link-icon.fa.fa-save
                   span.kt-nav__link-text Save as copy
@@ -237,11 +241,23 @@ block main
           
         .modal-footer
           button.btn.btn-default(type='button', data-dismiss='modal') Đóng            
-  
+  #dledit.modal(data-backdrop='static', aria-hidden='false')
+    .modal-dialog.modal-xl
+      .modal-content
+        .modal-header
+          h5.modal-title Edit
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+          monaco(language="json", style="width: 100%; height: 600px", v-model="model_json", ref="jsonedit")
+
+        .modal-footer
+          button.btn.btn-primary(type='button', @click="_save_json(false)") Lưu
+          button.btn.btn-default(type='button', data-dismiss='modal') Đóng 
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   link(rel='stylesheet', href='/vendors/perfect-scrollbar/perfect-scrollbar.css')
   link(rel='stylesheet', href='/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.css')
+  link(rel='stylesheet', data-name="vs/editor/editor.main", href='/vendors/monaco/vs/editor/editor.main.css')
   style.
     .sidebar { max-height: 660px; position: relative; padding-right: 10px;}
     .form-group {margin-bottom: 0.5rem;}
@@ -261,6 +277,7 @@ block script
   script(src="/vendors/perfect-scrollbar/perfect-scrollbar.min.js")
   script(src="/themes/metronic/app/components.js")
   script(src="/themes/metronic/vendors/custom/vue/common.js")
+  include /components/monaco
   script.
     var cols = {
     }
@@ -310,6 +327,7 @@ block script
           timestamp: 'created_at',
           read_options: {},
         },
+        model_json: "{}",
         dlfield: {
           label: '', col: '', options: [],
         },
@@ -390,6 +408,15 @@ block script
         })
       },
       methods: {
+        edit_json(){
+          this.model_json = JSON.stringify(this.model, null, '  ');
+          $('#dledit').modal('show');
+          this.$refs.jsonedit.layout();
+        },
+        _save_json(){
+          this.model = JSON.parse(this.model_json);
+          this._save(false);
+        },
         print_field(item, field){
           let val = item[field.as];
 
