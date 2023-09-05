@@ -25,7 +25,7 @@ script(type="text/x-template", id="tpl-customer-payment")
             option(value="1") Chuyển khoản/UNC
             option(value="2") Tiền mặt
             option(value="3") Séc
-      .form-group.row
+      .form-group.row(v-show="model.payment_method == 1")
         label.col-md-2.col-form-label 
         .col-md-4
           
