@@ -48,6 +48,7 @@ block main
                         th(is="sorting-cell", title="Tên KH", field="customer_name", @sorting="data.sort")
                         th(is="sorting-cell", title="Mã KH", field="customer_code", @sorting="data.sort")
                         th(is="sorting-cell", title="Số tiền", field="amount", @sorting="data.sort").text-right
+                        th Tài khoản
                         th(is="sorting-cell", title="Ghi chú", field="notes", @sorting="data.sort")
                         th
                     tbody
@@ -58,7 +59,10 @@ block main
                         td {{item.customer_name}}
                         td {{item.customer_code}}
                         td.text-right {{$fn.format.number(item.amount)}}
+                        td 
+                          span(v-if="item.bank_account_number") {{item.bank_account_number}} {{item.bank_account_bank_name}}
                         td {{item.notes}}
+                        td {{item.created_at | datetime}}
     
   #dl_view.modal(data-backdrop='static', aria-hidden='false')
     .modal-dialog.modal-lg
@@ -114,11 +118,15 @@ block script
         search_fields: ['customer.name', 'customer.code'],
         domains: [['deleted', '=', false]],
         options: {
+          includes: ['bank_account'],
           joins: [
             {to: 'wh.customer', as: 'customer', by: 'customer'},
             {to: 'wh.storer', as: 'owner', by: 'owner'},
           ],
-          fields: ['*', 'customer.name', 'customer.code', 'customer.contact_number', 'owner.name']
+          fields: ['*', 'customer.name', 'customer.code', 'customer.contact_number', 'owner.name', 
+            'bank_account.number',
+            'bank_account.bank_name'
+          ]
         },
         customer: 0,
         dlview: {

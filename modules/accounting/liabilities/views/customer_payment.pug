@@ -25,6 +25,13 @@ script(type="text/x-template", id="tpl-customer-payment")
             option(value="1") Chuyển khoản/UNC
             option(value="2") Tiền mặt
             option(value="3") Séc
+      .form-group.row
+        label.col-md-2.col-form-label 
+        .col-md-4
+          
+        label.col-md-2.col-form-label Số tài khoản
+        .col-md-4
+          model-select(model="lia.bank.account", label="name", method="list", v-model="model.bank_account")
     .col-md-4
       .form-group
         textarea.form-control(rows="5", placeholder="Ghi chú", v-model="model.notes")

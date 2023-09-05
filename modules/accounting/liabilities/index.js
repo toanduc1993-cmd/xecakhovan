@@ -13,6 +13,7 @@ var root = {
     router: core.Router(),
     models: [
         'lia.so.status',
+        'lia.bank.account',
         'lia.customer.payment',
         'lia.customer.payment_detail',
         'lia.liabilities',
@@ -99,6 +100,9 @@ nav.register([
     {parent: 'root', id: 'lia-2', url: "#", text: 'Nhà cung cấp', p: p.VIEW, children: [
         {id: 'lia-customers', url: "lia-get", params: {folder: 'supplier', file: 'list'}, text: 'Danh sách nợ', p: p.VIEW},
         {id: 'lia-customers', url: "lia-get", params: {folder: 'supplier', file: 'payments'}, text: 'Phiếu thanh toán', p: p.PAYMENT},
+    ]},
+    {parent: 'root', id: 'lia-3', url: "#", text: 'Settings', p: p.MANAGE, children: [
+        {id: 'lia-banks', url: "lia-get", params: {folder: 'settings', file: 'bank_account'}, text: 'Tài khoản ngân hàng', p: p.MANAGE},
     ]},
     // {parent: 'root', id: 'sale-setting', url: "#", text: 'Cài đặt', p: p.MANAGE, children: [
     //         // {text: 'Lái Xe', id: 'tp-setting-driver', url: 'tp-get', params: {folder: 'settings', file: 'drivers'}},

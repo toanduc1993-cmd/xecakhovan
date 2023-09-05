@@ -48,3 +48,9 @@ CREATE TABLE tmp_supplier_product AS TABLE product_supplier_product;
 INSERT INTO product_supplier_product (product, supplier, price, updated_at, created_at)
 SELECT product, supplier, price, updated_at, created_at FROM tmp_supplier_product;
 ```
+
+next
+
+```bash
+node scripts/setup.js db --sync lia.bank.account lia.customer.payment lia.supplier.payment
+```
