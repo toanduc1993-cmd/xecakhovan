@@ -2363,7 +2363,14 @@ class WhInventory extends Model {
                 'source.name',
                 'destination.name',
                 'supplier.name', 'supplier.code', 'supplier.fullname',
-            ]
+                'polia.purchase_order',
+                'solia.sale_order'
+            ],
+            joins: [
+                {to: 'pu.liability', as: 'polia', by: 'id', column: 'inventory'},
+                {to: 'sale.liability', as: 'solia', by: 'id', column: 'inventory'}
+            ],
+            distinct_on: 'wh_inventory.id',
         });
         let rows = [];
         const PO = this.db.getModel('pu.order', this.context);
@@ -2394,14 +2401,14 @@ class WhInventory extends Model {
             }
             let order = {}, order_lines = [];
             try{
-                let polia = await POLia.first([['inventory', '=', inv.id]]);
-                if (polia){
-                    order = await PO.findById(polia.purchase_order);
+                //let polia = await POLia.first([['inventory', '=', inv.id]]);
+                if (inv.polia_purchase_order){
+                    order = await PO.findById(inv.polia_purchase_order);
                     order_lines = await PLine.search([['order_id', '=', order.id]]);
                 }else{
-                    let solia = await SaleLia.first([['inventory', '=', inv.id]]);
-                    if (solia){
-                        order = await SO.findById(solia.sale_order);
+                    //let solia = await SaleLia.first([['inventory', '=', inv.id]]);
+                    if (inv.solia_sale_order){
+                        order = await SO.findById(inv.solia_sale_order);
                         order_lines = await SLine.search([['order_id', '=', order.id]]);
                     }else{
                         let pomap = await POMap.first([['inventory', '=', inv.id]]);
