@@ -2372,10 +2372,15 @@ class WhInventory extends Model {
         const SLine = this.db.getModel('sale.order.line');
 
         const _customers = {};
+        const all_lines = await Line.search([['inventory', 'IN', inventories.map(i => i.id)]], {
+            includes: ['product', 'unit'],
+            fields: ['wh_inventory_line.*', 'product.code', 'product.name', 'unit.display_name', 'unit.rate', 'unit.factor'],
+            orderBy: ['receive_date', 'asc', 'ship_date', 'asc']
+        });
         for(let inv of inventories){
             let buyer = await this.buyers().first([['wh_inventory_buyer.id', '=', inv.id]]);
             let customer = {};
-            if (buyer){
+            if (buyer && buyer.customer > 0){
                 if (_customers[buyer.customer]){
                     customer = _customers[buyer.customer];
                 }else{
@@ -2415,12 +2420,13 @@ class WhInventory extends Model {
             }catch(e){
                 
             }
-            let lines = await Line.search([['inventory', '=', inv.id]], {
-                includes: ['product', 'unit'],
-                fields: ['wh_inventory_line.*', 'product.code', 'product.name', 'unit.display_name', 'unit.rate', 'unit.factor'],
-                orderBy: ['receive_date', 'asc', 'ship_date', 'asc']
-            });
-
+            
+            // let lines = await Line.search([['inventory', '=', inv.id]], {
+            //     includes: ['product', 'unit'],
+            //     fields: ['wh_inventory_line.*', 'product.code', 'product.name', 'unit.display_name', 'unit.rate', 'unit.factor'],
+            //     orderBy: ['receive_date', 'asc', 'ship_date', 'asc']
+            // });
+            let lines = all_lines.filter(l => l.inventory == inv.id);
             let date_indexes = {};
             function get_date_index(key, date){
                 if (!date_indexes[key]){
