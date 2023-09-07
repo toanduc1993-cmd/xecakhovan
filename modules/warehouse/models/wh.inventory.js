@@ -2363,33 +2363,52 @@ class WhInventory extends Model {
                 'source.name',
                 'destination.name',
                 'supplier.name', 'supplier.code', 'supplier.fullname',
-            ]
+                'polia.purchase_order',
+                'solia.sale_order'
+            ],
+            joins: [
+                {to: 'pu.liability', as: 'polia', by: 'id', column: 'inventory'},
+                {to: 'sale.liability', as: 'solia', by: 'id', column: 'inventory'}
+            ],
+            distinct_on: 'wh_inventory.id',
         });
         let rows = [];
         const PO = this.db.getModel('pu.order', this.context);
         const PLine = this.db.getModel('pu.order.line');
         const SO = this.db.getModel('sale.order', this.context);
         const SLine = this.db.getModel('sale.order.line');
+
+        const _customers = {};
+        const all_lines = await Line.search([['inventory', 'IN', inventories.map(i => i.id)]], {
+            includes: ['product', 'unit'],
+            fields: ['wh_inventory_line.*', 'product.code', 'product.name', 'unit.display_name', 'unit.rate', 'unit.factor'],
+            orderBy: ['receive_date', 'asc', 'ship_date', 'asc']
+        });
         for(let inv of inventories){
             let buyer = await this.buyers().first([['wh_inventory_buyer.id', '=', inv.id]]);
             let customer = {};
-            if (buyer){
-                customer = await Customer.findById(buyer.customer);
-                let addr = await Address.findById(customer.address).catch(e => {});
-                customer.address = addr ? addr.display_text : '';
+            if (buyer && buyer.customer > 0){
+                if (_customers[buyer.customer]){
+                    customer = _customers[buyer.customer];
+                }else{
+                    customer = await Customer.findById(buyer.customer);
+                    let addr = await Address.findById(customer.address).catch(e => {});
+                    customer.address = addr ? addr.display_text : '';
+                    _customers[buyer.customer] = customer;
+                }
             }else{
                 customer = {};
             }
             let order = {}, order_lines = [];
             try{
-                let polia = await POLia.first([['inventory', '=', inv.id]]);
-                if (polia){
-                    order = await PO.findById(polia.purchase_order);
+                //let polia = await POLia.first([['inventory', '=', inv.id]]);
+                if (inv.polia_purchase_order){
+                    order = await PO.findById(inv.polia_purchase_order);
                     order_lines = await PLine.search([['order_id', '=', order.id]]);
                 }else{
-                    let solia = await SaleLia.first([['inventory', '=', inv.id]]);
-                    if (solia){
-                        order = await SO.findById(solia.sale_order);
+                    //let solia = await SaleLia.first([['inventory', '=', inv.id]]);
+                    if (inv.solia_sale_order){
+                        order = await SO.findById(inv.solia_sale_order);
                         order_lines = await SLine.search([['order_id', '=', order.id]]);
                     }else{
                         let pomap = await POMap.first([['inventory', '=', inv.id]]);
@@ -2408,12 +2427,13 @@ class WhInventory extends Model {
             }catch(e){
                 
             }
-            let lines = await Line.search([['inventory', '=', inv.id]], {
-                includes: ['product', 'unit'],
-                fields: ['wh_inventory_line.*', 'product.code', 'product.name', 'unit.display_name', 'unit.rate', 'unit.factor'],
-                orderBy: ['receive_date', 'asc', 'ship_date', 'asc']
-            });
-
+            
+            // let lines = await Line.search([['inventory', '=', inv.id]], {
+            //     includes: ['product', 'unit'],
+            //     fields: ['wh_inventory_line.*', 'product.code', 'product.name', 'unit.display_name', 'unit.rate', 'unit.factor'],
+            //     orderBy: ['receive_date', 'asc', 'ship_date', 'asc']
+            // });
+            let lines = all_lines.filter(l => l.inventory == inv.id);
             let date_indexes = {};
             function get_date_index(key, date){
                 if (!date_indexes[key]){
