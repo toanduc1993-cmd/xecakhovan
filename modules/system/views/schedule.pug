@@ -97,7 +97,7 @@ block main
               el-date-picker.form-control(v-model="modal.form.start_date", type="datetime", placeholder="Chọn ngày", format="dd/MM/yyyy HH:mm")
             .form-group
               label Lịch chạy (cronjob string)
-              input.form-control(type='text', v-model="modal.form.cron_string")
+              input.form-control(type='text', v-model="modal.form.cron_string", :disabled="!modal.form.repeat")
             .alert.alert-secondary(role="alert")
               .alert-text 
                 pre 
@@ -179,9 +179,8 @@ block script
           }
         },
         _runonce: function(){
-          this.modal.form.repeat = false;
+          this.modal.form.repeat = !this.modal.form.repeat;
           this.modal.form.status = 1;
-          this._save();
         },
         _disable: function(){
           if (this.modal.form.status == 4){
