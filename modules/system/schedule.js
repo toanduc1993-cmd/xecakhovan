@@ -86,6 +86,10 @@ ctrl.run = function (app) {
                         let idx = task.task.indexOf(' ');
                         let script = task.task.substring(0, idx)
                         let args = task.task.substring(idx+1);
+                        if (!idx){
+                            script = task.task;
+                            args = "";
+                        }
                         let script_path = path.join(app.app_dir, 'modules', script);
                         if (script && fs.existsSync(script_path)){
                             task = await Schedule.findById(task.id, {_client, lock_update: true});
