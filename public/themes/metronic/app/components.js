@@ -1113,7 +1113,7 @@ Vue.component("date-picker", {
 
 Vue.component("datasource", {
   template: '<div ref="self"><slot v-bind:items="display_items" :onfilter="onfilter" :column="column" :meta="meta" :sort="sort" :toggle_all="toggle_all" :all_checked="all_checked"></slot>' + 
-  '<slot name="pager" :paging="paging" :read="read"><el-pagination layout="sizes, prev, pager, next" :total="paging.total" :current-page.sync="paging.page" :page-size.sync="paging.perpage" @current-change="page_change()" @size-change="page_change()"></el-pagination></slot>' + 
+  '<slot name="pager" :paging="paging" :read="read"><el-pagination layout="sizes, prev, pager, next, total" :total="paging.total" :current-page.sync="paging.page" :page-size.sync="paging.perpage" @current-change="page_change()" @size-change="page_change()"></el-pagination></slot>' + 
   '</div>',
   props: ['model', 'domains', 'options', 'perpage', 'url-read', 'method', 'readOnMount', 'onread'],
   data: function(){
