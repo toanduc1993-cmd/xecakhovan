@@ -50,7 +50,8 @@ block main
                         th(is="sorting-cell", title="Số tiền", field="amount", @sorting="data.sort").text-right
                         th Tài khoản
                         th(is="sorting-cell", title="Ghi chú", field="notes", @sorting="data.sort")
-                        th
+                        th Ngày chứng từ
+                        th Ngày tạo
                     tbody
                       tr(v-for="item in data.items", :class="{'table-primary': item.selected}", @click="dlview_show(item)").pointer
                         td {{item.id}}
@@ -62,6 +63,7 @@ block main
                         td 
                           span(v-if="item.bank_account_number") {{item.bank_account_number}} {{item.bank_account_bank_name}}
                         td {{item.notes}}
+                        td {{item.effective_date | date}}
                         td {{item.created_at | datetime}}
     
   #dl_view.modal(data-backdrop='static', aria-hidden='false')
