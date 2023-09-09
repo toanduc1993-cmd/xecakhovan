@@ -150,6 +150,13 @@ class LiaFundTransfer extends Model {
         if (args.amount + remain_balance < total_used){
             args.amount = total_used - remain_balance;
         }
+        if (isNaN(remain_balance)){
+            remain_balance = 0;
+            this.db.log(this.user.username, 'Remain balance NaN', 'lia.customer.payment', unused);
+        }
+        if (isNaN(total_used)){
+            total_used = 0;
+        }
         //move all unsed balance to this payment notes.
         args.value = utils.round(args.amount + remain_balance - total_used, 2);
         args.deleted = false;
