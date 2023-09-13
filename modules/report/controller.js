@@ -84,7 +84,13 @@ ctrl.getData = async function(req, res, next){
         }
         if (Array.isArray(summary) && summary.length > 0){
             let sum_options = {
-                fields: data.options.fields.filter(f => summary.includes(f.as)).map(f => { f.func = "sum"; return f}),
+                fields: data.options.fields.filter(f => summary.includes(f.as)).map(f => { 
+                    if (f.func){
+                        return f;
+                    }
+                    f.func = "sum"; 
+                    return f
+                }),
                 joins:  data.options.joins,
                 orderBy: [],
             }
