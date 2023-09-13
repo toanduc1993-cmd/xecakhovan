@@ -122,6 +122,10 @@ block main
                             input(type="checkbox", v-model="item.selected")
                             span
                         td(v-for="f in display_fields", :class="col_class(item, f)") {{print_field(item, f)}}
+                      tr(v-if="data.meta.summary").table-warning.kt-font-bold
+                        td Sum
+                        td(v-for="f in display_fields").text-right {{print_summary(data.meta.summary, f)}}
+
   #dlfield.modal(data-backdrop='static', aria-hidden='false')
     .modal-dialog.modal-xl
       .modal-content
@@ -447,6 +451,13 @@ block script
             return numeral(val).format('0,0[.]00');
           }
           return val;
+        },
+        print_summary(item, field){
+          let val = item[field.as];
+          if (val !== undefined && val !== null){
+            return numeral(val).format('0,0');
+          }
+          return "";
         },
         col_class(item, field){
           let cls = {};
