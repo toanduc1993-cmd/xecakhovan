@@ -116,9 +116,7 @@ block main
                     input.form-control(type='text', v-model="modal.form.model", name="model", @change="load_fields")
                   .form-group
                     label Nhóm
-                    select.form-control(type='text', v-model="modal.form.category", name="category")
-                      each cat in categories
-                        option(value=cat.evalue) [#{cat.module}] #{cat.name}
+                    model-select(model="res.enum", label="text", method="printable", v-model="modal.form.category")
                   .form-group
                     label File mẫu
                     div
