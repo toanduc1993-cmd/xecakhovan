@@ -291,6 +291,7 @@ block script
           this.busy = true;
           var vm = this;
           var formData = new FormData(this.$refs.form);
+          formData.set("category", this.modal.form.category);
           formData.set("definition", JSON.stringify(this.modal.form.definition));
           this.$http.post('#{url("res-printable-save")}', formData, {headers: {
               'Content-Type': 'multipart/form-data'
