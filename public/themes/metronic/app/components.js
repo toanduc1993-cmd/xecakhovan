@@ -297,16 +297,19 @@ Vue.component('model-select', {
       }
   },
   mounted: function () {
-      this.remoteSearch();
+    this.remoteSearch();
   },
   watch: {
       value: function(val){
         if (this.multiple){
           this.val = val;
         }else{
-          var v = {};
-          v[this.valueKey] = val;
-          this.val = v;  
+          this.val = this.items.find(i => i[this.valueKey] == val);
+          if (!this.val){
+            var v = {};
+            v[this.valueKey] = val;
+            this.val = v;  
+          }
         }
       },
       domains: function(val){

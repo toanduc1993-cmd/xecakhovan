@@ -116,7 +116,7 @@ block main
                     input.form-control(type='text', v-model="modal.form.model", name="model", @change="load_fields")
                   .form-group
                     label Nhóm
-                    model-select(model="res.enum", label="text", method="printable", v-model="modal.form.category", name="category")
+                    model-select(model="res.enum", label="text", method="printable", v-model="modal.form.category")
                   .form-group
                     label File mẫu
                     div
@@ -274,6 +274,8 @@ block script
         edit: function(item){
           var vm = this;
           vm.$refs.form.reset();
+          //reset category neu khong thi dropdown se bi khong hien thi
+          this.modal.form.category = "";
           this.$http.post('#{url("common-model-read")}', {model: this.modelId, id: item.id}).then(function(res){
             this.modal.form = res.body.data;
             this.modal.title = "Cập nhật: " + this.modal.form.name;
