@@ -38,7 +38,7 @@
             if item.children && item.children.length
               - var chunk = 10
               if item.children.length > chunk
-                - var colnum = Math.floor(item.children.length / chunk); var size = colnum * 250; var i=0;
+                - var colnum = Math.ceil(item.children.length / chunk); var size = colnum * 250; var i=0;
                 .kt-menu__submenu.kt-menu__submenu--fixed.kt-menu__submenu--left(style="width:"+size+"px")
                   .kt-menu__subnav
                     ul.kt-menu__content
