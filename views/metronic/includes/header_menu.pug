@@ -36,23 +36,38 @@
               a.kt-menu__link(href=url(item.url, item.params))
                 span.kt-menu__link-text #{item.text}
             if item.children && item.children.length
-              .kt-menu__submenu.kt-menu__submenu--classic.kt-menu__submenu--left
-                ul.kt-menu__subnav
-                  each sub in item.children
-                    li.kt-menu__item(aria-haspopup='true')
-                      a.kt-menu__link(href=url(sub.url, sub.params))
-                        span.kt-menu__link-text #{sub.text}
-                        if sub.children && sub.children.length
-                          i.kt-menu__hor-arrow.la.la-angle-right
-                      if sub.children && sub.children.length
-                        .kt-menu__submenu.kt-menu__submenu--classic.kt-menu__submenu--right
-                          ul.kt-menu__subnav
-                            each sub2 in sub.children
+              - var chunk = 10
+              if item.children.length > chunk
+                - var colnum = Math.floor(item.children.length / chunk); var size = colnum * 250; var i=0;
+                .kt-menu__submenu.kt-menu__submenu--fixed.kt-menu__submenu--left(style="width:"+size+"px")
+                  .kt-menu__subnav
+                    ul.kt-menu__content
+                      while i < item.children.length
+                        li.kt-menu__item
+                          ul.kt-menu__inner
+                            each sub in item.children.slice(i, i+chunk)
                               li.kt-menu__item(aria-haspopup='true')
-                                a.kt-menu__link(href=url(sub2.url, sub2.params))
-                                  i.kt-menu__link-bullet.kt-menu__link-bullet--dot
-                                    span
-                                  span.kt-menu__link-text #{sub2.text}
+                                a.kt-menu__link(href=url(sub.url, sub.params))
+                                  span.kt-menu__link-text #{sub.text}
+                        - i += chunk
+              else
+                .kt-menu__submenu.kt-menu__submenu--classic.kt-menu__submenu--left
+                  ul.kt-menu__subnav
+                    each sub in item.children
+                      li.kt-menu__item(aria-haspopup='true')
+                        a.kt-menu__link(href=url(sub.url, sub.params))
+                          span.kt-menu__link-text #{sub.text}
+                          if sub.children && sub.children.length
+                            i.kt-menu__hor-arrow.la.la-angle-right
+                        if sub.children && sub.children.length
+                          .kt-menu__submenu.kt-menu__submenu--classic.kt-menu__submenu--right
+                            ul.kt-menu__subnav
+                              each sub2 in sub.children
+                                li.kt-menu__item(aria-haspopup='true')
+                                  a.kt-menu__link(href=url(sub2.url, sub2.params))
+                                    i.kt-menu__link-bullet.kt-menu__link-bullet--dot
+                                      span
+                                    span.kt-menu__link-text #{sub2.text}
     
   // end:: Header Menu
   // begin:: Header Topbar
