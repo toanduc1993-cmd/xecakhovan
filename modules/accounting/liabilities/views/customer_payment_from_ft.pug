@@ -1,0 +1,245 @@
+script(type="text/x-template", id="tpl-customer-payment-ft")
+  div.row
+    .col-md-8 
+      .form-group.row
+        label.col-md-2.col-form-label Ngày chứng từ
+        .col
+          date-picker(type='text', v-model="model.effective_date")
+      .form-group.row
+        label.col-md-2.col-form-label Thu từ khách 
+        .col
+          cleave.form-control.text-right(numeral="true", vnstyle="true", v-model.number="model.amount", @input="amount_change")
+      .form-group.row
+        label.col-md-2.col-form-label Số tài khoản
+        .col
+          model-select(model="lia.bank.account", label="name", method="list", v-model="model.bank_account")
+      .form-group.row
+        label.col-md-2.col-form-label Số FT
+        .col
+          input.form-control(v-model="model.bank_ft")
+      .form-group.row
+        label.col-md-2.col-form-label Tìm đơn hàng
+        .col
+          model-search(model="sale.liability", :args="argsLia" label="sale_order_code", @change="add_order")
+    .col-md-4
+      .form-group
+        textarea.form-control(rows="5", placeholder="Ghi chú", v-model="model.notes")
+
+    .col-md-12.my-datatable
+        table.table.table-striped.table-hover
+          thead.my-datatable__head
+            tr.heading(role='row')
+              th Mã Đơn 
+              th PCN
+              th Ngày chứng từ
+              th.text-right Cần thu
+              th.text-right Còn cần thu
+              th.text-right Tiền thu
+          tbody
+            tr(v-for="item in orders", :class="{'table-primary': item.selected}")
+              td {{item.sale_order_code}}
+              td {{item.lia_code}}
+              td {{item.effective_date | date}}
+              td.text-right {{item.total_receivable | number}}
+              td.text-right {{item.remain | number}}
+              td.text-right {{item.amount | number}}
+              //- cleave(numeral="true", vnstyle="true", v-model.number="item.amount").text-right
+            tr
+              td(colspan=5) 
+                strong Tổng trả đơn hàng
+              td.text-right 
+                strong {{total_pay | number}}
+            tr
+              td(colspan=5)
+                strong Còn lại
+              td.text-right 
+                strong {{ remain | number}}
+script.
+  Vue.component('customer-payment-ft', {
+    template: '#tpl-customer-payment-ft',
+    props: {
+      customer: {type: Number},
+      owner: {type: Number},
+    },
+    data: function(){
+      return {
+        options: {
+          orderBy: 'created_at ASC'
+        },
+        orders: [],
+        lib: {liabilities: 0},
+        selected_order: null,
+        model: {
+          effective_date: new Date(),
+          amount: 0, 
+          payment_method: 1,
+          notes: '',
+          owner: this.owner,
+          customer: this.customer,
+          bank_account: 0,
+          bank_ft: '',
+        },
+      }
+    },
+    computed: {
+      add_to_balance(){
+        if (this.lib.balance > this.total_pay){
+          return this.model.amount;
+        }
+        let remain = this.model.amount + this.lib.balance - this.total_pay;
+        return remain > 0 ? remain : 0;
+      },
+      remain(){
+        return this.model.amount - this.total_pay;
+      },
+      total_pay(){
+        return this.orders.reduce((prev, order) => {return prev + order.amount}, 0);
+      },
+      argsLia(){
+        return [
+          [
+            ['status', '=', 10], 
+            ['sale_order.code', 'ILIKE', '$query'],
+            ['effective_date', '<>', 'NULL']
+          ],
+          {
+            joins: [
+              {to: 'sale.order', as: 'sale_order', by: 'sale_order'}
+            ],
+            fields: ['*', 'sale_order.code', 'sale_order.customer'],
+            orderBy: ['id', 'asc']
+          }
+        ]
+      }
+    },
+    methods: {
+      add_order(order, b){
+        if (this.orders.find(o => o.id == order.id)){
+          return;
+        }
+        if (this.model.amount > 0 && this.remain <= 0){
+          toastr.error('Đã phân bổ hết');
+          return;
+        }
+        if (order.amount <= order.collected_amount){
+          toastr.info('Đã thu')
+          return;
+        }
+        //tinh toan so tien.
+
+        //tìm công nợ còn lại
+        this.orders.push({
+          id: order.id,
+          sale_order_code: order.sale_order_code,
+          lia_code: order.code,
+          total_receivable: order.amount,
+          received: order.collected_amount,
+          customer: order.sale_order_customer,
+          owner: order.owner,
+          effective_date: order.effective_date,
+          remain: $fn.round(order.amount - order.collected_amount, 2),
+          amount: 0,
+        });
+        this.selected_order = 0;
+        this.amount_change();
+      },
+      amount_change(){
+        //split amount to orders
+        let remain = parseFloat(this.model.amount);
+        for(let order of this.orders){
+          let need_to_pay = $fn.round(order.total_receivable - order.received, 2);
+          if (need_to_pay <= 0){
+            continue;
+          }
+          if (remain > need_to_pay){
+            order.amount = need_to_pay;
+            remain -= need_to_pay;
+          }else if (remain > 0){
+            order.amount = remain;
+            remain = 0;
+          }else{
+            order.amount = 0;
+          }
+        }
+      },
+      async pay(){
+        if (!this.model.bank_ft || !this.model.bank_account){
+          return toastr.error('Vui lòng chọn stk ngân hàng và số FT');
+        }
+        if (this.remain > 0){
+          toastr.error('Chưa phân bổ hết số tiền. Hãy chọn thêm đơn hàng.');
+          return;
+        }
+        for(let order of this.orders){
+          await this.$execute('lia.customer.payment', 'pay', [{
+            customer: order.customer,
+            owner: order.owner,
+            amount: order.amount,
+            effective_date: this.model.effective_date,
+            payment_method: 1, //bank
+            notes: this.model.notes,
+            bank_account: this.model.bank_account,
+            bank_ft: this.model.bank_ft,
+            orders: [order]
+          }]).then(res => {
+            if (res.body.ok){
+              toastr.success("Đã thanh toán " + order.amount + " cho " + order.sale_order_code);
+            }else{
+              toastr.error(res.body.message);
+            }
+          }).catch(res => {
+            toastr.error(res.body.message);
+          })
+        }
+        //fire event on complete
+        this.load();
+        this.$emit('pay-complete');
+      },
+      load(customer, owner){
+        this.orders = [];
+        this.model.amount = 0;
+        this.model.notes = '';
+        this.model.bank_account = 0;
+        this.model.bank_ft = '';
+      },
+      refresh(){
+        this.load(this.customer, this.owner);
+      },
+      get_liabilities(customer, owner){
+        this.$execute('lia.customer', 'liabilities', [customer, owner]).then(res => {
+          if (res.body.ok){
+            this.lib = res.body.result;
+            if (this.lib.balance > 0){
+              this.amount_change();
+            }
+          }
+        })
+      },
+      get_orders(query){
+        this.$execute('sale.liability', 'search', [
+            [['status', '=', 10], 
+             ['sale_order.code', 'ILKIE', query],
+             ['effective_date', '<>', 'NULL']],
+            {
+              joins: [
+                {to: 'sale.order', as: 'sale_order', by: 'sale_order'}],
+              orderBy: ['id', 'asc']
+            }
+          ]).then(res => {
+          if (res.body.ok){
+            this.orders = res.body.result.map(r => {
+              r.total_receivable = r.amount;
+              r.received = r.collected_amount;
+              r.remain = r.amount - r.collected_amount;
+              r.amount = 0;
+              return r;
+            });
+
+            this.amount_change();
+          }
+        }).catch(res => {
+
+        })
+      }
+    }
+  })

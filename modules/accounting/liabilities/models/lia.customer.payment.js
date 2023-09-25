@@ -20,6 +20,7 @@ class LiaFundTransfer extends Model {
             effective_date: {datatype: DATATYPES.TIMESTAMPTZ, label: "Ngày chứng từ"},
             owner: {datatype: DATATYPES.INTEGER, required, label: "Chủ hàng", relationship: {model: 'wh.storer'}},
             bank_account: {datatype: DATATYPES.INTEGER, label: "Tài khoản Ngân hàng", relationship: {model: 'lia.bank.account'}},
+            bank_ft: {datatype: DATATYPES.STRING, label: "Số FT"},
         }, db);
     }
     permissions() {

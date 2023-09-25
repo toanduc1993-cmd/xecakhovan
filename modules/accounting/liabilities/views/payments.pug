@@ -62,6 +62,7 @@ block main
                         td.text-right {{$fn.format.number(item.amount)}}
                         td 
                           span(v-if="item.bank_account_number") {{item.bank_account_number}} {{item.bank_account_bank_name}}
+                          span(v-if="item.bank_ft") &nbsp;/ {{item.bank_ft}}
                         td {{item.notes}}
                         td {{item.effective_date | date}}
                         td {{item.created_at | datetime}}

@@ -462,8 +462,13 @@ Vue.component('model-search', {
         payload.args = JSON.parse(JSON.stringify(this.args));
         if (!payload.args[1]) {payload.args[1] = {limit: 25}}
         payload.args[1].q = query;
-        if (domains){
+        if (domains && domains.length > 0){
           payload.args[0] = domains;
+        }
+        for(let d of payload.args[0]){
+          if (d[2] == '$query'){
+            d[2] = query;
+          }
         }
       }
       this.$http.post(resources.EXECUTE, payload, {

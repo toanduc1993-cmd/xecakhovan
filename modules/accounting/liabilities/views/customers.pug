@@ -9,6 +9,7 @@ block subheader
       button.btn.btn-primary(@click="search") Xem
     .kt-subheader__toolbar
       .kt-subheader__wrapper
+        button.btn.btn-primary(@click="dlpayment_show_ft") Thanh toán
         .dropdown.dropdown-inline()
           a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
             | Actions
@@ -90,6 +91,19 @@ block main
         .modal-footer
           button.btn.btn-success(type='button', @click="dlpayment_pay") Thanh toán
           button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+  //- thanh toán theo sao kê
+  #dl_payment_from_ft.modal(data-backdrop='static', aria-hidden='false')
+    .modal-dialog.modal-xl
+      .modal-content
+        .modal-header
+          h5.modal-title Thanh toán từ sao kê
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+          customer-payment-ft(:customer="customer", :owner="current.owner", ref="dlpayment_ft")          
+        .modal-footer
+          button.btn.btn-success(type='button', @click="dlpayment_ft_pay") Thanh toán
+          button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+  
   #dl_return_payment.modal(data-backdrop='static', aria-hidden='false')
     .modal-dialog.modal-xl
       .modal-content
@@ -112,6 +126,7 @@ block script
   script(src="/themes/metronic/vendors/custom/vue/common.js")
   include ./customer
   include ./customer_payment
+  include ./customer_payment_from_ft
   include ./return_payment
   script.
     var templateModel = { };
@@ -164,6 +179,12 @@ block script
           this.customer = item.customer;
           $('#dl_payment').modal('show');
           this.$refs.dlpayment.load(item.customer, item.owner);
+        },
+        dlpayment_show_ft(){
+          $('#dl_payment_from_ft').modal('show');
+        },
+        dlpayment_ft_pay(){
+          this.$refs.dlpayment_ft.pay();
         },
         search: function(){
           this.$refs.datasource.read();
