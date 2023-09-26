@@ -5,7 +5,7 @@ block vars
 block subheader
   #kt_subheader.kt-subheader.kt-grid__item
     .kt-subheader__main
-      search-box(model=modelId, v-model="domains", :search-fields="search_fields", ref="searchbox")
+      search-box(model=modelId, v-model="domains", :search-fields="search_fields", ref="searchbox", daterange='created_at')
       button.btn.btn-primary(@click="search") Xem
     .kt-subheader__toolbar
       .kt-subheader__wrapper
