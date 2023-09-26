@@ -20,7 +20,7 @@ script(type="text/x-template", id="tpl-customer-payment-ft")
       .form-group.row
         label.col-md-2.col-form-label Tìm đơn hàng
         .col
-          model-search(model="sale.liability", :args="argsLia" label="sale_order_code", @change="add_order")
+          model-search(model="sale.liability", :args="argsLia", :map-result="map_result", label="label", @change="add_order")
     .col-md-4
       .form-group
         textarea.form-control(rows="5", placeholder="Ghi chú", v-model="model.notes")
@@ -118,6 +118,10 @@ script.
       }
     },
     methods: {
+      map_result(e){
+        e.label = `${e.sale_order_code} / ${e.code} / ${e.amount}` 
+        return e;
+      },
       add_order(order, b){
         if (!order){
           return;

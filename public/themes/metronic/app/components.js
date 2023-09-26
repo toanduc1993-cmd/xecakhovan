@@ -397,6 +397,7 @@ Vue.component('model-search', {
     domains: {default: []},
     args: {type: Array, default: []},
     multiple: {type: Boolean, default: false},
+    mapResult: {},
   },
   data: function () {
     var val = {};
@@ -479,7 +480,11 @@ Vue.component('model-search', {
           vm.req = req;
       }}).then(function (res) {
         if (res.body.ok){
-          vm.items = res.body.result;
+          if (vm.mapResult){
+            vm.items = res.body.result.map(vm.mapResult)
+          }else{
+            vm.items = res.body.result;
+          }
         }else{
           vm.items = [];
         }
