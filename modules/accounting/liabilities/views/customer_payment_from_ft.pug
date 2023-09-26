@@ -35,6 +35,7 @@ script(type="text/x-template", id="tpl-customer-payment-ft")
               th.text-right Cần thu
               th.text-right Còn cần thu
               th.text-right Tiền thu
+              th
           tbody
             tr(v-for="item in orders", :class="{'table-primary': item.selected}")
               td {{item.sale_order_code}}
@@ -43,17 +44,21 @@ script(type="text/x-template", id="tpl-customer-payment-ft")
               td.text-right {{item.total_receivable | number}}
               td.text-right {{item.remain | number}}
               td.text-right {{item.amount | number}}
+              td 
+                a(href="javascript:;", @click="remove(item)") Xóa
               //- cleave(numeral="true", vnstyle="true", v-model.number="item.amount").text-right
             tr
               td(colspan=5) 
                 strong Tổng trả đơn hàng
               td.text-right 
                 strong {{total_pay | number}}
+              td
             tr
               td(colspan=5)
                 strong Còn lại
               td.text-right 
                 strong {{ remain | number}}
+              td
 script.
   Vue.component('customer-payment-ft', {
     template: '#tpl-customer-payment-ft',
@@ -114,6 +119,9 @@ script.
     },
     methods: {
       add_order(order, b){
+        if (!order){
+          return;
+        }
         if (this.orders.find(o => o.id == order.id)){
           return;
         }
@@ -141,6 +149,10 @@ script.
           amount: 0,
         });
         this.selected_order = 0;
+        this.amount_change();
+      },
+      remove(order){
+        this.orders = this.orders.filter(o => o.id != order.id);
         this.amount_change();
       },
       amount_change(){

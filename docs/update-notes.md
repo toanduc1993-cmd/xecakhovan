@@ -54,3 +54,10 @@ next
 ```bash
 node scripts/setup.js db --sync lia.bank.account lia.customer.payment lia.supplier.payment
 ```
+
+
+## Phiếu thu từ sao kê
+
+```bash
+node scripts/setup.js db --sync lia.customer.payment
+```
