@@ -21,6 +21,7 @@ class LiaFundTransfer extends Model {
             owner: {datatype: DATATYPES.INTEGER, required, label: "Chủ hàng", relationship: {model: 'wh.storer'}},
             bank_account: {datatype: DATATYPES.INTEGER, label: "Tài khoản Ngân hàng", relationship: {model: 'lia.bank.account'}},
             bank_ft: {datatype: DATATYPES.STRING, label: "Số FT"},
+            created_by: {datatype: DATATYPES.STRING, label: "Người tạo"},
         }, db);
     }
     permissions() {
@@ -49,6 +50,7 @@ class LiaFundTransfer extends Model {
         if (!args.id){
             const Sequence = this.db.getModel('res.sequence');
             args.code = await Sequence.gen('lia.customer.payment', args);
+            args.created_by = this.user ? this.user.username : null;
         }
         return this._write(args, options);
     }
