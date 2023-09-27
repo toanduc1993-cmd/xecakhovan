@@ -58,6 +58,8 @@ node scripts/setup.js db --sync lia.bank.account lia.customer.payment lia.suppli
 
 ## Phiếu thu từ sao kê
 
+v1.2.48
+
 ```bash
 node scripts/setup.js db --sync lia.customer.payment
 ```
