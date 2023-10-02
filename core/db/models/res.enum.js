@@ -29,7 +29,7 @@ class ResourceEnum extends Model {
         let list = await this.search([['category', '=', this.categories.PRINTABLE]]);
         return list.map(item => {
             return {
-                id: item.id,
+                id: item.evalue,
                 text: `[${item.module}] ${item.name}`
             }
         })
