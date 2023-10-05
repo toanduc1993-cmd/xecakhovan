@@ -92,9 +92,8 @@ class SaleLiability extends Model {
             values: [id, amount]
         })
         let row = rs.rows[0];
-        if (row.collected_amount > row.amount){
-            throw new Error('Không thể thanh toán nhiều hơn số còn nợ');
-        }else if (row.collected_amount == row.amount){
+        //cho pheps thanh toan nhieu hon
+        if (row.collected_amount >= row.amount){
             await this._write({id, status: status.PAID}, {_client: client});
         }
         if (row.collected_amount < 0){
