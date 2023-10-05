@@ -5,10 +5,10 @@ script(type="text/x-template", id="tpl-customer-payment-ft")
         label.col-md-2.col-form-label Ngày chứng từ
         .col
           date-picker(type='text', v-model="model.effective_date")
-      .form-group.row
-        label.col-md-2.col-form-label Thu từ khách 
-        .col
-          cleave.form-control.text-right(numeral="true", vnstyle="true", v-model.number="model.amount", @input="amount_change")
+      //- .form-group.row
+      //-   label.col-md-2.col-form-label Thu từ khách 
+      //-   .col
+      //-     cleave.form-control.text-right(numeral="true", vnstyle="true", v-model.number="model.amount", @input="amount_change")
       .form-group.row
         label.col-md-2.col-form-label Số tài khoản
         .col
@@ -43,21 +43,17 @@ script(type="text/x-template", id="tpl-customer-payment-ft")
               td {{item.effective_date | date}}
               td.text-right {{item.total_receivable | number}}
               td.text-right {{item.remain | number}}
-              td.text-right {{item.amount | number}}
+              td.editable
+                cleave(numeral="true", vnstyle="true", v-model.number="item.amount").text-right
               td 
                 a(href="javascript:;", @click="remove(item)") Xóa
-              //- cleave(numeral="true", vnstyle="true", v-model.number="item.amount").text-right
+                |  | 
+                a(href="javascript:;", @click="item.amount = item.remain") Thu đủ
             tr
               td(colspan=5) 
                 strong Tổng trả đơn hàng
               td.text-right 
                 strong {{total_pay | number}}
-              td
-            tr
-              td(colspan=5)
-                strong Còn lại
-              td.text-right 
-                strong {{ remain | number}}
               td
 script.
   Vue.component('customer-payment-ft', {
@@ -182,11 +178,8 @@ script.
         if (!this.model.bank_ft || !this.model.bank_account){
           return toastr.error('Vui lòng chọn stk ngân hàng và số FT');
         }
-        if (this.remain > 0){
-          toastr.error('Chưa phân bổ hết số tiền. Hãy chọn thêm đơn hàng.');
-          return;
-        }
         for(let order of this.orders){
+          if (order.amount <= 0) continue;
           await this.$execute('lia.customer.payment', 'pay', [{
             customer: order.customer,
             owner: order.owner,
