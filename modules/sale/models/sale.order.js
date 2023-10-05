@@ -308,11 +308,10 @@ class SaleOrder extends Model {
         })
         let r = rs.rows[0];
         core.current_app.logger.info({id, amount, result: r}, "increase sale.order payment");
+        //Cho phép thanh toán nhiều hơn giá trị đơn hàng.
         if (r.received < 0){
             throw new Error('Không thể thanh toán âm');
-        }else if (r.received > r.total_receivable){
-            throw new Error('Không thể thanh toán nhiều hơn giá trị đơn hàng');
-        }else if (r.received == r.total_receivable){
+        }else if (r.received >= r.total_receivable){
             await this._write({id, payment_status: payment_status.COMPLETED}, {_client: client});
         }else if (r.received > 0){
             await this._write({id, payment_status: payment_status.PARTIALLY_PAID}, {_client: client});
