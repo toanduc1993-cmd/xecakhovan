@@ -33,6 +33,7 @@ class LiaFundTransfer extends Model {
             cancel: auth.PAYMENT_CANCEL,
             pay_order: auth.PAYMENT,
             pay_order_back: auth.PAYMENT,
+            search_orders: auth.PAYMENT,
         }
     }
 
@@ -242,6 +243,32 @@ class LiaFundTransfer extends Model {
         }
     }
 
+
+    async search_orders(query, opts){
+        const sql = `SELECT 
+            t1.code as sale_order_code, 
+            t1.id as sale_order_id,
+            t1.customer as sale_order_customer,
+            t1.owner, 
+            COALESCE(t2.amount, t1.total_receivable - t1.received) as amount,
+            t2.id,
+            t2.code,
+            t2.effective_date,
+            t2.collected_amount
+        FROM sale_order t1 
+        LEFT JOIN sale_liability t2 ON t1.id = t2.sale_order
+        WHERE 
+            t1.total_receivable > t1.received 
+            AND (t2.id IS NULL OR (t2.effective_date IS NOT NULL AND t2.collected_amount < t2.amount))
+            AND t1.code ILIKE $1`
+        const result = await this.pool.query({
+            text: sql,
+            values: [`%${opts.q}%`]
+        });
+        return result.rows;
+    }
+
+
     /**
      * Thanh toán đặt cọc
      * @param {*} args 
@@ -255,9 +282,7 @@ class LiaFundTransfer extends Model {
             throw new Error('Đặt cọc phải lớn hơn 0');
         }
         let sale_order = await Order.findById(args.order_id);
-        if (args.amount > sale_order.total_receivable - sale_order.received){
-            throw new Error('Không thể đặt cọc nhiều hơn giá trị đơn hàng');
-        }
+        //cho phep dat coc nhieu hon don hang.
         if (sale_order._status.prepaid !== true){
             throw new Error('Không thể đặt cọc ở trạng thái ' + sale_order._status.text);
         }

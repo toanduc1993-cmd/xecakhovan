@@ -20,7 +20,7 @@ script(type="text/x-template", id="tpl-customer-payment-ft")
       .form-group.row
         label.col-md-2.col-form-label Tìm đơn hàng
         .col
-          model-search(model="sale.liability", :args="argsLia", :map-result="map_result", label="label", @change="add_order")
+          model-search(model="lia.customer.payment", method="search_orders", :map-result="map_result", label="label", @change="add_order")
     .col-md-4
       .form-group
         textarea.form-control(rows="5", placeholder="Ghi chú", v-model="model.notes")
@@ -39,7 +39,7 @@ script(type="text/x-template", id="tpl-customer-payment-ft")
           tbody
             tr(v-for="item in orders", :class="{'table-primary': item.selected}")
               td {{item.sale_order_code}}
-              td {{item.lia_code}}
+              td {{item.lia_code || '(Đặt cọc)'}}
               td {{item.effective_date | date}}
               td.text-right {{item.total_receivable | number}}
               td.text-right {{item.remain | number}}
@@ -98,24 +98,17 @@ script.
       },
       argsLia(){
         return [
-          [
-            ['status', '=', 10], 
-            ['sale_order.code', 'ILIKE', '$query'],
-            ['effective_date', '<>', 'NULL']
-          ],
-          {
-            joins: [
-              {to: 'sale.order', as: 'sale_order', by: 'sale_order'}
-            ],
-            fields: ['*', 'sale_order.code', 'sale_order.customer'],
-            orderBy: ['id', 'asc']
-          }
         ]
       }
     },
     methods: {
       map_result(e){
-        e.label = `${e.sale_order_code} / ${e.code} / ${e.amount}` 
+        if (!e.code){
+          e.label = `${e.sale_order_code} / - / ${$fn.format.number(e.amount)}`;
+          e.id = e.sale_order_code;
+        }else{
+          e.label = `${e.sale_order_code} / ${e.code} / ${$fn.format.number(e.amount)}` 
+        }
         return e;
       },
       add_order(order, b){
@@ -139,6 +132,7 @@ script.
         this.orders.push({
           id: order.id,
           sale_order_code: order.sale_order_code,
+          sale_order_id: order.sale_order_id,
           lia_code: order.code,
           total_receivable: order.amount,
           received: order.collected_amount,
@@ -179,25 +173,49 @@ script.
         }
         for(let order of this.orders){
           if (order.amount <= 0) continue;
-          await this.$execute('lia.customer.payment', 'pay', [{
-            customer: order.customer,
-            owner: order.owner,
-            amount: order.amount,
-            effective_date: this.model.effective_date,
-            payment_method: 1, //bank
-            notes: this.model.notes,
-            bank_account: this.model.bank_account,
-            bank_ft: this.model.bank_ft,
-            orders: [order]
-          }]).then(res => {
-            if (res.body.ok){
-              toastr.success("Đã thanh toán " + order.amount + " cho " + order.sale_order_code);
-            }else{
+          if (order.id == order.sale_order_code){
+            //đây là thanh toán đặt cọc
+            await this.$execute('lia.customer.payment', 'pay_order', [{
+              customer: order.customer,
+              owner: order.owner,
+              amount: order.amount,
+              order_id: order.sale_order_id,
+              effective_date: this.model.effective_date,
+              payment_method: 1, //bank
+              notes: this.model.notes,
+              bank_account: this.model.bank_account,
+              bank_ft: this.model.bank_ft,
+              orders: [order]
+            }]).then(res => {
+              if (res.body.ok){
+                toastr.success("Đã đặt cọc " + order.amount + " cho " + order.sale_order_code);
+              }else{
+                toastr.error(res.body.message);
+              }
+            }).catch(res => {
               toastr.error(res.body.message);
-            }
-          }).catch(res => {
-            toastr.error(res.body.message);
-          })
+            })
+          }else{
+            await this.$execute('lia.customer.payment', 'pay', [{
+              customer: order.customer,
+              owner: order.owner,
+              amount: order.amount,
+              effective_date: this.model.effective_date,
+              payment_method: 1, //bank
+              notes: this.model.notes,
+              bank_account: this.model.bank_account,
+              bank_ft: this.model.bank_ft,
+              orders: [order]
+            }]).then(res => {
+              if (res.body.ok){
+                toastr.success("Đã thanh toán " + order.amount + " cho " + order.sale_order_code);
+              }else{
+                toastr.error(res.body.message);
+              }
+            }).catch(res => {
+              toastr.error(res.body.message);
+            })
+          }
         }
         //fire event on complete
         this.load();
