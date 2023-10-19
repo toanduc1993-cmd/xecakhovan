@@ -168,6 +168,9 @@ class SaleOrder extends Model {
             }
         })
     }
+    prepaid_statuses(){
+        return Object.keys(status._properties).filter(s => status._properties[s].prepaid == true);
+    }
 
     async issue_types(){
         const Enum = this.db.getModel('res.enum');

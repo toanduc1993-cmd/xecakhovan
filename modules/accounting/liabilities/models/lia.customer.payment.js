@@ -245,6 +245,8 @@ class LiaFundTransfer extends Model {
 
 
     async search_orders(query, opts){
+        const Order = this.db.getModel('sale.order', this.context);
+        let statuses =  Order.prepaid_statuses();
         const sql = `SELECT 
             t1.code as sale_order_code, 
             t1.id as sale_order_id,
@@ -259,11 +261,11 @@ class LiaFundTransfer extends Model {
         LEFT JOIN sale_liability t2 ON t1.id = t2.sale_order
         WHERE 
             t1.total_receivable > t1.received 
-            AND (t2.id IS NULL OR (t2.effective_date IS NOT NULL AND t2.collected_amount < t2.amount))
+            AND (t1.status IN $2 OR (t2.effective_date IS NOT NULL AND t2.collected_amount < t2.amount))
             AND t1.code ILIKE $1`
         const result = await this.pool.query({
             text: sql,
-            values: [`%${opts.q}%`]
+            values: [`%${opts.q}%`, statuses]
         });
         return result.rows;
     }
