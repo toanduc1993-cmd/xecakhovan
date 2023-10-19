@@ -262,7 +262,8 @@ class LiaFundTransfer extends Model {
         WHERE 
             t1.total_receivable > t1.received 
             AND (t1.status = ANY($2) OR (t2.effective_date IS NOT NULL AND t2.collected_amount < t2.amount))
-            AND t1.code ILIKE $1`
+            AND t1.code ILIKE $1
+        LIMIT ${opts.limit || 25}`;
         const result = await this.pool.query({
             text: sql,
             values: [`%${opts.q}%`, statuses]
