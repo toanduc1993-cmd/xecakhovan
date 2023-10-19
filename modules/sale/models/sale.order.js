@@ -169,7 +169,7 @@ class SaleOrder extends Model {
         })
     }
     prepaid_statuses(){
-        return Object.keys(status._properties).filter(s => status._properties[s].prepaid == true);
+        return Object.keys(status._properties).filter(s => status._properties[s].prepaid == true).map(s => parseInt(s));
     }
 
     async issue_types(){
