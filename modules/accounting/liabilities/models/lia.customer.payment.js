@@ -321,7 +321,7 @@ class LiaFundTransfer extends Model {
             }, {_client});
             await _client.query("COMMIT");
             _client.emit('committed');
-            await this.db.log(this.user.username, 'Lập phiếu thu', 'lia.customer.pay', args, rs.id);
+            await this.db.log(this.user.username, 'Lập phiếu thu đặt cọc', 'lia.customer.pay', args, rs.id);
             return rs;
         } catch (e) {
             await _client.query("ROLLBACK");
