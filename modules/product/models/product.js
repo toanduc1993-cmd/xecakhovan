@@ -220,7 +220,8 @@ tsvector_update_trigger(tsv, 'public.vn', name);
         }else{
             const p = await this.findById(product);
             if (p.default_uom){
-                let du = await this.units().first([['id', '=', product.default_uom]]);
+                const Unit = this.db.getModel('res.unit');
+                let du = await Unit.first([['id', '=', product.default_uom]]);
                 if (du && du.factor == 1){
                     return du;
                 }
