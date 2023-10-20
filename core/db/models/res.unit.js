@@ -126,6 +126,7 @@ class ResourceUnit extends Model {
         let rs = await super.search(domains, options);
         for(let r of rs){
             r.name = r.display_name;
+            r.list_label =  r.display_name + " = "+r.factor+" ĐV cơ bản";
         }
         return rs;
     }

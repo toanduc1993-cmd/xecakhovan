@@ -86,7 +86,7 @@ ctrl.run = function (app) {
                         let idx = task.task.indexOf(' ');
                         let script = task.task.substring(0, idx)
                         let args = task.task.substring(idx+1);
-                        if (!idx){
+                        if (idx < 0){
                             script = task.task;
                             args = "";
                         }
