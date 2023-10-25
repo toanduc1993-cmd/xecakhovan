@@ -35,7 +35,12 @@ function escapeIdentifier(str) {
     return utils.escapeIdentifier(str);
 }
 
-const ALLOW_FUNCTIONS = ['max', 'min', 'sum', 'avg', 'count', 'date'];
+const ALLOW_FUNCTIONS = ['max', 'min', 'sum', 'avg', 'count', 'date',
+    'date_trunc_day', 
+    'date_trunc_month',
+    'date_trunc_week',
+    'date_trunc_year',
+];
 
 class Model extends EventEmitter {
     constructor(tableName, fields, db) {
@@ -320,7 +325,15 @@ class Model extends EventEmitter {
                         _f = this.tableName + "." + _f;
                     }
                     if (field.func && ALLOW_FUNCTIONS.includes(field.func.toLowerCase())) {
-                        _f = `${field.func}(${_f})`;
+                        switch (field.func.toLowerCase()){
+                            case 'date_trunc_day': _f = `DATE_TRUNC('Day', ${_f})`; break;
+                            case 'date_trunc_week': _f = `DATE_TRUNC('Week', ${_f})`; break;
+                            case 'date_trunc_month': _f = `DATE_TRUNC('Month', ${_f})`; break;
+                            case 'date_trunc_year': _f = `DATE_TRUNC('Year', ${_f})`; break;
+                            default:
+                                _f = `${field.func}(${_f})`;
+                            break;
+                        }
                     }
                     if (field.as) {
                         _f = _f + ' AS ' + utils.escapeAs(field.as);
