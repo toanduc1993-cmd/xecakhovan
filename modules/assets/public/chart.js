@@ -1,3 +1,5 @@
+const moment = require("moment");
+
 Vue.component('chart-pie', {
     template: '<div ref="chart"></div>',
     name: 'chartPie',
@@ -133,6 +135,7 @@ Vue.component('chart-plot', {
             y: this.config.y,
             seri: this.config.seri,
             report: this.config.report,
+            chartopts: {},
         };
     },
     mounted: function () {
@@ -201,7 +204,8 @@ Vue.component('chart-plot', {
                     },
                 },
             }
-            this.plot = $.plot(this.$refs.chart, [], _.merge(default_opts, this.config.chart));
+            this.chartopts = _.merge(default_opts, this.config.chart);
+            this.plot = $.plot(this.$refs.chart, [], this.chartopts);
         },
         async load_data() {
             if (this.busy) return;
@@ -226,7 +230,7 @@ Vue.component('chart-plot', {
                         data: [],
                     };
                     series[seri_name].data.push([
-                        moment(row[this.x]).valueOf(),
+                        this.chartopts.xaxis.mode == 'time' ? moment(row[this.x]).valueOf() : row[this.x],
                         parseInt(row[this.y]),
                     ]);
                 }
