@@ -174,7 +174,9 @@ Vue.component('chart-plot', {
                     min: 0,
                     tickFormatter: (n, axis, precision) => {
                         let steps = [
-                            [1000000, "M"],
+                            [1e12, "T"],
+                            [1e9, "B"],
+                            [1e6, "M"],
                             [1000, "k"],
                         ];
                         for (let step of steps) {
