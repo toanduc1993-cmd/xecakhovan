@@ -28,6 +28,14 @@ function RouteBuilder(prefix){
     this.DELETE = 4;
     this.PUT = 8;
 }
+
+RouteBuilder.export = function(){
+    return {
+        routes: _routes,
+        prefixes: _prefixes
+    }
+}
+
 RouteBuilder.prototype.register = function(name, path, method, handler){
     _routes[name] = path;
     _prefixes[name] = this.prefix;
