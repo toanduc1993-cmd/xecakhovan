@@ -2,7 +2,7 @@ node_modules/
 public/content/
 public/attachments/
 logs/
-assets/
+/assets/
 .vscode/
 test-lab/
 scripts/deploy.json
