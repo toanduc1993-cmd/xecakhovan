@@ -94,6 +94,7 @@ rt.get('rp-dashboard', '/dashboard', get({folder: 'visual', file: 'dashboard', a
 rt.build(root.router);
 nav.register([
     {parent: 'root', id: 'rp-reports', url: "rp-startpage", text: 'Báo cáo', p: p.VIEW},
+    {parent: 'root', id: 'rp-dashboard', url: "rp-dashboard", text: 'Dashboard', p: p.MANAGE},
     {parent: 'root', id: 'rp-visual', url: "rp-visual", text: 'Visual', p: p.MANAGE},
     // {parent: 'root', id: 'pu-setting', url: "#", text: 'Cài đặt', p: p.MANAGE, children: [
     //         {text: 'Định mức tồn kho', id: 'pu-setting-limit', url: 'pu-get', params: {folder: 'settings', file: 'limit'}},
