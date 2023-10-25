@@ -49,14 +49,15 @@ Vue.component('chart-pie', {
                     pie: {
                         show: true,
                         radius: 1,
+                        combine: {
+                            color: "#999",
+                            threshold: 0.01,
+                        },
                         label: {
                             show: true,
                             radius: 3 / 4,
                             formatter: this.labelFormatter,
                             threshold: 0.05, //an nhung muc < 5%
-                            combine: {
-                                threshold: 0.01,
-                            },
                             background: {
                                 opacity: 0.0,
                             },
@@ -72,7 +73,7 @@ Vue.component('chart-pie', {
                     },
                 },
             }
-            this.plot = $.plot(this.$refs.chart, [{ label: "no data", data: 0 }], Object.assign(default_opts, this.config.chart));
+            this.plot = $.plot(this.$refs.chart, [{ label: "no data", data: 0 }], _.merge(default_opts, this.config.chart));
         },
         async load_data() {
             if (this.busy) return;
@@ -198,7 +199,7 @@ Vue.component('chart-plot', {
                     },
                 },
             }
-            this.plot = $.plot(this.$refs.chart, [], Object.assign(default_opts, this.config.chart));
+            this.plot = $.plot(this.$refs.chart, [], _.merge(default_opts, this.config.chart));
         },
         async load_data() {
             if (this.busy) return;
