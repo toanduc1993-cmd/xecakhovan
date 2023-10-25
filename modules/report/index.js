@@ -13,6 +13,7 @@ var root = {
     router: core.Router(),
     models: [
         'rp.basic',
+        'rp.visual',
     ]
 };
 root.install = async function(db){
@@ -71,9 +72,29 @@ rt.get('rp-get', '/:folder/:file', function(req, res, next){
     }
 });
 
+function get(opts) {
+    return function (req, res, next) {
+        try {
+            req.required(...opts.auth);
+            let view;
+            if (opts.folder == '.'){
+                view = opts.file;
+            }else{
+                view = `${opts.folder}/${opts.file}`;
+            }
+            res.render(`report:${view}`, Object.assign({}, req.params));
+        } catch (error) {
+            next(error);
+        }
+    }
+}
+rt.get('rp-visual', '/visual', get({folder: 'visual', file: 'list', auth: [p.MANAGE]}));
+rt.get('rp-dashboard', '/dashboard', get({folder: 'visual', file: 'dashboard', auth: [p.VIEW]}));
+
 rt.build(root.router);
 nav.register([
-    {parent: 'root', id: 'rp-reports', url: "rp-startpage", text: 'Báo cáo', p: p.VIEW_ORDER},
+    {parent: 'root', id: 'rp-reports', url: "rp-startpage", text: 'Báo cáo', p: p.VIEW},
+    {parent: 'root', id: 'rp-visual', url: "rp-visual", text: 'Visual', p: p.MANAGE},
     // {parent: 'root', id: 'pu-setting', url: "#", text: 'Cài đặt', p: p.MANAGE, children: [
     //         {text: 'Định mức tồn kho', id: 'pu-setting-limit', url: 'pu-get', params: {folder: 'settings', file: 'limit'}},
     //     ]

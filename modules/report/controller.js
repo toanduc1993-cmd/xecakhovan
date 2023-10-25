@@ -35,8 +35,11 @@ ctrl.getData = async function(req, res, next){
         req.required(_actions.VIEW);
         let data = req.body;
         const Report = req.db.getModel('rp.basic', {user: req.user});
-        if (!req.allowTo(_actions.MANAGE)){
-            let report = await Report.findById(data.options.report_id);
+        if (!req.allowTo(_actions.MANAGE) || data.report_id){
+            let report = await Report.findById(data.report_id || data.options.report_id);
+            if (!report.read_options){
+                report.read_options = {};
+            }
             data.model = report.model;
             let options = {
                 fields: report.fields.filter(f => f.computed !== true && f.col),
@@ -50,6 +53,14 @@ ctrl.getData = async function(req, res, next){
             }
             if (options.groupby.length < 1){
                 delete options.groupby;
+            }
+            if (report.timestamp){
+                if (data.options.dates_start){
+                    data.domains.unshift([report.timestamp, '>=', data.options.dates_start]);
+                }
+                if (data.options.dates_end){
+                    data.domains.unshift([report.timestamp, '<=', data.options.dates_end]);
+                }
             }
             data.options = Object.assign({}, report.read_options, options);
         }
