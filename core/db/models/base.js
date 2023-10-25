@@ -35,7 +35,7 @@ function escapeIdentifier(str) {
     return utils.escapeIdentifier(str);
 }
 
-const ALLOW_FUNCTIONS = ['max', 'min', 'sum', 'avg', 'count'];
+const ALLOW_FUNCTIONS = ['max', 'min', 'sum', 'avg', 'count', 'date'];
 
 class Model extends EventEmitter {
     constructor(tableName, fields, db) {
