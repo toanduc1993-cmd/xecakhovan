@@ -69,6 +69,7 @@ rt.post('common-import', '/import', common.import);
 rt.post('common-read-file', '/import/read', [upload.single('file'), common.read_file]);
 rt.post('common-upload', '/upload', [upload.single('file'), common.upload]);
 rt.post('common-export-excel', '/export-excel', common.export_excel);
+rt.post('common-check-permission', '/check-permission', common.check_permision);
 
 const user = require('./users');
 rt.register('admin-users', '/users', rt.GET, user.list);

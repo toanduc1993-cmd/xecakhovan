@@ -5,6 +5,15 @@ const fs = require('fs-extra');
 const {AppError} = require('template-core/errors');
 
 var ctrl = {};
+ctrl.check_permision = async function (req, res, next) {
+    try {
+        let rs = {};
+        rs[req.body.permission] = req.allowTo(req.body.permission);
+        res.json(rs);
+    } catch (e) {
+        next(e)
+    }
+}
 ctrl.search = async function (req, res, next) {
     try {
         let data = req.body;
