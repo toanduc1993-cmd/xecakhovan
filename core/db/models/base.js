@@ -514,7 +514,7 @@ class Model extends EventEmitter {
             s = `COUNT(DISTINCT ${escapeIdentifier(options.distinct_on)})${over} AS total`;
         }
         //select field de tranh loi khi group by va co function
-        if (options.fields){
+        if (options.fields && options.groupby){
             let fields = options.fields.filter(f => (Array.isArray(options.groupby) && options.groupby.includes(f.as)) || options.groupby == f.as);
             if (fields.length > 0){
                 s += ', ' + this._create_select_fields({fields});
