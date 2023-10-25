@@ -1,5 +1,3 @@
-const moment = require("moment");
-
 Vue.component('chart-pie', {
     template: '<div ref="chart"></div>',
     name: 'chartPie',
