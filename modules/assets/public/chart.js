@@ -220,7 +220,7 @@ Vue.component('chart-plot', {
                 let raw = res.body.data;
                 let series = {};
                 for (let row of raw) {
-                    let seri_name = row[this.seri];
+                    let seri_name = row[this.seri] || this.seri;
                     series[seri_name] = series[seri_name] || {
                         label: seri_name,
                         data: [],
