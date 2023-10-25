@@ -1,0 +1,263 @@
+Vue.component('chart-pie', {
+    template: '<div ref="chart"></div>',
+    name: 'chartPie',
+    props: {
+        config: { type: Object },
+        options: { type: Object },
+        dates_start: {},
+        dates_end: {},
+        dates: {},
+        title: { type: String, default: "" },
+    },
+    data: function () {
+        return {
+            busy: false,
+            plot: null,
+            x: this.config.x,
+            y: this.config.y,
+            seri: this.config.seri,
+            report: this.config.report,
+        };
+    },
+    mounted: function () {
+        this.init();
+        this.load_data();
+    },
+    watch: {
+        dates_start: function () {
+            this.load_data();
+        },
+        dates_end: function () {
+            this.load_data();
+        },
+        config: function(){
+            this.load_data();
+        }
+    },
+    methods: {
+        labelFormatter(label, series) {
+            return (
+                "<div style='font-size:8pt; text-align:center; padding:2px; color:white; font-weight: bold'>" +
+                Math.round(series.percent) +
+                "%</div>"
+            );
+        },
+        init() {
+            let default_opts = {
+                series: {
+                    shadowSize: 0, // Drawing is faster without shadows
+                    pie: {
+                        show: true,
+                        radius: 1,
+                        label: {
+                            show: true,
+                            radius: 3 / 4,
+                            formatter: this.labelFormatter,
+                            threshold: 0.05, //an nhung muc < 5%
+                            combine: {
+                                threshold: 0.01,
+                            },
+                            background: {
+                                opacity: 0.0,
+                            },
+                        },
+                    },
+                },
+                grid: { hoverable: true },
+                legend: { show: true },
+                tooltip: {
+                    show: true,
+                    content: (a, b, c) => {
+                        return "<strong>" + c.toLocaleString() + "</strong> - " + a;
+                    },
+                },
+            }
+            this.plot = $.plot(this.$refs.chart, [{ label: "no data", data: 0 }], Object.assign(default_opts, this.config.chart));
+        },
+        async load_data() {
+            if (this.busy) return;
+            this.busy = true;
+            let domains = [];
+            this.$http.post(Route.url('rp-data'), {
+                report_id: this.report,
+                fetchall: true,
+                domains,
+                options: {
+                    dates_start: this.dates_start,
+                    dates_end: this.dates_end,
+                }
+            }).then(function (res) {
+                this.busy = false;
+                let raw = res.body.data;
+                let series = {};
+                let total = raw.reduce((prev, item) => {
+                    return prev + parseFloat(item[this.y]);
+                }, 0);
+                if (total > 0) {
+                    for (let row of raw) {
+                        let seri_name = row[this.seri];
+                        series[seri_name] = series[seri_name] || {
+                            label: seri_name,
+                            data: row[this.y],
+                        };
+                        //series[seri_name].data = (row[this.y] / total).toFixed(2);
+                    }
+                }
+                this.plot.setData(Object.values(series));
+                this.plot.setupGrid();
+                this.plot.draw();
+            }).catch(function (res) {
+
+            });
+        },
+    },
+})
+
+Vue.component('chart-plot', {
+    template: '<div ref="chart"></div>',
+    name: 'chartPlot',
+    props: {
+        config: { type: Object },
+        options: { type: Object },
+        dates_start: {},
+        dates_end: {},
+        dates: {},
+        title: { type: String, default: "" },
+    },
+    data: function () {
+        return {
+            busy: false,
+            plot: null,
+            x: this.config.timeseries || this.config.x,
+            y: this.config.y,
+            seri: this.config.seri,
+            report: this.config.report,
+        };
+    },
+    mounted: function () {
+        this.init();
+        this.load_data();
+    },
+    watch: {
+        dates_start: function () {
+            this.load_data();
+        },
+        dates_end: function () {
+            this.load_data();
+        },
+        config: function(){
+            this.load_data();
+        }
+    },
+    methods: {
+        labelFormatter(label, series) {
+            return (
+                "<div style='font-size:8pt; text-align:center; padding:2px; color:white; font-weight: bold'>" +
+                Math.round(series.percent) +
+                "%</div>"
+            );
+        },
+        init() {
+            let default_opts = {
+                series: {
+                    stack: this.config.stack || false,
+                    lines: {
+                        show: true,
+                        fill: this.config.fill_line || false,
+                    },
+                    shadowSize: 0, // Drawing is faster without shadows
+                },
+                grid: { hoverable: true },
+                legend: { position: "nw" },
+                yaxis: {
+                    min: 0,
+                    tickFormatter: (n, axis, precision) => {
+                        let steps = [
+                            [1000000, "M"],
+                            [1000, "k"],
+                        ];
+                        for (let step of steps) {
+                            if (n >= step[0]) {
+                                return (n / step[0]).toFixed(1) + step[1];
+                            }
+                        }
+                        return n;
+                    },
+                },
+                xaxis: {
+                    mode: "time",
+                    minTickSize: [1, "second"],
+                    timezone: "browser",
+                },
+                tooltip: {
+                    show: true,
+                    content: (a, b, c) => {
+                        return (
+                            "<strong>" + c.toLocaleString() + "</strong> - " + a + " <br/> %x"
+                        );
+                    },
+                },
+            }
+            this.plot = $.plot(this.$refs.chart, [], Object.assign(default_opts, this.config.chart));
+        },
+        async load_data() {
+            if (this.busy) return;
+            this.busy = true;
+            let domains = [];
+            this.$http.post(Route.url('rp-data'), {
+                report_id: this.report,
+                fetchall: true,
+                domains,
+                options: {
+                    dates_start: this.dates_start,
+                    dates_end: this.dates_end,
+                }
+            }).then(function (res) {
+                this.busy = false;
+                let raw = res.body.data;
+                let series = {};
+                for (let row of raw) {
+                    let seri_name = row[this.seri];
+                    series[seri_name] = series[seri_name] || {
+                        label: seri_name,
+                        data: [],
+                    };
+                    series[seri_name].data.push([
+                        moment(row[this.x]).valueOf(),
+                        parseInt(row[this.y]),
+                    ]);
+                }
+
+                //set gia tri = 0 neu bi thieu voi time series
+                if (this.config.timeseries){
+                    let series_keys = Object.keys(series);
+                    let start_key = moment(this.dates_start).startOf("day").valueOf();
+                    let end_key = moment(this.dates_end).valueOf();
+                    let one_day = moment.duration(1, "days").as("milliseconds");
+                    let day_count = Math.round((end_key - start_key) / one_day);
+                    let now = moment().valueOf();
+                    for (let s of series_keys) {
+                        let data = series[s].data;
+                        for (let i = 0; i <= day_count; i++) {
+                            let k = start_key + i * one_day;
+                            if (k > now) {
+                                break;
+                            }
+                            if (!data.find((x) => x[0] == k)) {
+                                data.push([k, 0]);
+                            }
+                        }
+                        //sort data to make stack option works
+                        series[s].data = data.sort((a, b) => a[0] - b[0]);
+                    }
+                }
+
+                this.plot.setData(Object.values(series));
+                this.plot.setupGrid();
+                this.plot.draw();
+            }).catch(function (res) {
+
+            });
+        },
+    },
+})

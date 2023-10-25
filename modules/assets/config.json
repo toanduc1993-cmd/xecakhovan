@@ -1,0 +1,10 @@
+{
+    "vite": {
+        "entries": [
+            {"file": "src/shared.js", "name": "DAG"},
+            {"file": "src/chart.js", "name": "Chart"},
+            {"file": "src/code-editor.js", "name": "CodeEditor"}
+        ],
+        "name": "DAG"
+    }
+}
