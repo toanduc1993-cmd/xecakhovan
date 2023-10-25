@@ -12,24 +12,25 @@ block subheader
     
 block main
   .row(v-cloak)
-    .kt-portlet(v-for="w in visuals", :class="w.size")
-      .kt-portlet__head
-        .kt-portlet__head-label
-          h3.kt-portlet__head-title {{w.name}}
+    div(v-for="w in visuals", :class="w.size")
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title {{w.name}}
 
-        .kt-portlet__head-toolbar
-          .kt-portlet__head-actions
-            a.btn.btn-clean.btn-sm.btn-icon.btn-icon-md(href='javascript:;', @click="edit(w)", v-show="showEdit")
-              i.flaticon2-edit
-												
-      .kt-form
-        .kt-portlet__body
-          component(
-            :is="w.type",
-            :config="w.options",
-            :dates_start="dates.start",
-            :dates_end="dates.end",
-            style="width: 100%; height: 300px")
+          .kt-portlet__head-toolbar
+            .kt-portlet__head-actions
+              a.btn.btn-clean.btn-sm.btn-icon.btn-icon-md(href='javascript:;', @click="edit(w)", v-show="showEdit")
+                i.flaticon2-edit
+                          
+        .kt-form
+          .kt-portlet__body
+            component(
+              :is="w.type",
+              :config="w.options",
+              :dates_start="dates.start",
+              :dates_end="dates.end",
+              style="width: 100%; height: 300px")
 
     #form_modal.modal(data-backdrop='static', aria-hidden='false')
       .modal-dialog.modal-xl
