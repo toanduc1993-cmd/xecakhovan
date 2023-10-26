@@ -40,6 +40,9 @@ ctrl.getData = async function(req, res, next){
             if (!report.read_options){
                 report.read_options = {};
             }
+            if (data.report_id){
+                data.domains = data.domains.concat(report.domains);
+            }
             data.model = report.model;
             let options = {
                 fields: report.fields.filter(f => f.computed !== true && f.col),
