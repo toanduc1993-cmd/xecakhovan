@@ -9,6 +9,20 @@ block subheader
         | Thêm
 
 block main
+  .row(v-cloak)
+    div(v-for="w in visuals", :class="w.size")
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title {{w.name}}
+        .kt-form
+          .kt-portlet__body
+            component(
+              :is="w.type",
+              :config="w.options",
+              :dates_start="dates.start",
+              :dates_end="dates.end",
+              :style="style(w)")
   .row
     .col-md-12
       each group in groups
@@ -77,6 +91,10 @@ block script
   script(src="/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.js")
   script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
+  script(src="/vendors/flot/flot.bundle.min.js")
+  script(src="/vendors/flot/jquery.flot.time.min.js")
+  script(src="/vendors/flot/jquery.flot.tooltip.min.js")
+  script(src="/assets/common/chart.js")
   script(src="/themes/metronic/vendors/custom/vue/common.js")
   script.
     var templateModel = { };
@@ -91,6 +109,11 @@ block script
         modelId: '#{modelId}',
         perpage: 1000,
         items: [],
+        visuals: [],
+        dates: {
+            start: moment().add(-30, 'day').startOf('day').toDate(),
+            end: moment().endOf('day').toDate()
+        },
       },
       computed: {
       },
@@ -99,10 +122,30 @@ block script
       },
       mounted: function(){
         this.search();
+        this.search_visuals();
       },
       methods: {
+        //for visual
+        style(item){
+          return {
+            width: '100%',
+            height: item.options.height || '300px'
+          }
+        },
+        search_visuals: function(){
+          this.$http.post('#{url("common-model-search")}', {
+            model: 'rp.visual',
+            domains: [['dashboard', '=', 2]],
+            options: {
+                orderBy: 'ordering asc'
+            },
+            fetchall: true
+          }).then(function(res){
+            this.visuals = res.body.data;
+          });
+        },
+        //end visual
         rplist(data, group){
-          console.log(data, group);
           return data.filter(d => d.group_label == group);
         },
         search: function(){
