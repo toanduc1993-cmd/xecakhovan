@@ -874,7 +874,7 @@ Vue.component("party-input", {
 })
 
 Vue.component("daterange-subheader", {
-  template: '<a href="#" ref="picker" class="btn kt-subheader__btn-daterange" :data-placement="placement"><span class="kt-subheader__btn-daterange-title">{{title}}</span>&nbsp;<span class="kt-subheader__btn-daterange-date">{{range}}</span><i class="flaticon2-calendar-1"></i></a>',
+  template: '<a href="javascript:;" ref="picker" class="btn kt-subheader__btn-daterange" :data-placement="placement"><span class="kt-subheader__btn-daterange-title">{{title}}</span>&nbsp;<span class="kt-subheader__btn-daterange-date">{{range}}</span><i class="flaticon2-calendar-1"></i></a>',
   props: ["value", "placement"],
   data: function(){
     return {
