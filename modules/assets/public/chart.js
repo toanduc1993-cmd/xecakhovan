@@ -256,8 +256,7 @@ Vue.component('chart-plot', {
                         series[s].data = data.sort((a, b) => a[0] - b[0]);
                     }
                 }
-
-                this.plot.setData(Object.values(series));
+                this.plot = $.plot(this.$refs.chart, Object.values(series), this.chartopts);
                 this.plot.setupGrid();
                 this.plot.draw();
             }).catch(function (res) {
