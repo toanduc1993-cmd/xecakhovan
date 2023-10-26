@@ -17,6 +17,7 @@ Vue.component('chart-pie', {
             y: this.config.y,
             seri: this.config.seri,
             report: this.config.report,
+            chartopts: {},
         };
     },
     mounted: function () {
@@ -73,7 +74,8 @@ Vue.component('chart-pie', {
                     },
                 },
             }
-            this.plot = $.plot(this.$refs.chart, [{ label: "no data", data: 0 }], _.merge(default_opts, this.config.chart));
+            this.chartopts = _.merge(default_opts, this.config.chart);
+            this.plot = $.plot(this.$refs.chart, [{ label: "no data", data: 0 }], this.chartopts);
         },
         async load_data() {
             if (this.busy) return;
@@ -104,7 +106,7 @@ Vue.component('chart-pie', {
                         //series[seri_name].data = (row[this.y] / total).toFixed(2);
                     }
                 }
-                this.plot.setData(Object.values(series));
+                this.plot = $.plot(this.$refs.chart, Object.values(series), this.chartopts);
                 this.plot.setupGrid();
                 this.plot.draw();
             }).catch(function (res) {
