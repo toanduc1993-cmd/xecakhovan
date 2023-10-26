@@ -9,6 +9,8 @@ block subheader
       .kt-subheader__wrapper
         button.btn.btn-primary(@click="create")
           | Thêm
+        button.btn.btn-success(@click="search")
+          | Làm mới
     
 block main
   .row(v-cloak)
@@ -152,8 +154,7 @@ block script
             m.options = JSON.parse(m.options);
             let cur = vm.visuals.find(v => v.id == m.id);
             if (cur){
-              Object.assign(cur, m);
-              //TODO: refresh data?
+              this.refresh();
             }else{
               vm.visuals.push(m);
             }

@@ -268,7 +268,7 @@ Vue.component('chart-plot', {
 })
 
 Vue.component('chart-number', {
-    template: '<div class="text-center"><h3 class="display-1">{{format_label(current)}}</h3><span class="kt-font-success" v-if="diff > 0">+{{percent}}%</span><span class="kt-font-danger" v-if="diff < 0">{{percent}}%</span></div>',
+    template: '<div class="text-center"><h3 class="display-1">{{format_label(current)}}</h3><h3 class="kt-font-success" v-if="diff > 0">+{{percent}}%</h3><h3 class="kt-font-danger" v-if="diff < 0">{{percent}}%</h3></div>',
     name: 'chartNumber',
     props: {
         config: { type: Object },
