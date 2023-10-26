@@ -30,7 +30,7 @@ block main
               :config="w.options",
               :dates_start="dates.start",
               :dates_end="dates.end",
-              style="width: 100%; height: 300px")
+              :style="style(w)")
 
     #form_modal.modal(data-backdrop='static', aria-hidden='false')
       .modal-dialog.modal-xl
@@ -49,6 +49,7 @@ block main
                   select.form-control(v-model="modal.form.type")
                     option(value="chart-pie") Pie
                     option(value="chart-plot") Plot
+                    option(value="chart-number") Number
                 .form-group
                   label Size
                   input.form-control(type="text", v-model="modal.form.size")
@@ -99,6 +100,12 @@ block script
         this.search();
       },
       methods: {
+        style(item){
+          return {
+            width: '100%',
+            height: item.options.height || '300px'
+          }
+        },
         check_permission(){
           this.$http.post(Route.url('common-check-permission'), {
             permission: 'rp_manage'

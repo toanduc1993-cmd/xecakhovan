@@ -266,3 +266,96 @@ Vue.component('chart-plot', {
         },
     },
 })
+
+Vue.component('chart-number', {
+    template: '<div class="text-center"><h3 class="display-1">{{format_label(current)}}</h3><span class="kt-font-success" v-if="diff > 0">+{{percent}}%</span><span class="kt-font-danger" v-if="diff < 0">{{percent}}%</span></div>',
+    name: 'chartNumber',
+    props: {
+        config: { type: Object },
+        options: { type: Object },
+        dates_start: {},
+        dates_end: {},
+        dates: {},
+        title: { type: String, default: "" },
+    },
+    data: function () {
+        return {
+            busy: false,
+            plot: null,
+            report: this.config.report,
+            y: this.config.y,
+            current: 0,
+            prev: null,
+            chartopts: {},
+            diff: 0,
+            percent: 0,
+        };
+    },
+    mounted: function () {
+        this.init();
+        this.load_data();
+    },
+    watch: {
+        dates_start: function () {
+            this.load_data();
+        },
+        dates_end: function () {
+            this.load_data();
+        },
+        config: function(){
+            this.load_data();
+        }
+    },
+    methods: {
+        init() {
+            
+        },
+        load_report_data(from, to){
+            let domains = [];
+            return this.$http.post(Route.url('rp-data'), {
+                report_id: this.report,
+                fetchall: true,
+                domains,
+                options: {
+                    dates_start: from,
+                    dates_end: to,
+                }
+            }).then(res => {
+                return res.body.data[0]
+            })
+        },
+        format_label(n){
+            let steps = [
+                [1e12, "T"],
+                [1e9, "B"],
+                [1e6, "M"],
+            ];
+            for (let step of steps) {
+                if (n >= step[0]) {
+                    return $fn.round(n / step[0], 2) + step[1];
+                }
+            }
+            return $fn.round(n, 0);
+        },
+        async load_data() {
+            if (this.busy) return;
+            this.busy = true;
+            let curr = await this.load_report_data(this.dates_start, this.dates_end);
+            this.current = curr[this.y];
+            let range = moment(this.dates_start).diff(moment(this.dates_end), 'days');
+            let prev_start = moment(this.dates_start).add(range, 'days');
+            let prev_end = moment(this.dates_end).add(range, 'days');
+            let prev = await this.load_report_data(prev_start, prev_end);
+            this.busy = false;
+            this.prev = prev[this.y];
+            if (this.prev > 0){
+                this.diff = this.current - this.prev;
+                this.percent = $fn.round(this.diff * 100/ this.prev, 2);
+                console.log(this.current, this.prev);
+            }else{
+                this.diff = 0;
+                this.percent = 0;
+            }
+        },
+    },
+})
