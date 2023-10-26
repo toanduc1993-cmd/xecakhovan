@@ -99,6 +99,7 @@ block main
                   monaco(language="json", style="width: 100%; height: 600px", v-model="modal.form.options", ref="jsonedit")
           .modal-footer
             button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+            button.btn.btn-success(type='button', @click="_save_copy") Lưu copy
             button.btn.btn-primary(type='button', @click="_save") Lưu lại
 
 block css
@@ -147,6 +148,10 @@ block script
             $('#form_modal').modal('show');
             this.$refs.jsonedit.layout();
           });
+        },
+        _save_copy(){
+          this.modal.form.id = 0;
+          this._save();
         },
         _save: function(){
           if (this.busy) return;
