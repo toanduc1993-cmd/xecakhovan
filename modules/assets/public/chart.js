@@ -351,7 +351,6 @@ Vue.component('chart-number', {
             if (this.prev > 0){
                 this.diff = this.current - this.prev;
                 this.percent = $fn.round(this.diff * 100/ this.prev, 2);
-                console.log(this.current, this.prev);
             }else{
                 this.diff = 0;
                 this.percent = 0;
