@@ -341,12 +341,17 @@ Vue.component('chart-number', {
             this.busy = true;
             let curr = await this.load_report_data(this.dates_start, this.dates_end);
             this.current = curr[this.y];
-            let range = moment(this.dates_start).diff(moment(this.dates_end), 'days');
-            let prev_start = moment(this.dates_start).add(range, 'days');
-            let prev_end = moment(this.dates_end).add(range, 'days');
-            let prev = await this.load_report_data(prev_start, prev_end);
+
+            //khong so sanh voi ky truoc
+            if (this.config.growth != false){
+                let range = moment(this.dates_start).diff(moment(this.dates_end), 'days');
+                let prev_start = moment(this.dates_start).add(range, 'days');
+                let prev_end = moment(this.dates_end).add(range, 'days');
+                let prev = await this.load_report_data(prev_start, prev_end);
+                this.prev = prev[this.y];
+            }
+
             this.busy = false;
-            this.prev = prev[this.y];
             if (this.prev > 0){
                 this.diff = this.current - this.prev;
                 this.percent = $fn.round(this.diff * 100/ this.prev, 2);
