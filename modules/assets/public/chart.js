@@ -346,9 +346,10 @@ Vue.component('chart-number', {
 
             //khong so sanh voi ky truoc
             if (this.config.growth != false){
-                let range = moment(this.dates_start).diff(moment(this.dates_end), 'days') + 1;
-                let prev_start = moment(this.dates_start).add(range, 'days');
-                let prev_end = moment(this.dates_end).add(range, 'days');
+                let start = moment(this.dates_start).valueOf();
+                let end = moment(this.dates_end).valueOf();
+                let prev_end = moment(start - 1);
+                let prev_start = moment(start - 1 - (end - start));
                 let prev = await this.load_report_data(prev_start, prev_end);
                 this.prev = prev[this.y];
             }
