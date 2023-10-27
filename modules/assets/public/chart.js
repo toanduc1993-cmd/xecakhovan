@@ -106,7 +106,11 @@ Vue.component('chart-pie', {
                         //series[seri_name].data = (row[this.y] / total).toFixed(2);
                     }
                 }
-                this.plot = $.plot(this.$refs.chart, Object.values(series), this.chartopts);
+                if (Object.values(series).length > 0){
+                    this.plot = $.plot(this.$refs.chart, Object.values(series), this.chartopts);
+                }else{
+                    this.plot = $.plot(this.$refs.chart, [{ label: "no data", data: 0 }], this.chartopts);
+                }
                 this.plot.setupGrid();
                 this.plot.draw();
             }).catch(function (res) {
