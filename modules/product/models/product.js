@@ -306,6 +306,10 @@ tsvector_update_trigger(tsv, 'public.vn', name);
                     }
                 }
             }
+            if (options.include_units){
+                let units = await this.units().search([['product', '=', r.id]]); 
+                r.units = units.map(r => { return {id: r.unit}});
+            }
             if (options.get_instock){
                 let instock_data = await Inventory.instock_by_warehouse(r.id);
                 r.instock = instock_data.reduce((prev, item) => {return prev + item.quantity}, 0);

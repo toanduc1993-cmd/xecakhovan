@@ -576,11 +576,19 @@ block script
             let codes = res.body.rows.map(r => r.product);
             vm.execute('product', 'search', [[['code', 'IN', codes]], {
               includes: ['default_uom'], 
+              include_units: true,
               fields: ['product.*', 'default_uom.display_name']}]).then(res => {
               if (res.body.ok){
                 for(let row of rows){
                   let product = res.body.result.find(p => p.code == row.product);
                   if (!product) continue;
+                  //check packaging units
+                  if (row.unit_id){
+                    if (row.unit_id != product.default_uom && (!product.units.find(u => u.id == row.unit_id))){
+                      toastr.error('Đơn vị tính của sản phẩm ' + product.name + ' không hợp lệ');
+                      continue;
+                    }
+                  }
                   vm.model.lines.push({
                     product_purchasable: product.purchasable,
                     product_code: product.code,
