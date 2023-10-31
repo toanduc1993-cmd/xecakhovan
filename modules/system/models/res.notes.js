@@ -1,6 +1,7 @@
 const { Model, DATATYPES } = require('template-core').models;
 const marked = require('marked');
 const fs = require('fs-extra'), path = require('path');
+const sanitizeHtml = require('sanitize-html');
 
 class ResNotes extends Model {
     constructor(db) {
@@ -75,6 +76,7 @@ class ResNotes extends Model {
             throw new Error('Empty content');
         }
         args.who = this.user.party_id;
+        args.content = sanitizeHtml(args.content);
         let rs = await super.write(args, opts);
         if (args.attachments){
             for(let attach of args.attachments){
