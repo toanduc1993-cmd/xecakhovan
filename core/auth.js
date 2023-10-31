@@ -202,11 +202,12 @@ Auth.prototype.LocalStrategy = function(){
                 password = self.hash(password);
                 self.app.db.search('user', [['username', '=', username], ['password', '=', password], ['active', '=', true]], {})
                 .then(function (users) {
+                    const User = self.app.db.getModel("user");
                     if (users.length == 1){
-                        let modelUser = self.app.db.getModel("user");
-                        modelUser.last_login(users[0].id);
+                        User.last_login(users[0].id);
                         done(null, users[0]);
                     }else{
+                        User.login_failed(username);
                         done(null, false);
                     }
                 });

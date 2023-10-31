@@ -16,6 +16,7 @@ class User extends Model {
             party_id: {datatype: DATATYPES.INTEGER, relationship: {model: party}, required: true, unique: true},
             is_external: {datatype: DATATYPES.BOOLEAN, required: true, label: "Portal User"},
             force_change_password: {datatype: "BOOLEAN", label: "Phải đổi mật khẩu", default: false},
+            login_failure_count: {datatype: DATATYPES.INTEGER, label: "Login Failure", default: 0},
         }, db)
         this.roles = new Model("account_role", {
             role_id: {pk: true, datatype: 'integer', relationship: {model: 'role', ondelete: 'CASCADE'}},
@@ -66,7 +67,19 @@ class User extends Model {
     }
 
     last_login(id){
-        return super._write({id: id, last_login: new Date()})
+        return super._write({id: id, login_failure_count: 0, last_login: new Date()})
+    }
+    async login_failed(username){
+        let user = await this.first([['username', '=', username], ['active', '=', true]]);
+        if (user){
+            const Settings = this.db.getModel('res.setting');
+            let max_failure_count = await Settings.readInt('sys.login.max_failure', 5);
+            await this._write({
+                id: user.id, 
+                login_failure_count: user.login_failure_count + 1,
+                active: (user.login_failure_count > max_failure_count) ? false : undefined
+            });
+        }
     }
     async check_password_policy(pass){
         const Settings = this.db.getModel('res.setting');

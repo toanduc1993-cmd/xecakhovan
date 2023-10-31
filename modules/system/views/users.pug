@@ -62,6 +62,7 @@ block main
                     th
                       label Phân quyền
                     th(is="sorting-cell", title="Trạng thái", field="active", @sorting="_sort")
+                    th Login Failed
                 tbody
                   tr(v-for="item in items", :class="{'table-primary': item.selected}")
                     td 
@@ -76,6 +77,7 @@ block main
                       span.label.label-sm.label-info(v-for="role in item.roles_name") {{role}}
                     td(@click="edit(item)").cursor-pointer
                       span.label.label-sm.label-info {{item.active ? 'Hoạt động' : 'Ngừng hoạt động'}}
+                    td {{item.login_failure_count}}
               
               el-pagination(background, 
                 layout="sizes, prev, pager, next", :total="total", 
