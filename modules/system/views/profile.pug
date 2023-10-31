@@ -110,14 +110,22 @@ block script
         busy: false,
         modelId: '#{modelId}',
         changePassModel: {password: "", passwordRepeat: "", currentPassword: ""},
-        model: !{JSON.stringify(user)},
-        preference: !{JSON.stringify(preference)},
+        model: {},
+        preference: {},
       },
       computed: {
       },
       mounted: function(){
+        this.loadUser();
       },
       methods: {
+        loadUser(){
+          this.$http.post(Route.url('user-my-profile'), {}).then(function(res){
+            this.model = res.body.user;
+            this.preference = res.body.preference;
+          }, function(res){
+          })
+        },
         cancel: function(){
           location.href = "?";
         },

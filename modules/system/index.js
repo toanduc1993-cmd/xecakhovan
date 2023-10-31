@@ -75,6 +75,7 @@ const user = require('./users');
 rt.register('admin-users', '/users', rt.GET, user.list);
 rt.register('admin-roles', '/roles', rt.GET, user.roles);
 rt.register('event-acl-changed', '/event/acl-changed', rt.POST, user.aclChanged);
+rt.register('user-my-profile', '/my-profile', rt.POST, user.myprofile);
 rt.register('user-profile', '/profile', rt.GET, user.profile);
 rt.register('user-update-profile', '/profile', rt.POST, user.updateProfile);
 rt.register('user-update-my-password', '/profile/password', rt.POST, user.updateMyPassword);

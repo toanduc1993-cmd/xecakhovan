@@ -74,10 +74,24 @@ ctrl.aclChanged = async function(req, res, next){
 
 ctrl.profile = async function (req, res, next) {
     try {
+        res.render('system:profile');
+    } catch (e) {
+        next(e)
+    }
+}
+
+ctrl.myprofile = async function (req, res, next) {
+    try {
         const User = req.db.getModel('user');
         let user = await User.findById(req.user.id, {
             includes: ['party_id'],
-            fields: ['account.*', 'party_id.avatar', 'party_id.mobile']
+            fields: [
+                'account.id', 
+                'account.name', 
+                'account.username', 
+                'account.email', 
+                'account.active', 
+                'party_id.avatar', 'party_id.mobile']
         });
         user.avatar = user.party_id_avatar;
         user.mobile = user.party_id_mobile;
@@ -93,7 +107,7 @@ ctrl.profile = async function (req, res, next) {
             preference[p.pkey] = p.pvalue;
         }
         preference.notify_telegram = preference.notify_telegram == 'true';
-        res.render('system:profile', {user, preference});
+        res.json({user, preference});
     } catch (e) {
         next(e)
     }
