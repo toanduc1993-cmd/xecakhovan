@@ -77,7 +77,7 @@ class User extends Model {
             await this._write({
                 id: user.id, 
                 login_failure_count: user.login_failure_count + 1,
-                active: (user.login_failure_count > max_failure_count) ? false : undefined
+                active: (user.login_failure_count >= max_failure_count) ? false : undefined
             });
         }
     }
