@@ -183,7 +183,7 @@ class DMSSaleOrder extends Model {
                         let lilog_order = await Order.write({
                             _skip_promotion: config['integ.dms.disable_promotion'] == 'true',
                             id: lilog_id,
-                            customer: customer || default_customer,
+                            customer: customer ? customer.id : default_customer,
                             status: 1,
                             payment_method: 5, //Khac
                             payment_status: 1,
@@ -191,11 +191,11 @@ class DMSSaleOrder extends Model {
                             discount_rate: 0,
 
                             billing_name: order.ten_ben_mua || order.nguoi_yc,
-                            billing_address: default_address,
+                            billing_address: customer ? customer.address : default_address,
                             billing_notes: '',
 
                             shipping_name: order.nguoi_yc,
-                            shipping_address: '',
+                            shipping_address: customer ? customer.address : '',
                             shipping_notes: order.dia_chi,
                             shipping_mobile: order.sdt || '0',
 
