@@ -1,6 +1,5 @@
-const core = require('template-core'), 
-stringify = require('csv-stringify'),
-moment = require('moment');
+const {ApiError} = require('./errors')
+
 var ctrl = {};
 ctrl.search = async function (req, res, next) {
     try {
@@ -71,7 +70,7 @@ ctrl.execute = async function(req, res, next){
     try {
         let data = req.body;
         if (data.method == "init" || data.method == "sync" || data.method.indexOf("_") == 0){
-            throw new Error("method not supported");
+            throw new ApiError("method not supported");
         }
         let model = req.db.getModel(req.body.model, {user: req.user});
         let permission = model.permissions();
@@ -79,9 +78,12 @@ ctrl.execute = async function(req, res, next){
         if (permission[data.method] === undefined){
             permission = model._base_permissions();
         }
-        
         if (permission[data.method] !== true){
-            req.required({id: permission[data.method] || `${data.model}_${data.method}`});
+            if (typeof permission[data.method] == 'object'){
+                req.required(permission[data.method]);    
+            }else{
+                req.required({id: permission[data.method] || `${data.model}_${data.method}`});
+            }
         }
         if (data.options){
             let keys = Object.keys(data.options);
@@ -94,18 +96,25 @@ ctrl.execute = async function(req, res, next){
             data.options = {};
         }
         if (typeof model[data.method] != "function"){
-            throw new Error(`Phương thức ${data.model}.${data.method} không tồn tại`);
+            throw new ApiError(`Phương thức ${data.model}.${data.method} không tồn tại`);
         }
         let result = null;
-        if (data.args){
+        if (data.args && Array.isArray(data.args)){
             result = await model[data.method](...data.args);
-        }else{
+        }else if (data.domains){
             result = await model[data.method](data.domains, data.options);
+        }else {
+            throw new ApiError("Invalid api call");
         }
         res.json({ok: true, message: "Thành công!", result});
     } catch (error) {
         console.log(error);
-        res.json({ok: false, message: error.message});
+        if (error instanceof ApiError){
+            res.json({ok: false, message: error.message});
+        }else{
+            res.json({ok: false, message: 'Unknown error'});
+        }
+        
     }
 }
 
