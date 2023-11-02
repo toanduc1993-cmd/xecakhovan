@@ -42,6 +42,7 @@ root.install = async function(db){
 
 const providers = require('template-core/services/providers');
 providers.register_file(path.resolve(__dirname, './dms_client'));
+providers.register_file(path.resolve(__dirname, './dms_btcom'));
 
 const worker = require('./worker');
 root.init = function(app){
