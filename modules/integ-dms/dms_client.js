@@ -212,6 +212,9 @@ class DMSClient extends BaseProvider{
         //TODO: error?
         return [];
     }
+    async update_product(){
+        
+    }
 
     async test(data){
         throw new Error('Not implemented');

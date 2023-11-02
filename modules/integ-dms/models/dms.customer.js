@@ -23,10 +23,12 @@ class DMSCustomer extends Model {
             const Customer = this.db.getModel('wh.customer');
             let cust = await Customer.first([['code', '=', customer_code]]);
             if (cust){
-                return cust.id;
+                return cust;
+            }else{
+                let map = await this.findById(usercode);
+                cust = await Customer.findById(map.customer);
             }
-            let map = await this.findById(usercode);
-            return map.customer;
+            return cust;
         } catch (error) {
             return null;
             //throw new Error('Cannot find customer for "' + usercode + '"');    
