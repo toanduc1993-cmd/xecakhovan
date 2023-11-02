@@ -164,6 +164,25 @@ class DMSClient extends BaseProvider {
         return res;
     }
 
+    async update_products(products) {
+        let payload = {
+            "data": products.map(p => {
+                return {
+                    "code": p.code,
+                    "name": p.name,
+                    "unit_odd": p.dms_base_unit_name,
+                    "unit_even": p.dms_pack_unit_name,
+                    "conversion_rate": p.dms_hsqd,
+                    "tax": p.vat,
+                    gia: p.list_price * p.dms_hsqd,
+                    gia_le: p.list_price,
+                }
+            })
+        }
+        let res = await this._post('ProductSync', payload);
+        return res;
+    }
+
     async test(data) {
         throw new Error('Not implemented');
     }

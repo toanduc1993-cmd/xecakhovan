@@ -310,8 +310,14 @@ tsvector_update_trigger(tsv, 'public.vn', name);
                 }
             }
             if (options.include_units){
-                let units = await this.units().search([['product', '=', r.id]]); 
-                r.units = units.map(r => { return {id: r.unit}});
+                let units = await this.units().search([['product', '=', r.id]], {includes: ['unit'], fields: [
+                    '*', 'unit.factor', 'unit.display_name'
+                ]});
+                r.units = units.map(r => { return {
+                    id: r.unit, 
+                    factor: r.unit_factor,
+                    name: r.unit_display_name,
+                }});
             }
             if (options.get_instock){
                 let instock_data = await Inventory.instock_by_warehouse(r.id);
@@ -321,6 +327,15 @@ tsvector_update_trigger(tsv, 'public.vn', name);
             if (r.default_uom){
                 let default_uom = await Unit.findById(r.default_uom);
                 r.default_uom_price = r.list_price * default_uom.factor;
+                if (Array.isArray(r.units)){
+                    if (!r.units.find(r => r.id == r.default_uom)){
+                        r.units.push({
+                            id: default_uom.id,
+                            name: default_uom.display_name,
+                            factor: default_uom.factor
+                        })
+                    }
+                }
             }else{
                 r.default_uom_price = r.list_price;
             }
