@@ -45,6 +45,7 @@ const root = {
                                 });
                             }
                         }
+                        db.log.error('system', res.message, 'dms.sync.error', res);
                         throw new Error(res.message);
                     }
                     for(let c of customers){
@@ -122,6 +123,7 @@ const root = {
                                 });
                             }
                         }
+                        db.log.error('system', res.message, 'dms.sync.error', res);
                         throw new Error(res.message);
                     }
                     
