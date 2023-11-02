@@ -929,7 +929,7 @@ Vue.component("daterange-subheader", {
       endDate: end,
       showDropdowns: true,
       maxDate: moment(),
-      dateLimit: { days: 365 },
+      dateLimit: { days: 365 * 3 },
       opens: this.placement,
       ranges: {
         'Hôm nay': [moment(), moment()],
@@ -995,7 +995,7 @@ Vue.component("daterange-future", {
       direction: KTUtil.isRTL(),
       startDate: start,
       endDate: end,
-      dateLimit: { days: 365 },
+      dateLimit: { days: 365 * 3 },
       opens: this.placement,
       ranges: {
         '7 Ngày': [moment(), moment().add(6, 'days')],
