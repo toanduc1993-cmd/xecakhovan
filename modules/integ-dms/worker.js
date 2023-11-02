@@ -76,9 +76,11 @@ const root = {
                     let sql = `SELECT product.*, 
                     dms.dms_base_unit_name,
                     dms.dms_pack_unit_name,
-                    dms.dms_hsqd 
+                    dms.dms_hsqd ,
+                    m.name as manufacturer_name
                     FROM product
                     JOIN dms_product dms ON product.id = dms.id
+                    LEFT JOIN product_manufacturer m ON product.manufacturer_id = m.id
                     WHERE product.id = $1`;
                     products = (await db.pool.query({
                         text: sql,
@@ -89,8 +91,11 @@ const root = {
                     let sql = `SELECT product.*, 
                     dms.dms_base_unit_name,
                     dms.dms_pack_unit_name,
-                    dms.dms_hsqd FROM product
+                    dms.dms_hsqd ,
+                    m.name as manufacturer_name
+                    FROM product
                     JOIN dms_product dms ON product.id = dms.id
+                    LEFT JOIN product_manufacturer m ON product.manufacturer_id = m.id
                     WHERE dms.last_sync < product.updated_at OR dms.message <> 'OK'`;
 
                     products = (await db.pool.query({

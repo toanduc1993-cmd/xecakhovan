@@ -137,11 +137,6 @@ class DMSClient extends BaseProvider {
         return !!this.to_dms_status(order.status);
     }
 
-
-    async update_products(product) {
-
-    }
-
     async update_agents(agents) {
         let payload = {
             "data": agents.map(a => {
@@ -174,6 +169,7 @@ class DMSClient extends BaseProvider {
                     "unit_even": p.dms_pack_unit_name,
                     "conversion_rate": p.dms_hsqd,
                     "tax": p.vat,
+                    brand: p.manufacturer_name,
                     gia: p.list_price * p.dms_hsqd,
                     gia_le: p.list_price,
                 }
