@@ -6,7 +6,7 @@ version: 0.1
 Lấy token để xác thực các api request.
 
 ```bash
-curl --location 'http://localhost:3406/api/v1/login' \
+curl --location 'https://lilog-test.ipcoms.com.vn/api/v1/login' \
 --header 'Content-Type: application/json' \
 --data '{
     "username": "username",
@@ -17,7 +17,7 @@ curl --location 'http://localhost:3406/api/v1/login' \
 ## Tạo đơn 
 
 ```bash
-curl --location 'http://localhost:3406/api/v1/execute' \
+curl --location 'https://lilog-test.ipcoms.com.vn/api/v1/execute' \
 --header 'Content-Type: application/json' \
 --header 'Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjIsInBlcm1pc3Npb24iOiIiLCJleHAiOjE2OTg4OTE2NDYsImlhdCI6MTY5ODg5MDc0Nn0.WPMa7-UJxrfhZUg24Oha-gPjzm1b39bWRT0O1gB7oJE' \
 --data '{
@@ -34,6 +34,7 @@ curl --location 'http://localhost:3406/api/v1/execute' \
             "sdt": "",
             "dia_chi": "",
             "ngay_yc": "2023-10-17T17:00:00.000Z",
+            "ngay_giao_hang_du_kien": "2023-10-17T17:00:00.000Z",
             "tong_tien": 2800000,
             "ngay_tao": "2023-10-19T05:27:52.899Z",
             "nguoi_tao": "Admin Btnet",

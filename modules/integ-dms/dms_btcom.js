@@ -1,0 +1,172 @@
+const {
+    BaseProvider
+} = require('template-core/services/providers');
+const axios = require('axios');
+const moment = require('moment');
+const crypto = require('crypto');
+
+class DMSClient extends BaseProvider {
+    constructor(opts) {
+        super(opts);
+        this.opts = Object.assign({
+            baseURL: "",
+            username: "",
+            password: "",
+            timeout: 3 * 60 * 1000, //3 minutes
+        }, opts);
+        this._logger = opts.logger;
+        this._api = axios.create({
+            baseURL: this.opts.baseURL,
+            timeout: this.opts.timeout,
+            auth: {
+                username: this.opts.username,
+                password: this.opts.password,
+            },
+            validateStatus: function (status) {
+                //status 4xx là lỗi, không thành công
+                //2xx là thành công, theo tài liệu thì chỉ có 200.
+                return (status >= 200 && status < 300) || (status >= 400 && status < 500);
+            },
+        })
+    }
+    static get_config() {
+        return {
+            id: 'dms-btcom',
+            name: 'DMS 2 (BTCOM)',
+            config_template: {
+                baseURL: "http://btcom.mobiwork.vn:4090/PublicAPI/",
+                username: "",
+                password: "",
+            }
+        }
+    }
+
+    async _get(url, params = {}) {
+        try {
+            this._logger.debug({ url, params }, "request " + this.id);
+            let res = await this._api.get(url, { params });
+            this._logger.info(Object.assign({}, res.data), this.id + "response");
+            return res.data;
+        } catch (res) {
+            console.log(res)
+            if (!res.response) {
+                throw new Error(this.id + 'does not response: ' + res.code);
+            }
+            let err = new Error("Unknown error");
+            err.response = res.response.data;
+            throw err;
+        }
+    }
+    async _post(url, params, context = {}) {
+        try {
+            //Save request/response to database?
+            this._logger.debug(Object.assign({}, context.logs, params), "request " + this.id, url);
+            let res = await this._api.post(url, params);
+            this._logger.info(Object.assign({}, context.logs, res.data), this.id + "response");
+            return res.data;
+        } catch (res) {
+            if (!res.response || !res.response.data) {
+                let error = new Error('DMS does not response: ' + res.code);
+                error.request_body = params;
+                error.response = {
+                    message: res.message,
+                    url,
+                }
+                throw error;
+            }
+            this._logger.error(res.response.data, this.id + " error");
+            let message = res.response.data.detail || res.response.data.message;
+            if (!message) {
+                if (typeof res.response.data == 'string') {
+                    message = res.response.data;
+                } else {
+                    message = 'Error';
+                }
+            }
+            let err = new Error(message);
+            err.response = res.response.data;
+            err.request_body = params;
+            throw err;
+        }
+    }
+
+    async _put(url, params, context = {}) {
+        try {
+            //Save request/response to database?
+            this._logger.debug(Object.assign({}, context.logs, params), "request " + this.id, url);
+            let res = await this._api.put(url, params);
+            this._logger.info(Object.assign({}, context.logs, res.data), this.id + "response");
+            return res.data;
+        } catch (res) {
+            if (!res.response || !res.response.data) {
+                let error = new Error('DMS does not response: ' + res.code);
+                error.request_body = params;
+                error.response = {
+                    message: res.message,
+                    url,
+                }
+                throw error;
+            }
+            this._logger.error(res.response.data, this.id + " error");
+            let message = res.response.data.detail || res.response.data.message;
+            if (!message) {
+                if (typeof res.response.data == 'string') {
+                    message = res.response.data;
+                } else {
+                    message = 'Error';
+                }
+            }
+            let err = new Error(message);
+            err.response = res.response.data;
+            err.request_body = params;
+            throw err;
+        }
+    }
+
+    to_dms_status(status) {
+        //convert status
+        const status_map = {
+            1: "Chờ duyệt",
+            30: "Đã duyệt",
+            80: "Đã nhập hàng",
+            90: "Từ chối",
+        }
+        return status_map[status];
+    }
+    should_update(order) {
+        return !!this.to_dms_status(order.status);
+    }
+
+
+    async update_products(product) {
+
+    }
+
+    async update_agents(agents) {
+        let payload = {
+            "data": agents.map(a => {
+                return {
+                    "code": a.code,
+                    "name": a.name,
+                    "address": [a.line1, a.ward, a.district, a.province].filter(add => !!add).join(', '),
+                    "sdt": a.contact_number,
+                    "ma_so_thue": a.tax_code,
+                    "email": a.email,
+                    "nguoi_dai_dien": "",
+                    "phuongxa": a.ward,
+                    "quanhuyen": a.district,
+                    "tinhthanh_pho": a.province,
+                    "quoc_gia": ""
+                }
+            })
+        }
+        let res = await this._post('SyncNPP', payload);
+        return res;
+    }
+
+    async test(data) {
+        throw new Error('Not implemented');
+    }
+}
+
+module.exports = DMSClient;

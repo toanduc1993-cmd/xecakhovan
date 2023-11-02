@@ -1,5 +1,62 @@
 const root = {
     listen: async function(db){
+        CustomerQueue = db.queue('dms-customer');
+        CustomerQueue.process(1, async (job) => {
+            try {
+                const data = job.data;
+                let customers = [];
+                if (data.id){
+                    //sync single customer
+                    let sql = `SELECT customer.*, adr.ward, adr.province, adr.line1, adr.line2, adr.district  FROM wh_customer customer
+                    JOIN dms_lilog_customer dms ON customer.id = dms.id
+                    LEFT JOIN res_address adr ON customer.address = adr.id
+                    WHERE customer.id = $1`;
+
+                    customers = (await db.pool.query({
+                        text: sql,
+                        values: [data.id]
+                    })).rows;
+                }else{
+                    //sync all customer
+                    let sql = `SELECT customer.*, adr.ward, adr.province, adr.line1, adr.line2, adr.district FROM wh_customer customer
+                    JOIN dms_lilog_customer dms ON customer.id = dms.id
+                    LEFT JOIN res_address adr ON customer.address = adr.id
+                    WHERE dms.last_sync IS NULL OR dms.last_sync < customer.updated_at OR dms.message <> 'OK'`;
+
+                    customers = (await db.pool.query({
+                        text: sql,
+                        values: []
+                    })).rows;
+                }
+                if (customers.length > 0){
+                    const ServiceProvider = db.getModel('sys.service.provider');
+                    const Setting = db.getModel('res.setting');
+                    const client_id = await Setting.readStr('integ.dms.client2')
+                    let client = await ServiceProvider.get_provider(client_id);
+                    let res = await client.update_agents(customers);
+                    if (!res.status){
+                        //TODO: update error message.
+                        throw new Error(res.message);
+                    }
+                    const Map = db.getModel('dms.customer');
+
+                    console.log(customers);
+
+                    for(let c of customers){
+                        await Map.write({
+                            id: c.id,
+                            last_sync: new Date(),
+                            message: 'OK'
+                        });
+                    }
+                }
+            } catch (error) {
+                console.log(error);
+                throw error;
+            }
+            return true;
+        })
+
         const OrderQueue = db.queue('dms-order');
         OrderQueue.process(2, async (job) => {
             try {
@@ -41,7 +98,16 @@ const root = {
             }
         }
 
+        async function on_customer_update(data){
+            db.addJob(CustomerQueue, {id: data.id}, {
+                attempts: 5,
+                jobId: `dms-customer-sync-${data.id}`,
+                removeOnComplete: true,
+                removeOnFail: true,
+            })
+        }
         db.on('sale.order:update', on_order_status_changed);
+        db.on('wh.customer:update', on_customer_update);
     }
 }
 

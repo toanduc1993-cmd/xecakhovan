@@ -7,15 +7,28 @@ const auth = require('../auth');
 class DMSCustomer extends Model {
     constructor(db){
         super("dms_lilog_customer", {
-            id: {pk: true,  datatype: DATATYPES.STRING, label: "DMS User Code"},
-            customer: {datatype: DATATYPES.INTEGER, required: true, label: "Lilog Customer", relationship: {model: 'wh.customer'}},
+            id: {datatype: DATATYPES.INTEGER, pk: true, required: true, label: "Lilog Customer", relationship: {model: 'wh.customer'}},
+            dms_code: {datatype: DATATYPES.STRING, label: "DMS User Code"},
+            last_sync: {datatype: DATATYPES.TIMESTAMPTZ, label: "Đồng bộ lúc"},
+            message: {datatype: DATATYPES.STRING_LONG, label: "Message"},
         }, db)
     }
     permissions(){
         return {
             read: auth.MANAGE,
             write: auth.MANAGE,
+            push: auth.MANAGE,
         }
+    }
+
+    async push(data = {}){
+        await this.db.createJob('dms-customer', data, {
+            attempts: 5,
+            jobId: `dms-customer-sync-${data.id}`,
+            removeOnFail: true,
+            removeOnComplete: true,
+        });
+        return true;
     }
 
     async get_customer(customer_code, usercode){
