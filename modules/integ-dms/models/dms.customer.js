@@ -31,6 +31,12 @@ class DMSCustomer extends Model {
         return true;
     }
 
+    async write(args, opts={}){
+        const r = await this._write(args, opts);
+        this.db.publish('dms.update', JSON.stringify({type: 'customer', id: r.id}));
+        return r;
+    }
+
     async get_customer(customer_code, usercode){
         try {
             const Customer = this.db.getModel('wh.customer');
