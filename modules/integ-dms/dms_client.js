@@ -135,6 +135,7 @@ class DMSClient extends BaseProvider{
         //convert status
         const status_map = {
             1:  "Chờ duyệt",
+            20: "Đã xác nhận",
             30: "Đã duyệt",
             80: "Đã nhập hàng",
             90: "Từ chối",

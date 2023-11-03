@@ -69,6 +69,15 @@ ctrl.write = async function(req, res, next){
 ctrl.execute = async function(req, res, next){
     try {
         let data = req.body;
+
+        //black list cac model thuộc hệ thống.
+        if (!data.model ||
+            data.model.startsWith('sys.') || 
+            data.model.startsWith('res.') ||
+            ['user', 'role', 'user.preference', 'session'].includes(data.model)
+        ){
+            throw new ApiError("Invalid method call");
+        }
         if (data.method == "init" || data.method == "sync" || data.method.indexOf("_") == 0){
             throw new ApiError("method not supported");
         }
