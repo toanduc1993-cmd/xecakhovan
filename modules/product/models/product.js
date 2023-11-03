@@ -143,6 +143,9 @@ tsvector_update_trigger(tsv, 'public.vn', name);
         if (!args.id && !args.code){
             args.code = await this.next_code(args);
         }
+        if (args.id){
+            delete args.code;
+        }
         let rs = await super.write(args, options);
         if (args.attributes && args.attributes.length){
             for(let attribute of args.attributes){
