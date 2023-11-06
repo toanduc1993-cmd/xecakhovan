@@ -174,10 +174,14 @@ const root = {
 
         async function on_order_status_changed(data){
             if (data.meta.changed.includes('status')){
+                const Order = db.getModel('sale.order', {user: {username: 'system', admin: true}});
+                let order = await Order.findById(data.id);
                 db.addJob(OrderQueue, data, {
                     attempts: 5,
-                    jobId: `update-dms-order-${data.id}`,
-                    removeOnComplete: true,
+                    jobId: `update-dms-order-${data.id}:${order.status}`,
+                    removeOnComplete: {
+                        age: 15, //giu 15 s
+                    },
                     removeOnFail: true,
                 });
             }
