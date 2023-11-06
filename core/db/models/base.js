@@ -802,7 +802,7 @@ class Model extends EventEmitter {
                 options._client.setMaxListeners(100);
             }
             options._client.once('committed', function () {
-                that._publish_change(r);
+                that._publish_change(r, args);
             })
             result = await options._client.query(sql);
         } else {
@@ -822,7 +822,7 @@ class Model extends EventEmitter {
             }
         }
         if (!options._client) {
-            this._publish_change(r);
+            this._publish_change(r, args);
         }
         this.emit('write', r);
         return r;
@@ -840,7 +840,7 @@ class Model extends EventEmitter {
         }
         return result;
     }
-    _publish_change(result) {
+    _publish_change(result, args) {
         if (result.meta && result.meta.row_count > 0) {
             result.model = this.name;
             this.db.publish('model:change', JSON.stringify(result))

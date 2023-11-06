@@ -212,6 +212,10 @@ const root = {
                 case 'customer': on_customer_update({id: data.id}); break;
             }
         });
+        db.on('product.units:change', function(data){
+            //trigger update
+            on_product_update({id: data.product});
+        })
 
         db.on('product:update', on_product_update);
         db.on('sale.order:update', on_order_status_changed);
