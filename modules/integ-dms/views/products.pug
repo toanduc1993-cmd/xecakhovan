@@ -161,7 +161,9 @@ block script
             this.modal.form.base_unit = base_unit.id;
             this.modal.form.dms_base_unit_name = base_unit.name;
           }
-          let p = units.find(u => u.factor > 1);
+          //nếu không có đơn vị có hệ số lớn hơn, thì láy đơn vị
+          //cơ bản làm đơn vị chẵn
+          let p = units.find(u => u.factor > 1) || base_unit;
           if (p){
             this.modal.form.pack_unit = p.id;
             this.modal.form.dms_pack_unit_name = p.name.replace(/\s\(.*\)$/g, '');
