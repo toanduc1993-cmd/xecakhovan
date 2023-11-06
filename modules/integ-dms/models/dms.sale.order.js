@@ -260,8 +260,9 @@ class DMSSaleOrder extends Model {
             order
         }, 'create dms purchase orders');
 
-        //không có id.
-        //if (order.id <= last_id) continue;
+        //đảm bảo chỉ có 1 worker
+        const locker = await this.db.lock('create-dms-order: ' + order.ma_phieu_ycmh, 60000);
+
         let lilog_id = 0;
         const exist = await this.first([['code', '=', order.ma_phieu_ycmh]]);
         if (exist) {
@@ -364,6 +365,8 @@ class DMSSaleOrder extends Model {
                 lilog_id: null
             });
             throw error;
+        } finally {
+            locker.unlock();
         }
     }
 
