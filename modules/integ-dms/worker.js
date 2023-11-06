@@ -31,7 +31,7 @@ const root = {
                 if (customers.length > 0){
                     const ServiceProvider = db.getModel('sys.service.provider');
                     const Setting = db.getModel('res.setting');
-                    const client_id = await Setting.readStr('integ.dms.client2')
+                    const client_id = await Setting.readStr('integ.dms.client')
                     let client = await ServiceProvider.get_provider(client_id);
                     let res = await client.update_agents(customers);
                     const Map = db.getModel('dms.customer');
@@ -108,7 +108,7 @@ const root = {
                 if (products.length > 0){
                     const ServiceProvider = db.getModel('sys.service.provider');
                     const Setting = db.getModel('res.setting');
-                    const client_id = await Setting.readStr('integ.dms.client2')
+                    const client_id = await Setting.readStr('integ.dms.client')
                     let client = await ServiceProvider.get_provider(client_id);
                     //what if unit had changed?
                     let res = await client.update_products(products);

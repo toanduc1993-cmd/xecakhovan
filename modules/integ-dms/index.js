@@ -24,7 +24,6 @@ root.install = async function(db){
     ]
     const settings = [
         {id: 'integ.dms.client', name: 'DMS Client ID', description: '', category: 'integ.dms', module: 'integ-dms',datatype:'string', _value: '-'},
-        {id: 'integ.dms.client2', name: 'DMS Client 2', description: 'Đồng bộ theo API custom', category: 'integ.dms', module: 'integ-dms',datatype:'string', _value: '-'},
         {id: 'integ.dms.default_category', name: 'DMS Danh mục mặc định', description: '', category: 'integ.dms', module: 'integ-dms',datatype:'number', _value: '1'},
         {id: 'integ.dms.default_manufacturer', name: 'DMS NSX mặc định', description: '', category: 'integ.dms', module: 'integ-dms',datatype:'number', _value: '1'},
         {id: 'integ.dms.default_sale_price', name: 'DMS Bảng giá mặc định', description: '', category: 'integ.dms', module: 'integ-dms',datatype:'number', _value: '1'},

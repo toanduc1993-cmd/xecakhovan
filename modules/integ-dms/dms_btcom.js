@@ -137,6 +137,26 @@ class DMSClient extends BaseProvider {
         return !!this.to_dms_status(order.status);
     }
 
+    async update_purchase_order_status(order){
+        if (!order.meta || !order.meta.dms_order_code){
+            return;
+        }
+        let status = this.to_dms_status(order.status);
+        if (!status){
+            return;
+        }
+        let payload = {
+            data: [
+                {
+                    code: order.meta.dms_order_code,
+                    status
+                }
+            ]
+        }
+        let res = await this._post('OrderStatus', payload);
+        return res;
+    }
+
     async update_agents(agents) {
         let payload = {
             "data": agents.map(a => {
