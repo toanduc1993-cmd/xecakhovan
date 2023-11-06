@@ -180,7 +180,7 @@ const root = {
                     attempts: 5,
                     jobId: `update-dms-order-${data.id}:${order.status}`,
                     removeOnComplete: {
-                        age: 15, //giu 15 s
+                        age: 60, //giu 1 phut
                     },
                     removeOnFail: true,
                 });
