@@ -358,29 +358,38 @@ class Model extends EventEmitter {
 
         return sql;
     }
-    _create_join(joins){
+    _create_join(joins, values){
         let sql = "";
         for (let join of joins) {
-            let _col = this.fields[join.by];
-            if (!_col) {
-                //check if joining by another join
-                let table = join.by.split('.')[0];
-                if (joins.find(j => j.as == table)) {
-                    _col = true;
-                    join.bridged = true;
-                }
-            }
-            if (_col) {
+            if (Array.isArray(join.on)){
                 let other = this.db.getModel(join.to);
-                let field = escapeIdentifier(join.column || 'id');
-                if (!join.as) {
-                    join.as = join.by;
+                let on = utils.evalPrefix(join.on, values); 
+                sql += ` LEFT JOIN ${other.tableName} as ${join.as} ON ${on.text}`;
+            }else{
+                let _col = this.fields[join.by];
+                if (!_col) {
+                    //check if joining by another join
+                    let table = join.by.split('.')[0];
+                    if (joins.find(j => j.as == table)) {
+                        _col = true;
+                        join.bridged = true;
+                    }
                 }
-                let by = escapeIdentifier(join.by);
-                sql += ` LEFT JOIN ${other.tableName} as ${join.as} ON ${join.bridged ? by : this.tableName + '.' + by} = ${join.as}.${field}`
+                if (_col) {
+                    let other = this.db.getModel(join.to);
+                    let field = escapeIdentifier(join.column || 'id');
+                    if (!join.as) {
+                        join.as = join.by;
+                    }
+                    let by = escapeIdentifier(join.by);
+                    sql += ` LEFT JOIN ${other.tableName} as ${join.as} ON ${join.bridged ? by : this.tableName + '.' + by} = ${join.as}.${field}`
+                }
             }
         }
-        return sql;
+        return {
+            text: sql,
+            values
+        }
     }
     _create_order_by(orderBy){
         let sql = "";
@@ -466,7 +475,9 @@ class Model extends EventEmitter {
             }
         }
         if (options.joins) {
-            sql.text += this._create_join(options.joins);
+            let {text, values} = this._create_join(options.joins, sql.values);
+            sql.text += text;
+            sql.values = values;
         }
         sql.text += ` WHERE ${where}`;
         if (options.groupby) {

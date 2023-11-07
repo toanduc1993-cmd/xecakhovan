@@ -116,7 +116,9 @@ class OEMReport02 extends Model {
             }
         }
         if (options.joins) {
-            sql.text += this._create_join(options.joins);
+            let {text, values} = this._create_join(options.joins, sql.values);
+            sql.text += text;
+            sql.values = values;
         }
         sql.text += ` WHERE ${where}`;
         if (options.groupby) {
