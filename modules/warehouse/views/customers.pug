@@ -81,7 +81,7 @@ block main
           .modal-body
             .form-group
               label Mã 
-              input.form-control(type='text', required='required', autocomplete='off', v-model="modal.form.code")
+              input.form-control(type='text', required='required', autocomplete='off', v-model="modal.form.code", :disabled="modal.form.id")
             .form-group
               label Tên
               input.form-control(type='text', v-model="modal.form.name")
