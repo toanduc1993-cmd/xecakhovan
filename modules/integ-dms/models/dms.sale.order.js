@@ -88,7 +88,7 @@ class DMSSaleOrder extends Model {
             const ServiceProvider = this.db.getModel('sys.service.provider');
 
             let config = await Setting.read_to_object('integ.dms');
-            let client = await ServiceProvider.get_provider(config['integ.dms.client']);
+            let client = await ServiceProvider.get_provider(config['integ.dms.client_openapi']);
 
             const page_size = 100;
             const default_owner = config['integ.dms.default_owner'];
