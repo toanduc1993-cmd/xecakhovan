@@ -71,15 +71,27 @@ ctrl.execute = async function(req, res, next){
         let data = req.body;
 
         //black list cac model thuộc hệ thống.
-        if (!data.model ||
-            data.model.startsWith('sys.') || 
-            data.model.startsWith('res.') ||
-            ['user', 'role', 'user.preference', 'session'].includes(data.model)
-        ){
-            throw new ApiError("Invalid method call");
+        const allowed_models = [
+            'res.address.entity'
+        ]
+        if (!allowed_models.includes(data.model)){
+            if (!data.model ||
+                data.model.startsWith('sys.') || 
+                data.model.startsWith('res.') ||
+                ['user', 'role', 'user.preference', 'session'].includes(data.model)
+            ){
+                throw new ApiError("Invalid method call");
+            }
         }
         if (data.method == "init" || data.method == "sync" || data.method.indexOf("_") == 0){
             throw new ApiError("method not supported");
+        }
+        if (data.method == 'search' || data.method == 'read'){
+            data.args[1] = Object.assign({limit: 20}, data.args[1]);
+            if (data.args[1].limit > 100 || data.args[1].limit <= 0){
+                throw new ApiError("Invalid param");
+            }
+            delete data.args[1].joins;
         }
         let model = req.db.getModel(req.body.model, {user: req.user});
         let permission = model.permissions();
