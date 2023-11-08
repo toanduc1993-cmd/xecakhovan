@@ -41,6 +41,19 @@ ctrl.search = async function (req, res, next) {
                 data.options.limit = 20;
             }
         }
+
+        //chan join voi bang khong co quyen.
+        if (data.options.joins){
+            for(let join of data.options.joins){
+                const m = req.db.getModel(join.to);
+                const p = m.permissions();
+                if (p.read !== true && !req.allowTo(p.read)){
+                    join.to = false;
+                }
+            }
+            data.options.joins = data.options.joins.filter(j => j.to);
+        }
+
         let count = 0;
         let items = await model.search(data.domains, data.options);
         if (data.options.post_join_process && data.options.joins){
@@ -134,6 +147,24 @@ ctrl.execute = async function(req, res, next){
             throw new Error(`Phương thức ${data.model}.${data.method} không tồn tại`);
         }
         let result = null;
+
+        function check_join(method, options={}){
+            if (method != 'search' && method != 'read'){
+                return options;
+            }
+            if (options.joins){
+                for(let join of data.options.joins){
+                    const m = req.db.getModel(join.to);
+                    const p = m.permissions();
+                    if (p.read !== true && !req.allowTo(p.read)){
+                        join.to = false;
+                    }
+                }
+                options.joins = options.joins.filter(j => j.to);
+            }
+            return options;
+        }
+
         if (data.args && Array.isArray(data.args)){
             for(let arg of data.args){
                 for(let p in arg){
@@ -142,8 +173,10 @@ ctrl.execute = async function(req, res, next){
                     }
                 }
             }
+            data.args[1] = check_join(data.method, data.args[1]);
             result = await model[data.method](...data.args);
         }else{
+            data.options = check_join(data.method, data.options);
             result = await model[data.method](data.domains, data.options);
         }
         res.json({ok: true, message: "Thành công!", result});
@@ -197,6 +230,16 @@ ctrl.read = async function(req, res, next){
         let permission = model.permissions();
         if (permission.read !== true){
             req.required(permission.read, permission.write);
+        }
+        if (options.joins){
+            for(let join of options.joins){
+                const m = req.db.getModel(join.to);
+                const p = m.permissions();
+                if (p.read !== true && !req.allowTo(p.read)){
+                    join.to = false;
+                }
+            }
+            options.joins = options.joins.filter(j => j.to);
         }
         let record = await model.read([['id', '=', req.body.id]], options);
         res.json({
