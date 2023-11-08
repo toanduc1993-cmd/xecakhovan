@@ -345,7 +345,7 @@ class Model extends EventEmitter {
                     return undefined;
                 }
             })
-            sql = select_fields.join(',');
+            sql = select_fields.filter(f => f.indexOf('password') < 0).join(',');
         }
 
         if (options.distinct === true) {
@@ -361,6 +361,7 @@ class Model extends EventEmitter {
     _create_join(joins, values){
         let sql = "";
         for (let join of joins) {
+            let other = this.db.getModel(join.to);
             if (Array.isArray(join.on)){
                 let other = this.db.getModel(join.to);
                 let on = utils.evalPrefix(join.on, values); 
@@ -376,7 +377,6 @@ class Model extends EventEmitter {
                     }
                 }
                 if (_col) {
-                    let other = this.db.getModel(join.to);
                     let field = escapeIdentifier(join.column || 'id');
                     if (!join.as) {
                         join.as = join.by;
