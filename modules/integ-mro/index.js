@@ -92,8 +92,8 @@ rt.get('integ-mro-product', '/product/product', get({folder: '.', file: 'product
 
 //Module sale
 const modSale = require('../sale');
-modSale.nav.insert(6, {
-    parent: 'root', id: 'integ-mro', url: 'integ-mro-sale', text: 'Tích hợp MRO', p: p.MANAGE
+modSale.nav.register({
+    parent: 'sale-integ', id: 'integ-mro', url: 'integ-mro-sale', text: 'MRO - Đơn hàng', p: p.MANAGE
 });
 root.router.use("/sale", function(req, res, next){
     res.locals.moduleNavigations = modSale.nav.build(req);

@@ -90,13 +90,10 @@ rt.get('integ-dms-product', '/product/list', get({folder: '.', file: 'products',
 
 //Module sale
 const modSale = require('../sale');
-modSale.nav.insert(7, {
-    parent: 'root', id: 'integ-dms', url: '#', text: 'Tích hợp DMS', p: p.MANAGE,
-    children: [
-        {id: 'integ-dms-customers', url: 'integ-dms-sale', text: 'Đơn hàng', p: p.MANAGE},
-        {id: 'integ-dms-customers', url: 'integ-dms-customer', text: 'Khách hàng', p: p.MANAGE},
-    ]
-});
+modSale.nav.register([
+    {parent: 'sale-integ', id: 'integ-dms-customers', url: 'integ-dms-sale', text: 'DMS - Đơn hàng', p: p.MANAGE},
+    {parent: 'sale-integ', id: 'integ-dms-customers', url: 'integ-dms-customer', text: 'DMS - Khách hàng', p: p.MANAGE},
+]);
 root.router.use("/sale", function(req, res, next){
     res.locals.moduleNavigations = modSale.nav.build(req);
     res.locals.moduleName = modSale.name;
