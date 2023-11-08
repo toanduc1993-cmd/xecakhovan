@@ -95,7 +95,7 @@ script.
         this.model.content = c;
       },
       async search_user(prefix){
-        let res = await this.execute('user', 'search', [[], {q: prefix, limit: 15}]);
+        let res = await this.execute('user', 'suggest', [[], {q: prefix, limit: 15}]);
         if (res.body.ok){
           return res.body.result;
         }
