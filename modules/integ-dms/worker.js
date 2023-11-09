@@ -123,7 +123,7 @@ const root = {
                                 });
                             }
                         }
-                        db.log.error('system', res.message, 'dms.sync.error', res);
+                        db.log('system', res.message, 'dms.sync.error', res);
                         throw new Error(res.message);
                     }
                     
@@ -170,7 +170,106 @@ const root = {
             }
             db.app.logger.info(data, 'DMS order updated');
             return true;
-        })
+        });
+
+        const InvQueue = db.queue('dms-order-inv');
+        InvQueue.process(1, async (job) => {
+            try {
+                const InvLine = db.getModel('wh.inventory.line');
+                let data = job.data;
+                const lines = await InvLine.search([['inventory', '=', data.inventory]], {
+                    joins: [
+                        {to: 'sale.order.line', as: 'soline', by: 'order_line_id', column: 'id'},
+                        {to: 'dms.product', as: 'product', by: 'product'},
+                    ],
+                    fields: ['*', 'soline.meta', 'soline.price', 'soline.issue_code', 'product.dms_id']
+                });
+                const ServiceProvider = db.getModel('sys.service.provider');
+                const Setting = db.getModel('res.setting');
+                const client_id = await Setting.readStr('integ.dms.client')
+                let client = await ServiceProvider.get_provider(client_id);
+                
+                //TODO: neu thay doi don vi tinh cua don hang?
+                db.app.logger.debug(data, 'update dms order status');
+                let res = await client.create_inventory_import({
+                    meta: data.order_meta,
+                    status: data.order_status,
+                    lines: lines.map(line => {
+                        return {
+                            product: line.soline_meta.dms_product || line.product_dms_id,
+                            quantity: line.quantity,
+                            unit: line.soline_meta.dms_unit,
+                            price: line.soline_price,
+                            issue_code: line.soline_issue_code,
+                        }
+                    })
+                });
+                if (!res.status){
+                    db.app.logger.error(res, 'failed to update dms order');
+                    throw new Error('update order failed');
+                }
+            } catch (error) {
+                db.app.logger.error({err: error.message, data: error.response ? error.response.data : undefined}, 'Error integ-dms worker');
+                throw error;
+            } finally{
+            }
+            db.app.logger.info(data, 'DMS order updated');
+            return true;
+        });
+
+        async function on_inventory_status_changed(data){
+            if (data.meta.changed.includes('status')){
+                try {
+                    const Inv = db.getModel('wh.inventory', {user: {username: 'system', admin: true}});
+                    const Order = db.getModel('sale.order', {user: {username: 'system', admin: true}});
+                    const Liability = db.getModel('sale.liability', {user: {username: 'system', admin: true}});
+                    let inv = await Inv.findById(data.id);
+                    if (inv.status == Inv.statuses.SHIPPED.id){
+                        let liabilities = await Liability.first([['inventory', '=', inv.id]]);
+                        if (liabilities){
+                            let order = await Order.findById(liabilities.sale_order);
+                            if (!order.meta.dms_order_code){
+                                return;
+                            }
+                            //set issued quantity
+                            let created = await Liability.count_created(liabilities.sale_order);
+                            let pending = created.find(l => l.qty_max > l.quantity);
+                            if (!pending){
+                                //toan bo dong da duoc tao y/c xuat kho.
+                                let inventories = await Liability.search([['sale_order', '=', liabilities.sale_order]], {
+                                    includes: ['inventory'],
+                                    fields: ['inventory.status']
+                                });
+                                pending = inventories.find(iv => iv.inventory_status < Inv.statuses.SHIPPED.id);
+                                if (!pending){
+                                    order.status = Order.STATUS.ISSUED;
+                                }else{
+                                    order.status = Order.STATUS.ISSUED_PARTLY;
+                                }
+                            }else{
+                                order.status = Order.STATUS.ISSUED_PARTLY;
+                            }
+                            //tao job
+                            db.addJob(InvQueue, {
+                                order_meta: order.meta,
+                                id: order.id,
+                                order_status: order.status,
+                                inventory: data.id,
+                            }, {
+                                attempts: 5,
+                                jobId: `dms:create-inventory-${data.id}`,
+                                removeOnComplete: {
+                                    age: 60, //giu 1 phut
+                                },
+                                removeOnFail: true,
+                            });
+                        }
+                    }
+                } catch (error) {
+                    console.log(error);
+                }
+            }
+        }
 
         async function on_order_status_changed(data){
             if (data.meta.changed.includes('status')){
@@ -220,6 +319,7 @@ const root = {
         db.on('product:update', on_product_update);
         db.on('sale.order:update', on_order_status_changed);
         db.on('wh.customer:update', on_customer_update);
+        db.on('wh.inventory:update', on_inventory_status_changed);
     }
 }
 

@@ -291,6 +291,8 @@ class DMSSaleOrder extends Model {
                     meta: {
                         dms_note: line.ghi_chu,
                         dms_ctkm: line.ctkm,
+                        dms_product: line.ma_sp,
+                        dms_unit: line.ten_dvt,
                         ma_kho_xuat: line.ma_kho_xuat,
                     }
                 })
@@ -313,6 +315,8 @@ class DMSSaleOrder extends Model {
                     meta: {
                         dms_note: line.ghi_chu,
                         dms_ctkm: line.ctkm,
+                        dms_product: line.ma_sp,
+                        dms_unit: line.ten_dvt,
                         ma_kho_xuat: line.ma_kho_xuat_km,
                         dms_promotion: {},
                     }

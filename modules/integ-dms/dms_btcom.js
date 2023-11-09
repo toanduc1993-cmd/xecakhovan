@@ -129,6 +129,7 @@ class DMSClient extends BaseProvider {
             1: "Chờ duyệt",
             20: "Đã xác nhận",
             30: "Đã duyệt",
+            40: "Đã nhập hàng",
             80: "Đã nhập hàng",
             90: "Từ chối",
         }
@@ -151,6 +152,34 @@ class DMSClient extends BaseProvider {
                 {
                     code: order.meta.dms_order_code,
                     status
+                }
+            ]
+        }
+        let res = await this._post('OrderStatus', payload);
+        return res;
+    }
+
+    async create_inventory_import(order){
+        if (!order.meta || !order.meta.dms_order_code){
+            return;
+        }
+        let status = this.to_dms_status(order.status);
+        let payload = {
+            data: [
+                {
+                    code: order.meta.dms_order_code,
+                    status,
+                    data: {
+                        san_pham: order.lines.map(l => {
+                            return {
+                                "ma_san_pham": l.product,
+                                "don_gia": l.price,
+                                "so_luong":l.quantity,
+                                "don_vi_tinh": l.unit,
+                                "is_km": l.issue_code == 1
+                            }
+                        })
+                    }
                 }
             ]
         }
