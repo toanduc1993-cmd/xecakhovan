@@ -289,6 +289,7 @@ class DMSSaleOrder extends Model {
                     promotion_status: 0,
                     issue_code: 0,
                     meta: {
+                        lock_product: true, //khong doi san pham hay don vi tinh
                         dms_note: line.ghi_chu,
                         dms_ctkm: line.ctkm,
                         dms_product: line.ma_sp,
@@ -313,6 +314,7 @@ class DMSSaleOrder extends Model {
                     promotion_status: 3, //sp km bang tay
                     issue_code: 1, //km
                     meta: {
+                        lock_product: true,
                         dms_note: line.ghi_chu,
                         dms_ctkm: line.ctkm,
                         dms_product: line.ma_sp,
