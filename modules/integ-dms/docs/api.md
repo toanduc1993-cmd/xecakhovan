@@ -69,3 +69,19 @@ curl --location 'https://lilog-test.ipcoms.com.vn/api/v1/execute' \
     ]
 }'
 ```
+
+## Công nợ
+
+```bash
+curl --location 'https://lilog-test.ipcoms.com.vn/api/v1/execute' \
+--header 'Content-Type: application/json' \
+--header 'Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjUsInBlcm1pc3Npb24iOiIiLCJleHAiOjE2OTk0OTY5MTIsImlhdCI6MTY5OTQ5NjAxMn0.u9alw__7HgkhQJae9HG8-7zkCrNTVZzOwe2xN23-khQ' \
+--header 'Cookie: connect.sid=s%3Apc9pi7QhCAtoXParDGYT3HJBU1-d6rSK.3PskMg1KPlmiIG5HeiadFny0xo%2FWT2sX0YX6qzfKze4' \
+--data '{
+    "model": "dms.customer",
+    "method": "get_liability",
+    "args": [
+        "KH100010"
+    ]
+}'
+```

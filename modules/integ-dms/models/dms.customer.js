@@ -18,7 +18,27 @@ class DMSCustomer extends Model {
             read: auth.MANAGE,
             write: auth.MANAGE,
             push: auth.MANAGE,
+            get_liability: auth.VIEW_LIABILITY,
         }
+    }
+
+    async get_liability(customer_code){
+        const Lia = this.db.getModel('lia.customer');
+        const customer = await this.first([['id.code', '=', customer_code]], {
+            includes: ['id']
+        });
+        if (customer){
+            const Settings = this.db.getModel('res.setting');
+            const owner = await Settings.readInt('integ.dms.default_owner');
+            let a = await Lia.first([['customer', '=', customer.id], ['owner', '=', owner]]);
+            return {
+                amount: a ? a.liabilities : 0
+            }
+        }
+        return {
+            amount: 0
+        }
+        
     }
 
     async push(data = {}){
