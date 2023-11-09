@@ -593,7 +593,7 @@ block script
         label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
           input(type="checkbox", v-model="item.selected")
           span
-      td {{index+1}} {{item.meta}}
+      td {{index+1}}
       td(v-if="this.$root.model.meta && this.$root.model.meta.has_packing_code").editable 
         input(v-model="item.meta.packing_code")    
       td(is="product", v-model="item.product", @change="product_change",
