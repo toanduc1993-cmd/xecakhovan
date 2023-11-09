@@ -29,6 +29,15 @@ curl --location 'https://lilog-test.ipcoms.com.vn/api/v1/login' \
 - 20: Đã thanh toán 1 phần
 - 80: Đã thanh toán
 
+# Trạng thái vận đơn
+
+- 1 : Mới
+- 20: Sẵn sàng giao 
+- 30: Đang giao
+- 35: Đã giao
+- 80: HOàn thành
+- 99: Hủy
+
 ## Tạo đơn 
 
 ```bash
