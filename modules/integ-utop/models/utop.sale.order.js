@@ -9,6 +9,7 @@ class UtopSaleOrder extends Model {
         super("utop_sale_order", {
             id: { pk: true, datatype: DATATYPES.STRING, label: "Utop ID" },
             message: { datatype: DATATYPES.STRING_LONG, label: "Message" },
+            inventory: { datatype: DATATYPES.INTEGER, label: "ID YCXK", relationship: { model: 'wh.inventory', ondelete: 'CASCADE' } },
             lilog_id: { datatype: DATATYPES.INTEGER, label: "ID lilog", relationship: { model: 'sale.order', ondelete: 'CASCADE' } },
         }, db)
     }
@@ -72,8 +73,113 @@ class UtopSaleOrder extends Model {
 
     /**
      * UTOP sẽ gọi api này để tạo đơn
+     * Không tạo đơn hàng mã sẽ tạo ycxk thôi.
      */
     async create(order) {
+        const Setting = this.db.getModel('res.setting');
+        const Inventory = this.db.getModel('wh.inventory');
+        const Product = this.db.getModel('product');
+        const Address = this.db.getModel('res.address');
+
+        let config = await Setting.read_to_object('integ.utop');
+        const default_owner = config['integ.utop.default_owner'];
+        const sale_price_id = config['integ.utop.default_sale_price'];
+        const default_customer = config['integ.utop.default_customer'];
+        const default_warehouse = config['integ.utop.default_warehouse'];
+
+        this.log.debug({
+            order
+        }, 'incoming utop orders');
+
+        //đảm bảo chỉ có 1 worker
+        const locker = await this.db.lock('create-utop-order: ' + order.code, 60000);
+
+        const exist = await this.first([['id', '=', order.order]]);
+        if (exist) {
+            if (exist.inventory > 0) {
+                return {
+                    message: "Order existed"
+                }
+            }
+        }
+
+        const Warehouse = this.db.getModel("wh.warehouse");
+        let blackhole = await Warehouse.search([['type', '=', 'blackhole']]);
+        if (blackhole.length){
+            blackhole = blackhole[0].id;
+        }else{
+            blackhole = 0;
+        }
+
+        try {
+            let lines = [];
+            for (let line of order.lines) {
+                let product = await Product.first([['code', '=', line.sku]]);
+                if (!product) {
+                    throw new ApiError("Product not found");
+                }
+                lines.push({
+                    status: 1, 
+                    product: product.id,
+                    quantity: parseFloat(line.quantity),
+                    price: parseFloat(line.price),
+                    discount: utils.round((parseFloat(line.discount) || 0) / parseFloat(line.quantity), 1),
+                    discount_rate: 0,
+                    unit: product.default_uom, //TODO
+                    issue_code: 0,
+                    meta: {
+                    }
+                })
+            }
+
+            //tim dia chi.
+            //const billing_address = await Address.find_or_create({ ward_id: order.billing_ward_id, line1: order.billing_address });
+            const shipping_address = await Address.find_or_create({ ward_id: order.shipping_ward_id, line1: order.shipping_address });
+
+            let inv = await Inventory.write({
+                owner: default_owner,
+                reference: order.code,
+                notes: '',
+                destination: blackhole,
+                source: default_warehouse, //TODO
+                meta: {},
+                lines,
+                type: 20,
+                carrier:{"driver":"","phone":""},
+                buyer:{
+                    party:"",
+                    shipto: shipping_address.id,
+                    phone: order.shipping_mobile, 
+                    name: order.shipping_name,
+                    //customer: order.customer
+                },
+                operation: Inventory.operations.SHIP.id,
+            });
+            //TODO: tạo vận đơn cho ycxk này?
+            await this.write({
+                id: order.code,
+                message: 'OK',
+                inventory: inv.id,
+                lilog_id: null,
+            });
+        } catch (error) {
+            this.db.log('system', 'UTOP order ' + error.message, 'integ.utop.error', { order, stack: error.stack });
+            await this.write({
+                id: order.code,
+                message: error.message,
+                lilog_id: null,
+                inventory: null
+            });
+            throw error;
+        } finally {
+            locker.unlock();
+        }
+    }
+
+    /**
+     * hàm này sẽ tạo đơn bán.
+     */
+    async _create_so(order) {
         const Setting = this.db.getModel('res.setting');
         const Order = this.db.getModel('sale.order');
         const Product = this.db.getModel('product');
@@ -86,7 +192,7 @@ class UtopSaleOrder extends Model {
 
         this.log.debug({
             order
-        }, 'create utop purchase orders');
+        }, 'incoming utop orders');
 
         //đảm bảo chỉ có 1 worker
         const locker = await this.db.lock('create-utop-order: ' + order.code, 60000);

@@ -21,14 +21,13 @@ root.install = async function(db){
         //{id: 'product.supplier.seq',name: 'Nhà cung cấp',module: 'product',category: Enum.categories.SEQUENCE,evalue: 'product.supplier.seq',description: "ID sequence NCC"},
     ]
     const settings = [
-        {id: 'integ.utop.client', name: 'DMS Client ID', description: '', category: 'integ.utop', module: 'integ-utop',datatype:'string', _value: '-'},
-        {id: 'integ.utop.client2', name: 'DMS Client 2', description: 'Đồng bộ theo API custom', category: 'integ.utop', module: 'integ-utop',datatype:'string', _value: '-'},
-        {id: 'integ.utop.default_category', name: 'DMS Danh mục mặc định', description: '', category: 'integ.utop', module: 'integ-utop',datatype:'number', _value: '1'},
-        {id: 'integ.utop.default_manufacturer', name: 'DMS NSX mặc định', description: '', category: 'integ.utop', module: 'integ-utop',datatype:'number', _value: '1'},
-        {id: 'integ.utop.default_sale_price', name: 'DMS Bảng giá mặc định', description: '', category: 'integ.utop', module: 'integ-utop',datatype:'number', _value: '1'},
-        {id: 'integ.utop.default_owner', name: 'DMS Chủ hàng mặc định', description: '', category: 'integ.utop', module: 'integ-utop',datatype:'number', _value: '1'},
-        {id: 'integ.utop.default_customer', name: 'DMS Khách hàng mặc định', description: '', category: 'integ.utop', module: 'integ-utop',datatype:'number', _value: '1'},
-        {id: 'integ.utop.default_address', name: 'DMS Địa chỉ mặc định', description: '', category: 'integ.utop', module: 'integ-utop',datatype:'number', _value: '1'},
+        {id: 'integ.utop.default_category', name: 'UTOP Danh mục mặc định', description: '', category: 'integ.utop', module: 'integ-utop',datatype:'number', _value: '1'},
+        {id: 'integ.utop.default_manufacturer', name: 'UTOP NSX mặc định', description: '', category: 'integ.utop', module: 'integ-utop',datatype:'number', _value: '1'},
+        {id: 'integ.utop.default_sale_price', name: 'UTOP Bảng giá mặc định', description: '', category: 'integ.utop', module: 'integ-utop',datatype:'number', _value: '1'},
+        {id: 'integ.utop.default_owner', name: 'UTOP Chủ hàng mặc định', description: '', category: 'integ.utop', module: 'integ-utop',datatype:'number', _value: '1'},
+        {id: 'integ.utop.default_customer', name: 'UTOP Khách hàng mặc định', description: '', category: 'integ.utop', module: 'integ-utop',datatype:'number', _value: '1'},
+        {id: 'integ.utop.default_address', name: 'UTOP Địa chỉ mặc định', description: '', category: 'integ.utop', module: 'integ-utop',datatype:'number', _value: '1'},
+        {id: 'integ.utop.default_warehouse', name: 'UTOP kho xuất mặc định', description: '', category: 'integ.utop', module: 'integ-utop',datatype:'number', _value: '1'},
         {id: 'integ.utop.disable_promotion', name: 'Không dùng CTKM của Lilog', description: '', category: 'integ.utop', module: 'integ-utop',datatype:'string', _value: 'false'},
     ]
     for(let setting of settings){
@@ -73,7 +72,7 @@ function get(opts) {
 
 const modProduct = require('../product');
 // modProduct.nav.insert(2, {
-//     parent: 'root', id: 'integ-utop', url: '#', text: 'Tích hợp DMS', p: p.MANAGE,
+//     parent: 'root', id: 'integ-utop', url: '#', text: 'Tích hợp UTOP', p: p.MANAGE,
 //     children: [
 //         {id: 'integ-utop-product', url: 'integ-utop-product', text: 'Sản phẩm', p: p.MANAGE},
 //     ]
