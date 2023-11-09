@@ -23,7 +23,7 @@ class DMSCustomer extends Model {
     }
 
     async get_liability(customer_code){
-        const Lia = this.db.getModel('lia.customer');
+        const Lia = this.db.getModel('lia.customer', {user: {admin: true}});
         const customer = await this.first([['id.code', '=', customer_code]], {
             includes: ['id']
         });
