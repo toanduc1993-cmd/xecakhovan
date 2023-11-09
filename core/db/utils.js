@@ -2,6 +2,10 @@ function isOperand(el){
     return Array.isArray(el);
 }
 
+function isValidIdentifier(str){
+    return !!str && /^[a-zA-Z_@#][a-zA-Z_@#0-9]{0,127}(\.[a-zA-Z_@#][a-zA-Z_@#0-9]{0,127})?$/.test(str);
+}
+
 function evalPrefix(domains, values){
     //insert operator if need
     if (!domains || domains.length == 0) return {
@@ -29,18 +33,15 @@ function evalPrefix(domains, values){
                 if (!domain[0] || typeof domain[0] !== 'string'){
                     continue;
                 }
-                // there is a more appropriate but complex regex but is not used because of performance concern.
-                // /^[a-zA-Z_@#][a-zA-Z_@#0-9]{0,127}(\.[a-zA-Z_@#][a-zA-Z_@#0-9]{0,127})?$/
-                // the regex used below does not filter all the invalid column name but capable of protecting 
-                // against SQL inject.
-                if (/^[a-zA-Z_@#0-9\.]+$/.test(domain[0]) !== true){
+                
+                if (!isValidIdentifier(domain[0])){
                     continue;
                 }
 
                 if (typeof domain[2] == 'object' && 
                     !!domain[2] &&
                     typeof domain[2].column == 'string' && 
-                    /^[a-zA-Z_@#0-9\.]+$/.test(domain[2].column) === true){
+                    isValidIdentifier(domain[2].column)){
                     //comparing two fields
                     //khong can escape vi da co regex test o tren roi.
                     let right = domain[2].column;
