@@ -38,6 +38,7 @@ function evalPrefix(domains, values){
                 }
 
                 if (typeof domain[2] == 'object' && 
+                    !!domain[2] &&
                     typeof domain[2].column == 'string' && 
                     /^[a-zA-Z_@#0-9\.]+$/.test(domain[2].column) === true){
                     //comparing two fields
