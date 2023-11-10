@@ -329,7 +329,7 @@ class DMSSaleOrder extends Model {
             let lilog_order = await Order.write({
                 _skip_promotion: config['integ.dms.disable_promotion'] == 'true',
                 id: lilog_id,
-                customer: customer || default_customer,
+                customer: customer ? customer.id : default_customer,
                 status: 1,
                 payment_method: 5, //Khac
                 payment_status: 1,
