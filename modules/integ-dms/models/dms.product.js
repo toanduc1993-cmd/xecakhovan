@@ -76,9 +76,9 @@ class DMSProduct extends Model {
         let map = await this.first([['dms_id', '=', line.ma_sp]]);
         if (map){
             let product = await Product.findById(map.id);
-            if (line.ten_dvt == map.dms_base_unit_name){
+            if (line.ten_dvt.toLowerCase() == map.dms_base_unit_name.toLowerCase()){
                 product.default_uom = map.base_unit;
-            }else if (line.ten_dvt == map.dms_pack_unit_name){
+            }else if (line.ten_dvt.toLowerCase() == map.dms_pack_unit_name.toLowerCase()){
                 product.default_uom = map.pack_unit;
             }
             return product;
