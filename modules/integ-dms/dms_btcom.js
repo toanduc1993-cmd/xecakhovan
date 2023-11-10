@@ -48,7 +48,6 @@ class DMSClient extends BaseProvider {
             this._logger.info(Object.assign({}, res.data), this.id + "response");
             return res.data;
         } catch (res) {
-            console.log(res)
             if (!res.response) {
                 throw new Error(this.id + 'does not response: ' + res.code);
             }
@@ -130,6 +129,7 @@ class DMSClient extends BaseProvider {
             20: "Đã xác nhận",
             30: "Đã duyệt",
             40: "Đã nhập hàng",
+            50: "Đã nhập hàng",
             80: "Đã nhập hàng",
             90: "Từ chối",
         }
