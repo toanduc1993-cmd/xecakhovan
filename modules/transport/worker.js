@@ -44,6 +44,9 @@ const root = {
                             'carrier.name',
                         ]
                     }))[0];
+                    if (!order.receiver_phone){
+                        return;
+                    }
                     if (order.carrier) {
                         const carrier = await Carrier.findById(order.carrier);
                         if (carrier &&
@@ -58,7 +61,7 @@ const root = {
                         await db.createJob('tp-notify', {
                             id: data.id,
                             provider: noti.provider,
-                            phone: order.receiver_phone,
+                            phone: order.receiver_phone.replace(/[^0-9]/g, ''),
                             message: ejs.render(noti.template, Object.assign({}, order, helpers), ejs_options),
                         }, {
                             attempts: 5,
