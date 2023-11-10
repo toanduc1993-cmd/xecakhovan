@@ -333,7 +333,7 @@ class DMSSaleOrder extends Model {
                 status: 1,
                 payment_method: 5, //Khac
                 payment_status: 1,
-                discount: 0,
+                discount: order.chiet_khau,
                 discount_rate: 0,
 
                 billing_name: order.ten_ben_mua || order.nguoi_yc,
