@@ -265,6 +265,10 @@ block main
                 tr 
                   td Tổng giá trị
                   td {{total_cost | number}}
+            .row 
+              .col-8
+                if record
+                  notes(oid=modelId + ':' + record, ref='notes')
   #dl_history.modal(data-backdrop='static', aria-hidden='false')
     .modal-dialog.modal-lg
       .modal-content
@@ -323,6 +327,7 @@ block script
   include /components/productInput
   include /components/partyInput
   include /components/addressInput
+  include /components/notes 
   include ./dl_location
   include ./dl_location_viewer
   script(src="/vendors/vue-element/element.min.js")
@@ -1082,6 +1087,7 @@ block script
               toastr.success(res.body.message);
               if (this.recordId){
                 this._read();
+                this.$refs.notes.refresh();  
               }else{
                 location.href = "?id=" + res.body.result.id; 
               }
