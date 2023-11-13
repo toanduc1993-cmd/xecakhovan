@@ -45,12 +45,19 @@ class DMSProduct extends Model {
             let product = await Product.findById(map.id, {include_units: true});
             let update = false;
             let update_obj = {id}
-            if (!product.units.find(u => u.id == map.base_unit)){
+            if (map.base_unit != product.default_uom){
+                map.base_unit = product.default_uom;
+                let base_unit = product.units.find(u => u.id == product.default_uom);
+                update_obj.base_unit = base_unit.id;
+                update_obj.dms_base_unit_name = base_unit.name;
+                update = true;
+            }else if (!product.units.find(u => u.id == map.base_unit)){
                 let base_unit = product.units.find(u => u.factor == 1);
                 update_obj.base_unit = base_unit.id;
                 update_obj.dms_base_unit_name = base_unit.name;
                 update = true;
             }
+
             if (!product.units.find(u => u.id == map.pack_unit)){
                 let units = product.units.filter(u => u.factor > 1);
                 if (units.length == 1){
