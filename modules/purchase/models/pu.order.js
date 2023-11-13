@@ -25,7 +25,7 @@ const status = {
         30: { text: 'Đã đặt mua', can_request: true, prepaid: true, can_split: true},
         40: { text: 'Hàng đã về', can_request: true, can_return: true},
         50: { text: 'Đã nhập kho', can_return: true},
-        51: { text: 'Đã nhập 1 phần', can_return: true},
+        51: { text: 'Đã nhập 1 phần', can_return: true, can_request: true},
         80: { text: 'Hoàn thành', can_return: true},
         90: { text: 'Hủy'},
     }
