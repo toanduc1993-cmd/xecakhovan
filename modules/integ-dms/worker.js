@@ -72,7 +72,7 @@ const root = {
                 if (data.id){
                     //sync single product
                     //đảm bảo unit không bị thay đổi.
-                    await Map.check_unit(data.id);
+                    //await Map.check_unit(data.id);
 
                     let sql = `SELECT product.*, 
                     dms.dms_base_unit_name,
@@ -295,6 +295,8 @@ const root = {
             })
         }
         async function on_product_update(data){
+            const Map = db.getModel('dms.product');
+            await Map.check_unit(data.id);
             db.addJob(ProductQueue, {id: data.id}, {
                 attempts: 5,
                 jobId: `dms-product-sync-${data.id}`,
