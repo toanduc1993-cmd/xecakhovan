@@ -4,7 +4,7 @@ script(type="text/x-template", id="tpl_carrier_general")
       label.col-md-2 Mã vận đơn
       .col
         input.form-control(type='text', v-model="tracking_code", @change="onchange")
-    .form-group.row
+    .form-group.row(v-show="mode != 'simple'")
       label.col-md-2 Status URL
       .col
         input.form-control(type='text', v-model="status_url", @change="onchange")
@@ -12,7 +12,8 @@ script.
   Vue.component('carrierGeneral', {
     template: '#tpl_carrier_general',
     props: {
-      value: {type: Object, required: true, default: {}}
+      value: {type: Object, required: true, default: {}},
+      mode: {}
     },
     data: function(){
       return {

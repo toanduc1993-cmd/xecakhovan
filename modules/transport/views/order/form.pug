@@ -57,7 +57,7 @@ block subheader
 block main
   .kt-portlet.kt-portlet--height-fluid
     .kt-portlet__body
-      .kt-form
+      .kt-form(v-cloak)
         .row
           .col-md-3
             ul.nav.nav-tabs.nav-tabs-line(role='tablist')
@@ -180,12 +180,23 @@ block main
                     td.text-right {{item.size_d | number}}
             .row
               .col-6 
-                .form-group
-                  h3 Ghi chú 
-                  textarea.form-control(type='text', v-model="model.notes", rows="5")
-                .form-group
-                  div
-                    a(:href="model.carrier_info.status_url", v-if="model.carrier_info.status_url", target="_blank") Theo dõi vận đơn
+                div.kt-section(v-if="carrier_form")
+                  h3 Thông tin {{model.carrier_name}} 
+                  br
+                  .kt-section__body
+                    div(v-bind:is="carrier_form", v-model="carrier_info", mode="simple")
+                    .form-group
+                      div
+                        a(:href="model.carrier_info.status_url", v-if="model.carrier_info.status_url", target="_blank") 
+                          span Theo dõi vận đơn
+                          | &nbsp;
+                          i.fa.fa-external-link-alt
+                .kt-section
+                  h3 Ghi chú
+                  .kt-section__body
+                    .form-group
+                      textarea.form-control(type='text', v-model="model.notes", rows="5")
+                    
               .col-6
                 if record
                   notes(oid=modelId + ':' + record, ref='notes')      

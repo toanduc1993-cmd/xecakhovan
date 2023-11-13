@@ -584,6 +584,7 @@ class TpOrder extends Model {
                 const carrier_db = await Carrier.findById(record.carrier);
                 const carrier = providers.create(carrier_db);
                 record.carrier_config = carrier.config();
+                record.carrier_name = carrier_db.name;
             }else{
                 record.carrier_config = {};
             }
