@@ -38,7 +38,11 @@ const root = {
                                 pending = inventories.find(iv => iv.inventory_status < Inv.statuses.COMPLETED.id);
                                 if (!pending){
                                     await Order._might_set_status(liabilities.purchase_order, Order.STATUS.RECEIVED, 'Tự động cập nhật trạng thái theo phiếu nhập');
+                                }else{
+                                    await Order._might_set_status(liabilities.purchase_order, Order.STATUS.RECEIVED_PARTLY, 'Tự động cập nhật trạng thái theo phiếu nhập');
                                 }
+                            }else{
+                                await Order._might_set_status(liabilities.purchase_order, Order.STATUS.RECEIVED_PARTLY, 'Tự động cập nhật trạng thái theo phiếu nhập');
                             }
                         }
                     }
