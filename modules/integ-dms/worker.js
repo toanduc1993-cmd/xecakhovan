@@ -70,6 +70,10 @@ const root = {
                 const data = job.data;
                 let products = [];
                 if (data.id){
+                    //sync single product
+                    //đảm bảo unit không bị thay đổi.
+                    await Map.check_unit(data.id);
+
                     let sql = `SELECT product.*, 
                     dms.dms_base_unit_name,
                     dms.dms_pack_unit_name,
@@ -83,12 +87,6 @@ const root = {
                         text: sql,
                         values: [data.id]
                     })).rows;
-
-                    if (products.length > 0){
-                        //sync single product
-                        //đảm bảo unit không bị thay đổi.
-                        await Map.check_unit(data.id);
-                    }
                 }else{
                     //sync all customer
                     let sql = `SELECT product.*, 

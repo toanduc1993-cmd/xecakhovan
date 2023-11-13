@@ -40,7 +40,7 @@ class DMSProduct extends Model {
 
     async check_unit(id){
         const Product = this.db.getModel('product');
-        let map = await this.findById(id);
+        let map = await this.first([['id', '=', id]]);
         if (map){
             let product = await Product.findById(map.id, {include_units: true});
             let update = false;
