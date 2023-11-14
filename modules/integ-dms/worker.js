@@ -41,7 +41,7 @@ const root = {
                             for(let c of customers){
                                 await Map._write({
                                     id: c.id,
-                                    message: res.errormsg ? res.errormsg[0] : res.message
+                                    message: res.errorsmsg ? res.errorsmsg[0] : res.message
                                 });
                             }
                         }
@@ -119,7 +119,7 @@ const root = {
                             for(let c of products){
                                 await Map._write({
                                     id: c.id,
-                                    message: res.errormsg ? res.errormsg[0] : res.message
+                                    message: res.errorsmsg ? res.errorsmsg[0] : res.message
                                 });
                             }
                         }
