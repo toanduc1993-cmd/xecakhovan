@@ -153,7 +153,7 @@ class Model extends EventEmitter {
         return fields;
     }
 
-    async permissions() {
+    permissions() {
         this._base_permissions();
     }
 
