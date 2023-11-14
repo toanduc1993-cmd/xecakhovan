@@ -75,7 +75,7 @@ class UtopSaleOrder extends Model {
      * UTOP sẽ gọi api này để tạo đơn
      * Không tạo đơn hàng mã sẽ tạo ycxk thôi.
      */
-    async create(order) {
+    async create_inv(order) {
         const Setting = this.db.getModel('res.setting');
         const Inventory = this.db.getModel('wh.inventory');
         const Product = this.db.getModel('product');
@@ -179,7 +179,7 @@ class UtopSaleOrder extends Model {
     /**
      * hàm này sẽ tạo đơn bán.
      */
-    async _create_so(order) {
+    async create(order) {
         const Setting = this.db.getModel('res.setting');
         const Order = this.db.getModel('sale.order');
         const Product = this.db.getModel('product');
@@ -243,11 +243,13 @@ class UtopSaleOrder extends Model {
             }
 
             //Tim khach hang theo ma nguoi dat
-            let customer = await Customer.get_customer(order.ma_ben_mua, order.ma_nv_dat);
+            //let customer = await Customer.get_customer(order.ma_ben_mua, order.ma_nv_dat);
+            //tam thoi de default customer.
+
             let lilog_order = await Order.write({
                 _skip_promotion: config['integ.utop.disable_promotion'] == 'true',
                 id: lilog_id,
-                customer: customer || default_customer,
+                customer: default_customer,
                 status: 1,
                 payment_method: this.to_lilog_payment_method(order.payment_method), //Khac
                 payment_status: this.to_lilog_payment_status(order.payment_status),
@@ -283,7 +285,7 @@ class UtopSaleOrder extends Model {
                 lilog_id: lilog_order.id
             });
         } catch (error) {
-            this.db.log('system', 'DMS create Order ' + error.message, 'integ.utop.error', { order, stack: error.stack });
+            this.db.log('system', 'Utop create Order ' + error.message, 'integ.utop.error', { order, stack: error.stack });
             await this.write({
                 id: order.code,
                 message: error.message,
