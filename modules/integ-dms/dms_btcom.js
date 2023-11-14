@@ -128,9 +128,9 @@ class DMSClient extends BaseProvider {
             1: "Chờ duyệt",
             20: "Đã xác nhận",
             30: "Đã duyệt",
-            40: "Đã nhập hàng",
-            50: "Đã nhập hàng",
-            80: "Đã nhập hàng",
+            40: "Nhập một phần", //đơn hàng xuất 1 phần
+            50: "Đã nhập hàng",  //đơn hàng xuất hết
+            80: "Đã nhập hàng",  //đơn hàng hoàn thành
             90: "Từ chối",
         }
         return status_map[status];
