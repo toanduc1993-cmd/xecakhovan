@@ -68,7 +68,7 @@ block main
                             input(type="checkbox", v-model="item.selected")
                             span
                         td(@click="edit(item)").cursor-pointer {{item.id}}
-                        td(@click="edit(item)").cursor-pointer {{item.display_name}}
+                        td(@click="edit(item)").cursor-pointer {{item.name}}
                         td(@click="edit(item)").cursor-pointer {{item.code}}
                         td(@click="edit(item)").cursor-pointer {{item.symbol}}
                         td(@click="edit(item)").cursor-pointer {{item.category_id_name}}
@@ -90,7 +90,7 @@ block main
               input.form-control(type='text', required='required', autocomplete='off', v-model="modal.form.code")
             .form-group
               label Tên
-              input.form-control(type='text', v-model="modal.form.display_name")
+              input.form-control(type='text', v-model="modal.form.name")
             .form-group
               label Ký hiệu 
               input.form-control(type='text', required='required', autocomplete='off', v-model="modal.form.symbol")
@@ -116,7 +116,7 @@ block script
   script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
   script.
-    var templateModel = { display_name: '', code: '', symbol: '', category_id: 0, rate: 1, factor: 1, precision: 2};
+    var templateModel = { name: '', code: '', symbol: '', category_id: 0, rate: 1, factor: 1, precision: 2};
     var app = new Vue({
       el: '#vueapp',
       data: {
