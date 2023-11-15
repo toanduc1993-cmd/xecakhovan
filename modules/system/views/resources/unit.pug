@@ -8,7 +8,7 @@ block subheader
     .kt-subheader__main
       button.btn.btn-label-success.btn-bold(@click="create")
         | Create
-      search-box(model="res.unit", v-model="domains", :search-fields='["name"]')
+      search-box(model="res.unit", v-model="domains", :search-fields='["name", "code"]')
     .kt-subheader__toolbar
       .kt-subheader__wrapper
         .dropdown.dropdown-inline()
@@ -52,6 +52,7 @@ block main
                             span
                         th(is="sorting-cell", title="ID", field="id", @sorting="data.sort")
                         th(is="sorting-cell", title="Tên", field="display_name", @sorting="data.sort")
+                        th(is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
                         th(is="sorting-cell", title="Ký hiệu", field="symbol", @sorting="data.sort")
                         th(is="sorting-cell", title="Loại", field="category_id", @sorting="data.sort")
                         th(is="sorting-cell", title="Factor", field="factor", @sorting="data.sort")
@@ -64,6 +65,7 @@ block main
                             span
                         td(@click="edit(item)").cursor-pointer {{item.id}}
                         td(@click="edit(item)").cursor-pointer {{item.name}}
+                        td(@click="edit(item)").cursor-pointer {{item.code}}
                         td(@click="edit(item)").cursor-pointer {{item.symbol}}
                         td(@click="edit(item)").cursor-pointer {{item.category_id_name}}
                         td(@click="edit(item)").cursor-pointer {{item.factor}}
