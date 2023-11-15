@@ -8,11 +8,7 @@ block subheader
     .kt-subheader__main
       button.btn.btn-label-success.btn-bold(@click="create")
         | Create
-      .kt-input-icon.kt-input-icon--right.kt-subheader__search
-        input.form-control(type='text', placeholder='Search...', @keyup.enter="search", v-model="filters.q")
-        span.kt-input-icon__icon.kt-input-icon__icon--right
-          span
-            i.flaticon2-search-1
+      search-box(model="res.unit", v-model="domains", :search-fields='["name"]')
     .kt-subheader__toolbar
       .kt-subheader__wrapper
         .dropdown.dropdown-inline()
@@ -56,7 +52,6 @@ block main
                             span
                         th(is="sorting-cell", title="ID", field="id", @sorting="data.sort")
                         th(is="sorting-cell", title="Tên", field="display_name", @sorting="data.sort")
-                        th(is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
                         th(is="sorting-cell", title="Ký hiệu", field="symbol", @sorting="data.sort")
                         th(is="sorting-cell", title="Loại", field="category_id", @sorting="data.sort")
                         th(is="sorting-cell", title="Factor", field="factor", @sorting="data.sort")
@@ -69,7 +64,6 @@ block main
                             span
                         td(@click="edit(item)").cursor-pointer {{item.id}}
                         td(@click="edit(item)").cursor-pointer {{item.name}}
-                        td(@click="edit(item)").cursor-pointer {{item.code}}
                         td(@click="edit(item)").cursor-pointer {{item.symbol}}
                         td(@click="edit(item)").cursor-pointer {{item.category_id_name}}
                         td(@click="edit(item)").cursor-pointer {{item.factor}}
@@ -85,9 +79,6 @@ block main
             h5.modal-title {{modal.title}}
             button.close(type='button', data-dismiss='modal', aria-hidden='true')
           .modal-body
-            .form-group
-              label Code
-              input.form-control(type='text', required='required', autocomplete='off', v-model="modal.form.code")
             .form-group
               label Tên
               input.form-control(type='text', v-model="modal.form.name")
@@ -115,6 +106,7 @@ block css
 block script
   script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
+  include /components/searchBox
   script.
     var templateModel = { name: '', code: '', symbol: '', category_id: 0, rate: 1, factor: 1, precision: 2};
     var app = new Vue({
@@ -138,7 +130,7 @@ block script
       methods: {
         validate: function(){
           var modal = this.modal.form;
-          return (modal.code && modal.display_name && 
+          return (modal.name && 
             modal.category_id 
             && modal.rate > 0 
             && modal.factor > 0

@@ -2,7 +2,7 @@ const core = require('template-core'),
 stringify = require('csv-stringify'),
 moment = require('moment');
 const fs = require('fs-extra');
-const {AppError} = require('template-core/errors');
+const {AppError, UserError} = require('template-core/errors');
 
 var ctrl = {};
 ctrl.check_permision = async function (req, res, next) {
@@ -109,6 +109,9 @@ ctrl.write = async function(req, res, next){
         let result = await model.write(data.args);
         res.json({ok: true, message: "Thành công!", result});
     } catch (error) {
+        if (error instanceof UserError){
+            return res.status(400).json({ok: false, message: error.message});    
+        }
         req.core.logger.error({stack: error.stack}, error.message);
         res.status(500).json({ok: false, message: error.message});
     }

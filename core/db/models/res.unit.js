@@ -3,6 +3,7 @@ const UnitCategory = require('./res.unit.category');
 const utils = require('../../lib/utils');
 const core = require('template-core');
 const numeral = require('numeral');
+const { AppError, UserError } = require('../../errors');
 
 class UnitConverter {
     constructor(unitmodel){
@@ -104,11 +105,16 @@ class ResourceUnit extends Model {
     }
 
     async write(args, options){
+        if (args.id){
+            throw new UserError("Không được sửa đơn vị tính");
+        }
+        args.display_name = args.name;
         if (args.factor){
             if (args.factor != 1){
                 args.display_name = args.name + ` (${numeral(args.factor).format('0[.]00')})`;
             }
         }
+        args.code = args.display_name.toLowerCase();
         let rs = await super.write(args, options);
         return rs;
     }
