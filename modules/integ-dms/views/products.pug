@@ -90,12 +90,12 @@ block main
             .form-group
               label Lilog ĐVT lẻ
               model-select(model="product", v-model="modal.form.base_unit", :domains="modal.form.id", 
-                method="get_units", label="name")
+                method="get_units", label="display_name")
             .form-group
               label Lilog ĐVT chẵn
               model-select(model="product", v-model="modal.form.pack_unit", :domains="modal.form.id", 
                 @change="on_unit_change",
-                method="get_units", label="name")
+                method="get_units", label="display_name")
             .form-group
               label DMS ĐVT chẵn
               input.form-control(type="text", v-model="modal.form.dms_pack_unit_name")

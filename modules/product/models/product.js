@@ -198,12 +198,10 @@ tsvector_update_trigger(tsv, 'public.vn', name);
             fields: ['unit.id', 'unit.name', 'unit.display_name', 'unit.factor', 'unit.rate', 'unit.precision']
         });
         return units.map(u => {
-            if (u.unit_factor > 1){
-                u.unit_name += ` (x${u.unit_factor})`;
-            }
             return {
                 id: u.unit_id,
                 name: u.unit_name,
+                display_name: u.unit_name,
                 factor: u.unit_factor,
                 rate: u.unit_rate,
                 precision: u.unit_precision,
