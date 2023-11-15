@@ -201,7 +201,7 @@ tsvector_update_trigger(tsv, 'public.vn', name);
             return {
                 id: u.unit_id,
                 name: u.unit_name,
-                display_name: u.display_name,
+                display_name: u.unit_display_name,
                 factor: u.unit_factor,
                 rate: u.unit_rate,
                 precision: u.unit_precision,
