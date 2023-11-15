@@ -63,7 +63,7 @@ class DMSProduct extends Model {
                 if (units.length == 1){
                     update_obj.pack_unit = units[0].id;
                     update_obj.dms_hsqd = units[0].factor;
-                    update_obj.dms_pack_unit_name = units[0].name.replace(/\s\(.*\)$/g, '');
+                    update_obj.dms_pack_unit_name = units[0].name;
                     update = true;
                 }
             }
