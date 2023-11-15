@@ -82,14 +82,14 @@ class ResourceUnit extends Model {
     constructor(db){
         let categories = new UnitCategory(db);
         super("res_unit", {
-            id: {pk: true, datatype: "serial"},
-            code: {datatype: "VARCHAR(50)", unique: true, required: true},
-            name: {datatype: DATATYPES.STRING_LONG, required: true},
-            display_name: {datatype: "VARCHAR(100)", required: true},
-            symbol: {datatype: "VARCHAR(10)", required: true},
-            factor: {datatype: DATATYPES.FLOAT, required: true},
-            rate: {datatype: DATATYPES.FLOAT, required: true},
-            category_id: {datatype: DATATYPES.INTEGER, relationship: {to: 'res_unit_category', model: categories, ondelete: "CASCADE"}},
+            id: {pk: true, datatype: "serial", label: "ID"},
+            code: {datatype: "VARCHAR(50)", unique: true, required: true, label: "Mã"},
+            name: {datatype: DATATYPES.STRING_LONG, required: true, label: "Tên"},
+            display_name: {datatype: "VARCHAR(100)", required: true, label: "Tên full"},
+            symbol: {datatype: "VARCHAR(10)", required: true, label: "Ký hiệu"},
+            factor: {datatype: DATATYPES.FLOAT, required: true, label: "Hệ số"},
+            rate: {datatype: DATATYPES.FLOAT, required: true, label: "Rate"},
+            category_id: {datatype: DATATYPES.INTEGER, relationship: {to: 'res_unit_category', model: categories, ondelete: "CASCADE"}, label: "Nhóm"},
             precision: {datatype: DATATYPES.SMALLINT, label: 'Số thập phân', default: 2},
         }, db)
         this.categories = categories;
