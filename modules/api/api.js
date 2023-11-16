@@ -152,7 +152,7 @@ ctrl.execute2 = async function(req, res, next){
             'res.address.entity'
         ]
         if (!allowed_models.includes(model)){
-            if (!model.startsWith('sys.') || 
+            if (model.startsWith('sys.') || 
                 model.startsWith('res.') ||
                 ['user', 'role', 'user.preference', 'session'].includes(model)
             ){
