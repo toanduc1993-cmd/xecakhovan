@@ -46,8 +46,8 @@ class Address extends Model {
         //create new address
         const Entity = this.db.getModel('res.address.entity');
         const ward = await Entity.findById(addr.ward_id);
-        const district = await Entity.findById(ward.parent);
-        const province = await Entity.findById(district.parent);
+        const district = ward.parent ? await Entity.findById(ward.parent) : 1;
+        const province = district.parent ? await Entity.findById(district.parent) : 1;
 
         let address = {
             country: 'vnm',
