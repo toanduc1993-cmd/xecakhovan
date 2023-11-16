@@ -181,7 +181,7 @@ class UtopSaleOrder extends Model {
      */
     async create(order) {
         const Setting = this.db.getModel('res.setting');
-        const Order = this.db.getModel('sale.order');
+        const Order = this.db.getModel('sale.order', {user: this.user});
         const Product = this.db.getModel('product');
         const Address = this.db.getModel('res.address');
 
