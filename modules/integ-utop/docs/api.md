@@ -1,5 +1,5 @@
-# LiLog Api Tích hợp DMS
-version: 0.1
+# LiLog Api Tích hợp UTOP
+version: 0.2
 
 ## Đăng nhập
 
@@ -102,7 +102,7 @@ curl --location 'https://lilog-test.ipcoms.com.vn/api/v1/execute' \
 ## Lấy danh mục sản phẩm
 
 ```bash
-curl --location 'http://localhost:3406/api/v1/execute' \
+curl --location 'https://lilog-test.ipcoms.com.vn/api/v1/execute' \
 --header 'Content-Type: application/json' \
 --header 'Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjUsInBlcm1pc3Npb24iOiIiLCJleHAiOjE3MDAxMjEzMjYsImlhdCI6MTcwMDEyMDQyNn0.tan_LoBHuhihKMbfnpZGT8gIvMqCVCAl6scGBWzHqSw' \
 --data '{
@@ -122,7 +122,7 @@ curl --location 'http://localhost:3406/api/v1/execute' \
 ## Lấy danh sách sản phẩm 
 
 ```bash
-curl --location 'http://localhost:3406/api/v1/execute' \
+curl --location 'https://lilog-test.ipcoms.com.vn/api/v1/execute' \
 --header 'Content-Type: application/json' \
 --header 'Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjUsInBlcm1pc3Npb24iOiIiLCJleHAiOjE3MDAxMjUxMTgsImlhdCI6MTcwMDEyNDIxOH0._Yrk6PmKKVgMRblSXpM3dnHGDZq5VVEZKQ47lO1E3Fw' \
 --header 'Cookie: connect.sid=s%3A4jIRICrp2Bmi7o8cB8LF1jGF7iOpmXmw.qfvrqYXt7YaBs2IIXnnKheAQeKzatLNfhHtl7e4MKGo' \
