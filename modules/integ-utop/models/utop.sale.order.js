@@ -48,7 +48,7 @@ class UtopSaleOrder extends Model {
      * 
      */
 
-    async to_lilog_payment_method(method) {
+    to_lilog_payment_method(method) {
         switch (method){
             case 1:
             case 2:
@@ -60,7 +60,7 @@ class UtopSaleOrder extends Model {
         }
     }
 
-    async to_lilog_payment_status(status) {
+    to_lilog_payment_status(status) {
         switch (status){
             case 1:
             case 20:
