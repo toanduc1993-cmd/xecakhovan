@@ -74,12 +74,9 @@ function get(opts) {
 }
 
 const modProduct = require('../product');
-modProduct.nav.insert(2, {
-    parent: 'root', id: 'integ-dms', url: '#', text: 'Tích hợp DMS', p: p.MANAGE,
-    children: [
-        {id: 'integ-dms-product', url: 'integ-dms-product', text: 'Sản phẩm', p: p.MANAGE},
-    ]
-});
+modProduct.nav.register([{
+    parent: 'product-integ', id: 'integ-dms-product', url: 'integ-dms-product', text: 'DMS - Sản phẩm', p: p.MANAGE
+}]);
 root.router.use("/product", function(req, res, next){
     res.locals.moduleNavigations = modProduct.nav.build(req);
     res.locals.moduleName = modProduct.name;

@@ -73,14 +73,11 @@ function get(opts) {
 }
 
 const modProduct = require('../product');
-modProduct.nav.insert(2, {
-    parent: 'root', id: 'integ-mro', url: '#', text: 'Tích hợp MRO', p: p.MANAGE,
-    children: [
-        {id: 'integ-mro-product', url: 'integ-mro-product', text: 'Sản phẩm', p: p.MANAGE},
-        {id: 'integ-mro-category', url: 'integ-mro-category', text: 'Danh mục sản phẩm', p: p.MANAGE},
-        {id: 'integ-mro-mfr', url: 'integ-mro-mfr', text: 'Hãng sản xuất', p: p.MANAGE},
-    ]
-});
+modProduct.nav.register([
+    {parent: 'product-integ', id: 'integ-mro-product', url: 'integ-mro-product', text: 'MRO - Sản phẩm', p: p.MANAGE},
+    {parent: 'product-integ', id: 'integ-mro-category', url: 'integ-mro-category', text: 'MRO - Danh mục sản phẩm', p: p.MANAGE},
+    {parent: 'product-integ', id: 'integ-mro-mfr', url: 'integ-mro-mfr', text: 'MRO - Hãng sản xuất', p: p.MANAGE},
+]);
 root.router.use("/product", function(req, res, next){
     res.locals.moduleNavigations = modProduct.nav.build(req);
     res.locals.moduleName = modProduct.name;

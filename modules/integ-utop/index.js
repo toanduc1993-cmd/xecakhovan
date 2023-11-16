@@ -12,6 +12,7 @@ var root = {
     router: core.Router(),
     models: [
         'utop.sale.order',
+        'utop.product'
 ]
 };
 root.install = async function(db){
@@ -71,18 +72,15 @@ function get(opts) {
 }
 
 const modProduct = require('../product');
-// modProduct.nav.insert(2, {
-//     parent: 'root', id: 'integ-utop', url: '#', text: 'Tích hợp UTOP', p: p.MANAGE,
-//     children: [
-//         {id: 'integ-utop-product', url: 'integ-utop-product', text: 'Sản phẩm', p: p.MANAGE},
-//     ]
-// });
-// root.router.use("/product", function(req, res, next){
-//     res.locals.moduleNavigations = modProduct.nav.build(req);
-//     res.locals.moduleName = modProduct.name;
-//     next();
-// })
-// rt.get('integ-utop-product', '/product/list', get({folder: '.', file: 'products', auth: [p.MANAGE]}));
+modProduct.nav.register([{
+    parent: 'product-integ', id: 'integ-utop-product', url: 'integ-utop-product', text: 'Utop - Sản phẩm', p: p.MANAGE
+}]);
+root.router.use("/product", function(req, res, next){
+    res.locals.moduleNavigations = modProduct.nav.build(req);
+    res.locals.moduleName = modProduct.name;
+    next();
+})
+rt.get('integ-utop-product', '/product/list', get({folder: '.', file: 'products', auth: [p.MANAGE]}));
 
 
 //Module sale

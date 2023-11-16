@@ -86,7 +86,6 @@ curl --location 'https://lilog-test.ipcoms.com.vn/api/v1/execute' \
 curl --location 'https://lilog-test.ipcoms.com.vn/api/v1/execute' \
 --header 'Content-Type: application/json' \
 --header 'Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjM5LCJwZXJtaXNzaW9uIjoiIiwiZXhwIjoxNjk5NDMxMzIxLCJpYXQiOjE2OTk0MzA0MjF9.vk5MWI6RDq4mLPr5mpurhIJtow3r-7M9s3w0k_JSVog' \
---header 'Cookie: connect.sid=s%3AVGzuPUGmse_KmTx2n7G54bLH8s_CuKL3.sYFYNXK5qs5CWFgbvt6JKUELZyd8cUqXlJhicgv8zAE' \
 --data '{
     "model": "res.address.entity",
     "method": "search",
@@ -96,6 +95,45 @@ curl --location 'https://lilog-test.ipcoms.com.vn/api/v1/execute' \
             "limit": 10,
             "offset": 0
         }
+    ]
+}'
+```
+
+## Lấy danh mục sản phẩm
+
+```bash
+curl --location 'http://localhost:3406/api/v1/execute' \
+--header 'Content-Type: application/json' \
+--header 'Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjUsInBlcm1pc3Npb24iOiIiLCJleHAiOjE3MDAxMjEzMjYsImlhdCI6MTcwMDEyMDQyNn0.tan_LoBHuhihKMbfnpZGT8gIvMqCVCAl6scGBWzHqSw' \
+--data '{
+    "model": "product.category",
+    "method": "search",
+    "args": [
+        [
+            ["updated_at", ">", "2022-10-05T07:09:43.144Z"],
+            ["id", ">", 0],
+            ["code", "=", "abc"]
+        ]
+    ]
+}'
+```
+
+
+## Lấy danh sách sản phẩm 
+
+```bash
+curl --location 'http://localhost:3406/api/v1/execute' \
+--header 'Content-Type: application/json' \
+--header 'Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjUsInBlcm1pc3Npb24iOiIiLCJleHAiOjE3MDAxMjUxMTgsImlhdCI6MTcwMDEyNDIxOH0._Yrk6PmKKVgMRblSXpM3dnHGDZq5VVEZKQ47lO1E3Fw' \
+--header 'Cookie: connect.sid=s%3A4jIRICrp2Bmi7o8cB8LF1jGF7iOpmXmw.qfvrqYXt7YaBs2IIXnnKheAQeKzatLNfhHtl7e4MKGo' \
+--data '{
+    "model": "utop.product",
+    "method": "get",
+    "args": [
+        [
+            ["sku", "=", "BOTCANH02-U3"],
+            ["updated_at", ">", "2022-10-05T07:09:43.144Z"]
+        ]
     ]
 }'
 ```

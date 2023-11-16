@@ -1,7 +1,7 @@
 extends /layout 
 block vars
-  - var title = "Sản phẩm DMS"
-  - var modelId = "dms.product"
+  - var title = "Sản phẩm UTOP"
+  - var modelId = "utop.product"
 //- Step
 block subheader
   #kt_subheader.kt-subheader.kt-grid__item
@@ -10,7 +10,6 @@ block subheader
         | Create
       search-box(model=modelId, v-model="domains")
     .kt-subheader__toolbar
-      button.btn.btn-label-success.btn-bold(@click="sync") Đồng bộ
       .kt-subheader__wrapper
         .dropdown.dropdown-inline()
           a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
@@ -25,10 +24,6 @@ block subheader
                 a.kt-nav__link(href=url('product-import', {model: modelId}))
                   i.kt-nav__link-icon.flaticon2-layers-1
                   span.kt-nav__link-text Import
-              li.kt-nav__item
-                a.kt-nav__link(href="javascript:;", @click="pull(true)")
-                  i.kt-nav__link-icon.flaticon-refresh
-                  span.kt-nav__link-text Pull
               li.kt-nav__separator
               li.kt-nav__item
                 a.kt-nav__link(href='#', @click="remove")
@@ -55,26 +50,22 @@ block main
                           label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                             input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
                             span
-                        th(is="sorting-cell", title="Lilog ID", field="id", @sorting="data.sort")
-                        th(is="sorting-cell", title="DMS ID", field="parent_id", @sorting="data.sort")
-                        th(is="sorting-cell", title="Tên", field="name", @sorting="data.sort")
-                        th Đơn vị tính lẻ
-                        th Đơn vị tính chẵn
-                        th Last sync
-                        th Message
+                        th Mã sản phẩm
+                        th Tên sản phẩm
+                        th Đơn vị tính
+                        th UTOP SKU
+                        th Published?
                     tbody
                       tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
                         td 
                           label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                             input(type="checkbox", v-model="item.selected")
                             span
-                        td(@click="edit(item)").cursor-pointer {{item.id}}
-                        td(@click="edit(item)").cursor-pointer {{item.dms_id}}
-                        td(@click="edit(item)").cursor-pointer {{item.lilog_code}}.{{item.lilog_name}}
-                        td {{item.dms_base_unit_name}}
-                        td {{item.dms_pack_unit_name}}
-                        td {{item.last_sync | datetime}}
-                        td {{item.message}}
+                        td(@click="edit(item)").cursor-pointer {{item.product_code}}
+                        td(@click="edit(item)").cursor-pointer {{item.product_name}}
+                        td(@click="edit(item)").cursor-pointer {{item.unit_display_name}}
+                        td(@click="edit(item)").cursor-pointer {{item.sku}}
+                        td(@click="edit(item)").cursor-pointer {{item.is_published}}
 
     //- 
     #form_modal.modal(data-backdrop='static', aria-hidden='false')
@@ -86,19 +77,18 @@ block main
           .modal-body
             .form-group
               label Sản phẩm
-              model-search(v-model="modal.form.id", model="product", :args="product_options", label="display_name", @change="on_product_change")
+              model-search(v-model="modal.form.product", model="product", label="display_name")
             .form-group
-              label Lilog ĐVT lẻ
-              model-select(model="product", v-model="modal.form.base_unit", :domains="modal.form.id", 
+              label Đơn vị tính
+              model-select(model="product", v-model="modal.form.unit", :domains="modal.form.product", 
                 method="get_units", label="name")
             .form-group
-              label Lilog ĐVT chẵn
-              model-select(model="product", v-model="modal.form.pack_unit", :domains="modal.form.id", 
-                @change="on_unit_change",
-                method="get_units", label="name")
-            .form-group
-              label DMS ĐVT chẵn
-              input.form-control(type="text", v-model="modal.form.dms_pack_unit_name")
+              div
+                label.kt-checkbox.kt-checkbox--brand
+                  input(type="checkbox", v-model="modal.form.is_published")
+                  | Published?
+                  span
+            
           .modal-footer
             button.btn.btn-default(type='button', data-dismiss='modal') Đóng
             button.btn.btn-primary(type='button', @click="_save") Lưu lại
@@ -110,29 +100,20 @@ block script
   script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
   script.
-    var templateModel = { id: '', code: '', dms_id: 0, last_sync: new Date(1970, 1, 1)};
+    var templateModel = { product: 0, unit: 0, is_published: true};
     var app = new Vue({
       el: '#vueapp',
       data: {
         busy: false,
         options: {
           path: false,
-          joins: [
-            {to: 'product', by: 'id', as: 'lilog'}
-          ],
-          fields: ['*', 'lilog.name', 'lilog.code']
+          includes: ['product', 'unit'],
+          fields: ['*', 'product.code', 'product.name', 'unit.display_name']
         },
-        product_options: [[], {
-          include_units: true
-        }],
         domains: [],
-        allChecked: false,
         modelId: '#{modelId}',
-        rootCategory: {id: 0, name: "ROOT", fullpath: "ROOT"},
         modal: {
           title: "",
-          edit: false,
-          _origin: null,
           form: Object.assign({}, templateModel)
         }
       },
@@ -149,48 +130,6 @@ block script
         },
         remove: function(){
           this.$refs.datasource.remove();
-        },
-        on_product_change(product){
-          let units = product.units;
-          this.modal.form.dms_id = product.code;
-          let base_unit = units.find(u => u.id == product.default_uom && u.factor == 1);
-          if (!base_unit){
-            base_unit = units.find(u => u.factor == 1);
-          }
-          if (base_unit){
-            this.modal.form.base_unit = base_unit.id;
-            this.modal.form.dms_base_unit_name = base_unit.name;
-          }
-          //nếu không có đơn vị có hệ số lớn hơn, thì láy đơn vị
-          //cơ bản làm đơn vị chẵn
-          let p = units.find(u => u.factor > 1) || base_unit;
-          if (p){
-            this.modal.form.pack_unit = p.id;
-            this.modal.form.dms_pack_unit_name = p.name.replace(/\s\(.*\)$/g, '');
-            this.modal.form.dms_hsqd = p.factor;
-          }
-        },
-        on_unit_change(unit){
-          this.modal.form.dms_pack_unit_name = unit.name.replace(/\s\(.*\)$/g, '');
-          this.modal.form.dms_hsqd = unit.factor;
-        },
-        sync: function(forced){
-          this.$execute(this.modelId, 'push', [forced]).then(r => {
-            toastr.success('Thành công');
-          }).catch(e => {
-            toastr.error(e.message);
-          })
-        },
-        pull: function(forced){
-          this.$execute(this.modelId, 'pull', [forced]).then(r => {
-            if (r.body.ok){
-              toastr.success(r.body.message);
-            }else{
-              toastr.error(r.body.message);
-            }
-          }).catch(e => {
-            toastr.error(e.message);
-          })
         },
         edit: function(item){
           //location.href = "?id=" + item.id;

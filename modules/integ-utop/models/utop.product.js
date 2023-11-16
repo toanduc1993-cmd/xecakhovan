@@ -1,0 +1,82 @@
+const {Model, DATATYPES} = require('template-core').models;
+const { ApiError } = require('../../api/errors');
+const auth = require('../auth');
+const required = true;
+const utils =  require('template-core').utils;
+
+class UtopProduct extends Model {
+    constructor(db){
+        super("utop_product", {
+            id: {pk: true,  datatype: DATATYPES.SERIAL, label: "ID"},
+            product: {datatype: DATATYPES.INTEGER, required, relationship: {model: 'product'}, label: "Sản phẩm"},
+            unit: {datatype: DATATYPES.INTEGER, required, relationship: {model: 'res.unit'}, label: "Đơn vị tính"},
+            sku: {datatype: DATATYPES.STRING, required, label: "SKU"},
+            is_published: {datatype: DATATYPES.BOOLEAN, required, default: true, label: "Published"},
+        }, db);
+
+        this._unique = ['product', 'unit'];
+    }
+    
+    permissions(){
+        return {
+            read: auth.CREATE_ORDER.id,
+            get: auth.CREATE_ORDER.id,
+            write: auth.MANAGE.id,
+        }
+    }
+
+    async write(data, opts){
+        //phai truyen du den con join sku
+        if (!data.product || !data.unit){
+            throw new ApiError("product and unit must be provided");
+        }
+        const Product = this.db.getModel('product');
+        const product = await Product.findById(data.product);
+        data.sku = product.code + '-U' + data.unit;
+        return this._write(data, opts);
+    }
+
+    async get(domains, opts){
+        const Setting = this.db.getModel('res.setting');
+        let config = await Setting.read_to_object('integ.utop');
+        const sale_price_id = config['integ.utop.default_sale_price'];
+
+        let products = await this._search(domains, {
+            includes: ['product', 'unit'],
+            joins: [{
+                to: 'sale.price.item',
+                as: 'sp',
+                on: [
+                    ['utop_product.product', '=', {column: 'sp.product'}],
+                    ['sp.sale_price', '=', sale_price_id]
+                ]
+            }],
+            fields: [
+                '*',
+                'product.id', 'product.name', 'product.category_id',
+                'product.manufacturer_id',
+                'unit.name',
+                'unit.factor',
+                'weight',
+                'sp.price'
+            ]
+        });
+        
+        return products.map(p => {
+            return {
+                sku: p.sku,
+                name: p.product_name,
+                unit: p.unit_name,
+                category_id: p.product_category_id,
+                manufacturer_id: p.product_manufacturer_id,
+                is_published: p.is_published,
+                price: utils.round(p.sp_price * p.unit_factor, 2),
+                weight: p.weight * 1000,
+                updated_at: p.updated_at,
+            }
+        });
+        //get price.
+    }
+}
+
+module.exports = UtopProduct;
