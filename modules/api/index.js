@@ -5,6 +5,7 @@ const passport = require('passport'),
 JwtStrategy = require('passport-jwt').Strategy,
 ExtractJwt = require('passport-jwt').ExtractJwt;
 const AuthTokenStrategy = require('passport-auth-token').Strategy;
+const BasicStrategy = require('passport-http').BasicStrategy;
 
 var root = {
     id: 'api',
@@ -28,6 +29,18 @@ var root = {
                 return done(null, false);
             }
         }));
+
+        passport.use(new BasicStrategy(async function(username, pass, done){
+            try{
+                let password = app.auth.hash(pass);
+                let user = await User.findOne([['username', '=', username], ["password", '=', password], ['active', '=', true]]);
+                let p = await app.auth.get_permission_dict(user.id);
+                user.permissions = p;
+                return done(null, user);
+            }catch(e){
+                done(null, false);
+            }
+        }))
 
         passport.use(new AuthTokenStrategy({params: true}, async function(token, done){
             try{
@@ -55,8 +68,8 @@ public.build(root.router);
 
 var rt = new RouteBuilder(root.prefix);
 const common = require('./api');
-rt.post('api-model-execute', '/execute', [passport.authenticate(['jwt', 'authtoken'], { session: false, params: true }), common.execute]);
-rt.post('api-model-execute', '/:model/:method', [passport.authenticate(['jwt', 'authtoken'], { session: false, params: true }), common.execute2]);
+rt.post('api-model-execute', '/execute', [passport.authenticate(['jwt', 'basic', 'authtoken'], { session: false, params: true }), common.execute]);
+rt.post('api-model-execute', '/:model/:method', [passport.authenticate(['jwt', 'basic'], { session: false, params: true }), common.execute2]);
 
 const kiotviet = require('./kiotviet_webhook');
 rt.post('api-kiotviet-webhook-order', '/kiotviet/:token/order', 

@@ -129,7 +129,6 @@ ctrl.execute = async function(req, res, next){
         }
         res.json({ok: true, message: "Thành công!", result});
     } catch (error) {
-        console.log(error);
         if (error instanceof ApiError){
             res.json({ok: false, message: error.message});
         }else{
@@ -194,7 +193,6 @@ ctrl.execute2 = async function(req, res, next){
         }
         res.json({ok: true, message: "Thành công!", result});
     } catch (error) {
-        console.log(error);
         if (error instanceof ApiError){
             res.json({ok: false, message: error.message});
         }else{
