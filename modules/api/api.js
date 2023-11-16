@@ -139,6 +139,71 @@ ctrl.execute = async function(req, res, next){
     }
 }
 
+ctrl.execute2 = async function(req, res, next){
+    try {
+        let args = req.body;
+        const {
+            method
+        } = req.params;
+
+        const model = req.params.model.replace(/-/g, '.');
+        //black list cac model thuộc hệ thống.
+        const allowed_models = [
+            'res.address.entity'
+        ]
+        if (!allowed_models.includes(model)){
+            if (!model.startsWith('sys.') || 
+                model.startsWith('res.') ||
+                ['user', 'role', 'user.preference', 'session'].includes(model)
+            ){
+                throw new ApiError("Invalid method call");
+            }
+        }
+        if (method == "init" || method == "sync" || method.indexOf("_") == 0){
+            throw new ApiError("method not supported");
+        }
+        if (method == 'search' || method == 'read'){
+            args[1] = Object.assign({limit: 20}, args[1]);
+            if (args[1].limit > 100 || args[1].limit <= 0){
+                throw new ApiError("Invalid param");
+            }
+            delete args[1].joins;
+        }
+        const Model = req.db.getModel(model, {user: req.user});
+        let permission = Model.permissions();
+        permission.search = permission.read;
+        if (permission[method] === undefined){
+            permission = Model._base_permissions();
+        }
+        if (permission[method] !== true){
+            if (typeof permission[method] == 'object'){
+                req.required(permission[method]);    
+            }else{
+                req.required({id: permission[method] || `${model}_${method}`});
+            }
+        }
+        
+        if (typeof model[method] != "function"){
+            throw new ApiError(`Phương thức ${model}.${method} không tồn tại`);
+        }
+        let result = null;
+        if (args && Array.isArray(args)){
+            result = await Model[method](...args);
+        }else{
+            result = await Model[method](args);
+        }
+        res.json({ok: true, message: "Thành công!", result});
+    } catch (error) {
+        console.log(error);
+        if (error instanceof ApiError){
+            res.json({ok: false, message: error.message});
+        }else{
+            res.json({ok: false, message: 'Unknown error'});
+        }
+        
+    }
+}
+
 ctrl.delete = async function(req, res, next){
     try {
         let data = req.body;

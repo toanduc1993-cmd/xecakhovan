@@ -56,6 +56,7 @@ public.build(root.router);
 var rt = new RouteBuilder(root.prefix);
 const common = require('./api');
 rt.post('api-model-execute', '/execute', [passport.authenticate(['jwt', 'authtoken'], { session: false, params: true }), common.execute]);
+rt.post('api-model-execute', '/:model/:method', [passport.authenticate(['jwt', 'authtoken'], { session: false, params: true }), common.execute2]);
 
 const kiotviet = require('./kiotviet_webhook');
 rt.post('api-kiotviet-webhook-order', '/kiotviet/:token/order', 
