@@ -198,12 +198,10 @@ class UtopSaleOrder extends Model {
         const locker = await this.db.lock('create-utop-order: ' + order.code, 60000);
 
         let lilog_id = 0;
-        const exist = await this.first([['id', '=', order.order]]);
+        const exist = await this.first([['id', '=', order.code]]);
         if (exist) {
             if (exist.lilog_id > 0) {
-                return {
-                    message: "Order existed"
-                }
+                throw new ApiError("Order existed");
             }
         }
 
