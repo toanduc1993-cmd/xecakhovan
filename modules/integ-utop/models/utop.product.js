@@ -12,6 +12,7 @@ class UtopProduct extends Model {
             unit: {datatype: DATATYPES.INTEGER, required, relationship: {model: 'res.unit'}, label: "Đơn vị tính"},
             sku: {datatype: DATATYPES.STRING, required, label: "SKU"},
             is_published: {datatype: DATATYPES.BOOLEAN, required, default: true, label: "Published"},
+            timestamp: {datatype: DATATYPES.BIGINT, default: 0, label: "Timestamp"},
         }, db);
 
         this._unique = ['product', 'unit'];

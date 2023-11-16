@@ -43,10 +43,10 @@ const providers = require('template-core/services/providers');
 // providers.register_file(path.resolve(__dirname, './utop_client'));
 // providers.register_file(path.resolve(__dirname, './utop_btcom'));
 
-//const worker = require('./worker');
+const worker = require('./worker');
 root.init = function(app){
     root.install(app.db);
-    //worker.listen(app.db);
+    worker.listen(app.db);
 }
 /**
  * TODO: navigation are currently shared among all instances
