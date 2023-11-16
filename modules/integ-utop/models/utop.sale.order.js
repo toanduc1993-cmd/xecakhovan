@@ -284,6 +284,9 @@ class UtopSaleOrder extends Model {
                 message: 'OK',
                 lilog_id: lilog_order.id
             });
+            return {
+                order_id: lilog_order.id
+            }
         } catch (error) {
             this.db.log('system', 'Utop create Order ' + error.message, 'integ.utop.error', { order, stack: error.stack });
             await this.write({
