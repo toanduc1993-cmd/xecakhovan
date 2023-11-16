@@ -182,7 +182,6 @@ class UtopSaleOrder extends Model {
     async create(order) {
         const Setting = this.db.getModel('res.setting');
         const Order = this.db.getModel('sale.order', {user: this.user});
-        const Product = this.db.getModel('product');
         const Address = this.db.getModel('res.address');
 
         let config = await Setting.read_to_object('integ.utop');
@@ -204,23 +203,23 @@ class UtopSaleOrder extends Model {
                 throw new ApiError("Order existed");
             }
         }
-
+        const UtpProduct = this.db.getModel('utop.product');
         try {
             let lines = [];
             for (let line of order.lines) {
-                let product = await Product.first([['code', '=', line.sku]]);
-                if (!product) {
+                let utop_product = await UtpProduct.first([['sku', '=', line.sku]]);
+                if (!utop_product) {
                     throw new ApiError("Product not found");
                 }
                 lines.push({
-                    product: product.id,
+                    product: utop_product.product,
                     quantity: parseFloat(line.quantity),
                     price: parseFloat(line.price),
                     discount: utils.round((parseFloat(line.discount) || 0) / parseFloat(line.quantity), 1),
                     discount_rate: 0,
                     vat: 0,//TODO
                     issued: 0,
-                    unit: product.default_uom,
+                    unit: utop_product.unit,
                     promotion_status: 0,
                     issue_code: 0,
                     meta: {
