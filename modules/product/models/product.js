@@ -309,12 +309,13 @@ tsvector_update_trigger(tsv, 'public.vn', name);
             }
             if (options.include_units){
                 let units = await this.units().search([['product', '=', r.id]], {includes: ['unit'], fields: [
-                    '*', 'unit.factor', 'unit.display_name'
+                    '*', 'unit.factor', 'unit.display_name', 'unit.name'
                 ]});
                 r.units = units.map(r => { return {
                     id: r.unit, 
                     factor: r.unit_factor,
-                    name: r.unit_display_name,
+                    name: r.unit_name,
+                    display_name: r.unit_display_name,
                 }});
             }
             if (options.get_instock){
