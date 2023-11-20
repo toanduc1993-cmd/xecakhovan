@@ -548,8 +548,8 @@ block script
           this.$refs.dlmaterial.refresh();
         },
         dl_cancel_request_show(){
-          if (this.model.status != 30 && this.model.status != 40){
-            toastr.error('Không thể thu hổi ở trạng thái hiện tại');
+          if (this.model.status != 30 && this.model.status != 40 && this.model.status != 51){
+            toastr.error('Không thể thu hồi ở trạng thái hiện tại');
             return;
           }
           this.$refs.dl_cancel_request.show();
