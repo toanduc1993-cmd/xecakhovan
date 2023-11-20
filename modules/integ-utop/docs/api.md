@@ -137,3 +137,21 @@ curl --location 'https://lilog-test.ipcoms.com.vn/api/v1/execute' \
     ]
 }'
 ```
+
+## Tạo ghi chú
+
+```bash
+curl --location 'https://lilog-test.ipcoms.com.vn/api/v1/execute' \
+--header 'Content-Type: application/json' \
+--header 'Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOjUsInBlcm1pc3Npb24iOiIiLCJleHAiOjE3MDA0NjkwNzgsImlhdCI6MTcwMDQ2ODE3OH0.w9k9uNJ2ysxDSScBewGX8jdZjFFjU-aSSA9ZQh22Sl8' \
+--data '{
+    "model": "utop.sale.order",
+    "method": "create_note",
+    "args": [
+        {
+            "code": "UTOP.2310.1113",
+            "content": "Hello, note from api call"
+        }
+    ]
+}'
+```

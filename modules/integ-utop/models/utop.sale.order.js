@@ -19,6 +19,7 @@ class UtopSaleOrder extends Model {
             write: false,
             pull: auth.MANAGE.id,
             create: auth.CREATE_ORDER,
+            create_note: auth.CREATE_ORDER,
         }
     }
 
@@ -69,6 +70,16 @@ class UtopSaleOrder extends Model {
             default:
                 return 1;
         }
+    }
+
+    async create_note(note){
+        const map = await this.findById(note.code);
+        const Notes = this.db.getModel('res.notes', this.context);
+        await Notes.write({
+            oid: 'sale.order:' + map.lilog_id,
+            content: '```'+ note.content+'```',
+        });
+        return {}
     }
 
     /**
