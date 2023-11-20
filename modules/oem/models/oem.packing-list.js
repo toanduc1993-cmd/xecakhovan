@@ -89,9 +89,10 @@ class OEMPackingList extends Model {
             fitler_domains = selected.domains;
         }
 
+        //có thể lấy đơn ở các trạng thái: đã đặt mua, hàng đã về hoặc đã nhập 1 phần.
         const order_domains = [
             ['type', 'STARTS', 'OEM'],
-            ['status', 'IN', [30, 40]], 
+            ['status', 'IN', [30, 40, 51]], 
         ]
         if (fitler_domains){
             const warehouses = await this._search(fitler_domains, {order_by: []}, {select: "distinct warehouse"});
