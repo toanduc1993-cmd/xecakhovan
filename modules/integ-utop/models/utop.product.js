@@ -60,7 +60,9 @@ class UtopProduct extends Model {
                 'unit.factor',
                 'weight',
                 'sp.price'
-            ]
+            ],
+            limit: opts.limit,
+            offset: opts.offset,
         });
         
         return products.map(p => {
