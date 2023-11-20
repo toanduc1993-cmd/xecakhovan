@@ -253,7 +253,7 @@ const root = {
                                 order.status = Order.STATUS.ISSUED_PARTLY;
                             }
                             inv.meta.sync_to_dms = true;
-                            await Inv.write({
+                            await Inv._write({
                                 id: inv.id,
                                 meta: inv.meta
                             })
