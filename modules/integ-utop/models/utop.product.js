@@ -61,7 +61,7 @@ class UtopProduct extends Model {
                 'weight',
                 'sp.price'
             ],
-            limit: opts.limit,
+            limit: Math.min(opts.limit, 100),
             offset: opts.offset,
         });
         
