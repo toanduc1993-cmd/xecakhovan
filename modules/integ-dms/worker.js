@@ -190,7 +190,7 @@ const root = {
                 let client = await ServiceProvider.get_provider(client_id);
                 
                 //TODO: neu thay doi don vi tinh cua don hang?
-                db.app.logger.debug(data, 'update dms order status');
+                db.app.logger.debug(data, 'create dms import');
                 let res = await client.create_inventory_import({
                     meta: data.order_meta,
                     status: data.order_status,
@@ -224,6 +224,9 @@ const root = {
                     const Order = db.getModel('sale.order', {user: {username: 'system', admin: true}});
                     const Liability = db.getModel('sale.liability', {user: {username: 'system', admin: true}});
                     let inv = await Inv.findById(data.id);
+                    if (inv.meta && inv.meta.sync_to_dms){
+                        return;
+                    }
                     if (inv.status == Inv.statuses.SHIPPED.id){
                         let liabilities = await Liability.first([['inventory', '=', inv.id]]);
                         if (liabilities){
@@ -249,6 +252,11 @@ const root = {
                             }else{
                                 order.status = Order.STATUS.ISSUED_PARTLY;
                             }
+                            inv.meta.sync_to_dms = true;
+                            await Inv.write({
+                                id: inv.id,
+                                meta: inv.meta
+                            })
                             //tao job
                             db.addJob(InvQueue, {
                                 order_meta: order.meta,
@@ -259,7 +267,7 @@ const root = {
                                 attempts: 3,
                                 jobId: `dms:create-inventory-${data.id}`,
                                 removeOnComplete: {
-                                    age: 60, //giu 1 phut
+                                    age: 260, //giu 1 phut
                                 },
                                 removeOnFail: true,
                             });
