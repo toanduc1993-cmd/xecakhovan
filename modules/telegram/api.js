@@ -297,6 +297,7 @@ const commands = {
             const [id, status] = data;
             let rs;
             let button_text = '', callback_data = '';
+            const message = query.message;
             if (parseInt(status) == TripLine.statuses.PICKED.id){
                 rs = await Trip.pick(parseInt(id));
                 let code = rs.order.reference || rs.order.code;
@@ -320,8 +321,7 @@ const commands = {
             }else{
                 throw new Error('Bad request')
             }
-
-            const message = query.message;
+            
             for(let row of message.reply_markup.inline_keyboard){
                 for(let button of row){
                     if (button.callback_data == query.data){
