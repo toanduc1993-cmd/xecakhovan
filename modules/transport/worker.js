@@ -34,6 +34,7 @@ const root = {
             if (data.meta.changed.includes('status')) {
                 try {
                     const TpOrder = db.getModel('tp.order', { user: { admin: true } });
+                    const SaleOrder = db.getModel('sale.order', { user: { admin: true } });
                     const Noti = db.getModel('tp.notification');
                     const Carrier = db.getModel('tp.carrier');
 
@@ -44,6 +45,12 @@ const root = {
                             'carrier.name',
                         ]
                     }))[0];
+
+                    //Chỉ gửi tin nhắn với các đơn bán
+                    let so = await SaleOrder.first([['code', '=', order.reference]]);
+                    if (!so || so.owner != order.owner){
+                        return;
+                    }
                     if (!order.receiver_phone){
                         return;
                     }
