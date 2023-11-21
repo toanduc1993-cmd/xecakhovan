@@ -18,7 +18,8 @@ class TpTripLine extends Model {
             DRAFT: { id: 1, text: 'Chờ' },
             PICKED: { id: 20, text: 'Đã lấy' },
             REAPPOINTED: { id: 30, text: 'Hẹn giao lại' },
-            DELIVERED: { id: 80, text: 'Đã giao' }
+            DELIVERED: { id: 80, text: 'Đã giao' },
+            DELIVERY_FAILED: { id: 81, text: 'Giao không thành công' },
         }
     }
 }
