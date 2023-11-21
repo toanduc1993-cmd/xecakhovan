@@ -164,8 +164,8 @@ class LiaFundTransfer extends Model {
         //move all unsed balance to this payment notes.
         args.value = utils.round(args.amount + remain_balance - total_used, 2);
         args.deleted = false;
-        if (args.value < 0){
-            throw new Error('Invalid data');
+        if (isNaN(args.value) || args.value < 0){
+            throw new Error('Invalid data. Please contact admin');
         }
 
         let _client = await this.pool.connect();
