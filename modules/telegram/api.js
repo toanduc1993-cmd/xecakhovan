@@ -357,11 +357,12 @@ const commands = {
                     l.status == TripLine.statuses.PICKED.id
                 ).map(l => {
                     let status = l.status == TripLine.statuses.DRAFT.id ? TripLine.statuses.PICKED.id : TripLine.statuses.DELIVERED.id;
+                    let code = l.tporder_reference || t.tporder_code;
                     if (status == TripLine.statuses.PICKED.id){
-                        buttons.push([{text: `${l.tporder_reference} -> Đã lấy`, callback: `set_tpline_status|${l.id}|${status}`}]);
+                        buttons.push({text: `${code} -> Đã lấy`, callback: `set_tpline_status|${l.id}|${status}`});
                     }else{
-                        buttons.push([{text: `${l.tporder_reference} -> Đã giao`, callback: `set_tpline_status|${l.id}|${status}`}]);
-                        buttons.push([{text: `${l.tporder_reference} -> Giao không thành công`, callback: `set_tpline_status|${l.id}|${TripLine.statuses.DELIVERY_FAILED.id}`}]);
+                        buttons.push({text: `${code} -> Đã giao`, callback: `set_tpline_status|${l.id}|${status}`});
+                        buttons.push({text: `${code} -> Giao không thành công`, callback: `set_tpline_status|${l.id}|${TripLine.statuses.DELIVERY_FAILED.id}`});
                     }
             })
 
