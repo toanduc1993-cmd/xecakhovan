@@ -77,7 +77,7 @@ class UtopSaleOrder extends Model {
         const Notes = this.db.getModel('res.notes', this.context);
         await Notes.write({
             oid: 'sale.order:' + map.lilog_id,
-            content: '```'+ note.content+'```',
+            content: '```\n'+ note.content+'\n```',
         });
         return {}
     }
