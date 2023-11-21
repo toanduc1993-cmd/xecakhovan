@@ -46,6 +46,7 @@ block main
                           label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                             input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
                             span
+                        th(is="sorting-cell", title="Mã Nhà cung cấp", field="supplier.code", @sorting="data.sort")
                         th(is="sorting-cell", title="Nhà cung cấp", field="supplier.name", @sorting="data.sort")
                         th(is="sorting-cell", title="Người dùng", field="user_id.name", @sorting="data.sort")
                         
@@ -55,6 +56,7 @@ block main
                           label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                             input(type="checkbox", v-model="item.selected")
                             span
+                        td(@click="edit(item)").cursor-pointer {{item.supplier_code}}
                         td(@click="edit(item)").cursor-pointer {{item.supplier_name}}
                         td(@click="edit(item)").cursor-pointer {{item.user_id_name}}
   
