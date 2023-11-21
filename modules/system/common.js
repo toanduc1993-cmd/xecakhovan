@@ -156,7 +156,7 @@ ctrl.execute = async function(req, res, next){
                 return options;
             }
             if (options.joins){
-                for(let join of data.options.joins){
+                for(let join of options.joins){
                     const m = req.db.getModel(join.to);
                     const p = m.permissions();
                     if (p.read !== true && !req.allowTo(p.read)){
