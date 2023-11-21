@@ -32,8 +32,17 @@ block subheader
         print-dialog(title="In đơn hàng", 
           model="sale.order", recordid=record, :category="print_category")
         |&nbsp;&nbsp;&nbsp;&nbsp;
-        button.btn.btn-success(v-for="s in model.next_status", @click="set_status(s)", v-if="s.id != 90", title="Xác nhận trạng thái") 
-          | {{s.text}}
+        .dropdown.dropdown-inline
+          a.btn.btn-success.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | {{model.status_text}}
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item(v-for="s in next_status", @click="set_status(s)")
+                a.kt-nav__link(href='javascript:;')
+                  span.kt-nav__link-text {{s.text}}
+
+        //- button.btn.btn-success(v-for="s in next_status", @click="set_status(s)", v-if="next_status.length <= 2", title="Xác nhận trạng thái") 
+        //-   | {{s.text}}
         |&nbsp;&nbsp;&nbsp;&nbsp;
         button.btn.btn-success(@click="dl_req_show", target="_blank", :disabled="model.status<30", title="Tạo yêu cầu xuất kho")
           | Y/c xuất kho
@@ -977,6 +986,9 @@ block script
         },
         total_receivable(){
           return this.total_cost_include_discount + this.sum_receivable - this.sum_discount;
+        },
+        next_status(){
+          return this.model.next_status.filter(s => s.id != 90);
         }
       },
       created: function(){
