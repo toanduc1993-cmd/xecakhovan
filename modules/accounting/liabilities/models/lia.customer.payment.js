@@ -63,7 +63,7 @@ class LiaFundTransfer extends Model {
             values: [id, amount]
         })
         let row = rs.rows[0];
-        if (row.value < 0){
+        if (isNaN(row.value) || row.value < 0){
             throw new Error('Invalid payment');
         }
         return row;
