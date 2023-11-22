@@ -26,6 +26,46 @@ class UtopProduct extends Model {
         }
     }
 
+    async update_inventory(){
+        //update inventory of all products
+        let products = await this.search([['is_published', '=', true]]);
+        const Inv = this.db.getModel('wh.inventory');
+        const Setting = this.db.getModel('res.setting');
+        const Unit = this.db.getModel('res.unit');
+        const ServiceProvider = this.db.getModel('sys.service.provider');
+
+        const Conv = Unit.create_converter();
+        let config = await Setting.read_to_object('integ.utop');
+        const owner = config['integ.utop.default_owner'];
+        const client = await ServiceProvider.get_provider(config['integ.utop.client']);
+        if (!client){
+            return;
+        }
+
+        let cache = {};
+        for(let product of products){
+            //product, owner, warehouse
+            //day la don vi co ban
+            let instock = 0;
+            if (cache[product.product]){
+                instock = cache[product.product];
+            }else{
+                instock = await Inv.count_instock(product.product, owner);
+                cache[product.product] = instock;
+            }
+
+            //convert sang don vi tinh
+            let qty = await Conv.from_base_quantity(instock, product.unit);
+            client.update_inventory({
+                sku: product.sku,
+                inventoryNumber: qty,
+                isPublish: true
+            }).catch(e => {
+                //just let's it go. we will update inventory number next time.
+            })
+        }
+    }
+
     async write(data, opts){
         //phai truyen du den con join sku
         if (!data.product || !data.unit){

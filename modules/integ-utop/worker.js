@@ -9,6 +9,9 @@ const root = {
                     const Setting = db.getModel('res.setting');
                     const client_id = await Setting.readStr('integ.utop.client')
                     let client = await ServiceProvider.get_provider(client_id);
+                    if (!client){
+                        return true;
+                    }
                     if (!client.should_update(data)){
                         return true;
                     }

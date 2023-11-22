@@ -194,7 +194,7 @@ class UtopClient extends BaseProvider {
     }
 
     async update_inventory(data){
-        await this._post('', data);
+        await this._post('api/lilog/sync-inventory-number', data);
         //TODO:
         return true;
     }
