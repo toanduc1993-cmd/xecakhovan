@@ -337,11 +337,11 @@ class DMSSaleOrder extends Model {
                 discount_rate: 0,
 
                 billing_name: order.ten_ben_mua || order.nguoi_yc,
-                billing_address: default_address,
+                billing_address: customer ? customer.address: default_address,
                 billing_notes: '',
 
                 shipping_name: order.nguoi_yc,
-                shipping_address: '',
+                shipping_address: customer ? customer.address: "",
                 shipping_notes: order.dia_chi,
                 shipping_mobile: order.sdt || '0',
 
