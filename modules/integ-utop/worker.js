@@ -60,6 +60,10 @@ const root = {
                     const SaleOrder = db.getModel('sale.order', {user: {username: 'system', admin: true}});
                     const so = await SaleOrder.findById(order.order_id);
                     if (so.meta && so.meta.utop_order_code){
+                        //nếu đơn hàng ở trạng thái "giao không thành công thì bỏ qua";
+                        if (so.status == SaleOrder.STATUS.SHIP_FAILED){
+                            return;
+                        }
                         db.addJob(OrderQueue, {
                             id: so.id,
                             meta: so.meta,
