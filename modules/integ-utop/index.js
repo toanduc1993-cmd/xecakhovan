@@ -30,6 +30,7 @@ root.install = async function(db){
         {id: 'integ.utop.default_address', name: 'UTOP Địa chỉ mặc định', description: '', category: 'integ.utop', module: 'integ-utop',datatype:'number', _value: '1'},
         {id: 'integ.utop.default_warehouse', name: 'UTOP kho xuất mặc định', description: '', category: 'integ.utop', module: 'integ-utop',datatype:'number', _value: '1'},
         {id: 'integ.utop.disable_promotion', name: 'Không dùng CTKM của Lilog', description: '', category: 'integ.utop', module: 'integ-utop',datatype:'string', _value: 'false'},
+        {id: 'integ.utop.client', name: 'Utop Client', description: '', category: 'integ.utop', module: 'integ-utop',datatype:'string', _value: 'utop'},
     ]
     for(let setting of settings){
         await Setting.write(setting, {write_only: true});
@@ -40,7 +41,7 @@ root.install = async function(db){
 }
 
 const providers = require('template-core/services/providers');
-// providers.register_file(path.resolve(__dirname, './utop_client'));
+providers.register_file(path.resolve(__dirname, './utop_client'));
 // providers.register_file(path.resolve(__dirname, './utop_btcom'));
 
 const worker = require('./worker');
