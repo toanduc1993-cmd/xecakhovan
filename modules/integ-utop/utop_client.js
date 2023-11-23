@@ -189,14 +189,11 @@ class UtopClient extends BaseProvider {
             "notes": ""
         }
         let res = await this._post('api/lilog/sync-order-status', payload);
-        //TODO:
-        return true;
+        return res;
     }
 
     async update_inventory(data){
-        await this._post('api/lilog/sync-inventory-number', data);
-        //TODO:
-        return true;
+        return this._post('api/lilog/sync-inventory-number', data);
     }
 
     async test(data) {

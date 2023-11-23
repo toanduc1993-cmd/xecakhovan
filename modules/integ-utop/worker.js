@@ -17,7 +17,7 @@ const root = {
                     }
                     db.app.logger.debug({id: data.id, status: data.status}, 'update utop order status');
                     let res = await client.update_order_status(data);
-                    // if (!res.status){
+                    // if (!res.Success){
                     //     db.app.logger.error(res, 'failed to update utop order');
                     //     throw new Error('update order failed');
                     // }
