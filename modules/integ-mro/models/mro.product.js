@@ -163,7 +163,7 @@ class MROProduct extends Model {
         const Queue = this.db.queue('mro-product');
         for(let product of products){
             try {
-                await this.db.addJob(Queue, product, {
+                await this.db.addJob(Queue, {id: product.id}, {
                     attempts: 5,
                     jobId: `update-mro-product-${product.id}`,
                     removeOnComplete: true,

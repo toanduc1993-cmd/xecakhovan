@@ -23,15 +23,16 @@ const user = {
         }).option('remove', {
             desc: 'Remove',
             type: 'boolean'
-        }).option('clean', {
-            desc: 'Clean',
+        }).option('drain', {
+            desc: 'Drain queue',
             type: 'boolean'
         }),
     handler: async (argv) => {
         argv._handled = true
         try{
-            if (argv.clean){
-                await app.db.queue(argv.queue).clean(1000, argv.state)
+            if (argv.drain){
+                let queue = await app.db.queue(argv.queue);
+                queue.empty();
             }
             if (argv.id){
                 let job = await app.db.queue(argv.queue).getJob(argv.id);
