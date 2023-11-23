@@ -32,7 +32,7 @@ const user = {
         try{
             if (argv.drain){
                 let queue = await app.db.queue(argv.queue);
-                queue.empty();
+                await queue.empty();
             }
             if (argv.id){
                 let job = await app.db.queue(argv.queue).getJob(argv.id);
