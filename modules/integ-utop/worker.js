@@ -27,7 +27,7 @@ const root = {
                 throw error;
             } finally{
             }
-            db.app.logger.info(data, 'UTOP order updated');
+            db.app.logger.info(job.data, 'UTOP order updated');
             return true;
         });
 
