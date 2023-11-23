@@ -101,7 +101,9 @@ class UtopProduct extends Model {
             }],
             fields: [
                 '*',
-                'product.id', 'product.name', 'product.category_id',
+                'product.id', 
+                'product.ecommerce_name',
+                'product.name', 'product.category_id',
                 'product.manufacturer_id',
                 'unit.name',
                 'unit.factor',
@@ -115,7 +117,7 @@ class UtopProduct extends Model {
         return products.map(p => {
             return {
                 sku: p.sku,
-                name: p.product_name,
+                name: p.product_ecommerce_name,
                 unit: p.unit_name,
                 category_id: p.product_category_id,
                 manufacturer_id: p.product_manufacturer_id,

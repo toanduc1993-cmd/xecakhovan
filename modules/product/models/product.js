@@ -58,6 +58,7 @@ class Product extends Model {
             mro_warranty:{datatype: DATATYPES.STRING, label: "MRO bảo hành"},
             mro_size:{datatype: DATATYPES.STRING, label: "MRO Kích thước"},
             mro_search_kewords:{datatype: DATATYPES.STRING, label: "MRO từ khóa tìm kiếm"},
+            ecommerce_name: {datatype: DATATYPES.STRING_LONG, required: true, label: "Tên TMĐT"},
         }, db)
     }
     async init(){
