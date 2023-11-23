@@ -41,7 +41,14 @@ class UtopProduct extends Model {
         if (!client){
             return;
         }
-
+        const default_warehouse = config['integ.utop.default_warehouse'];
+        let warehouses = config['integ.utop.inventory_warehouse'];
+        if (warehouses){
+            warehouses = warehouses.split(',').map(w => parseInt(w));
+        }
+        if (!Array.isArray(warehouses) || warehouses.length < 1){
+            warehouses = default_warehouse;
+        }
         let cache = {};
         for(let product of products){
             //product, owner, warehouse
@@ -50,7 +57,7 @@ class UtopProduct extends Model {
             if (cache[product.product]){
                 instock = cache[product.product];
             }else{
-                instock = await Inv.count_instock(product.product, owner);
+                instock = await Inv.count_instock(product.product, owner, warehouses);
                 cache[product.product] = instock;
             }
 

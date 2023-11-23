@@ -302,7 +302,11 @@ class WhInventory extends Model {
         }
         if (warehouse){
             params.push(warehouse);
-            sql += ` AND l.warehouse=$${params.length}`;
+            if (Array.isArray(warehouse)){
+                sql += ` AND l.warehouse = ANY($${params.length})`;
+            }else{
+                sql += ` AND l.warehouse=$${params.length}`;
+            }
         }
         let rs = await this.pool.query({
             text: sql, values: params
