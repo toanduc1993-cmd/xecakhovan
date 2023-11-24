@@ -14,7 +14,8 @@ server {
     error_page 503 @maintenance;
 
     location @maintenance {
-        try_files 
+        root /home/ipcoms/lilog/html;
+        rewrite ^(.*)$ /maintenance.html break;
     }
 }
 ```
