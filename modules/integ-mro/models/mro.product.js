@@ -63,10 +63,17 @@ class MROProduct extends Model {
             //dung ham read de lay duoc thuoc tinh va nhieu thong tin khac.
             let product = await Product.read([['id', '=', id]]);
             product = product[0];
+            if (!product){
+                throw new Error("Product removed");
+            }
             let cat = await MroCategory.get_mro_id(product.category_id);
             if (!cat.mro_id){
                 throw new Error("Sync category first");
             }
+            if (!product.manufacturer_id){
+                throw new Error("Please set manufacturer id");
+            }
+
             let mfr = await MroMfr.get_mro_id(product.manufacturer_id);
             if (!mfr.mro_id){
                 throw new Error('Sync manufacturer first');
@@ -149,7 +156,7 @@ class MROProduct extends Model {
                 message: error.message,
                 last_sync: new Date()
             });
-            this.log.error(error.message, 'failed sync product');
+            this.log.error({stack: error.stack, detail: error.message}, 'failed sync product');
         }
     }
     async push(forced){
