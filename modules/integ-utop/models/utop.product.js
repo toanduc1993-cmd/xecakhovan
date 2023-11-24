@@ -113,21 +113,23 @@ class UtopProduct extends Model {
             limit: Math.min(opts.limit, 100),
             offset: opts.offset,
         });
-        
-        return products.map(p => {
-            return {
-                sku: p.sku,
-                name: p.product_ecommerce_name,
-                unit: p.unit_name,
-                category_id: p.product_category_id,
-                manufacturer_id: p.product_manufacturer_id,
-                is_published: p.is_published,
-                price: utils.round(p.sp_price * p.unit_factor, 2),
-                weight: p.weight * 1000,
-                updated_at: p.updated_at,
-            }
-        });
-        //get price.
+        let count = await this.count(domains);
+        return {
+            total: count,
+            products: products.map(p => {
+                return {
+                    sku: p.sku,
+                    name: p.product_ecommerce_name,
+                    unit: p.unit_name,
+                    category_id: p.product_category_id,
+                    manufacturer_id: p.product_manufacturer_id,
+                    is_published: p.is_published,
+                    price: utils.round(p.sp_price * p.unit_factor, 2),
+                    weight: p.weight * 1000,
+                    updated_at: p.updated_at,
+                }
+            })
+        }
     }
 }
 
