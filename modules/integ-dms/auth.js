@@ -10,6 +10,8 @@
  */
 const arr = {
     MANAGE: {text: "Quản trị", id: "dms_manage"},
+    CREATE_ORDER: {text: "[API] Tạo đơn hàng", id: "dms_create_order"},
+    VIEW_LIABILITY: {text: "Xem công nợ", id: "dms_view_liability"},
 };
 
 module.exports = arr;

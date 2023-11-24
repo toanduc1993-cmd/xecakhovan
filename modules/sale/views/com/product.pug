@@ -12,7 +12,7 @@ script(type="text/x-template", id="tpl-product-search")
         span.kt-font-warning {{item.pending}}
 
 script(type="text/x-template", id="tpl-product-selector")
-  td(@click="edit=true", :class="cls") 
+  td(@click="edit_click()", :class="cls") 
     span(v-show="!edit") {{text}}
     product-search(v-show="edit", model="sale.price", @input="oninput", 
       method="products", :args="product_args", 
@@ -25,6 +25,7 @@ script.
       value: {},
       text: {},
       product_args: {},
+      disabled: {},
     },
     data: function(){
       return {
@@ -39,6 +40,11 @@ script.
       },
     },
     methods: {
+      edit_click(){
+        if (!this.disabled){
+          this.edit = true;
+        }
+      },
       onblur(){
         if (this.value){
           this.edit = false;

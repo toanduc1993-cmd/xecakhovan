@@ -36,6 +36,7 @@ class TpTrip extends Model {
             delete: auth.TRIP.id,
             pick: auth.TRIP_PICK.id,
             deliver: auth.TRIP_DROP.id,
+            delivery_failed: auth.TRIP_DROP.id,
             reappoint: auth.TRIP_DROP.id,
             complete: auth.TRIP_COMPLETE.id,
         }
@@ -195,6 +196,61 @@ class TpTrip extends Model {
             await _client.query("COMMIT");
             _client.emit('committed');
             await this.db.log(this.user.username, 'Cập nhật trạng thái: đã giao', 'tp.trip.update', { trip: line.trip, tporder: order.code }, id);
+            return {
+                line,
+                order
+            };
+        } catch (e) {
+            await _client.query("ROLLBACK");
+            throw e;
+        } finally {
+            _client.release();
+        }
+    }
+
+    async delivery_failed(id, address) {
+        let line = await this.lines().findById(id);
+        if (line.status != this.lines().statuses.PICKED.id) {
+            throw new Error("Trạng thái không được phép thực hiện");
+        }
+        const Order = this.db.getModel("tp.order", this.context);
+        const History = this.db.getModel('tp.order.history');
+        if (!this._user_can(auth.TRIP_VIEW_ALL.id)){
+            let trip = await this.findById(line.trip);
+            if (trip.driver != this.user.party_id && trip.assistant != this.user.party_id){
+                throw new Error('Bạn không phải là lái hoặc phụ xe');
+            }
+        }
+        let _client = await this.pool.connect();
+        try {
+            _client.query("BEGIN");
+            //
+            line.status = this.lines().statuses.DELIVERY_FAILED.id;
+            await this.lines().write(line, { _client });
+            //update status of order if it the final destination.
+            let order = await Order.findById(line.tporder);
+            if (order.drop_point == address || address === undefined) {
+                await Order._update_status_forced(line.tporder, Order.statuses.DELIVERY_FAILED.id, { _client });
+            }
+            await History.write({
+                tporder: order.id,
+                category: 'delivery_failed',
+                action: 'Giao không thành công',
+                who: this.user.username,
+                info: { trip: line.trip }
+            }, { _client });
+
+            //tu dong chuyen trang thai
+            let c = await this.lines().count([['trip', '=', line.trip],
+                '|', ['status', '=', this.lines().statuses.DRAFT.id],
+            ['status', '=', this.lines().statuses.PICKED.id]], { _client });
+            if (c == 0) {
+                await super.write({ id: line.trip, status: this.statuses.COMPLETED.id })
+            }
+
+            await _client.query("COMMIT");
+            _client.emit('committed');
+            await this.db.log(this.user.username, 'Cập nhật trạng thái: giao không thành công', 'tp.trip.update', { trip: line.trip, tporder: order.code }, id);
             return {
                 line,
                 order

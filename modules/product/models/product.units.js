@@ -16,6 +16,15 @@ class ProductUnit extends Model {
             read: auth.VIEW.id
         }
     }
+
+    async _publish_change(result, args){
+        if (result.meta && result.meta.row_count > 0) {
+            result.model = this.name;
+            result.product = args.product;
+            result.unit = args.unit;
+            this.db.publish('model:change', JSON.stringify(result))
+        }
+    }
 }
 
 module.exports = ProductUnit;

@@ -64,12 +64,16 @@ ${trip.notes}`
                     for(let line of trip.lines){
                         let text = "";
                         let data = "";
+                        let buttons = [];
                         if (line.status == TripLine.statuses.DRAFT.id){
                             text = "Đã lấy";
                             data = `set_tpline_status|${line.id}|${TripLine.statuses.PICKED.id}`;
+                            buttons.push([{text, callback_data: data}])
                         }else if (line.status == TripLine.statuses.PICKED.id){
                             text = "Đã giao";
                             data = `set_tpline_status|${line.id}|${TripLine.statuses.DELIVERED.id}`;
+                            buttons.push([{text, callback_data: data}]);
+                            buttons.push([{text: "Giao không thành công", callback_data: `set_tpline_status|${line.id}|${TripLine.statuses.DELIVERY_FAILED.id}`}]);
                         }else{
                             continue;
                         }
@@ -89,9 +93,7 @@ COD: ${line.order.cod_amount}
 ${line.order.notes || ''}
 http://app.liberico.vn/admin/transport/trip/driver-view`,
                             reply_markup: {
-                                inline_keyboard: [[
-                                    {text, callback_data: data}
-                                ]]
+                                inline_keyboard: buttons
                             }
                         })
                     }
@@ -295,22 +297,31 @@ const commands = {
             const [id, status] = data;
             let rs;
             let button_text = '', callback_data = '';
+            const message = query.message;
             if (parseInt(status) == TripLine.statuses.PICKED.id){
                 rs = await Trip.pick(parseInt(id));
                 let code = rs.order.reference || rs.order.code;
                 button_text = code + " -> Đã giao";
                 callback_data = `set_tpline_status|${id}|${TripLine.statuses.DELIVERED.id}`;
+
+                message.reply_markup.inline_keyboard.push([
+                    {text: code + " -> Giao không thành công", callback_data: `set_tpline_status|${id}|${TripLine.statuses.DELIVERY_FAILED.id}`}
+                ])
                 //chuyen button text sang trang thai moi
             }else if (parseInt(status) == TripLine.statuses.DELIVERED.id){
                 rs = await Trip.deliver(parseInt(id));
                 let code = rs.order.reference || rs.order.code;
                 button_text = code + ": Đã giao";
                 callback_data = 'pass';
+            }else if (parseInt(status) == TripLine.statuses.DELIVERY_FAILED.id){
+                rs = await Trip.delivery_failed(parseInt(id));
+                let code = rs.order.reference || rs.order.code;
+                button_text = code + ": Giao không thành công";
+                callback_data = 'pass';
             }else{
                 throw new Error('Bad request')
             }
-
-            const message = query.message;
+            
             for(let row of message.reply_markup.inline_keyboard){
                 for(let button of row){
                     if (button.callback_data == query.data){
@@ -341,15 +352,20 @@ const commands = {
                 fields: ['tp_trip_line.*', 'tporder.code', 'tporder.reference']
             });
 
-            let buttons = lines.filter(l => l.status == TripLine.statuses.DRAFT.id ||
+            let buttons = [];
+            lines.filter(l => l.status == TripLine.statuses.DRAFT.id ||
                     l.status == TripLine.statuses.PICKED.id
                 ).map(l => {
                     let status = l.status == TripLine.statuses.DRAFT.id ? TripLine.statuses.PICKED.id : TripLine.statuses.DELIVERED.id;
-                return {
-                    text: l.tporder_reference + ' -> ' + (status == TripLine.statuses.PICKED.id ? 'Đã lấy' : 'Đã giao'),
-                    callback_data: `set_tpline_status|${l.id}|${status}`,
-                }
+                    let code = l.tporder_reference || l.tporder_code;
+                    if (status == TripLine.statuses.PICKED.id){
+                        buttons.push({text: `${code} -> Đã lấy`, callback: `set_tpline_status|${l.id}|${status}`});
+                    }else{
+                        buttons.push({text: `${code} -> Đã giao`, callback: `set_tpline_status|${l.id}|${status}`});
+                        buttons.push({text: `${code} -> Giao không thành công`, callback: `set_tpline_status|${l.id}|${TripLine.statuses.DELIVERY_FAILED.id}`});
+                    }
             })
+
             if (buttons.length > 0){
                 answer_callback(token, {
                     callback_query_id: query.id,

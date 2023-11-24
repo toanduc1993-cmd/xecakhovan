@@ -135,6 +135,7 @@ class DMSClient extends BaseProvider{
         //convert status
         const status_map = {
             1:  "Chờ duyệt",
+            20: "Đã xác nhận",
             30: "Đã duyệt",
             80: "Đã nhập hàng",
             90: "Từ chối",
@@ -212,21 +213,11 @@ class DMSClient extends BaseProvider{
         //TODO: error?
         return [];
     }
-
     async test(data){
         throw new Error('Not implemented');
     }
 }
 
-const client =new DMSClient({
-    baseURL: "https://openapi.mobiwork.vn/OpenAPI/V1/",
-    username: "651d0a5560baf9081176f37b",
-    password: "ldb13gcbf7j53but6toqo4",
-    logger: {
-        debug: console.log,
-        info: console.log
-    },
-})
 //'https://openapi.mobiwork.vn/OpenAPI/V1/PurchaseRequest?tu_ngay=01%2F01%2F2023&den_ngay=31%2F12%2F2023&kieu_ngay=cdate&page_size=100&page_number=1'
 // client.get_products({
 //     tu_ngay: '01/01/2023',

@@ -1,6 +1,5 @@
-const core = require('template-core'), 
-stringify = require('csv-stringify'),
-moment = require('moment');
+const {ApiError} = require('./errors')
+
 var ctrl = {};
 ctrl.search = async function (req, res, next) {
     try {
@@ -70,8 +69,29 @@ ctrl.write = async function(req, res, next){
 ctrl.execute = async function(req, res, next){
     try {
         let data = req.body;
+
+        //black list cac model thuộc hệ thống.
+        const allowed_models = [
+            'res.address.entity'
+        ]
+        if (!allowed_models.includes(data.model)){
+            if (!data.model ||
+                data.model.startsWith('sys.') || 
+                data.model.startsWith('res.') ||
+                ['user', 'role', 'user.preference', 'session'].includes(data.model)
+            ){
+                throw new ApiError("Invalid method call");
+            }
+        }
         if (data.method == "init" || data.method == "sync" || data.method.indexOf("_") == 0){
-            throw new Error("method not supported");
+            throw new ApiError("method not supported");
+        }
+        if (data.method == 'search' || data.method == 'read'){
+            data.args[1] = Object.assign({limit: 20}, data.args[1]);
+            if (data.args[1].limit > 100 || data.args[1].limit <= 0){
+                throw new ApiError("Invalid param");
+            }
+            delete data.args[1].joins;
         }
         let model = req.db.getModel(req.body.model, {user: req.user});
         let permission = model.permissions();
@@ -79,9 +99,12 @@ ctrl.execute = async function(req, res, next){
         if (permission[data.method] === undefined){
             permission = model._base_permissions();
         }
-        
         if (permission[data.method] !== true){
-            req.required({id: permission[data.method] || `${data.model}_${data.method}`});
+            if (typeof permission[data.method] == 'object'){
+                req.required(permission[data.method]);    
+            }else{
+                req.required({id: permission[data.method] || `${data.model}_${data.method}`});
+            }
         }
         if (data.options){
             let keys = Object.keys(data.options);
@@ -94,18 +117,88 @@ ctrl.execute = async function(req, res, next){
             data.options = {};
         }
         if (typeof model[data.method] != "function"){
-            throw new Error(`Phương thức ${data.model}.${data.method} không tồn tại`);
+            throw new ApiError(`Phương thức ${data.model}.${data.method} không tồn tại`);
         }
         let result = null;
-        if (data.args){
+        if (data.args && Array.isArray(data.args)){
             result = await model[data.method](...data.args);
-        }else{
+        }else if (data.domains){
             result = await model[data.method](data.domains, data.options);
+        }else {
+            throw new ApiError("Invalid api call");
         }
         res.json({ok: true, message: "Thành công!", result});
     } catch (error) {
-        console.log(error);
-        res.json({ok: false, message: error.message});
+        if (error instanceof ApiError){
+            res.json({ok: false, message: error.message});
+        }else{
+            res.json({ok: false, message: 'Unknown error'});
+        }
+        
+    }
+}
+
+ctrl.execute2 = async function(req, res, next){
+    try {
+        let args = req.body;
+        const {
+            method
+        } = req.params;
+
+        const model = req.params.model.replace(/-/g, '.');
+        //black list cac model thuộc hệ thống.
+        const allowed_models = [
+            'res.address.entity'
+        ]
+        if (!allowed_models.includes(model)){
+            if (model.startsWith('sys.') || 
+                model.startsWith('res.') ||
+                ['user', 'role', 'user.preference', 'session'].includes(model)
+            ){
+                throw new ApiError("Invalid method call");
+            }
+        }
+        if (method == "init" || method == "sync" || method.indexOf("_") == 0){
+            throw new ApiError("method not supported");
+        }
+        if (method == 'search' || method == 'read'){
+            args[1] = Object.assign({limit: 20}, args[1]);
+            if (args[1].limit > 100 || args[1].limit <= 0){
+                throw new ApiError("Invalid param");
+            }
+            delete args[1].joins;
+        }
+        const Model = req.db.getModel(model, {user: req.user});
+        let permission = Model.permissions();
+        permission.search = permission.read;
+        if (permission[method] === undefined){
+            permission = Model._base_permissions();
+        }
+        if (permission[method] !== true){
+            if (typeof permission[method] == 'object'){
+                req.required(permission[method]);    
+            }else{
+                req.required({id: permission[method] || `${model}_${method}`});
+            }
+        }
+        
+        if (typeof model[method] != "function"){
+            throw new ApiError(`Phương thức ${model}.${method} không tồn tại`);
+        }
+        let result = null;
+        if (args && Array.isArray(args)){
+            result = await Model[method](...args);
+        }else{
+            result = await Model[method](args);
+        }
+        res.json({ok: true, message: "Thành công!", result});
+    } catch (error) {
+        if (error instanceof ApiError){
+            res.json({ok: false, message: error.message});
+        }else{
+            res.json({ok: false, message: 'Unknown error'});
+        }
+        
     }
 }
 

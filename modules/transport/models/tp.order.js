@@ -33,6 +33,7 @@ class TpOrder extends Model {
             READY: {id: 20, text: "Sẵn sàng", change_carrier: true},
             PICKED: {id: 30, text: "Đang vận chuyển"},
             DELIVERED: {id: 35, text: "Đã giao"},
+            DELIVERY_FAILED: {id: 36, text: "Giao không thành công"},
             COMPLETED: {id: 80, text: "Hoàn thành"},
             CANCELLED: {id: 99, text: "Hủy"},
         };
@@ -56,6 +57,7 @@ class TpOrder extends Model {
             write: auth.CREATE_ORDER.id,
             ready: auth.STATUS_READY.id,
             pick: auth.STATUS_READY.id,
+            delivery_failed: auth.STATUS_READY.id,
             complete: auth.STATUS_COMPLETED.id,
             cancel: auth.STATUS_CANCEL.id,
             reset_status: auth.MANAGE.id,
@@ -194,6 +196,9 @@ class TpOrder extends Model {
     }
     async ready(id){
         return this._update_status(id, this.statuses.DRAFT.id, this.statuses.READY.id);
+    }
+    delivery_failed(id){
+        return this._update_status(id, this.statuses.PICKED.id, this.statuses.DELIVERY_FAILED.id);
     }
     async pick(id, data){
         await this._update_status(id, this.statuses.READY.id, this.statuses.PICKED.id);

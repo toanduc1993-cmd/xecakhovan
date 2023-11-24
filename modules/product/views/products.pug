@@ -105,6 +105,10 @@ block main
         label.col-2.col-form-label Tên
         .col-10
           input.form-control(type='text', v-model="modal.form.name")
+      .form-group.row
+        label.col-2.col-form-label Tên TMĐT
+        .col-10
+          input.form-control(type='text', v-model="modal.form.ecommerce_name")
       ul.nav.nav-tabs.nav-tabs-line(role='tablist')
         li.nav-item
           a.nav-link.active(data-toggle='tab', href='#kt_tabs_1', role='tab') Chung
@@ -270,7 +274,7 @@ block script
       }
       return 3;
     }
-    var templateModel = { name: '', code: '', category_id: '', manufacturer_id: '', attributes: [], 
+    var templateModel = { name: '', ecommerce_name: '', code: '', category_id: '', manufacturer_id: '', attributes: [], 
     default_uom: '', units: [],
     list_price: '',
     image: '',

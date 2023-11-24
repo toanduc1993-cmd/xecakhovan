@@ -25,14 +25,52 @@ class DMSProduct extends Model {
         return {
             read: auth.MANAGE.id,
             write: auth.MANAGE.id,
-            pull: auth.MANAGE
+            pull: auth.MANAGE,
+            push: auth.MANAGE,
         }
     }
     async write(args, opts={}){
         if (args.is_new){
             args.last_sync = new Date(1970, 1, 1);
         }
-        return this._write(args, opts);
+        const r = await this._write(args, opts);
+        this.db.publish('dms.update', JSON.stringify({type: 'product', id: r.id}));
+        return r;
+    }
+
+    async check_unit(id){
+        const Product = this.db.getModel('product');
+        let map = await this.first([['id', '=', id]]);
+        if (map){
+            let product = await Product.findById(map.id, {include_units: true});
+            let update = false;
+            let update_obj = {id}
+            if (map.base_unit != product.default_uom){
+                map.base_unit = product.default_uom;
+                let base_unit = product.units.find(u => u.id == product.default_uom);
+                update_obj.base_unit = base_unit.id;
+                update_obj.dms_base_unit_name = base_unit.name;
+                update = true;
+            }else if (!product.units.find(u => u.id == map.base_unit)){
+                let base_unit = product.units.find(u => u.factor == 1);
+                update_obj.base_unit = base_unit.id;
+                update_obj.dms_base_unit_name = base_unit.name;
+                update = true;
+            }
+
+            if (!product.units.find(u => u.id == map.pack_unit)){
+                let units = product.units.filter(u => u.factor > 1);
+                if (units.length == 1){
+                    update_obj.pack_unit = units[0].id;
+                    update_obj.dms_hsqd = units[0].factor;
+                    update_obj.dms_pack_unit_name = units[0].name;
+                    update = true;
+                }
+            }
+            if (update){
+                await this._write(update_obj);
+            }
+        }
     }
 
     /**
@@ -45,16 +83,24 @@ class DMSProduct extends Model {
         let map = await this.first([['dms_id', '=', line.ma_sp]]);
         if (map){
             let product = await Product.findById(map.id);
-            if (line.ten_dvt == map.dms_base_unit_name){
+            if (line.ten_dvt.toLowerCase() == map.dms_base_unit_name.toLowerCase()){
                 product.default_uom = map.base_unit;
-            }else if (line.ten_dvt == map.dms_pack_unit_name){
+            }else if (line.ten_dvt.toLowerCase() == map.dms_pack_unit_name.toLowerCase()){
                 product.default_uom = map.pack_unit;
             }
             return product;
         }
         throw new Error('Cannot find product ' + line.ma_sp);
     }
-
+    async push(data = {}){
+        await this.db.createJob('dms-product', data, {
+            attempts: 5,
+            jobId: `dms-product-sync-${data.id}`,
+            removeOnFail: true,
+            removeOnComplete: true,
+        });
+        return true;
+    }
     async pull(){
         const db = this.db;
         const DMSProduct = db.getModel('dms.product');

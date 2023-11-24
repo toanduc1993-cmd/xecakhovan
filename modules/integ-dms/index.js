@@ -24,6 +24,7 @@ root.install = async function(db){
     ]
     const settings = [
         {id: 'integ.dms.client', name: 'DMS Client ID', description: '', category: 'integ.dms', module: 'integ-dms',datatype:'string', _value: '-'},
+        {id: 'integ.dms.client2', name: 'DMS Client 2', description: 'Đồng bộ theo API custom', category: 'integ.dms', module: 'integ-dms',datatype:'string', _value: '-'},
         {id: 'integ.dms.default_category', name: 'DMS Danh mục mặc định', description: '', category: 'integ.dms', module: 'integ-dms',datatype:'number', _value: '1'},
         {id: 'integ.dms.default_manufacturer', name: 'DMS NSX mặc định', description: '', category: 'integ.dms', module: 'integ-dms',datatype:'number', _value: '1'},
         {id: 'integ.dms.default_sale_price', name: 'DMS Bảng giá mặc định', description: '', category: 'integ.dms', module: 'integ-dms',datatype:'number', _value: '1'},
@@ -42,6 +43,7 @@ root.install = async function(db){
 
 const providers = require('template-core/services/providers');
 providers.register_file(path.resolve(__dirname, './dms_client'));
+providers.register_file(path.resolve(__dirname, './dms_btcom'));
 
 const worker = require('./worker');
 root.init = function(app){
@@ -72,12 +74,9 @@ function get(opts) {
 }
 
 const modProduct = require('../product');
-modProduct.nav.insert(2, {
-    parent: 'root', id: 'integ-dms', url: '#', text: 'Tích hợp DMS', p: p.MANAGE,
-    children: [
-        {id: 'integ-dms-product', url: 'integ-dms-product', text: 'Sản phẩm', p: p.MANAGE},
-    ]
-});
+modProduct.nav.register([{
+    parent: 'product-integ', id: 'integ-dms-product', url: 'integ-dms-product', text: 'DMS - Sản phẩm', p: p.MANAGE
+}]);
 root.router.use("/product", function(req, res, next){
     res.locals.moduleNavigations = modProduct.nav.build(req);
     res.locals.moduleName = modProduct.name;
@@ -88,13 +87,10 @@ rt.get('integ-dms-product', '/product/list', get({folder: '.', file: 'products',
 
 //Module sale
 const modSale = require('../sale');
-modSale.nav.insert(7, {
-    parent: 'root', id: 'integ-dms', url: '#', text: 'Tích hợp DMS', p: p.MANAGE,
-    children: [
-        {id: 'integ-dms-customers', url: 'integ-dms-sale', text: 'Đơn hàng', p: p.MANAGE},
-        {id: 'integ-dms-customers', url: 'integ-dms-customer', text: 'Khách hàng', p: p.MANAGE},
-    ]
-});
+modSale.nav.register([
+    {parent: 'sale-integ', id: 'integ-dms-customers', url: 'integ-dms-sale', text: 'DMS - Đơn hàng', p: p.MANAGE},
+    {parent: 'sale-integ', id: 'integ-dms-customers', url: 'integ-dms-customer', text: 'DMS - Khách hàng', p: p.MANAGE},
+]);
 root.router.use("/sale", function(req, res, next){
     res.locals.moduleNavigations = modSale.nav.build(req);
     res.locals.moduleName = modSale.name;

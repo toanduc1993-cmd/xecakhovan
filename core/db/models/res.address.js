@@ -38,6 +38,32 @@ class Address extends Model {
         }
     }
 
+    async find_or_create(addr){
+        let ad = await this.first([['ward_id', '=', addr.ward_id], ['line1', 'IEQ', addr.line1]]);
+        if (ad){
+            return ad;
+        }
+        //create new address
+        const Entity = this.db.getModel('res.address.entity');
+        const ward = await Entity.findById(addr.ward_id);
+        const district = ward.parent ? await Entity.findById(ward.parent) : 1;
+        const province = district.parent ? await Entity.findById(district.parent) : 1;
+
+        let address = {
+            country: 'vnm',
+            province: province.name,
+            province_id: province.id,
+            district: district.name,
+            district_id: district.id,
+            ward: ward.name,
+            ward_id: ward.id,
+            line1: addr.line1
+        }
+        let a = await this.write(address);
+        address.id = a.id;
+        return address;
+    }
+
     async add_mine(args){
         args.party = this.user.party_id;
         return this.write(args, {});

@@ -157,6 +157,7 @@ root.nav.register([
         ]
     },
     {parent: 'root', id: 'sale-report-gt', url: "#", text: 'Báo cáo', p: p.GT_REPORT, children: []},
+    {parent: 'root', id: 'sale-integ', url: "#", text: 'Tích hợp', p: p.VIEW_ORDER, children: []},
     {parent: 'root', id: 'sale-setting', url: "#", text: 'Cài đặt', children: [
             {text: 'Bảng giá', id: 'sale-price', url: 'sale-price', p: p.PRICE},
             {text: 'Chung', id: 'sale-setting-general', url: 'sale-get', params: {folder: 'settings', file: 'general'}, p: p.MANAGE},

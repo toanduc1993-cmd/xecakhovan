@@ -2,6 +2,8 @@ const {Model, DATATYPES} = require('./base');
 const UnitCategory = require('./res.unit.category');
 const utils = require('../../lib/utils');
 const core = require('template-core');
+const numeral = require('numeral');
+const { AppError, UserError } = require('../../errors');
 
 class UnitConverter {
     constructor(unitmodel){
@@ -80,17 +82,18 @@ class ResourceUnit extends Model {
     constructor(db){
         let categories = new UnitCategory(db);
         super("res_unit", {
-            id: {pk: true, datatype: "serial"},
-            code: {datatype: "VARCHAR(50)", unique: true, required: true},
-            display_name: {datatype: "VARCHAR(100)", required: true},
-            symbol: {datatype: "VARCHAR(10)", required: true},
-            factor: {datatype: DATATYPES.FLOAT, required: true},
-            rate: {datatype: DATATYPES.FLOAT, required: true},
-            category_id: {datatype: DATATYPES.INTEGER, relationship: {to: 'res_unit_category', model: categories, ondelete: "CASCADE"}},
+            id: {pk: true, datatype: "serial", label: "ID"},
+            code: {datatype: "VARCHAR(50)", unique: true, required: true, label: "Mã"},
+            name: {datatype: DATATYPES.STRING_LONG, required: true, label: "Tên"},
+            display_name: {datatype: "VARCHAR(100)", required: true, label: "Tên full"},
+            symbol: {datatype: "VARCHAR(10)", required: true, label: "Ký hiệu"},
+            factor: {datatype: DATATYPES.FLOAT, required: true, label: "Hệ số"},
+            rate: {datatype: DATATYPES.FLOAT, required: true, label: "Rate"},
+            category_id: {datatype: DATATYPES.INTEGER, relationship: {to: 'res_unit_category', model: categories, ondelete: "CASCADE"}, label: "Nhóm"},
             precision: {datatype: DATATYPES.SMALLINT, label: 'Số thập phân', default: 2},
         }, db)
         this.categories = categories;
-        this._query_search_fields = ['code', 'display_name'];
+        this._query_search_fields = ['code', 'name'];
         this.name = 'res.unit';
     }
 
@@ -102,6 +105,16 @@ class ResourceUnit extends Model {
     }
 
     async write(args, options){
+        if (args.id){
+            throw new UserError("Không được sửa đơn vị tính");
+        }
+        args.display_name = args.name;
+        if (args.factor){
+            if (args.factor != 1){
+                args.display_name = args.name + ` (${numeral(args.factor).format('0[.]00')})`;
+            }
+        }
+        args.code = args.display_name.toLowerCase();
         let rs = await super.write(args, options);
         return rs;
     }
@@ -113,7 +126,8 @@ class ResourceUnit extends Model {
         options = options || {};
         if (options.include_relation){
             options.includes = ['category_id'];
-            options.fields = ['res_unit.id', 'res_unit.code', 'display_name', 'factor', 'rate', 'symbol', 'category_id.name']
+            options.fields = ['res_unit.name', 
+                'res_unit.id', 'res_unit.code', 'display_name', 'factor', 'rate', 'symbol', 'category_id.name']
         }
         if (options.category){
             let category = await this.categories.search([['code', '=', options.category]]);
@@ -125,7 +139,6 @@ class ResourceUnit extends Model {
         }
         let rs = await super.search(domains, options);
         for(let r of rs){
-            r.name = r.display_name;
             r.list_label =  r.display_name + " = "+r.factor+" ĐV cơ bản";
         }
         return rs;

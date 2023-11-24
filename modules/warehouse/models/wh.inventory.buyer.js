@@ -18,6 +18,12 @@ class WhInventoryLineOut extends Model {
     async write(args, opts){
         return this._write(args, opts);
     }
+
+    permissions(){
+        return {
+            read: auth.VIEW.id,
+        }
+    }
 }
 
 module.exports = WhInventoryLineOut;

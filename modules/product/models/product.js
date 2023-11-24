@@ -58,6 +58,7 @@ class Product extends Model {
             mro_warranty:{datatype: DATATYPES.STRING, label: "MRO bảo hành"},
             mro_size:{datatype: DATATYPES.STRING, label: "MRO Kích thước"},
             mro_search_kewords:{datatype: DATATYPES.STRING, label: "MRO từ khóa tìm kiếm"},
+            ecommerce_name: {datatype: DATATYPES.STRING_LONG, label: "Tên TMĐT"},
         }, db)
     }
     async init(){
@@ -195,15 +196,13 @@ tsvector_update_trigger(tsv, 'public.vn', name);
         }
         let units = await this.units().search([['product', '=', product]], {
             includes: ['unit'],
-            fields: ['unit.id', 'unit.display_name', 'unit.factor', 'unit.rate', 'unit.precision']
+            fields: ['unit.id', 'unit.name', 'unit.display_name', 'unit.factor', 'unit.rate', 'unit.precision']
         });
         return units.map(u => {
-            if (u.unit_factor > 1){
-                u.unit_display_name += ` (x${u.unit_factor})`;
-            }
             return {
                 id: u.unit_id,
-                name: u.unit_display_name,
+                name: u.unit_name,
+                display_name: u.unit_display_name,
                 factor: u.unit_factor,
                 rate: u.unit_rate,
                 precision: u.unit_precision,
@@ -310,8 +309,15 @@ tsvector_update_trigger(tsv, 'public.vn', name);
                 }
             }
             if (options.include_units){
-                let units = await this.units().search([['product', '=', r.id]]); 
-                r.units = units.map(r => { return {id: r.unit}});
+                let units = await this.units().search([['product', '=', r.id]], {includes: ['unit'], fields: [
+                    '*', 'unit.factor', 'unit.display_name', 'unit.name'
+                ]});
+                r.units = units.map(r => { return {
+                    id: r.unit, 
+                    factor: r.unit_factor,
+                    name: r.unit_name,
+                    display_name: r.unit_display_name,
+                }});
             }
             if (options.get_instock){
                 let instock_data = await Inventory.instock_by_warehouse(r.id);
@@ -321,6 +327,15 @@ tsvector_update_trigger(tsv, 'public.vn', name);
             if (r.default_uom){
                 let default_uom = await Unit.findById(r.default_uom);
                 r.default_uom_price = r.list_price * default_uom.factor;
+                if (Array.isArray(r.units)){
+                    if (!r.units.find(r => r.id == r.default_uom)){
+                        r.units.push({
+                            id: default_uom.id,
+                            name: default_uom.display_name,
+                            factor: default_uom.factor
+                        })
+                    }
+                }
             }else{
                 r.default_uom_price = r.list_price;
             }

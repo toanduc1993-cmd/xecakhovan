@@ -29,7 +29,8 @@ class User extends Model {
 
     permissions(){
         return {
-            read: true,
+            suggest: true,
+            read: auth.MANAGER.id,
             write: auth.MANAGER.id
         }
     }
@@ -158,6 +159,21 @@ class User extends Model {
             _client.release();
         }
     }
+
+    /**
+     * Find user for tag
+     * @param {*} domains 
+     * @param {*} options 
+     * @returns 
+     */
+    async suggest(domains, options){
+        return super.search(domains, {
+            q: options.q,
+            limit: options.limit,
+            fields: ['name', 'email', 'id']
+        });
+    }
+
     async search(domains, options){
         options = options || {};
         if (!options.fields){

@@ -97,6 +97,8 @@ const root = {
                         }else if (torder.status == TOrder.statuses.DELIVERED.id
                             || torder.status == TOrder.statuses.COMPLETED.id){
                             await Order._might_set_status(map.sale_order, status, 'Tự động theo vận đơn');
+                        }else if (torder.status == TOrder.statuses.DELIVERY_FAILED.id){
+                            await Order._might_set_status(map.sale_order, Order.STATUS.SHIP_FAILED, 'Tự động theo vận đơn');
                         }
                     }
                     lock.unlock();

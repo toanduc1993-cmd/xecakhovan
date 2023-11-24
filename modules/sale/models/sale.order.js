@@ -20,6 +20,7 @@ const status = {
     SHIP_COMPLETED: 61,
     SHIP_RETURNED: 62,
     SHIP_PARTLY: 63,
+    SHIP_FAILED: 64,
     COMPLETED: 80,
     CANCELED: 90,
     _properties: {
@@ -35,6 +36,7 @@ const status = {
         61: { text: 'Đã giao', payment: true, can_return: true},
         62: { text: 'Bị trả lại', payment: true},
         63: { text: 'Đã giao một phần', payment: true, can_return: true},
+        64: { text: 'Giao không thành công', payment: true, can_return: true},
         80: { text: 'Hoàn thành', payment: true, can_return: true},
         90: { text: 'Hủy'},
     }
@@ -61,9 +63,11 @@ const status_flow = [
     {from: status.SHIP_STARTED, to: status.SHIP_COMPLETED, perm: auth.ORDER_COMPLETE},
     {from: status.SHIP_STARTED, to: status.SHIP_RETURNED, perm: auth.ORDER_COMPLETE},
     {from: status.SHIP_STARTED, to: status.SHIP_PARTLY, perm: auth.ORDER_COMPLETE},
+    {from: status.SHIP_STARTED, to: status.SHIP_FAILED, perm: auth.ORDER_COMPLETE},
     {from: status.SHIP_PARTLY, to: status.SHIP_COMPLETED, perm: auth.ORDER_COMPLETE},
     {from: status.SHIP_COMPLETED, to: status.COMPLETED, perm: auth.ORDER_COMPLETE},
     {from: status.SHIP_RETURNED, to: status.COMPLETED, perm: auth.ORDER_COMPLETE},
+    {from: status.SHIP_FAILED, to: status.COMPLETED, perm: auth.ORDER_COMPLETE},
     {from: status.REQUESTED, to: status.CANCELED, perm: auth.ORDER_CANCEL},
     {from: status.SPLITTED, to: status.CANCELED, perm: auth.ORDER_CANCEL},
     {from: status.APPROVED, to: status.CANCELED, perm: auth.ORDER_CANCEL},

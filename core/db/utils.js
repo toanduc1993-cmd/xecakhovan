@@ -2,6 +2,10 @@ function isOperand(el){
     return Array.isArray(el);
 }
 
+function isValidIdentifier(str){
+    return !!str && /^[a-zA-Z_@#][a-zA-Z_@#0-9]{0,127}(\.[a-zA-Z_@#][a-zA-Z_@#0-9]{0,127})?$/.test(str);
+}
+
 function evalPrefix(domains, values){
     //insert operator if need
     if (!domains || domains.length == 0) return {
@@ -29,57 +33,77 @@ function evalPrefix(domains, values){
                 if (!domain[0] || typeof domain[0] !== 'string'){
                     continue;
                 }
-                // there is a more appropriate but complex regex but is not used because of performance concern.
-                // /^[a-zA-Z_@#][a-zA-Z_@#0-9]{0,127}(\.[a-zA-Z_@#][a-zA-Z_@#0-9]{0,127})?$/
-                // the regex used below does not filter all the invalid column name but capable of protecting 
-                // against SQL inject.
-                if (/^[a-zA-Z_@#0-9\.]+$/.test(domain[0]) !== true){
+                
+                if (!isValidIdentifier(domain[0])){
                     continue;
                 }
-                
-                switch(domain[1].toUpperCase()){
-                    case 'LIKE':
-                    case 'ILIKE':
-                        values.push(`%${domain[2]}%`);
-                        stack.push(`${domain[0]} ${domain[1]} $${values.length}`);
-                    break;
-                    //so sanh khong phan biet hoa thuong
-                    case 'IEQ': 
-                        values.push(`${domain[2]}`);
-                        stack.push(`LOWER(${domain[0]}) = LOWER($${values.length})`);
-                    break;
-                    case 'STARTS':
-                        values.push(`${domain[2]}%`);    
-                        stack.push(`${domain[0]} ILIKE $${values.length}`);
+
+                if (typeof domain[2] == 'object' && 
+                    !!domain[2] &&
+                    typeof domain[2].column == 'string' && 
+                    isValidIdentifier(domain[2].column)){
+                    //comparing two fields
+                    //khong can escape vi da co regex test o tren roi.
+                    let right = domain[2].column;
+                    switch(domain[1].toUpperCase()){
+                        case 'IEQ': 
+                            stack.push(`LOWER(${domain[0]}) = LOWER(${right})`);
                         break;
-                    case 'ENDS':
-                        values.push(`%${domain[2]}`);
-                        stack.push(`${domain[0]} ILIKE $${values.length}`);
-                        break;
-                    case 'IN':
-                        values.push(domain[2]);
-                        stack.push(`${domain[0]} = ANY($${values.length})`);
-                        break;
-                    case 'FLAT_ARRAY_CONTAINS':
-                        values.push(domain[2]);
-                        stack.push(`$${values.length} = ANY(STRING_TO_ARRAY(${domain[0]}, ';'))`);
-                        break;
-                    case 'TSPLAIN':
-                        values.push(domain[2]);
-                        stack.push(`${domain[0]} @@ plainto_tsquery('simple', $${values.length})`);
-                        break;
-                    default:
-                        if (domain[2] === "NULL" || domain[2] === null){
-                            if (domain[1] == '<>'){
-                                stack.push(`${domain[0]} IS NOT NULL`);    
-                            }else{
-                                stack.push(`${domain[0]} IS NULL`);
-                            }
-                        }else{
-                            values.push(domain[2]);
+                        case 'STARTS':
+                        case 'ENDS':
+                        case 'IN':
+                        case 'FLAT_ARRAY_CONTAINS':
+                        case 'TSPLAIN':
+                            break;
+                        default:
+                            stack.push(`${domain[0]} ${domain[1]} ${right}`);
+                            break;
+                    }
+                }else{
+                    switch(domain[1].toUpperCase()){
+                        case 'LIKE':
+                        case 'ILIKE':
+                            values.push(`%${domain[2]}%`);
                             stack.push(`${domain[0]} ${domain[1]} $${values.length}`);
-                        }
                         break;
+                        //so sanh khong phan biet hoa thuong
+                        case 'IEQ': 
+                            values.push(`${domain[2]}`);
+                            stack.push(`LOWER(${domain[0]}) = LOWER($${values.length})`);
+                        break;
+                        case 'STARTS':
+                            values.push(`${domain[2]}%`);    
+                            stack.push(`${domain[0]} ILIKE $${values.length}`);
+                            break;
+                        case 'ENDS':
+                            values.push(`%${domain[2]}`);
+                            stack.push(`${domain[0]} ILIKE $${values.length}`);
+                            break;
+                        case 'IN':
+                            values.push(domain[2]);
+                            stack.push(`${domain[0]} = ANY($${values.length})`);
+                            break;
+                        case 'FLAT_ARRAY_CONTAINS':
+                            values.push(domain[2]);
+                            stack.push(`$${values.length} = ANY(STRING_TO_ARRAY(${domain[0]}, ';'))`);
+                            break;
+                        case 'TSPLAIN':
+                            values.push(domain[2]);
+                            stack.push(`${domain[0]} @@ plainto_tsquery('simple', $${values.length})`);
+                            break;
+                        default:
+                            if (domain[2] === "NULL" || domain[2] === null){
+                                if (domain[1] == '<>'){
+                                    stack.push(`${domain[0]} IS NOT NULL`);    
+                                }else{
+                                    stack.push(`${domain[0]} IS NULL`);
+                                }
+                            }else{
+                                values.push(domain[2]);
+                                stack.push(`${domain[0]} ${domain[1]} $${values.length}`);
+                            }
+                            break;
+                    }
                 }
             }
         }else{

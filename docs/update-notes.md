@@ -63,3 +63,14 @@ v1.2.48
 ```bash
 node scripts/setup.js db --sync lia.customer.payment
 ```
+
+
+## Update đơn vị tính
+
+```sql
+update res_unit set name = REGEXP_REPLACE(display_name, '\(.*\)$', '', 'g');
+```
+
+## Update tich hop utop
+
+node scripts/setup.js db --sync product

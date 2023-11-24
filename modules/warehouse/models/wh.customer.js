@@ -36,7 +36,7 @@ class WhCustomer extends Model {
         if (args.address == 0){
             args.address = null;
         }
-        if (!args.code){
+        if (!args.id && !args.code){
             const Sequence = await this.db.getModel('res.sequence');
             let sequence = await Sequence.findById('wh.customer');
             let exist = 0
@@ -45,6 +45,9 @@ class WhCustomer extends Model {
                 exist = await this.count([['code', '=', args.code]]);
             }while(exist > 0)
             
+        }
+        if (args.id){
+            delete args.code;
         }
         let rs = await super.write(args, options);
         if (args.groups){

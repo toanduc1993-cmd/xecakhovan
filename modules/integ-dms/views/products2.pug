@@ -1,0 +1,211 @@
+extends /layout 
+block vars
+  - var title = "Sản phẩm DMS"
+  - var modelId = "dms.product"
+//- Step
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      button.btn.btn-label-success.btn-bold(@click="create")
+        | Create
+      search-box(model=modelId, v-model="domains")
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="_export")
+                  i.kt-nav__link-icon.flaticon2-download-symbol
+                  span.kt-nav__link-text Export
+              li.kt-nav__item
+                a.kt-nav__link(href=url('product-import', {model: modelId}))
+                  i.kt-nav__link-icon.flaticon2-layers-1
+                  span.kt-nav__link-text Import
+              li.kt-nav__item
+                a.kt-nav__link(href="javascript:;", @click="pull(true)")
+                  i.kt-nav__link-icon.flaticon-refresh
+                  span.kt-nav__link-text Pull
+              li.kt-nav__separator
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="remove")
+                  i.kt-nav__link-icon.flaticon2-trash
+                  span.kt-nav__link-text Delete
+
+block main
+  .row
+    .col-md-12
+      .kt-portlet#table_main
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title #{title}
+          
+        .kt-portlet__body.kt-portlet__body--fit
+          .kt-section
+            .kt-section__content.my-datatable
+              datasource(model=modelId, :domains="domains", ref="datasource", :options="options")
+                template(v-slot:default="data")
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th(width="50px")
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
+                            span
+                        th(is="sorting-cell", title="Lilog ID", field="id", @sorting="data.sort")
+                        th(is="sorting-cell", title="DMS ID", field="parent_id", @sorting="data.sort")
+                        th(is="sorting-cell", title="Tên", field="name", @sorting="data.sort")
+                        th Đơn vị tính lẻ
+                        th Đơn vị tính chẵn
+                        th Last sync
+                        th Message
+                    tbody
+                      tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                        td 
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="item.selected")
+                            span
+                        td(@click="edit(item)").cursor-pointer {{item.id}}
+                        td(@click="edit(item)").cursor-pointer {{item.dms_id}}
+                        td(@click="edit(item)").cursor-pointer {{item.lilog_code}}.{{item.lilog_name}}
+                        td {{item.dms_base_unit_name}}
+                        td {{item.dms_pack_unit_name}}
+                        td {{item.last_sync | datetime}}
+                        td {{item.message}}
+
+    //- 
+    #form_modal.modal(data-backdrop='static', aria-hidden='false')
+      .modal-dialog.modal-lg
+        .modal-content
+          .modal-header
+            h5.modal-title {{modal.title}}
+            button.close(type='button', data-dismiss='modal', aria-hidden='true')
+          .modal-body
+            .form-group
+              label Sản phẩm
+              model-search(v-model="modal.form.id", model="product", label="display_name")
+            .form-group
+              label DMS ID 
+              input.form-control(type="text", v-model="modal.form.dms_id")
+            .form-group
+              label DMS ĐVT lẻ
+              input.form-control(type="text", v-model="modal.form.dms_base_unit_name")
+            .form-group
+              label DMS ĐVT chẵn (x{{modal.form.dms_hsqd}})
+              input.form-control(type="text", v-model="modal.form.dms_pack_unit_name")
+            .form-group
+              label Lilog ĐVT lẻ
+              model-select(v-model="modal.form.base_unit", model="res.unit", label="display_name" )
+            .form-group
+              label Lilog ĐVT chẵn
+              model-select(v-model="modal.form.pack_unit", model="res.unit", label="list_label" )
+          .modal-footer
+            button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+            button.btn.btn-primary(type='button', @click="_save") Lưu lại
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  include /components/searchBox
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script.
+    var templateModel = { id: '', code: '', dms_id: 0};
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        options: {
+          path: false,
+          joins: [
+            {to: 'product', by: 'id', as: 'lilog'}
+          ],
+          fields: ['*', 'lilog.name', 'lilog.code']
+        },
+        domains: [],
+        allChecked: false,
+        modelId: '#{modelId}',
+        rootCategory: {id: 0, name: "ROOT", fullpath: "ROOT"},
+        modal: {
+          title: "",
+          edit: false,
+          _origin: null,
+          form: Object.assign({}, templateModel)
+        }
+      },
+      computed: {
+      },
+      created: function(){
+      },
+      methods: {
+        search: function(){
+          this._read();
+        },
+        _export: function(){
+          this.$refs.datasource.export();
+        },
+        remove: function(){
+          this.$refs.datasource.remove();
+        },
+        sync: function(forced){
+          this.$execute(this.modelId, 'pushAsync', [forced]).then(r => {
+            toastr.success('Thành công');
+          }).catch(e => {
+            toastr.error(e.message);
+          })
+        },
+        pull: function(forced){
+          this.$execute(this.modelId, 'pull', [forced]).then(r => {
+            if (r.body.ok){
+              toastr.success(r.body.message);
+            }else{
+              toastr.error(r.body.message);
+            }
+          }).catch(e => {
+            toastr.error(e.message);
+          })
+        },
+        edit: function(item){
+          //location.href = "?id=" + item.id;
+          this.$http.post('#{url("common-model-read")}', {model: this.modelId, id: item.id}).then(function(res){
+            this.modal._origin = _.cloneDeep(res.body.data);
+            this.modal.form = res.body.data;
+            this.modal.is_new = false;
+            this.modal.title = "Cập nhật: " + this.modal.form.name;
+            //custom code for category
+            if (!this.modal.form.parent_id){
+              this.modal.form.parent_id = 0;//for ROOT item to be selected.
+            }
+            $('#form_modal').modal('show');
+          });
+        },
+        _save: function(){
+          if (this.busy) return;
+          var vm = this;
+          this.busy = true;
+          this.$http.post('#{url("common-model-write")}', {
+            model:  vm.modelId,
+            args: vm.modal.form
+          }).then(function(res){
+            vm.busy = false;
+            $('#form_modal').modal('hide');
+            toastr.success(res.body.message);
+            vm._read();
+          }, function(res){
+            vm.busy = false;
+            toastr.error(res.body.message || "failed");
+          })
+        },
+        create: function(){
+          this.modal.title = "Tạo mới";
+          this.modal.is_new = true;
+          this.modal.form = Object.assign({}, templateModel);
+          $('#form_modal').modal('show');
+        },
+        _read: function(){
+          this.$refs.datasource.read();
+        }
+      }
+    });

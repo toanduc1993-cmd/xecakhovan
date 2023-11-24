@@ -10,6 +10,7 @@ block subheader
         | Create
       search-box(model=modelId, v-model="domains")
     .kt-subheader__toolbar
+      button.btn.btn-label-success.btn-bold(@click="sync") Đồng bộ
       .kt-subheader__wrapper
         .dropdown.dropdown-inline()
           a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
@@ -85,22 +86,19 @@ block main
           .modal-body
             .form-group
               label Sản phẩm
-              model-search(v-model="modal.form.id", model="product", label="display_name")
-            .form-group
-              label DMS ID 
-              input.form-control(type="text", v-model="modal.form.dms_id")
-            .form-group
-              label DMS ĐVT lẻ
-              input.form-control(type="text", v-model="modal.form.dms_base_unit_name")
-            .form-group
-              label DMS ĐVT chẵn (x{{modal.form.dms_hsqd}})
-              input.form-control(type="text", v-model="modal.form.dms_pack_unit_name")
+              model-search(v-model="modal.form.id", model="product", :args="product_options", label="display_name", @change="on_product_change")
             .form-group
               label Lilog ĐVT lẻ
-              model-select(v-model="modal.form.base_unit", model="res.unit", label="display_name" )
+              model-select(model="product", v-model="modal.form.base_unit", :domains="modal.form.id", 
+                method="get_units", label="display_name")
             .form-group
               label Lilog ĐVT chẵn
-              model-select(v-model="modal.form.pack_unit", model="res.unit", label="list_label" )
+              model-select(model="product", v-model="modal.form.pack_unit", :domains="modal.form.id", 
+                @change="on_unit_change",
+                method="get_units", label="display_name")
+            .form-group
+              label DMS ĐVT chẵn
+              input.form-control(type="text", v-model="modal.form.dms_pack_unit_name")
           .modal-footer
             button.btn.btn-default(type='button', data-dismiss='modal') Đóng
             button.btn.btn-primary(type='button', @click="_save") Lưu lại
@@ -112,7 +110,7 @@ block script
   script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
   script.
-    var templateModel = { id: '', code: '', dms_id: 0};
+    var templateModel = { id: '', code: '', dms_id: 0, last_sync: new Date(1970, 1, 1)};
     var app = new Vue({
       el: '#vueapp',
       data: {
@@ -124,6 +122,9 @@ block script
           ],
           fields: ['*', 'lilog.name', 'lilog.code']
         },
+        product_options: [[], {
+          include_units: true
+        }],
         domains: [],
         allChecked: false,
         modelId: '#{modelId}',
@@ -149,8 +150,32 @@ block script
         remove: function(){
           this.$refs.datasource.remove();
         },
+        on_product_change(product){
+          let units = product.units;
+          this.modal.form.dms_id = product.code;
+          let base_unit = units.find(u => u.id == product.default_uom && u.factor == 1);
+          if (!base_unit){
+            base_unit = units.find(u => u.factor == 1);
+          }
+          if (base_unit){
+            this.modal.form.base_unit = base_unit.id;
+            this.modal.form.dms_base_unit_name = base_unit.name;
+          }
+          //nếu không có đơn vị có hệ số lớn hơn, thì láy đơn vị
+          //cơ bản làm đơn vị chẵn
+          let p = units.find(u => u.factor > 1) || base_unit;
+          if (p){
+            this.modal.form.pack_unit = p.id;
+            this.modal.form.dms_pack_unit_name = p.name;
+            this.modal.form.dms_hsqd = p.factor;
+          }
+        },
+        on_unit_change(unit){
+          this.modal.form.dms_pack_unit_name = unit.name;
+          this.modal.form.dms_hsqd = unit.factor;
+        },
         sync: function(forced){
-          this.$execute(this.modelId, 'pushAsync', [forced]).then(r => {
+          this.$execute(this.modelId, 'push', [forced]).then(r => {
             toastr.success('Thành công');
           }).catch(e => {
             toastr.error(e.message);
