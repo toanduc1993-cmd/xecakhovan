@@ -64,6 +64,11 @@ v1.2.48
 node scripts/setup.js db --sync lia.customer.payment
 ```
 
+# V1.4.0
+
+- tich hop dms
+- update don vi tinh
+- cau hinh dms: tao service provider, setting.
 
 ## Update đơn vị tính
 
