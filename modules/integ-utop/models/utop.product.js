@@ -84,7 +84,10 @@ class UtopProduct extends Model {
         return this._write(data, opts);
     }
 
-    async get(domains, opts){
+    async get(opts){
+        const domains = opts.filters;
+        delete opts.filters;
+
         const Setting = this.db.getModel('res.setting');
         let config = await Setting.read_to_object('integ.utop');
         const sale_price_id = config['integ.utop.default_sale_price'];
