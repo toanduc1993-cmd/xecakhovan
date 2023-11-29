@@ -62,8 +62,7 @@ block main
                         th(v-show="setting.columns.owner !== false", ) Chủ hàng 
                         th(v-show="setting.columns.customer !== false", ) Khách hàng
                         th(v-show="setting.columns.notes !== false", ) Ghi chú
-                        th(style="width: 130px",
-                          :column="data.column('status')",
+                        th(:column="data.column('status')",
                           @filter="data.onfilter",
                           is="sorting-cell", title="Trạng thái", field="status", @sorting="data.sort")
                         th(is="sorting-cell", title="TTTT", field="payment_status", @sorting="data.sort")
@@ -128,6 +127,14 @@ block main
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   link(rel='stylesheet', href='/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.css')
+  style.
+    .kt-badge.kt-badge--64 {
+      color: #fff;
+      background: #c6472a;
+    }
+    .kt-badge--inline {
+      white-space: nowrap;
+    }
 block script
   include /components/searchBox
   script(src="/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.js")
@@ -188,7 +195,7 @@ block script
             case 63: return 'kt-badge--success';
             case 80: return 'kt-badge--success';
             case 90: return 'kt-badge--dark';
-            default: return '';
+            default: return 'kt-badge--' + status;
           }
         },
         onprint(template, format){
