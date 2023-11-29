@@ -131,7 +131,7 @@ class UtopProduct extends Model {
                     manufacturer_id: p.product_manufacturer_id,
                     is_published: p.is_published,
                     price: utils.round(p.sp_price * p.unit_factor, 2),
-                    old_price: p.price_old || p.product_list_price,
+                    old_price: p.price_old,
                     weight: p.weight * 1000,
                     updated_at: p.updated_at,
                 }
