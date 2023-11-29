@@ -74,6 +74,18 @@ class UtopProduct extends Model {
         }
     }
 
+    async _write(args, opts){
+        //kiem tra bat buoc san pham phai co trong luong.
+        if (args.product){
+            const Product = this.db.getModel('product');
+            const product = await Product.findById(args.product);
+            if (!(product.weight > 0)){
+                throw new Error('Sản phẩm phải có trọng lượng.');
+            }
+        }
+        return super._write(args, opts);
+    }
+
     async write(data, opts){
         //phai truyen du den con join sku
         if (!data.product || !data.unit){
