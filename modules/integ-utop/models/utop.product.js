@@ -144,7 +144,7 @@ class UtopProduct extends Model {
                     is_published: p.is_published,
                     price: utils.round(p.sp_price * p.unit_factor, 2),
                     old_price: p.price_old,
-                    weight: p.weight * 1000,
+                    weight: utils.round(p.weight * 1000 * p.unit_factor, 1),
                     updated_at: p.updated_at,
                 }
             })
