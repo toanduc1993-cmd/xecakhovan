@@ -12,6 +12,7 @@ class UtopProduct extends Model {
             unit: {datatype: DATATYPES.INTEGER, required, relationship: {model: 'res.unit'}, label: "Đơn vị tính"},
             sku: {datatype: DATATYPES.STRING, required, label: "SKU"},
             is_published: {datatype: DATATYPES.BOOLEAN, required, default: true, label: "Published"},
+            price_old: {datatype: DATATYPES.INTEGER, default: 0, label: "Giá cũ"},
             timestamp: {datatype: DATATYPES.BIGINT, default: 0, label: "Timestamp"},
         }, db);
 
@@ -108,6 +109,7 @@ class UtopProduct extends Model {
                 'product.ecommerce_name',
                 'product.name', 'product.category_id',
                 'product.manufacturer_id',
+                'product.list_price',
                 'unit.name',
                 'unit.factor',
                 'weight',
@@ -116,6 +118,7 @@ class UtopProduct extends Model {
             limit: Math.min(opts.limit, 100),
             offset: opts.offset,
         });
+        
         let count = await this.count(domains);
         return {
             total: count,
@@ -128,11 +131,13 @@ class UtopProduct extends Model {
                     manufacturer_id: p.product_manufacturer_id,
                     is_published: p.is_published,
                     price: utils.round(p.sp_price * p.unit_factor, 2),
+                    old_price: p.price_old || p.product_list_price,
                     weight: p.weight * 1000,
                     updated_at: p.updated_at,
                 }
             })
         }
+        //get price.
     }
 }
 

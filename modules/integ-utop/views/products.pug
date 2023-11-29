@@ -54,6 +54,7 @@ block main
                         th Tên sản phẩm
                         th Đơn vị tính
                         th UTOP SKU
+                        th Giá cũ
                         th Published?
                         th Cập nhật
                     tbody
@@ -66,6 +67,7 @@ block main
                         td(@click="edit(item)").cursor-pointer {{item.product_name}}
                         td(@click="edit(item)").cursor-pointer {{item.unit_display_name}}
                         td(@click="edit(item)").cursor-pointer {{item.sku}}
+                        td(@click="edit(item)").cursor-pointer {{item.price_old | number}}
                         td(@click="edit(item)").cursor-pointer {{item.is_published}}
                         td(@click="edit(item)").cursor-pointer {{item.updated_at | datetime}}
 
@@ -85,6 +87,9 @@ block main
               model-select(model="product", v-model="modal.form.unit", :domains="modal.form.product", 
                 method="get_units", label="name")
             .form-group
+              label Giá cũ
+              cleave.form-control(numeral="true", vnstyle="true", v-model.number="modal.form.price_old").text-right
+            .form-group
               div
                 label.kt-checkbox.kt-checkbox--brand
                   input(type="checkbox", v-model="modal.form.is_published")
@@ -102,7 +107,7 @@ block script
   script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
   script.
-    var templateModel = { product: 0, unit: 0, is_published: true};
+    var templateModel = { product: 0, unit: 0, is_published: true, price_old: 0};
     var app = new Vue({
       el: '#vueapp',
       data: {
