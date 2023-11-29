@@ -9,7 +9,7 @@ function Auth(app, args){
     this.permissions = [];
     this.permissionCount = 0;
     this.permissionKey = {};
-    this.permissionSize = 128;
+    this.permissionSize = 256;
     this.footprint = "0";
 }
 
