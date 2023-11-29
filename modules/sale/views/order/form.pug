@@ -154,7 +154,7 @@ block main
                         option(value=t.id) #{t.text}
                   .form-group 
                     label Nhân viên kinh doanh
-                    model-search(model="user", value-key="party_id", v-model="model.support", label="name")
+                    model-search(model="user", value-key="party_id", method="suggest", v-model="model.support", label="name")
                   .form-group
                     label Người tạo
                     input.form-control(type="text", :value="model.created_by", disabled)                    

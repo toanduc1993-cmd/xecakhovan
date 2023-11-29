@@ -170,7 +170,7 @@ class User extends Model {
         return super.search(domains, {
             q: options.q,
             limit: options.limit,
-            fields: ['name', 'email', 'id']
+            fields: ['name', 'email', 'id', 'party_id']
         });
     }
 
