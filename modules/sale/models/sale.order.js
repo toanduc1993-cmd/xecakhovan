@@ -329,7 +329,7 @@ class SaleOrder extends Model {
     async _increase_receivable(client, id, amount){
         amount = utils.round(amount, 2);
         let rs = await client.query({
-            text: `UPDATE sale_order SET total_receivable=total_receivable+$2 WHERE id=$1 RETURNING received, total_receivable`,
+            text: `UPDATE sale_order SET total_receivable=ROUND(total_receivable::numeric+$2, 3) WHERE id=$1 RETURNING received, total_receivable`,
             values: [id, amount]
         })
         let r = rs.rows[0];
