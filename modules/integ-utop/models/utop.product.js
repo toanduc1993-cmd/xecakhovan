@@ -137,7 +137,7 @@ class UtopProduct extends Model {
             products: products.map(p => {
                 return {
                     sku: p.sku,
-                    name: p.product_ecommerce_name,
+                    name: p.product_ecommerce_name || p.product_name,
                     unit: p.unit_name,
                     category_id: p.product_category_id,
                     manufacturer_id: p.product_manufacturer_id,
