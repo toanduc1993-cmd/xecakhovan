@@ -6,7 +6,7 @@ block vars
 block subheader
   #kt_subheader.kt-subheader.kt-grid__item
     .kt-subheader__main
-      search-box(model=modelId, v-model="domains")
+      search-box(model=modelId, v-model="domains", daterange="created_at")
     .kt-subheader__toolbar
       .kt-subheader__wrapper
         button.btn.btn-label-success.btn-bold(@click="sync") Đồng bộ
@@ -88,7 +88,8 @@ block script
           joins: [
             {to: 'sale.order', by: 'lilog_id', as: 'lilog'}
           ],
-          fields: ['*', 'lilog.code']
+          fields: ['*', 'lilog.code'],
+          orderBy: ['created_at', 'desc'],
         },
         domains: [],
         modelId: '#{modelId}',
