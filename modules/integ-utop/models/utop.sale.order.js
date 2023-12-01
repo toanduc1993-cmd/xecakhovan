@@ -11,6 +11,7 @@ class UtopSaleOrder extends Model {
             message: { datatype: DATATYPES.STRING_LONG, label: "Message" },
             inventory: { datatype: DATATYPES.INTEGER, label: "ID YCXK", relationship: { model: 'wh.inventory', ondelete: 'CASCADE' } },
             lilog_id: { datatype: DATATYPES.INTEGER, label: "ID lilog", relationship: { model: 'sale.order', ondelete: 'CASCADE' } },
+            raw: {datatype: DATATYPES.JSONB, label: "Utop Order"},
         }, db)
     }
     permissions() {
@@ -220,7 +221,7 @@ class UtopSaleOrder extends Model {
             for (let line of order.lines) {
                 let utop_product = await UtpProduct.first([['sku', '=', line.sku]]);
                 if (!utop_product) {
-                    throw new ApiError("Product not found");
+                    throw new ApiError("Product not found: " + line.sku);
                 }
                 lines.push({
                     product: utop_product.product,
@@ -290,7 +291,8 @@ class UtopSaleOrder extends Model {
             await this.write({
                 id: order.code,
                 message: 'OK',
-                lilog_id: lilog_order.id
+                lilog_id: lilog_order.id,
+                raw: order,
             });
             return {
                 order_id: lilog_order.id
@@ -300,6 +302,7 @@ class UtopSaleOrder extends Model {
             await this.write({
                 id: order.code,
                 message: error.message,
+                raw: order,
                 lilog_id: null
             });
             throw error;
