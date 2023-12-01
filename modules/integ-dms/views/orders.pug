@@ -74,8 +74,10 @@ block main
             button.btn.btn-primary(type='button', @click="sync_from") Đồng bộ
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  link(rel='stylesheet', href='/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.css')
 block script
   include /components/searchBox
+  script(src="/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.js")
   script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
   script.
