@@ -45,7 +45,7 @@ block main
                 i.flaticon-more-1
         .kt-portlet__body.kt-portlet__body--fit
           .kt-section
-            .kt-section__content.my-datatable
+            .kt-section__content.my-datatable.table-responsive
               datasource(model=modelId, ref="datasource", :domains="domains", :options="options", @read='data_read')
                 template(v-slot:default="data")
                   table.table.table-striped.table-hover
