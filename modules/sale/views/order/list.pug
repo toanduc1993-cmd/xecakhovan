@@ -37,20 +37,20 @@ block subheader
 block main
   .row
     .col-md-12
-      datasource(model=modelId, ref="datasource", :domains="domains", :options="options")
-        template(v-slot:default="data")
-          .kt-portlet#table_main
-            .kt-portlet__head
-              .kt-portlet__head-label
-                h3.kt-portlet__head-title #{title}
-                  small Hiện thị {{data.meta.display_from}}-{{data.meta.display_to}} trong tổng số {{data.meta.total}} phiếu
-              .kt-portlet__head-toolbar 
-                .kt-portlet__head-actions
-                  //- a.btn.btn-clean.btn-sm.btn-icon.btn-icon-md(href="javascript:;", @click="open_setting") 
-                  //-   i.flaticon-more-1
-            .kt-portlet__body.kt-portlet__body--fit
-              .kt-section
-                .kt-section__content.my-datatable.table-responsive
+      .kt-portlet#table_main.table-responsive
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title #{title}
+              //-small Hiện thị {{data.meta.display_from}}-{{data.meta.display_to}} trong tổng số {{data.meta.total}} phiếu
+          .kt-portlet__head-toolbar 
+            .kt-portlet__head-actions
+              //- a.btn.btn-clean.btn-sm.btn-icon.btn-icon-md(href="javascript:;", @click="open_setting") 
+              //-   i.flaticon-more-1
+        .kt-portlet__body.kt-portlet__body--fit
+          .kt-section
+            .kt-section__content.my-datatable
+              datasource(model=modelId, ref="datasource", :domains="domains", :options="options")
+                template(v-slot:default="data")
                   table.table.table-striped.table-hover
                     thead.my-datatable__head
                       tr.heading(role='row')
@@ -111,7 +111,7 @@ block main
                                 i.la.la-mail-reply
                                 | Trả hàng
                           | &nbsp;&nbsp;
-															
+                  hr
                         
   dl-complete(:visible.sync="dlcomplete.visible", :order="dlcomplete.order", @confirmed="search")
   el-dialog(title="Cài đặt", :visible.sync="setting.visible")
