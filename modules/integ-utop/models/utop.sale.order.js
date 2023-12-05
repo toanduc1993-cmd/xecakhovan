@@ -74,13 +74,20 @@ class UtopSaleOrder extends Model {
     }
 
     async create_note(note){
-        const map = await this.findById(note.code);
-        const Notes = this.db.getModel('res.notes', this.context);
-        await Notes.write({
-            oid: 'sale.order:' + map.lilog_id,
-            content: '```\n'+ note.content+'\n```',
-        });
-        return {}
+        try {
+            const map = await this.findById(note.code);
+            if (!map.lilog_id){
+                throw new ApiError('No order found');
+            }
+            const Notes = this.db.getModel('res.notes', this.context);
+            await Notes.write({
+                oid: 'sale.order:' + map.lilog_id,
+                content: '```\n'+ note.content+'\n```',
+            });
+            return {}    
+        } catch (error) {
+            throw new ApiError('No order found');
+        }
     }
 
     /**
