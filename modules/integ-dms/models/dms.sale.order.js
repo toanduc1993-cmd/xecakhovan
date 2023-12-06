@@ -326,6 +326,8 @@ class DMSSaleOrder extends Model {
             }
             //Tim khach hang theo ma nguoi dat
             let customer = await Customer.get_customer(order.ma_ben_mua, order.ma_nv_dat);
+            let planned_date = moment(order.ngay_du_kien_giao_hang, "YYYY-MM-DD");
+
             let lilog_order = await Order.write({
                 _skip_promotion: config['integ.dms.disable_promotion'] == 'true',
                 id: lilog_id,
@@ -344,6 +346,8 @@ class DMSSaleOrder extends Model {
                 shipping_address: customer ? customer.address: "",
                 shipping_notes: order.dia_chi,
                 shipping_mobile: order.sdt || '0',
+
+                expected_delivery: planned_date.isValid() ? planned_date.toDate() : undefined,
 
                 sale_price: sale_price_id,
                 created_by: 'dms-api',
