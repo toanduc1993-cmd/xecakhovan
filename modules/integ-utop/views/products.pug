@@ -11,6 +11,7 @@ block subheader
       search-box(model=modelId, v-model="domains")
     .kt-subheader__toolbar
       .kt-subheader__wrapper
+        button.btn.btn-success(@click="update_inventory") Cập nhật tồn kho
         .dropdown.dropdown-inline()
           a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
             | Actions
@@ -137,6 +138,17 @@ block script
         },
         remove: function(){
           this.$refs.datasource.remove();
+        },
+        update_inventory(){
+          this.$execute(this.modelId, 'update_inventory_async', []).then(res => {
+            if (res.body.ok){
+              toastr.success(res.body.message);
+            }else{
+              toastr.error(res.body.message);
+            }
+          }).catch(e => {
+            toastr.error('Error: ' + e.message);
+          })
         },
         edit: function(item){
           //location.href = "?id=" + item.id;

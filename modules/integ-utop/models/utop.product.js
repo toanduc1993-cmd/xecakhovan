@@ -24,6 +24,15 @@ class UtopProduct extends Model {
             read: auth.CREATE_ORDER.id,
             get: auth.CREATE_ORDER.id,
             write: auth.MANAGE.id,
+            update_inventory_async: auth.MANAGE.id,
+        }
+    }
+
+    update_inventory_async(){
+        this.update_inventory().catch(e => {
+        });
+        return {
+            message: 'Bắt đầu cập nhật'
         }
     }
 
