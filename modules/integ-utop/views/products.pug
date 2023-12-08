@@ -55,6 +55,7 @@ block main
                         th Tên sản phẩm
                         th Đơn vị tính
                         th UTOP SKU
+                        th Trọng số tồn kho
                         th Giá cũ
                         th Published?
                         th Cập nhật
@@ -68,6 +69,7 @@ block main
                         td(@click="edit(item)").cursor-pointer {{item.product_name}}
                         td(@click="edit(item)").cursor-pointer {{item.unit_display_name}}
                         td(@click="edit(item)").cursor-pointer {{item.sku}}
+                        td(@click="edit(item)").cursor-pointer {{item.inventory_weight | number}}
                         td(@click="edit(item)").cursor-pointer {{item.price_old | number}}
                         td(@click="edit(item)").cursor-pointer {{item.is_published}}
                         td(@click="edit(item)").cursor-pointer {{item.updated_at | datetime}}
@@ -91,6 +93,9 @@ block main
               label Giá cũ
               cleave.form-control(numeral="true", vnstyle="true", v-model.number="modal.form.price_old").text-right
             .form-group
+              label Trọng số tồn kho
+              cleave.form-control(numeral="true", vnstyle="true", v-model.number="modal.form.inventory_weight").text-right
+            .form-group
               div
                 label.kt-checkbox.kt-checkbox--brand
                   input(type="checkbox", v-model="modal.form.is_published")
@@ -108,7 +113,7 @@ block script
   script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
   script.
-    var templateModel = { product: 0, unit: 0, is_published: true, price_old: 0};
+    var templateModel = { product: 0, unit: 0, is_published: true, price_old: 0, inventory_weight: 1};
     var app = new Vue({
       el: '#vueapp',
       data: {
@@ -142,7 +147,7 @@ block script
         update_inventory(){
           this.$execute(this.modelId, 'update_inventory_async', []).then(res => {
             if (res.body.ok){
-              toastr.success(res.body.message);
+              toastr.success(res.body.result.message);
             }else{
               toastr.error(res.body.message);
             }

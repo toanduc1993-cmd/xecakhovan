@@ -14,6 +14,7 @@ class UtopProduct extends Model {
             is_published: {datatype: DATATYPES.BOOLEAN, required, default: true, label: "Published"},
             price_old: {datatype: DATATYPES.INTEGER, default: 0, label: "Giá cũ"},
             timestamp: {datatype: DATATYPES.BIGINT, default: 0, label: "Timestamp"},
+            inventory_weight: {datatype: DATATYPES.INTEGER, default: 1, label: "Trọng số tồn kho"},
         }, db);
 
         this._unique = ['product', 'unit'];
@@ -60,6 +61,18 @@ class UtopProduct extends Model {
             warehouses = default_warehouse;
         }
         let cache = {};
+        //tinh ti le ton kho se day sang utop.
+        let inventory_weights = {};
+        for (let product of products){
+            if (product.inventory_weight > 0){
+                if (inventory_weights[product.product]){
+                    inventory_weights[product.product] += product.inventory_weight;
+                }else{
+                    inventory_weights[product.product] = product.inventory_weight;
+                }
+            }
+        }
+
         for(let product of products){
             //product, owner, warehouse
             //day la don vi co ban
@@ -71,6 +84,10 @@ class UtopProduct extends Model {
                 cache[product.product] = instock;
             }
 
+            if (product.inventory_weight > 0 && inventory_weights[product.product] > 0){
+                instock = utils.round(instock * product.inventory_weight / inventory_weights[product.product], 2);
+            }
+            
             //convert sang don vi tinh
             let qty = await Conv.from_base_quantity(instock, product.unit);
             client.update_inventory({
