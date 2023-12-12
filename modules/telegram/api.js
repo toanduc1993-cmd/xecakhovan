@@ -15,7 +15,7 @@ async function send_command(token, command, message){
             message,
             response: error.response ? error.response.data : {}
         }
-        throw err;
+        console.log(err);
     }
 }
 
