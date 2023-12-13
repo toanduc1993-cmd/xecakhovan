@@ -375,19 +375,11 @@ const commands = {
                     callback_query_id: query.id,
                     text: 'Chọn đơn hàng để chuyển trạng thái'
                 });
-                let markup = [];
-                for(let i=0; i<buttons.length; i+=2){
-                    if (buttons[i] && buttons[i+1]){
-                        markup.push([buttons[i], buttons[i+1]]);
-                    }else if (buttons[i]){
-                        markup.push([buttons[i]]);
-                    }
-                }
                 send_message(token, {
                     chat_id: query.message.chat.id,
                     text: 'Chọn đơn hàng để chuyển trạng thái',
                     reply_markup: {
-                        inline_keyboard: markup
+                        inline_keyboard: [buttons]
                     }
                 })
             }else{
