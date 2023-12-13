@@ -16,6 +16,7 @@ async function send_command(token, command, message){
             response: error.response ? error.response.data : {}
         }
         console.log(err);
+        console.log(JSON.stringify(message));
     }
 }
 
@@ -58,7 +59,7 @@ Thời gian đi: ${moment(trip.planned_date).format('DD/MM/YYYY')} - ${trip.plan
 ----
 ${trip.notes}`
                     }
-                    send_message(token, msg);
+                    await send_message(token, msg);
 
                     //for each line, send a message
                     for(let line of trip.lines){
@@ -77,7 +78,7 @@ ${trip.notes}`
                         }else{
                             continue;
                         }
-                        send_message(token, {
+                        await send_message(token, {
                             chat_id: driver.telegram_group,
                             text: `${line.order.reference} - ${line.order.code}\nHàng: 
 ${line.order.product_desc}
@@ -359,10 +360,10 @@ const commands = {
                     let status = l.status == TripLine.statuses.DRAFT.id ? TripLine.statuses.PICKED.id : TripLine.statuses.DELIVERED.id;
                     let code = l.tporder_reference || l.tporder_code;
                     if (status == TripLine.statuses.PICKED.id){
-                        buttons.push({text: `${code} -> Đã lấy`, callback: `set_tpline_status|${l.id}|${status}`});
+                        buttons.push({text: `${code} -> Đã lấy`, callback_data: `set_tpline_status|${l.id}|${status}`});
                     }else{
-                        buttons.push({text: `${code} -> Đã giao`, callback: `set_tpline_status|${l.id}|${status}`});
-                        buttons.push({text: `${code} -> Giao không thành công`, callback: `set_tpline_status|${l.id}|${TripLine.statuses.DELIVERY_FAILED.id}`});
+                        buttons.push({text: `${code} -> Đã giao`, callback_data: `set_tpline_status|${l.id}|${status}`});
+                        buttons.push({text: `${code} -> Giao không thành công`, callback_data: `set_tpline_status|${l.id}|${TripLine.statuses.DELIVERY_FAILED.id}`});
                     }
             })
 
