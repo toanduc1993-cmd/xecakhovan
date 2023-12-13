@@ -379,7 +379,7 @@ const commands = {
                     chat_id: query.message.chat.id,
                     text: 'Chọn đơn hàng để chuyển trạng thái',
                     reply_markup: {
-                        inline_keyboard: [buttons]
+                        inline_keyboard: buttons
                     }
                 })
             }else{
