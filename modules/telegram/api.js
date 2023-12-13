@@ -363,10 +363,10 @@ const commands = {
                     let status = l.status == TripLine.statuses.DRAFT.id ? TripLine.statuses.PICKED.id : TripLine.statuses.DELIVERED.id;
                     let code = l.tporder_reference || l.tporder_code;
                     if (status == TripLine.statuses.PICKED.id){
-                        buttons.push({text: `${code} -> Đã lấy`, callback_data: `set_tpline_status|${l.id}|${status}`});
+                        buttons.push([{text: `${code} -> Đã lấy`, callback_data: `set_tpline_status|${l.id}|${status}`}]);
                     }else{
-                        buttons.push({text: `${code} -> Đã giao`, callback_data: `set_tpline_status|${l.id}|${status}`});
-                        buttons.push({text: `${code} -> Giao không thành công`, callback_data: `set_tpline_status|${l.id}|${TripLine.statuses.DELIVERY_FAILED.id}`});
+                        buttons.push([{text: `${code} -> Đã giao`, callback_data: `set_tpline_status|${l.id}|${status}`}]);
+                        buttons.push([{text: `${code} -> Giao không thành công`, callback_data: `set_tpline_status|${l.id}|${TripLine.statuses.DELIVERY_FAILED.id}`}]);
                     }
             })
 
