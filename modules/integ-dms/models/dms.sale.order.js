@@ -256,7 +256,7 @@ class DMSSaleOrder extends Model {
         const default_address = config['integ.dms.default_address'];
         const default_customer = config['integ.dms.default_customer'];
 
-        this.log.debug({
+        this.log.info({
             order
         }, 'create dms purchase orders');
 
