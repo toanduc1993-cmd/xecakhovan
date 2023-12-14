@@ -18,6 +18,7 @@ const arr = {
     ORDER_CANCEL: {text: "Hủy đơn", id: "pu_order_cancel"},
     ORDER_COMPLETE: {text: "Đóng đơn", id: "pu_order_complete"},
     ORDER_APPROVE: {text: "Duyệt đơn", id: "pu_order_approve"},
+    ORDER_RECEIVED: {text: "Xác nhận nhập kho", id: "pu_order_received"},
 
     CREATE_REQUEST: {text: "Yêu cầu nhập kho", id: "pu_request"},
     CANCEL_REQUEST: {text: "Thu hồi yêu cầu nhập kho", id: "pu_request_cancel"},

@@ -20,6 +20,7 @@ const arr = {
     ORDER_CONFIRM: {text: "Xác nhận đơn", id: "sale_order_confirm"},
     ORDER_CANCEL: {text: "Hủy đơn", id: "sale_order_cancel"},
     ORDER_COMPLETE: {text: "Đóng đơn", id: "sale_order_complete"},
+    ORDER_ISSUED: {text: "Xác nhận xuất kho", id: "sale_order_issued"},
     ORDER_ISSUE_INVOICE: {text: "Xác nhận xuất HĐ", id: "sale_issue_invoice"},
     
     ORDER_CONFIRM_PAYMENT: {text: "Xác nhận thanh toán", id: "sale_order_confirm_payment"},
