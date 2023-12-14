@@ -45,9 +45,9 @@ const status_flow = [
     {from: status.ORDERED, to: status.RECEIVED, perm: auth.ORDER_RECEIVED},
     {from: status.ORDERED, to: status.RECEIVED_PARTLY, perm: auth.ORDER_RECEIVED},
     {from: status.ORDERED, to: status.CANCELED, perm: auth.ORDER_COMPLETE},
-    {from: status.ARRIVED, to: status.RECEIVED, perm: auth.ORDER_COMPLETE},
+    {from: status.ARRIVED, to: status.RECEIVED, perm: auth.ORDER_RECEIVED},
     {from: status.ARRIVED, to: status.RECEIVED_PARTLY, perm: auth.ORDER_RECEIVED},
-    {from: status.RECEIVED_PARTLY, to: status.RECEIVED, perm: auth.ORDER_COMPLETE},
+    {from: status.RECEIVED_PARTLY, to: status.RECEIVED, perm: auth.ORDER_RECEIVED},
     {from: status.RECEIVED, to: status.COMPLETED, perm: auth.ORDER_COMPLETE},
 ]
 const payment_status = {
