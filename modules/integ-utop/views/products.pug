@@ -56,6 +56,7 @@ block main
                         th Đơn vị tính
                         th UTOP SKU
                         th Trọng số tồn kho
+                        th Giá bán
                         th Giá cũ
                         th Published?
                         th Cập nhật
@@ -70,6 +71,7 @@ block main
                         td(@click="edit(item)").cursor-pointer {{item.unit_display_name}}
                         td(@click="edit(item)").cursor-pointer {{item.sku}}
                         td(@click="edit(item)").cursor-pointer {{item.inventory_weight | number}}
+                        td(@click="edit(item)").cursor-pointer {{item.price | number}}
                         td(@click="edit(item)").cursor-pointer {{item.price_old | number}}
                         td(@click="edit(item)").cursor-pointer {{item.is_published}}
                         td(@click="edit(item)").cursor-pointer {{item.updated_at | datetime}}
