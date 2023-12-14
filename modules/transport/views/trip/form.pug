@@ -117,6 +117,8 @@ block main
                             i.fa.fa-check
                           button.btn.btn-warning.btn-sm.btn-icon(v-if="item.status==20", title="Hẹn giao lại", @click="dl_reappoint(item)")
                             i.flaticon2-time
+                          button.btn.btn-success.btn-sm.btn-icon(v-if="item.status==20", title="Giao không thành công", @click="deliver_failed(item)")
+                            i.fa.fa-frown
                     tr
                       td(colspan="11")
                         pre {{item.order.product_desc}}
@@ -257,6 +259,17 @@ block script
         deliver(line){
           //Tam thoi mac dinh la giao 1 tram. se lam giao nhieu tram sau.
           this.execute(this.modelId, 'deliver', [line.id, line.order.drop_point]).then(res => {
+            if (res.body.ok){
+              toastr.success('Thành công');
+              this._read();
+            }else{
+              toastr.error(res.body.message);
+            }
+          })
+        },
+        deliver_failed(line){
+          //Tam thoi mac dinh la giao 1 tram. se lam giao nhieu tram sau.
+          this.execute(this.modelId, 'delivery_failed', [line.id, line.order.drop_point]).then(res => {
             if (res.body.ok){
               toastr.success('Thành công');
               this._read();
