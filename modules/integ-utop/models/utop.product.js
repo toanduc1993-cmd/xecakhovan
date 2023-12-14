@@ -13,6 +13,7 @@ class UtopProduct extends Model {
             sku: {datatype: DATATYPES.STRING, required, label: "SKU"},
             is_published: {datatype: DATATYPES.BOOLEAN, required, default: true, label: "Published"},
             price_old: {datatype: DATATYPES.INTEGER, default: 0, label: "Giá cũ"},
+            price: {datatype: DATATYPES.INTEGER, default: 0, label: "Giá bán"},
             timestamp: {datatype: DATATYPES.BIGINT, default: 0, label: "Timestamp"},
             inventory_weight: {datatype: DATATYPES.INTEGER, default: 1, label: "Trọng số tồn kho"},
             name: {datatype: DATATYPES.STRING_LONG, label: "Tên"},
@@ -134,14 +135,7 @@ class UtopProduct extends Model {
 
         let products = await this._search(domains, {
             includes: ['product', 'unit'],
-            joins: [{
-                to: 'sale.price.item',
-                as: 'sp',
-                on: [
-                    ['utop_product.product', '=', {column: 'sp.product'}],
-                    ['sp.sale_price', '=', sale_price_id]
-                ]
-            }],
+            joins: [],
             fields: [
                 '*',
                 'product.id', 
@@ -152,7 +146,6 @@ class UtopProduct extends Model {
                 'unit.name',
                 'unit.factor',
                 'weight',
-                'sp.price'
             ],
             limit: Math.min(opts.limit, 100),
             offset: opts.offset,
@@ -169,7 +162,7 @@ class UtopProduct extends Model {
                     category_id: p.product_category_id,
                     manufacturer_id: p.product_manufacturer_id,
                     is_published: p.is_published,
-                    price: utils.round(p.sp_price * p.unit_factor, 2),
+                    price: p.price || 0,
                     old_price: p.price_old,
                     weight: utils.round(p.weight * 1000 * p.unit_factor, 1),
                     updated_at: p.updated_at,

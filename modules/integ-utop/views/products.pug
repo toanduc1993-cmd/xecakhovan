@@ -84,7 +84,7 @@ block main
           .modal-body
             .form-group
               label Sản phẩm
-              model-search(v-model="modal.form.product", model="product", label="display_name")
+              model-search(v-model="modal.form.product", model="product", label="display_name", @change="product_changed")
             .form-group
               label Tên tùy chỉnh 
               input.form-control(type="text", v-model="modal.form.name")
@@ -92,6 +92,9 @@ block main
               label Đơn vị tính
               model-select(model="product", v-model="modal.form.unit", :domains="modal.form.product", 
                 method="get_units", label="name")
+            .form-group
+              label Giá bán
+              cleave.form-control(numeral="true", vnstyle="true", v-model.number="modal.form.price").text-right
             .form-group
               label Giá cũ
               cleave.form-control(numeral="true", vnstyle="true", v-model.number="modal.form.price_old").text-right
@@ -116,7 +119,7 @@ block script
   script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
   script.
-    var templateModel = { name: "", product: 0, unit: 0, is_published: true, price_old: 0, inventory_weight: 1};
+    var templateModel = { name: "", product: 0, unit: 0, is_published: true, price: 0, price_old: 0, inventory_weight: 1};
     var app = new Vue({
       el: '#vueapp',
       data: {
@@ -140,6 +143,10 @@ block script
       methods: {
         search: function(){
           this._read();
+        },
+        product_changed(product){
+          this.modal.form.price = product.list_price;
+          this.modal.form.price_old = product.list_price;
         },
         _export: function(){
           this.$refs.datasource.export();
