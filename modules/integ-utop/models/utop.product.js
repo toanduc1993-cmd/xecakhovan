@@ -15,6 +15,7 @@ class UtopProduct extends Model {
             price_old: {datatype: DATATYPES.INTEGER, default: 0, label: "Giá cũ"},
             timestamp: {datatype: DATATYPES.BIGINT, default: 0, label: "Timestamp"},
             inventory_weight: {datatype: DATATYPES.INTEGER, default: 1, label: "Trọng số tồn kho"},
+            name: {datatype: DATATYPES.STRING_LONG, label: "Tên"},
         }, db);
 
         this._unique = ['product', 'unit'];
@@ -163,7 +164,7 @@ class UtopProduct extends Model {
             products: products.map(p => {
                 return {
                     sku: p.sku,
-                    name: p.product_ecommerce_name || p.product_name,
+                    name: p.name || p.product_ecommerce_name || p.product_name,
                     unit: p.unit_name,
                     category_id: p.product_category_id,
                     manufacturer_id: p.product_manufacturer_id,
