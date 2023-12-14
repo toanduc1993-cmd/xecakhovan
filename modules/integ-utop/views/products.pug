@@ -11,6 +11,7 @@ block subheader
       search-box(model=modelId, v-model="domains")
     .kt-subheader__toolbar
       .kt-subheader__wrapper
+        button.btn.btn-success(@click="update_inventory") Cập nhật tồn kho
         .dropdown.dropdown-inline()
           a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
             | Actions
@@ -54,6 +55,8 @@ block main
                         th Tên sản phẩm
                         th Đơn vị tính
                         th UTOP SKU
+                        th Trọng số tồn kho
+                        th Giá cũ
                         th Published?
                         th Cập nhật
                     tbody
@@ -63,9 +66,11 @@ block main
                             input(type="checkbox", v-model="item.selected")
                             span
                         td(@click="edit(item)").cursor-pointer {{item.product_code}}
-                        td(@click="edit(item)").cursor-pointer {{item.product_name}}
+                        td(@click="edit(item)").cursor-pointer {{item.product_name}} / {{item.name}}
                         td(@click="edit(item)").cursor-pointer {{item.unit_display_name}}
                         td(@click="edit(item)").cursor-pointer {{item.sku}}
+                        td(@click="edit(item)").cursor-pointer {{item.inventory_weight | number}}
+                        td(@click="edit(item)").cursor-pointer {{item.price_old | number}}
                         td(@click="edit(item)").cursor-pointer {{item.is_published}}
                         td(@click="edit(item)").cursor-pointer {{item.updated_at | datetime}}
 
@@ -81,9 +86,18 @@ block main
               label Sản phẩm
               model-search(v-model="modal.form.product", model="product", label="display_name")
             .form-group
+              label Tên tùy chỉnh 
+              input.form-control(type="text", v-model="modal.form.name")
+            .form-group
               label Đơn vị tính
               model-select(model="product", v-model="modal.form.unit", :domains="modal.form.product", 
                 method="get_units", label="name")
+            .form-group
+              label Giá cũ
+              cleave.form-control(numeral="true", vnstyle="true", v-model.number="modal.form.price_old").text-right
+            .form-group
+              label Trọng số tồn kho
+              cleave.form-control(numeral="true", vnstyle="true", v-model.number="modal.form.inventory_weight").text-right
             .form-group
               div
                 label.kt-checkbox.kt-checkbox--brand
@@ -102,7 +116,7 @@ block script
   script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
   script.
-    var templateModel = { product: 0, unit: 0, is_published: true};
+    var templateModel = { name: "", product: 0, unit: 0, is_published: true, price_old: 0, inventory_weight: 1};
     var app = new Vue({
       el: '#vueapp',
       data: {
@@ -132,6 +146,17 @@ block script
         },
         remove: function(){
           this.$refs.datasource.remove();
+        },
+        update_inventory(){
+          this.$execute(this.modelId, 'update_inventory_async', []).then(res => {
+            if (res.body.ok){
+              toastr.success(res.body.result.message);
+            }else{
+              toastr.error(res.body.message);
+            }
+          }).catch(e => {
+            toastr.error('Error: ' + e.message);
+          })
         },
         edit: function(item){
           //location.href = "?id=" + item.id;

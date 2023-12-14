@@ -6,7 +6,7 @@ block vars
 block subheader
   #kt_subheader.kt-subheader.kt-grid__item
     .kt-subheader__main
-      search-box(model=modelId, v-model="domains")
+      search-box(model=modelId, v-model="domains", daterange="created_at")
     .kt-subheader__toolbar
       .kt-subheader__wrapper
         button.btn.btn-label-success.btn-bold(@click="sync") Đồng bộ
@@ -74,8 +74,10 @@ block main
             button.btn.btn-primary(type='button', @click="sync_from") Đồng bộ
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  link(rel='stylesheet', href='/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.css')
 block script
   include /components/searchBox
+  script(src="/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.js")
   script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
   script.
@@ -88,7 +90,8 @@ block script
           joins: [
             {to: 'sale.order', by: 'lilog_id', as: 'lilog'}
           ],
-          fields: ['*', 'lilog.code']
+          fields: ['*', 'lilog.code'],
+          orderBy: ['created_at', 'desc'],
         },
         domains: [],
         modelId: '#{modelId}',

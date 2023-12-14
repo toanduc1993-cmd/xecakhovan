@@ -79,3 +79,7 @@ update res_unit set name = REGEXP_REPLACE(display_name, '\(.*\)$', '', 'g');
 ## Update tich hop utop
 
 node scripts/setup.js db --sync product
+
+```sql
+update product set ecommerce_name = name;
+```

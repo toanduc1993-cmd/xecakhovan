@@ -12,7 +12,10 @@ class UtopProduct extends Model {
             unit: {datatype: DATATYPES.INTEGER, required, relationship: {model: 'res.unit'}, label: "Đơn vị tính"},
             sku: {datatype: DATATYPES.STRING, required, label: "SKU"},
             is_published: {datatype: DATATYPES.BOOLEAN, required, default: true, label: "Published"},
+            price_old: {datatype: DATATYPES.INTEGER, default: 0, label: "Giá cũ"},
             timestamp: {datatype: DATATYPES.BIGINT, default: 0, label: "Timestamp"},
+            inventory_weight: {datatype: DATATYPES.INTEGER, default: 1, label: "Trọng số tồn kho"},
+            name: {datatype: DATATYPES.STRING_LONG, label: "Tên"},
         }, db);
 
         this._unique = ['product', 'unit'];
@@ -23,6 +26,15 @@ class UtopProduct extends Model {
             read: auth.CREATE_ORDER.id,
             get: auth.CREATE_ORDER.id,
             write: auth.MANAGE.id,
+            update_inventory_async: auth.MANAGE.id,
+        }
+    }
+
+    update_inventory_async(){
+        this.update_inventory().catch(e => {
+        });
+        return {
+            message: 'Bắt đầu cập nhật'
         }
     }
 
@@ -50,6 +62,18 @@ class UtopProduct extends Model {
             warehouses = default_warehouse;
         }
         let cache = {};
+        //tinh ti le ton kho se day sang utop.
+        let inventory_weights = {};
+        for (let product of products){
+            if (product.inventory_weight > 0){
+                if (inventory_weights[product.product]){
+                    inventory_weights[product.product] += product.inventory_weight;
+                }else{
+                    inventory_weights[product.product] = product.inventory_weight;
+                }
+            }
+        }
+
         for(let product of products){
             //product, owner, warehouse
             //day la don vi co ban
@@ -61,6 +85,10 @@ class UtopProduct extends Model {
                 cache[product.product] = instock;
             }
 
+            if (product.inventory_weight > 0 && inventory_weights[product.product] > 0){
+                instock = utils.round(instock * product.inventory_weight / inventory_weights[product.product], 2);
+            }
+            
             //convert sang don vi tinh
             let qty = await Conv.from_base_quantity(instock, product.unit);
             client.update_inventory({
@@ -71,6 +99,18 @@ class UtopProduct extends Model {
                 //just let's it go. we will update inventory number next time.
             })
         }
+    }
+
+    async _write(args, opts){
+        //kiem tra bat buoc san pham phai co trong luong.
+        if (args.product){
+            const Product = this.db.getModel('product');
+            const product = await Product.findById(args.product);
+            if (!(product.weight > 0)){
+                throw new Error('Sản phẩm phải có trọng lượng.');
+            }
+        }
+        return super._write(args, opts);
     }
 
     async write(data, opts){
@@ -84,7 +124,10 @@ class UtopProduct extends Model {
         return this._write(data, opts);
     }
 
-    async get(domains, opts){
+    async get(opts){
+        const domains = opts.filters;
+        delete opts.filters;
+
         const Setting = this.db.getModel('res.setting');
         let config = await Setting.read_to_object('integ.utop');
         const sale_price_id = config['integ.utop.default_sale_price'];
@@ -105,6 +148,7 @@ class UtopProduct extends Model {
                 'product.ecommerce_name',
                 'product.name', 'product.category_id',
                 'product.manufacturer_id',
+                'product.list_price',
                 'unit.name',
                 'unit.factor',
                 'weight',
@@ -114,19 +158,24 @@ class UtopProduct extends Model {
             offset: opts.offset,
         });
         
-        return products.map(p => {
-            return {
-                sku: p.sku,
-                name: p.product_ecommerce_name,
-                unit: p.unit_name,
-                category_id: p.product_category_id,
-                manufacturer_id: p.product_manufacturer_id,
-                is_published: p.is_published,
-                price: utils.round(p.sp_price * p.unit_factor, 2),
-                weight: p.weight * 1000,
-                updated_at: p.updated_at,
-            }
-        });
+        let count = await this.count(domains);
+        return {
+            total: count,
+            products: products.map(p => {
+                return {
+                    sku: p.sku,
+                    name: p.name || p.product_ecommerce_name || p.product_name,
+                    unit: p.unit_name,
+                    category_id: p.product_category_id,
+                    manufacturer_id: p.product_manufacturer_id,
+                    is_published: p.is_published,
+                    price: utils.round(p.sp_price * p.unit_factor, 2),
+                    old_price: p.price_old,
+                    weight: utils.round(p.weight * 1000 * p.unit_factor, 1),
+                    updated_at: p.updated_at,
+                }
+            })
+        }
         //get price.
     }
 }
