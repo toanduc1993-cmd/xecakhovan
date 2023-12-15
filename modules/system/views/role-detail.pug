@@ -19,20 +19,20 @@ block subheader
               li.kt-nav__item
                 a.kt-nav__link(href='#', @click="remove")
                   i.kt-nav__link-icon.flaticon2-trash
-                  span.kt-nav__link-text Delete
+                  span.kt-nav__link-text Xóa
 
 block main
-  .row
+  .row(v-cloak)
     .col-md-8.offset-md-2
       .kt-portlet#table_main
         .kt-portlet__head
           .kt-portlet__head-label
-            h3.kt-portlet__head-title Roles
+            h3.kt-portlet__head-title Vai trò
           
         .kt-portlet__body
           .kt-form.kt-form--label-right
             .form-group.row
-              label.col-2.col-form-label Name
+              label.col-2.col-form-label Tên
               .col-8
                 input.form-control(type="text", v-model="model.name")
           ul.nav.nav-tabs.nav-tabs-line(role='tablist')
@@ -42,19 +42,16 @@ block main
           .tab-content
             #kt_tabs_1_1.tab-pane.active(role='tabpanel')
               .kt-form
-                .row
-                  each permission in permissions
-                    .col-xl-3.col-md-4
-                      .kt-heading.kt-heading--sm.kt-heading--space-sm
-                        | #{permission.name}
-                      each item in permission.items
-                        .form-group.form-group-xs.row
-                          label.col-8.form-group-label(for=item.id) #{item.text}
-                          .col-4.kt-align-right
-                            span.kt-switch.kt-switch--sm
-                              label
-                                input(type="checkbox", id=item.id, v-model=`granted['${item.id}']`)
-                                span
+                div(v-for="permission in permissions")
+                  .kt-heading.kt-heading--sm.kt-heading--space-sm(@click="check_all(permission)", style="cursor: pointer")
+                    span {{permission.name}}
+                  .row                   
+                    .col-md-3.col-sm-4.col-xs-6(v-for="item in permission.items")
+                      .form-group.form-group-xs
+                        label(class="kt-checkbox", :class="checkbox_class(item)")
+                          input(type="checkbox", v-model='granted[item.id]')
+                          | {{item.text}}
+                          span
 
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
@@ -81,6 +78,7 @@ block script
         domains: [],
         modelId: 'role',
         granted: {},
+        permissions: !{JSON.stringify(permissions)},
         keys: !{JSON.stringify(keys)},
         model: {}
       },
@@ -93,8 +91,17 @@ block script
         this._read(#{recordId});
       },
       methods: {
-        cancel: function(){
-          location.href = "?";
+        checkbox_class(item){
+          return {
+            'kt-checkbox--brand': this.granted[item.id],
+            'kt-label-font-color-2': !this.granted[item.id]
+          }
+        },
+        check_all: function(permission){
+          permission.all_checked = !permission.all_checked;
+          for(let i of permission.items){
+            this.$set(this.granted, i.id, permission.all_checked);
+          }
         },
         remove: function(){
           //remove selected
