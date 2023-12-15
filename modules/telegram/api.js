@@ -3,7 +3,7 @@ const axios = require('axios');
 
 async function send_command(token, command, message){
     try {
-        if (!token){
+        if (!token || message.chat_id == '0'){
             return;
         }
         if (!message.chat_id){
