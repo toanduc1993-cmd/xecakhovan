@@ -8,7 +8,7 @@ block subheader
     .kt-subheader__main
       button.btn.btn-label-success.btn-bold(@click="create")
         | Create
-      search-box(model=modelId, v-model="domains")
+      search-box(model=modelId, v-model="domains", :search-fields="searchfields")
     .kt-subheader__toolbar
       button.btn.btn-label-success.btn-bold(@click="sync") Đồng bộ
       .kt-subheader__wrapper
@@ -125,6 +125,7 @@ block script
         product_options: [[], {
           include_units: true
         }],
+        searchfields: ['dms_id'],
         domains: [],
         allChecked: false,
         modelId: '#{modelId}',
