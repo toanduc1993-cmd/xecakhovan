@@ -1,4 +1,5 @@
 const {Model, DATATYPES} = require('template-core').models;
+const { ApiError } = require('../../api/errors');
 const auth = require('../auth');
 const required = true;
 
@@ -14,7 +15,9 @@ class DMSProduct extends Model {
             pack_unit: {datatype: DATATYPES.INTEGER, required, label: "Lilog đơn vị chẵn"},
             last_sync: {datatype: DATATYPES.TIMESTAMPTZ, required, label: "Đồng bộ lúc"},
             message: {datatype: DATATYPES.STRING_LONG, label: "Message"},
-        }, db)
+        }, db);
+
+        this._query_search_field = ['dms_id'];
     }
     async init(){
         await super.init();
@@ -84,7 +87,7 @@ class DMSProduct extends Model {
         if (map){
             let product = await Product.findById(map.id);
             if (!line.ten_dvt){
-                throw new Error("San pham khong co don vi tinh");
+                throw new ApiError("San pham khong co don vi tinh");
             }
             if (line.ten_dvt.toLowerCase() == map.dms_base_unit_name.toLowerCase()){
                 product.default_uom = map.base_unit;
@@ -93,7 +96,7 @@ class DMSProduct extends Model {
             }
             return product;
         }
-        throw new Error('Cannot find product ' + line.ma_sp);
+        throw new ApiError('Cannot find product ' + line.ma_sp);
     }
     async push(data = {}){
         await this.db.createJob('dms-product', data, {
