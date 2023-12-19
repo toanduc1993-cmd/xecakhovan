@@ -6,9 +6,6 @@ async function send_command(token, command, message){
         if (!token || message.chat_id == '0'){
             return;
         }
-        if (!message.chat_id){
-            return;
-        }
         const response = await axios.post(`https://api.telegram.org/bot${token}/${command}`, message);
         return response.data;
     } catch (error) {
