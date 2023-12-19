@@ -342,7 +342,7 @@ class DMSSaleOrder extends Model {
                 billing_address: customer ? customer.address: default_address,
                 billing_notes: '',
 
-                shipping_name: order.nguoi_yc,
+                shipping_name: order.ten_ben_mua || order.nguoi_yc,
                 shipping_address: customer ? customer.address: "",
                 shipping_notes: order.dia_chi,
                 shipping_mobile: order.sdt || '0',
@@ -350,7 +350,7 @@ class DMSSaleOrder extends Model {
                 expected_delivery: planned_date.isValid() ? planned_date.toDate() : undefined,
 
                 sale_price: sale_price_id,
-                created_by: 'dms-api',
+                created_by: this.user ? this.user.username : 'dms-api',
                 owner: default_owner,
                 notes: order.ma_phieu_ycmh + ' ' + order.dien_giai,
                 received: 0,
