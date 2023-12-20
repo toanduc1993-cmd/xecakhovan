@@ -1,4 +1,5 @@
 const axios = require('axios');
+const core = require('template-core');
 
 class BtcomV3 {
     constructor(config){
@@ -7,12 +8,14 @@ class BtcomV3 {
             baseURL: `${this.config.url}/${this.config.token}/`,
             timeout: 60_1000,
         });
+        this.logger = core.current_app.logger;
     }
     async _post(url, data){
         try {
             if (!this.config.token){
                 return;
             }
+            this.logger.debug({url, data}, "request v3");
             let res = await this._client.post(url, data);
             return res.data;
         } catch (error) {
