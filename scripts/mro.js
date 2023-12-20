@@ -68,6 +68,20 @@ const map_distritct = {
         argv._handled = true;
         const predefine_map = {
             769: 616, //Thủ đức
+            447: 389, //Huyen Ky Anh
+            449: 391, //Thi Xa Ky Anh
+            723: 591, //Thi Xa Tan Uyen
+            760: 614,
+            817: 655,
+            820: 658,
+            850: 680,
+            851: 681,
+            866: 690,
+            873: 697,
+            868: 692,
+            870: 694,
+            936: 743,
+            937: 744,
         }
         try {
             if (argv.verbose){
