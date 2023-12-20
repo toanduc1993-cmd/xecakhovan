@@ -7,7 +7,12 @@ const core = require('template-core');
 const Auth = require('template-core/auth');
 const path = require('path');
 let app = {
-    config: config
+    config: config,
+    getContext: function(){
+        return {
+            user: {username: 'system', admin: true}
+        }
+    }
 };
 
 const map_province = {
