@@ -60,7 +60,10 @@ const map_distritct = {
         .option('verbose', {type: 'boolean', alias: 'v', desc: 'verbose output', default: false})
     },
     handler: async (argv) => {
-        argv._handled = true
+        argv._handled = true;
+        const predefine_map = {
+            769: 616, //Thủ đức
+        }
         try {
             if (argv.verbose){
                 app.logger.level('debug');
@@ -76,8 +79,11 @@ const map_distritct = {
                 if (w.name == 'Quy Nhơn'){
                     w.name = 'Qui Nhơn';
                 }
-                //{ id: 407, name: 'Nghi Sơn', province_id: 38 }
                 let wards = await AddressEntity.search([['parent', '=', province.lilog_id], ['name', 'ends', w.name]]);
+                if (predefine_map[w.id]){
+                    wards = wards.filter(wa => wa.id == predefine_map[w.id]);
+                }
+
                 if (wards.length == 1){
                     found++;
                     w.lilog_id = wards[0].id;
