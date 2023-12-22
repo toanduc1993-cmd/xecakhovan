@@ -130,9 +130,10 @@ ctrl.execute = async function(req, res, next){
         res.json({ok: true, message: "Thành công!", result});
     } catch (error) {
         if (error instanceof ApiError){
+            req.core.logger.error({detail: error.message, data: req.body}, "execute error");
             res.json({ok: false, message: error.message});
         }else{
-            req.core.logger.error({detail: error.message, stack: error.stack}, "execute error");
+            req.core.logger.error({detail: error.message, stack: error.stack, data: req.body}, "execute error");
             res.json({ok: false, message: 'Unknown error'});
         }
         
