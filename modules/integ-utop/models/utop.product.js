@@ -110,6 +110,9 @@ class UtopProduct extends Model {
             if (!(product.weight > 0)){
                 throw new Error('Sản phẩm phải có trọng lượng.');
             }
+            if (!args.sku){
+                args.sku = product.code + '-U' + args.unit;
+            }
         }
         return super._write(args, opts);
     }
@@ -119,9 +122,6 @@ class UtopProduct extends Model {
         if (!data.product || !data.unit){
             throw new ApiError("product and unit must be provided");
         }
-        const Product = this.db.getModel('product');
-        const product = await Product.findById(data.product);
-        data.sku = product.code + '-U' + data.unit;
         return this._write(data, opts);
     }
 
