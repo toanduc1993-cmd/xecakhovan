@@ -35,18 +35,20 @@ const root = {
             if (data.meta.changed.includes('status')){
                 const Order = db.getModel('sale.order', {user: {username: 'system', admin: true}});
                 let order = await Order.findById(data.id);
-                db.addJob(OrderQueue, {
-                    id: order.id,
-                    meta: order.meta,
-                    status: order.status,
-                }, {
-                    attempts: 3,
-                    jobId: `update-dms-order-${data.id}:${order.status}`,
-                    removeOnComplete: {
-                        age: 60, //giu 1 phut
-                    },
-                    removeOnFail: true,
-                });
+                if (order.meta && order.meta.utop_order_code){
+                    db.addJob(OrderQueue, {
+                        id: order.id,
+                        meta: order.meta,
+                        status: order.status,
+                    }, {
+                        attempts: 3,
+                        jobId: `update-dms-order-${data.id}:${order.status}`,
+                        removeOnComplete: {
+                            age: 60, //giu 1 phut
+                        },
+                        removeOnFail: true,
+                    });
+                }
             }
         }
 
