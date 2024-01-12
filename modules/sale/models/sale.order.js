@@ -690,7 +690,14 @@ class SaleOrder extends Model {
         if (!data.receivables){
             data.receivables = [];
         }
-        data.total_receivable = utils.round(data.total_cost + data.receivables.reduce((prev, item) => { return prev + item.amount}, 0) - data.discount, 2);
+        //một số đơn không thể tính được tổng thu, nên sẽ truyền tổng thu đã tính sẵn
+        //lưu số này luôn.
+        if (options._total_receivable){
+            data.total_receivable = utils.round(options._total_receivable, 2);
+        }else{
+            data.total_receivable = utils.round(data.total_cost + data.receivables.reduce((prev, item) => { return prev + item.amount}, 0) - data.discount, 2);    
+        }
+
         if (data.total_receivable < 0){
             throw new Error('Giá trị đơn hàng nhỏ hơn 0');
         }

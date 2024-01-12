@@ -294,7 +294,10 @@ class UtopSaleOrder extends Model {
                 },
                 receivables,
                 lines
-            }, { _allow_expired_sale_price: true });
+            }, { 
+                _allow_expired_sale_price: true,
+                _total_receivable: order.total_receivable,
+            });
             await this.write({
                 id: order.code,
                 message: 'OK',
