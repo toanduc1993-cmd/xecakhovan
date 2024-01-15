@@ -389,7 +389,8 @@ block main
                     td
                     td(v-if="model.meta.has_packing_code")
                     td.text-right
-                      strong {{$fn.format.money(total_cost_include_discount + sum_receivable - sum_discount)}}
+                      strong {{$fn.format.money(total_receivable)}}
+                      em(v-if="model.meta.use_stored_receivable") *
                     td
                     td
                   tr
@@ -985,6 +986,9 @@ block script
           return 0;
         },
         total_receivable(){
+          if (this.model.meta.use_stored_receivable){
+            return this.model.total_receivable;
+          }
           return this.total_cost_include_discount + this.sum_receivable - this.sum_discount;
         },
         next_status(){

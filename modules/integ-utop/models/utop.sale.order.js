@@ -291,6 +291,7 @@ class UtopSaleOrder extends Model {
                 meta: {
                     utop_order_code: order.code,
                     warehouse_number: order.warehouse_number,
+                    use_stored_receivable: true,
                 },
                 receivables,
                 lines
