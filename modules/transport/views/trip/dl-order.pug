@@ -25,6 +25,7 @@ script(type="text/x-template", id="dlorder")
                       th(is="sorting-cell", title="Từ", field="pickup", @sorting="data.sort")
                       th(is="sorting-cell", title="Đến", :field="['drop_point.district', 'id ASC']", @sorting="data.sort")
                       th Ghi chú
+                      th ĐVVC
                       th Trạng thái
                       th Chuyến 
                       th(is="sorting-cell", title="Ngày cập nhật", field="updated_at", @sorting="data.sort")
@@ -44,6 +45,7 @@ script(type="text/x-template", id="dlorder")
                       td 
                         | {{item.drop_point_line1}}, {{item.drop_point_ward}}, {{item.drop_point_district}}, {{item.drop_point_province}}
                       td {{item.notes}}
+                      td {{item.carrier_name}}
                       td {{item.status_text}}
                       td 
                         a(v-for="trip in item.trips", :href="trip_url(trip)", style="margin-left: 5px;") \#{{trip.trip}} 
@@ -70,10 +72,13 @@ script.
         ],
         options: {
           read: true,
-          includes: ['pickup', 'drop_point'],
+          includes: ['pickup', 'drop_point', 'carrier'],
           orderBy: ["drop_point.district", "DESC", "id", "ASC"],
-          fields: ['tp_order.*', 'pickup.line1', 'pickup.province', 'pickup.district', 'pickup.ward'
-          , 'drop_point.line1', 'drop_point.province', 'drop_point.district', 'drop_point.ward']}
+          fields: [
+            'tp_order.*', 'pickup.line1', 'pickup.province', 'pickup.district', 'pickup.ward',
+            'drop_point.line1', 'drop_point.province', 'drop_point.district', 'drop_point.ward',
+            'carrier.name',
+          ]}
       }
     },
     watch: {
