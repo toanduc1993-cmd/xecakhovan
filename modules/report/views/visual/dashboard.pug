@@ -5,6 +5,7 @@ block subheader
   #kt_subheader.kt-subheader.kt-grid__item
     .kt-subheader__main
       daterange-subheader(v-model="dates")
+      search-box(model='rp.dashboard', v-model="domains", :get-fields="get_fields")
     .kt-subheader__toolbar
       .kt-subheader__wrapper
         button.btn.btn-primary(@click="create")
@@ -32,6 +33,7 @@ block main
               :config="w.options",
               :dates_start="dates.start",
               :dates_end="dates.end",
+              :domains="domains",
               :style="style(w)")
 
     #form_modal.modal(data-backdrop='static', aria-hidden='false')
@@ -67,10 +69,13 @@ block main
             button.btn.btn-primary(type='button', @click="_save") Lưu lại
 
 block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   link(rel='stylesheet', href='/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.css')
   link(rel='stylesheet', data-name="vs/editor/editor.main", href='/vendors/monaco/vs/editor/editor.main.css')
 block script
   script(src=`/themes/${app.theme}/app/custom/general/dashboard.js`, type='text/javascript')
+  include /components/searchBox
+  script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.js")
   script(src="/vendors/flot/flot.bundle.min.js")
   script(src="/vendors/flot/jquery.flot.time.min.js")
@@ -80,10 +85,13 @@ block script
   include /components/monaco
   script.
     var templateModel = { id: '', options: '{}', type: 'chart-plot', dashboard: 1, ordering: 1, size: 'col-md-6' };
+    var req = null;
     var app = new Vue({
       el: '#vueapp',
       data: {
         visuals: [],
+        filters: [],
+        domains: [],
         dates: {
             start: moment().add(-30, 'day').startOf('day').toDate(),
             end: moment().endOf('day').toDate()
@@ -93,6 +101,7 @@ block script
           title: "",
           form: Object.assign({}, templateModel)
         },
+        id: #{id || 1},
         showEdit: false,
       },
       computed: {
@@ -102,6 +111,12 @@ block script
         this.search();
       },
       methods: {
+        async get_fields(){
+          if (!req){
+            await this.search();
+          }
+          return this.filters;
+        },
         style(item){
           return {
             width: '100%',
@@ -115,19 +130,15 @@ block script
             this.showEdit = res.body['rp_manage'];
           });
         },
-        search: function(){
-          this.$http.post('#{url("common-model-search")}', {
-            model: 'rp.visual',
-            domains: [['dashboard', '=', 1]],
-            options: {
-                orderBy: 'ordering asc'
-            },
-            fetchall: true
-          }).then(function(res){
-            this.visuals = res.body.data;
-          });
+        search: async function(){
+          if (!req){
+            req = this.$execute('rp.dashboard', 'read', [[['id', '=', this.id]]]);
+          }
+          let res = await req;
+          let db = res.body.result[0]
+          this.visuals = db.visuals;
+          this.filters = db.options.filters;
         },
-
         edit: function(item){
           //location.href = "?id=" + item.id;
           this.$http.post('#{url("common-model-read")}', {model: 'rp.visual', id: item.id}).then(function(res){
@@ -165,6 +176,7 @@ block script
         },
         create: function(){
           this.modal.title = "Tạo mới";
+          templateModel.dashboard = this.id;
           this.modal.form = Object.assign({}, templateModel);
           $('#form_modal').modal('show');
           this.$refs.jsonedit.layout();

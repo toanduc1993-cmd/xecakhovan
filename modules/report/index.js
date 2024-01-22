@@ -14,6 +14,7 @@ var root = {
     models: [
         'rp.basic',
         'rp.visual',
+        'rp.dashboard',
     ]
 };
 root.install = async function(db){
@@ -53,25 +54,6 @@ rt.get('rp-startpage', '/', controller.startpage);
 rt.post('rp-data', '/data', controller.getData);
 rt.post('rp-export', '/export', controller.exportFile);
 
-const fs = require('fs');
-rt.get('rp-get', '/:folder/:file', function(req, res, next){
-    try {
-        req.required('rp_manage', 'rp_' + req.params.folder, `rp_${req.params.folder}_${req.params.file}`);
-        let file = path.join(__dirname, 'views', req.params.folder, req.params.file + '.pug');
-        if (!fs.existsSync(file)){
-            var e = new Error('Not Found');
-            e.code = 404;
-            throw e;
-        }
-        if (req.query.id){
-            req._usage_object.action = req.query.id;
-        }
-        res.render(`report:${req.params.folder}/${req.params.file}`);
-    } catch (error) {
-        next(error);
-    }
-});
-
 function get(opts) {
     return function (req, res, next) {
         try {
@@ -90,12 +72,15 @@ function get(opts) {
 }
 rt.get('rp-visual', '/visual', get({folder: 'visual', file: 'list', auth: [p.MANAGE]}));
 rt.get('rp-dashboard', '/dashboard', get({folder: 'visual', file: 'dashboard', auth: [p.VIEW]}));
+rt.get('rp-dashboard-id', '/dashboard/:id', get({folder: 'visual', file: 'dashboard', auth: [p.VIEW]}));
+rt.get('rp-dashboard-list', '/dashboards', get({folder: 'visual', file: 'dashboards', auth: [p.MANAGE]}));
 
 rt.build(root.router);
 nav.register([
     {parent: 'root', id: 'rp-reports', url: "rp-startpage", text: 'Báo cáo', p: p.VIEW},
     {parent: 'root', id: 'rp-dashboard', url: "rp-dashboard", text: 'Dashboard', p: p.MANAGE},
     {parent: 'root', id: 'rp-visual', url: "rp-visual", text: 'Visual', p: p.MANAGE},
+    {parent: 'root', id: 'rp-dashboard-list', url: "rp-dashboard-list", text: 'Quản lí dashboard', p: p.MANAGE},
     // {parent: 'root', id: 'pu-setting', url: "#", text: 'Cài đặt', p: p.MANAGE, children: [
     //         {text: 'Định mức tồn kho', id: 'pu-setting-limit', url: 'pu-get', params: {folder: 'settings', file: 'limit'}},
     //     ]
