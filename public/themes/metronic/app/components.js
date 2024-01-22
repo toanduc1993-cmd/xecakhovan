@@ -12,6 +12,7 @@ Vue.component('search-box', {
     daterange: {},
     tablename: {},
     customFields: {default: [], type: Array},
+    getFields: {},
   },
   data: function () {
     var dates = {
@@ -249,19 +250,25 @@ Vue.component('search-box', {
     open_domain: function(){
       this.dialog.visible = true;
     },
-    load_fields: function(cb){
+    load_fields: async function(cb){
       var vm = this;
-      this.$http.post(resources.EXECUTE, {
-        model: this.model, method: 'get_fields', args: []
-      }).then(function (res) {
-        vm.cols = res.body.result.map(c => {
-          c.name = c.fullname;
-          c.display_field = c.relationship == 'res.address' ? 'display_text' : 'name';
-          return c;
-        });
+      try {
+        if (this.getFields){
+          this.cols = await this.getFields(); 
+        }else{
+          let res = await this.$http.post(resources.EXECUTE, {
+            model: this.model, method: 'get_fields', args: []
+          });
+          vm.cols = res.body.result.map(c => {
+            c.name = c.fullname;
+            c.display_field = c.relationship == 'res.address' ? 'display_text' : 'name';
+            return c;
+          });
+        }
         cb && cb();
-      }, function (res) {
-      })
+      } catch (error) {
+        console.log(error);
+      }
     }
   }
 })
