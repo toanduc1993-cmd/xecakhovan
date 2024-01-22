@@ -7,6 +7,7 @@ Vue.component('chart-pie', {
         dates_start: {},
         dates_end: {},
         dates: {},
+        domains: {type: Array, default: []},
         title: { type: String, default: "" },
     },
     data: function () {
@@ -33,7 +34,10 @@ Vue.component('chart-pie', {
         },
         config: function(){
             this.load_data();
-        }
+        },
+        domains: function(){
+            this.load_data();
+        },
     },
     methods: {
         labelFormatter(label, series) {
@@ -80,7 +84,7 @@ Vue.component('chart-pie', {
         async load_data() {
             if (this.busy) return;
             this.busy = true;
-            let domains = [];
+            let domains = this.domains;
             this.$http.post(Route.url('rp-data'), {
                 report_id: this.report,
                 fetchall: true,
@@ -129,6 +133,7 @@ Vue.component('chart-plot', {
         dates_start: {},
         dates_end: {},
         dates: {},
+        domains: {type: Array, default: []},
         title: { type: String, default: "" },
     },
     data: function () {
@@ -155,7 +160,10 @@ Vue.component('chart-plot', {
         },
         config: function(){
             this.load_data();
-        }
+        },
+        domains: function(){
+            this.load_data();
+        },
     },
     methods: {
         labelFormatter(label, series) {
@@ -214,7 +222,7 @@ Vue.component('chart-plot', {
         async load_data() {
             if (this.busy) return;
             this.busy = true;
-            let domains = [];
+            let domains = this.domains;
             this.$http.post(Route.url('rp-data'), {
                 report_id: this.report,
                 fetchall: true,
@@ -281,6 +289,7 @@ Vue.component('chart-number', {
         dates_start: {},
         dates_end: {},
         dates: {},
+        domains: {type: Array, default: []},
         title: { type: String, default: "" },
     },
     data: function () {
@@ -309,14 +318,17 @@ Vue.component('chart-number', {
         },
         config: function(){
             this.load_data();
-        }
+        },
+        domains: function(){
+            this.load_data();
+        },
     },
     methods: {
         init() {
             
         },
         load_report_data(from, to){
-            let domains = [];
+            let domains = this.domains;
             return this.$http.post(Route.url('rp-data'), {
                 report_id: this.report,
                 fetchall: true,

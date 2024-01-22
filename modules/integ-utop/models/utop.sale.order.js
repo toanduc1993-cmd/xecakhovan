@@ -299,6 +299,10 @@ class UtopSaleOrder extends Model {
                 _allow_expired_sale_price: true,
                 _total_receivable: order.total_receivable,
             });
+            await Order._write({
+                id: lilog_order.id,
+                status: Order.STATUS.APPROVED
+            });
             await this.write({
                 id: order.code,
                 message: 'OK',
