@@ -289,6 +289,9 @@ tsvector_update_trigger(tsv, 'public.vn', name);
             } else {
                 r.display_name = r.code + "." + r.name;
             }
+            if (options.dropdown === true){
+                r.name = r.display_name;
+            }
             return r;
         });
 
