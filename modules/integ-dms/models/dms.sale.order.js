@@ -299,8 +299,6 @@ class DMSSaleOrder extends Model {
                 })
             }
             for (let line of order.san_pham_km) {
-                line.ma_sp = line.ma_sp_km;
-                line.ten_dvt = line.ten_dvt_km;
                 let product = await ProductMap.get_product(line);
                 lines.push({
                     product: product.id,
