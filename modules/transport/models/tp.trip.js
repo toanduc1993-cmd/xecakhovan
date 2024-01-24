@@ -70,6 +70,13 @@ class TpTrip extends Model {
     }
 
     async complete(id) {
+        //all order must be delivered
+        const Line = this.db.getModel('tp.trip.line');
+        let pending = await Line.count([['trip', '=', id], ['status', '<', 30]]);
+        if (pending > 0){
+            throw new Error('Chuyến có đơn chưa hoàn thành');
+        }
+
         return this._update_status(id, [
             this.statuses.ON_ROAD.id,
             this.statuses.DRAFT.id], this.statuses.COMPLETED.id);
