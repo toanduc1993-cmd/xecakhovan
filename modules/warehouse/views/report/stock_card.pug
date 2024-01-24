@@ -49,6 +49,7 @@ block main
                             input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
                             span
                         th Mã 
+                        th Loại phiếu
                         th Mã tham chiếu
                         th Ngày
                         th.text-right Giá 
@@ -68,6 +69,7 @@ block main
                         td 
                           a(:href="view_url(item)", target="_blank", v-if="item.inv_id") {{item.inv}}
                           span(v-else) {{item.inv}}
+                        td {{item.type}}
                         td {{item.reference}}
                         td {{item.date | date}}
                         td.text-right {{format_number(item.list_price)}}

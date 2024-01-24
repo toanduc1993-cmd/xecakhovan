@@ -457,6 +457,7 @@ class WhReport extends Model {
         i.expired_date,
         0 as source_id
         ${args.party ? ', s.name AS party': ''}
+        , t.type
         FROM wh_inventory_line i 
         JOIN wh_inventory t ON i.inventory = t.id
         JOIN wh_location l ON i.location = l.id
@@ -467,6 +468,7 @@ class WhReport extends Model {
         ls.expired_date,
         ls.id as source_id
         ${args.party ? ', c.name AS party': ''}
+        , t.type
         FROM wh_inventory_line i 
         JOIN wh_inventory t ON i.inventory = t.id
         JOIN wh_location l ON i.loc_from = l.id
@@ -477,6 +479,8 @@ class WhReport extends Model {
         WHERE l.warehouse=$1 AND i.ship_date >= $2 AND i.ship_date <= $3 AND i.product=$4 AND lo.quantity IS NOT NULL AND (i.status=3 OR i.status=2) ${owner > 0 ? 'AND i.owner=$5': ''}`;
         
         const Product = this.db.getModel('product');
+        const Inv = this.db.getModel('wh.inventory');
+
         const product_ = await Product.findById(product);
 
         let bet = await this._query(bet_sql, bet_val);
@@ -487,6 +491,10 @@ class WhReport extends Model {
         const _ = require("underscore");
         bet = _.sortBy(bet, 'effective_date');
         let current = pre[0].quantity;
+        const TYPES = {};
+        for(let t of Inv.fields.type.options){
+            TYPES[t.id] = t.text;
+        }
         for(let r of bet){
             current += r.quantity;
             result.push({
@@ -499,7 +507,8 @@ class WhReport extends Model {
                 date: r.effective_date,
                 expiry: r.expired_date,
                 party: r.party,
-                after: current
+                after: current,
+                type: TYPES[r.type],
             });
         }
         return {
