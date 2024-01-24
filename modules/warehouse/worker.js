@@ -106,7 +106,7 @@ const root = {
                                  */
                                 let res = await btcomv3.create_issue({
                                     ref: inv.code,
-                                    notes: inv.code + " " + (inv.notes || ''),
+                                    notes: [inv.code, inv.notes, Inv.type_text(inv.type)].filter(i => !!i).join(" "),
                                     source: inv.source,
                                     destination,
                                     destination_code,
@@ -180,7 +180,7 @@ const root = {
                                 });
                                 let res = await btcomv3.create_receive({
                                     code: inv.code,
-                                    notes: inv.code + " " + (inv.notes || ""),
+                                    notes: [inv.code, inv.notes, Inv.type_text(inv.type)].filter(i => !!i).join(" "),
                                     destination: inv.destination,
                                     receive_date: lines[0].receive_date,
                                     items: lines.map(l => {

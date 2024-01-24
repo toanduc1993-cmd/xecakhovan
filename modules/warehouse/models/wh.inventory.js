@@ -219,6 +219,11 @@ class WhInventory extends Model {
         })
     }
 
+    type_text(type){
+        let t = this.fields.type.options.find(o => o.id == type);
+        return t ? t.text : `(${type})`;
+    }
+
     async _count_inbound(product, location){
         let sql = `SELECT SUM(qty_approved) as quantity FROM ${this.lines().tableName} WHERE product=$1 AND location=$2 AND status=$3`;
         let result = await this.pool.query({
