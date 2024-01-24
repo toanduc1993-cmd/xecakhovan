@@ -302,7 +302,7 @@ class DMSSaleOrder extends Model {
                 let product = await ProductMap.get_product(line);
                 lines.push({
                     product: product.id,
-                    quantity: parseFloat(line.so_luong_km),
+                    quantity: parseFloat(line.so_luong),
                     price: 0,
                     discount: 0,
                     discount_rate: 0,
