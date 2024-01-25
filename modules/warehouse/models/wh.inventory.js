@@ -1516,19 +1516,24 @@ class WhInventory extends Model {
         }
         const Product = this.db.getModel('product');
         for(let line of data.lines){
-            if (!line.product && line.product_code){
-                let product = await Product.first([['code', '=', line.product_code]], {include_base_unit: true});
+            let product;
+            if (line.product){
+                product = await Product.first([['id', '=', line.product]], {include_base_unit: true});
+            }else if (line.product_code){
+                product = await Product.first([['code', '=', line.product_code]], {include_base_unit: true});
                 if (product){
                     line.product = product.id;
                     line.unit = product.base_unit.id;
                 }
             }
-            let product = await Product.findById(line.product);
+            if (!product){
+                throw new Error(`Không có sản phẩm ${line.product_code}`);
+            }
+
             if (!product.inv_issuable){
                 throw new Error(`Sản phẩm ${product.code}.${product.name} không được phép xuất kho`);
             }
             if (!line.unit){
-                let product = await Product.first([['id', '=', line.product]], {include_base_unit: true});
                 line.unit = product.base_unit.id;
             }
         }
