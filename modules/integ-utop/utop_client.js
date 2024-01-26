@@ -95,7 +95,7 @@ class UtopClient extends BaseProvider {
             //Save request/response to database?
             this._logger.info(Object.assign({}, context.logs, params), "request " + this.id, url);
             let res = await this._api.post(url, params);
-            this._logger.info(Object.assign({}, context.logs, res.data), this.id + " response");
+            this._logger.info(Object.assign({params}, context.logs, res.data), this.id + " response");
             return res.data;
         } catch (res) {
             if (!res.response || !res.response.data) {
