@@ -88,14 +88,12 @@ class UtopProduct extends Model {
 
             if (product.inventory_weight > 0 && inventory_weights[product.product] > 0){
                 instock = utils.round(instock * product.inventory_weight / inventory_weights[product.product], 2);
-                instock = Math.floor(instock);
             }
-            
             //convert sang don vi tinh
             let qty = await Conv.from_base_quantity(instock, product.unit);
             client.update_inventory({
                 sku: product.sku,
-                inventoryNumber: qty,
+                inventoryNumber: Math.floor(qty),
                 isPublish: true
             }).catch(e => {
                 //just let's it go. we will update inventory number next time.
