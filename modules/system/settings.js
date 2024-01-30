@@ -74,4 +74,14 @@ ctrl.get_roles = async function (req, res, next) {
     }
 }
 
+ctrl.info = async function (req, res, next){
+   const pkg = require('../../package');
+   res.render('system:info', {
+    info: {
+        lilog: pkg.version,
+        node: process.versions.node,
+    }
+   })
+}
+
 module.exports = ctrl;

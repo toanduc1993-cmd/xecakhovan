@@ -19,3 +19,11 @@ server {
     }
 }
 ```
+
+## Upgrade Node Vesion
+
+nvm install v18
+nvm use v18
+npm install -g pm2
+cd 
+npm rebuild
