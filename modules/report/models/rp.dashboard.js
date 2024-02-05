@@ -26,7 +26,7 @@ class ReportDashboard extends Model {
         const VS = this.db.getModel('rp.visual');
         for(let item of items){
             item.visuals = await VS.search(
-                [['dashboard', '=', 1]],
+                [['dashboard', '=', item.id]],
                 {
                     orderBy: 'ordering asc'
                 }
