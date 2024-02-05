@@ -124,6 +124,93 @@ Vue.component('chart-pie', {
     },
 })
 
+async function fetch_data(com){
+    let cached = {};
+    let series = [];
+    if (!com.config.data){
+        //backward compatible
+        com.config.data = [
+            {
+                x: com.x,
+                y: com.y,
+                report: com.report,
+                seri: com.seri,
+                label: com.seri,
+            }
+        ]
+    }
+    for(let data_source of com.config.data){
+        data_source.cached = cached;
+        let seri = await fetch_report_data(com, data_source);
+        series = series.concat(seri);
+    }
+    return series;
+}
+
+async function fetch_report_data(com, config){
+    let raw;
+    if (config.cached[config.report]){
+        raw = config.cached[config.report];
+    }else{
+        let res = await com.$http.post(Route.url('rp-data'), {
+            report_id: config.report,
+            fetchall: true,
+            domains: com.domains,
+            options: {
+                dates_start: com.dates_start,
+                dates_end: com.dates_end,
+            }
+        });
+        raw = res.body.data;
+        config.cached[config.report] = raw;
+    }
+
+    let series = {
+    };
+    for (let row of raw) {
+        let seri_label = config.label;
+        if (config.seri){
+            seri_label = row[config.seri];
+        }
+        if (!series[seri_label]){
+            series[seri_label] = {
+                data: []
+            }
+        }
+        series[seri_label].label = seri_label;
+        series[seri_label].yaxis = config.yaxis;
+        series[seri_label].data.push([
+            com.chartopts.xaxis.mode == 'time' ? moment(row[config.x]).valueOf() : row[config.x],
+            parseInt(row[config.y]),
+        ]);
+    }
+
+    //set gia tri = 0 neu bi thieu voi time series
+    if (com.config.timeseries){
+        let series_keys = Object.keys(series);
+        let start_key = moment(com.dates_start).startOf("day").valueOf();
+        let end_key = moment(com.dates_end).valueOf();
+        let one_day = moment.duration(1, "days").as("milliseconds");
+        let day_count = Math.round((end_key - start_key) / one_day);
+        let now = moment().valueOf();
+        for (let s of series_keys) {
+            let data = series[s].data;
+            for (let i = 0; i <= day_count; i++) {
+                let k = start_key + i * one_day;
+                if (k > now) {
+                    break;
+                }
+                if (!data.find((x) => x[0] == k)) {
+                    data.push([k, 0]);
+                }
+            }
+            //sort data to make stack option works
+            series[s].data = data.sort((a, b) => a[0] - b[0]);
+        }
+    }
+    return Object.values(series);
+}
+
 Vue.component('chart-plot', {
     template: '<div ref="chart"></div>',
     name: 'chartPlot',
@@ -199,7 +286,7 @@ Vue.component('chart-plot', {
                                 return (n / step[0]).toFixed(1) + step[1];
                             }
                         }
-                        return n;
+                        return n.toFixed(precision);
                     },
                 },
                 xaxis: {
@@ -219,7 +306,21 @@ Vue.component('chart-plot', {
             this.chartopts = _.merge(default_opts, this.config.chart);
             this.plot = $.plot(this.$refs.chart, [], this.chartopts);
         },
-        async load_data() {
+        async load_data(){
+            try {
+                if (this.busy) return;
+                this.busy = true;
+                let series = await fetch_data(this);
+                this.plot = $.plot(this.$refs.chart, series, this.chartopts);
+                this.plot.setupGrid();
+                this.plot.draw();  
+            } catch (error) {
+                console.log(error);
+            } finally{
+                this.busy = false;
+            }
+        },
+        async load_data_() {
             if (this.busy) return;
             this.busy = true;
             let domains = this.domains;
