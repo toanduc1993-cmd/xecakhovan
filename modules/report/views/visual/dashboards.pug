@@ -52,6 +52,7 @@ block main
                             span
                         th Id
                         th Name
+                        th
                     tbody
                       tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
                         td 
@@ -60,6 +61,8 @@ block main
                             span
                         td(@click="edit(item)").cursor-pointer {{item.id}}
                         td(@click="edit(item)").cursor-pointer {{item.name}}
+                        td 
+                          a(:href="Route.url('rp-dashboard-id', {id: item.id})") Xem
 
     //- 
     #form_modal.modal(data-backdrop='static', aria-hidden='false')
