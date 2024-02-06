@@ -21,6 +21,7 @@ class PurchaseTpOrder extends Model {
             print_category: {datatype: DATATYPES.STRING, label: "Nhóm in"},
             read_options: {datatype: DATATYPES.JSON, label: "Read Options"},
             roles: {datatype: DATATYPES.ARRAY_INT, label: "Roles"},
+            script: {datatype: DATATYPES.TEXT, label: "Script"},
         }, db);
     }
 
@@ -40,6 +41,13 @@ class PurchaseTpOrder extends Model {
             domains = ['|', '|', ['roles', '&&', this.user.roles], ['roles', '=', 'NULL'], ['roles', '=', '{}']].concat(domains);
         }
         return super.search(domains, options)
+    }
+
+    async write(args, options){
+        if (!this._user_can(auth.EDIT_SCRIPT)){
+            delete args.script;
+        }
+        return this._write(args, options, {});
     }
 
     models(){

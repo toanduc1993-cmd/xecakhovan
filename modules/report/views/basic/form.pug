@@ -37,6 +37,10 @@ block subheader
                   i.kt-nav__link-icon.fa.fa-edit
                   span.kt-nav__link-text JSON
               li.kt-nav__item
+                a.kt-nav__link(href='#', @click="edit_script")
+                  i.kt-nav__link-icon.fa.fa-edit
+                  span.kt-nav__link-text Script
+              li.kt-nav__item
                 a.kt-nav__link(href='#', @click="_save(true)")
                   i.kt-nav__link-icon.fa.fa-save
                   span.kt-nav__link-text Save as copy
@@ -257,6 +261,19 @@ block main
         .modal-footer
           button.btn.btn-primary(type='button', @click="_save_json(false)") Lưu
           button.btn.btn-default(type='button', data-dismiss='modal') Đóng 
+  
+  #scriptedit.modal(data-backdrop='static', aria-hidden='false')
+    .modal-dialog.modal-xl
+      .modal-content
+        .modal-header
+          h5.modal-title Script
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+          monaco(language="javascript", style="width: 100%; height: 400px", v-model="model.script", ref="scriptedit")
+        .modal-footer
+          button.btn.btn-primary(type='button', @click="_save_script()") Lưu
+          button.btn.btn-default(type='button', data-dismiss='modal') Đóng 
+
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   link(rel='stylesheet', href='/vendors/perfect-scrollbar/perfect-scrollbar.css')
@@ -330,6 +347,7 @@ block script
           groupby: '',
           timestamp: 'created_at',
           read_options: {},
+          script: '',
         },
         model_json: "{}",
         dlfield: {
@@ -384,6 +402,7 @@ block script
             groupby: this.model.groupby.split(/[,]/).map(f => f.trim()).filter(f => f),
             post_join_process: true,
             report_id: this.model.id,
+            script: this.model.script,
           }
           if (t.orderBy.length < 2){
             delete t.orderBy;
@@ -416,9 +435,17 @@ block script
           this.model_json = JSON.stringify(this.model, null, '  ');
           $('#dledit').modal('show');
           this.$refs.jsonedit.layout();
+          this.$refs.scriptedit.layout();
+        },
+        edit_script(){
+          $('#scriptedit').modal('show');
+          this.$refs.scriptedit.layout();
         },
         _save_json(){
           this.model = JSON.parse(this.model_json);
+          this._save(false);
+        },
+        _save_script(){
           this._save(false);
         },
         print_field(item, field){
@@ -475,6 +502,9 @@ block script
           this.$execute('rp.basic', 'read', [[['id', '=',this.recordId]]]).then(res => {
             if (res.body.ok){
               this.model = res.body.result[0];
+              if (!this.model.script){
+                this.model.script = '';
+              }
               if (this.model.read_options == null){
                 this.model.read_options = {};
               }
@@ -691,6 +721,7 @@ block script
             print_category: this.model.print_category,
             read_options: JSON.stringify(this.model.read_options),
             roles: this.model.roles,
+            script: this.model.script,
           };
           if (save_as){
             args.id = 0;

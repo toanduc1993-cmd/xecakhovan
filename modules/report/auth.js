@@ -10,6 +10,7 @@
  */
 const arr = {
     MANAGE: {text: "Quản trị", id: "rp_manage"},
+    EDIT_SCRIPT: {text: "Edit script", id: "rp_edit_script"},
     VIEW: {text: "Xem", id: "rp_basic_form"},
 };
 

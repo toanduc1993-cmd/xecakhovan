@@ -1,6 +1,7 @@
 const core = require('template-core');
 var ctrl = {};
 const _actions = require('./auth');
+const vm = require('node:vm');
 
 ctrl.startpage = async function (req, res, next) {
     try {
@@ -34,9 +35,11 @@ ctrl.getData = async function(req, res, next){
     try {
         req.required(_actions.VIEW);
         let data = req.body;
+        let script;
         const Report = req.db.getModel('rp.basic', {user: req.user});
         if (!req.allowTo(_actions.MANAGE) || data.report_id){
             let report = await Report.findById(data.report_id || data.options.report_id);
+            script = report.script;
             if (!report.read_options){
                 report.read_options = {};
             }
@@ -66,6 +69,10 @@ ctrl.getData = async function(req, res, next){
                 }
             }
             data.options = Object.assign({}, report.read_options, options);
+        }else{
+            if (req.allowTo(_actions.EDIT_SCRIPT)){
+                script = data.options.script;
+            }
         }
         let summary = data.options.summary;
 
@@ -109,6 +116,13 @@ ctrl.getData = async function(req, res, next){
                 orderBy: [],
             }
             summary = await Model.first(data.domains, sum_options);
+        }
+        if (script){
+            try {
+                vm.runInContext(script, vm.createContext({rows: items}));
+            } catch (error) {
+                console.log(error)
+            }
         }
 
         res.json({
