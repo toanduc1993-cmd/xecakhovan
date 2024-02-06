@@ -164,7 +164,7 @@ async function fetch_report_data(com, config){
         raw = res.body.data;
         config.cached[config.report] = raw;
     }
-
+    let offset = config.xoffset || 0;
     let series = {
     };
     for (let row of raw) {
@@ -174,19 +174,16 @@ async function fetch_report_data(com, config){
         }
         if (!series[seri_label]){
             series[seri_label] = {
+                label: seri_label,
+                yaxis: config.yaxis,
+                bars: config.bars,
+                points: config.points,
+                lines: config.lines,
                 data: []
             }
         }
-        series[seri_label] = Object.assign(series[seri_label], {
-            label: seri_label,
-            yaxis: config.yaxis,
-            bars: config.bars,
-            points: config.points,
-            lines: config.lines
-        });
-
         series[seri_label].data.push([
-            com.chartopts.xaxis.mode == 'time' ? moment(row[config.x]).valueOf() : row[config.x],
+            com.chartopts.xaxis.mode == 'time' ? moment(row[config.x]).valueOf() + offset : row[config.x],
             parseInt(row[config.y]),
         ]);
     }
