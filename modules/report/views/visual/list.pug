@@ -75,9 +75,7 @@ block main
               .col-md-3 
                 .form-group
                   label Dashboard
-                  select.form-control(type="text", v-model="modal.form.dashboard")
-                    option(value="1") Default
-                    option(value="2") Report Home
+                  model-select(model="rp.dashboard", label="name", v-model="modal.form.dashboard")
                 .form-group
                   label Name
                   input.form-control(type="text", v-model="modal.form.name")
