@@ -87,7 +87,9 @@ class LiaFundTransfer extends Model {
                         if (line.amount <= 0) continue;
                         if (line.order_id > 0){
                             await Order._increase_payment(_client, line.order_id, -line.amount);
-                            remain -= line.amount;
+                            //javascript rat ngu khi tru so thap phan.
+                            //phai lam tron cho dung
+                            remain = utils.round(remain - line.amount, 3);
                         }
                         if (line.sale_liability > 0){
                             await OrderLia._increase_payment(_client, line.sale_liability, -line.amount);
