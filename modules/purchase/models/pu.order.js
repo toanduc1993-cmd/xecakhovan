@@ -496,7 +496,8 @@ class PurchaseOrder extends Model {
             _client.release();
         }
     }
-    async search(domain, options={}){
+
+    async _search(domain, options, extra){
         let domains = core.utils.cloneDomains(domain);
         let search_by_product = domains.find(d => d[0] == 'product');
         if (search_by_product){
@@ -523,8 +524,11 @@ class PurchaseOrder extends Model {
             options.joins.push({to: 'wh.storer.user', as: 'owneruser', by: 'owner', column: 'storer'});
             domains.push(['owneruser.party', '=', this.user.party_id]);
         }
+        return super._search(domains, options, extra);
+    }
 
-        let records = await super.search(domains, options);
+    async search(domain, options={}){
+        let records = await this._search(domain, options);
         const PuOrderReturn = this.db.getModel('pu.order.return');
         for(let record of records){
             if (record.status){

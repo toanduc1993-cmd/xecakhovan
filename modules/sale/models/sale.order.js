@@ -801,7 +801,7 @@ class SaleOrder extends Model {
         }
     }
 
-    async search(domains, options, extra){
+    async _search(domains, options, extra){
         if (!this._user_can(auth.ALL_STORER)){
             //dung chung config owner voi module warehouse.
             const StorerUser = this.db.getModel('wh.storer.user', this.context);
@@ -822,7 +822,10 @@ class SaleOrder extends Model {
             domains.push(['product.name', 'ilike', search_by_product[2]])
             domains.splice(domains.indexOf(search_by_product), 1);
         }
-        let records = await super.search(domains, options, extra);
+        return super._search(domains, options, extra);
+    }
+    async search(domains, options, extra){
+        let records = await this._search(domains, options, extra);
         const SaleOrderReturn = this.db.getModel('sale.order.return');
         for(let record of records){
             if (record.status){
