@@ -544,7 +544,7 @@ class Model extends EventEmitter {
                 s += ', ' + this._create_select_fields({fields});
             }
         }
-        let result = await this._search(domains, options, { select: s });
+        let result = await this._search(domains, options, { select: s, _count: true });
         if (!result || !result.length) {
             return 0;
         }

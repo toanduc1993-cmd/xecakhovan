@@ -802,6 +802,9 @@ class SaleOrder extends Model {
     }
 
     async _search(domains, options, extra){
+        if (options._filters_added){
+            return super._search(domains, options, extra);
+        }
         if (!this._user_can(auth.ALL_STORER)){
             //dung chung config owner voi module warehouse.
             const StorerUser = this.db.getModel('wh.storer.user', this.context);
@@ -815,18 +818,14 @@ class SaleOrder extends Model {
                 options.joins = [];
             }
             options.distinct_on = 'sale_order.id';
-            let line_name = 'line';
-            if (options.joins.find(j => j.to == 'sale.order.line')){
-                line_name = options.joins.find(j => j.to == 'sale.order.line').as;
-            }else{
-                options.joins.push({to: 'sale.order.line', by: 'id', column: 'order_id', as: 'line'});
-            }
-            options.joins.push({to: 'product', by: line_name + '.product', column: 'id', as: 'product'});
+            options.joins.push({to: 'sale.order.line', by: 'id', column: 'order_id', as: 'line'});
+            options.joins.push({to: 'product', by: 'line.product', column: 'id', as: 'product'});
             domains.push('|');
             domains.push(['product.code', 'ilike', search_by_product[2]])
             domains.push(['product.name', 'ilike', search_by_product[2]])
             domains.splice(domains.indexOf(search_by_product), 1);
         }
+        options._filters_added = true;
         return super._search(domains, options, extra);
     }
     async search(domains, options, extra){

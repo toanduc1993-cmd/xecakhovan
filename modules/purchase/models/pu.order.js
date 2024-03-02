@@ -497,21 +497,18 @@ class PurchaseOrder extends Model {
         }
     }
 
-    async _search(domain, options, extra){
-        let domains = core.utils.cloneDomains(domain);
+    async _search(domains, options, extra){
+        if (options._filters_added){
+            return super._search(domains, options, extra);
+        }
         let search_by_product = domains.find(d => d[0] == 'product');
         if (search_by_product){
             if (!options.joins){
                 options.joins = [];
             }
             options.distinct_on = 'pu_order.id';
-            let table_line = 'line';
-            if (options.joins.find(j => j.to == 'pu.order.line')){
-                table_line = options.joins.find(j => j.to == 'pu.order.line').as;
-            }else{
-                options.joins.push({to: 'pu.order.line', by: 'id', column: 'order_id', as: 'line'});
-            }
-            options.joins.push({to: 'product', by: table_line + '.product', column: 'id', as: 'product'});
+            options.joins.push({to: 'pu.order.line', by: 'id', column: 'order_id', as: 'line'});
+            options.joins.push({to: 'product', by: 'line.product', column: 'id', as: 'product'});
             domains.push('|');
             domains.push(['product.code', 'ilike', search_by_product[2]])
             domains.push(['product.name', 'ilike', search_by_product[2]])
@@ -529,6 +526,7 @@ class PurchaseOrder extends Model {
             options.joins.push({to: 'wh.storer.user', as: 'owneruser', by: 'owner', column: 'storer'});
             domains.push(['owneruser.party', '=', this.user.party_id]);
         }
+        options._filters_added = true;
         return super._search(domains, options, extra);
     }
 
