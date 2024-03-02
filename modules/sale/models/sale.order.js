@@ -815,8 +815,13 @@ class SaleOrder extends Model {
                 options.joins = [];
             }
             options.distinct_on = 'sale_order.id';
-            options.joins.push({to: 'sale.order.line', by: 'id', column: 'order_id', as: 'line'});
-            options.joins.push({to: 'product', by: 'line.product', column: 'id', as: 'product'});
+            let line_name = 'line';
+            if (options.joins.find(j => j.to == 'sale.order.line')){
+                line_name = options.joins.find(j => j.to == 'sale.order.line').as;
+            }else{
+                options.joins.push({to: 'sale.order.line', by: 'id', column: 'order_id', as: 'line'});
+            }
+            options.joins.push({to: 'product', by: line_name + '.product', column: 'id', as: 'product'});
             domains.push('|');
             domains.push(['product.code', 'ilike', search_by_product[2]])
             domains.push(['product.name', 'ilike', search_by_product[2]])
