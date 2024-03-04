@@ -831,8 +831,8 @@ class SaleOrder extends Model {
         options._filters_added = true;
         return super._search(domains, options, extra);
     }
-    async search(domains, options, extra){
-        let records = await this._search(domains, options, extra);
+    async search(domains, options={}){
+        let records = await this._search(domains, options);
         const SaleOrderReturn = this.db.getModel('sale.order.return');
         for(let record of records){
             if (record.status){
