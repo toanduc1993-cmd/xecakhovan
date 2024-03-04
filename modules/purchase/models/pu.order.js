@@ -497,42 +497,35 @@ class PurchaseOrder extends Model {
         }
     }
 
-    async _search(domains, options, extra){
-        if (!options){
-            options = {
-                joins: []
-            }
-        }
-        if (!options.joins){
-            options.joins = [];
-        }
-        if (options._filters_added){
-            return super._search(domains, options, extra);
-        }
+    async _search(domain, option, extra){
+        let options = Object.assign({joins: []}, option);
+        let domains = core.utils.cloneDomains(domain);
+        let opt_mod = {
+            joins: []
+        };
         let search_by_product = domains.find(d => d[0] == 'product');
         if (search_by_product){
-            options.distinct_on = 'pu_order.id';
-            options.joins.push({to: 'pu.order.line', by: 'id', column: 'order_id', as: 'line'});
-            options.joins.push({to: 'product', by: 'line.product', column: 'id', as: 'product'});
+            opt_mod.distinct_on = 'pu_order.id';
+            opt_mod.joins.push({to: 'pu.order.line', by: 'id', column: 'order_id', as: 'line'});
+            opt_mod.joins.push({to: 'product', by: 'line.product', column: 'id', as: 'product'});
             domains.push('|');
             domains.push(['product.code', 'ilike', search_by_product[2]])
             domains.push(['product.name', 'ilike', search_by_product[2]])
             domains.splice(domains.indexOf(search_by_product), 1);
         }
-
-        if (!options.joins){ options.joins = []; }
         const ProductSupplier = this.db.getModel('product.supplier');
         if (!ProductSupplier.can_user_view_all(this.user)){
-            options.joins.push({to: 'supplier.user', as: 'su', by: 'supplier', column: 'supplier'});
+            opt_mod.joins.push({to: 'supplier.user', as: 'su', by: 'supplier', column: 'supplier'});
             domains.push(['su.user_id', '=', this.user.id]);
         }
         const Storer = this.db.getModel('wh.storer');
         if (!Storer.can_user_view_all(this.user)){
-            options.joins.push({to: 'wh.storer.user', as: 'owneruser', by: 'owner', column: 'storer'});
+            opt_mod.joins.push({to: 'wh.storer.user', as: 'owneruser', by: 'owner', column: 'storer'});
             domains.push(['owneruser.party', '=', this.user.party_id]);
         }
-        options._filters_added = true;
-        return super._search(domains, options, extra);
+        //TODO: prevent join line or product twice?
+        opt_mod.joins = options.joins.concat(opt_mod.joins);
+        return super._search(domains, Object.assign({}, options, opt_mod), extra);
     }
 
     async search(domain, options={}){

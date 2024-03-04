@@ -801,37 +801,29 @@ class SaleOrder extends Model {
         }
     }
 
-    async _search(domains, options, extra){
-        if (!options){
-            options = {
-                joins: []
-            }
-        }
-        if (!options.joins){
-            options.joins = [];
-        }
-        if (options._filters_added){
-            return super._search(domains, options, extra);
-        }
+    async _search(domain, option, extra){
+        let options = Object.assign({joins: []}, option);
+        let domains = core.utils.cloneDomains(domain);
+        let opt_mod = {joins: []}
         if (!this._user_can(auth.ALL_STORER)){
             //dung chung config owner voi module warehouse.
             const StorerUser = this.db.getModel('wh.storer.user', this.context);
             let my_storer = await StorerUser.search([['party', '=', this.user.party_id]]);
             domains.unshift(['owner', 'IN', my_storer.map(s => s.storer)]);
         }
-        options = options || {};
+        
         let search_by_product = domains.find(d => d[0] == 'product');
         if (search_by_product){
-            options.distinct_on = 'sale_order.id';
-            options.joins.push({to: 'sale.order.line', by: 'id', column: 'order_id', as: 'line'});
-            options.joins.push({to: 'product', by: 'line.product', column: 'id', as: 'product'});
+            opt_mod.distinct_on = 'sale_order.id';
+            opt_mod.joins.push({to: 'sale.order.line', by: 'id', column: 'order_id', as: 'line'});
+            opt_mod.joins.push({to: 'product', by: 'line.product', column: 'id', as: 'product'});
             domains.push('|');
             domains.push(['product.code', 'ilike', search_by_product[2]])
             domains.push(['product.name', 'ilike', search_by_product[2]])
             domains.splice(domains.indexOf(search_by_product), 1);
         }
-        options._filters_added = true;
-        return super._search(domains, options, extra);
+        opt_mod.joins = options.joins.concat(opt_mod.joins);
+        return super._search(domains, Object.assign({}, options, opt_mod), extra);
     }
     async search(domains, options={}){
         let records = await this._search(domains, options);
