@@ -498,6 +498,9 @@ class PurchaseOrder extends Model {
     }
 
     async _search(domains, options, extra){
+        if (!options){
+            options = {}
+        }
         if (options._filters_added){
             return super._search(domains, options, extra);
         }
