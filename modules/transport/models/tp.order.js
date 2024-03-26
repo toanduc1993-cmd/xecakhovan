@@ -29,6 +29,9 @@ class TpOrder extends Model {
             carrier_info: {datatype: DATATYPES.JSONB, label: 'Thông tin vận chuyển'},
         }, db)
 
+        //update completed date from history
+        //update tp_order set completed_date = sub.created_at FROM (select created_at, tporder FROM tp_order_history where action='Xác nhận: Hoàn thành') as sub where tp_order.status = 80 and tp_order.completed_date is null and tp_order.id = sub.tporder;
+
         this.statuses = {
             DRAFT: {id: 1, text: "Mới", change_carrier: true},
             READY: {id: 20, text: "Sẵn sàng", change_carrier: true},
@@ -112,7 +115,7 @@ class TpOrder extends Model {
                 if (target == this.statuses.COMPLETED.id){
                     _update.completed_date = new Date();
                 }
-                
+
                 let rs = await super.write(_update, {_client});
                 const History = this.db.getModel('tp.order.history');
                 let status = this.status(target);
