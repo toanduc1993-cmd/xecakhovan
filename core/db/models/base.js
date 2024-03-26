@@ -330,6 +330,7 @@ class Model extends EventEmitter {
                             case 'date_trunc_week': _f = `DATE_TRUNC('Week', ${_f})`; break;
                             case 'date_trunc_month': _f = `DATE_TRUNC('Month', ${_f})`; break;
                             case 'date_trunc_year': _f = `DATE_TRUNC('Year', ${_f})`; break;
+                            case 'sum': _f = `SUM(COALESCE(${_f}, 0))`; break;
                             default:
                                 _f = `${field.func}(${_f})`;
                             break;
