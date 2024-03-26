@@ -12,6 +12,7 @@ class TpOrder extends Model {
             drop_point: {datatype: DATATYPES.INTEGER, relationship: {model: 'res.address'}, required: true, label: 'Địa chỉ giao hàng'},
             reference: {datatype: DATATYPES.SHORT_STRING, label: 'Tham chiếu'},
             effective_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày thực hiện'},
+            completed_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày hoàn thành'},
             planned_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày dự kiến'},
             planned_time: {datatype: DATATYPES.STRING, label: 'Thời gian dự kiến'},
             status: {datatype: DATATYPES.INTEGER, required: true, label: 'Trạng thái'},
@@ -84,6 +85,8 @@ class TpOrder extends Model {
         }
         if (target == this.statuses.DELIVERED.id){
             deliver_time = new Date();
+        }else if (target == this.statuses.COMPLETED.id){
+            _update.completed_date = new Date();
         }
         if (options.shipper){
             const order = await this.findById(id);
@@ -102,10 +105,15 @@ class TpOrder extends Model {
             let _client = await this.pool.connect();
             try{
                 await _client.query("BEGIN");
-                let rs = await super.write({
+                let _update = {
                     id,
                     status: target
-                }, {_client});
+                }
+                if (target == this.statuses.COMPLETED.id){
+                    _update.completed_date = new Date();
+                }
+                
+                let rs = await super.write(_update, {_client});
                 const History = this.db.getModel('tp.order.history');
                 let status = this.status(target);
                 await History.write({
