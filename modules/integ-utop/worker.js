@@ -92,7 +92,7 @@ const root = {
                 await UtopProduct._write({
                     id: r.id,
                     timestamp: (new Date()).getTime()
-                })
+                }, {}, {no_db_log: true})
             }
         }
         async function on_sale_price_update(data){
@@ -108,7 +108,7 @@ const root = {
                     await UtopProduct._write({
                         id: r.id,
                         timestamp: (new Date()).getTime()
-                    })
+                    }, {}, {no_db_log: true})
                 }
             }
         }
