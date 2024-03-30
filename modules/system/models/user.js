@@ -79,7 +79,7 @@ class User extends Model {
                 id: user.id, 
                 login_failure_count: user.login_failure_count + 1,
                 active: (user.login_failure_count >= max_failure_count) ? false : undefined
-            });
+            }, {}, {no_db_log: true});
         }
     }
     async check_password_policy(pass){
@@ -90,7 +90,7 @@ class User extends Model {
             'sys.password.policy.blacklist': '12345'
         }, settings);
         if (pass.length < parseInt(settings['sys.password.policy.length'])){
-            throw new Error("Mật khẩu phải dài ít nhất 10 ký tự");
+            throw new Error("Mật khẩu phải dài ít nhất "+settings['sys.password.policy.length']+" ký tự");
         }
         const blacklist = settings['sys.password.policy.blacklist'].split(';').filter(i => i != '');
         for(let b of blacklist){
