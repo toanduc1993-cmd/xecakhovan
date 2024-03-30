@@ -68,7 +68,7 @@ class User extends Model {
     }
 
     last_login(id){
-        return super._write({id: id, login_failure_count: 0, last_login: new Date()})
+        return super._write({id: id, login_failure_count: 0, last_login: new Date()}, {}, {no_db_log: true})
     }
     async login_failed(username){
         let user = await this.first([['username', '=', username], ['active', '=', true]]);
