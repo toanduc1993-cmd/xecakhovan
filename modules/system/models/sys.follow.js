@@ -17,6 +17,10 @@ class SysFollow extends Model {
         return {
         }
     }
+
+    async write(args, opts){
+        return this._write(args, opts, {no_db_log: true});
+    }
 }
 
 module.exports = SysFollow;
