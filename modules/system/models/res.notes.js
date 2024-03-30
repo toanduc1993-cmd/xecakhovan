@@ -77,7 +77,7 @@ class ResNotes extends Model {
         }
         args.who = this.user.party_id;
         args.content = sanitizeHtml(args.content);
-        let rs = await super.write(args, opts);
+        let rs = await this._write(args, opts, {no_db_log: true});
         if (args.attachments){
             for(let attach of args.attachments){
                 let dest = path.join(this.db.app.app_dir, 'public/attachments', attach.filename.substr(0, 2), attach.filename.substr(2, 2));
