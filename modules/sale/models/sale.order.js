@@ -405,10 +405,10 @@ class SaleOrder extends Model {
             let _client = await this.pool.connect();
             try{
                 await _client.query("BEGIN");
-                let rs = await super.write({
+                let rs = await super._write({
                     id,
                     status: target
-                }, {_client});
+                }, {_client}, {no_db_log: true});
                 const History = this.db.getModel('sale.order.history');
                 await History.write({
                     order_id: id,
@@ -479,7 +479,7 @@ class SaleOrder extends Model {
                 let rs = await super._write({
                     id,
                     status: target
-                }, {_client});
+                }, {_client}, {no_db_log: true});
                 const History = this.db.getModel('sale.order.history');
                 await History.write({
                     order_id: id,

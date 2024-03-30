@@ -272,7 +272,7 @@ class PurchaseOrder extends Model {
                 if (target == status.COMPLETED){
                     _update.completed_date = new Date();
                 }
-                let rs = await this._write(_update, {_client});
+                let rs = await this._write(_update, {_client}, {no_db_log: true});
                 await this._write_note(id, `Cập nhật trạng thái: ${_target.text}`, _client);
                 await _client.query("COMMIT");
                 _client.emit('committed');
@@ -325,7 +325,7 @@ class PurchaseOrder extends Model {
                 if (target == status.COMPLETED){
                     _update.completed_date = new Date();
                 }
-                let rs = await this._write(_update, {_client});
+                let rs = await this._write(_update, {_client}, {no_db_log: true});
                 await this._write_note(id, `Cập nhật trạng thái: ${_target.text}`, _client);
                 await _client.query("COMMIT");
                 _client.emit('committed');
@@ -599,9 +599,9 @@ class PurchaseOrder extends Model {
         let spendable = await Spendable._search([['order_id', '=', order.id]], {_client, order_by: []}, {select: 'SUM(amount) as total'});
         spendable = spendable[0].total || 0;
         if (payment_total >= order.total_cost - order.discount + spendable){
-            return this._write({id: order.id, payment_status: payment_status.COMPLETED}, {_client});
+            return this._write({id: order.id, payment_status: payment_status.COMPLETED}, {_client}, {no_db_log: true});
         }else if (payment_total > 0){
-            return this._write({id: order.id, payment_status: payment_status.PARTIALLY_PAID}, {_client});
+            return this._write({id: order.id, payment_status: payment_status.PARTIALLY_PAID}, {_client}, {no_db_log: true});
         }
     }
 

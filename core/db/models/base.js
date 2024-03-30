@@ -838,9 +838,13 @@ class Model extends EventEmitter {
         }
         this.emit('write', r);
         if (extra.no_db_log !== true){
+            let message = r.meta.is_update ? 'cập nhật' : 'tạo mới';
+            if (extra.db_log_message){
+                message = extra.db_log_message
+            }
             this.db.log(
                 this.user ? this.user.username : 'nouser',
-                r.meta.is_update ? 'cập nhật' : 'tạo mới',
+                message,
                 this.name,
                 args,
                 r.id > 0 ? r.id : 0);
