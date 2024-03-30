@@ -12,7 +12,7 @@ class WhInventoryLineOut extends Model {
         }, db);
     }
     async write(args, opts){
-        return this._write(args, opts);
+        return this._write(args, opts, {no_db_log: true});
     }
 
     async change_line(from, to, opts){

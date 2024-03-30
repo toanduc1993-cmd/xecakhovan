@@ -19,7 +19,7 @@ class WhInventoryHistory extends Model {
     }
 
     async write(args, opts){
-        return this._write(args, opts);
+        return this._write(args, opts, {no_db_log: true});
     }
 
     async view(id, opts){
