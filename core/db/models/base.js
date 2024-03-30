@@ -694,7 +694,7 @@ class Model extends EventEmitter {
         }
     }
 
-    async _write(args, options) {
+    async _write(args, options, extra={}) {
         this.emit('beforeWrite', args);
         let self = this;
         options = options || {};
@@ -837,19 +837,19 @@ class Model extends EventEmitter {
             this._publish_change(r, args);
         }
         this.emit('write', r);
+        if (extra.no_db_log !== true){
+            this.db.log(
+                this.user ? this.user.username : 'nouser',
+                r.meta.is_update ? 'cập nhật' : 'tạo mới',
+                this.name,
+                args,
+                r.id > 0 ? r.id : 0);
+        }
         return r;
     }
     async write(args, options) {
         options = Object.assign({}, options, { _no_log: false });
         let result = await this._write(args, options);
-        if (result && result.meta.row_count > 0 && this.user && this.user.username != 'system') {
-            this.db.log(
-                this.user ? this.user.username : 'nouser',
-                result.meta.is_update ? 'cập nhật' : 'tạo mới',
-                this.name,
-                args,
-                result.id > 0 ? result.id : 0);
-        }
         return result;
     }
     _publish_change(result, args) {
@@ -879,7 +879,7 @@ class Model extends EventEmitter {
             this.db.log(
                 this.user ? this.user.username : 'nouser',
                 'xóa',
-                this.name,
+                this.name + '.delete',
                 { domains, row_count: result.rowCount }, 0);
             this.emit('removed', domains);
         }

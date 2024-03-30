@@ -31,7 +31,7 @@ class SysUsage extends Model {
     async write(args, opts){
         //we do not want a loop of writing log here.
         opts = Object.assign({}, opts, {_no_log: true});
-        return this._write(args, opts);
+        return this._write(args, opts, {no_db_log: true});
     }
 }
 
