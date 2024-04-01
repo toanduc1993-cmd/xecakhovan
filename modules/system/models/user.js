@@ -21,7 +21,10 @@ class User extends Model {
         this.roles = new Model("account_role", {
             role_id: {pk: true, datatype: 'integer', relationship: {model: 'role', ondelete: 'CASCADE'}},
             user_id: {pk: true, datatype: 'integer', relationship: {model: this, ondelete: 'CASCADE'}},
-        }, db)
+        }, db);
+        //xuat hien trong system logs
+        this.roles.name = 'account.role';
+
         this.auth = db.app.auth;
         this.party = party;
         this._query_search_fields = ['name', 'username', 'email'];
