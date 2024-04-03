@@ -38,8 +38,11 @@ ctrl.getData = async function(req, res, next){
         const Report = req.db.getModel('rp.basic', {user: req.user});
         //chuyen ra ngoai de lay script.
         //neu khong co quyen edit script thi se chay script tu database.
-        let report = await Report.findById(data.report_id || data.options.report_id);
-        let script = report.script;
+        let report, script;
+        if (data.report_id || data.options.report_id) {
+            report = await Report.findById(data.report_id || data.options.report_id);
+            script = report.script;
+        }
         if (!req.allowTo(_actions.MANAGE) || data.report_id){
             if (!report.read_options){
                 report.read_options = {};
