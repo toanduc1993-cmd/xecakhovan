@@ -279,6 +279,63 @@ class Db extends EventEmitter {
         }, options);
         return queue.add(data, opts);
     }
+
+    async call_model_method(model, method, args){
+        try {
+            if (method == "init" || method == "sync" || method.indexOf("_") == 0){
+                throw new Error("method not supported");
+            }
+            if (args !== undefined && !Array.isArray(args)){
+                throw new Error("Invalid call");
+            }
+            if (!args){
+                args = []
+            }
+            const Model = this.getModel(model);
+            let permission = Model.permissions();
+            permission.search = permission.read;
+            if (permission[method] === undefined){
+                throw new Error("method not supported")
+            }
+            function check_perm(...actions){
+                for(let i=0; i<actions.length; i++){
+                    if (this.app.auth.user_can(this.user, actions[i])) {return true}
+                }
+                throw new Error("Access denied");
+            }
+            if (permission[method] !== true){
+                check_perm(permission[method]);
+            }
+            if (typeof Model[method] != "function"){
+                throw new Error(`Phương thức ${model}.${method} không tồn tại`);
+            }
+            function check_join(method, options={}){
+                if (options.joins){
+                    for(let join of options.joins){
+                        const m = this.getModel(join.to);
+                        const p = m.permissions();
+                        if (p.read !== true && !this.app.auth.user_can(this.user, p.read)){
+                            join.to = false;
+                        }
+                    }
+                    options.joins = options.joins.filter(j => j.to);
+                }
+                return options;
+            }
+    
+            for(let arg of args){
+                for(let p in arg){
+                    if (p.indexOf("_") == 0){
+                        delete arg[p];
+                    }
+                }
+            }
+            args[1] = check_join(method, args[1]);
+            return Model[method](...args);
+        } catch (error) {
+            throw error;
+        }
+    }
 }
 
 module.exports = Db;

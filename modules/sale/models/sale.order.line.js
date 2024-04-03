@@ -20,7 +20,7 @@ class SaleOrderLine extends Model {
             unit: {datatype: DATATYPES.INTEGER, required, label: "Đơn vị tính", relationship: {model: 'res.unit'}},
             promotion_status: {datatype: DATATYPES.INTEGER, label: 'TTKM', default: 0},
             issue_code: {datatype: DATATYPES.INTEGER, label: "Mã vụ việc", default: 0},
-            cost: {datatype: DATATYPES.FLOAT, label: "Thành tiền", computed: true, sql: "quantity*(price-COALESCE(discount,0))*(1+ vat/100)"},
+            cost: {datatype: DATATYPES.FLOAT, label: "Thành tiền", computed: true, sql: "quantity*(price-COALESCE(sale_order_line.discount,0))*(1+ vat/100)"},
             meta: {datatype: DATATYPES.JSONB, label: "Meta"},
         }, db);
     }

@@ -123,7 +123,11 @@ ctrl.getData = async function(req, res, next){
         }
         if (script){
             try {
-                vm.runInContext(script, vm.createContext({rows: items}));
+                async function call_model(model, method, args){
+                    let res = await req.db.call_model_method(model, method, args);
+                    return res;
+                }
+                await vm.runInContext(script, vm.createContext({rows: items, app: {call_model}}));
             } catch (error) {
                 console.log(error)
             }
