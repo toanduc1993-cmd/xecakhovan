@@ -52,7 +52,7 @@ class Model extends EventEmitter {
         this.fields = fields;
         this.fields.updated_at = { datatype: DATATYPES.TIMESTAMPTZ, required: true, importable: false, label: "Ngày cập nhật", default: 'NOW()' }
         this.fields.created_at = { datatype: DATATYPES.TIMESTAMPTZ, required: true, importable: false, label: "Ngày tạo", default: 'NOW()' }
-        this.columns = Object.keys(fields);
+        this.columns = Object.keys(fields).filter(c => !c.sql);
         this.primaryKeys = [];
 
         //selectable is deprecated.
@@ -310,6 +310,9 @@ class Model extends EventEmitter {
                     let _f = escapeIdentifier(field);
                     if (field.indexOf(this.tableName + ".") == 0) {
                         let as = field.replace(`${this.tableName}.`, '');
+                        if (this.fields[as] && this.fields[as].sql){
+                            _f = this.fields[as].sql;
+                        }
                         if (as == '*') {
                             return this.tableName + ".*";
                         }
@@ -323,6 +326,10 @@ class Model extends EventEmitter {
                     let _f = escapeIdentifier(field.col);
                     if (_f.indexOf(".") < 0) {
                         _f = this.tableName + "." + _f;
+                    }
+                    let colname = field.col.indexOf(this.tableName + ".") == 0 ? field.col.replace(`${this.tableName}.`, '') : field.col;
+                    if (this.fields[colname] && this.fields[colname].sql){
+                        _f = this.fields[colname].sql;
                     }
                     if (field.func && ALLOW_FUNCTIONS.includes(field.func.toLowerCase())) {
                         switch (field.func.toLowerCase()){
