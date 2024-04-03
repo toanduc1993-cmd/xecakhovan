@@ -154,8 +154,11 @@ ctrl.exportFile = async function(req, res, next){
         req.required(_actions.VIEW);
         let data = req.body;
         const Report = req.db.getModel('rp.basic', {user: req.user});
+        let report;
+        if (data.options.report_id){
+            report = await Report.findById(data.options.report_id);
+        }
         if (!req.allowTo(_actions.MANAGE)){
-            let report = await Report.findById(data.options.report_id);
             data.model = report.model;
             let options = {
                 fields: report.fields.filter(f => f.computed !== true && f.col),
@@ -178,6 +181,17 @@ ctrl.exportFile = async function(req, res, next){
         }
         data.options.limit = 0;
         let items = await Model.search(data.domains, data.options);
+        if (report && report.script){
+            try {
+                async function call_model(model, method, args){
+                    let res = await req.db.call_model_method(model, method, args);
+                    return res;
+                }
+                await vm.runInContext(report.script, vm.createContext({rows: items, app: {call_model}}));
+            } catch (error) {
+                console.log(error)
+            }
+        }
         
         if (data.filetype == 'xlsx'){
             const Print = req.db.getModel("res.printable", {user: {admin: true}});
