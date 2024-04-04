@@ -77,7 +77,7 @@ ctrl.getData = async function(req, res, next){
             }
             data.options = Object.assign({}, report.read_options, options);
         }else{
-            if (req.allowTo(_actions.EDIT_SCRIPT)){
+            if (req.allowTo(_actions.EDIT_SCRIPT) && data.options.script){
                 script = data.options.script;
             }
         }
