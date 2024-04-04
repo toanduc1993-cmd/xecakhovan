@@ -41,6 +41,10 @@ block subheader
                   i.kt-nav__link-icon.fa.fa-edit
                   span.kt-nav__link-text Script
               li.kt-nav__item
+                a.kt-nav__link(href='#', @click="export_excel(null, 'csv')")
+                  i.kt-nav__link-icon.fa.fa-download
+                  span.kt-nav__link-text Download data
+              li.kt-nav__item
                 a.kt-nav__link(href='#', @click="_save(true)")
                   i.kt-nav__link-icon.fa.fa-save
                   span.kt-nav__link-text Save as copy
@@ -524,7 +528,7 @@ block script
         sort_fields(){
           this.model.fields.sort((a, b) => a.order - b.order);
         },
-        export_excel(template, format){
+        export_excel(template, format='excel'){
           let vm = this;
           if (vm.busy) return;
           if (!template){
@@ -534,12 +538,12 @@ block script
 
           }
           vm.busy = true;
-          this.$http.post('#{url("common-export-excel")}', {
-              model: this.model.model, 
-              method: 'search', 
+          this.$http.post(Route.url('rp-export'), {
+              model: this.model.model,
               template,
               columns: this.model.fields.filter(f => f.order > 0).map(f => {return {label: f.label, col: f.as}}),
-              args: [this.domains, this.ds_options],
+              options: this.ds_options,
+              domains: this.domains,
               format, 
               filename: this.model.name,
             }, {responseType: 'blob'}).then(function(res){

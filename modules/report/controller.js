@@ -2,6 +2,9 @@ const core = require('template-core');
 var ctrl = {};
 const _actions = require('./auth');
 const vm = require('node:vm');
+const moment = require('moment');
+const path = require('path');
+const stringify = require('csv-stringify');
 
 ctrl.startpage = async function (req, res, next) {
     try {
@@ -192,8 +195,7 @@ ctrl.exportFile = async function(req, res, next){
                 console.log(error)
             }
         }
-        
-        if (data.filetype == 'xlsx'){
+        if (data.format && data.format != 'csv'){
             const Print = req.db.getModel("res.printable", {user: {admin: true}});
             let filename = report.name;
             res.setHeader('x-filename', encodeURIComponent(`${filename}-${moment().unix()}`));
@@ -213,11 +215,22 @@ ctrl.exportFile = async function(req, res, next){
                     return ky == null || ky instanceof Date ||  typeof items[0][key] != 'object'
                 });
             }
-            //let wb = Print.print_table({columns}, items);
-            Print.print_table_to_res(res, {columns}, items, {
-                format: 'excel',
-                filename: `${encodeURIComponent(filename)}-${moment().unix()}`
-            })
+            if (data.template){
+                let template = await Print.findById(data.template);
+                template.template = path.resolve(path.join("./", template.template));
+                Print.printToRes(res, template, {
+                    rows: items,
+                }, {
+                    format: data.format,
+                    filename: `${encodeURIComponent(data.filename)}-${moment().unix()}`
+                })
+            }else{
+                //let wb = Print.print_table({columns}, items);
+                Print.print_table_to_res(res, {columns}, items, {
+                    format: data.format,
+                    filename: `${encodeURIComponent(filename)}-${moment().unix()}`
+                })
+            }
             return;
         }
         res.setHeader('Content-Type', 'text/csv');
