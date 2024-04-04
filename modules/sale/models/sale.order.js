@@ -825,7 +825,19 @@ class SaleOrder extends Model {
         opt_mod.joins = options.joins.concat(opt_mod.joins);
         return super._search(domains, Object.assign({}, options, opt_mod), extra);
     }
+
+    async dropdown(domains, opts ={}){
+        opts.fields = ['id', 'code'];
+        let records = await this._search(domains, opts);
+        for(let record of records){
+            record.name = record.code;
+        }
+        return records;
+    }
     async search(domains, options={}){
+        if (options.dropdown == true){
+            return this.dropdown(domains, options);
+        }
         let records = await this._search(domains, options);
         const SaleOrderReturn = this.db.getModel('sale.order.return');
         for(let record of records){
