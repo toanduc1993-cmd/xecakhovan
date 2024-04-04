@@ -71,7 +71,10 @@ block main
                     input.form-control(type="text", v-model.number="model.print_category")
           .col
             .my-datatable#lines
-              datasource(:model="model.model", ref="datasource", :domains="domains", :options="ds_options")
+              datasource(:model="model.model", 
+              url-read=url('rp-data'),
+              url-export=url('rp-export'),
+              ref="datasource", :domains="domains", :options="ds_options")
                 template(v-slot:default="data")
                   table.table.table-striped.table-hover
                     thead.my-datatable__head
