@@ -230,13 +230,13 @@ block script
 
           }
           vm.busy = true;
-          this.$http.post('#{url("common-export-excel")}', {
-              model: this.model.model, 
-              method: 'search', 
+          this.$http.post(Route.url('rp-export'), {
+              model: this.model.model,
               template,
               columns: this.model.fields.filter(f => f.order > 0).map(f => {return {label: f.label, col: f.as}}),
-              args: [this.domains, this.ds_options], 
-              format,
+              options: this.ds_options,
+              domains: this.domains,
+              format, 
               filename: this.model.name,
             }, {responseType: 'blob'}).then(function(res){
               vm.busy = false;
