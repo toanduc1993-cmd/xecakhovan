@@ -10,65 +10,17 @@ block subheader
       
     .kt-subheader__toolbar
       .kt-subheader__wrapper
-        button.btn.btn-icon.btn-success(@click="_save(false)", title="Lưu", v-show="edit")
-          i.fa.fa-save
         button.btn.btn-icon.btn-success(@click="export_excel()", title="Export excel", v-show="!model.print_category")
           i.fa.fa-print
         print-dialog(:category="model.print_category", :onprint="export_excel", title="Print", v-show="model.print_category")
         button.btn.btn-success(@click="read")
           | Làm mới
-        button.btn.btn-success(@click="dldomain_show", v-show="edit")
-          | Điều kiện 
-        button.btn.btn-success(@click="dlfield_show", v-show="edit")
-          | Trường  
-        button.btn.btn-success(@click="dljoin_show", v-show="edit")
-          | Joins     
 
 block main
   .kt-portlet.kt-portlet--height-fluid
     .kt-portlet__body
       .kt-form
         .row
-          .col-md-3(v-show="edit")
-            ul.nav.nav-tabs.nav-tabs-line(role='tablist')
-              li.nav-item
-                a.nav-link.active(data-toggle='tab', href='#kt_tabs_1', role='tab') Chung
-              li.nav-item
-                a.nav-link(data-toggle='tab', href='#kt_tabs_2', role='tab') Khác
-            .sidebar.scrollbar
-              .tab-content
-                #kt_tabs_1.tab-pane.active(role='tabpanel')
-                  .form-group 
-                    label Tên 
-                    input.form-control(type="text", v-model="model.name")
-                  .form-group 
-                    label Nhóm 
-                    input.form-control(type="text", v-model="model.group_label")
-                  .form-group
-                    label Main Model
-                    model-select(model="rp.basic", method="models", v-model="model.model", label="text", @change="model_change")
-                  .form-group
-                    label Trường
-                    el-select.form-control(v-model="model.fields", multiple, filterable, collapse-tags, value-key="col", clearable)
-                      el-option(v-for="item in dlfield.options", :key="item.col", :label="item.label", :value="item")
-                  .form-group
-                    label Sắp xếp
-                    input.form-control(type="text", v-model="model.orderby")
-                    
-                  .form-group
-                    label Group By
-                    input.form-control(type="text", v-model="model.groupby")
-
-                  .form-group
-                    label Trường thời gian
-                    input.form-control(type="text", v-model="model.timestamp")
-                #kt_tabs_2.tab-pane(role='tabpanel')
-                  .form-group 
-                    label Thứ tự 
-                    input.form-control(type="text", v-model.number="model.display_index")
-                  .form-group 
-                    label Mẫu in 
-                    input.form-control(type="text", v-model.number="model.print_category")
           .col
             .my-datatable#lines
               datasource(:model="model.model", 
@@ -91,121 +43,7 @@ block main
                             input(type="checkbox", v-model="item.selected")
                             span
                         td(v-for="f in display_fields", :class="col_class(item, f)") {{print_field(item, f)}}
-  #dlfield.modal(data-backdrop='static', aria-hidden='false')
-    .modal-dialog.modal-xl
-      .modal-content
-        .modal-header
-          h5.modal-title Trường
-          button.close(type='button', data-dismiss='modal', aria-hidden='true')
-        .modal-body
-          table.table.table-striped 
-            thead 
-              tr 
-                th Label
-                th Column
-                th Function
-                th
-                th Sắp xếp
-                th Định dạng
-                th Computed?
-                th Tìm kiếm
-            tbody 
-              tr(v-for="field in model.fields") 
-                td.editable
-                  input.form-control(type="text", v-model="field.label")
-                td.editable
-                  input.form-control(type="text", v-model="field.col")
-                td.editable
-                  input.form-control(type="text", v-model="field.func")
-                td.editable 
-                  input.form-control(type="text", v-model="field.as")
-                td.editable 
-                  input.form-control(type="text", v-model="field.order")
-                td.editable 
-                  input.form-control(type="text", v-model="field.format")
-                td
-                  label.kt-checkbox.kt-checkbox--brand()
-                    input(type="checkbox", v-model="field.computed")
-                    span
-                td.editable
-                  input.form-control(type="text", v-model="field.filter")
 
-        .modal-footer
-          button.btn.btn-primary(type='button', @click="dlfield_add") Thêm 
-          button.btn.btn-default(type='button', data-dismiss='modal') Đóng 
-  #dldomains.modal(data-backdrop='static', aria-hidden='false')
-    .modal-dialog.modal-lg
-      .modal-content
-        .modal-header
-          h5.modal-title Điều kiện
-          button.close(type='button', data-dismiss='modal', aria-hidden='true')
-        .modal-body
-          table.table.table-striped 
-            thead 
-              tr 
-                th Trường 
-                th 
-                th Giá trị
-                th
-            tbody 
-              tr(v-for="field, i in model.domains") 
-                td.editable
-                  el-select.form-control(v-model="field[0]")
-                    el-option(v-for="item in dlfield.options", :key="item.col", :label="item.label", :value="item.col")
-                td.editable
-                  select.form-control(v-model="field[1]")
-                    option() =
-                    option(value='>=') &gt;=
-                    option(value='<>') &lt;&gt;
-                    option(value='<=') &lt;=
-                    option(value='LIKE') LIKE
-                    option() iLIKE
-                td.editable
-                  input.form-control(type="text", v-model="field[2]")
-                td
-                  a(href="javascript:;", @click="remove_row(model.domains, i)") Del
-        .modal-footer
-          button.btn.btn-primary(type='button', @click="dldomain_add") Thêm 
-          button.btn.btn-default(type='button', data-dismiss='modal') Đóng  
-  #dljoin.modal(data-backdrop='static', aria-hidden='false')
-    .modal-dialog.modal-lg
-      .modal-content
-        .modal-header
-          h5.modal-title Thêm trường
-          button.close(type='button', data-dismiss='modal', aria-hidden='true')
-        .modal-body
-          table.table 
-            thead 
-              tr 
-                th To
-                th By
-                th As
-                th Column
-                th
-                  
-            tbody 
-              tr 
-                th
-                  model-select(model="rp.basic", method="models", v-model="dljoin.to", label="text")
-                th
-                  input.form-control(type="text", v-model="dljoin.by")
-                th
-                  input.form-control(type="text", v-model="dljoin.as")
-                th
-                  input.form-control(type="text", v-model="dljoin.column")
-                th
-                  button.btn.btn-primary(type='button', @click="dljoin_add") Thêm 
-              tr(v-for="item, i in model.joins")
-                td {{item.to}}
-                td {{item.by}}
-                td {{item.as}}
-                td {{item.column}}
-                td
-                  a(@click="remove_row(model.joins, i)", href="javascript:;") Xóa
-          
-        .modal-footer
-          button.btn.btn-default(type='button', data-dismiss='modal') Đóng            
-  
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   link(rel='stylesheet', href='/vendors/perfect-scrollbar/perfect-scrollbar.css')
@@ -458,145 +296,8 @@ block script
             })
           }
         },
-        dldomain_show(){
-          $('#dldomains').modal('show');
-        },
-        dldomain_add(){
-          this.model.domains.push(['', '=', '']);
-        },
-        dlfield_show(){
-          $('#dlfield').modal('show');
-        },
-        dlfield_add(){
-          let f = {label: this.dlfield.label, col: this.dlfield.col, func: this.dlfield.func, computed: false}
-          if (f.col.indexOf('.') > 0){
-            f.as = f.col.replace(/\./g, '_');
-          }else{
-            f.as = f.col;
-          }
-          this.dlfield.options.push(f);
-          this.model.fields.push(f);
-          this.dlfield.label = '';
-          this.dlfield.col = '';
-          this.dlfield.func = '';
-        },
-        dljoin_add(){
-          this.model.joins.push({
-            to: this.dljoin.to,
-            by: this.dljoin.by,
-            as: this.dljoin.as,
-            column: this.dljoin.column,
-          });
-          let model = this.dljoin.to;
-          let _as = this.dljoin.as;
-          this.dljoin = {to: '', by: '', as: '', column: 'id'};
-          if (!this.fields[model]){
-            this.$execute(model, 'get_fields', []).then(res => {
-            if (res.body.ok){
-              this.fields[model] = res.body.result.map(f => {
-                return {
-                  label: _as + ' - ' + (f.label || f.name),
-                  col: _as + '.' + f.name,
-                  as: _as + "_" + f.name,
-                }
-              });
-              this.field_options();
-            }
-          })
-          }
-        },
-        dljoin_show(){
-          $('#dljoin').modal('show');
-        },
-        remove_row(arr, i){
-          arr.splice(i, 1)
-        },
-        //common methods
-        remove: function(){
-          //remove selected
-          var vm = this;
-          Swal.fire({
-            title: 'Bạn có chắc chắn muốn xóa?',
-            text: 'Hành động sẽ này không thể bị đảo ngược.',
-            type: 'warning',
-            showCancelButton: true,
-            confirmButtonText: 'Xóa!',
-            cancelButtonText: 'Hủy'
-          }).then((result) => {
-            if (result.value) {
-              if (vm.busy) return;
-              vm.busy = true;
-              vm.$http.post('#{url("common-model-delete")}', {model: vm.modelId, ids: [vm.recordId]}).then(function(res){
-                toastr.success("Đã xóa");
-                vm.busy = false;
-                location.href="?";
-              }, function(res){
-                vm.busy = false;
-                toastr.error("Cannot delete selected records!");
-              });
-            }
-          })
-        },
         read: function(id){
           this.$refs.datasource.read();
-        },
-        _copy: function(id){
-          var self = this;
-          $fn.model.read(this.modelId, id).then(res => {
-            res.data.lines = res.data.lines.map(l => {
-              l.selected = false;
-              l.edit = false;
-              delete l.id;
-              return l;
-            })
-            res.data.lines = res.data.lines;
-            res.data.id = 0;
-            res.data._editable = true;
-            res.data.code = 'Mới';
-            res.data.status = 1;
-            self.model = res.data;
-            self.recordId = 0;
-          }).catch(res => {
-            
-          })
-        },
-        _save: async function(save_as){
-          if (this.busy) return;
-          this.busy = true;
-          var vm = this;
-          let args = {
-            id: this.model.id,
-            domains: JSON.stringify(this.model.domains),
-            fields: JSON.stringify(this.model.fields),
-            joins: JSON.stringify(this.model.joins),
-            groupby: this.model.groupby,
-            orderby: this.model.orderby,
-            timestamp: this.model.timestamp,
-            name: this.model.name,
-            model: this.model.model,
-            group_label: this.model.group_label,
-            display_index: this.model.display_index,
-            print_category: this.model.print_category,
-          };
-          if (save_as){
-            args.id = 0;
-            args.name = args.name + '(copy)';
-          }
-          var res = await this.$http.post(resources.WRITE, {
-            model: 'rp.basic',
-            args,
-          }).catch(function(res){
-            toastr.error(res.body.message || "failed");
-          });
-          vm.busy = false;
-          if (res && res.body.ok){
-            toastr.success(res.message);
-            if (this.recordId && save_as !== true){
-              this.refresh();
-            }else{
-              location.href = "?id=" + res.body.result.id; 
-            }
-          }
         },
         //end methods
       }
