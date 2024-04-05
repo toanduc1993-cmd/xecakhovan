@@ -219,6 +219,18 @@ ctrl.exportFile = async function(req, res, next){
                 let template = await Print.findById(data.template);
                 template.template = path.resolve(path.join("./", template.template));
                 let meta = {};
+                if (report && report.timestamp){
+                    for(let d of data.domains){
+                        if (d[0] == report.timestamp){
+                            if (d[1] == '>='){
+                                meta.start_date = new Date(d[2])
+                            }else if (d[1] == '<='){
+                                meta.end_date = new Date(d[2])
+                            }
+                        }
+                    }
+                }
+
                 if (typeof Model["search_meta"] == 'function'){
                     meta = await Model.search_meta(data.domains, data.options);
                 }
