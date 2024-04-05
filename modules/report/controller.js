@@ -218,8 +218,13 @@ ctrl.exportFile = async function(req, res, next){
             if (data.template){
                 let template = await Print.findById(data.template);
                 template.template = path.resolve(path.join("./", template.template));
+                let meta = {};
+                if (typeof Model["search_meta"] == 'function'){
+                    meta = await Model.search_meta(data.domains, data.options);
+                }
                 Print.printToRes(res, template, {
                     rows: items,
+                    meta,
                 }, {
                     format: data.format,
                     filename: `${encodeURIComponent(data.filename)}-${moment().unix()}`
