@@ -140,6 +140,9 @@ rt.get('sale-get', '/:folder/:file', function(req, res, next){
             e.code = 404;
             throw e;
         }
+        if (req.query.id){
+            req._usage_object.action = req.query.id;
+        }
         res.render(`sale:${req.params.folder}/${req.params.file}`);
     } catch (error) {
         next(error);
