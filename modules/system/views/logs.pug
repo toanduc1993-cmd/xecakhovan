@@ -98,7 +98,11 @@ block script
       },
       methods: {
         edit: function(item){
-          this.view_id = item.id;
+          if (this.view_id == item.id){
+            this.view_id = 0
+          }else{
+            this.view_id = item.id;
+          }
         },
         _export: function(){
           this.$refs.datasource.export();
