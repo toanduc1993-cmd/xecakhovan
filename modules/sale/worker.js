@@ -85,7 +85,8 @@ const root = {
                                 fields: ['tp_order.status']
                             });
                             pending = tporders.find(o => o.tp_order_status != TOrder.statuses.DELIVERED.id
-                                                        && o.tp_order_status != TOrder.statuses.COMPLETED.id);
+                                                        && o.tp_order_status != TOrder.statuses.COMPLETED.id
+                                                        && o.tp_order_status != TOrder.statuses.CANCELLED.id);
                             if (!pending){
                                 //can please here
                                 status = Order.STATUS.SHIP_COMPLETED;
