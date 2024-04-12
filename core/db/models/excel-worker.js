@@ -1,5 +1,6 @@
 const Cell = require('aspose.cells');
 const moment = require('moment');
+const path = require('path');
 
 /**
  * Chưa hỗ trợ trường hợp dùng []
@@ -28,28 +29,48 @@ function parseValue(object, exp) {
 }
 
 const qr = require('qr-image');
-function addQR(ws, cell, text, opts={}) {
+async function addQR(ws, cell, text, opts={}) {
     var pictures = ws.getPictures();
-    let qrstream = qr.image(text, Object.assign({
-        ec_level: 'M',
-        margin: 1
-    }, opts));
-    try {
-        return new Promise((resolve, reject) => {
-            Cell.PictureCollection.addPictureFromStream(pictures, cell.getRow(), cell.getColumn(), qrstream,
-                function (index, err) {
-                    if (err){
-                        return reject(err);
-                    }else{
-                        resolve(true);
-                    }
-                }
-            );
-        });
-    } catch (error) {
-        //log
+    let qrstream;
+    if (!opts.vietqr){
+        qrstream = qr.image(text, Object.assign({
+            ec_level: 'M',
+            margin: 1
+        }, opts));
+    } else {
+        const jimp = require('jimp');
+        const {Readable} = require('stream');
+        qrstream = new Readable();
+        qrstream._read = function(){};
+
+        let base = qr.imageSync(text, Object.assign({ ec_level: 'M', margin: 1 }, opts));
+        let QR = await jimp.read(base);
+        let Logo = await jimp.read(path.resolve(__dirname, '../../lib/vietqr.png'));
+        let size = QR.bitmap.width;
+        let lz = Math.floor(size * 0.18);
+        Logo.resize(lz, lz);
+        let offset = Math.floor((size - lz) / 2);
+        QR.composite(Logo, offset, offset);
+        QR.getBuffer(jimp.MIME_PNG, (err, buf) => {
+            if (err){
+                return qrstream.push(null);
+            }
+            qrstream.push(buf);
+            qrstream.push(null);
+        })
     }
-    return true;
+
+    return new Promise((resolve, reject) => {
+        Cell.PictureCollection.addPictureFromStream(pictures, cell.getRow(), cell.getColumn(), qrstream,
+            function (index, err) {
+                if (err){
+                    return resolve(false);
+                }else{
+                    resolve(true);
+                }
+            }
+        );
+    });
 }
 async function print(model, data, prepare) {
     let definitions = model.definition;
@@ -126,15 +147,22 @@ async function print(model, data, prepare) {
                     value = '';
                 }
                 if (def.format) {
-                    if (def.format.startsWith('qrcode')) {
+                    if (def.format.startsWith('qrcode') || def.format.startsWith('vietqr')) {
                         let opts = {};
+                        if (def.format.startsWith('vietqr')){
+                            opts.vietqr = true;
+                        }
                         let ec_level = def.format[7];
                         let margin = def.format[8];
+                        let size = def.format[10]
                         if (['L', 'M', 'Q', 'H'].includes(ec_level)){
                             opts.ec_level = ec_level;
                         }
                         if (!isNaN(margin) && margin >= 1 && margin <= 4){
-                            opts.margin = margin;
+                            opts.margin = parseInt(margin);
+                        }
+                        if (size && !isNaN(size) && size >= 1 && size <= 9){
+                            opts.size = parseInt(size);
                         }
                         await addQR(ws, cell, value, opts);
                     } else {
