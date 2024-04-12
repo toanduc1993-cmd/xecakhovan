@@ -1,0 +1,165 @@
+extends /layout 
+block vars
+  - var title = "Bank Accounts"
+  - var modelId = "sale.storer.bankaccount"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      button.btn.btn-label-success.btn-bold(@click="create")
+        | Create
+      search-box(model=modelId, v-model="domains", :search-fields='["account", "name"]')
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="_export")
+                  i.kt-nav__link-icon.flaticon2-download-symbol
+                  span.kt-nav__link-text Export
+              li.kt-nav__item
+                a.kt-nav__link(href=url('sys-import', {model: modelId}))
+                  i.kt-nav__link-icon.flaticon2-layers-1
+                  span.kt-nav__link-text Import
+              li.kt-nav__separator
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="remove")
+                  i.kt-nav__link-icon.flaticon2-trash
+                  span.kt-nav__link-text Delete
+
+block main
+  .row
+    .col-md-12
+      .kt-portlet#table_main
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title #{title}
+          
+        .kt-portlet__body.kt-portlet__body--fit
+          .kt-section
+            .kt-section__content.my-datatable
+              datasource(model=modelId, ref="datasource", :domains="domains", :options="options")
+                template(v-slot:default="data")
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th(width="50px")
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
+                            span
+                        th(is="sorting-cell", title="ID", field="id", @sorting="data.sort")
+                        th Chủ hàng
+                        th(is="sorting-cell", title="Tên", field="name", @sorting="data.sort")
+                        th(is="sorting-cell", title="Ngân hàng", field="bank_name", @sorting="data.sort")
+                        th(is="sorting-cell", title="Số tài khoản", field="account", @sorting="data.sort")
+                    tbody
+                      tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                        td 
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="item.selected")
+                            span
+                        td(@click="edit(item)").cursor-pointer {{item.id}}
+                        td(@click="edit(item)").cursor-pointer {{item.owner_name}}
+                        td(@click="edit(item)").cursor-pointer {{item.name}}
+                        td(@click="edit(item)").cursor-pointer {{item.bank_name}}
+                        td(@click="edit(item)").cursor-pointer {{item.account}}
+  
+  el-dialog(:visible.sync="fdialog.visible", :title="fdialog.title")
+    .kt-form
+      .form-group.row
+        label.col-2 Chủ hàng
+        .col-10
+          model-select(model="wh.storer", v-model="fdialog.form.owner", label="name")
+      .form-group.row
+        label.col-2 Ngân hàng
+        .col-10
+          model-select(model="sale.storer.bankaccount", method="banks", label="display_name", v-model="fdialog.form.bin", @change="bank_changed")
+      .form-group.row
+        label.col-2 Số tài khoản
+        .col-10
+          input.form-control(type='text', v-model="fdialog.form.account", @change="update_name")
+      .form-group.row
+        label.col-2 Tên 
+        .col-10 
+          input.form-control(type='text', v-model="fdialog.form.name")
+    span(slot="footer")
+      button.btn.btn-secondary(@click="fdialog.visible=false") Đóng
+      |  
+      button.btn.btn-primary(@click="save") Ok
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  link(rel='stylesheet', href='/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.css')
+block script
+  include /components/partyInput
+  include /components/searchBox
+  script(src="/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.js")
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        fdialog: {visible: false, title:"Thêm mới", form: {name: ''}},
+        options: {
+          includes: ['owner'],
+          fields: ['*', 'owner.name'],
+        },
+        domains: [],
+        roles: [],
+        modelId: '#{modelId}',
+        filters: {q: ""},
+        bank_code: '',
+      },
+      computed: {
+      },
+      mounted: function(){
+      },
+      methods: {
+        update_name(){
+          if (!this.fdialog.form.account){
+            return this.fdialog.form.name = this.bank_code;
+          }
+          this.fdialog.form.name = this.bank_code + ' - ***' + this.fdialog.form.account.substr(-5)
+        },
+        bank_changed(bank){
+          this.bank_code = bank.code;
+          this.update_name()
+        },
+        create: function(){
+          this.fdialog.title = "Thêm mới";
+          this.fdialog.form = {id: 0, name: ''};
+          this.fdialog.visible = true;
+        },
+        save: function(){
+          if (this.busy) return;
+          this.busy = true;
+          var vm = this;
+          this.$refs.datasource.save(this.fdialog.form, (err, result) => {
+            this.busy = false;
+            if(!err){
+              vm.fdialog.visible = false;
+              vm.search();
+            }
+          })
+        },
+        edit: function(item){
+          this.fdialog.title = "Cập nhật thông tin";
+          this.fdialog.form = item;
+          this.fdialog.visible = true;
+        },
+        _export: function(){
+          this.$refs.datasource.export();
+        },
+        remove: function(){
+          this.$refs.datasource.remove();
+        },
+        search: function(){
+          this.$refs.datasource.read();
+        },
+      }
+    });

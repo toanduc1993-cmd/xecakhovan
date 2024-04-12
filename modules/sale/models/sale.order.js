@@ -3,6 +3,7 @@ const core = require('template-core'),
 const { moneyToText } = require('template-core/lib/utils');
 const {DATATYPES, Model} = core.models;
 const utils = core.utils;
+const {gen_vietqr} = require('../utils');
 
 const auth = require('../auth');
 const required = true;
@@ -1151,7 +1152,15 @@ class SaleOrder extends Model {
     async _read_for_print(domains, options){
         let records = await this.read(domains, options);
         const Address = this.db.getModel('res.address');
+        const Bank = this.db.getModel('sale.storer.bankaccount');
         for(let record of records){
+            //setting vietqr code for payment.
+            //tim ma ngan hang va so tai khoan cua chu hang nay.
+            let ba = await Bank.first([['owner', '=', record.owner]]);
+            if (ba){
+                record.vietqr = gen_vietqr(ba.bin, ba.account, record.total_receivable, `Tt don hang ${record.code}`);
+            }
+            
             if (record.billing_address){
                 let address = await Address.findById(record.billing_address, {});
                 record.billing_address = address.display_text;

@@ -39,6 +39,7 @@ var root = {
         'sale.customer.group.member',
         'sale.promo.customer.group',
         'sale.gt.report',
+        'sale.storer.bankaccount',
     ]
 };
 root.install = async function(db){
@@ -166,6 +167,7 @@ root.nav.register([
             {text: 'Chung', id: 'sale-setting-general', url: 'sale-get', params: {folder: 'settings', file: 'general'}, p: p.MANAGE},
             {text: 'CT Khuyến mãi', id: 'sale-promotion', url: 'sale-get', params: {folder: 'promotion', file: 'list'}, p: p.PRO_MANAGE},
             {text: 'Nhóm khách hàng', id: 'sale-customer-group', url: 'sale-get', params: {folder: 'customer', file: 'group'}, p: p.CUST_MANAGE},
+            {text: 'Tài khoản ngân hàng', id: 'sale-bank-account', url: 'sale-get', params: {folder: 'settings', file: 'bank_account'}, p: p.CUST_MANAGE},
             // {text: 'Lái Xe', id: 'tp-setting-driver', url: 'tp-get', params: {folder: 'settings', file: 'drivers'}},
         ]
     },

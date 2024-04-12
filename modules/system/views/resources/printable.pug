@@ -165,6 +165,10 @@ block main
                 .col-3
                   p Có thể định dạng giá trị trước khi cho vào ô excel bằng cách nhập vào ô định dạng như ví dụ sau:
                     | "Tên: {}". Khi đó {} sẽ được thay bằng giá trị thật.
+                  p 
+                    span Để in mã QR thì dùng format: qrcode:{L/M/Q/H}{0-9},{0-9} trong đó, L/M/Q/H là ec level, số đầu tiên là margin, số thứ 2 là kích thước
+                    br
+                    span Ví dụ: qrcode:M1,3
                   p
                     span $date - Ngày hiện tại, format theo momentjs <br/>
                     span $user - Người dùng đang thao tác <br/>
