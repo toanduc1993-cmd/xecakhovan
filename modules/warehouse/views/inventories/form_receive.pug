@@ -23,6 +23,9 @@ block subheader
           i.fa.fa-file-upload
         button.btn.btn-icon.btn-success(@click="auto_select_location()", title="Tự chọn vị trí")
           i.fa.fa-hand-lizard
+        |  |  
+        button.btn.btn-icon.btn-success(@click="dl_product_checker_show()", title="Barcode")
+          i.fa.fa-barcode
         |  |
         button.btn.btn-icon.btn-primary(@click="add_blank()", title="Thêm dòng", :disabled="!editable")
           i.flaticon2-add-1
@@ -321,7 +324,10 @@ block main
         .modal-footer
           button.btn.btn-primary(type='button', @click="dl_upload_submit") Upload
           button.btn.btn-default(type='button', data-dismiss='modal') Đóng
-  include ./dl_gen_barcode
+  product-pick-barcode(operation="model.operation", 
+    @submit="on_barcode_pick",
+    title="Nhập kho barcode",
+    :lines="model.lines", ref="productchecker", :visible.sync="dl_pick.visible")
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   link(rel='stylesheet', href='/vendors/perfect-scrollbar/perfect-scrollbar.css')
@@ -342,6 +348,7 @@ block script
   script(src="/themes/metronic/app/components.js")
   script(src="/themes/metronic/vendors/custom/vue/common.js")
   script(src="/vendors/onscan/onscan.min.js")
+  include ./dl_pick_product
   script.
     var cols = {
       receive: {
@@ -424,6 +431,7 @@ block script
           domains: #{record || 0},
         },
         dl_genbarcode: {lines: []},
+        dl_pick: {lines: [], visible: false},
         sourceDomains: [],
         destinationDomains: [],
         operation: !{JSON.stringify(operation)},
@@ -533,12 +541,27 @@ block script
           onScanError: function(e){
           },
           onScan: function(code, q){
-            vm._might_add_product(code, q);
+            if (!vm.dl_pick.visible){
+              vm._might_add_product(code, q);
+            }else{
+              vm.$refs.productchecker.onscan(code, q)
+            }
           }
         });
         //this.check();
       },
       methods: {
+        dl_product_checker_show(){
+          this.$refs.productchecker.show();
+        },
+        on_barcode_pick(lines){
+          for(let l of this.model.lines){
+            let line = lines.find(ll => ll.id == l.id);
+            if (line){
+              l._approved = line.qty_approved;
+            }
+          }
+        },
         dl_genbarcode_show(){
           this.dl_genbarcode.lines = this.model.lines.map(l => {
             return {id: l.id, 
@@ -594,7 +617,23 @@ block script
             toastr.error(res.body.message);
           })
         },
+        dl_genbarcode_show(){
+          this.dl_genbarcode.lines = this.model.lines.map(l => {
+            return {id: l.id, 
+              qty_max: l.quantity,
+              quantity: l.quantity, product_code: l.product_code, product_name: l.product_name}
+          });
+          this.dl_genbarcode.lines = this.dl_genbarcode.lines.concat(this.model.lines_readonly.map(l => {
+            return {id: l.id, 
+              qty_max: l.quantity,
+              quantity: l.quantity, product_code: l.product_code, product_name: l.product_name}
+          }));
+          $('#dl_genbarcode').modal('show');
+        },
         async _might_add_product(code, qty){
+          if (!this.editable) {
+            return toastr.error('Đơn hàng không chỉnh sửa. Không thể thêm sản phẩm');
+          }
           var vm = this;
           this.execute('product', 'search', [[['barcode', '=', code]], {limit: 1}]).then(res => {
             if (res.body.ok && res.body.result[0]){

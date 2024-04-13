@@ -24,6 +24,9 @@ block subheader
           i.fa.fa-file-upload
         button.btn.btn-icon.btn-success(@click="auto_select_location()", title="Assigin Location", v-if="!(cols.ship_button && cols.ship_button.hide)")
           i.fa.fa-hand-lizard
+        |  |  
+        button.btn.btn-icon.btn-success(@click="dl_product_checker_show()", title="Barcode")
+          i.fa.fa-barcode
         |  |
         button.btn.btn-icon.btn-primary(@click="add_blank()", title="Thêm dòng", :disabled="!editable")
           i.flaticon2-add-1
@@ -359,6 +362,10 @@ block main
             model-select(v-model="ship_opts.owner", model="wh.storer", label="name")
         .modal-footer
           button.btn.btn-primary(type='button', @click="dlowner_ship") Thực hiện
+  product-pick-barcode(operation="model.operation", 
+    @submit="on_barcode_pick",
+    title="Xuất kho barcode",
+    :lines="model.lines", ref="productchecker", :visible.sync="dl_pick.visible")
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   link(rel='stylesheet', href='/vendors/perfect-scrollbar/perfect-scrollbar.css')
@@ -380,6 +387,7 @@ block script
   script(src="/themes/metronic/app/components.js")
   script(src="/themes/metronic/vendors/custom/vue/common.js")
   script(src="/vendors/onscan/onscan.min.js")
+  include ./dl_pick_product
   script.
     var cols = {
       receive: {
@@ -463,7 +471,7 @@ block script
           visible: false,
           domains: #{record || 0},
         },
-        dl_genbarcode: {lines: []},
+        dl_pick: {lines: [], visible: false},
         sourceDomains: [],
         destinationDomains: [],
         operation: !{JSON.stringify(operation)},
@@ -596,12 +604,27 @@ block script
           onScanError: function(e){
           },
           onScan: function(code, q){
-            vm._might_add_product(code, q);
+            if (!vm.dl_pick.visible){
+              vm._might_add_product(code, q);
+            }else{
+              vm.$refs.productchecker.onscan(code, q)
+            }
           }
         });
         //this.check();
       },
       methods: {
+        dl_product_checker_show(){
+          this.$refs.productchecker.show();
+        },
+        on_barcode_pick(lines){
+          for(let l of this.model.lines){
+            let line = lines.find(ll => ll.id == l.id);
+            if (line){
+              l._approved = line.qty_approved;
+            }
+          }
+        },
         issue_text(code){
           const item = issue_codes.find(i => i.id == code);
           return item ? item.text : 'Bán';
@@ -623,57 +646,10 @@ block script
         owner_change(){
           this._check_availability();
         },
-        dl_genbarcode_show(){
-          this.dl_genbarcode.lines = this.model.lines.map(l => {
-            return {id: l.id, 
-              qty_max: l.quantity,
-              quantity: l.quantity, product_code: l.product_code, product_name: l.product_name}
-          });
-          $('#dl_genbarcode').modal('show');
-        },
-        dl_genbarcode_export(){
-          if (this.busy) return;
-          var params = {model: 'wh.barcode', domains: [
-            ['line.inventory', '=', this.model.id]
-          ], options: {
-              joins: [
-                  {to: 'wh.inventory.line', by: 'line', as: 'line'},
-                  {to: 'product', by: 'line.product', as: 'product'},
-              ],
-              fields: ['wh_barcode.id', 'line.id', 'product.code', 'product.name']
-          }}
-          this.busy = true;
-          var filename = "Barcode-" + moment().format("YYYYMMDD-HHmmss") + ".csv";
-          var vm = this;
-          this.$http.post(resources.EXPORT, params).then(function(res){
-              var blob = new Blob([res.body], {type: 'text/csv'});
-              var link = document.createElement('a');
-              link.href = window.URL.createObjectURL(blob);
-              link.download = filename;
-              link.click();
-              vm.busy = false;
-              return true;
-          }).catch(function(res){
-              toastr.error(res.message || "failed");
-              vm.busy = false;
-              return false;
-          });
-        },
-        dl_genbarcode_gen(){
-          if (this.dl_genbarcode.lines.find(l => l.quantity > l.qty_max)){
-            return toastr.error('Số lượng barcode không thể nhiều hơn số lượng sp');
-          }
-          this.execute('wh.barcode', 'generate', [this.dl_genbarcode.lines]).then(res => {
-            if (res.body.ok){
-              toastr.success('Thành công')
-            }else{
-              toastr.error(res.body.message);
-            }
-          }).catch(res => {
-            toastr.error(res.body.message);
-          })
-        },
         async _might_add_product(code, qty){
+          if (!this.editable) {
+            return toastr.error('Đơn hàng không chỉnh sửa. Không thể thêm sản phẩm');
+          }
           var vm = this;
           if (this.used_barcode[code]) {
             return toastr.error('Barcode scanned');

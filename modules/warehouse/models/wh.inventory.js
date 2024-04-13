@@ -2060,6 +2060,7 @@ class WhInventory extends Model {
                 fields: ['wh_inventory_line.*', 'product.name', 'unit.display_name', 
                 'location.name', 'loc_from.name', 'product.code', 'unit.factor', 'unit.rate',
                 'product.weight',
+                'product.barcode',
                 'product.items_per_box',
                 'product.salable', 'product.purchasable', 'product.inv_issuable', 'product.inv_receivable'
             ]

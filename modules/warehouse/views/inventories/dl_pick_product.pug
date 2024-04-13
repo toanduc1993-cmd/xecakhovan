@@ -1,0 +1,112 @@
+script(type="text/x-template", id="tpl-product-pick")
+  div.modal(data-backdrop='static', aria-hidden='false', ref="el")
+    .modal-dialog.modal-lg
+      .modal-content
+        .modal-header
+          h5.modal-title {{title}}
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+          table.table.table-striped.table-hover.table-bordered
+            thead.my-datatable__head
+              tr.heading(role='row')
+                th Mã
+                th Tên
+                th Số lượng dự kiến
+                th Số nhập
+                th ĐVT
+            tbody
+              tr(v-for="item in show_lines")
+                td {{item.product_code}}
+                td {{item.product_name}}
+                td {{item.quantity}}
+                  span.pull-right.kt-font-success(v-if="item.quantity == item.qty_approved")
+                    i.fa.fa-check
+                  span.pull-right.kt-font-danger(v-if="item.quantity < item.qty_approved")
+                    i.fa.fa-exclamation-triangle 
+                td.editable 
+                  input.form-control(v-model="item.qty_approved")
+                td {{item.unit_display_name}}
+                
+        .modal-footer
+          button.btn.btn-primary(type='button', @click="done") Chấp nhận 
+          button.btn.btn-warning(type='button', @click="clear") Clear
+          button.btn.btn-secondary(type='button', @click="cancel") Hủy
+script.
+  Vue.component('product-pick-barcode', {
+    template: '#tpl-product-pick',
+    props: {
+      lines: {},
+      visible: {},
+      operation: {},
+      title: {}
+    },
+    data: function(){
+      let lines = this.lines;
+      for(let line of lines){
+        line.qty_approved = 0;
+      }
+      return {
+        lines: this.lines,
+      }
+    },
+    mounted: function(){
+      let that = this;
+      $(this.$refs.el).on('hidden.bs.modal', function () {
+        that.$emit('update:visible', false)
+      });
+    },
+    computed: {
+      show_lines: function(){
+        let lines = [];
+        if (this.operation == 1){
+        //Mới hoặc đã xuất kho.
+          lines = this.lines.filter(l => l.status == 1 || l.status == 2);
+        }else{
+          //Chờ xuất kho
+          lines = this.lines.filter(l => l.status == 11);
+        }
+        return lines;
+      }
+    },
+    methods: {
+      onscan(code, qty){
+        let line = this.lines.find(l => l.product_barcode == code);
+        if (line){
+          line.qty_approved += qty;
+          if (line.qty_approved > line.quantity){
+            toastr.error('Số lượng vượt quá số lượng trong phiếu');
+          }
+        }else{
+          toastr.error('Không tìm thấy sản phẩm trong danh sách');
+        }
+      },
+      show(){
+        this.$emit('update:visible', true)
+        $(this.$refs.el).modal('show');
+      },
+      cancel(){
+        this.clear();
+        $(this.$refs.el).modal('hide');
+      },
+      clear(){
+        for(let l of this.lines){
+          l.qty_approved = 0;
+        }
+      },
+      done(){
+        let invalid = this.lines.find(l => l.qty_approved < 0 || l.qty_approved > l.quantity);
+        if (invalid){
+          return toastr.error('Thông tin không hợp lệ: ' + invalid.product_code);
+        }
+        this.$emit('submit', this.lines.filter(l => l.qty_approved > 0).map(l => {
+          return {
+            id: l.id,
+            product_code: l.product_code,
+            qty_approved: l.qty_approved,
+          }
+        }));
+        $(this.$refs.el).modal('hide');
+      }
+    }
+  })
+  
