@@ -91,6 +91,24 @@ rt.get('wh-report-expires', '/report/stock-expires', report.by_expires);
 rt.get('wh-report-location', '/report/stock-location', report.by_location);
 rt.get('wh-report-expiring', '/report/expiring', report.expiring);
 
+function get(opts) {
+    return function (req, res, next) {
+        try {
+            req.required(...opts.auth);
+            let view;
+            if (opts.folder == '.'){
+                view = opts.file;
+            }else{
+                view = `${opts.folder}/${opts.file}`;
+            }
+            res.render(`${root.id}:${view}`, Object.assign({}, req.params));
+        } catch (error) {
+            next(error);
+        }
+    }
+}
+rt.get('wh-inventory-check', '/inventory-check', get({folder:"inventories", file: 'inventory_check', auth: [p.VIEW]}));
+
 rt.build(root.router);
 nav.register([
     {parent: 'root', id: 'wh-inbound', url: "#", text: 'Nhập Kho', p: p.INV_INBOUND, children: [
@@ -108,6 +126,7 @@ nav.register([
         {text: 'Hàng cận date', id: 'wh-report-expiring', url: 'wh-report-expiring', p: p.REPORT_CARD},
     ]},
     {parent: 'root', id: 'wh-customers', url: 'wh-customers', text: 'Khách hàng', p: p.MANAGE},
+    {parent: 'root', id: 'wh-inventory-check', url: 'wh-inventory-check', text: 'Kiểm kho', p: p.VIEW},
     {parent: 'root', id: 'wh-settings', url: '#', text: 'Cấu hình', p: p.MANAGE, children: [
         {text: 'Kho', url:'wh-warehouse', id: 'wh-setting-warehouse'},
         {text: 'Vị trí kho', url:'wh-location', id: 'wh-setting-location'},

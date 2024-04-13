@@ -651,10 +651,10 @@ block script
             return toastr.error('Đơn hàng không chỉnh sửa. Không thể thêm sản phẩm');
           }
           var vm = this;
-          if (this.used_barcode[code]) {
-            return toastr.error('Barcode scanned');
-          }
           //- Tạm bỏ chức năng xuất theo SKU. chỉ đơn giản là quét code để thay nhập mã
+          //- if (this.used_barcode[code]) {
+          //-   return toastr.error('Barcode scanned');
+          //- }
           //- Sản phẩm mà thôi. Sau này nếu sử dụng SKU thì sẽ sư dụng tiêu chuẩn khác.
           //- let res = await this.execute('wh.barcode', 'get_code', [code]).catch(res => {});
           //- if (res.body.ok && res.body.result[0]){
