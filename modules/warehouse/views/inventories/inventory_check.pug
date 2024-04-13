@@ -6,7 +6,17 @@ block subheader
   #kt_subheader.kt-subheader.kt-grid__item
     .kt-subheader__main
       h3.kt-subheader__title #{title}
-      
+      .col
+        model-select(model="wh.warehouse.user", method="mine", label="name", v-model="domains.warehouse", placeholder="Chọn kho")
+      .col
+        model-search(model="product", label="display_name", v-model="domains.product", placeholder="Tìm sản phẩm")
+      .col
+        model-select(v-model="domains.category", model="product.category", method="list", label="fullpath", placeholder="Chọn danh mục")
+      .col 
+        model-select(model="wh.storer", label="name", v-model="domains.storer", placeholder="Chủ hàng")
+      .col
+        input.form-control(v-model="domains.location", placeholder="Vị trí")
+      button.btn.btn-primary(@click="search") Bắt đầu
     .kt-subheader__toolbar
       .kt-subheader__wrapper
         .dropdown.dropdown-inline()
@@ -20,31 +30,36 @@ block subheader
 
 block main
   .kt-portlet.kt-portlet--height-fluid
-    .kt-portlet__body
-      .kt-form
-        .row
-          .col-md-12
-            .my-datatable
+    .kt-portlet__body.kt-portlet__body--fit
+          .kt-section
+            .kt-section__content.my-datatable
               table.table.table-striped.table-hover.table-bordered
                 thead.my-datatable__head
                   tr.heading(role='row')
-                    th
+                    th(width="50px")
                       label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
-                        input(type="checkbox", @change="toggle")
+                        input(type="checkbox", )
                         span
                     th Mã sản phẩm 
                     th Tên sản phẩm 
-                    th Số lượng
-                    th DVT
+                    th.text-right Tồn kho
+                    th.text-right(colspan=2) Số lượng
+                    th Đơn vị tính
                 tbody
-                  tr(v-for="item in model.lines")
-                    td
+                  tr(v-for="item in model.lines", :class="{'table-primary': item.selected}")
+                    td 
                       label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                         input(type="checkbox", v-model="item.selected")
                         span
-                    td {{item.product_code}}
-                    td {{item.product_name}}
-                    td {{item.quantity}}
+                    td {{item.code}}
+                    td {{item.name}}
+                    td.text-right {{item.qty_instock | number}}
+                    td
+                      span.kt-font-success(v-if="item.quantity == item.qty_instock")
+                        i.fa.fa-check
+                      span.kt-font-danger(v-if="item.quantity != item.qty_instock")
+                        i.fa.fa-exclamation-triangle 
+                    td.text-right {{item.quantity}}
                     td {{item.unit_name}}
 
 block css
@@ -67,7 +82,7 @@ block script
         dummy: {},
         busy: false,
         options: {},
-        domains: [],
+        domains: {warehouse: '', product: '', location: '', category: '', storer: ''},
         modelId: '#{modelId}',
         model: {
           lines: []
@@ -88,10 +103,21 @@ block script
         });
       },
       methods: {
+        search(){
+          let that = this;
+          this.execute('wh.report', 'inv_check', [this.domains]).then(res => {
+            if (res.body.ok){
+              that.model.lines = res.body.result.items.map(l => {
+                l.quantity = 0;
+                return l;
+              });
+            }
+          })
+        },
         create_csv(){
           let csvContent = "data:text/csv;charset=utf-8," 
-              + 'product_code,product_name,quantity,unit_id,unit_name\n'
-              + this.model.lines.map(e => [e.product_code, e.product_name, e.quantity, e.unit, e.unit_name].join(",")).join("\n");
+              + 'product_code,product_name,qty_instock,quantity,unit_id,unit_name\n'
+              + this.model.lines.map(e => [e.product_code, e.product_name, e.qty_instock, e.quantity, e.unit, e.unit_name].join(",")).join("\n");
           var encodedUri = encodeURI(csvContent);
           window.open(encodedUri);
         },
@@ -99,40 +125,12 @@ block script
           this.model.lines = [];
         },
         async _might_add_product(code, qty){
-          var vm = this;
-          this.execute('product', 'search', [[['barcode', '=', code]], {
-            limit: 1,
-            include_base_unit: true,
-          }]).then(res => {
-            if (res.body.ok && res.body.result[0]){
-              var product = res.body.result[0];
-              var added = false;
-              for(var i=0; i<vm.model.lines.length; i++){
-                var line = vm.model.lines[i];
-                if (line.product == product.id && line.status == 1){
-                  line.quantity += qty;
-                  added = true;
-                  break;
-                }
-              }
-              if (!added){
-                vm.model.lines.push({
-                  product: product.id, 
-                  product_name: product.name, 
-                  product_code: product.code, 
-                  price: product.list_price, 
-                  unit: product.default_uom,
-                  unit_name: product.base_unit.name,
-                  quantity: qty,
-                  selected: false, 
-                });
-              }
-            }else{
-              toastr.error('Không tìm thấy sản phẩm');
-            }
-          }).catch(res => {
-            toastr.error('Không tìm thấy sản phẩm');
-          })
+          let product = this.model.lines.find(p => p.barcode == code);
+          if (product){
+            product.quantity += qty;
+          }else{
+            toastr.error('Không có sản phẩm trong danh sách');
+          }
         },
         _check_availability(product){
           let vm = this;

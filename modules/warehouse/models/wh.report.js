@@ -16,7 +16,8 @@ class WhReport extends Model {
             xnt: auth.REPORT_XNT.id,
             stock_card: auth.REPORT_CARD.id,
             by_expires: auth.REPORT_CARD.id,
-            read: auth.REPORT_XNT.id
+            read: auth.REPORT_XNT.id,
+            inv_check: auth.REPORT_XNT.id,
         }
     }
 
@@ -581,6 +582,68 @@ class WhReport extends Model {
                 total: items.length
             }
         } 
+    }
+
+    /**
+     * Để kiểm kê
+     * @param {*} args 
+     * @param {*} opts 
+     * @returns 
+     */
+    async inv_check(args, opts){
+        const {warehouse, product, location, storer, category} = args;
+        let sql = ''
+        let params = [];
+        let _domains = [
+            ['l.qty_instock', '>', 0],
+            ['l.status', '=', 3]
+        ];
+        if (product > 0){
+            ['l.product', '=', product];
+        }
+        if (location){
+            _domains.push(['w.code', 'STARTS', location])
+        }
+        if (storer){
+            _domains.push(['l.owner', '=', storer]);
+        }
+        if (warehouse){
+            _domains.push(['w.warehouse', '=', warehouse]);
+        }
+        if (category > 0){
+            _domains.push('|');
+            _domains.push(['p.category_id', '=', category]);
+            _domains.push(['c.ancestor_id', '=', category]);
+        }
+        let _where = this.db.utils.evalPrefix(_domains, params);
+        sql = `
+        WITH table1 AS (
+            SELECT 
+                p.id as product, p.name, p.code, p.barcode, 
+                SUM(l.qty_instock) as qty_instock 
+            FROM wh_inventory_line l 
+            LEFT JOIN product p ON l.product=p.id
+            JOIN wh_location w ON l.location = w.id
+            ${category > 0 ? `JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id=${category}`: ''}
+            WHERE ${_where.text}
+            GROUP BY p.id)
+        SELECT 
+            distinct on (table1.product)
+            table1.*, u.display_name as unit_name, u.id as unit_id
+        FROM table1
+        LEFT JOIN product_units pu ON table1.product = pu.product
+        LEFT JOIN res_unit u ON pu.unit = u.id AND u.factor = 1
+        ORDER BY table1.product, u.id
+        `;
+
+        let rows = await this._query(sql, params);
+        let count = rows.length;
+        return {
+            items: rows,
+            meta: {
+                total: count,
+            }
+        };
     }
 
     async get_fields(opts){
