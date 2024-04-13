@@ -678,57 +678,60 @@ block script
           if (this.used_barcode[code]) {
             return toastr.error('Barcode scanned');
           }
-          let res = await this.execute('wh.barcode', 'get_code', [code]).catch(res => {});
-          if (res.body.ok && res.body.result[0]){
-            var barcode = res.body.result[0];
-            var added = false;
-            for(var i=0; i<vm.model.lines.length; i++){
-              var line = vm.model.lines[i];
-              if (line.product == barcode.product_id && (line.loc_from == barcode.line_location || !line.loc_from) && line.status == 1){
-                line.quantity += qty;
-                line.loc_from = barcode.line_location;
-                added = true;
-                this.used_barcode[code] = true;
-                break;
-              }
-              //cho xuat kho
-              if (line.product == barcode.product_id && (line.loc_from == barcode.line_location || !line.loc_from) && line.status == 11){
-                line.loc_from = barcode.line_location;
-                if (line._allocated){
-                  let a = line._allocated.find(al => al.id == barcode.line_id);
-                  if (a){
-                    a.qty_select += qty
-                  }else{
-                    line._allocated.push({id: barcode.line_id, qty_select: qty})
-                  }
-                }else{
-                  line._allocated = [{id: barcode.line_id, qty_select: qty}];
-                }
-                line._approved = (parseFloat(line._approved) || 0) + qty;
-                added = true;
-                this.used_barcode[code] = true;
-                break;
-              }
-            }
-            if (this.editable && !added){
-              vm.model.lines.push({
-                product: barcode.product_id, 
-                product_name: barcode.product_name, 
-                product_code: barcode.produc_code, 
-                price: barcode.product_list_price, 
-                unit: barcode.line_unit,
-                loc_from: barcode.line_location,
-                quantity: qty,
-                _allocated: [{id: barcode.line_id, qty_select: qty}],
-                _approved: qty,
-                selected: false, 
-                status: 1,
-                issue_code: 0,
-              });
-              this.used_barcode[code] = true;
-            }
-            return;
-          }
+          //- Tạm bỏ chức năng xuất theo SKU. chỉ đơn giản là quét code để thay nhập mã
+          //- Sản phẩm mà thôi. Sau này nếu sử dụng SKU thì sẽ sư dụng tiêu chuẩn khác.
+          //- let res = await this.execute('wh.barcode', 'get_code', [code]).catch(res => {});
+          //- if (res.body.ok && res.body.result[0]){
+          //-   var barcode = res.body.result[0];
+          //-   var added = false;
+          //-   for(var i=0; i<vm.model.lines.length; i++){
+          //-     var line = vm.model.lines[i];
+          //-     if (line.product == barcode.product_id && (line.loc_from == barcode.line_location || !line.loc_from) && line.status == 1){
+          //-       line.quantity += qty;
+          //-       line.loc_from = barcode.line_location;
+          //-       added = true;
+          //-       this.used_barcode[code] = true;
+          //-       break;
+          //-     }
+          //-     //cho xuat kho
+          //-     if (line.product == barcode.product_id && (line.loc_from == barcode.line_location || !line.loc_from) && line.status == 11){
+          //-       line.loc_from = barcode.line_location;
+          //-       if (line._allocated){
+          //-         let a = line._allocated.find(al => al.id == barcode.line_id);
+          //-         if (a){
+          //-           a.qty_select += qty
+          //-         }else{
+          //-           line._allocated.push({id: barcode.line_id, qty_select: qty})
+          //-         }
+          //-       }else{
+          //-         line._allocated = [{id: barcode.line_id, qty_select: qty}];
+          //-       }
+          //-       line._approved = (parseFloat(line._approved) || 0) + qty;
+          //-       added = true;
+          //-       this.used_barcode[code] = true;
+          //-       break;
+          //-     }
+          //-   }
+          //-   if (this.editable && !added){
+          //-     vm.model.lines.push({
+          //-       product: barcode.product_id, 
+          //-       product_name: barcode.product_name, 
+          //-       product_code: barcode.produc_code, 
+          //-       price: barcode.product_list_price, 
+          //-       unit: barcode.line_unit,
+          //-       loc_from: barcode.line_location,
+          //-       quantity: qty,
+          //-       _allocated: [{id: barcode.line_id, qty_select: qty}],
+          //-       _approved: qty,
+          //-       selected: false, 
+          //-       status: 1,
+          //-       issue_code: 0,
+          //-     });
+          //-     this.used_barcode[code] = true;
+          //-   }
+          //-   return;
+          //- }
+          
           this.execute('product', 'search', [[['barcode', '=', code]], {limit: 1}]).then(res => {
             if (res.body.ok && res.body.result[0]){
               var product = res.body.result[0];
