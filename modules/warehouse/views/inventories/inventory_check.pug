@@ -46,7 +46,7 @@ block main
                     th.text-right(colspan=2) Số lượng
                     th Đơn vị tính
                 tbody
-                  tr(v-for="item in model.lines", :class="{'table-primary': item.selected}")
+                  tr(v-for="item in model.lines", :class="{'table-primary': item.selected}", :id='item.row_id')
                     td 
                       label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                         input(type="checkbox", v-model="item.selected")
@@ -109,6 +109,8 @@ block script
             if (res.body.ok){
               that.model.lines = res.body.result.items.map(l => {
                 l.quantity = 0;
+                l.selected = false;
+                l.row_id = 'row' + l.product;
                 return l;
               });
             }
@@ -126,8 +128,14 @@ block script
         },
         async _might_add_product(code, qty){
           let product = this.model.lines.find(p => p.barcode == code);
+          let selected = this.model.lines.find(p => p.selected);
+          if (selected){
+            selected.selected = false;
+          }
           if (product){
             product.quantity += qty;
+            document.getElementById(product.row_id).scrollIntoView();
+            product.selected = true;
           }else{
             toastr.error('Không có sản phẩm trong danh sách');
           }
