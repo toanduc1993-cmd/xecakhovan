@@ -599,7 +599,7 @@ class WhReport extends Model {
             ['l.status', '=', 3]
         ];
         if (product > 0){
-            ['l.product', '=', product];
+            _domains.push(['l.product', '=', product]);
         }
         if (location){
             _domains.push(['w.code', 'STARTS', location])
@@ -614,6 +614,9 @@ class WhReport extends Model {
             _domains.push('|');
             _domains.push(['p.category_id', '=', category]);
             _domains.push(['c.ancestor_id', '=', category]);
+            if (isNaN(category)){
+                throw new Error("Invalid category");
+            }
         }
         let _where = this.db.utils.evalPrefix(_domains, params);
         sql = `
