@@ -113,6 +113,12 @@ block script
                 l.row_id = 'row' + l.product;
                 return l;
               });
+
+              if (that.model.lines.length == 0){
+                toastr.error('Không có sản phẩm tồn kho');
+              }
+            }else{
+              toastr.error(res.body.message);
             }
           })
         },
