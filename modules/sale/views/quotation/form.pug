@@ -77,6 +77,9 @@ block main
                       .input-group-append.pointer(@click="show_discount_percent = !show_discount_percent") 
                         span.input-group-text {{show_discount_percent ? '%': '₫'}}
                   .form-group
+                    label Phí vận chuyển
+                    cleave.form-control(v-model.number="model.shipping_fee", numeral="true")
+                  .form-group
                     label Trạng thái
                     select.form-control(type='text', v-model="model.status", disabled)
                       each t in statuses
@@ -163,6 +166,15 @@ block main
                     td
                   tr
                     td
+                    td(colspan="7") Phí vận chuyển
+                    td.text-right 
+                      strong
+                    td
+                    td
+                    td.text-right {{$fn.format.money(model.shipping_fee)}}
+                    td
+                  tr
+                    td
                     td(colspan="7") Khuyến mãi
                     td
                     td
@@ -177,7 +189,7 @@ block main
                     td
                     td
                     td.text-right
-                      strong {{$fn.format.money(total_cost_include_discount - sum_discount)}}
+                      strong {{$fn.format.money(total_cost_include_discount - sum_discount + model.shipping_fee)}}
                     td
             .row
               .col-4 
@@ -412,6 +424,8 @@ block script
           lines: [],
           next_status: [],
           _editable: true,
+          shipping_fee: 0,
+          discount: 0,
         },
         dlpending: {rows: [], instocks: []},
         availability: {},
@@ -469,7 +483,10 @@ block script
             }, 0);
             this.model.discount = $fn.round(this.model.discount_rate * cost / 100, 2);
           }
-          return $fn.round(this.model.discount, 2);
+          if (this.model.discount > 0){
+            return $fn.round(this.model.discount, 2);
+          }
+          return 0;
         },
       },
       created: function(){
