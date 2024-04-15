@@ -627,7 +627,7 @@ class WhReport extends Model {
             FROM wh_inventory_line l 
             LEFT JOIN product p ON l.product=p.id
             JOIN wh_location w ON l.location = w.id
-            ${category > 0 ? `JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id=${category}`: ''}
+            ${category > 0 ? `JOIN product_category_tree c ON p.category_id = c.category_id`: ''}
             WHERE ${_where.text}
             GROUP BY p.id)
         SELECT 
