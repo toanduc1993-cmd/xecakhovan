@@ -83,3 +83,8 @@ node scripts/setup.js db --sync product
 ```sql
 update product set ecommerce_name = name;
 ```
+
+## Barcode san pham
+```
+ALTER TABLE product ADD CONSTRAINT product_barcode_uniq UNIQUE (barcode);
+```
