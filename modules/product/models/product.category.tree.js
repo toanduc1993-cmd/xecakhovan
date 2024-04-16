@@ -98,7 +98,7 @@ class ProductCategoryTree extends Model {
         for(let row of current){
             let exist = table.find(t => t.category_id == row.category_id && t.ancestor_id == row.category_id);
             if (!exist){
-                await this.remove([['id', '=', exist.id]]);
+                await this.remove([['id', '=', row.id]]);
             }else if (exist.distance != row.distance){
                 row.distance = exist.distance;
                 await this.write(row)
