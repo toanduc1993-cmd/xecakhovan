@@ -42,7 +42,7 @@ class Product extends Model {
             inv_receivable: {datatype: DATATYPES.BOOLEAN, required: true, label: "Có thể nhập hàng", default: true},
             list_price: {datatype: DATATYPES.INTEGER, required: true, label: "Giá niêm yết"},
             cogs: {datatype: DATATYPES.FLOAT, label: 'Giá vốn', default: 0}, //cost of goods sold
-            barcode: {datatype: DATATYPES.STRING, label: "Mã vạch"},
+            barcode: {datatype: DATATYPES.STRING, label: "Mã vạch", unique: true},
             item_per_pallet: {datatype: DATATYPES.INTEGER, label: "Số lượng trên một pallet"},
             life_time: {datatype: DATATYPES.INTEGER, label: "Thời hạn sử dụng"}, //in months
             weight: {datatype: DATATYPES.FLOAT, label: "Trọng lượng"},
