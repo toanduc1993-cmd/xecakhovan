@@ -24,7 +24,7 @@ script(type="text/x-template", id="tpl-product-pick")
                   span.pull-right.kt-font-danger(v-if="item.quantity < item.qty_approved")
                     i.fa.fa-exclamation-triangle 
                 td.editable 
-                  input.form-control(v-model="item.qty_approved")
+                  cleave.form-control(v-model.number="item.qty_approved")
                 td {{item.unit_display_name}}
                 
         .modal-footer
