@@ -125,7 +125,7 @@ block script
         create_csv(){
           let csvContent = "data:text/csv;charset=utf-8," 
               + 'product_code,product_name,qty_instock,quantity,unit_id,unit_name\n'
-              + this.model.lines.map(e => [e.product_code, e.product_name, e.qty_instock, e.quantity, e.unit, e.unit_name].join(",")).join("\n");
+              + this.model.lines.map(e => [e.code, e.name, e.qty_instock, e.quantity, e.unit, e.unit_name].join(",")).join("\n");
           var encodedUri = encodeURI(csvContent);
           window.open(encodedUri);
         },
