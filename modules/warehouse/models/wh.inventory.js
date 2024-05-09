@@ -1117,7 +1117,9 @@ class WhInventory extends Model {
                 await this.lines_out().write({
                     line: line.id, line_source: candidate.id, quantity: take
                 }, options);
-                total = total - take;
+                
+                //javascript math is wierd. round to ignore faction error.
+                total = round(total - take, 4);
                 if (total <= 0){
                     //we take enough
                     break;
@@ -1125,7 +1127,7 @@ class WhInventory extends Model {
             }
             if (total > 0){
                 //somebody take some while we are working.
-                this.log.error(line, "Số lượng tồn không đủ sau khi bắt đầu")
+                this.log.error({line, total, take}, "Số lượng tồn không đủ sau khi bắt đầu")
                 throw new Error("E1001 Số lượng tồn kho không đủ. PID: " + line.product);
             }
             return true;
