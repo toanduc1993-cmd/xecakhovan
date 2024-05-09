@@ -1125,7 +1125,8 @@ class WhInventory extends Model {
             }
             if (total > 0){
                 //somebody take some while we are working.
-                throw new Error("E1001 Số lượng tồn kho không đủ");
+                this.log.error(line, "Số lượng tồn không đủ sau khi bắt đầu")
+                throw new Error("E1001 Số lượng tồn kho không đủ. PID: " + line.product);
             }
             return true;
         }catch(e){
