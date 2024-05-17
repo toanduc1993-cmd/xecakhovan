@@ -125,7 +125,7 @@ class WhInventory extends Model {
             ship: true,
             hold: true,
             release: true,
-            cancel: true,
+            cancel: auth.INV_CANCEL_LINE.id,
             shippable: true,
             get_instock: auth.INV_INSTOCK.id,
             get_instock_details: auth.INV_INSTOCK.id,
