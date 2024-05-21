@@ -18,6 +18,9 @@ class SaleLiabilityLine extends Model {
             owner: {datatype: DATATYPES.INTEGER, required, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
             unit: {datatype: DATATYPES.SHORT_STRING, label: "Đơn vị tính"},
             order_line_id: {datatype: DATATYPES.INTEGER, label: "Dòng trong đơn hàng"},
+            total: {datatype: DATATYPES.FLOAT, computed: true, 
+                sql: "(sale_liability_line.price-sale_liability_line.discount)*sale_liability_line.quantity*(1 + sale_liability_line.vat/100)", 
+                label: "Tổng"}
         }, db);
     }
 
