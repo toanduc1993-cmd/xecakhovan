@@ -183,6 +183,9 @@ block script
         },
         _save: function(){
           if (this.busy) return;
+          if (!(this.modal.form.price >= 0 && this.modal.form.price_old >= 0)){
+            return toastr.error('Vui lòng nhập giá');
+          }
           var vm = this;
           this.busy = true;
           this.$http.post('#{url("common-model-write")}', {
