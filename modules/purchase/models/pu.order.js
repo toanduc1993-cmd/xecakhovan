@@ -711,12 +711,12 @@ class PurchaseOrder extends Model {
             //tach dong trong don mua neu can thiet.
             let need_update_cost = false;
             for(let line of lines){
-                if (line._original.price != line.price){
+                if (Math.abs(line._original.price - line.price) > 0.01){
                     if (line.quantity == line._original.quantity){
                         line._original.price = line.price;
                     }else{
                         //just update the quantity
-                        line._original.quantity -= line.quantity;
+                        line._original.quantity = utils.round(line._original.quantity - line.quantity, 2);
 
                         //new price will be in new line
                         let new_line = Object.assign({}, line._original);
