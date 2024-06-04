@@ -10,6 +10,7 @@
  */
 const arr = {
     MANAGE: {text: "Quản trị", id: "utop_manage"},
+    PRODUCT_DELETE: {text: "Xóa sản phẩm", id: "utop_product_d"},
     CREATE_ORDER: {text: "[API] Tạo đơn hàng", id: "utop_create_order"},
 };
 

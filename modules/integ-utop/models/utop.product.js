@@ -27,6 +27,7 @@ class UtopProduct extends Model {
             read: auth.CREATE_ORDER.id,
             get: auth.CREATE_ORDER.id,
             write: auth.MANAGE.id,
+            delete: auth.PRODUCT_DELETE.id,
             update_inventory_async: auth.MANAGE.id,
         }
     }
@@ -118,8 +119,14 @@ class UtopProduct extends Model {
 
     async write(data, opts){
         //phai truyen du den con join sku
-        if (!data.product || !data.unit){
-            throw new ApiError("product and unit must be provided");
+        if (data.id){
+            delete data.product;
+            delete data.unit;
+            delete data.sku;
+        }else{
+            if (!data.product || !data.unit){
+                throw new ApiError("product and unit must be provided");
+            }
         }
         return this._write(data, opts);
     }
