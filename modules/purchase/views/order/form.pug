@@ -86,6 +86,9 @@ block main
               .tab-content
                 #kt_tabs_1.tab-pane.active(role='tabpanel')
                   .form-group
+                    label Mã tham chiếu
+                    input.form-control(v-model="model.reference")
+                  .form-group
                     label Chủ hàng
                     model-select(model="wh.storer", v-model="model.owner", label="name", default="only")
                   .form-group

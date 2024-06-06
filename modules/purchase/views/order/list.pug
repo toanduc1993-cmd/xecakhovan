@@ -63,6 +63,7 @@ block main
                             input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
                             span
                         th(v-show="setting.columns.code !== false", is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
+                        th Mã tham chiếu
                         th(v-show="setting.columns.owner !== false", ) Chủ hàng 
                         th(v-show="setting.columns.owner !== false", ) Nhà cung cấp
                         th(is="sorting-cell", title="PTTT", field="payment_method", @sorting="data.sort")
@@ -87,6 +88,7 @@ block main
                             span
                         td(v-show="setting.columns.code !== false")
                           a(:href="url(item)") {{item.code}}
+                        td {{item.reference}}
                         td(v-show="setting.columns.owner !== false") {{item.owner_name}}
                         td(v-show="setting.columns.owner !== false") {{item.supplier_name}}
                         td() {{item.payment_method_text}}
