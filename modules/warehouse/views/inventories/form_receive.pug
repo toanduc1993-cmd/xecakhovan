@@ -882,7 +882,7 @@ block script
           $('#dl_history').modal('show');
         },
         add_blank(){
-          this.model.lines.push({price: 0, selected: false, status: 1});
+          this.model.lines.push({price: 0, selected: false, status: 1, location: '', receive_date: ''});
         },
         async line_delete(){                     
          var lines = this.model.lines.filter(l => l.selected && l.id);
