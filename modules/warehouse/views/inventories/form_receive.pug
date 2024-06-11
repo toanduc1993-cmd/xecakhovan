@@ -52,7 +52,16 @@ block subheader
               //-     i.kt-nav__link-icon.fa.fa-barcode
               //-     span.kt-nav__link-text Barcode
               li.kt-nav__item
+                a.kt-nav__link(href='#', @click="copy_location")
+                  i.kt-nav__link-icon.flaticon2-copy
+                  span.kt-nav__link-text Nhân bản vị trí sang dòng khác
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="copy_receive_date")
+                  i.kt-nav__link-icon.flaticon2-copy
+                  span.kt-nav__link-text Nhân bản ngày nhận thực tế
+              li.kt-nav__item
                 a.kt-nav__link(href='#', @click="push_btcom_v3")
+                  i.kt-nav__link-icon.flaticon-refresh
                   span.kt-nav__link-text Đẩy sang v3
               li.kt-nav__item
                 a.kt-nav__link(href='#', @click="line_cancel")
@@ -669,6 +678,19 @@ block script
         },
         _check_inventory(warehouse, product){
           return this.$http.post(resources.EXECUTE, {model: 'wh.inventory', method: 'get_instock', args: [warehouse, product, true]})
+        },
+        copy_location(){
+          let selected = this.model.lines.find(l => l.selected);
+          let vm = this;
+          for(let line of this.model.lines.filter(l => !l.selected && !l.location)){
+            line.location = selected.location;
+          }
+        },
+        copy_receive_date(){
+          let selected = this.model.lines.find(l => l.selected);
+          for(let line of this.model.lines.filter(l => !l.selected && !l.receive_date)){
+            line.receive_date = selected.receive_date;
+          }
         },
         auto_select_location(){
           //can only work with line that has base_unit

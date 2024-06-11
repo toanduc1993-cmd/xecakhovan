@@ -62,6 +62,14 @@ block subheader
                   i.kt-nav__link-icon.fa.fa-ban
                   span.kt-nav__link-text Hủy dòng đã chọn
               li.kt-nav__item
+                a.kt-nav__link(href='#', @click="copy_location")
+                  i.kt-nav__link-icon.flaticon2-copy
+                  span.kt-nav__link-text Nhân bản vị trí sang dòng khác
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="copy_ship_date")
+                  i.kt-nav__link-icon.flaticon2-copy
+                  span.kt-nav__link-text Nhân bản ngày xuất/nhận
+              li.kt-nav__item
                 a.kt-nav__link(href='#', @click="remove")
                   i.kt-nav__link-icon.flaticon2-trash
                   span.kt-nav__link-text Delete
@@ -966,6 +974,22 @@ block script
           delete copy.id;
           copy.selected = false;
           this.model.lines.push(copy);
+        },
+        copy_location(){
+          let selected = this.model.lines.find(l => l.selected);
+          let vm = this;
+          for(let line of this.model.lines.filter(l => !l.selected && !l.loc_from)){
+            line.loc_from = selected.loc_from;
+          }
+        },
+        copy_ship_date(){
+          let selected = this.model.lines.find(l => l.selected);
+          for(let line of this.model.lines.filter(l => !l.selected && !l.ship_date)){
+            line.ship_date = selected.ship_date;
+          }
+          for(let line of this.model.lines.filter(l => !l.selected && !l.receive_date)){
+            line.receive_date = selected.receive_date;
+          }
         },
         product_change(product){
           //dont know what line changed :(
