@@ -156,7 +156,7 @@ const root = {
                     if (!client.should_update(order)){
                         return true;
                     }
-                    db.app.logger.debug({id: order.id, status: order.status}, 'update dms order status');
+                    db.app.logger.info({id: order.id, status: order.status}, 'update dms order status');
                     let res = await client.update_purchase_order_status(order);
                     if (!res.status){
                         db.app.logger.error(res, 'failed to update dms order');
@@ -287,7 +287,7 @@ const root = {
                     attempts: 3,
                     jobId: `update-dms-order-${data.id}:${order.status}`,
                     removeOnComplete: {
-                        age: 60, //giu 1 phut
+                        age: 3, //giu 3 giây
                     },
                     removeOnFail: true,
                 });
