@@ -10,6 +10,7 @@ class WhReport extends Model {
             product: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'product'}, label: 'Sản phẩm'},
             instock: {datatype: DATATYPES.DECIMAL, label: 'Tồn kho'},
             sale: {datatype: DATATYPES.DECIMAL, label: 'Số bán hàng'},
+            ism: {datatype: DATATYPES.DECIMAL, label: "Invert month of sale", computed: true, sql: "SUM(sale)/SUM(instock)"},
         }, db);
         this.name = 'wh.report.001';
     }
