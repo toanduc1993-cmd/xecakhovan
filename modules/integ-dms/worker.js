@@ -252,13 +252,8 @@ const root = {
                             }else{
                                 order.status = Order.STATUS.ISSUED_PARTLY;
                             }
-                            inv.meta.sync_to_dms = true;
-                            await Inv._write({
-                                id: inv.id,
-                                meta: inv.meta
-                            })
                             //tao job
-                            db.addJob(InvQueue, {
+                            const job = db.addJob(InvQueue, {
                                 order_meta: order.meta,
                                 id: order.id,
                                 order_status: order.status,
@@ -270,6 +265,12 @@ const root = {
                                     age: 260, //giu 1 phut
                                 },
                                 removeOnFail: true,
+                            });
+                            db.app.logger.info({job, meta: order.meta}, 'inv job created');
+                            inv.meta.sync_to_dms = true;
+                            await Inv._write({
+                                id: inv.id,
+                                meta: inv.meta
                             });
                         }
                     }
