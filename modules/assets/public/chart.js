@@ -173,7 +173,7 @@ async function fetch_report_data(com, config){
     for (let row of raw) {
         let seri_label = config.label;
         if (config.seri){
-            seri_label = row[config.seri];
+            seri_label = row[config.seri] || config.label;
         }
         if (!series[seri_label]){
             series[seri_label] = {
@@ -304,7 +304,7 @@ Vue.component('chart-plot', {
                     show: true,
                     content: (a, b, c) => {
                         return (
-                            (a ? a + ": " : "") +"<strong>" + c.toLocaleString() + "</strong><br/> %x"
+                            "%s: <strong>" + c.toLocaleString() + "</strong><br/> %x"
                         );
                     },
                 },
