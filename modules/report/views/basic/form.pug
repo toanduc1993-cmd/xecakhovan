@@ -129,7 +129,7 @@ block main
                           label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                             input(type="checkbox", v-model="item.selected")
                             span
-                        td(v-for="f in display_fields", :class="col_class(item, f)") {{print_field(item, f)}}
+                        td(v-for="f in display_fields", :class="col_class(item, f)", :style="cell_style(item, f)") {{print_field(item, f)}}
                       tr(v-if="data.meta.summary").table-warning.kt-font-bold
                         td Sum
                         td(v-for="f in display_fields").text-right {{print_summary(data.meta.summary, f)}}
@@ -139,7 +139,7 @@ block main
                         th(v-for="c in headers", :class="col_class(data.items[0], c)", :rowspan="c.rowspan", :colspan="c.colspan") {{c.label}}
                     tbody
                       tr(v-for="item in data.items")
-                        td(v-for="f in data.meta.columns", :class="col_class(item, f)") {{print_field(item, f)}}
+                        td(v-for="f in data.meta.columns", :class="col_class(item, f)", :style="cell_style(item, f)") {{print_field(item, f)}}
                       
 
   #dlfield.modal(data-backdrop='static', aria-hidden='false')
@@ -501,6 +501,12 @@ block script
             return numeral(val).format('0,0');
           }
           return "";
+        },
+        cell_style(item, field){
+          if (item._style && item._style[field.as]){
+            return item._style[field.as];
+          }
+          return {};
         },
         col_class(item, field){
           let cls = {};

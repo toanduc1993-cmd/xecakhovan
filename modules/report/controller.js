@@ -45,6 +45,9 @@ function pivot(data, report){
         if (!pivot_data[key]){
             pivot_data[key] = item;
         }
+        if (item._style){
+            pivot_data[key]._style = Object.assign(pivot_data[key]._style, item._style);
+        }
         for(let i=0; i< pivot.group_by.length; i++){
             let values = headers[i];
             if (!values.find(h => h.label == item[pivot.group_by[i]])){
