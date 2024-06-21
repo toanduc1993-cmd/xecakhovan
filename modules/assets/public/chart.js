@@ -137,6 +137,7 @@ async function fetch_data(com){
                 report: com.report,
                 seri: com.seri,
                 label: com.seri,
+                domains: com.config.domains,
             }
         ]
     }
