@@ -305,6 +305,12 @@ ctrl.exportFile = async function(req, res, next){
                 console.log(error)
             }
         }
+
+        if (report && report.meta && report.meta.pivot){
+            const pi = pivot(items, report);
+            items = pi.data;
+        }
+
         if (data.format && data.format != 'csv'){
             const Print = req.db.getModel("res.printable", {user: {admin: true}});
             let filename = report.name;
