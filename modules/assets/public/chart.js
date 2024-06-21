@@ -304,7 +304,7 @@ Vue.component('chart-plot', {
                     show: true,
                     content: (a, b, c) => {
                         return (
-                            "<strong>" + c.toLocaleString() + "</strong> - " + a + " <br/> %x"
+                            (a ? a + ": " : "") +"<strong>" + c.toLocaleString() + "</strong><br/> %x"
                         );
                     },
                 },
