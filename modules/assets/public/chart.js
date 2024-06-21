@@ -84,7 +84,8 @@ Vue.component('chart-pie', {
         async load_data() {
             if (this.busy) return;
             this.busy = true;
-            let domains = this.domains;
+            let d = Array.isArray(this.config.domains) ? this.config.domains : [];
+            let domains = d.concat(this.domains);
             this.$http.post(Route.url('rp-data'), {
                 report_id: this.report,
                 fetchall: true,
@@ -152,10 +153,11 @@ async function fetch_report_data(com, config){
     if (config.cached[config.report]){
         raw = config.cached[config.report];
     }else{
+        const d = Array.isArray(config.domains) ? config.domains : [];
         let res = await com.$http.post(Route.url('rp-data'), {
             report_id: config.report,
             fetchall: true,
-            domains: com.domains,
+            domains: d.concat(com.domains),
             options: {
                 dates_start: com.dates_start,
                 dates_end: com.dates_end,
@@ -432,7 +434,8 @@ Vue.component('chart-number', {
             
         },
         load_report_data(from, to){
-            let domains = this.domains;
+            const d = Array.isArray(this.config.domains) ? this.config.domains : [];
+            let domains = d.concat(this.domains);
             return this.$http.post(Route.url('rp-data'), {
                 report_id: this.report,
                 fetchall: true,
