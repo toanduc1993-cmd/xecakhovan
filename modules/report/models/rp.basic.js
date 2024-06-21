@@ -22,6 +22,7 @@ class PurchaseTpOrder extends Model {
             read_options: {datatype: DATATYPES.JSON, label: "Read Options"},
             roles: {datatype: DATATYPES.ARRAY_INT, label: "Roles"},
             script: {datatype: DATATYPES.TEXT, label: "Script"},
+            meta: {datatype: DATATYPES.JSONB, label: "Meta"},
         }, db);
     }
 

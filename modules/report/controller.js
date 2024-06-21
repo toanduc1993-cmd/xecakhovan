@@ -34,6 +34,107 @@ ctrl.import = async function(req, res, next){
     }
 }
 
+function pivot(data, report){
+    let pivot_data = {};
+    let items = data;
+    const pivot = report.meta.pivot;
+    const headers = pivot.group_by.map(t => []);
+    for(let item of items){
+        //TODO: can be composed key
+        let key = item[pivot.key];
+        if (!pivot_data[key]){
+            pivot_data[key] = item;
+        }
+        for(let i=0; i< pivot.group_by.length; i++){
+            let values = headers[i];
+            if (!values.find(h => h.label == item[pivot.group_by[i]])){
+                values.push({
+                    label: item[pivot.group_by[i]], 
+                    rowspan: 1, 
+                    colspan: pivot.values.length
+                });
+            }
+        }
+        let group_key = pivot.group_by.map(k => item[k]).join(";");
+        for(let v of pivot.values){
+            if (!pivot_data[key][group_key+v]){
+                pivot_data[key][group_key+v] = item[v];
+            }else{
+                if (isNaN(item[v]) || isNaN(pivot_data[key][group_key+v])){
+                    continue;
+                }
+                pivot_data[key][group_key+v] = parseFloat(pivot_data[key][group_key+v]) + parseFloat(item[v]);
+            }
+        }
+    }
+   
+    //cal row span.
+    let _colspan = pivot.values.length;
+    for(let i=headers.length-1; i>=0; i--){
+        for(let header of headers[i]){
+            header.colspan = _colspan;
+        }
+        _colspan = _colspan * headers[i].length;
+    }
+
+    let keys = []
+    function build(i, pre){
+        for(let h of headers[i]){
+            let val = [pre, h.label].filter(p => p).join(';');
+            if (i+1 < headers.length){
+                build(i+1, val);
+            }else{
+                keys.push(val);
+            }
+        }
+    }
+    build(0, null);
+
+    let repeat = headers[0].length;
+    for(let i=1; i<headers.length; i++){
+        let start = headers[i].splice(0)
+        for(let r=0; r<repeat; r++){
+            headers[i] = headers[i].concat(start);
+        }
+        repeat = headers[i].length;
+    }
+    let values = [];
+    for(let k of keys){
+        for(let v of pivot.values){
+            let f = report.fields.find(c => c.as == v);
+            values.push({
+                label: f.label, 
+                format: f.format,
+                as: k+v,
+                colspan: 1, rowspan: 1
+            });
+        }
+    }
+    headers.push(values);
+    headers[0] = report.fields.filter(f => pivot.columns.includes(f.as)).map(f => { 
+        return {label: f.label, rowspan: pivot.group_by.length + 1, colspan: 1}
+    }).concat(headers[0]);
+
+    items = Object.values(pivot_data);
+
+    const cols = pivot.columns.map(c => {
+        let f = report.fields.find(ff => ff.as == c);
+        return {
+            as: c,
+            format: f.format,
+        };
+    })
+    count = items.length;
+    return {
+        data: items,
+        meta: {
+            headers,
+            columns: cols.concat(values),
+            total: parseInt(count),
+        }
+    };
+}
+
 ctrl.getData = async function(req, res, next){
     try {
         req.required(_actions.VIEW);
@@ -82,6 +183,10 @@ ctrl.getData = async function(req, res, next){
             }
         }
         let summary = data.options.summary;
+
+        if (report && report.meta && report.meta.pivot){
+            data.fetchall = true;
+        }
 
         if (!data.fetchall) {
             if (data.page && data.page > 0) {
@@ -134,6 +239,11 @@ ctrl.getData = async function(req, res, next){
             } catch (error) {
                 console.log(error)
             }
+        }
+
+        //pivot. beta.
+        if (report && report.meta && report.meta.pivot){
+            return res.json(pivot(items, report));
         }
 
         res.json({

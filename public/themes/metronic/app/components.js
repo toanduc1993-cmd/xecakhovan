@@ -1159,7 +1159,7 @@ Vue.component("datasource", {
   },
   computed: {
     display_items: function(){
-      if (!this.options_.client_paging){
+      if (!this.options.client_paging){
         return this.items;
       }
       let skip = (this.paging.page - 1) * this.paging.perpage;
