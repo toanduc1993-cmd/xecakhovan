@@ -1174,7 +1174,7 @@ Vue.component("datasource", {
   },
   methods: {
     sort: function(e){
-      if (!this.options_.client_paging){
+      if (!this.options.client_paging){
         if (e.direction != 'none'){
           if (Array.isArray(e.field)){
             this.options.orderBy = e.field.slice();
@@ -1291,7 +1291,7 @@ Vue.component("datasource", {
       }
     },
     page_change: function(){
-      if (!this.options_.client_paging){
+      if (!this.options.client_paging){
         this.read();
       }
     },
