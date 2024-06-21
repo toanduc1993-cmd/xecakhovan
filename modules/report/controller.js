@@ -124,6 +124,14 @@ function pivot(data, report){
             format: f.format,
         };
     })
+
+    //đảm bảo dòng đầu tiên có dữ liệu của tất cả các trường.
+    for(let v of values){
+        if (!items[0][v.as]){
+            items[0][v.as] = null;
+        }
+    }
+
     count = items.length;
     return {
         data: items,
