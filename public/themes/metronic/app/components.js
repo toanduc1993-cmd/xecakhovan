@@ -1159,11 +1159,14 @@ Vue.component("datasource", {
   },
   computed: {
     display_items: function(){
-      if (!this.options.client_paging){
+      if (!this.client_paging){
         return this.items;
       }
       let skip = (this.paging.page - 1) * this.paging.perpage;
       return this.items.slice(skip, skip + this.paging.perpage);
+    },
+    client_paging: function(){
+      return this.options && this.options.client_paging;
     }
   },
   mounted: function(){
@@ -1174,7 +1177,7 @@ Vue.component("datasource", {
   },
   methods: {
     sort: function(e){
-      if (!this.options.client_paging){
+      if (!this.client_paging){
         if (e.direction != 'none'){
           if (Array.isArray(e.field)){
             this.options.orderBy = e.field.slice();
