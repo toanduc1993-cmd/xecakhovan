@@ -517,6 +517,9 @@ block script
           })
         },
         _save: async function(){
+          if (!this.model.carrier){
+            return toastr.error("Chưa chọn đơn vị vận chuyển");
+          }
           //remove empty line
           this.model.lines = this.model.lines.filter(l => l.product && l.quantity);
           if (this.busy) return;

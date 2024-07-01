@@ -25,7 +25,7 @@ class TpOrder extends Model {
             receiver_phone: {datatype: DATATYPES.SHORT_STRING, label: 'SĐT người nhận', required: true},
             owner: {datatype: DATATYPES.INTEGER, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
             product_value: {datatype: DATATYPES.FLOAT, label: "Giá trị hàng hóa", default: 0},
-            carrier: {datatype: DATATYPES.INTEGER, label:'Đơn vị vận chuyển', required: true, relationship: {model: 'tp.carrier'}},
+            carrier: {datatype: DATATYPES.INTEGER, label:'Đơn vị vận chuyển', relationship: {model: 'tp.carrier'}},
             carrier_info: {datatype: DATATYPES.JSONB, label: 'Thông tin vận chuyển'},
         }, db)
 
