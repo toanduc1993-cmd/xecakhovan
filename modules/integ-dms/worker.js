@@ -285,7 +285,7 @@ const root = {
                 const Order = db.getModel('sale.order', {user: {username: 'system', admin: true}});
                 let order = await Order.findById(data.id);
                 db.addJob(OrderQueue, data, {
-                    attempts: 3,
+                    attempts: 6,
                     jobId: `update-dms-order-${data.id}:${order.status}`,
                     removeOnComplete: {
                         age: 3, //giu 3 giây
@@ -297,7 +297,7 @@ const root = {
 
         async function on_customer_update(data){
             db.addJob(CustomerQueue, {id: data.id}, {
-                attempts: 3,
+                attempts: 6,
                 jobId: `dms-customer-sync-${data.id}`,
                 removeOnComplete: true,
                 removeOnFail: true,
@@ -307,7 +307,7 @@ const root = {
             const Map = db.getModel('dms.product');
             await Map.check_unit(data.id);
             db.addJob(ProductQueue, {id: data.id}, {
-                attempts: 3,
+                attempts: 6,
                 jobId: `dms-product-sync-${data.id}`,
                 removeOnComplete: true,
                 removeOnFail: true,
