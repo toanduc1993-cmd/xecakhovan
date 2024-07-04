@@ -508,9 +508,16 @@ class WhInventory extends Model {
         if (line._approved <= 0 || isNaN(line._approved)){
             throw new Error('Không thể chọn số lượng nhỏ hơn hoặc bằng 0');
         }
-        if (line.ship_date && !this._user_can(auth.INV_SELECT_DATE)){
-            throw new Error('Bạn không được phép chọn ngày xuất');
-        }
+        if (line.ship_date){
+            if (!this._user_can(auth.INV_SELECT_DATE)){
+                throw new Error('Bạn không được phép chọn ngày xuất');
+            }
+            if (moment(line.ship_date).isAfter(moment())){
+                throw new Error("Không được chọn ngày tương lai");
+            }
+        }   
+
+
         let receiving_unit = await Unit.findById(line.unit);
         let receiving_qty = Unit.to_base_quantity(receiving_unit, line._approved);
         if (receiving_qty > _line.qty_base){
@@ -1232,8 +1239,13 @@ class WhInventory extends Model {
             if (_line.inventory != id){
                 throw new Error('Invalid operation data');
             }
-            if (line.receive_date && !this._user_can(auth.INV_SELECT_DATE)){
-                throw new Error('Bạn không được phép chọn ngày nhập');
+            if (line.receive_date){
+                if (!this._user_can(auth.INV_SELECT_DATE)){
+                    throw new Error('Bạn không được phép chọn ngày nhập');
+                }
+                if (moment(line.receive_date).isAfter(moment())){
+                    throw new Error("Không được chọn ngày trong tương lai");
+                }
             }
             if(!_line.product_inv_receivable && inv.operation !== this.operations.INTERNAL.id){
                 throw new Error(`Sản phẩm ${_line.product_code}.${_line.product_name} không được phép nhập kho`);
