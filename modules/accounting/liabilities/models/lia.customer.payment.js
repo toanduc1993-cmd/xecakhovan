@@ -44,7 +44,9 @@ class LiaFundTransfer extends Model {
         if (!domains){
             domains = [];
         }
-        domains.unshift(['deleted', '=', false]);
+        if (!domains.find(d => d[0].indexOf('deleted'))){
+            domains.unshift(['deleted', '=', false]);
+        }
         return this._search(domains, opts);
     }
     async write(args, options){

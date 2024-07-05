@@ -30,6 +30,10 @@ const status = {
         20: { text: 'Đã xác nhận', update: true, split: true, prepaid: true},
         30: { text: 'Đã duyệt', payment: true, prepaid: true},
         31: { text: 'Đã tách', payment: true, prepaid: true},
+        /**
+         * Đã yêu cầu xk thì không được đặt cọc, vì khi tạo ycxk thì sẽ lấy tiền
+         * đã đặt cọc để trừ công nợ.
+         */
         32: { text: 'Đã yêu cầu XK', payment: true, prepaid: false},
         40: { text: 'Đã xuất một phần', payment: true, can_return: true},
         50: { text: 'Đã xuất kho', payment: true, can_return: true},
