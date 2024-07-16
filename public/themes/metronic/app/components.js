@@ -1554,6 +1554,7 @@ Vue.component("daterange", {
       direction: KTUtil.isRTL(),
       startDate: this.start,
       endDate: this.end,
+      showDropdowns: true,
       opens: this.placement,
       locale: {
         applyLabel: 'Chọn',
