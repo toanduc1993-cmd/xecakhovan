@@ -164,7 +164,8 @@ block script
         edit: function(item){
           //location.href = "?id=" + item.id;
           this.$http.post('#{url("common-model-read")}', {model: this.modelId, id: item.id}).then(function(res){
-            this.modal._config = JSON.parse(res.body.data.config);
+            this.modal._config = typeof res.body.data.config == 'string' ? JSON.parse(res.body.data.config) : res.body.data.config;
+            res.body.data.config = JSON.stringify(this.modal._config, null, '    ');
             this.modal.form = res.body.data;
             this.modal.title = "Cập nhật: " + this.modal.form.id;
             $('#form_modal').modal('show');
@@ -201,8 +202,6 @@ block script
           if (this.busy) return;
           this.busy = true;
           var vm = this;
-          console.log(typeof vm.modal.form.config, vm.modal.form.config)
-          //TODO: only update what changes
           this.$http.post('#{url("common-model-write")}', {
             model:  vm.modelId,
             args: vm.modal.form

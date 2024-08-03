@@ -383,6 +383,183 @@ const btcom = {
     }
 }
 
+const nhanhvn = {
+    command: 'nhanhvn',
+    desc: 'NhanhVN utils',
+    builder: yargs => {
+        yargs.option('address', { type: 'boolean'})
+        .option('provider', {type: 'string'})
+        .option('dir', {type: 'string'})
+        .option('map-address', { type: 'boolean'})
+            
+    },
+    handler: async (argv) => {
+        argv._handled = true
+        try {
+            //load model in modules.
+            const path = require('path'), fs = require('fs');
+            let modules = app.config.modules;
+            for (let module of modules) {
+                let _path = path.join("../modules", module);
+                let _module = require(_path)
+                if (_module.models) {
+                    for (let file of _module.models) {
+                        let _model = require(path.join(_path, 'models', file));
+                        app.db.register(file, _model);
+                    }
+
+                }
+            }
+            let remains = argv._.slice(1);
+            if (argv.address){
+                //dong bo address.
+                const ServiceProvider = app.db.getModel('sys.service.provider');
+                let client = await ServiceProvider.get_provider(argv.provider);
+                //CITY/DISTRICT/WARD
+                const cities = await client.get_location({type: 'CITY'});
+                const fs = require('fs');
+                fs.writeFileSync(path.join(argv.dir, 'nhanhvn-city.json'), JSON.stringify(cities));
+                let districts = [];
+                for(let city of cities){
+                    const district = await client.get_location({type: 'DISTRICT', parentId: city.id});
+                    districts = districts.concat(district);
+                }
+                fs.writeFileSync(path.join(argv.dir, 'nhanhvn-districts.json'), JSON.stringify(districts));
+                let wards = [];
+                for(let d of districts){
+                    const ward = await client.get_location({type: 'WARD', parentId: d.id});
+                    wards = wards.concat(ward);
+                }
+                fs.writeFileSync(path.join(argv.dir,'nhanhvn-ward.json'), JSON.stringify(wards));
+            }
+            if (argv.mapAddress){
+                const nhanh_city = require(path.join(argv.dir,'nhanhvn-city.json'));
+                const nhanh_district = require(path.join(argv.dir,'nhanhvn-districts.json'));
+                const nhanh_ward = require(path.join(argv.dir,'nhanhvn-ward.json'));
+
+                const AddressEntity = app.db.getModel('res.address.entity');
+                const ll_city = await AddressEntity.search([['parent', '=', 'NULL']]);
+                const ll_all = await AddressEntity.search([['country', '=', 'vnm']]);
+                const map_city_name = {
+                    'Hoà Bình': 'Hòa Bình',
+                    'Bắc Kạn': 'Bắc Cạn',
+                    'Đắk Nông': 'Đắc Nông'
+                }
+                let not_found = 0;
+                for(let city of ll_city){
+                    if (city.name == 'Không có') continue;
+                    if (map_city_name[city.name]){
+                        city.name = map_city_name[city.name];
+                    }
+                    let c = nhanh_city.find(i => i.name == city.name);
+                    if (c){
+                        city.nhanh_id = c.id;
+                        c.lilog_id = city.id;
+                    }else{
+                        not_found++;
+                        console.log("no city found", city);
+                    }
+                }
+                if (not_found > 0){
+                    return;
+                }
+                function nfd(str){
+                    return str.normalize("NFD").replace(/[\u0300-\u036f\s]/g, "").toLowerCase();
+                }
+                const dmap = {
+                    'Thành Phố Từ Sơn': 'Thị xã Từ Sơn',
+                    'Thị Xã Hoài Nhơn': 'Huyện Hoài Nhơn',
+                    'Thị Xã Chơn Thành': 'Huyện Chơn Thành',
+                    'Huyện Phú Quý': 'Huyện Phú Quí',
+                    'Huyện Quảng Uyên': 'Huyện Quảng Hòa',
+                    'Huyện Thông Nông': 'Huyện Hà Quảng',
+                    'Huyện Trà Lĩnh': 'Huyện Quảng Hòa', //trà lĩnh đã giải thể.
+                    'Huyện Phục Hòa': 'Huyện Quảng Hòa',
+                    "Huyện Ia H'Drai": "Huyện Ia H' Drai",
+                    "Thị xã Đông Hòa": "Huyện Đông Hòa",
+                    "Huyện Tây Trà": "Huyện Trà Bồng",
+                    "Thành Phố Phổ Yên": "Thị xã Phổ Yên",
+                    "Thị xã Nghi Sơn": "Huyện Tĩnh Gia",
+                    "Huyện Vũng Liêm": "Huyện  Vũng Liêm",
+                    "Huyện Krông Pắk": "Huyện Krông Pắc",
+                    "Huyện Cư Mgar": "Huyện Cư M'gar",
+                }
+                //Huyện Kỳ Sơn => về nghệ an
+                for(let district of nhanh_district){
+                    if ([920].includes(district.id)){
+                        continue;
+                    }
+                    //tim lilog_id.
+                    const city = nhanh_city.find(i => i.id == district.cityLocationId);
+                    if (district.name.includes('Huyện đảo')){
+                        district.name = district.name.replace('Huyện đảo', 'Huyện');
+                    }
+                    let ll_districts = ll_all.find(i => i.parent == city.lilog_id && i.name.toLowerCase() == district.name.toLowerCase());
+                    if (!ll_districts){
+                        if (dmap[district.name]){
+                            district.name = dmap[district.name];
+                        }
+                        ll_districts = ll_all.find(i => i.parent == city.lilog_id && nfd(i.name) == nfd(district.name));
+                    }
+                    if (!ll_districts){
+                        district.name = district.name.replace('Quý', 'Quí')
+                                                     .replace('Thị Xã', 'Huyện')
+                        ll_districts = ll_all.find(i => i.parent == city.lilog_id && nfd(i.name) == nfd(district.name));
+                    }
+                    if (ll_districts){
+                        district.lilog_id = ll_districts.id;
+                    }else{
+                        not_found++;
+                        console.log("not found", district.name, district.id, city.lilog_id, not_found)
+                    }
+                }
+                if (not_found > 0){
+                    return;
+                }
+                const wmap = {
+                    'Phường 1': 'Phường I',
+                    'Phường 3': 'Phường III',
+                    'Phường 4': 'Phường IV',
+                    'Phường 5': 'Phường V',
+                    'Phường 7': 'Phường VII',
+                    'Xã Thụy Phú': 'Xã Nam Tiến'
+                }
+                const Map = app.db.getModel('nhanhvn.location');
+                for(let ward of nhanh_ward){
+                    if ([2462].includes(ward.id)){
+                        continue;
+                    }
+                    const district = nhanh_district.find(i => i.id == ward.districtId);
+                    let ll_ward = ll_all.find(i => i.parent == district.lilog_id && nfd(i.name) == nfd(ward.name));
+                    if (!ll_ward){
+                        if (wmap[ward.name]){
+                            ward.name = wmap[ward.name];
+                        }
+                        ll_ward = ll_all.find(i => i.parent == district.lilog_id && nfd(i.name) == nfd(ward.name));
+                    }
+                    if (ll_ward){
+                        ward.lilog_id = ll_ward.id;
+                        await Map.write({
+                            id: ward.id,
+                            lilog_entity_id: ward.lilog_id
+                        });
+                    }else{
+                        not_found++;
+                        wmap[ward.name] = '';
+                        const city = nhanh_city.find(i => i.id == district.cityLocationId);
+                        //console.log('Not found', ward.name, ward.id, district.lilog_id, not_found, district.name, city.name)
+                    }
+                }
+                //console.log(nhanh_city);
+            }
+        } catch (e) {
+            console.error(e);
+            process.exit(1);
+        }
+        process.exit(0);
+    }
+}
+
 async function init() {
     try {
         app.auth = new Auth(app, app.config.security);
@@ -398,6 +575,7 @@ async function init() {
             .command(database)
             .command(install)
             .command(btcom)
+            .command(nhanhvn)
             .help()
             .wrap(null)
             .argv

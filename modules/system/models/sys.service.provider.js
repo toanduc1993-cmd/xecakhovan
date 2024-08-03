@@ -57,7 +57,8 @@ class SysServiceProvider extends Model {
     }
     async write(args, options){
         if (args.config){
-            args.config = this.cipher(JSON.stringify(args.config));
+            let raw = typeof args.config == 'string' ? args.config : JSON.stringify(args.config);
+            args.config = this.cipher(raw);
         }
         let rs = await super.write(args, options);
         this._publish_change(rs);
@@ -87,7 +88,7 @@ class SysServiceProvider extends Model {
         try {
             if (!_provider_instances[id] || force){
                 let provider = await this.findById(id);
-                let config = JSON.parse(provider.config)
+                let config = typeof provider.config == 'string' ? JSON.parse(provider.config) : provider.config;
                 config.logger = this.log;
                 config.db = this.db;
                 _provider_instances[id] = Providers.create(provider.provider_class, config);
