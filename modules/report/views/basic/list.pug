@@ -45,6 +45,7 @@ block main
                         th Id
                         th Group
                         th Name
+                        th Mô tả
                     tbody
                       tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
                         td 
@@ -55,6 +56,7 @@ block main
                         td {{item.group_label}}
                         td 
                           a(:href="url(item)") {{item.name}}
+                        td {{item.description}}
                  
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
@@ -102,7 +104,7 @@ block script
       data: {
         busy: false,
         options: {
-          fields: ["id", "name", "group_label"],
+          fields: ["id", "name", "group_label", "description"],
           orderBy: ['group_label', 'display_index', 'asc']
         },
         domains: [],

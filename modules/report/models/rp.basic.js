@@ -23,6 +23,7 @@ class PurchaseTpOrder extends Model {
             roles: {datatype: DATATYPES.ARRAY_INT, label: "Roles"},
             script: {datatype: DATATYPES.TEXT, label: "Script"},
             meta: {datatype: DATATYPES.JSONB, label: "Meta"},
+            description: {datatype: DATATYPES.TEXT, label: "Mô tả"},
         }, db);
     }
 
