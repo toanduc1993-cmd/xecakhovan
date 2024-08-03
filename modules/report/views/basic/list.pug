@@ -7,7 +7,7 @@ block subheader
     .kt-subheader__main
       a.btn.btn-label-success.btn-bold(href=url('rp-get', {folder: 'basic', file: 'form'}))
         | Thêm
-
+      search-box(model=modelId, v-model="domains", :search-fields='["name", "group_label"]')
 block main
   .row(v-cloak)
     div(v-for="w in visuals", :class="w.size")
@@ -25,37 +25,36 @@ block main
               :style="style(w)")
   .row
     .col-md-12
-      each group in groups
-        .kt-portlet
-          .kt-portlet__head
-            .kt-portlet__head-label
-              h3.kt-portlet__head-title #{group}
-            .kt-portlet__head-toolbar 
-              .kt-portlet__head-actions
-          .kt-portlet__body
-            .kt-section
-              .kt-section__content
-                .row
-                  .col(v-for="item in rplist(items, '"+group+"')")
-                    a.kt-app-grid(:href="url(item)")
-                      .kt-app__icon
-                        i(class='fa fa-chart-bar')
-                      .kt-app__name {{item.name}}
-      .kt-portlet
+      .kt-portlet#table_main
         .kt-portlet__head
           .kt-portlet__head-label
-            h3.kt-portlet__head-title #{group || 'Báo cáo khác'}
-          .kt-portlet__head-toolbar 
-            .kt-portlet__head-actions
-        .kt-portlet__body
+            h3.kt-portlet__head-title #{title}
+          
+        .kt-portlet__body.kt-portlet__body--fit
           .kt-section
-            .kt-section__content
-              .row
-                .col(v-for="item in rplist(items, null)")
-                  a.kt-app-grid(:href="url(item)")
-                    .kt-app__icon
-                      i(class='fa fa-chart-bar')
-                    .kt-app__name {{item.name}}
+            .kt-section__content.my-datatable.table-responsive
+              datasource(model=modelId, :domains="domains", ref="datasource", :options="options")
+                template(v-slot:default="data")
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th(width="50px")
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
+                            span
+                        th Id
+                        th Group
+                        th Name
+                    tbody
+                      tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                        td 
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="item.selected")
+                            span
+                        td {{item.id}}
+                        td {{item.group_label}}
+                        td 
+                          a(:href="url(item)") {{item.name}}
                  
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
@@ -103,7 +102,8 @@ block script
       data: {
         busy: false,
         options: {
-          orderBy: 'display_index ASC'
+          fields: ["id", "name", "group_label"],
+          orderBy: ['group_label', 'display_index', 'asc']
         },
         domains: [],
         modelId: '#{modelId}',
@@ -121,7 +121,6 @@ block script
         const urlParams = new URLSearchParams(window.location.search);
       },
       mounted: function(){
-        this.search();
         this.search_visuals();
       },
       methods: {
@@ -149,25 +148,7 @@ block script
           return data.filter(d => d.group_label == group);
         },
         search: function(){
-          if (this.busy) return;
-          this.busy = true;
-          var vm = this;
-          this.$http.post('#{url("common-model-search")}', {
-            model: vm.modelId, 
-            domains: vm.domains, 
-            options: vm.options,
-            perpage: vm.perpage
-          }).then(function(res){
-            vm.allChecked = false;
-            vm.busy = false;
-            vm.items = res.body.data.map(i => {
-              i.selected = false;
-              return i;
-            })
-            vm.total = res.body.meta.total;
-          }, function(res){
-            vm.busy = false;
-          })
+          this.$refs.datasource.read();
         },
         url(item){
           return '#{url("rp-get", {folder: "basic", file: "form"})}?id=' + item.id;
