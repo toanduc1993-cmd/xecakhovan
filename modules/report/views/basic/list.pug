@@ -29,11 +29,17 @@ block main
         .kt-portlet__head
           .kt-portlet__head-label
             h3.kt-portlet__head-title #{title}
-          
+          .kt-portlet__head-toolbar
+            .kt-portlet__head-actions
+              for group in groups
+                button.btn.btn-sm.btn-brand(@click="filter_group", data-group=group) #{group}
+                | &nbsp;
+              button.btn.btn-sm.btn-brand(@click="filter_group", data-group='All') Tất cả
+
         .kt-portlet__body.kt-portlet__body--fit
           .kt-section
             .kt-section__content.my-datatable.table-responsive
-              datasource(model=modelId, :domains="domains", ref="datasource", :options="options")
+              datasource(model=modelId, :domains="report_domains", ref="datasource", :options="options")
                 template(v-slot:default="data")
                   table.table.table-striped.table-hover
                     thead.my-datatable__head
@@ -108,6 +114,7 @@ block script
           orderBy: ['group_label', 'display_index', 'asc']
         },
         domains: [],
+        group: null,
         modelId: '#{modelId}',
         perpage: 1000,
         items: [],
@@ -118,6 +125,13 @@ block script
         },
       },
       computed: {
+        report_domains: function(){
+          if (this.group && this.group != 'All'){
+            return [['group_label', '=', this.group]].concat(this.domains);
+          }else{
+            return this.domains;
+          }
+        }
       },
       created: function(){
         const urlParams = new URLSearchParams(window.location.search);
@@ -151,6 +165,9 @@ block script
         },
         search: function(){
           this.$refs.datasource.read();
+        },
+        filter_group(ev){
+          this.group = ev.target.getAttribute('data-group');
         },
         url(item){
           return '#{url("rp-get", {folder: "basic", file: "form"})}?id=' + item.id;
