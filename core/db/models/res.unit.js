@@ -105,7 +105,7 @@ class ResourceUnit extends Model {
     }
 
     async write(args, options){
-        if (args.id){
+        if (args.id && !this._user_can('sys_manage')){
             throw new UserError("Không được sửa đơn vị tính");
         }
         args.display_name = args.name;
