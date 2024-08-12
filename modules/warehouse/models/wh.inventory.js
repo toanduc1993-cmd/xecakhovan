@@ -933,6 +933,7 @@ class WhInventory extends Model {
         await History.write(history);
         //trong truong hop xuat doi chu hang
         if (inv.type == 24){
+            this.log.info(inv, "tạo phiếu nhập đổi chủ hàng");
             try {
                 opts = opts || {};
                 let inv_receive = {
@@ -966,6 +967,7 @@ class WhInventory extends Model {
                         inv_receive.lines.push(sl);
                     }
                 }
+                this.log.info(inv_receive, "phiếu nhập");
                 //save
                 //lấy instance với context là admin để có thể tạo phiếu và nhận với bất kì kho và chủ hàng nào.
                 //nếu dùng this thì user hiện tại phải có quyền với cả 2 chủ hàng.
@@ -993,6 +995,7 @@ class WhInventory extends Model {
                     })
                 }
             } catch (error) {
+                this.log.error({stack: error.stack, detail: error.message}, 'Lỗi tạo phiếu nhập đổi chủ hàng');
                 this.db.log(this.user.username, 'Lỗi khi tạo phiếu nhập từ chủ hàng khác', 'wh.inventory', {
                     message: error.message,
                     stack: error.stack
