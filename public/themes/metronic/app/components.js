@@ -1294,7 +1294,7 @@ Vue.component("datasource", {
       }
     },
     page_change: function(){
-      if (!this.options.client_paging){
+      if (!this.client_paging){
         this.read();
       }
     },
