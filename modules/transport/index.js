@@ -46,9 +46,29 @@ root.install = async function(db){
  */
 var nav = new NavigationBuilder();
 var rt = new RouteBuilder(root.prefix);
+root.nav = nav;
+root.build_menu = async function(req){
+    //load dynamic menu
+    try {
+        const Report = req.db.getModel('rp.basic');
+        let reports = await Report.search([['group_label', '=', 'Vận đơn']], {orderBy: 'display_index DESC'});
+        let pages = nav.pages.concat(reports.map(r => {
+            return {
+                parent: 'tp-report', text: r.name, id: 'tp-report-' + r.id, url: 'rp-get', params: {
+                    folder: 'basic', 
+                    file: 'form', 
+                    id: r.id,
+                    module: root.id,
+                }, p: p.VIEW
+            }
+        }));
+        return nav.build_pages(pages, req);
+    } catch (error) {
+    }
+}
 root.router.use(core.auth.authenticated);
-root.router.use(function(req, res, next){
-    res.locals.moduleNavigations = nav.build(req);
+root.router.use(async function(req, res, next){
+    res.locals.moduleNavigations = await root.build_menu(req);
     res.locals.moduleName = root.name;
     next();    
 })

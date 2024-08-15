@@ -40,12 +40,29 @@ root.init = function(app){
 /**
  * TODO: navigation are currently shared among all instances
  */
+const path = require('path');
 var nav = new NavigationBuilder();
 var rt = new RouteBuilder(root.prefix);
 root.router.use(core.auth.authenticated);
-root.router.use(function(req, res, next){
-    res.locals.moduleNavigations = nav.build(req);
+root.router.use(async function(req, res, next){
+    //render menu from source module.
     res.locals.moduleName = root.name;
+    if (req.query.module){
+        try {
+            let p = path.join(__dirname, '../', req.query.module);
+            if (fs.existsSync(p)){
+                const mod = require(p);
+                res.locals.moduleNavigations = await mod.build_menu(req);
+                res.locals.moduleName = mod.name;
+            }else{
+                res.locals.moduleNavigations = nav.build(req);        
+            }
+        } catch (error) {
+            res.locals.moduleNavigations = nav.build(req);
+        }
+    }else{
+        res.locals.moduleNavigations = nav.build(req);
+    }
     next();    
 })
 
