@@ -4,6 +4,7 @@ const axios = require('axios');
 async function send_command(token, command, message){
     try {
         if (!token || message.chat_id == '0'){
+            console.log("message cannot be sent", message);
             return;
         }
         const response = await axios.post(`https://api.telegram.org/bot${token}/${command}`, message);
@@ -144,6 +145,9 @@ http://app.liberico.vn/admin/transport/trip/driver-view`,
                 token = await Settings.readStr('sys.telegram.token');
             }
         });
+        db.on('sys.notify-telegram', async function(msg){
+            send_message(token, msg);
+        })
     } catch (error) {
         console.log(error);
     }

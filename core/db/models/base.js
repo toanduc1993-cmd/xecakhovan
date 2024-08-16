@@ -444,7 +444,7 @@ class Model extends EventEmitter {
     async _search(domains, options, extra) {
         let field = this.tableName + '.*';
         options = options || {};
-        if (options.order_by) {
+        if (options.order_by !== undefined) {
             options.orderBy = options.order_by;
         }
         extra = extra || {}
