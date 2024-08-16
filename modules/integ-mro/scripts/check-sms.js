@@ -9,8 +9,8 @@ async function execute(context){
         const logs = await Logs._search([
             ['created_at', '>=', date],
             '|',
-            ['category', '=', 'tp.send-sms.error']
-            ['category', '=', 'tp.send-sms']
+            ['category', '=', 'tp.send-sms.error'],
+            ['category', '=', 'tp.send-sms'],
         ], {
             groupby: 'category',
             orderBy: false
