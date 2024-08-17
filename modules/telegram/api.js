@@ -145,9 +145,9 @@ http://app.liberico.vn/admin/transport/trip/driver-view`,
                 token = await Settings.readStr('sys.telegram.token');
             }
         });
-        db.on('sys.notify-telegram', async function(msg){
-            send_message(token, msg);
-        })
+        db.on('sys.notify-telegram', async (msg) => {
+            await send_message(token, msg);
+        });
     } catch (error) {
         console.log(error);
     }
