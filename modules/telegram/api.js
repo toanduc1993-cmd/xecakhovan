@@ -145,12 +145,17 @@ http://app.liberico.vn/admin/transport/trip/driver-view`,
                 token = await Settings.readStr('sys.telegram.token');
             }
         });
-        db.on('sys.notify-telegram', async (msg) => {
-            await send_message(token, msg);
-        });
     } catch (error) {
         console.log(error);
     }
+}
+
+async function init(app){
+    const Settings = app.db.getModel('res.setting');
+    app.db.on('sys.notify-telegram', async (msg) => {
+        let token = await Settings.readStr('sys.telegram.token');
+        await send_message(token, msg);
+    });
 }
 
 const Jimp = require('jimp');
@@ -397,6 +402,7 @@ const commands = {
 }
 
 var ctrl = {
+    init,
     listen,
     callback: async (req, res, next) => {
         let cat = 'api';

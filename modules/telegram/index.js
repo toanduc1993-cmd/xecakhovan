@@ -9,6 +9,7 @@ var root = {
     name: 'Telegram',
     router: core.Router(),
     init(app){
+        common.init(app);
         //khi chay bang pm2, chi co 1 process hung event.
         if (process.env.NODE_APP_INSTANCE === undefined || process.env.NODE_APP_INSTANCE == '0'){
             common.listen(app.db);
