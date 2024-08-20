@@ -10,9 +10,9 @@ java.asyncOptions = {
 	asyncSuffix: "Async",
 	syncSuffix: "",
 };
-java.classpath.push(__dirname + "/aspose-cells-21.7.jar");
-java.classpath.push(__dirname + "/bcprov-jdk15on-160.jar");
-java.classpath.push(__dirname + "/bcpkix-jdk15on-1.60.jar");
+java.classpath.push(__dirname + "/aspose-cells-24.6.jar");
+java.classpath.push(__dirname + "/bcprov-jdk15on-1.68.jar");
+java.classpath.push(__dirname + "/bcpkix-jdk15on-1.68.jar");
 java.classpath.push(__dirname + "/JavaClassBridge.jar");
 
 exports = module.exports;
@@ -73,6 +73,17 @@ exports.AccessCacheOptions = {
 	POSITION_AND_SIZE : 3,
 	SET_FORMULA : 4194304,
 	VALIDATION : 33554441,
+},
+exports.AdjustFontSizeForRowType = {
+	EMPTY_ROWS : 1,
+	NONE : 0,
+},
+exports.AutoFillType = {
+	COPY : 1,
+	DEFAULT : 0,
+	FORMATS : 3,
+	SERIES : 2,
+	VALUES : 4,
 },
 exports.AutoFitMergedCellsType = {
 	EACH_LINE : 3,
@@ -329,8 +340,6 @@ exports.AutoShapeType = {
 	TEXT_WAVE : 28,
 	TEXT_WAVE_1 : 156,
 	TEXT_WAVE_2 : 157,
-	TEXT_WAVE_3 : 158,
-	TEXT_WAVE_4 : 159,
 	TRAPEZOID : 8,
 	U_TURN_ARROW : 101,
 	UNKNOWN : 4095,
@@ -515,19 +524,27 @@ exports.CellBorderType = {
 	THICK : 5,
 	THIN : 1,
 },
+exports.CellsUnitType = {
+	CHARACTER : 7,
+	CM : 6,
+	INCH : 4,
+	PIXEL : 1,
+	POINT : 2,
+},
 exports.CellValueFormatStrategy = {
 	CELL_STYLE : 1,
+	DISPLAY_STRING : 3,
 	DISPLAY_STYLE : 2,
 	NONE : 0,
 },
 exports.CellValueType = {
-	IS_BOOL : 0,
-	IS_DATE_TIME : 1,
-	IS_ERROR : 2,
-	IS_NULL : 3,
-	IS_NUMERIC : 4,
-	IS_STRING : 5,
-	IS_UNKNOWN : 6,
+	IS_BOOL : 16,
+	IS_DATE_TIME : 4,
+	IS_ERROR : 32,
+	IS_NULL : 1,
+	IS_NUMERIC : 2,
+	IS_STRING : 8,
+	IS_UNKNOWN : 0,
 },
 exports.ChartLineFormattingType = {
 	AUTOMATIC : 0,
@@ -629,6 +646,7 @@ exports.ChartType = {
 	RADAR : 57,
 	RADAR_FILLED : 59,
 	RADAR_WITH_DATA_MARKERS : 58,
+	RADIAL_HISTOGRAM : 81,
 	SCATTER : 60,
 	SCATTER_CONNECTED_BY_CURVES_WITH_DATA_MARKER : 61,
 	SCATTER_CONNECTED_BY_CURVES_WITHOUT_DATA_MARKER : 62,
@@ -665,6 +683,12 @@ exports.ColorType = {
 	INDEXED_COLOR : 3,
 	RGB : 2,
 	THEME : 4,
+},
+exports.CommentTitleType = {
+	CELL : 0,
+	COMMENT : 1,
+	NOTE : 2,
+	REPLY : 3,
 },
 exports.ConsolidationFunction = {
 	AVERAGE : 2,
@@ -760,6 +784,7 @@ exports.ControlSpecialEffectType = {
 	SUNKEN : 2,
 },
 exports.ControlType = {
+	BAR_CODE : 11,
 	CHECK_BOX : 2,
 	COMBO_BOX : 1,
 	COMMAND_BUTTON : 0,
@@ -771,7 +796,7 @@ exports.ControlType = {
 	SPIN_BUTTON : 5,
 	TEXT_BOX : 4,
 	TOGGLE_BUTTON : 9,
-	UNKNOWN : 11,
+	UNKNOWN : 12,
 },
 exports.CopyFormatType = {
 	CLEAR : 2,
@@ -865,6 +890,7 @@ exports.DataLabelShapeType = {
 	DOWN_ARROW_CALLOUT : 4,
 	ELLIPSE : 2,
 	LEFT_ARROW_CALLOUT : 5,
+	LINE : 14,
 	LINE_CALLOUT : 10,
 	LINE_WITH_ACCENT_BAR_CALLOUT : 12,
 	RECT : 0,
@@ -876,15 +902,6 @@ exports.DataLabelShapeType = {
 	WEDGE_ROUND_RECT_CALLOUT : 8,
 },
 exports.DataLabelsSeparatorType = {
-	AUTO : 0,
-	COMMA : 2,
-	CUSTOM : 6,
-	NEW_LINE : 5,
-	PERIOD : 4,
-	SEMICOLON : 3,
-	SPACE : 1,
-},
-exports.DataLablesSeparatorType = {
 	AUTO : 0,
 	COMMA : 2,
 	CUSTOM : 6,
@@ -920,6 +937,7 @@ exports.DisplayDrawingObjects = {
 exports.DisplayUnitType = {
 	BILLIONS : 8,
 	CUST : 11,
+	CUSTOM : 12,
 	HUNDRED_MILLIONS : 7,
 	HUNDRED_THOUSANDS : 4,
 	HUNDREDS : 1,
@@ -984,6 +1002,129 @@ exports.EncryptionType = {
 	STRONG_CRYPTOGRAPHIC_PROVIDER : 3,
 	XOR : 0,
 },
+exports.EquationCharacterPositionType = {
+	BOTTOM : 1,
+	TOP : 0,
+},
+exports.EquationCombiningCharacterType = {
+	ACUTE_ACCENT : 5,
+	BOTTOM_CURLY_BRACKET : 12,
+	BREVE : 7,
+	CARON : 4,
+	CIRCUMFLEX_ACCENT : 3,
+	DIAERESIS : 1,
+	DOT_ABOVE : 0,
+	DOUBLE_OVERLINE : 10,
+	GRAVE_ACCENT : 6,
+	LEFT_ARROW_ABOVE : 13,
+	LEFT_HARPOON_ABOVE : 16,
+	LEFT_RIGHT_ARROW : 20,
+	LEFT_RIGHT_ARROW_ABOVE : 15,
+	LEFT_RIGHT_DOUBLE_ARROW : 23,
+	LEFTWARDS_ARROW : 18,
+	LEFTWARDS_DOUBLE_ARROW : 21,
+	OVERLINE : 9,
+	RIGHT_ARROW_ABOVE : 14,
+	RIGHT_HARPOON_ABOVE : 17,
+	RIGHTWARDS_ARROW : 19,
+	RIGHTWARDS_DOUBLE_ARROW : 22,
+	THREE_DOTS_ABOVE : 2,
+	TILDE : 8,
+	TOP_CURLY_BRACKET : 11,
+	UNKNOWN : -1,
+},
+exports.EquationDelimiterShapeType = {
+	CENTERED : 0,
+	MATCH : 1,
+},
+exports.EquationFractionType = {
+	BAR : 0,
+	LINEAR : 2,
+	NO_BAR : 1,
+	SKEWED : 3,
+},
+exports.EquationHorizontalJustificationType = {
+	CENTER : 0,
+	CENTER_GROUP : 1,
+	LEFT : 2,
+	RIGHT : 3,
+},
+exports.EquationLimitLocationType = {
+	SUB_SUP : 1,
+	UND_OVR : 0,
+},
+exports.EquationMathematicalOperatorType = {
+	ANTICLOCKWISE_CONTOUR_INTEGRAL : 30,
+	CLOCKWISE : 28,
+	CLOCKWISE_CONTOUR_INTEGRAL : 29,
+	COMPLEMENT : 1,
+	CONTAIN : 11,
+	CONTOUR_INTEGRAL : 25,
+	DOUBLE_INTEGRAL : 23,
+	ELEMENT_OF : 8,
+	EMPTY_SET : 5,
+	END_OF_PROOF : 14,
+	EXISTS : 3,
+	FOR_ALL : 0,
+	INCREMENT : 6,
+	INTEGRAL : 22,
+	INTERSECTION : 20,
+	LOGICAL_AND : 18,
+	LOGICAL_OR : 19,
+	NABLA : 7,
+	NARY_COPRODUCT : 16,
+	NARY_INTERSECTION : 33,
+	NARY_LOGICAL_AND : 31,
+	NARY_LOGICAL_OR : 32,
+	NARY_PRODUCT : 15,
+	NARY_SUMMATION : 17,
+	NARY_UNION : 34,
+	NOT_AN_ELEMENT_OF : 9,
+	NOT_CONTAIN : 12,
+	NOT_EXISTS : 4,
+	PARTIAL_DIFFERENTIAL : 2,
+	SMALL_CONTAIN : 13,
+	SMALL_ELEMENT_OF : 10,
+	SURFACE_INTEGRAL : 26,
+	TRIPLE_INTEGRAL : 24,
+	UNION : 21,
+	UNKNOWN : -1,
+	VOLUME_INTEGRAL : 27,
+},
+exports.EquationNodeType = {
+	ACCENT_EQUATION : 211,
+	BAR_EQUATION : 212,
+	BASE : 100,
+	BORDER_BOX_EQUATION : 213,
+	BOX_EQUATION : 214,
+	DEGREE : 106,
+	DELIMITER_EQUATION : 204,
+	DENOMINATOR : 101,
+	EQUATION_PARAGRAPH : 200,
+	FRACTION_EQUATION : 202,
+	FUNCTION_EQUATION : 203,
+	FUNCTION_NAME : 103,
+	GROUP_CHARACTER_EQUATION : 215,
+	MATHEMATICAL_EQUATION : 201,
+	MATRIX_EQUATION : 216,
+	MATRIX_ROW : 107,
+	NARY_EQUATION : 205,
+	NUMERATOR : 102,
+	PRE_SUB_SUP_EQUATION : 210,
+	RADICAL_EQUATION : 206,
+	SUB_SUP_EQUATION : 209,
+	SUBSCRIPT : 104,
+	SUBSCRIPT_EQUATION : 208,
+	SUPERSCRIPT : 105,
+	SUPERSCRIPT_EQUATION : 207,
+	TEXT : 1,
+	UN_KNOW : 0,
+},
+exports.EquationVerticalJustificationType = {
+	BOTTOM : 2,
+	CENTER : 1,
+	TOP : 0,
+},
 exports.ErrorBarDisplayType = {
 	BOTH : 0,
 	MINUS : 1,
@@ -1001,10 +1142,15 @@ exports.ErrorCheckType = {
 	CALC : 1,
 	CALCULATED_COLUMN : 129,
 	EMPTY_CELL_REF : 2,
+	EVALUATION_ERROR : 1,
 	INCONSIST_FORMULA : 16,
 	INCONSIST_RANGE : 8,
+	NUMBER_STORED_AS_TEXT : 4,
+	TABLE_DATA_VALIDATION : 128,
 	TEXT_DATE : 32,
 	TEXT_NUMBER : 4,
+	TWO_DIGIT_TEXT_YEAR : 32,
+	UNLOCKED_FORMULA : 64,
 	UNPROCTED_FORMULA : 64,
 	VALIDATION : 128,
 },
@@ -1013,6 +1159,7 @@ exports.ExceptionType = {
 	CONDITIONAL_FORMATTING : 3,
 	DATA_TYPE : 1,
 	DATA_VALIDATION : 2,
+	FILE_CORRUPTED : 23,
 	FILE_FORMAT : 4,
 	FORMULA : 5,
 	INCORRECT_PASSWORD : 8,
@@ -1038,6 +1185,7 @@ exports.ExternalLinkType = {
 	EXTERNAL : 1,
 },
 exports.FileFormatType = {
+	AZW_3 : 777,
 	BMP : 54,
 	CSV : 1,
 	DIF : 30,
@@ -1046,18 +1194,24 @@ exports.FileFormatType = {
 	DOCX : 27,
 	DOTM : 40,
 	DOTX : 39,
+	EMF : 258,
+	EPUB : 775,
 	EXCEL_2 : 25,
-	EXCEL_2003_XML : 15,
 	EXCEL_3 : 24,
 	EXCEL_4 : 23,
 	EXCEL_95 : 22,
 	EXCEL_97_TO_2003 : 5,
 	FODS : 59,
+	G_ZIP : 35615,
+	GIF : 322,
 	GRAPH_CHART : 58,
 	HTML : 12,
+	JPG : 261,
+	JSON : 513,
 	M_HTML : 17,
 	MAPI_MESSAGE : 33,
 	MARKDOWN : 57,
+	MICROSOFT_CABINET : 773,
 	MS_EQUATION : 34,
 	NUMBERS : 56,
 	NUMBERS_09 : 56,
@@ -1068,11 +1222,14 @@ exports.FileFormatType = {
 	ODS : 14,
 	ODT : 47,
 	OLE_10_NATIVE : 35,
+	ONE_NOTE : 772,
 	OOXML : 46,
 	OTP : 61,
 	OTS : 55,
 	OTT : 53,
+	OXPS : 776,
 	PDF : 13,
+	PNG : 262,
 	POTM : 43,
 	POTX : 42,
 	PPSM : 45,
@@ -1080,7 +1237,9 @@ exports.FileFormatType = {
 	PPT : 32,
 	PPTM : 41,
 	PPTX : 26,
+	RTF : 774,
 	SPREADSHEET_ML : 15,
+	SQL_SCRIPT : 514,
 	SVG : 28,
 	SXC : 60,
 	TAB_DELIMITED : 11,
@@ -1089,6 +1248,9 @@ exports.FileFormatType = {
 	UNKNOWN : 255,
 	VSD : 36,
 	VSDX : 37,
+	WEB_P : 323,
+	WMF : 259,
+	X_HTML : 771,
 	XLAM : 10,
 	XLSB : 16,
 	XLSM : 7,
@@ -1221,24 +1383,24 @@ exports.FontUnderlineType = {
 	WORDS : 19,
 },
 exports.FormatConditionType = {
-	ABOVE_AVERAGE : 17,
-	BEGINS_WITH : 10,
-	CELL_VALUE : 0,
-	COLOR_SCALE : 2,
-	CONTAINS_BLANKS : 12,
-	CONTAINS_ERRORS : 14,
-	CONTAINS_TEXT : 8,
-	DATA_BAR : 3,
-	DUPLICATE_VALUES : 7,
-	ENDS_WITH : 11,
-	EXPRESSION : 1,
-	ICON_SET : 4,
-	NOT_CONTAINS_BLANKS : 13,
-	NOT_CONTAINS_ERRORS : 15,
-	NOT_CONTAINS_TEXT : 9,
-	TIME_PERIOD : 16,
-	TOP_10 : 5,
-	UNIQUE_VALUES : 6,
+	ABOVE_AVERAGE : 16384,
+	BEGINS_WITH : 128,
+	CELL_VALUE : 1,
+	COLOR_SCALE : 32768,
+	CONTAINS_BLANKS : 512,
+	CONTAINS_ERRORS : 2048,
+	CONTAINS_TEXT : 32,
+	DATA_BAR : 65536,
+	DUPLICATE_VALUES : 16,
+	ENDS_WITH : 256,
+	EXPRESSION : 2,
+	ICON_SET : 131072,
+	NOT_CONTAINS_BLANKS : 1024,
+	NOT_CONTAINS_ERRORS : 4096,
+	NOT_CONTAINS_TEXT : 64,
+	TIME_PERIOD : 8192,
+	TOP_10 : 4,
+	UNIQUE_VALUES : 8,
 },
 exports.FormatConditionValueType = {
 	AUTOMATIC_MAX : 6,
@@ -1400,6 +1562,10 @@ exports.IconSetType = {
 	TRAFFIC_LIGHTS_4 : 12,
 	TRIANGLES_3 : 19,
 },
+exports.ImageBinarizationMethod = {
+	FLOYD_STEINBERG_DITHERING : 1,
+	THRESHOLD : 0,
+},
 exports.ImageType = {
 	BMP : 7,
 	EMF : 2,
@@ -1430,6 +1596,11 @@ exports.InputMethodEditorMode = {
 	NO_CONTROL : 0,
 	OFF : 2,
 	ON : 1,
+},
+exports.JsonExportHyperlinkType = {
+	ADDRESS : 1,
+	DISPLAY_STRING : 0,
+	HTML_STRING : 2,
 },
 exports.LabelPositionType = {
 	ABOVE : 4,
@@ -1540,6 +1711,7 @@ exports.LoadDataFilterOptions = {
 	OLE_OBJECT : 268435456,
 	PICTURE : 134217728,
 	PIVOT_TABLE : 8192,
+	REVISION : 536870912,
 	SETTINGS : 1114112,
 	SHAPE : 402653696,
 	SHEET_DATA : 403701759,
@@ -1552,13 +1724,18 @@ exports.LoadDataFilterOptions = {
 },
 exports.LoadFormat = {
 	AUTO : 0,
+	AZW_3 : 53,
 	CSV : 1,
+	EPUB : 52,
 	EXCEL_97_TO_2003 : 5,
 	FODS : 59,
 	HTML : 12,
+	IMAGE : 254,
+	JSON : 513,
 	M_HTML : 13,
 	NUMBERS : 56,
 	ODS : 14,
+	OTS : 31,
 	SPREADSHEET_ML : 15,
 	SXC : 60,
 	TAB_DELIMITED : 11,
@@ -1566,6 +1743,12 @@ exports.LoadFormat = {
 	UNKNOWN : 255,
 	XLSB : 16,
 	XLSX : 6,
+	XML : 51,
+},
+exports.LoadNumbersTableType = {
+	ONE_TABLE_PER_SHEET : 1,
+	OVERRIDE_OTHER_TABLES : 2,
+	TILE_TABLES : 4,
 },
 exports.LookAtType = {
 	CONTAINS : 0,
@@ -1601,6 +1784,11 @@ exports.MapChartRegionType = {
 exports.MemorySetting = {
 	MEMORY_PREFERENCE : 1,
 	NORMAL : 0,
+},
+exports.MergeEmptyTdType = {
+	DEFAULT : 0,
+	MERGE_FORCELY : 2,
+	NONE : 1,
 },
 exports.MetadataType = {
 	DECRYPTION : 2,
@@ -1646,7 +1834,7 @@ exports.MsoDrawingType = {
 	LABEL : 14,
 	LINE : 1,
 	LIST_BOX : 18,
-	MODEL_3_D : 35,
+	MODEL_3_D : 36,
 	OLE_OBJECT : 24,
 	OVAL : 3,
 	PICTURE : 8,
@@ -1658,6 +1846,7 @@ exports.MsoDrawingType = {
 	SMART_ART : 33,
 	SPINNER : 16,
 	TEXT_BOX : 6,
+	TIMELINE : 35,
 	UNKNOWN : 29,
 	WEB_EXTENSION : 32,
 },
@@ -1754,6 +1943,11 @@ exports.MsoPresetTextEffectShape = {
 	WAVE_1 : 156,
 	WAVE_2 : 157,
 },
+exports.NameScopeType = {
+	ALL : 0,
+	WORKBOOK : 1,
+	WORKSHEET : 2,
+},
 exports.NumberCategoryType = {
 	DATE : 3,
 	FRACTION : 5,
@@ -1815,6 +2009,12 @@ exports.OoxmlCompressionType = {
 	LEVEL_7 : 7,
 	LEVEL_8 : 8,
 	LEVEL_9 : 9,
+},
+exports.OpenDocumentFormatVersionType = {
+	NONE : 0,
+	ODF_11 : 1,
+	ODF_12 : 2,
+	ODF_13 : 3,
 },
 exports.OperatorType = {
 	BETWEEN : 0,
@@ -1991,12 +2191,23 @@ exports.PasteType = {
 	ROW_HEIGHTS : 5,
 	VALIDATION : 10,
 	VALUES : 11,
-	VALUES_AND_NUMBER_FORMATS : 12,
+	VALUES_AND_FORMATS : 12,
+	VALUES_AND_NUMBER_FORMATS : 13,
 },
 exports.PdfCompliance = {
 	NONE : 0,
+	PDF_14 : 0,
+	PDF_15 : 3,
+	PDF_16 : 4,
+	PDF_17 : 5,
 	PDF_A_1_A : 2,
 	PDF_A_1_B : 1,
+	PDF_A_2_A : 8,
+	PDF_A_2_B : 6,
+	PDF_A_2_U : 7,
+	PDF_A_3_A : 11,
+	PDF_A_3_B : 9,
+	PDF_A_3_U : 10,
 },
 exports.PdfCompressionCore = {
 	FLATE : 3,
@@ -2015,6 +2226,15 @@ exports.PdfFontEncoding = {
 exports.PdfOptimizationType = {
 	MINIMUM_SIZE : 1,
 	STANDARD : 0,
+},
+exports.PivotAreaType = {
+	ALL : 3,
+	BUTTON : 5,
+	DATA : 2,
+	NONE : 0,
+	NORMAL : 1,
+	ORIGIN : 4,
+	TOP_RIGHT : 6,
 },
 exports.PivotConditionFormatRuleType = {
 	ALL : 1,
@@ -2043,6 +2263,12 @@ exports.PivotFieldDataDisplayFormat = {
 	RANK_LARGEST_TO_SMALLEST : 14,
 	RANK_SMALLEST_TO_LARGEST : 13,
 	RUNNING_TOTAL_IN : 4,
+},
+exports.PivotFieldGroupType = {
+	DATE_TIME_RANGE : 1,
+	DISCRETE : 3,
+	NONE : 0,
+	NUMBERIC_RANGE : 2,
 },
 exports.PivotFieldSubtotalType = {
 	AUTOMATIC : 1,
@@ -2139,12 +2365,18 @@ exports.PivotGroupByType = {
 	HOURS : 3,
 	MINUTES : 2,
 	MONTHS : 5,
+	NUMBERS : 0,
 	QUARTERS : 6,
 	RANGE_OF_VALUES : 0,
 	SECONDS : 1,
 	YEARS : 7,
 },
 exports.PivotItemPosition = {
+	CUSTOM : 2,
+	NEXT : 1,
+	PREVIOUS : 0,
+},
+exports.PivotItemPositionType = {
 	CUSTOM : 2,
 	NEXT : 1,
 	PREVIOUS : 0,
@@ -2177,6 +2409,11 @@ exports.PivotTableAutoFormatType = {
 	TABLE_7 : 18,
 	TABLE_8 : 19,
 	TABLE_9 : 20,
+},
+exports.PivotTableSelectionType = {
+	DATA_AND_LABEL : 0,
+	DATA_ONLY : 2,
+	LABEL_ONLY : 1,
 },
 exports.PivotTableStyleType = {
 	CUSTOM : 85,
@@ -2388,6 +2625,13 @@ exports.PresetShadowType = {
 	PERSPECTIVE_DIAGONAL_UPPER_LEFT : 20,
 	PERSPECTIVE_DIAGONAL_UPPER_RIGHT : 21,
 },
+exports.PresetThemeGradientType = {
+	BOTTOM_SPOTLIGHT : 3,
+	LIGHT_GRADIENT : 0,
+	MEDIUM_GRADIENT : 2,
+	RADIAL_GRADIENT : 4,
+	TOP_SPOTLIGHT : 1,
+},
 exports.PresetWordArtStyle = {
 	WORD_ART_STYLE_1 : 1,
 	WORD_ART_STYLE_10 : 10,
@@ -2490,6 +2734,11 @@ exports.RenameStrategy = {
 	EXCEPTION : 0,
 	LETTER : 2,
 },
+exports.ReserveMissingPivotItemType = {
+	ALL : 1,
+	DEFAULT : 0,
+	NONE : 2,
+},
 exports.ResourceLoadingType = {
 	DEFAULT : 0,
 	SKIP : 1,
@@ -2521,31 +2770,43 @@ exports.RevisionType = {
 },
 exports.SaveFormat = {
 	AUTO : 0,
+	BMP : 263,
 	CSV : 1,
 	DIF : 30,
 	DOCX : 62,
+	EMF : 258,
+	EPUB : 772,
 	EXCEL_97_TO_2003 : 5,
 	FODS : 59,
+	GIF : 322,
 	HTML : 12,
+	JPG : 261,
+	JSON : 513,
 	M_HTML : 17,
 	MARKDOWN : 57,
 	NUMBERS : 56,
 	ODS : 14,
+	OTS : 31,
 	PDF : 13,
+	PNG : 262,
 	PPTX : 61,
 	SPREADSHEET_ML : 15,
+	SQL_SCRIPT : 514,
 	SVG : 28,
 	SXC : 60,
 	TAB_DELIMITED : 11,
 	TIFF : 21,
 	TSV : 11,
 	UNKNOWN : 255,
+	X_HTML : 771,
 	XLAM : 10,
 	XLSB : 16,
 	XLSM : 7,
 	XLSX : 6,
+	XLT : 32,
 	XLTM : 9,
 	XLTX : 8,
+	XML : 51,
 	XPS : 20,
 },
 exports.SelectionType = {
@@ -2628,6 +2889,10 @@ exports.SlicerStyleType = {
 	SLICER_STYLE_LIGHT_6 : 5,
 	SLICER_STYLE_OTHER_1 : 6,
 	SLICER_STYLE_OTHER_2 : 7,
+},
+exports.SlideViewType = {
+	PRINT : 1,
+	VIEW : 0,
 },
 exports.SmartTagShowType = {
 	ALL : 0,
@@ -2734,56 +2999,60 @@ exports.SqlDataType = {
 	SQL_W_LONG_VARCHAR : -10,
 	SQL_W_VARCHAR : -9,
 },
+exports.SqlScriptOperatorType = {
+	DELETE : 2,
+	INSERT : 0,
+	UPDATE : 1,
+},
 exports.StyleModifyFlag = {
-	ALIGNMENT_SETTINGS : 38,
-	ALL : 0,
-	BACKGROUND_COLOR : 35,
-	BORDERS : 1,
-	BOTTOM_BORDER : 5,
-	CELL_SHADING : 32,
-	DIAGONAL : 8,
-	DIAGONAL_DOWN_BORDER : 9,
-	DIAGONAL_UP_BORDER : 10,
-	FONT : 11,
-	FONT_CAP : 47,
-	FONT_CHARSET : 15,
-	FONT_COLOR : 16,
-	FONT_DIRTY : 41,
-	FONT_EQUALIZE : 46,
-	FONT_FAMILY : 14,
-	FONT_ITALIC : 18,
-	FONT_KERNING : 45,
-	FONT_NAME : 13,
-	FONT_SCHEME : 40,
-	FONT_SCRIPT : 23,
-	FONT_SIZE : 12,
-	FONT_SPACING : 44,
-	FONT_SPELLING_ERROR : 42,
-	FONT_STRIKE : 20,
-	FONT_SUBSCRIPT : 21,
-	FONT_SUPERSCRIPT : 22,
-	FONT_U_FILL_TX : 43,
-	FONT_UNDERLINE : 19,
-	FONT_WEIGHT : 17,
-	FOREGROUND_COLOR : 34,
-	HIDE_FORMULA : 37,
-	HORIZONTAL_ALIGNMENT : 25,
-	HORIZONTAL_BORDER : 6,
-	INDENT : 27,
-	LEFT_BORDER : 2,
-	LOCKED : 36,
-	NUMBER_FORMAT : 24,
-	PATTERN : 33,
-	PROTECTION_SETTINGS : 39,
-	RELATIVE_INDENT : 48,
-	RIGHT_BORDER : 3,
-	ROTATION : 28,
-	SHRINK_TO_FIT : 30,
-	TEXT_DIRECTION : 31,
-	TOP_BORDER : 4,
-	VERTICAL_ALIGNMENT : 26,
-	VERTICAL_BORDER : 7,
-	WRAP_TEXT : 29,
+	ALIGNMENT_SETTINGS : 4161664,
+	ALL : 234881023,
+	BACKGROUND_COLOR : 16777216,
+	BORDERS : 16224,
+	BOTTOM_BORDER : 2048,
+	CELL_SHADING : 29360128,
+	DIAGONAL : 12288,
+	DIAGONAL_DOWN_BORDER : 4096,
+	DIAGONAL_UP_BORDER : 8192,
+	FONT : 31,
+	FONT_CAP : 18,
+	FONT_CHARSET : 10,
+	FONT_COLOR : 3,
+	FONT_DIRTY : 12,
+	FONT_EQUALIZE : 17,
+	FONT_FAMILY : 9,
+	FONT_ITALIC : 5,
+	FONT_KERNING : 16,
+	FONT_NAME : 2,
+	FONT_SCHEME : 11,
+	FONT_SCRIPT : 8,
+	FONT_SIZE : 1,
+	FONT_SPACING : 15,
+	FONT_SPELLING_ERROR : 13,
+	FONT_STRIKE : 7,
+	FONT_U_FILL_TX : 14,
+	FONT_UNDERLINE : 6,
+	FONT_VERTICAL_TEXT : 19,
+	FONT_WEIGHT : 4,
+	FOREGROUND_COLOR : 8388608,
+	HIDE_FORMULA : 134217728,
+	HORIZONTAL_ALIGNMENT : 32768,
+	HORIZONTAL_BORDER : 32,
+	INDENT : 131072,
+	LEFT_BORDER : 256,
+	LOCKED : 67108864,
+	NUMBER_FORMAT : 16384,
+	PATTERN : 4194304,
+	PROTECTION_SETTINGS : 201326592,
+	RELATIVE_INDENT : 128,
+	RIGHT_BORDER : 512,
+	ROTATION : 262144,
+	SHRINK_TO_FIT : 1048576,
+	TEXT_DIRECTION : 2097152,
+	TOP_BORDER : 1024,
+	VERTICAL_ALIGNMENT : 65536,
+	VERTICAL_BORDER : 64,
+	WRAP_TEXT : 524288,
 },
 exports.TableDataSourceType = {
 	QUERY_TABLE : 3,
@@ -2894,18 +3163,18 @@ exports.TargetModeType = {
 	FILE_PATH : 1,
 },
 exports.TextAlignmentType = {
-	BOTTOM : 0,
-	CENTER : 1,
-	CENTER_ACROSS : 2,
-	DISTRIBUTED : 3,
-	FILL : 4,
-	GENERAL : 5,
-	JUSTIFIED_LOW : 10,
-	JUSTIFY : 6,
-	LEFT : 7,
-	RIGHT : 8,
-	THAI_DISTRIBUTED : 11,
-	TOP : 9,
+	BOTTOM : 528,
+	CENTER : 1802,
+	CENTER_ACROSS : 1286,
+	DISTRIBUTED : 807,
+	FILL : 1284,
+	GENERAL : 1792,
+	JUSTIFIED_LOW : 832,
+	JUSTIFY : 1821,
+	LEFT : 257,
+	RIGHT : 259,
+	THAI_DISTRIBUTED : 896,
+	TOP : 512,
 },
 exports.TextAutonumberScheme = {
 	ALPHA_LC_PAREN_BOTH : 1,
@@ -3052,6 +3321,11 @@ exports.ThemeColorType = {
 	TEXT_1 : 1,
 	TEXT_2 : 3,
 },
+exports.TickLabelAlignmentType = {
+	CENTER : 0,
+	LEFT : 1,
+	RIGHT : 2,
+},
 exports.TickLabelPositionType = {
 	HIGH : 0,
 	LOW : 1,
@@ -3193,21 +3467,29 @@ exports.AutoNumberedBulletValue = java.import("com.aspose.cells.AutoNumberedBull
 exports.CalculationOptions = java.import("com.aspose.cells.CalculationOptions");
 exports.CellArea = java.import("com.aspose.cells.CellArea");
 exports.CellsFactory = java.import("com.aspose.cells.CellsFactory");
+exports.CellValue = java.import("com.aspose.cells.CellValue");
 exports.CellWatch = java.import("com.aspose.cells.CellWatch");
 exports.CellWatchCollection = java.import("com.aspose.cells.CellWatchCollection");
 exports.CharacterBulletValue = java.import("com.aspose.cells.CharacterBulletValue");
+exports.ChartCalculateOptions = java.import("com.aspose.cells.ChartCalculateOptions");
+exports.ChartGlobalizationSettings = java.import("com.aspose.cells.ChartGlobalizationSettings");
 exports.Color = java.import("com.aspose.cells.Color");
 exports.CopyOptions = java.import("com.aspose.cells.CopyOptions");
 exports.CustomFilterCollection = java.import("com.aspose.cells.CustomFilterCollection");
+exports.CustomFunctionDefinition = java.import("com.aspose.cells.CustomFunctionDefinition");
+exports.CustomPiovtFieldGroupItem = java.import("com.aspose.cells.CustomPiovtFieldGroupItem");
 exports.CustomProperty = java.import("com.aspose.cells.CustomProperty");
 exports.DataSorterKeyCollection = java.import("com.aspose.cells.DataSorterKeyCollection");
 exports.DateTime = java.import("com.aspose.cells.DateTime");
 exports.DateTimeGroupItem = java.import("com.aspose.cells.DateTimeGroupItem");
+exports.DeleteBlankOptions = java.import("com.aspose.cells.DeleteBlankOptions");
 exports.DeleteOptions = java.import("com.aspose.cells.DeleteOptions");
 exports.DifSaveOptions = java.import("com.aspose.cells.DifSaveOptions");
 exports.DigitalSignature = java.import("com.aspose.cells.DigitalSignature");
 exports.DigitalSignatureCollection = java.import("com.aspose.cells.DigitalSignatureCollection");
 exports.DocxSaveOptions = java.import("com.aspose.cells.DocxSaveOptions");
+exports.EbookLoadOptions = java.import("com.aspose.cells.EbookLoadOptions");
+exports.EbookSaveOptions = java.import("com.aspose.cells.EbookSaveOptions");
 exports.ExportRangeToJsonOptions = java.import("com.aspose.cells.ExportRangeToJsonOptions");
 exports.FileFontSource = java.import("com.aspose.cells.FileFontSource");
 exports.FileFormatInfo = java.import("com.aspose.cells.FileFormatInfo");
@@ -3217,13 +3499,18 @@ exports.FontConfigs = java.import("com.aspose.cells.FontConfigs");
 exports.FontSetting = java.import("com.aspose.cells.FontSetting");
 exports.FormulaParseOptions = java.import("com.aspose.cells.FormulaParseOptions");
 exports.GlobalizationSettings = java.import("com.aspose.cells.GlobalizationSettings");
+exports.HighlightChangesOptions = java.import("com.aspose.cells.HighlightChangesOptions");
 exports.HtmlLoadOptions = java.import("com.aspose.cells.HtmlLoadOptions");
 exports.HtmlSaveOptions = java.import("com.aspose.cells.HtmlSaveOptions");
+exports.HtmlTableLoadOption = java.import("com.aspose.cells.HtmlTableLoadOption");
+exports.HtmlTableLoadOptionCollection = java.import("com.aspose.cells.HtmlTableLoadOptionCollection");
 exports.ImageOrPrintOptions = java.import("com.aspose.cells.ImageOrPrintOptions");
 exports.ImageSaveOptions = java.import("com.aspose.cells.ImageSaveOptions");
 exports.IndividualFontConfigs = java.import("com.aspose.cells.IndividualFontConfigs");
 exports.InsertOptions = java.import("com.aspose.cells.InsertOptions");
 exports.JsonLayoutOptions = java.import("com.aspose.cells.JsonLayoutOptions");
+exports.JsonLoadOptions = java.import("com.aspose.cells.JsonLoadOptions");
+exports.JsonSaveOptions = java.import("com.aspose.cells.JsonSaveOptions");
 exports.JsonUtility = java.import("com.aspose.cells.JsonUtility");
 exports.License = java.import("com.aspose.cells.License");
 exports.LoadFilter = java.import("com.aspose.cells.LoadFilter");
@@ -3234,6 +3521,7 @@ exports.MetadataOptions = java.import("com.aspose.cells.MetadataOptions");
 exports.Metered = java.import("com.aspose.cells.Metered");
 exports.MultipleFilterCollection = java.import("com.aspose.cells.MultipleFilterCollection");
 exports.NoneBulletValue = java.import("com.aspose.cells.NoneBulletValue");
+exports.NumbersLoadOptions = java.import("com.aspose.cells.NumbersLoadOptions");
 exports.OdsLoadOptions = java.import("com.aspose.cells.OdsLoadOptions");
 exports.OdsPageBackground = java.import("com.aspose.cells.OdsPageBackground");
 exports.OdsSaveOptions = java.import("com.aspose.cells.OdsSaveOptions");
@@ -3244,31 +3532,49 @@ exports.PdfSaveOptions = java.import("com.aspose.cells.PdfSaveOptions");
 exports.PdfSecurityOptions = java.import("com.aspose.cells.PdfSecurityOptions");
 exports.PicFormatOption = java.import("com.aspose.cells.PicFormatOption");
 exports.PictureBulletValue = java.import("com.aspose.cells.PictureBulletValue");
+exports.PivotArea = java.import("com.aspose.cells.PivotArea");
+exports.PivotAreaFilter = java.import("com.aspose.cells.PivotAreaFilter");
+exports.PivotAreaFilterCollection = java.import("com.aspose.cells.PivotAreaFilterCollection");
+exports.PivotFieldGroupSettings = java.import("com.aspose.cells.PivotFieldGroupSettings");
+exports.PivotGlobalizationSettings = java.import("com.aspose.cells.PivotGlobalizationSettings");
 exports.PivotPageFields = java.import("com.aspose.cells.PivotPageFields");
+exports.PivotTableRefreshOption = java.import("com.aspose.cells.PivotTableRefreshOption");
 exports.PowerQueryFormulaParameter = java.import("com.aspose.cells.PowerQueryFormulaParameter");
 exports.PowerQueryFormulaParameterCollection = java.import("com.aspose.cells.PowerQueryFormulaParameterCollection");
 exports.PptxSaveOptions = java.import("com.aspose.cells.PptxSaveOptions");
+exports.RenderingFont = java.import("com.aspose.cells.RenderingFont");
+exports.RenderingWatermark = java.import("com.aspose.cells.RenderingWatermark");
 exports.ReplaceOptions = java.import("com.aspose.cells.ReplaceOptions");
+exports.RevisionHeader = java.import("com.aspose.cells.RevisionHeader");
 exports.SeriesLayoutProperties = java.import("com.aspose.cells.SeriesLayoutProperties");
+exports.SettableChartGlobalizationSettings = java.import("com.aspose.cells.SettableChartGlobalizationSettings");
+exports.SettableGlobalizationSettings = java.import("com.aspose.cells.SettableGlobalizationSettings");
+exports.SettablePivotGlobalizationSettings = java.import("com.aspose.cells.SettablePivotGlobalizationSettings");
 exports.ShapeGuideCollection = java.import("com.aspose.cells.ShapeGuideCollection");
 exports.ShapePath = java.import("com.aspose.cells.ShapePath");
 exports.ShapePathPointCollection = java.import("com.aspose.cells.ShapePathPointCollection");
 exports.ShapeSegmentPathCollection = java.import("com.aspose.cells.ShapeSegmentPathCollection");
 exports.SheetPrintingPreview = java.import("com.aspose.cells.SheetPrintingPreview");
 exports.SheetRender = java.import("com.aspose.cells.SheetRender");
+exports.SheetSet = java.import("com.aspose.cells.SheetSet");
 exports.SignatureLine = java.import("com.aspose.cells.SignatureLine");
 exports.SmartTagOptions = java.import("com.aspose.cells.SmartTagOptions");
 exports.SmartTagPropertyCollection = java.import("com.aspose.cells.SmartTagPropertyCollection");
 exports.SpreadsheetML2003SaveOptions = java.import("com.aspose.cells.SpreadsheetML2003SaveOptions");
+exports.SqlScriptColumnTypeMap = java.import("com.aspose.cells.SqlScriptColumnTypeMap");
+exports.SqlScriptSaveOptions = java.import("com.aspose.cells.SqlScriptSaveOptions");
 exports.Style = java.import("com.aspose.cells.Style");
 exports.StyleFlag = java.import("com.aspose.cells.StyleFlag");
 exports.SvgSaveOptions = java.import("com.aspose.cells.SvgSaveOptions");
+exports.SystemTimeInterruptMonitor = java.import("com.aspose.cells.SystemTimeInterruptMonitor");
 exports.TableToRangeOptions = java.import("com.aspose.cells.TableToRangeOptions");
 exports.TextTabStopCollection = java.import("com.aspose.cells.TextTabStopCollection");
 exports.ThemeColor = java.import("com.aspose.cells.ThemeColor");
 exports.ThreadedCommentAuthorCollection = java.import("com.aspose.cells.ThreadedCommentAuthorCollection");
+exports.ThreadInterruptMonitor = java.import("com.aspose.cells.ThreadInterruptMonitor");
 exports.TilePicOption = java.import("com.aspose.cells.TilePicOption");
 exports.Top10 = java.import("com.aspose.cells.Top10");
+exports.TwoColorGradient = java.import("com.aspose.cells.TwoColorGradient");
 exports.TxtLoadOptions = java.import("com.aspose.cells.TxtLoadOptions");
 exports.TxtSaveOptions = java.import("com.aspose.cells.TxtSaveOptions");
 exports.WebExtensionBinding = java.import("com.aspose.cells.WebExtensionBinding");
@@ -3284,12 +3590,15 @@ exports.WriteProtection = java.import("com.aspose.cells.WriteProtection");
 exports.XlsbSaveOptions = java.import("com.aspose.cells.XlsbSaveOptions");
 exports.XlsSaveOptions = java.import("com.aspose.cells.XlsSaveOptions");
 exports.XmlColumnProperty = java.import("com.aspose.cells.XmlColumnProperty");
+exports.XmlLoadOptions = java.import("com.aspose.cells.XmlLoadOptions");
+exports.XmlSaveOptions = java.import("com.aspose.cells.XmlSaveOptions");
 exports.XpsSaveOptions = java.import("com.aspose.cells.XpsSaveOptions");
 
 exports.CellsHelper = java.import("com.aspose.cells.CellsHelper");
 exports.ColorHelper = java.import("com.aspose.cells.ColorHelper");
 exports.ConditionalFormattingIcon = java.import("com.aspose.cells.ConditionalFormattingIcon");
 exports.Encoding = java.import("com.aspose.cells.Encoding");
+exports.EquationNode = java.import("com.aspose.cells.EquationNode");
 exports.FileFormatUtil = java.import("com.aspose.cells.FileFormatUtil");
 exports.ImageFormat = java.import("com.aspose.cells.ImageFormat");
 
@@ -3360,7 +3669,7 @@ exports.Workbook.saveToStream = function(workbook, writeStream, arg3) {
 		throw new Error("Invalid arguments");
 	}
 
-	if (__typeof__(writeStream) != "WriteStream" && __typeof__(writeStream) != "ServerResponse") {
+	if (__typeof__(writeStream) != "WriteStream") {
 		throw new Error("Invalid stream");
 	}
 
@@ -3394,8 +3703,8 @@ exports.PictureCollection.addPictureFromStream = function(pictures, arg2, arg3, 
 		throw new Error("Invalid arguments");
 	}
 
-	if (__typeof__(readStream) != "ReadStream" && __typeof__(readStream) != "Readable") {
-		throw new Error("Invalid stream: " + __typeof__(readStream));
+	if (__typeof__(readStream) != "ReadStream") {
+		throw new Error("Invalid stream");
 	}
 	if (__typeof__(callback) != "Function") {
 		throw new Error("Invalid callback function");
