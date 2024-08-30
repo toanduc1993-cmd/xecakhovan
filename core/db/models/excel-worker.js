@@ -258,6 +258,7 @@ process.on('message', async (msg) => {
         wb.save(filepath, format);
         process.exit(0);
     } catch (error) {
+        console.log(error);
         process.exit(1);
     }
 })
