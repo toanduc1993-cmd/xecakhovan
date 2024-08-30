@@ -423,10 +423,9 @@ ctrl.export_excel = async function(req, res, next){
                 filename: `${encodeURIComponent(payload.filename)}-${moment().unix()}`
             })
         }else{
-            let wb = Print.print_table({columns}, record);
-            Print.printWorkbook(res, wb, {
-                format: payload.format,
-                filename: `${encodeURIComponent(payload.filename)}-${moment().unix()}`
+            Print.print_table_to_res(res, {columns}, record, {
+                format: data.format,
+                filename: `${encodeURIComponent(filename)}-${moment().unix()}`
             })
         }
     } catch (error) {
@@ -478,8 +477,7 @@ ctrl.export = async function(req, res, next){
             if (!columns){
                 columns = Object.keys(items[0]);
             }
-            let wb = Print.print_table({columns}, items);
-            Print.printWorkbook(res, wb, {
+            Print.print_table_to_res(res, {columns}, items, {
                 format: 'excel',
                 filename: `${encodeURIComponent(filename)}-${moment().unix()}`
             })
