@@ -99,7 +99,8 @@ class SaleGTReport extends Model {
         JOIN sale_order_return r ON line.order_return_id = r.id
         JOIN sale_order o ON r.order_id = o.id
         JOIN product p ON line.product = p.id
-        JOIN wh_inventory t2 ON r.to_inv = t2.id
+        JOIN sale_order_return_inventory t1 ON r.id
+        JOIN wh_inventory t2 ON t1.inventory = t2.id
         LEFT JOIN wh_inventory_line invl ON line.inventory_line_id = invl.id
         LEFT JOIN product_category cat ON p.category_id = cat.id
         LEFT JOIN res_unit u ON line.unit = u.id
