@@ -40,6 +40,7 @@ var root = {
         'sale.promo.customer.group',
         'sale.gt.report',
         'sale.storer.bankaccount',
+        'sale.mro.report',
     ]
 };
 root.install = async function(db){
