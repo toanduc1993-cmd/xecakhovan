@@ -32,6 +32,10 @@ block subheader
           .dropdown-menu.dropdown-menu-right
             ul.kt-nav
               li.kt-nav__item
+                a.kt-nav__link(href='#', @click="return_all")
+                  i.kt-nav__link-icon.fa.fa-angle-double-left
+                  span.kt-nav__link-text Trả toàn bộ
+              li.kt-nav__item
                 a.kt-nav__link(href='#', @click="_cancel")
                   i.kt-nav__link-icon.fa.fa-ban
                   span.kt-nav__link-text Hủy
@@ -735,6 +739,11 @@ block script
               }
             }
           });
+        },
+        return_all: function(){
+          for(var l of this.model.lines){
+            l.quantity_return = l.quantity;
+          } 
         },
         _cancel: async function(){
           Swal.fire({
