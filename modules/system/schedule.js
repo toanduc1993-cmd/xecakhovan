@@ -74,13 +74,34 @@ function firstString(...args) {
 
 ctrl.run = function (app) {
     ctrl.db = app.db;
+    const TaskQueue = ctrl.db.queue('system-task-queue');
+    TaskQueue.process(1, async (job) => {
+        try {
+            const Schedule = ctrl.db.getModel('sys.schedule');
+            app.logger.info({id: job.data.id}, "Execute task");
+            let task = await Schedule.findById(job.data.id);
+            if (moment().isAfter(moment(task.next_run))){
+                const t = require_auto(job.data.script_path);
+                await t.execute({ db: ctrl.db, args: job.data.args });
+                await Schedule._write({
+                    id: task.id,
+                    next_run: Schedule.next_run(task),
+                    last_run: new Date(),
+                    status: task.repeat ? Schedule.status.READY.id : Schedule.status.COMPLETED.id
+                });
+            }
+        } catch (error) {
+            app.logger.error({err: error.message, stack: error.stack}, 'Error execute system task');
+            throw error;
+        } finally{
+        }
+        return true;
+    });
     async function tick() {
         const Schedule = ctrl.db.getModel('sys.schedule');
         let tasks = await Schedule.due_tasks();
-        let _client = await app.db.pool.connect();
         for (let task of tasks) {
             try {
-                await _client.query("BEGIN");
                 if (moment().isAfter(moment(task.next_run))){
                     if (task.task){
                         let idx = task.task.indexOf(' ');
@@ -92,26 +113,20 @@ ctrl.run = function (app) {
                         }
                         let script_path = path.join(app.app_dir, 'modules', script);
                         if (script && fs.existsSync(script_path)){
-                            task = await Schedule.findById(task.id, {_client, lock_update: true});
-                            if (moment().isAfter(moment(task.next_run))){
-                                const t = require_auto(script_path);
-                                await t.execute({ db: ctrl.db, args });
-                                await Schedule._write({
-                                    id: task.id,
-                                    next_run: Schedule.next_run(task),
-                                    last_run: new Date(),
-                                    status: task.repeat ? Schedule.status.READY.id : Schedule.status.COMPLETED.id
-                                }, {_client})
-                            }
+                            task.script_path = script_path;
+                            task.args = args;
+                            ctrl.db.addJob(TaskQueue, task, {
+                                attempts: 1,
+                                jobId: `system-task-${task.id}-${moment(task.next_run).unix()}`,
+                                removeOnComplete: {age: 10},
+                                removeOnFail: true,
+                            });
                         }
                     }
                 }
-                await _client.query("COMMIT");
             } catch (e) {
-                _client.query("ROLLBACK");
             }
         }
-        _client.release();
         setTimeout(tick, 60 * 1000);
     }
     setTimeout(tick, 6 * 1000);
