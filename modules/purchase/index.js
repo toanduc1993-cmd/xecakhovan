@@ -30,6 +30,7 @@ var root = {
         'pu.liability.line',
         'pu.source.sale',
         'pu.report01',
+        'pu.report02',
     ]
 };
 root.install = async function(db){

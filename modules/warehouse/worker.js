@@ -48,7 +48,7 @@ const root = {
                                 fields: ['*', 'product.code']
                             });
                             if (inv.type == 23){
-                                if (inv.meta.return_from){
+                                if (inv.meta && inv.meta.return_from){
                                     let oinv = await Inv.findById(inv.meta.return_from);
                                     let res = await btcomv3.modify_receive({
                                         code: oinv.meta.btcom_v3_receive_code,
