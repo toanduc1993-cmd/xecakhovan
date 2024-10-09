@@ -178,10 +178,10 @@ class SalePrice extends Model {
         let sql = `SELECT p.* FROM sale_price p
         LEFT JOIN sale_price_storer as s ON p.id = s.sale_price 
         WHERE 
-        p.active = true AND p.effective_date <= $2 AND p.expires_date >= $2 AND 
+        p.active = true AND p.effective_date <= $2 AND p.expires_date >= $3 AND 
         (s.storer = $1 OR s.storer IS NULL)`
         let rs = await this.pool.query({
-            text: sql, values: [owner, moment().startOf('day').toDate()]
+            text: sql, values: [owner, moment().endOf('day').toDate(), moment().startOf('day').toDate()]
         });
         return rs.rows;
     }
