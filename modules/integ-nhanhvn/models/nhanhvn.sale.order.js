@@ -24,7 +24,7 @@ class NhanhVNSaleOrder extends Model {
         }
     }
 
-    async get_customer(order){
+    async get_customer(order, provider){
         const Customer = this.db.getModel('wh.customer');
         let customer = await Customer.first([['contact_number', '=', order.customerMobile]]);
         if (!customer){
@@ -37,6 +37,21 @@ class NhanhVNSaleOrder extends Model {
             }
             let c = await Customer.write(customer)
             customer.id = c.id;
+            //lấy full thông tin khách hàng để gắn nhóm.
+            if (provider){
+                let res = await provider.get_customers({id: order.customerId});
+                let _cust = res.customers[order.customerId];
+                const CustomerGroup = this.db.getModel('sale.customer.group');
+                const group  = await CustomerGroup.first([['name', '=', _cust.group]]);
+                if (group){
+                    const GroupMember = this.db.getModel('sale.customer.group.member');
+                    //Đây là khách hàng mới, không cần phải check tồn tại.
+                    await GroupMember.write({
+                        customer: customer.id,
+                        customer_group: group.id,
+                    });
+                }
+            }
         }
         return customer;
     }
@@ -45,7 +60,7 @@ class NhanhVNSaleOrder extends Model {
             if (data.data.status == 'Confirmed'){
                 const orders = await provider.get_orders({id: data.data.orderId});
                 const order = orders.orders[data.data.orderId];
-                return this.create(order);
+                return this.create(order, provider);
             }else if (data.data.status == 'Canceled'){
                 const norder = await this.findById(data.data.orderId);
                 const Order = this.db.getModel('sale.order');
@@ -68,7 +83,7 @@ class NhanhVNSaleOrder extends Model {
                 page,
             });
             for(let order of Object.values(orders.orders)){
-                await that.create(order);
+                await that.create(order, client);
             }
             if (orders.totalPages > orders.page){
                 await do_pull_orders(page + 1);
@@ -82,7 +97,7 @@ class NhanhVNSaleOrder extends Model {
     /**
      * hàm này sẽ tạo đơn bán.
      */
-    async create(order) {
+    async create(order, provider) {
         if (order.statusCode != 'Confirmed'){
             return false;
         }
@@ -145,7 +160,7 @@ class NhanhVNSaleOrder extends Model {
         }
 
         //Tim khach hang bằng sdt
-        const customer = await this.get_customer(order);
+        const customer = await this.get_customer(order, provider);
 
         let lilog_order = await Order.write({
             _skip_promotion: config['integ.nhanhvn.disable_promotion'] == 'true',
