@@ -37,19 +37,27 @@ class NhanhVNSaleOrder extends Model {
             }
             let c = await Customer.write(customer)
             customer.id = c.id;
+        }
+        if (provider){
             //lấy full thông tin khách hàng để gắn nhóm.
-            if (provider){
-                let res = await provider.get_customers({id: order.customerId});
-                let _cust = res.customers[order.customerId];
+            let res = await provider.get_customers({id: order.customerId});
+            let nhanh_customer = res.customers[order.customerId];
+            if (nhanh_customer){
+                customer.group = nhanh_customer.group;
                 const CustomerGroup = this.db.getModel('sale.customer.group');
-                const group  = await CustomerGroup.first([['name', '=', _cust.group]]);
+                const group  = await CustomerGroup.first([['name', '=', nhanh_customer.group]]);
                 if (group){
                     const GroupMember = this.db.getModel('sale.customer.group.member');
-                    //Đây là khách hàng mới, không cần phải check tồn tại.
-                    await GroupMember.write({
-                        customer: customer.id,
-                        customer_group: group.id,
-                    });
+                    const exist = GroupMember.first([
+                        ['customer', '=', customer.id],
+                        ['customer_group', '=', group.id]
+                    ]);
+                    if (!exist){
+                        await GroupMember.write({
+                            customer: customer.id,
+                            customer_group: group.id,
+                        }).catch(e => {});
+                    }
                 }
             }
         }
@@ -183,12 +191,13 @@ class NhanhVNSaleOrder extends Model {
             sale_price: sale_price_id,
             created_by: 'nhanhvn',
             owner: default_owner,
-            notes: 'Nhanh.vn#'+order.id,
+            notes: `Nhanh.vn#${order.id} ${customer.group || ''}`,
             received: 0,
             cod_amount: 0,
             promotion_status: 0,
             meta: {
                 nhanhvn_order_code: order.id,
+                customer_group: customer.group,
             },
             receivables,
             lines
