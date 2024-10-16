@@ -135,6 +135,11 @@ class NhanhClient extends BaseProvider {
         return res.data;
     }
 
+    async get_customers(filter){
+        const res = await this._post("customer/search", filter);
+        return res.data;
+    }
+
     async get_location(params){
         const res = await this._post('shipping/location', params);
         return res.data;
