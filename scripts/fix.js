@@ -1,0 +1,145 @@
+const moment = require('moment');
+const config = require('../config'),
+    logger = require('template-core/services/logger'),
+    DB = require('../core/db');
+
+const Auth = require('../core/auth');
+logger.init(config.log);
+let app = {
+    config: config,
+    getContext: function () {
+        return {
+            user: {
+                username: 'script',
+                admin: true
+            }
+        }
+    }
+};
+async function deduplicate_customer(argv) {
+    /**
+    dms.lilog.customer
+    sale.customer.group.member
+    sale.promo.customer
+     */
+    if (!argv.csv) {
+        throw new Error('csv file is required');
+    }
+    const fs = require('fs');
+    const data = fs.readFileSync(argv.csv);
+    const lines = data.toString().split(/\r?\n/);
+    const headers = lines.shift().split(/\s/);
+    for (let line of lines) {
+        let p = line.split(/\s/);
+        let _line = {};
+        for (let i = 0; i < headers.length; i++) {
+            _line[headers[i]] = p[i];
+        }
+        if (!_line.from || !_line.to) {
+            continue;
+        }
+        const sql = `BEGIN;
+        UPDATE lia_customer_payment SET customer = ${_line.to} WHERE customer = ${_line.to};
+        UPDATE sale_order SET customer = ${_line.to} WHERE customer = ${_line.to};
+        UPDATE sale_quotation SET customer = ${_line.to} WHERE customer = ${_line.to};
+        UPDATE wh_inventory_buyer SET customer = ${_line.to} WHERE customer = ${_line.to};
+        COMMIT;`;
+        console.log(`Update from customer ${_line.from} to ${_line.to}`);
+        await app.db.pool.query(sql);
+        console.log('OK');
+    }
+}
+async function gen_new_code(argv) {
+    if (!argv.csv) {
+        throw new Error('csv file is required');
+    }
+    const fs = require('fs');
+    const data = fs.readFileSync(argv.csv);
+    const lines = data.toString().split(/\r?\n/);
+    const headers = lines.shift().split(/\s/);
+    const Customer = app.db.getModel('wh.customer');
+    const Sequence = await this.db.getModel('res.sequence');
+    let sequence = await Sequence.findById('wh.customer');
+    for (let line of lines) {
+        let p = line.split(/\s/);
+        let _line = {};
+        for (let i = 0; i < headers.length; i++) {
+            _line[headers[i]] = p[i];
+        }
+        if (!_line.id) {
+            continue;
+        }
+        const cust = await Customer.findById(_line.id);
+        let new_code = await Sequence.generate(sequence, args);
+        await Customer._write({
+            id: _line.id,
+            code: new_code,
+            meta: {
+                orignal_code: cust.code
+            }
+        });
+    }
+}
+const database = {
+    command: 'customer',
+    desc: 'Quản ly khách hàng',
+    builder: yargs => {
+        yargs.option('de-duplicate', { type: 'boolean', desc: 'Gộp khách hàng trùng' })
+            .option('generate-code', { type: 'boolean', desc: 'Sinh mã khách hàng mới' })
+            .option('csv', { type: 'string', desc: 'Input csv file' })
+    },
+    handler: async (argv) => {
+        argv._handled = true;
+        try {
+            //load model in modules.
+            const path = require('path');
+            let modules = [];// app.config.modules;
+            for (let module of modules) {
+                let _path = path.join("../modules", module);
+                let _module = require(_path)
+                if (_module.models) {
+                    for (let file of _module.models) {
+                        let _model = require(path.join(_path, 'models', file));
+                        app.db.register(file, _model);
+                    }
+                }
+            }
+            if (argv.deDuplicate) {
+                await deduplicate_customer(argv);
+            } else if (argv.generateCode) {
+                await gen_new_code(argv);
+            }
+        } catch (e) {
+            console.error(e);
+            process.exit(1);
+        }
+        process.exit(0);
+    }
+}
+
+async function init() {
+    try {
+        app.auth = new Auth(app, app.config.security);
+        app.log = require('template-core/services/logger');
+        app.log.init(app.config.log);
+        app.logger = app.log.getLogger('app');
+        let db = new DB(app);
+        await db.connect(app.config.database);
+        app.db = db;
+
+        const argv = require('yargs')
+            .command(database)
+            .help()
+            .wrap(null)
+            .argv
+
+        if (!argv._handled) { console.log("Nothing processed"); }
+
+        //await db.disconnect();
+    } catch (e) {
+        throw e;
+    }
+    return "ok";
+}
+
+init();

@@ -13,6 +13,7 @@ class WhCustomer extends Model {
             address_raw: {datatype: DATATYPES.STRING_LONG, label: 'Địa chỉ thô'},
             tax_code: {datatype: DATATYPES.SHORT_STRING, label: 'Mã số thuế'},
             notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú'},
+            meta: {datatype: DATATYPES.JSONB, label: "Meta"},
         }, db);
         this._query_search_fields = ['code', 'name', 'contact_number'];
     }
