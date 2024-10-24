@@ -112,9 +112,8 @@ const database = {
             }
         } catch (e) {
             console.error(e);
-            process.exit(1);
+            argv._error = true;
         }
-        process.exit(0);
     }
 }
 
@@ -137,6 +136,11 @@ async function init() {
         if (!argv._handled) { console.log("Nothing processed"); }
 
         //await db.disconnect();
+        if (argv._error){
+            process.exit(1)
+        }else{
+            process.exit(0);
+        }
     } catch (e) {
         throw e;
     }
