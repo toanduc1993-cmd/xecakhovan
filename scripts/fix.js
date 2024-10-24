@@ -71,6 +71,7 @@ async function gen_new_code(argv) {
         }
         const cust = await Customer.findById(_line.id);
         let new_code = await Sequence.generate(sequence, cust);
+        console.log('Gen new code for customer ' + cust.code);
         await Customer._write({
             id: _line.id,
             code: new_code,
