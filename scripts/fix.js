@@ -119,7 +119,11 @@ async function init() {
     try {
         app.auth = new Auth(app, app.config.security);
         app.log = require('template-core/services/logger');
-        app.log.init(app.config.log);
+        app.log.init( {
+            path: "console",
+            rotate: false,
+            level: 'debug', //One of 'fatal', 'error', 'warn', 'info', 'debug', 'trace' or 'silent'.
+        });
         app.logger = app.log.getLogger('app');
         let db = new DB(app);
         await db.connect(app.config.database);
