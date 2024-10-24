@@ -70,7 +70,7 @@ async function gen_new_code(argv) {
             continue;
         }
         const cust = await Customer.findById(_line.id);
-        let new_code = await Sequence.generate(sequence, args);
+        let new_code = await Sequence.generate(sequence, cust);
         await Customer._write({
             id: _line.id,
             code: new_code,
