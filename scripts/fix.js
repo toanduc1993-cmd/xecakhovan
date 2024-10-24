@@ -93,7 +93,7 @@ const database = {
         try {
             //load model in modules.
             const path = require('path');
-            let modules = [];// app.config.modules;
+            let modules = app.config.modules;
             for (let module of modules) {
                 let _path = path.join("../modules", module);
                 let _module = require(_path)
