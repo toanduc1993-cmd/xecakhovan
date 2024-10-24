@@ -39,10 +39,10 @@ async function deduplicate_customer(argv) {
             continue;
         }
         const sql = `BEGIN;
-        UPDATE lia_customer_payment SET customer = ${_line.to} WHERE customer = ${_line.to};
-        UPDATE sale_order SET customer = ${_line.to} WHERE customer = ${_line.to};
-        UPDATE sale_quotation SET customer = ${_line.to} WHERE customer = ${_line.to};
-        UPDATE wh_inventory_buyer SET customer = ${_line.to} WHERE customer = ${_line.to};
+        UPDATE lia_customer_payment SET customer = ${_line.to} WHERE customer = ${_line.from};
+        UPDATE sale_order SET customer = ${_line.to} WHERE customer = ${_line.from};
+        UPDATE sale_quotation SET customer = ${_line.to} WHERE customer = ${_line.from};
+        UPDATE wh_inventory_buyer SET customer = ${_line.to} WHERE customer = ${_line.from};
         COMMIT;`;
         console.log(`Update from customer ${_line.from} to ${_line.to}`);
         await app.db.pool.query(sql);
