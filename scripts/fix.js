@@ -1,10 +1,8 @@
-const moment = require('moment');
 const config = require('../config'),
-    logger = require('template-core/services/logger'),
     DB = require('../core/db');
 
 const Auth = require('../core/auth');
-logger.init(config.log);
+
 let app = {
     config: config,
     getContext: function () {
