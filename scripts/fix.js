@@ -58,7 +58,7 @@ async function gen_new_code(argv) {
     const lines = data.toString().split(/\r?\n/);
     const headers = lines.shift().split(/\s/);
     const Customer = app.db.getModel('wh.customer');
-    const Sequence = await this.db.getModel('res.sequence');
+    const Sequence = await app.db.getModel('res.sequence');
     let sequence = await Sequence.findById('wh.customer');
     for (let line of lines) {
         let p = line.split(/\s/);
