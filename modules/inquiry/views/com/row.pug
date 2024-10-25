@@ -1,0 +1,168 @@
+script(type="text/x-template", id="tpl-inquiry-line")
+  tbody
+    tr(v-if="item.edit !== true")
+      td
+        label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+          input(type="checkbox", v-model="item.selected")
+          span
+      td {{index+1}}
+      td {{item.customer_product_code}}
+      td {{item.customer_product_name}}
+      td {{item.customer_product_mfr}}
+      td {{item.customer_product_org}}
+      td {{item.product_mfr_code}}
+      td.text-right {{$fn.format.money(item.customer_product_price)}}
+      td {{item.customer_product_unit}}
+      td.text-right {{item.quantity}}
+      td.text-right {{$fn.format.money(item.quantity * item.customer_product_price)}}
+      td {{item.specs}}
+      td {{item.description}}
+      td {{$fn.format.date(item.updated_at)}}
+      td {{item.pic_name}}
+      td {{item._status.text}}
+      td 
+        button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="edit(item)", title="Chỉnh sửa")
+          i.la.la-edit
+        button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="add_product()", title="Thêm sản phẩm")
+          i.la.la-plus
+        button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="remove()", title="Xóa")
+          i.la.la-trash
+    tr(v-if="item.edit")
+      td
+        label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+          input(type="checkbox", v-model="item.selected")
+          span
+      td {{index+1}}
+      td.editable 
+        input(v-model="item.customer_product_code", @change="changed")
+      td.editable
+        input(v-model="item.customer_product_name", @change="changed")
+      td.editable
+        input(v-model="item.customer_product_mfr", @change="changed")
+      td.editable
+        input(v-model="item.customer_product_org", @change="changed")
+      td.editable
+        input(v-model="item.product_mfr_code", @change="changed")
+      td.editable
+        cleave(v-model="item.customer_product_price", @change="changed")
+      td.editable
+        input(v-model="item.customer_product_unit", @change="changed")
+      td.editable
+        cleave(v-model="item.quantity", @change="changed")
+      td {{$fn.format.money(item.quantity * item.customer_product_price)}}
+      td.editable
+        textarea(v-model="item.specs", @change="changed")
+      td.editable
+        textarea(v-model="item.description", @change="changed")
+      td.editable {{$fn.format.date(item.updated_at)}}
+      td.editable(width="150px")
+        model-search(model="user", v-model="item.pic", label="name", @change="changed")
+      td.editable
+        select(v-model="item.status", @change="changed")
+          option(value="NEW") Mới
+          option(value="SELECTED") Đã chọn hàng
+          option(value="PRICE_CHECK") Cần check giá
+          option(value="PRICE_AWAIT") Chờ giá nhà cung cấp
+          option(value="COMPLETED") Hoàn thành
+      td 
+        button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="add_product()", title="Thêm sản phẩm")
+          i.la.la-plus
+        button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="remove()", title="Xóa")
+          i.la.la-trash
+
+    tr.kt-datatable__row-detail
+      td(colspan=20).kt-datatable__detail
+        table.table 
+          tbody(v-for="product in item.products")
+            tr(v-if="product.edit !== true")
+              td(width="50px")
+                label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                  input(type="checkbox", v-model="product.selected")
+                  span
+              td {{product.product_code}}.{{product.product_name}}
+              td(title="Giá mua") {{$fn.format.money(product.purchase_price)}}
+              td(title="Giá niêm yết") {{$fn.format.money(product.list_price)}}
+              td {{product.mfr_name}}
+              td {{product.select_type}}
+              td
+                button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="edit(product)", title="Chỉnh sửa")
+                  i.la.la-edit
+                button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="remove_product(product)", title="Xóa")
+                  i.la.la-trash
+            tr(v-if="product.edit")
+              td(width="50px")
+                label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                  input(type="checkbox", v-model="product.selected")
+                  span
+              td.editable 
+                model-search(model="inq.inquiry", 
+                  method="search_product", 
+                  @change="product_selected"
+                  v-model="product.product", label="display_name")
+              td.text-right(title="Giá mua") {{$fn.format.money(product.purchase_price)}}
+              td.text-right(title="Giá niêm yết ") {{$fn.format.money(product.list_price)}}
+              td {{product.mfr_name}}
+              td.editable 
+                select(v-model="product.select_type", @change="changed")
+                  option(value="Đáp ứng") Đáp ứng
+                  option(value="Tương đương") Tương đương
+              td
+                button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="remove_product(product)", title="Xóa")
+                  i.la.la-trash
+script.
+  Vue.component('inquiry-line', {
+    template: '#tpl-inquiry-line',
+    props: {
+      value: {type: Object},
+      index: {type: Number},
+    },
+    data: function(){
+      return {
+        item: Object.assign({edit: true, products: []}, this.value),
+        index: this.index,
+      }
+    },
+    watch: {
+      value: function(val){
+        this.item = Object.assign({edit: true, products: []}, this.value);
+      }
+    },
+    computed: {
+      
+    },
+    methods: {
+      product_selected(prd){
+        for(let product of this.item.products){
+          if (product.product == prd.id){
+            product.product_name = prd.name;
+            product.purchase_price = prd.purchase_price;
+            product.list_price = prd.list_price;
+            product.mfr_name = prd.mfr_name;
+          }
+        }
+        this.changed();
+      },
+      add_product(){
+        this.item.products.push({
+          edit: true,
+          select_type: 'Tương đương',
+          purchase_price: 0,
+          list_price: 0
+        });
+      },
+      remove_product(product){
+        this.item.products = this.item.products.filter(p => p.product != product.product);
+        this.changed();
+      },
+      changed(){
+        this.$emit('input', this.item);
+        this.$emit('change', this.item);
+      },
+      remove(){
+        this.$emit('remove', this.item);
+      },
+      edit(item){
+        item.edit = true;
+      }
+    }
+  })

@@ -1,0 +1,565 @@
+extends /layout 
+block vars
+  - var title = 'Báo cáo'
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      daterange-subheader(v-model="dates")
+      filter-box(:fields="model.fields", v-model="filters", :default-open="model.read_options._open_filter", v-if="model.id")
+      h3.kt-subheader__title {{model.name}}
+      
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        button.btn.btn-icon.btn-success(@click="export_excel()", title="Export excel", v-show="!model.print_category")
+          i.fa.fa-print
+        print-dialog(:category="model.print_category", :onprint="export_excel", title="Print", v-show="model.print_category")
+        button.btn.btn-success(@click="read")
+          | Làm mới
+        button.btn.btn-success(@click="dldomain_show", v-show="edit")
+          | Điều kiện 
+        button.btn.btn-success(@click="dlfield_show", v-show="edit")
+          | Trường  
+        button.btn.btn-success(@click="dljoin_show", v-show="edit")
+          | Joins     
+
+block main
+  .kt-portlet.kt-portlet--height-fluid
+    .kt-portlet__body
+      .kt-form
+        .row
+          .col-md-3(v-show="edit")
+            ul.nav.nav-tabs.nav-tabs-line(role='tablist')
+              li.nav-item
+                a.nav-link.active(data-toggle='tab', href='#kt_tabs_1', role='tab') Chung
+              li.nav-item
+                a.nav-link(data-toggle='tab', href='#kt_tabs_2', role='tab') Khác
+            .sidebar.scrollbar
+              .tab-content
+                #kt_tabs_1.tab-pane.active(role='tabpanel')
+                  .form-group 
+                    label Tên 
+                    input.form-control(type="text", v-model="model.name")
+                  .form-group 
+                    label Nhóm 
+                    input.form-control(type="text", v-model="model.group_label")
+                  .form-group
+                    label Main Model
+                    model-select(model="rp.basic", method="models", v-model="model.model", label="text", @change="model_change")
+                  .form-group
+                    label Trường
+                    el-select.form-control(v-model="model.fields", multiple, filterable, collapse-tags, value-key="col", clearable)
+                      el-option(v-for="item in dlfield.options", :key="item.col", :label="item.label", :value="item")
+                  .form-group
+                    label Sắp xếp
+                    input.form-control(type="text", v-model="model.orderby")
+                    
+                  .form-group
+                    label Group By
+                    input.form-control(type="text", v-model="model.groupby")
+
+                  .form-group
+                    label Trường thời gian
+                    input.form-control(type="text", v-model="model.timestamp")
+                #kt_tabs_2.tab-pane(role='tabpanel')
+                  .form-group 
+                    label Thứ tự 
+                    input.form-control(type="text", v-model.number="model.display_index")
+                  .form-group 
+                    label Mẫu in 
+                    input.form-control(type="text", v-model.number="model.print_category")
+          .col
+            .my-datatable#lines
+              datasource(:model="model.model", ref="datasource", :domains="domains", :options="ds_options")
+                template(v-slot:default="data")
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th(width="50px")
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
+                            span
+                        th(v-for="f in display_fields", :class="col_class(data.items[0], f)") {{f.label}} 
+                    tbody
+                      tr(v-for="item in data.items", :class="{'table-primary': item.selected, 'table-summary': item._is_summary}")
+                        td 
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="item.selected")
+                            span
+                        td(v-for="f in display_fields", :class="col_class(item, f)") {{print_field(item, f)}}
+  #dlfield.modal(data-backdrop='static', aria-hidden='false')
+    .modal-dialog.modal-xl
+      .modal-content
+        .modal-header
+          h5.modal-title Trường
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+          table.table.table-striped 
+            thead 
+              tr 
+                th Label
+                th Column
+                th Function
+                th
+                th Sắp xếp
+                th Định dạng
+                th Computed?
+                th Tìm kiếm
+            tbody 
+              tr(v-for="field in model.fields") 
+                td.editable
+                  input.form-control(type="text", v-model="field.label")
+                td.editable
+                  input.form-control(type="text", v-model="field.col")
+                td.editable
+                  input.form-control(type="text", v-model="field.func")
+                td.editable 
+                  input.form-control(type="text", v-model="field.as")
+                td.editable 
+                  input.form-control(type="text", v-model="field.order")
+                td.editable 
+                  input.form-control(type="text", v-model="field.format")
+                td
+                  label.kt-checkbox.kt-checkbox--brand()
+                    input(type="checkbox", v-model="field.computed")
+                    span
+                td.editable
+                  input.form-control(type="text", v-model="field.filter")
+
+        .modal-footer
+          button.btn.btn-primary(type='button', @click="dlfield_add") Thêm 
+          button.btn.btn-default(type='button', data-dismiss='modal') Đóng 
+  #dldomains.modal(data-backdrop='static', aria-hidden='false')
+    .modal-dialog.modal-lg
+      .modal-content
+        .modal-header
+          h5.modal-title Điều kiện
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+          table.table.table-striped 
+            thead 
+              tr 
+                th Trường 
+                th 
+                th Giá trị
+                th
+            tbody 
+              tr(v-for="field, i in model.domains") 
+                td.editable
+                  el-select.form-control(v-model="field[0]")
+                    el-option(v-for="item in dlfield.options", :key="item.col", :label="item.label", :value="item.col")
+                td.editable
+                  select.form-control(v-model="field[1]")
+                    option() =
+                    option(value='>=') &gt;=
+                    option(value='<>') &lt;&gt;
+                    option(value='<=') &lt;=
+                    option(value='LIKE') LIKE
+                    option() iLIKE
+                td.editable
+                  input.form-control(type="text", v-model="field[2]")
+                td
+                  a(href="javascript:;", @click="remove_row(model.domains, i)") Del
+        .modal-footer
+          button.btn.btn-primary(type='button', @click="dldomain_add") Thêm 
+          button.btn.btn-default(type='button', data-dismiss='modal') Đóng  
+  #dljoin.modal(data-backdrop='static', aria-hidden='false')
+    .modal-dialog.modal-lg
+      .modal-content
+        .modal-header
+          h5.modal-title Thêm trường
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+          table.table 
+            thead 
+              tr 
+                th To
+                th By
+                th As
+                th Column
+                th
+                  
+            tbody 
+              tr 
+                th
+                  model-select(model="rp.basic", method="models", v-model="dljoin.to", label="text")
+                th
+                  input.form-control(type="text", v-model="dljoin.by")
+                th
+                  input.form-control(type="text", v-model="dljoin.as")
+                th
+                  input.form-control(type="text", v-model="dljoin.column")
+                th
+                  button.btn.btn-primary(type='button', @click="dljoin_add") Thêm 
+              tr(v-for="item, i in model.joins")
+                td {{item.to}}
+                td {{item.by}}
+                td {{item.as}}
+                td {{item.column}}
+                td
+                  a(@click="remove_row(model.joins, i)", href="javascript:;") Xóa
+          
+        .modal-footer
+          button.btn.btn-default(type='button', data-dismiss='modal') Đóng            
+  
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  link(rel='stylesheet', href='/vendors/perfect-scrollbar/perfect-scrollbar.css')
+  link(rel='stylesheet', href='/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.css')
+  style.
+    .sidebar { max-height: 660px; position: relative; padding-right: 10px;}
+    .form-group {margin-bottom: 0.5rem;}
+    #lines .heading th {vertical-align: top;}
+block script
+  include /components/productInput
+  include /components/partyInput
+  include /components/addressInput
+  include /components/searchBox
+  include /components/notes
+  include /components/filterInput
+  include /components/dl_filter
+  //- include ./dl-inventory
+  script(src="/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.js")
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/vendors/perfect-scrollbar/perfect-scrollbar.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script.
+    var cols = {
+    }
+    var units = {};
+    function blockTable(text){
+      text = text || "Please wait..."
+      KTApp.block("#table_main", {
+          overlayColor: "#000000",
+          type: "v2",
+          state: "success",
+          message: text
+      })
+    }
+    function unblock(){
+      KTApp.unblock("#table_main");
+    }
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        dummy: {},
+        busy: false,
+        options: {},
+        modelId: 'rp.basic',
+        recordId: #{record  || 0},
+        copyId: #{copy || 0},
+        edit: true,
+        model: {
+          name: '',
+          fields: [],
+          joins: [],
+          model: '',
+          domains: [],
+          orderby: '',
+          groupby: '',
+          timestamp: 'created_at',
+        },
+        dlfield: {
+          label: '', col: '', options: [],
+        },
+        dljoin: {
+          to: '', by: '', as: '', column: 'id',
+        },
+        dates: {start: moment().startOf('month').toDate(), end: new Date()},
+        fields: {},
+        filters: [],
+      },
+      computed: {
+        domains(){
+          let domains = [];
+          if (this.dates && this.model.timestamp){
+            domains = [
+              [this.model.timestamp, '>=', this.dates.start],
+              [this.model.timestamp, '<=', this.dates.end],
+            ]
+          }
+          let d = this.model.domains.filter(d => d[0] != '');
+          let d2 = this.filters.filter(f => f.value != '' && f.value != null && f.value != undefined).map(f => {
+            return [f.key, f.operator, f.value]
+          });
+          return domains.concat(d).concat(d2);
+        },
+        display_fields(){
+          let fields = this.model.fields.map(f => {
+            if (!f.order){
+              f.order = 10000;
+            }
+            return f;
+          }).filter(f => f.order > 0);
+          fields.sort((a, b) => {return a.order - b.order})
+          return fields;
+        },
+        editable(){
+          return this.model._editable === true;
+        },
+        ds_options(){
+          let t = {
+            fields: this.model.fields.filter(f => f.col && f.computed !== true),
+            joins: this.model.joins,
+            orderBy: this.model.orderby.split(/[,\s]/).map(f => f.trim()).filter(f => f),
+            groupby: this.model.groupby.split(/[,]/).map(f => f.trim()).filter(f => f),
+            post_join_process: true,
+            summary: true,
+          }
+          if (t.orderBy.length < 2){
+            delete t.orderBy;
+          }
+          if (t.groupby.length < 1){
+            delete t.groupby;
+          }
+          return Object.assign({}, this.model.read_options, t);
+        },
+      },
+      created: function(){
+      },
+      mounted: function(){
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.get('id')){
+          this.edit = false;
+          this.recordId = urlParams.get('id');
+          this.refresh();
+        }
+      },
+      methods: {
+        print_field(item, field){
+          let val = item[field.as];
+          if (item._is_summary){
+            if (val == null || val == undefined || val == ''){
+              return '';
+            }
+          }
+          if (field.format){
+            let [type, format] = field.format.split(':').map(r => r.trim());
+            switch(type){
+              case "number":
+                return numeral(val).format(format || '0,0[.]00');
+              case "date":
+                let t = moment(val, moment.ISO_8601, true);
+                return t.format(format || "DD/MM/YYYY HH:mm:ss");
+              default: 
+                return val;
+            }
+          }
+          if (field.func && ['count', 'sum'].includes(field.func.toLowerCase())){
+            return numeral(parseFloat(val)).format('0,0.00');
+          }
+          if (typeof val == "number"){
+            return numeral(val).format('0,0[.]00');
+          }
+          return val;
+        },
+        col_class(item, field){
+          let cls = {};
+          let val = item ? (item[field.as] || '') : '';
+          let [type, format] = (field.format || '').split(':').map(r => r.trim());
+          if (type == 'number' ||
+              typeof val == "number" ||
+              field.func && ['count', 'sum'].includes(field.func.toLowerCase())
+            ){
+            cls['text-right'] = true;
+          }
+          return cls;
+        },
+        refresh(){
+          this.$execute('rp.basic', 'read', [[['id', '=',this.recordId]]]).then(res => {
+            if (res.body.ok){
+              this.model = res.body.result[0];
+              if (this.model.read_options == null){
+                this.model.read_options = {};
+              }
+              if (this.model.read_options.default_date_start && !isNaN(this.model.read_options.default_date_start)){
+                this.dates = {
+                  start: moment().add(0-this.model.read_options.default_date_start, 'days').startOf('day').toDate(), 
+                  end: new Date()
+                };
+              }
+              this.model_change();
+            }
+          })
+        },
+        export_excel(template, format){
+          let vm = this;
+          if (vm.busy) return;
+          if (!template){
+            toastr.info('Đang xử lý...', '', {timeOut: 0, extendedTimeOut: 0})
+            template = undefined;
+          }else{
+
+          }
+          vm.busy = true;
+          this.$http.post('#{url("common-export-excel")}', {
+              model: this.model.model, 
+              method: 'search', 
+              template,
+              columns: this.model.fields.filter(f => f.order > 0).map(f => {return {label: f.label, col: f.as}}),
+              args: [this.domains, this.ds_options], 
+              format,
+              filename: this.model.name,
+            }, {responseType: 'blob'}).then(function(res){
+              vm.busy = false;
+              res.blob().then((blob, e) => {
+                if (format == 'print'){
+                  printJS(window.URL.createObjectURL(blob))
+                }else{
+                  var link = document.createElement('a');
+                  link.href = window.URL.createObjectURL(blob);
+                  link.download = this.model.name + (format == 'pdf' ? '.pdf' : '.xlsx');
+                  link.click();
+                }
+              })
+              toastr.clear();
+          }).catch(function(res){
+              toastr.error("failed");
+              vm.busy = false;
+              toastr.clear();
+          });
+        },
+        field_options(){
+          let rtn = [];
+          if (this.fields[this.model.model]){
+            rtn = [].concat(this.fields[this.model.model])
+          }
+          for(let t of this.model.joins){
+            if (this.fields[t.to]){
+              rtn = rtn.concat(this.fields[t.to]);
+            }
+          }
+          //keep custom fields
+          if (this.model.fields){
+            for(let f of this.model.fields){
+              if (!rtn.find(field => field.as == f.as)){
+                rtn.push(f);
+              }
+            }
+          }
+          this.dlfield.options = rtn;
+          return rtn;
+        },
+        model_change(){
+          //load fields,
+          let vm = this;
+          if (!this.fields[this.model.model]){
+            this.$execute(this.model.model, 'get_fields', []).then(res => {
+              if (res.body.ok){
+                vm.fields[vm.model.model] = res.body.result.map(f => {
+                  return {
+                    label: f.label || f.name,
+                    col: f.fullname,
+                    as: f.name,
+                  }
+                })
+                this.field_options()
+              }
+            })
+          }
+        },
+        dldomain_show(){
+          $('#dldomains').modal('show');
+        },
+        dldomain_add(){
+          this.model.domains.push(['', '=', '']);
+        },
+        dlfield_show(){
+          $('#dlfield').modal('show');
+        },
+        dlfield_add(){
+          let f = {label: this.dlfield.label, col: this.dlfield.col, func: this.dlfield.func, computed: false}
+          if (f.col.indexOf('.') > 0){
+            f.as = f.col.replace(/\./g, '_');
+          }else{
+            f.as = f.col;
+          }
+          this.dlfield.options.push(f);
+          this.model.fields.push(f);
+          this.dlfield.label = '';
+          this.dlfield.col = '';
+          this.dlfield.func = '';
+        },
+        dljoin_add(){
+          this.model.joins.push({
+            to: this.dljoin.to,
+            by: this.dljoin.by,
+            as: this.dljoin.as,
+            column: this.dljoin.column,
+          });
+          let model = this.dljoin.to;
+          let _as = this.dljoin.as;
+          this.dljoin = {to: '', by: '', as: '', column: 'id'};
+          if (!this.fields[model]){
+            this.$execute(model, 'get_fields', []).then(res => {
+            if (res.body.ok){
+              this.fields[model] = res.body.result.map(f => {
+                return {
+                  label: _as + ' - ' + (f.label || f.name),
+                  col: _as + '.' + f.name,
+                  as: _as + "_" + f.name,
+                }
+              });
+              this.field_options();
+            }
+          })
+          }
+        },
+        dljoin_show(){
+          $('#dljoin').modal('show');
+        },
+        remove_row(arr, i){
+          arr.splice(i, 1)
+        },
+        //common methods
+        remove: function(){
+          //remove selected
+          var vm = this;
+          Swal.fire({
+            title: 'Bạn có chắc chắn muốn xóa?',
+            text: 'Hành động sẽ này không thể bị đảo ngược.',
+            type: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Xóa!',
+            cancelButtonText: 'Hủy'
+          }).then((result) => {
+            if (result.value) {
+              if (vm.busy) return;
+              vm.busy = true;
+              vm.$http.post('#{url("common-model-delete")}', {model: vm.modelId, ids: [vm.recordId]}).then(function(res){
+                toastr.success("Đã xóa");
+                vm.busy = false;
+                location.href="?";
+              }, function(res){
+                vm.busy = false;
+                toastr.error("Cannot delete selected records!");
+              });
+            }
+          })
+        },
+        read: function(id){
+          this.$refs.datasource.read();
+        },
+        _copy: function(id){
+          var self = this;
+          $fn.model.read(this.modelId, id).then(res => {
+            res.data.lines = res.data.lines.map(l => {
+              l.selected = false;
+              l.edit = false;
+              delete l.id;
+              return l;
+            })
+            res.data.lines = res.data.lines;
+            res.data.id = 0;
+            res.data._editable = true;
+            res.data.code = 'Mới';
+            res.data.status = 1;
+            self.model = res.data;
+            self.recordId = 0;
+          }).catch(res => {
+            
+          })
+        },
+        //end methods
+      }
+    });

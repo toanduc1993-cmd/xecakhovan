@@ -1,0 +1,30 @@
+const core = require('template-core');
+const {DATATYPES, Model} = core.models;
+
+const auth = require('../auth');
+const required = true;
+const {
+    INQUIRY_STATUS
+} = require('./const');
+
+class InqInquiryLineProduct extends Model {
+    constructor(db){
+        super("inq_inquiry_line_product", {
+            id: {pk: true, datatype: DATATYPES.BIG_SERIAL, label: "ID"},
+            line: {datatype: DATATYPES.BIGINT, label: "Line ID", required, relationship: {model: 'inq.inquiry.line'}},
+            product: {datatype: DATATYPES.INTEGER, label: "Sản phẩm", required, relationship: {model: 'product'}},
+            purchase_price: {datatype: DATATYPES.DECIMAL, label: "Giá mua"},
+            list_price: {datatype: DATATYPES.DECIMAL, label: "Giá niêm yết"},
+            select_type: {datatype: DATATYPES.STRING, label: "Phân loại"},
+        }, db);
+    }
+
+    permissions(){
+        return {
+            write: auth.MANAGE.id,
+            read: auth.MANAGE.id,
+        }
+    }
+}
+
+module.exports = InqInquiryLineProduct;
