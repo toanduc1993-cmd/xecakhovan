@@ -5,7 +5,8 @@ const moment = require('moment');
 const auth = require('../auth');
 const required = true;
 const {
-    INQUIRY_STATUS
+    INQUIRY_STATUS,
+    INQUIRY_LINE_STATUS
 } = require('./const');
 
 class InqInquiry extends Model {
@@ -28,15 +29,82 @@ class InqInquiry extends Model {
     permissions(){
         return {
             write: auth.MANAGE.id,
+            set_status: auth.MANAGE.id,
             read: auth.VIEW.id,
             search_product: auth.VIEW.id,
+            create_quotation: auth.QUOTE.id,
         }
     }
 
+    async create_quotation(args){
+        //select product and create quotation
+        const Quote = this.db.getModel('sale.quotation');
+        //const inquiry = await this.read([['id', '=', args.id]]);
+        let products = [];
+        for(let line of args.lines){
+            if (line.status != INQUIRY_LINE_STATUS.COMPLETED.id){
+                continue;
+            }
+            if (line.margin < 0){
+                continue;
+            }
+            for(let product of line.products){
+                if (product.selected){
+                    product.quantity = line.quantity;
+                    products.push(product);
+                }
+            }
+        }
+        if (products.length < 1){
+            throw new Error("Please select product");
+        }
+        const quote = await Quote.write({
+            "customer": args.customer,
+            "status": 1,
+            "owner": args.owner,
+            "notes": 'Create from Inquiry#' + args.id,
+            "effective_days": args.quotation_days,
+            "sale_price": 1, //bảng giá nào?
+            "discount": null,
+            "discount_rate": null,
+            "shipping_fee": 0,
+            "lines": products.map(l => {
+                return {
+                    "product": l.product,
+                    "quantity": l.quantity,
+                    "price": core.utils.round(l.purchase_price * (1 + l.margin / 100), 2),
+                    "unit": l.unit,
+                    "notes": null,
+                    "vat": 0,
+                    "discount": 0,
+                    "discount_rate": 0,
+                    }
+                }),
+            }
+        )
+        const Map = this.db.getModel('inq.inquiry.quote');
+        await Map.write({
+            inquiry: args.id,
+            quote: quote.id
+        });
+        await this._write({
+            id: args.id,
+            status: INQUIRY_STATUS.QUOTED.id
+        });
+        return quote;
+    }
+
+    async set_status(id, status){
+        let status_ = INQUIRY_STATUS[status];
+        if (!status_){
+            throw new Error('Invalid status');
+        }
+        return this._write({id, status});
+    }
     async write(args, opts){
         if (!args.id){
             args.created_by = this.user ? this.user.username : 'system';
-            args.status = INQUIRY_STATUS.NEW;
+            args.status = INQUIRY_STATUS.NEW.id;
             //generate code
             const Sequence = this.db.getModel('res.sequence', this.context);
             let sequence = await Sequence.findById('inq.inquiry');
@@ -62,13 +130,27 @@ class InqInquiry extends Model {
         return record;
     }
 
+    async search(domains, opts){
+        const records = await this._search(domains, opts);
+        for(let record of records){
+            record._status = INQUIRY_STATUS[record.status] || {text: record.status};
+        }
+        return records;
+    }
+
     async read(domains, opts){
         const records = await this.search(domains, opts);
         const Line = this.db.getModel('inq.inquiry.line');
+        const Quote = this.db.getModel('inq.inquiry.quote');
         for(let record of records){
             record.lines = await Line.search([['inquiry', '=', record.id]], {
                 includes: ['pic'],
                 fields: ['*', 'pic.name']
+            });
+            record.next_status = Object.values(INQUIRY_STATUS).filter(s => s.id != record.status);
+            record.quotes = await Quote.search([['inquiry', '=', record.id]], {
+                includes: ['quote'],
+                fields: ['quote.id', 'quote.code']
             });
         }
         return records;
@@ -79,7 +161,7 @@ class InqInquiry extends Model {
      */
     async search_product(domains, opts){
         const Product = this.db.getModel('product');
-        const POLine = this.db.getModel('pu.order.line');
+        const Price = this.db.getModel('inq.product.price');
 
         const opts_ = Object.assign({
             limit: 25,
@@ -90,16 +172,11 @@ class InqInquiry extends Model {
         let products = await Product.search(domains, opts_);
         let limitDate = moment().add(-3, 'months');
 
-        let po = await POLine.search([
+        let prices = await Price.search([
             ['product', 'IN', products.map(p => p.id)],
-            ['po.status', 'IN', [30, 40, 50, 51, 80]],
             ['created_at', '>=', limitDate.toDate()],
-            ['price', '>', 0],
         ], {
-            joins: [
-                {to: 'pu.order', by: 'order_id', as: 'po'}
-            ],
-            groupby: 'pu_order_line.product',
+            groupby: 'product',
             orderBy: ['price', 'asc'],
             fields: [
                 'product',
@@ -107,7 +184,7 @@ class InqInquiry extends Model {
             ]
         });
         for(let product of products){
-            let pp = po.find(p => p.product == product.id);
+            let pp = prices.find(p => p.product == product.id);
             if (pp){
                 product.purchase_price = pp.price;
             }else{
@@ -124,6 +201,7 @@ class InqInquiry extends Model {
                 purchase_price: p.purchase_price,
                 list_price: p.list_price,
                 mfr_name: p.manufacturer_id_name,
+                unit: p.default_uom,
             }
         });
     }

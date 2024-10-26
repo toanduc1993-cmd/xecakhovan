@@ -752,7 +752,11 @@ class Model extends EventEmitter {
             sql.values = fields.map(f => args[f]);
             //check if someone else modified the record
             if (this.fields.id) { //this.fields.updated_at
-                let dbrecord = await this.findOne(_domains, { _client: options._client });
+                let dbrecord = await this._search(_domains, { _client: options._client });
+                if (dbrecord.length != 1){
+                    throw new Error("Invalid update criterial");
+                }
+                dbrecord = dbrecord[0];
                 //should await?
                 await this.beforeUpdate(args, dbrecord, options);
                 let updated_fields = [];

@@ -11,6 +11,8 @@
 const arr = {
     MANAGE: {text: "Quản trị", id: "inq_manage"},
     VIEW: {text: "Truy cập", id: "inq_view"},
+    QUOTE: {text: "Tạo báo giá", id: "inq_quote"},
+    ADD_PRICE: {text: "Thêm hỏi giá", id: "inq_price"},
 };
 
 module.exports = arr;

@@ -1,0 +1,42 @@
+#dl_price.modal(data-backdrop='static', aria-hidden='false')
+  .modal-dialog.modal-xl
+    .modal-content
+      .modal-header
+        h5.modal-title Lịch sử hỏi giá
+        button.close(type='button', data-dismiss='modal', aria-hidden='true')
+      .modal-body
+        datasource(model="inq.product.price", ref="price", :domains="dlprice_domains", :options="dlprice_options")
+          template(v-slot:default="data")
+            table.table.table-striped.table-hover
+              thead.my-datatable__head
+                tr.heading(role='row')
+                  th STT
+                  th Tên sản phẩm
+                  th.text-right Giá 
+                  th Tình trạng hàng hóa 
+                  th Thời gian hỏi giá 
+                  th Người thực hiện 
+                  th Giấy tờ đi kèm 
+                  th Đơn vị cung cấp 
+                  th Website 
+                  th Email 
+                  th Số điện thoại 
+                  th
+              tbody
+                tr(v-for="(item, idx) in data.items")
+                  td {{idx + 1}}
+                  td {{item.product_name}}
+                  td.text-right {{$fn.format.money(item.price)}}
+                  td {{item.notes}}
+                  td {{$fn.format.date(item.created_at)}}
+                  td {{item.created_by}}
+                  td {{item.docs}}
+                  td 
+                    a(:href="sup_url(item.supplier)") {{item.supplier_name}}
+                  td {{item.supplier_website}}
+                  td {{item.supplier_email}}
+                  td {{item.supplier_phone}}
+                  td
+                    a(href="javascript:;", @click="select_price(item)") Chọn
+      .modal-footer
+        button.btn.btn-default(type='button', data-dismiss='modal') Đóng

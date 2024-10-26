@@ -13,7 +13,7 @@ class InqInquiryLine extends Model {
         super("inq_inquiry_line", {
             id: {pk: true, datatype: DATATYPES.BIG_SERIAL, label: "ID"},
             owner: {datatype: DATATYPES.INTEGER, required, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
-            inquiry: {datatype: DATATYPES.BIGINT, required, label: 'Inquiry', relationship: {model: 'inq.inquiry'}},
+            inquiry: {datatype: DATATYPES.BIGINT, required, label: 'Inquiry', relationship: {model: 'inq.inquiry', ondelete: 'CASCADE'}},
             customer_product_code: {datatype: DATATYPES.TEXT, label: 'Mã sản phẩm khách hàng'},
             customer_product_name: {datatype: DATATYPES.TEXT, label: 'Tên sản phẩm khách hàng'},
             customer_product_mfr: {datatype: DATATYPES.TEXT, label: 'Hãng'},
@@ -37,10 +37,11 @@ class InqInquiryLine extends Model {
         for(let record of records){
             record._status = INQUIRY_LINE_STATUS[record.status] || {id: record.status, text: `<${record.status}>`};
             record.products = await Product.search([['line', '=', record.id]], {
-                fields: ['*', 'product.name', 'product.code', 'mfr.name'],
+                fields: ['*', 'product.name', 'product.code', 'mfr.name', 'unit.display_name'],
                 joins: [
                     {to: 'product', by: 'product', as: 'product'},
-                    {to: 'product.manufacturer', by: 'product.manufacturer_id', as: 'mfr'}
+                    {to: 'product.manufacturer', by: 'product.manufacturer_id', as: 'mfr'},
+                    {to: 'res.unit', by: 'unit', as: 'unit'},
                 ]
             });
         }
@@ -48,6 +49,9 @@ class InqInquiryLine extends Model {
     }
 
     async write(data, opts){
+        if (!data.id){
+            data.status = INQUIRY_LINE_STATUS.NEW.id;
+        }
         const record = await this._write(data, opts);
         const Product = this.db.getModel('inq.inquiry.line.product');
         const current_lines = await Product.search([['line', '=', record.id]]);

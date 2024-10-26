@@ -1,10 +1,6 @@
 script(type="text/x-template", id="tpl-inquiry-line")
   tbody
     tr(v-if="item.edit !== true")
-      td
-        label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
-          input(type="checkbox", v-model="item.selected")
-          span
       td {{index+1}}
       td {{item.customer_product_code}}
       td {{item.customer_product_name}}
@@ -19,8 +15,9 @@ script(type="text/x-template", id="tpl-inquiry-line")
       td {{item.description}}
       td {{$fn.format.date(item.updated_at)}}
       td {{item.pic_name}}
-      td {{item._status.text}}
       td 
+        span.kt-badge.kt-badge--inline(:class="item._status.color") {{item._status.text}}
+      td.editable.buttons 
         button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="edit(item)", title="Chỉnh sửa")
           i.la.la-edit
         button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="add_product()", title="Thêm sản phẩm")
@@ -28,43 +25,39 @@ script(type="text/x-template", id="tpl-inquiry-line")
         button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="remove()", title="Xóa")
           i.la.la-trash
     tr(v-if="item.edit")
-      td
-        label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
-          input(type="checkbox", v-model="item.selected")
-          span
       td {{index+1}}
       td.editable 
-        input(v-model="item.customer_product_code", @change="changed")
+        input(v-model="item.customer_product_code", @change="changed", @input="oninput")
       td.editable
-        input(v-model="item.customer_product_name", @change="changed")
+        input(v-model="item.customer_product_name", @change="changed", @input="oninput")
       td.editable
-        input(v-model="item.customer_product_mfr", @change="changed")
+        input(v-model="item.customer_product_mfr", @change="changed", @input="oninput")
       td.editable
-        input(v-model="item.customer_product_org", @change="changed")
+        input(v-model="item.customer_product_org", @change="changed", @input="oninput")
       td.editable
-        input(v-model="item.product_mfr_code", @change="changed")
+        input(v-model="item.product_mfr_code", @change="changed", @input="oninput")
       td.editable
-        cleave(v-model="item.customer_product_price", @change="changed")
+        cleave(v-model="item.customer_product_price", @change="changed", @input="oninput")
       td.editable
-        input(v-model="item.customer_product_unit", @change="changed")
+        input(v-model="item.customer_product_unit", @change="changed", @input="oninput")
       td.editable
-        cleave(v-model="item.quantity", @change="changed")
+        cleave(v-model="item.quantity", @change="changed", @input="oninput")
       td {{$fn.format.money(item.quantity * item.customer_product_price)}}
       td.editable
-        textarea(v-model="item.specs", @change="changed")
+        textarea(v-model="item.specs", @change="changed", @input="oninput")
       td.editable
-        textarea(v-model="item.description", @change="changed")
+        textarea(v-model="item.description", @change="changed", @input="oninput")
       td.editable {{$fn.format.date(item.updated_at)}}
       td.editable(width="150px")
-        model-search(model="user", v-model="item.pic", label="name", @change="changed")
+        model-search(model="user", v-model="item.pic", label="name", @change="changed", @input="oninput")
       td.editable
-        select(v-model="item.status", @change="changed")
+        select(v-model="item.status", @change="onchange")
           option(value="NEW") Mới
           option(value="SELECTED") Đã chọn hàng
           option(value="PRICE_CHECK") Cần check giá
           option(value="PRICE_AWAIT") Chờ giá nhà cung cấp
           option(value="COMPLETED") Hoàn thành
-      td 
+      td.editable.buttons 
         button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="add_product()", title="Thêm sản phẩm")
           i.la.la-plus
         button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="remove()", title="Xóa")
@@ -73,23 +66,25 @@ script(type="text/x-template", id="tpl-inquiry-line")
     tr.kt-datatable__row-detail
       td(colspan=20).kt-datatable__detail
         table.table 
-          tbody(v-for="product in item.products")
-            tr(v-if="product.edit !== true")
+          tbody(v-for="(product, idx) in item.products")
+            tr(v-if="product.edit !== true").table-success
               td(width="50px")
                 label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                   input(type="checkbox", v-model="product.selected")
                   span
               td {{product.product_code}}.{{product.product_name}}
-              td(title="Giá mua") {{$fn.format.money(product.purchase_price)}}
-              td(title="Giá niêm yết") {{$fn.format.money(product.list_price)}}
-              td {{product.mfr_name}}
-              td {{product.select_type}}
-              td
+              td(width="100px") {{product.unit_display_name}}
+              td(width="180px", title="Giá mua", @click="open_dl_price(product)").text-right.pointer {{$fn.format.money(product.purchase_price)}}
+              td(width="60px", title="Lợi nhuận").text-right {{$fn.format.number(product.margin)}}%
+              td(width="180px", title="Giá niêm yết").text-right {{$fn.format.money(list_price(product))}}
+              td(width="140px") {{product.mfr_name}}
+              td(width="150px") {{product.select_type}}
+              td(width="112px").editable.buttons
                 button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="edit(product)", title="Chỉnh sửa")
                   i.la.la-edit
-                button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="remove_product(product)", title="Xóa")
+                button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="remove_product(idx)", title="Xóa")
                   i.la.la-trash
-            tr(v-if="product.edit")
+            tr(v-if="product.edit").table-success
               td(width="50px")
                 label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                   input(type="checkbox", v-model="product.selected")
@@ -97,17 +92,22 @@ script(type="text/x-template", id="tpl-inquiry-line")
               td.editable 
                 model-search(model="inq.inquiry", 
                   method="search_product", 
-                  @change="product_selected"
+                  @change="product_selected(product, $event)",
                   v-model="product.product", label="display_name")
-              td.text-right(title="Giá mua") {{$fn.format.money(product.purchase_price)}}
-              td.text-right(title="Giá niêm yết ") {{$fn.format.money(product.list_price)}}
+              td.editable(width="150px")  
+                model-select(model="product", v-model="product.unit", :domains="product.product", 
+                  method="get_units", label="name")
+              td.text-right(title="Giá mua", @click="open_dl_price(product)").pointer {{$fn.format.money(product.purchase_price)}}
+              td.text-right(title="Lợi nhuân").editable
+                cleave(v-model="product.margin")
+              td.text-right(title="Giá niêm yết ") {{$fn.format.money(list_price(product))}}
               td {{product.mfr_name}}
-              td.editable 
-                select(v-model="product.select_type", @change="changed")
+              td(width="150px").editable.buttons 
+                select(v-model="product.select_type", @change="onchange")
                   option(value="Đáp ứng") Đáp ứng
                   option(value="Tương đương") Tương đương
-              td
-                button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="remove_product(product)", title="Xóa")
+              td(width="112px").editable
+                button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="remove_product(idx)", title="Xóa")
                   i.la.la-trash
 script.
   Vue.component('inquiry-line', {
@@ -131,30 +131,41 @@ script.
       
     },
     methods: {
-      product_selected(prd){
-        for(let product of this.item.products){
-          if (product.product == prd.id){
-            product.product_name = prd.name;
-            product.purchase_price = prd.purchase_price;
-            product.list_price = prd.list_price;
-            product.mfr_name = prd.mfr_name;
-          }
-        }
+      open_dl_price(product){
+        this.$emit('price-history', product);
+      },
+      list_price(product){
+        return product.purchase_price * (1 + product.margin / 100);
+      },
+      product_selected(product, e){
+        product.product_name = e.name;
+        product.purchase_price = e.purchase_price;
+        //product.list_price = product.margin > 0 ? e.purchase_price * product.margin : e.list_price;
+        product.mfr_name = e.mfr_name;
+        product.unit = e.unit;
         this.changed();
       },
       add_product(){
         this.item.products.push({
           edit: true,
-          select_type: 'Tương đương',
+          select_type: 'Đáp ứng',
           purchase_price: 0,
-          list_price: 0
+          list_price: 0,
+          unit: 1,
+          margin: 0,
         });
       },
-      remove_product(product){
-        this.item.products = this.item.products.filter(p => p.product != product.product);
+      remove_product(idx){
+        this.$delete(this.item.products, idx)
         this.changed();
       },
+      oninput(){
+        this.$emit('input', this.item);
+      },
       changed(){
+        this.$emit('change', this.item);
+      },
+      onchange(){
         this.$emit('input', this.item);
         this.$emit('change', this.item);
       },

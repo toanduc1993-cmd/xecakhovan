@@ -11,9 +11,11 @@ class InqInquiryLineProduct extends Model {
     constructor(db){
         super("inq_inquiry_line_product", {
             id: {pk: true, datatype: DATATYPES.BIG_SERIAL, label: "ID"},
-            line: {datatype: DATATYPES.BIGINT, label: "Line ID", required, relationship: {model: 'inq.inquiry.line'}},
+            line: {datatype: DATATYPES.BIGINT, label: "Line ID", required, relationship: {model: 'inq.inquiry.line', ondelete: 'CASCADE'}},
             product: {datatype: DATATYPES.INTEGER, label: "Sản phẩm", required, relationship: {model: 'product'}},
+            unit: {datatype: DATATYPES.INTEGER, label: "Đơn vị", required, relationship: {model: 'res.unit'}},
             purchase_price: {datatype: DATATYPES.DECIMAL, label: "Giá mua"},
+            margin: {datatype: DATATYPES.PERCENT, required, label: "Lợi nhuận"},
             list_price: {datatype: DATATYPES.DECIMAL, label: "Giá niêm yết"},
             select_type: {datatype: DATATYPES.STRING, label: "Phân loại"},
         }, db);

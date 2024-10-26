@@ -23,7 +23,7 @@ block subheader
                   i.kt-nav__link-icon.flaticon2-download-symbol
                   span.kt-nav__link-text Export
               li.kt-nav__item
-                a.kt-nav__link(href='#')
+                a.kt-nav__link(href=url('inq-import', {model: modelId}))
                   i.kt-nav__link-icon.flaticon2-layers-1
                   span.kt-nav__link-text Import
               li.kt-nav__separator
@@ -56,30 +56,29 @@ block main
                           label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                             input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
                             span
-                        th(is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
-                        th Loại
-                        th(is="sorting-cell", title="Mã tham chiếu", field="reference", @sorting="data.sort")
-                        th() Chủ hàng 
-                        th(is="sorting-cell", title="Kho nhập", field="destination", @sorting="data.sort")
-                        th() Nhà cung cấp
-                        th(is="sorting-cell", title="PTTT", field="payment_method", @sorting="data.sort")
-                        th() Ghi chú
-                        th() Trạng thái TT
-                        th(is="sorting-cell", title="Trạng thái", field="status", 
-                          style="width: 120px",
-                          :column="data.column('status')",
-                          @filter="data.onfilter"
-                          @sorting="data.sort")
-                        th.text-right Giá trị hàng
-                        th(is="sorting-cell", title="Người tạo", field="created_by", @sorting="data.sort")
-                        th(is="sorting-cell", title="Ngày tạo ", field="created_at", @sorting="data.sort")
+                        th Mã
+                        th Mã khách hàng
+                        th Khách hàng
+                        th Số lượng hàng hóa
+                        th Ghi chú
+                        th Trạng thái
+                        th Người tạo
+                        th Ngày cập nhật
                     tbody
                       tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
                         td 
                           label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                             input(type="checkbox", v-model="item.selected")
                             span
-                        td()  {{item.code}} 
+                        td
+                          a(:href="url(item)") {{item.code}} 
+                        td {{item.customer_code}}
+                        td {{item.customer_name}}
+                        td {{item.product_count}}
+                        td {{item.notes}}
+                        td {{item._status.text}}
+                        td {{item.created_by}}
+                        td {{$fn.format.datetime(item.updated_at)}}
                         
 
 block css
@@ -104,6 +103,7 @@ block script
         busy: false,
         options: {
           includes: ['owner', 'customer'],
+          fields: ['*', 'customer.code', 'customer.name', 'owner.name'],
         },
         domains: [],
         search_fields: [],
@@ -128,7 +128,7 @@ block script
           this.$refs.datasource.remove();
         },
         url(item){
-          
+          return Route.url("inq-form", {id: item.id});
         },
         edit: function(item){
           

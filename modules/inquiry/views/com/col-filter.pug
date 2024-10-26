@@ -1,0 +1,37 @@
+script(type="text/x-template", id="tpl-column-filter")
+  .dropdown.filter()
+    button.btn.btn-secondary.btn-icon.btn-sm(aria-haspopup="true" aria-expanded="false", data-toggle="dropdown") 
+      i.fa.fa-filter(:class="classes")
+    .dropdown-menu(aria-labelledby="dropdownMenuButton")
+      .dropdown-item(v-if="options.length > 0")
+        a.dropdown-item(href="javascript:;", data-placement="right" data-skin="dark", data-container="body", @click="$emit('input', '')")
+          | Tất cả
+      .dropdown-item(v-for="opt in options")
+        a.dropdown-item(href="javascript:;", data-placement="right" data-skin="dark" data-container="body", @click="$emit('input', opt.value)") 
+          | {{opt.text}}
+      .dropdown-item(v-if="show_input")
+        input.form-control(type="text", :value="value", @input="$emit('input', $event.target.value)", @change="$emit('change', $event.target.value)")
+script.
+  Vue.component('column-filter', {
+    template: '#tpl-column-filter',
+    props: {
+      value: {type: Object},
+      options: {type: Array, default: []},
+    },
+    data: function(){
+    },
+    watch: {
+    },
+    computed: {
+      show_input(){
+        return !(this.options && this.options.length > 0);
+      },
+      classes: function(){
+        return {
+          "kt-font-primary": !!this.value
+        }
+      }
+    },
+    methods: {
+    }
+  })
