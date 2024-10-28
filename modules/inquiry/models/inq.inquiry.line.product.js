@@ -30,6 +30,9 @@ class InqInquiryLineProduct extends Model {
     }
 
     async write(args, opts){
+        if (args.margin > 99){
+            throw new Error('Invalid margin');
+        }
         if (args.select_type == 'Đáp ứng'){
             args.score = 1;
         }else if (args.select_type == 'Tương đương'){
