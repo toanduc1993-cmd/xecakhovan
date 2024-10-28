@@ -104,7 +104,7 @@ class InqInquiry extends Model {
         }
         return this._write({id, status});
     }
-    async write(args, opts){
+    async write(args, opts={}){
         const Line = this.db.getModel('inq.inquiry.line');
         const LineProduct = this.db.getModel('inq.inquiry.line.product');
         if (!args.id){
