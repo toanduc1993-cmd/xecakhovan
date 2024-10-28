@@ -124,7 +124,7 @@ class MROProduct extends Model {
                         last_sync: new Date()
                     });
                 }).catch(async e => {
-                    this.log.error({stack: e.stack, message: e.message}, 'failed to update mro product');
+                    this.log.error({stack: e.stack, message: e.message, response: e.response ? e.response.data : ''}, 'failed to update mro product');
                     await this._write({
                         id: product.id,
                         message: e.message,
