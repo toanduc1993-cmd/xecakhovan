@@ -67,12 +67,13 @@ script(type="text/x-template", id="tpl-inquiry-line")
       td(colspan=20).kt-datatable__detail
         table.table 
           tbody(v-for="(product, idx) in item.products")
-            tr(v-if="product.edit !== true").table-success
+            tr(v-if="product.edit !== true", :class="product_color(product)")
               td(width="50px")
-                label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand(v-if="product.score > 0")
                   input(type="checkbox", v-model="product.selected")
                   span
-              td {{product.product_code}}.{{product.product_name}}
+              td 
+                a(:href="product_url(product)", target="_blank") {{product.product_code}}.{{product.product_name}}
               td(width="100px") {{product.unit_display_name}}
               td(width="180px", title="Giá mua", @click="open_dl_price(product)").text-right.pointer {{$fn.format.money(product.purchase_price)}}
               td(width="60px", title="Lợi nhuận").text-right {{$fn.format.number(product.margin)}}%
@@ -80,13 +81,15 @@ script(type="text/x-template", id="tpl-inquiry-line")
               td(width="140px") {{product.mfr_name}}
               td(width="150px") {{product.select_type}}
               td(width="112px").editable.buttons
-                button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="edit(product)", title="Chỉnh sửa")
+                button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="accept(product)", title="Chấp nhận", v-if="product.score == 0")
+                  i.la.la-check
+                button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="edit(product)", title="Chỉnh sửa", v-if="product.score > 0")
                   i.la.la-edit
                 button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="remove_product(idx)", title="Xóa")
                   i.la.la-trash
             tr(v-if="product.edit").table-success
               td(width="50px")
-                label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand(v-if="product.score > 0")
                   input(type="checkbox", v-model="product.selected")
                   span
               td.editable 
@@ -131,6 +134,15 @@ script.
       
     },
     methods: {
+      product_color(product){
+        return {
+          "table-success": product.score > 0,
+          "table-warning": product.score == 0,
+        }
+      },
+      product_url(p){
+        return Route.url("product-view", {id: p.product});
+      },
       open_dl_price(product){
         this.$emit('price-history', product);
       },
@@ -174,6 +186,11 @@ script.
       },
       edit(item){
         item.edit = true;
-      }
+      },
+      accept(item){
+        item.edit = true;
+        item.score = 0.8;
+        item.select_type = 'Tương đương';
+      },
     }
-  })
+  });

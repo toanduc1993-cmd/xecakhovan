@@ -18,6 +18,7 @@ class InqInquiryLineProduct extends Model {
             margin: {datatype: DATATYPES.PERCENT, required, label: "Lợi nhuận"},
             list_price: {datatype: DATATYPES.DECIMAL, label: "Giá niêm yết"},
             select_type: {datatype: DATATYPES.STRING, label: "Phân loại"},
+            score: {datatype: DATATYPES.FLOAT, required, label: "Match score", default: 0},
         }, db);
     }
 
@@ -26,6 +27,19 @@ class InqInquiryLineProduct extends Model {
             write: auth.MANAGE.id,
             read: auth.MANAGE.id,
         }
+    }
+
+    async write(args, opts){
+        if (args.select_type == 'Đáp ứng'){
+            args.score = 1;
+        }else if (args.select_type == 'Tương đương'){
+            args.score = 0.9;
+        }else{
+            if (!args.id){
+                args.score = 0;
+            }
+        }
+        return this._write(args, opts, {});
     }
 }
 

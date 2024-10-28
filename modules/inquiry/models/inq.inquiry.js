@@ -102,6 +102,8 @@ class InqInquiry extends Model {
         return this._write({id, status});
     }
     async write(args, opts){
+        const Line = this.db.getModel('inq.inquiry.line');
+        const LineProduct = this.db.getModel('inq.inquiry.line.product');
         if (!args.id){
             args.created_by = this.user ? this.user.username : 'system';
             args.status = INQUIRY_STATUS.NEW.id;
@@ -109,12 +111,45 @@ class InqInquiry extends Model {
             const Sequence = this.db.getModel('res.sequence', this.context);
             let sequence = await Sequence.findById('inq.inquiry');
             args.code = await Sequence.generate(sequence, args);
+
+            //Gợi ý sản phẩm.
+            for(let line of args.lines){
+                if (!line.products || line.products.length < 1){
+                    let similars = await Line._search([
+                        ['status', '<>', INQUIRY_LINE_STATUS.NEW.id],
+                        '|',
+                        ['customer_product_name', '=', line.customer_product_name],
+                        ['product_mfr_code', '=', line.product_mfr_code],
+                    ], {
+                        limit: 2
+                    });
+                    if (similars && similars.length > 0){
+                        let product = await LineProduct.first([['line', '=', similars[0].id]], {
+                            order_by: ['score', 'desc'],
+                        });
+                        if (product){
+                            line.products = [
+                                {
+                                    product: product.product,
+                                    unit: product.unit,
+                                    purchase_price: product.purchase_price,
+                                    margin: product.margin,
+                                    list_price: product.list_price,
+                                    select_type: 'Gợi ý',
+                                    score: 0,
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+            //hết gợi ý.
         }else{
             delete args.created_by;
         }
         args.product_count = args.lines.length;
         const record = await this._write(args, opts);
-        const Line = this.db.getModel('inq.inquiry.line');
+        
         //handle removed lines
         const current_lines = await Line.search([['inquiry', '=', record.id]]);
         for(let line of current_lines){
