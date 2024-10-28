@@ -154,21 +154,34 @@ class InqInquiry extends Model {
             delete args.created_by;
         }
         args.product_count = args.lines.length;
-        const record = await this._write(args, opts);
-        
-        //handle removed lines
-        const current_lines = await Line.search([['inquiry', '=', record.id]]);
-        for(let line of current_lines){
-            if (!args.lines.find(l => l.id == line.id)){
-                await Line.remove([['id', '=', line.id]]);
+
+        try {
+            let _client = await this.pool.connect();
+            _client.query('BEGIN');
+            opts._client = client;
+            const record = await this._write(args, opts);
+            
+            //handle removed lines
+            const current_lines = await Line.search([['inquiry', '=', record.id]]);
+            for(let line of current_lines){
+                if (!args.lines.find(l => l.id == line.id)){
+                    await Line.remove([['id', '=', line.id]]);
+                }
             }
+            for(let line of args.lines){
+                line.owner = args.owner;
+                line.inquiry = record.id;
+                await Line.write(line, {_client});
+            }
+            _client.query('COMMIT');
+            return record;
+        } catch (error) {
+            await _client.query('ROLLBACK');
+            throw error;
+        } finally {
+            _client.release();
         }
-        for(let line of args.lines){
-            line.owner = args.owner;
-            line.inquiry = record.id;
-            await Line.write(line);
-        }
-        return record;
+        
     }
 
     async search(domains, opts){

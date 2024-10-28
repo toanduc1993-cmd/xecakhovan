@@ -62,7 +62,7 @@ class InqInquiryLine extends Model {
         }
         for(let product of data.products){
             product.line = record.id;
-            await Product.write(product);
+            await Product.write(product, opts);
         }
         return record;
     }

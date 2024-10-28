@@ -390,6 +390,9 @@ block script
               r.edit = false;
               r.products = [];
               r._status = {text: 'Mới - Import'};
+              if (isNaN(r.pic)){
+                delete r.pic;
+              }
               return r;
             })
             $('#dl_upload').modal('hide');
