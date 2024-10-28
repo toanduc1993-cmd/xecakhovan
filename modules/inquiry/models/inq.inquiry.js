@@ -157,7 +157,7 @@ class InqInquiry extends Model {
         let _client = await this.pool.connect();
         try {
             _client.query('BEGIN');
-            opts._client = client;
+            opts._client = _client;
             const record = await this._write(args, opts);
             
             //handle removed lines
