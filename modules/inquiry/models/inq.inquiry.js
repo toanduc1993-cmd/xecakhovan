@@ -154,9 +154,8 @@ class InqInquiry extends Model {
             delete args.created_by;
         }
         args.product_count = args.lines.length;
-
+        let _client = await this.pool.connect();
         try {
-            let _client = await this.pool.connect();
             _client.query('BEGIN');
             opts._client = client;
             const record = await this._write(args, opts);
