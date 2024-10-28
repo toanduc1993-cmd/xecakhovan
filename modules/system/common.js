@@ -424,8 +424,8 @@ ctrl.export_excel = async function(req, res, next){
             })
         }else{
             Print.print_table_to_res(res, {columns}, record, {
-                format: data.format,
-                filename: `${encodeURIComponent(filename)}-${moment().unix()}`
+                format: payload.format,
+                filename: `${encodeURIComponent(payload.filename)}-${moment().unix()}`
             })
         }
     } catch (error) {
