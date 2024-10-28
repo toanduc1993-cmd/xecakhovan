@@ -161,7 +161,8 @@ class MROProduct extends Model {
     }
     async push(forced){
         //get a list of product that need to sync.
-        let sql = `SELECT pc.*, mc.mro_id FROM product pc JOIN mro_product mc ON pc.id = mc.id WHERE mc.mro_id = 0 OR pc.updated_at > mc.last_sync`;
+        let sql = `SELECT pc.*, mc.mro_id FROM product pc JOIN mro_product mc ON pc.id = mc.id 
+        WHERE mc.mro_id = 0 OR pc.updated_at > mc.last_sync OR mc.message <> 'OK'`;
         if (forced == true){
             sql = `SELECT pc.*, mc.mro_id FROM product pc JOIN mro_product mc ON pc.id = mc.id`;
         }
