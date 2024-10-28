@@ -99,6 +99,9 @@ class InqInquiry extends Model {
         if (!status_){
             throw new Error('Invalid status');
         }
+        if (status_.auth && !this._user_can(status_.auth)){
+            throw new Error('Bạn không được quyền thực hiện. Yêu cầu: ' + status_.auth.text);
+        }
         return this._write({id, status});
     }
     async write(args, opts){

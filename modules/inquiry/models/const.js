@@ -1,3 +1,5 @@
+const auth = require('../auth');
+
 const INQUIRY_STATUS = {
     NEW: {
         id: 'NEW', text: 'Mới', edit: true, 
@@ -12,7 +14,7 @@ const INQUIRY_STATUS = {
     },
     COMPLETED: {
         id: 'COMPLETED', text: 'Hoàn thành',
-        
+        auth: auth.COMPLETE,
     }
 }
 
