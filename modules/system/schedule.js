@@ -127,9 +127,8 @@ ctrl.run = function (app) {
             } catch (e) {
             }
         }
-        setTimeout(tick, 60 * 1000);
     }
-    setTimeout(tick, 6 * 1000);
+    setInterval(tick, 60 * 1000);
 }
 
 module.exports = ctrl;
