@@ -55,6 +55,7 @@ block main
                       label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                         input(type="checkbox", v-model="allChecked", @change="checkall")
                         span
+                    th ID
                     th(is="sorting-cell", title="Tên đăng nhập", field="username", @sorting="_sort")
                     th(is="sorting-cell", title="Tên đầy đủ", field="name", @sorting="_sort")
                     th(is="sorting-cell", title="Ngày tạo", field="created_at", @sorting="_sort")
@@ -69,6 +70,7 @@ block main
                       label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                         input(type="checkbox", v-model="item.selected")
                         span
+                    td(@click="edit(item)").cursor-pointer {{item.id}}
                     td(@click="edit(item)").cursor-pointer {{item.username}}
                     td(@click="edit(item)").cursor-pointer {{item.name}}
                     td(@click="edit(item)").cursor-pointer {{item.created_at | date}}
