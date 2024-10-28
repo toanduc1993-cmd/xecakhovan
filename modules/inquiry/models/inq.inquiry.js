@@ -118,12 +118,15 @@ class InqInquiry extends Model {
             //Gợi ý sản phẩm.
             for(let line of args.lines){
                 if (!line.products || line.products.length < 1){
-                    let similars = await Line._search([
-                        ['status', '<>', INQUIRY_LINE_STATUS.NEW.id],
-                        '|',
-                        ['customer_product_name', '=', line.customer_product_name],
-                        ['product_mfr_code', '=', line.product_mfr_code],
-                    ], {
+                    let search_domain = [['status', '<>', INQUIRY_LINE_STATUS.NEW.id]];
+                    if (line.product_mfr_code){
+                        search_domain.push('|');
+                        search_domain.push(['customer_product_name', '=', line.customer_product_name]);
+                        search_domain.push(['product_mfr_code', '=', line.product_mfr_code]);
+                    }else{
+                        search_domain.push(['customer_product_name', '=', line.customer_product_name])
+                    }
+                    let similars = await Line._search(search_domain, {
                         limit: 2
                     });
                     if (similars && similars.length > 0){
