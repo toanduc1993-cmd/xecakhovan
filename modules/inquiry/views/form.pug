@@ -18,11 +18,12 @@ block subheader
           i.flaticon2-add-1
         button.btn.btn-icon.btn-success(@click="dl_upload_open", title="Upload file", v-if="editable")
           i.fa.fa-file-upload
+        button.btn.btn-icon.btn-success(@click="select_all(true)", title="Chọn tất cả sản phẩm")
+          i.fa.fa-check-double
         print-dialog(title="In", 
           model="inq.inquiry", recordid=recordId, :category="print_category")
         |&nbsp;&nbsp;
         button.btn.btn-secondary(@click="add_product") Tạo sản phẩm
-        button.btn.btn-success(@click="select_all(true)") Chọn tất cả
         button.btn.btn-primary(@click="quote") Tạo báo giá
         .dropdown.dropdown-inline()
           a.btn.btn-success.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
