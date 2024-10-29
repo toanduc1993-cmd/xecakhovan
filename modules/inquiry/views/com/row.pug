@@ -106,7 +106,7 @@ script(type="text/x-template", id="tpl-inquiry-line")
               td.text-right(title="Giá niêm yết ") {{$fn.format.money(list_price(product))}}
               td {{product.mfr_name}}
               td(width="150px").editable.buttons 
-                select(v-model="product.select_type", @change="onchange")
+                select(v-model="product.select_type", @change="on_type_change(product, $event)")
                   option(value="Đáp ứng") Đáp ứng
                   option(value="Tương đương") Tương đương
               td(width="112px").editable
@@ -137,6 +137,14 @@ script.
       
     },
     methods: {
+      on_type_change(product, ev){
+        if (ev.target.value == 'Đáp ứng'){
+          product.score = 1;
+        }else if (ev.target.value == 'Tương đương'){
+          product.score = 0.9;
+        }
+        this.onchange();
+      },
       product_color(product){
         return {
           "table-success": product.score > 0,
