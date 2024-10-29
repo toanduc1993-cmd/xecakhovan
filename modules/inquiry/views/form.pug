@@ -22,6 +22,7 @@ block subheader
           model="inq.inquiry", recordid=recordId, :category="print_category")
         |&nbsp;&nbsp;
         button.btn.btn-secondary(@click="add_product") Tạo sản phẩm
+        button.btn.btn-success(@click="select_all(true)") Chọn tất cả
         button.btn.btn-primary(@click="quote") Tạo báo giá
         .dropdown.dropdown-inline()
           a.btn.btn-success.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
@@ -44,15 +45,19 @@ block subheader
                   i.kt-nav__link-icon.fa.fa-copy
                   span.kt-nav__link-text Nhân đôi
               li.kt-nav__item
-                a.kt-nav__link(href='#', @click="cancel")
+                a.kt-nav__link(href='javascript:;', @click="select_all(false)")
+                  i.kt-nav__link-icon.fa.fa-ban
+                  span.kt-nav__link-text Bỏ chọn tất cả
+              li.kt-nav__item
+                a.kt-nav__link(href='javascript:;', @click="cancel")
                   i.kt-nav__link-icon.fa.fa-ban
                   span.kt-nav__link-text Hủy
               li.kt-nav__item
-                a.kt-nav__link(href='#', @click="reset_status")
+                a.kt-nav__link(href='javascript:;', @click="reset_status")
                   i.kt-nav__link-icon.fa.fa-reply
                   span.kt-nav__link-text Reset về mới
               li.kt-nav__item
-                a.kt-nav__link(href='#', @click="remove")
+                a.kt-nav__link(href='javascript:;', @click="remove")
                   i.kt-nav__link-icon.flaticon2-trash
                   span.kt-nav__link-text Delete
 
@@ -267,6 +272,21 @@ block script
         }
       },
       methods: {
+        select_all(select){
+          for(let line of this.model.lines){
+            //select first product in each line
+            for(let i=0; i<line.products.length; i++){
+              if (select){
+                if (line.products[i].product && line.products[i].score > 0){
+                  this.$set(line.products[i], 'selected', true);
+                  break;
+                }
+              }else{
+                  this.$set(line.products[i], 'selected', false);
+              }
+            }
+          }
+        },
         save_product(){
           if (this.busy) return;
           this.busy = true;

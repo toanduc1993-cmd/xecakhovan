@@ -126,9 +126,12 @@ script.
       }
     },
     watch: {
-      value: function(val){
-        this.item = Object.assign({edit: true, products: []}, this.value);
-      }
+      value: {
+        handler: function(val){
+          this.item = Object.assign({edit: true, products: []}, this.value);
+        },
+        deep: true,
+      },
     },
     computed: {
       
@@ -165,6 +168,7 @@ script.
           list_price: 0,
           unit: 1,
           margin: 0,
+          score: 1,
         });
       },
       remove_product(idx){
