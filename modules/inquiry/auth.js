@@ -14,6 +14,7 @@ const arr = {
     QUOTE: {text: "Tạo báo giá", id: "inq_quote"},
     ADD_PRICE: {text: "Thêm hỏi giá", id: "inq_price"},
     COMPLETE: {text: "Hoàn thành inquiry", id: "inq_complete"},
+    APPROVE: {text: "Duyệt chọn sản phẩm", id: "inq_approve"},
 };
 
 module.exports = arr;

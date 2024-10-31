@@ -74,15 +74,22 @@ script(type="text/x-template", id="tpl-inquiry-line")
                   span
               td 
                 a(:href="product_url(product)", target="_blank") {{product.product_code}}.{{product.product_name}}
+                span(title="Giá niêm yết tham khảo") &nbsp; ({{$fn.format.number(product.product_list_price)}}đ)
               td(width="100px") {{product.unit_display_name}}
               td(width="180px", title="Giá mua", @click="open_dl_price(product)").text-right.pointer {{$fn.format.money(product.purchase_price)}}
               td(width="60px", title="Lợi nhuận").text-right {{$fn.format.number(product.margin)}}%
-              td(width="180px", title="Giá niêm yết").text-right {{$fn.format.money(list_price(product))}}
+              td(width="180px", title="Giá bán").text-right {{$fn.format.money(list_price(product))}}
               td(width="140px") {{product.mfr_name}}
               td(width="150px") {{product.select_type}}
+              td {{product.notes}}
+              td {{approved_text(product.approved)}}
               td(width="112px").editable.buttons
                 button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="accept(product)", title="Chấp nhận", v-if="product.score == 0")
                   i.la.la-check
+                button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="approve(product, true)", title="Đạt", v-if="product.approved !== true")
+                  i.la.la-check-square 
+                button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="approve(product, false)", title="Không đạt", v-if="product.approved === true")
+                  i.la.la-times-circle
                 button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="edit(product)", title="Chỉnh sửa", v-if="product.score > 0")
                   i.la.la-edit
                 button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="remove_product(idx)", title="Xóa")
@@ -103,13 +110,20 @@ script(type="text/x-template", id="tpl-inquiry-line")
               td.text-right(title="Giá mua", @click="open_dl_price(product)").pointer {{$fn.format.money(product.purchase_price)}}
               td.text-right(title="Lợi nhuân").editable
                 cleave(v-model="product.margin")
-              td.text-right(title="Giá niêm yết ") {{$fn.format.money(list_price(product))}}
+              td.text-right(title="Giá bán") {{$fn.format.money(list_price(product))}}
               td {{product.mfr_name}}
               td(width="150px").editable.buttons 
                 select(v-model="product.select_type", @change="on_type_change(product, $event)")
                   option(value="Đáp ứng") Đáp ứng
                   option(value="Tương đương") Tương đương
+              td.editable
+                input(type="text", v-model="product.notes", placeholder="Ghi chú")
+              td {{approved_text(product.approved)}}
               td(width="112px").editable
+                button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="approve(product, true)", title="Đạt", v-if="product.approved !== true")
+                  i.la.la-check-square 
+                button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="approve(product, false)", title="Không đạt", v-if="product.approved === true")
+                  i.la.la-times-circle
                 button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="remove_product(idx)", title="Xóa")
                   i.la.la-trash
 script.
@@ -137,6 +151,15 @@ script.
       
     },
     methods: {
+      approved_text(status){
+        if (status === true){
+          return 'Đạt'
+        }else if (status === false){
+          return 'Không đạt'
+        }else{
+          return '-'
+        }
+      },
       on_type_change(product, ev){
         if (ev.target.value == 'Đáp ứng'){
           product.score = 1;
@@ -177,6 +200,8 @@ script.
           unit: 1,
           margin: 0,
           score: 1,
+          notes: '',
+          approved: null,
         });
       },
       remove_product(idx){
@@ -203,6 +228,10 @@ script.
         item.edit = true;
         item.score = 0.8;
         item.select_type = 'Tương đương';
+      },
+      approve(item, status){
+        item.approved = status;
+        this.onchange();
       },
     }
   });

@@ -19,6 +19,8 @@ class InqInquiryLineProduct extends Model {
             list_price: {datatype: DATATYPES.DECIMAL, label: "Giá niêm yết"},
             select_type: {datatype: DATATYPES.STRING, label: "Phân loại"},
             score: {datatype: DATATYPES.FLOAT, required, label: "Match score", default: 0},
+            notes: {datatype: DATATYPES.TEXT, label: "Ghi chú"},
+            approved: {datatype: DATATYPES.BOOLEAN, label: "Đạt?"},
         }, db);
     }
 
@@ -41,6 +43,9 @@ class InqInquiryLineProduct extends Model {
             if (!args.id){
                 args.score = 0;
             }
+        }
+        if (!this._user_can(auth.APPROVE)){
+            delete args.approved;
         }
         return this._write(args, opts, {});
     }
