@@ -170,8 +170,9 @@ script.
       },
       product_color(product){
         return {
-          "table-success": product.score > 0,
+          "table-success": product.approved !== false && product.score > 0,
           "table-warning": product.score == 0,
+          "table-danger": product.approved == false,
         }
       },
       product_url(p){
