@@ -86,7 +86,7 @@ script(type="text/x-template", id="tpl-inquiry-line")
               td(width="112px").editable.buttons
                 button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="accept(product)", title="Chấp nhận", v-if="product.score == 0")
                   i.la.la-check
-                button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="approve(product, true)", title="Đạt", v-if="product.approved !== true")
+                button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="approve(product, true)", title="Đạt", v-if="product.score > 0 && product.approved !== true")
                   i.la.la-check-square 
                 button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="approve(product, false)", title="Không đạt", v-if="product.approved === true")
                   i.la.la-times-circle
