@@ -278,7 +278,9 @@ block script
             //select first product in each line
             for(let i=0; i<line.products.length; i++){
               if (select){
-                if (line.products[i].product && line.products[i].score > 0){
+                if (line.products[i].product && 
+                    line.products[i].approved == true &&
+                    line.products[i].score > 0){
                   this.$set(line.products[i], 'selected', true);
                   break;
                 }

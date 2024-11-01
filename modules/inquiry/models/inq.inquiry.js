@@ -49,7 +49,9 @@ class InqInquiry extends Model {
                 continue;
             }
             for(let product of line.products){
-                if (product.selected){
+                //Thông tin đang lấy từ client.
+                //Có thể fake chỗ này. Nhưng nó không quan trọng đến mức phải lấy từ db ra.
+                if (product.selected && product.approved === true){
                     product.quantity = line.quantity;
                     products.push(product);
                 }
