@@ -132,7 +132,10 @@ class InqInquiry extends Model {
                         limit: 2
                     });
                     if (similars && similars.length > 0){
-                        let product = await LineProduct.first([['line', '=', similars[0].id]], {
+                        let product = await LineProduct.first([
+                            ['line', '=', similars[0].id],
+                            ['approved', '<>', false]
+                        ], {
                             order_by: ['score', 'desc'],
                         });
                         if (product){
