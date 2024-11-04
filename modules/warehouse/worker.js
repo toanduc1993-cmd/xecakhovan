@@ -28,6 +28,12 @@ const root = {
                                 user: data.meta.user
                             }
                         })
+                        if (!res){
+                            res = {
+                                ok: false,
+                                res,
+                            }
+                        }
                         if (!res.ok){
                             await db.log('system', 'Push v3.btcom Error', 'v3.btcom.error', res, inv.id);
                             throw new Error(res.message);
@@ -68,6 +74,12 @@ const root = {
                                             user: data.meta.user
                                         }
                                     });
+                                    if (!res){
+                                        res = {
+                                            ok: false,
+                                            res,
+                                        }
+                                    }
                                     if (res.ok){
                                         if (!inv.meta){
                                             inv.meta = {};
@@ -125,7 +137,12 @@ const root = {
                                         user: data.meta.user
                                     }
                                 })
-
+                                if (!res){
+                                    res = {
+                                        ok: false,
+                                        res,
+                                    }
+                                }
                                 if (res.ok){
                                     if (!inv.meta){
                                         inv.meta = {};
@@ -158,6 +175,12 @@ const root = {
                                 user: data.meta.user
                             }
                         })
+                        if (!res){
+                            res = {
+                                ok: false,
+                                res,
+                            }
+                        }
                         if (!res.ok){
                             await db.log('system', 'Push v3.btcom Error', 'v3.btcom.error', res, inv.id);
                             throw new Error(res.message);
@@ -198,7 +221,12 @@ const root = {
                                         user: data.meta.user
                                     }
                                 })
-
+                                if (!res){
+                                    res = {
+                                        ok: false,
+                                        res,
+                                    }
+                                }
                                 if (res.ok){
                                     if (!inv.meta){
                                         inv.meta = {};
