@@ -32,6 +32,7 @@ const root = {
                             await db.log('system', 'Push v3.btcom Error', 'v3.btcom.error', res, inv.id);
                             throw new Error(res.message);
                         }
+                        await db.log('system', 'Push v3.btcom Ok', 'v3.btcom', res, inv.id);
                     } else {
                         //xuat tra hang
                         const Setting = db.getModel("res.setting");
@@ -71,6 +72,7 @@ const root = {
                                         if (!inv.meta){
                                             inv.meta = {};
                                         }
+                                        await db.log('system', 'Push v3.btcom Ok', 'v3.btcom', res, inv.id);
                                         return Inv._write({
                                             id: inv.id,
                                             meta: Object.assign(inv.meta, {btcom_v3_code: res.code})
@@ -128,6 +130,7 @@ const root = {
                                     if (!inv.meta){
                                         inv.meta = {};
                                     }
+                                    await db.log('system', 'Push v3.btcom Ok', 'v3.btcom', res, inv.id);
                                     return Inv._write({
                                         id: inv.id,
                                         meta: Object.assign(inv.meta, {btcom_v3_code: res.code})
@@ -159,6 +162,7 @@ const root = {
                             await db.log('system', 'Push v3.btcom Error', 'v3.btcom.error', res, inv.id);
                             throw new Error(res.message);
                         }
+                        await db.log('system', 'Push v3.btcom Ok', 'v3.btcom', res, inv.id);
                     } else{
                         //các đơn không xuất phát từ v3
                         //type == 10: chi nhap kho ton kho
@@ -199,6 +203,7 @@ const root = {
                                     if (!inv.meta){
                                         inv.meta = {};
                                     }
+                                    await db.log('system', 'Push v3.btcom Ok', 'v3.btcom', res, inv.id);
                                     return Inv._write({
                                         id: inv.id,
                                         meta: Object.assign(inv.meta, {btcom_v3_receive_code: res.code})
