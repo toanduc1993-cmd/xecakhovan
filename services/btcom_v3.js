@@ -17,6 +17,7 @@ class BtcomV3 {
             }
             this.logger.debug({url, data}, "request v3");
             let res = await this._client.post(url, data);
+            this.logger.info({data: res.data, message: res.message}, "v3 response");
             return res.data;
         } catch (error) {
             return {
