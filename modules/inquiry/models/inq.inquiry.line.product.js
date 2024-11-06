@@ -47,6 +47,15 @@ class InqInquiryLineProduct extends Model {
         if (!this._user_can(auth.APPROVE)){
             delete args.approved;
         }
+        //https://jira.ipcoms.vn/browse/LILOG-52
+        //Chỉ chấp nhận đơn vị tính cơ bản.
+        if (args.unit){
+            const Unit = this.db.getModel('res.unit');
+            const unit = await Unit.findById(args.unit);
+            if (unit.factor != 1){
+                throw new Error("Chỉ chấp nhận đơn vị tính cơ bản");
+            }
+        }
         return this._write(args, opts, {});
     }
 }

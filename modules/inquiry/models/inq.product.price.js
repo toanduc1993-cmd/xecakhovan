@@ -13,8 +13,8 @@ class InqProductPrice extends Model {
             supplier: {datatype: DATATYPES.INTEGER, required, label: "Nhà cung cấp", relationship: {model: 'product.supplier'}},
             docs: {datatype: DATATYPES.TEXT, label: "Giấy tờ đi kèm"},
             notes: {datatype: DATATYPES.TEXT, label: "Tình trạng hàng hóa"},
-            price: {datatype: DATATYPES.DECIMAL, label: "Giá"},
-            created_by: {datatype: DATATYPES.STRING, label: "Người hỏi"},
+            price: {datatype: DATATYPES.DECIMAL, required, label: "Giá"},
+            created_by: {datatype: DATATYPES.STRING, required, label: "Người hỏi"},
         }, db);
     }
 
@@ -28,9 +28,17 @@ class InqProductPrice extends Model {
     async write(args, opts){
         if (!args.id){
             args.created_by = this.user ? this.user.username : "-";
+        }else{
+            delete args.created_by;
         }
         const r = await this._write(args, opts);
         return r;
+    }
+    _import(args, opts) {
+        if (!this._user_can('sys_manage')){
+            args.created_by = this.user ? this.user.username : null;
+        }
+        return this._write(args, opts);
     }
 }
 
