@@ -49,7 +49,7 @@ script(type="text/x-template", id="tpl-inquiry-line")
         textarea(v-model="item.description", @change="changed", @input="oninput")
       td.editable {{$fn.format.date(item.updated_at)}}
       td.editable(width="150px")
-        model-search(model="user", v-model="item.pic", label="name", @change="changed", @input="oninput")
+        model-search(model="user", method="suggest", v-model="item.pic", label="name", @change="changed", @input="oninput")
       td.editable
         select(v-model="item.status", @change="onchange")
           option(value="NEW") Mới
