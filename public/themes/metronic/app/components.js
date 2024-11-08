@@ -1802,7 +1802,9 @@ Vue.component("product-tag", {
   },
   computed: {
     show(){
-      return !this.product[this.pre + 'salable'] || !this.product[this.pre + 'purchasable'];
+      return this.product[this.pre + 'catalog_page'] == 'SP_TAM' || 
+        !this.product[this.pre + 'salable'] || 
+        !this.product[this.pre + 'purchasable'];
     },
     label(){
       if (this.product[this.pre + 'catalog_page'] == 'SP_TAM'){
