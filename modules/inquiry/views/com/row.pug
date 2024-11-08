@@ -78,7 +78,7 @@ script(type="text/x-template", id="tpl-inquiry-line")
                   input(type="checkbox", v-model="product.selected")
                   span
               td 
-                a(:href="product_url(product)", target="_blank") {{product.product_code}}.{{product.product_name}}
+                a(:href="product_url(product)", target="_blank") {{product.product_display_name}}
                 span(title="Giá niêm yết tham khảo") &nbsp; ({{$fn.format.number(product.product_list_price)}}đ)
               td(width="100px") {{product.unit_display_name}}
               td(width="180px", title="Giá mua", @click="open_dl_price(product)").text-right.pointer {{$fn.format.money(product.purchase_price)}}

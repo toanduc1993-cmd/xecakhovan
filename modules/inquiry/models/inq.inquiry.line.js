@@ -31,7 +31,7 @@ class InqInquiryLine extends Model {
         this.fields.status.options = Object.values(INQUIRY_LINE_STATUS);
     }
 
-    async search(domains, opts){
+    async read(domains, opts){
         const records = await this._search(domains, opts);
         const Product = this.db.getModel('inq.inquiry.line.product');
         for(let record of records){
@@ -40,6 +40,7 @@ class InqInquiryLine extends Model {
                 fields: ['*', 
                     'product.name', 'product.code', 
                     'product.list_price',
+                    'product.catalog_page',
                     'mfr.name', 'unit.display_name'],
                 joins: [
                     {to: 'product', by: 'product', as: 'product'},
@@ -47,6 +48,13 @@ class InqInquiryLine extends Model {
                     {to: 'res.unit', by: 'unit', as: 'unit'},
                 ]
             });
+            for(let p of record.products){
+                if (p.product_catalog_page == 'SP_TAM'){
+                    p.product_display_name = `[SP Tạm] ${p.product_code}.${p.product_name}`;
+                }else{
+                    p.product_display_name = `${p.product_code}.${p.product_name}`;
+                }
+            }
         }
         return records;
     }

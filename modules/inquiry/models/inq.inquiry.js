@@ -218,7 +218,7 @@ class InqInquiry extends Model {
         const Line = this.db.getModel('inq.inquiry.line');
         const Quote = this.db.getModel('inq.inquiry.quote');
         for(let record of records){
-            record.lines = await Line.search([['inquiry', '=', record.id]], {
+            record.lines = await Line.read([['inquiry', '=', record.id]], {
                 includes: ['pic'],
                 fields: ['*', 'pic.name']
             });
