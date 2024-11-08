@@ -196,7 +196,9 @@ block script
           code: 'Mới',
           lines: [],
           next_status: [],
-          _status: {},
+          _status: {
+            edit: true
+          },
         },
         modal: {
           title: "",
@@ -220,7 +222,7 @@ block script
           return [['product', '=', this.dlprice.product]];
         },
         editable(){
-          return true;
+          return this.model._status.edit;
         },
         filter_pic(){
           let status = [];

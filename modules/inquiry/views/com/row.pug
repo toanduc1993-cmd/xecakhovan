@@ -18,11 +18,11 @@ script(type="text/x-template", id="tpl-inquiry-line")
       td 
         span.kt-badge.kt-badge--inline(:class="item._status.color") {{item._status.text}}
       td.editable.buttons 
-        button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="edit(item)", title="Chỉnh sửa")
+        button(class="btn btn-sm btn-clean btn-icon btn-icon-md", :disabled="!editable", @click="edit(item)", title="Chỉnh sửa")
           i.la.la-edit
-        button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="add_product()", title="Thêm sản phẩm")
+        button(class="btn btn-sm btn-clean btn-icon btn-icon-md", :disabled="!editable", @click="add_product()", title="Thêm sản phẩm")
           i.la.la-plus
-        button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="remove()", title="Xóa")
+        button(class="btn btn-sm btn-clean btn-icon btn-icon-md", :disabled="!editable", @click="remove()", title="Xóa")
           i.la.la-trash
     tr(v-if="item.edit")
       td {{index+1}}
@@ -57,10 +57,15 @@ script(type="text/x-template", id="tpl-inquiry-line")
           option(value="PRICE_CHECK") Cần check giá
           option(value="PRICE_AWAIT") Chờ giá nhà cung cấp
           option(value="COMPLETED") Hoàn thành
+          option(value="QUOTED") Đã báo giá
       td.editable.buttons 
-        button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="add_product()", title="Thêm sản phẩm")
+        button(class="btn btn-sm btn-clean btn-icon btn-icon-md", 
+        :disabled="!editable",
+        @click="add_product()", title="Thêm sản phẩm")
           i.la.la-plus
-        button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="remove()", title="Xóa")
+        button(class="btn btn-sm btn-clean btn-icon btn-icon-md", 
+        :disabled="!editable",
+        @click="remove()", title="Xóa")
           i.la.la-trash
 
     tr.kt-datatable__row-detail
@@ -84,15 +89,25 @@ script(type="text/x-template", id="tpl-inquiry-line")
               td {{product.notes}}
               td {{approved_text(product.approved)}}
               td(width="112px").editable.buttons
-                button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="accept(product)", title="Chấp nhận", v-if="product.score == 0")
+                button(class="btn btn-sm btn-clean btn-icon btn-icon-md", 
+                :disabled="!editable",
+                @click="accept(product)", title="Chấp nhận", v-if="product.score == 0")
                   i.la.la-check
-                button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="approve(product, true)", title="Đạt", v-if="product.score > 0 && product.approved !== true")
+                button(class="btn btn-sm btn-clean btn-icon btn-icon-md",
+                :disabled="!editable",
+                @click="approve(product, true)", title="Đạt", v-if="product.score > 0 && product.approved !== true")
                   i.la.la-check-square 
-                button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="approve(product, false)", title="Không đạt", v-if="product.approved === true")
+                button(class="btn btn-sm btn-clean btn-icon btn-icon-md", 
+                :disabled="!editable",
+                @click="approve(product, false)", title="Không đạt", v-if="product.approved === true")
                   i.la.la-times-circle
-                button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="edit(product)", title="Chỉnh sửa", v-if="product.score > 0")
+                button(class="btn btn-sm btn-clean btn-icon btn-icon-md", 
+                :disabled="!editable",
+                @click="edit(product)", title="Chỉnh sửa", v-if="product.score > 0")
                   i.la.la-edit
-                button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="remove_product(idx)", title="Xóa")
+                button(class="btn btn-sm btn-clean btn-icon btn-icon-md", 
+                :disabled="!editable",
+                @click="remove_product(idx)", title="Xóa")
                   i.la.la-trash
             tr(v-if="product.edit").table-success
               td(width="50px")
@@ -120,11 +135,15 @@ script(type="text/x-template", id="tpl-inquiry-line")
                 input(type="text", v-model="product.notes", placeholder="Ghi chú")
               td {{approved_text(product.approved)}}
               td(width="112px").editable
-                button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="approve(product, true)", title="Đạt", v-if="product.approved !== true")
+                button(class="btn btn-sm btn-clean btn-icon btn-icon-md", 
+                :disabled="!editable",
+                @click="approve(product, true)", title="Đạt", v-if="product.approved !== true")
                   i.la.la-check-square 
-                button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="approve(product, false)", title="Không đạt", v-if="product.approved === true")
+                button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="approve(product, false)", 
+                :disabled="!editable",
+                title="Không đạt", v-if="product.approved === true")
                   i.la.la-times-circle
-                button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="remove_product(idx)", title="Xóa")
+                button(class="btn btn-sm btn-clean btn-icon btn-icon-md", @click="remove_product(idx)", title="Xóa", :disabled="!editable")
                   i.la.la-trash
 script.
   Vue.component('inquiry-line', {
@@ -148,7 +167,9 @@ script.
       },
     },
     computed: {
-      
+      editable(){
+        return (!this.item._status || this.item._status.edit);
+      }
     },
     methods: {
       approved_text(status){
