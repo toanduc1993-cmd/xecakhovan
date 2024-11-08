@@ -54,6 +54,12 @@ class InqInquiryLine extends Model {
     async write(data, opts){
         if (!data.id){
             data.status = INQUIRY_LINE_STATUS.NEW.id;
+        }else{
+            const r = await this.findById(data.id);
+            const status = INQUIRY_LINE_STATUS[r.status];
+            if (status && status.edit !== true){
+                return r;
+            }
         }
         const record = await this._write(data, opts);
         const Product = this.db.getModel('inq.inquiry.line.product');

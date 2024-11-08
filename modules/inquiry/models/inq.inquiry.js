@@ -54,6 +54,7 @@ class InqInquiry extends Model {
                 if (product.selected && product.approved === true){
                     product.quantity = line.quantity;
                     products.push(product);
+                    line.status = INQUIRY_LINE_STATUS.QUOTED.id;
                 }
             }
         }
@@ -93,6 +94,14 @@ class InqInquiry extends Model {
             id: args.id,
             status: INQUIRY_STATUS.QUOTED.id
         });
+        const Line = this.getModel('inq.inquiry.line');
+        for(let line of args.line){
+            if (line.status == INQUIRY_LINE_STATUS.QUOTED.id){
+                await Line._write({
+                    id: line.id, status: line.status
+                });
+            }
+        }
         return quote;
     }
 
@@ -109,6 +118,7 @@ class InqInquiry extends Model {
     async write(args, opts={}){
         const Line = this.db.getModel('inq.inquiry.line');
         const LineProduct = this.db.getModel('inq.inquiry.line.product');
+        let current_status = INQUIRY_STATUS.NEW;
         if (!args.id){
             args.created_by = this.user ? this.user.username : 'system';
             args.status = INQUIRY_STATUS.NEW.id;
@@ -157,6 +167,8 @@ class InqInquiry extends Model {
             //hết gợi ý.
         }else{
             delete args.created_by;
+            let current = await this.findById(args.id);
+            current_status = INQUIRY_STATUS[current.status] || {id: current.status};
         }
         args.product_count = args.lines.length;
         let _client = await this.pool.connect();
@@ -166,13 +178,18 @@ class InqInquiry extends Model {
             const record = await this._write(args, opts);
             
             //handle removed lines
-            const current_lines = await Line.search([['inquiry', '=', record.id]]);
-            for(let line of current_lines){
-                if (!args.lines.find(l => l.id == line.id)){
-                    await Line.remove([['id', '=', line.id]]);
+            if (current_status.edit){
+                const current_lines = await Line.search([['inquiry', '=', record.id]]);
+                for(let line of current_lines){
+                    if (!args.lines.find(l => l.id == line.id)){
+                        await Line.remove([['id', '=', line.id], ['status', '=', INQUIRY_LINE_STATUS.NEW.id]]);
+                    }
                 }
             }
             for(let line of args.lines){
+                if (!current_status.edit && !(line.id > 0)){
+                    continue;
+                }
                 line.owner = args.owner;
                 line.inquiry = record.id;
                 await Line.write(line, {_client});
@@ -262,6 +279,16 @@ class InqInquiry extends Model {
                 unit: p.default_uom,
             }
         });
+    }
+
+    async remove(domains, options){
+        /**
+         * Chi xoa INQ moi
+         */
+        let d = [
+            ['status', '=', INQUIRY_STATUS.NEW.id]
+        ].concat(domains);
+        return super.remove(d, options);
     }
 }
 

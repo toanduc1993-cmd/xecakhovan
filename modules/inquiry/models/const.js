@@ -23,23 +23,32 @@ const INQUIRY_LINE_STATUS = {
     NEW: {
         id: 'NEW', text: 'Mới',
         color: ['kt-badge--info'],
+        edit: true,
     },
     SELECTED: {
         id: 'SELECTED', text: 'Đã chọn hàng',
         color: ['kt-badge--info'],
+        edit: true,
     },
     PRICE_CHECK: {
         id: 'PRICE_CHECK', text: 'Cần check giá',
         color: ['kt-badge--warning'],
+        edit: true,
     },
     PRICE_AWAIT: {
         id: 'PRICE_AWAIT', text: 'Chờ giá nhà cung cấp',
         color: ['kt-badge--warning'],
+        edit: true,
     },
     COMPLETED: {
         id: 'COMPLETED', text: 'Hoàn thành',
         color: ['kt-badge--success'],
-    }
+        edit: true,
+    },
+    QUOTED: {
+        id: 'QUOTED', text: 'Đã báo giá',
+        color: ['kt-badge--success'],
+    },
 }
 
 module.exports = {
