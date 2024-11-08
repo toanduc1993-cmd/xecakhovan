@@ -117,7 +117,7 @@ block main
                         input(type="checkbox", v-model="item.selected")
                         span
                     td  
-                      span(v-show="!item.product_salable").kt-badge.kt-badge--warning.kt-badge--inline.kt-badge--pill.kt-badge--rounded Ngừng kinh doanh
+                      product-tag(:product="item", prefix="product_")
                       span  {{item.product_code}}.{{item.product_name}}
                     td.text-right {{item.quantity | number}}
                     td(v-if="disabled").text-right {{item.quantity_returned | number}}

@@ -397,7 +397,6 @@ tsvector_update_trigger(tsv, 'public.vn', name);
             "Danh mục":"category_id",
             "Hãng sản xuất":"manufacturer_id",
             "Mã nhà sản xuất":"manufacturer_code",
-            //"Ngừng kinh doanh": "salable", //!
             "Giá thị trường":"list_price",
             "Đơn vị tính":"default_uom",
             "Phần trăm VAT":"vat",

@@ -133,7 +133,7 @@ block main
                           span
                       td {{index+1}}
                       td 
-                        span(v-show="!item.product_salable").kt-badge.kt-badge--warning.kt-badge--inline.kt-badge--pill.kt-badge--rounded Ngừng kinh doanh
+                        product-tag(:product="item", prefix="product_")
                         a(:href="product_url(item.product)", target="_blank")  {{item.product_code}}.{{item.product_name}} 
                       td.text-right {{item.quantity | number}}
                       td.text-right 

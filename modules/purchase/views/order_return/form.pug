@@ -103,7 +103,7 @@ block main
                         input(type="checkbox", v-model="item.selected")
                         span
                     td
-                      span(v-show="!item.product_purchasable").kt-badge.kt-badge--warning.kt-badge--inline.kt-badge--pill.kt-badge--rounded Ngừng kinh doanh
+                      product-tag(:product="item", prefix="product_")
                       span  {{item.product_code}}.{{item.product_name}}
                     td.text-right {{$fn.format.number(item.qty_max)}}
                     td.text-right {{$fn.format.number(item.qty_returned)}}
