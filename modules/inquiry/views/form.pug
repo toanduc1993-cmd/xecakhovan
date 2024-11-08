@@ -588,6 +588,11 @@ block script
               l.selected = false;
               l.edit = false;
               delete l.id;
+              l.products = l.products.map(p => {
+                delete p.id;
+                p.edit = false;
+                return p;
+              })
               return l;
             })
             res.data.lines = res.data.lines;
