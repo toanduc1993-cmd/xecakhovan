@@ -1,9 +1,5 @@
 el-dialog(:visible.sync="modal.visible", :title="modal.title")
   .form-group.row
-    label.col-2.col-form-label Mã 
-    .col-10
-      input.form-control(type='text', required='required', autocomplete='off', v-model="modal.form.code", :disabled="modal.form.id")
-  .form-group.row
     label.col-2.col-form-label Tên
     .col-10
       input.form-control(type='text', v-model="modal.form.name")
