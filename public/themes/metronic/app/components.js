@@ -1788,7 +1788,7 @@ Vue.directive('auto-select', {
 })
 
 Vue.component("product-tag", {
-  template: '<span v-show="show" class="kt-badge kt-badge--warning kt-badge--inline kt-badge--pill kt-badge--rounded">{{label}}</span>',
+  template: '<span v-show="show" class="kt-badge kt-badge--warning kt-badge--inline kt-badge--pill kt-badge--rounded" style="margin-right: 3px;">{{label}}</span>',
   props: ['product', 'prefix'],
   data: function(){
     return {

@@ -67,7 +67,9 @@ block main
                           label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                             input(type="checkbox", v-model="item.selected")
                             span
-                        td {{item.product_name}}
+                        td 
+                          product-tag(:product="item", prefix="product_")
+                          | {{item.product_name}}
                         td.text-right {{$fn.format.money(item.price)}}
                         td {{item.notes}}
                         td {{$fn.format.date(item.created_at)}}
@@ -117,7 +119,11 @@ block script
         busy: false,
         options: {
           includes: ['product', 'supplier'],
-          fields: ['*', 'product.name', 'supplier.name', 'supplier.phone', 'supplier.email', 'supplier.website']
+          fields: [
+            '*', 
+            'product.name', 
+            'product.catalog_page',
+            'supplier.name', 'supplier.phone', 'supplier.email', 'supplier.website']
         },
         domains: [],
         modal: {
