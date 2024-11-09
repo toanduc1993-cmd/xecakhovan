@@ -103,7 +103,7 @@ class InqInquiry extends Model {
             id: args.id,
             status: INQUIRY_STATUS.QUOTED.id
         });
-        const Line = this.getModel('inq.inquiry.line');
+        const Line = this.db.getModel('inq.inquiry.line');
         for(let line of args.line){
             if (line.status == INQUIRY_LINE_STATUS.QUOTED.id){
                 await Line._write({
@@ -241,7 +241,8 @@ class InqInquiry extends Model {
         for(let record of records){
             record.lines = await Line.read([['inquiry', '=', record.id]], {
                 includes: ['pic'],
-                fields: ['*', 'pic.name']
+                fields: ['*', 'pic.name'],
+                order_by: ['id', 'asc'],
             });
             record.next_status = FLOW.filter(f => f.from == record.status).map(f => INQUIRY_STATUS[f.to]);
             record.quotes = await Quote.search([['inquiry', '=', record.id]], {
