@@ -178,6 +178,20 @@ class InqInquiry extends Model {
             current_status = INQUIRY_STATUS[current.status] || {id: current.status};
         }
         args.product_count = args.lines.length;
+
+        /**
+         * J48: Tu dong update trang thai inquiry
+         */
+        if (current_status.id == INQUIRY_STATUS.NEW.id){
+            if (args.lines.find(l => l.status != INQUIRY_LINE_STATUS.NEW.id)){
+                args.status = INQUIRY_STATUS.PROCESSING.id;
+            }
+        }else if (current_status.id == INQUIRY_STATUS.PROCESSING.id){
+            if (!args.lines.find(l => l.status != INQUIRY_LINE_STATUS.QUOTED.id)){
+                args.status = INQUIRY_STATUS.COMPLETED.id;
+            }
+        }
+
         let _client = await this.pool.connect();
         try {
             _client.query('BEGIN');
