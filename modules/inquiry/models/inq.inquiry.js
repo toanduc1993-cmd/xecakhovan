@@ -104,7 +104,7 @@ class InqInquiry extends Model {
             status: INQUIRY_STATUS.QUOTED.id
         });
         const Line = this.db.getModel('inq.inquiry.line');
-        for(let line of args.line){
+        for(let line of args.lines){
             if (line.status == INQUIRY_LINE_STATUS.QUOTED.id){
                 await Line._write({
                     id: line.id, status: line.status
