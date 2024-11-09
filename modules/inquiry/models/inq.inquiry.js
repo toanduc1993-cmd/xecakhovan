@@ -180,10 +180,10 @@ class InqInquiry extends Model {
         args.product_count = args.lines.length;
 
         /**
-         * J48: Tu dong update trang thai inquiry
+         * J56: Tu dong update trang thai inquiry
          */
         if (current_status.id == INQUIRY_STATUS.NEW.id){
-            if (args.lines.find(l => l.status != INQUIRY_LINE_STATUS.NEW.id)){
+            if (args.lines.find(l => l.status && l.status != INQUIRY_LINE_STATUS.NEW.id)){
                 args.status = INQUIRY_STATUS.PROCESSING.id;
             }
         }else if (current_status.id == INQUIRY_STATUS.PROCESSING.id){
