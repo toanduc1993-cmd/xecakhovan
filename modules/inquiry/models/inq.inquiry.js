@@ -229,7 +229,7 @@ class InqInquiry extends Model {
                 includes: ['pic'],
                 fields: ['*', 'pic.name']
             });
-            record.next_status = FLOW.filter(f => f.from == record.status).map(f => INQUIRY_STATUS[f]);
+            record.next_status = FLOW.filter(f => f.from == record.status).map(f => INQUIRY_STATUS[f.to]);
             record.quotes = await Quote.search([['inquiry', '=', record.id]], {
                 includes: ['quote'],
                 fields: ['quote.id', 'quote.code']
