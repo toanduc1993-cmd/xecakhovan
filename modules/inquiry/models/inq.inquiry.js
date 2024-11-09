@@ -9,6 +9,15 @@ const {
     INQUIRY_LINE_STATUS
 } = require('./const');
 
+const FLOW = [
+    {from: INQUIRY_STATUS.NEW.id, to: INQUIRY_STATUS.PROCESSING.id, perm: auth.VIEW},
+    {from: INQUIRY_STATUS.NEW.id, to: INQUIRY_STATUS.QUOTED.id, perm: auth.VIEW},
+    {from: INQUIRY_STATUS.NEW.id, to: INQUIRY_STATUS.COMPLETED.id, perm: auth.COMPLETE},
+    {from: INQUIRY_STATUS.PROCESSING.id, to: INQUIRY_STATUS.QUOTED.id, perm: auth.VIEW},
+    {from: INQUIRY_STATUS.PROCESSING.id, to: INQUIRY_STATUS.COMPLETED.id, perm: auth.COMPLETE},
+    {from: INQUIRY_STATUS.QUOTED.id, to: INQUIRY_STATUS.COMPLETED.id, perm: auth.COMPLETE},
+]
+
 class InqInquiry extends Model {
     constructor(db){
         super("inq_inquiry", {
@@ -106,12 +115,10 @@ class InqInquiry extends Model {
     }
 
     async set_status(id, status){
-        let status_ = INQUIRY_STATUS[status];
-        if (!status_){
-            throw new Error('Invalid status');
-        }
-        if (status_.auth && !this._user_can(status_.auth)){
-            throw new Error('Bạn không được quyền thực hiện. Yêu cầu: ' + status_.auth.text);
+        const inq = await this.findById(id);
+        let flow = FLOW.find(f => f.to == status && f.from == inq.status);
+        if (!flow || !this._user_can(flow.auth)){
+            throw new Error('Bạn không được quyền thực hiện. Yêu cầu: ' + flow.auth.text);
         }
         return this._write({id, status});
     }
@@ -222,7 +229,7 @@ class InqInquiry extends Model {
                 includes: ['pic'],
                 fields: ['*', 'pic.name']
             });
-            record.next_status = Object.values(INQUIRY_STATUS).filter(s => s.id != record.status);
+            record.next_status = FLOW.filter(f => f.from == record.status).map(f => INQUIRY_STATUS[f]);
             record.quotes = await Quote.search([['inquiry', '=', record.id]], {
                 includes: ['quote'],
                 fields: ['quote.id', 'quote.code']
