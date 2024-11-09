@@ -92,6 +92,8 @@ el-dialog(:visible.sync="modal.visible", :title="modal.title")
               input(type="checkbox", v-model="modal.form.salable")
               | Có thể bán 
               span
+        .form-group
+          tinymce(v-model="modal.form.description", :opts="tmopts")#product-desc
           
       #kt_tabs_mro.tab-pane(role='tabpanel')
         .form-group

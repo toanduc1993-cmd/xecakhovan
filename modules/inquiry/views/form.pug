@@ -178,6 +178,7 @@ block script
   include ./com/row
   include ./com/col-filter
   script(src="/vendors/vue-element/element.min.js")
+  script(src="/vendors/tinymce/tinymce.min.js")
   script(src="/vendors/perfect-scrollbar/perfect-scrollbar.min.js")
   script(src="/themes/metronic/app/components.js")
   script(src="/themes/metronic/vendors/custom/vue/common.js")  
@@ -215,6 +216,9 @@ block script
         dlprice_options: {
           includes: ['product', 'supplier'],
           fields: ['*', 'product.name', 'supplier.name', 'supplier.phone', 'supplier.email', 'supplier.website']
+        },
+        tmopts: {
+          height: 120,
         },
       },
       computed: {
