@@ -73,8 +73,8 @@ script(type="text/x-template", id="tpl-inquiry-line")
           tbody(v-for="(product, idx) in item.products")
             tr(v-if="product.edit !== true", :class="product_color(product)")
               td(width="50px")
-                label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand(v-if="product.score > 0")
-                  input(type="checkbox", v-model="product.selected")
+                label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand(v-if="product.score > 0",)
+                  input(type="checkbox", v-model="product.selected", :disabled="!selectable(item, product)")
                   span
               td 
                 a(:href="product_url(product)", target="_blank") {{product.product_display_name}}
@@ -111,7 +111,7 @@ script(type="text/x-template", id="tpl-inquiry-line")
             tr(v-if="product.edit").table-success
               td(width="50px")
                 label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand(v-if="product.score > 0")
-                  input(type="checkbox", v-model="product.selected")
+                  input(type="checkbox", v-model="product.selected", :disabled="!selectable(item, product)")
                   span
               td.editable 
                 model-search(model="inq.inquiry", 
@@ -171,6 +171,9 @@ script.
       }
     },
     methods: {
+      selectable(line, product){
+        return product.purchase_price > 0;
+      },
       approved_text(status){
         if (status === true){
           return 'Đạt'

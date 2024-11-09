@@ -60,7 +60,7 @@ class InqInquiry extends Model {
             for(let product of line.products){
                 //Thông tin đang lấy từ client.
                 //Có thể fake chỗ này. Nhưng nó không quan trọng đến mức phải lấy từ db ra.
-                if (product.selected && product.approved === true){
+                if (product.selected && product.approved === true && product.purchase_price > 0){
                     product.quantity = line.quantity;
                     products.push(product);
                     line.status = INQUIRY_LINE_STATUS.QUOTED.id;
