@@ -1803,22 +1803,22 @@ Vue.component("product-tag", {
   computed: {
     show(){
       return this.product[this.pre + 'catalog_page'] == 'SP_TAM' || 
-        !this.product[this.pre + 'salable'] || 
-        !this.product[this.pre + 'purchasable'];
+        this.product[this.pre + 'salable'] === false || 
+        this.product[this.pre + 'purchasable'] === false;
     },
     label(){
       if (this.product[this.pre + 'catalog_page'] == 'SP_TAM'){
         return 'SP Tạm';
       }
-      let s = this.product[this.pre + 'salable'];
-      let p = this.product[this.pre + 'purchasable'];
-      if (!s && !p){
+      let s = this.product[this.pre + 'salable'] === false;
+      let p = this.product[this.pre + 'purchasable'] === false;
+      if (s && p){
         return 'Ngừng kinh doanh';
       }
-      if (!s){
+      if (s){
         return 'Ngừng bán';
       }
-      if (!p){
+      if (p){
         return 'Ngừng mua';
       }
       return '';
