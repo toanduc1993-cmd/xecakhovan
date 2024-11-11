@@ -143,7 +143,7 @@ class SaleQuotation extends Model {
         return super.write(allow_changes, options);
     }
 
-    async write(data, options){
+    async write(data, options={}){
         const Line = this.db.getModel('sale.quotation.line', this.context);
         const Sequence = this.db.getModel('res.sequence', this.context);
         const StorerUser = this.db.getModel('wh.storer.user', this.context);
