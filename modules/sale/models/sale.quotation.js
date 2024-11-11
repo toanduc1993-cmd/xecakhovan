@@ -159,14 +159,16 @@ class SaleQuotation extends Model {
             data.meta = {};
         }
         let order;
+        //chi lay gia tri bo qua check salable tu options hoac database.
         if (data.id){
             order = await this.findById(data.id);
-            if (order.meta && order.meta.allow_not_salable){
+            if (order.meta){
                 data.meta.allow_not_salable = order.meta.allow_not_salable;
+            }else{
+                data.meta.allow_not_salable = options._allow_not_salable;    
             }
-        }
-        if (options._allow_not_salable){
-            data.meta.allow_not_salable = true;
+        } else{
+            data.meta.allow_not_salable = options._allow_not_salable;
         }
         //Option cho phep tao bao gia voi san pham khong duoc ban.
         if (data.meta.allow_not_salable !== true){
