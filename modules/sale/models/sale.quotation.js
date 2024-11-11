@@ -51,6 +51,7 @@ class SaleQuotation extends Model {
             discount_rate: {datatype: DATATYPES.PERCENT, label: 'Khuyến mãi (%)', default: 0},
             total_value: {datatype: DATATYPES.FLOAT, label: "Tổng giá trị hàng hóa", default: 0},
             shipping_fee: {datatype: DATATYPES.DECIMAL, label: 'Phí vận chuyển', default: 0},
+            meta: {datatype: DATATYPES.JSONB, label: "Meta"},
         }, db);
         this.STATUS = status;
     }
@@ -93,13 +94,15 @@ class SaleQuotation extends Model {
                 throw new Error('Bạn không được phép thực hiện');
             }
             const Line = this.db.getModel('sale.quotation.line');
-            let line = await Line.first([
-                ['quotation', '=', id], ['product.salable', '=', false]], {
-                includes: ['product'],
-                fields: ['*', 'product.name', 'product.code']
-            });
-            if (line){
-                throw new Error(`Sản phẩm ${line.product_code} ${line.product_name} không được phép báo giá`);
+            if (!(order.meta && order.meta.allow_not_salable)){
+                let line = await Line.first([
+                    ['quotation', '=', id], ['product.salable', '=', false]], {
+                    includes: ['product'],
+                    fields: ['*', 'product.name', 'product.code']
+                });
+                if (line){
+                    throw new Error(`Sản phẩm ${line.product_code} ${line.product_name} không được phép báo giá`);
+                }
             }
             if (target == status.APPROVED){
                 let line_count = await Line.count([['quotation', '=', id]]);
@@ -152,8 +155,21 @@ class SaleQuotation extends Model {
         let lines = data.lines;
         let current_lines = [];
 
+        if (!data.meta){
+            data.meta = {};
+        }
+        let order;
+        if (data.id){
+            order = await this.findById(data.id);
+            if (order.meta && order.meta.allow_not_salable){
+                data.meta.allow_not_salable = order.meta.allow_not_salable;
+            }
+        }
+        if (options._allow_not_salable){
+            data.meta.allow_not_salable = true;
+        }
         //Option cho phep tao bao gia voi san pham khong duoc ban.
-        if (options._allow_not_salable !== true){
+        if (data.meta.allow_not_salable !== true){
             for(let line of lines){
                 const product = await Product.findById(line.product);
                 if(!product.salable){
@@ -161,14 +177,12 @@ class SaleQuotation extends Model {
                 }
             }
         }
-        
         let cost = lines.reduce((prev, item) => { 
             let t = item.quantity * (item.price - item.discount) * (1+item.vat/100);
             return prev + (isNaN(t) ? 0 : t);
           }, 0);
         data.total_value = utils.round(cost, 2);
         if (data.id){
-            let order = await this.findById(data.id);
             if (status._properties[order.status].update !== true){
                 return this._write_after_draft(data, options);
             }
