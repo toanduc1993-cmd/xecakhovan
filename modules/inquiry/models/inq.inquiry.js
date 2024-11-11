@@ -92,8 +92,19 @@ class InqInquiry extends Model {
                     "discount_rate": 0,
                     }
                 }),
+            }, {
+                //Cho phép tạo báo giá từ sản phẩm tạm (salable == false)
+                _allow_not_salable: true,
             }
         )
+        
+        //Đổi trạng thái sang đã chốt giá.
+        //Sẽ không thêm được sp hay sửa giá.
+        // await Quote._write({
+        //     id: quote.id,
+        //     status: Quote.STATUS.PRICE_OK,
+        // });
+
         const Map = this.db.getModel('inq.inquiry.quote');
         await Map.write({
             inquiry: args.id,

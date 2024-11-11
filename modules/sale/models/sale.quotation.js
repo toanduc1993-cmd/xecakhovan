@@ -152,13 +152,16 @@ class SaleQuotation extends Model {
         let lines = data.lines;
         let current_lines = [];
 
-        for(let line of lines){
-            const product = await Product.findById(line.product);
-            
-            if(!product.salable){
-                throw new Error(`Sản phẩm ${line.product_code}.${line.product_name} không được phép báo giá`);
+        //Option cho phep tao bao gia voi san pham khong duoc ban.
+        if (options._allow_not_salable !== true){
+            for(let line of lines){
+                const product = await Product.findById(line.product);
+                if(!product.salable){
+                    throw new Error(`Sản phẩm ${line.product_code}.${line.product_name} không được phép báo giá`);
+                }
             }
         }
+        
         let cost = lines.reduce((prev, item) => { 
             let t = item.quantity * (item.price - item.discount) * (1+item.vat/100);
             return prev + (isNaN(t) ? 0 : t);
