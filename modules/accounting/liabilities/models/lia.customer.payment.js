@@ -126,7 +126,7 @@ class LiaFundTransfer extends Model {
             }
             await super.write({id, deleted: true}, {_client});
             this.db.log(this.user.username, 'Hủy phiếu thanh toán ' + payment.code, 'lia.customer.payment.cancel', {code: payment.code}, payment.id)
-            _client.query('COMMIT');
+            await _client.query('COMMIT');
         } catch (error) {
             await _client.query('ROLLBACK');
             throw error;
