@@ -440,7 +440,7 @@ block script
             const rs = await this.execute(this.modelId, 'create_quotation', [this.model]);
             this.busy = false;
             if (rs.body.ok){
-              location.href = Route.url("sale-quotations-form", {id: rs.body.result.id});
+              window.open(Route.url("sale-quotations-form", {id: rs.body.result.id}), "_blank");
             }else{
               toastr.error(rs.body.message);
             }
