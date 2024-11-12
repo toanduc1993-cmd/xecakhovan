@@ -126,7 +126,7 @@ class InqInquiry extends Model {
         let status = INQUIRY_STATUS.QUOTED.id;
         if (inq.status == INQUIRY_STATUS.PROCESSING.id){
             let not_quoted = await Line.search([['inquiry', '=', inq.id], ['status', '<>', INQUIRY_LINE_STATUS.QUOTED.id]]);
-            if (!not_quoted){
+            if (not_quoted.length == 0){
                 status = INQUIRY_STATUS.COMPLETED.id;
             }
         }
@@ -206,7 +206,7 @@ class InqInquiry extends Model {
          * J56: Tu dong update trang thai inquiry
          */
         if (current_status.id == INQUIRY_STATUS.NEW.id){
-            if (args.lines.find(l => l.status && l.status != INQUIRY_LINE_STATUS.NEW.id)){
+            if (args.id && args.lines.find(l => l.status && l.status != INQUIRY_LINE_STATUS.NEW.id)){
                 args.status = INQUIRY_STATUS.PROCESSING.id;
             }
         }else if (current_status.id == INQUIRY_STATUS.PROCESSING.id){

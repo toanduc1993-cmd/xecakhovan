@@ -590,6 +590,7 @@ block script
           var self = this;
           $fn.model.read(this.modelId, id).then(res => {
             res.data.lines = res.data.lines.map(l => {
+              l.status = 'NEW';
               l.selected = false;
               l.edit = false;
               delete l.id;
@@ -604,6 +605,7 @@ block script
             delete res.data.id;
             res.data.code = 'Mới';
             res.data.status = 'NEW';
+            res.data._status = {edit: true, text: 'Mới', id: 'NEW'};
             self.model = res.data;
             self.recordId = 0;
           }).catch(res => {
