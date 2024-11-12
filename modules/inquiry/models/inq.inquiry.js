@@ -110,10 +110,6 @@ class InqInquiry extends Model {
             inquiry: args.id,
             quote: quote.id
         });
-        await this._write({
-            id: args.id,
-            status: INQUIRY_STATUS.QUOTED.id
-        });
         const Line = this.db.getModel('inq.inquiry.line');
         for(let line of args.lines){
             if (line.status == INQUIRY_LINE_STATUS.QUOTED.id){
@@ -122,6 +118,22 @@ class InqInquiry extends Model {
                 });
             }
         }
+        
+        /**
+         * J56: Tự động chuyển sang hoàn thành nếu tất cả đã báo giá.
+         */
+        const inq = await this.findById(args.id);
+        let status = INQUIRY_STATUS.QUOTED.id;
+        if (inq.status == INQUIRY_STATUS.PROCESSING.id){
+            let not_quoted = await Line.search([['inquiry', '=', inq.id], ['status', '<>', INQUIRY_LINE_STATUS.QUOTED.id]]);
+            if (!not_quoted){
+                status = INQUIRY_STATUS.COMPLETED.id;
+            }
+        }
+        await this._write({
+            id: args.id,
+            status,
+        });
         return quote;
     }
 
