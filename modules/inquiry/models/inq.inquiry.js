@@ -217,7 +217,7 @@ class InqInquiry extends Model {
 
         let _client = await this.pool.connect();
         try {
-            _client.query('BEGIN');
+            await _client.query('BEGIN');
             opts._client = _client;
             const record = await this._write(args, opts);
             
@@ -238,7 +238,7 @@ class InqInquiry extends Model {
                 line.inquiry = record.id;
                 await Line.write(line, {_client});
             }
-            _client.query('COMMIT');
+            await _client.query('COMMIT');
             return record;
         } catch (error) {
             await _client.query('ROLLBACK');
