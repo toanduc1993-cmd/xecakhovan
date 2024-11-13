@@ -49,6 +49,11 @@ block subheader
                 a.kt-nav__link(href='javascript:;', @click="select_all(false)")
                   i.kt-nav__link-icon.fa.fa-ban
                   span.kt-nav__link-text Bỏ chọn tất cả
+              li.kt-nav__separator
+              li.kt-nav__item
+                a.kt-nav__link(href='javascript:;', @click="set_status('CANCELED')")
+                  i.kt-nav__link-icon.flaticon-cancel 
+                  span.kt-nav__link-text Hủy
               li.kt-nav__item
                 a.kt-nav__link(href='javascript:;', @click="remove")
                   i.kt-nav__link-icon.flaticon2-trash

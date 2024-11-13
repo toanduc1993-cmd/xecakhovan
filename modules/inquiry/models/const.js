@@ -15,7 +15,10 @@ const INQUIRY_STATUS = {
     COMPLETED: {
         id: 'COMPLETED', text: 'Hoàn thành',
         auth: auth.COMPLETE,
-    }
+    },
+    CANCELED: {
+        id: 'CANCELED', text: 'Đã hủy',
+    },
 }
 
 //Mới, Đã chọn hàng, Cần check giá, Chờ giá NCC, Hoàn thành.

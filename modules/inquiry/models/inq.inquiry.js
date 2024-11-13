@@ -13,8 +13,10 @@ const FLOW = [
     {from: INQUIRY_STATUS.NEW.id, to: INQUIRY_STATUS.PROCESSING.id, perm: auth.VIEW},
     {from: INQUIRY_STATUS.NEW.id, to: INQUIRY_STATUS.QUOTED.id, perm: auth.VIEW},
     {from: INQUIRY_STATUS.NEW.id, to: INQUIRY_STATUS.COMPLETED.id, perm: auth.COMPLETE},
+    {from: INQUIRY_STATUS.NEW.id, to: INQUIRY_STATUS.CANCELED.id, perm: auth.COMPLETE},
     {from: INQUIRY_STATUS.PROCESSING.id, to: INQUIRY_STATUS.QUOTED.id, perm: auth.VIEW},
     {from: INQUIRY_STATUS.PROCESSING.id, to: INQUIRY_STATUS.COMPLETED.id, perm: auth.COMPLETE},
+    {from: INQUIRY_STATUS.PROCESSING.id, to: INQUIRY_STATUS.CANCELED.id, perm: auth.COMPLETE},
     {from: INQUIRY_STATUS.QUOTED.id, to: INQUIRY_STATUS.COMPLETED.id, perm: auth.COMPLETE},
 ]
 
@@ -140,8 +142,8 @@ class InqInquiry extends Model {
     async set_status(id, status){
         const inq = await this.findById(id);
         let flow = FLOW.find(f => f.to == status && f.from == inq.status);
-        if (!flow || !this._user_can(flow.auth)){
-            throw new Error('Bạn không được quyền thực hiện. Yêu cầu: ' + flow.auth.text);
+        if (!flow || !this._user_can(flow.perm)){
+            throw new Error('Bạn không được quyền thực hiện. Yêu cầu: ' + flow.perm.text);
         }
         return this._write({id, status});
     }
