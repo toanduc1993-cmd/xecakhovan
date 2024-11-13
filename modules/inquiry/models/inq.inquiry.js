@@ -142,8 +142,11 @@ class InqInquiry extends Model {
     async set_status(id, status){
         const inq = await this.findById(id);
         let flow = FLOW.find(f => f.to == status && f.from == inq.status);
-        if (!flow || !this._user_can(flow.perm)){
-            throw new Error('Bạn không được quyền thực hiện. Yêu cầu: ' + flow.perm.text);
+        if (!flow){
+            throw new Error('Không thể chuyển trạng thái');
+        }
+        if (!this._user_can(flow.perm)){
+            throw new Error('Bạn không được quyền thực hiện.');
         }
         return this._write({id, status});
     }
