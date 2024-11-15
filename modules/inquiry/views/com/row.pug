@@ -1,7 +1,7 @@
 script(type="text/x-template", id="tpl-inquiry-line")
   tbody
     tr
-      td(width="50px", :rowspan="rowspan")
+      td(width="50px")
           label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand
             input(type="checkbox", v-model="item.selected")
             span
@@ -80,6 +80,10 @@ script(type="text/x-template", id="tpl-inquiry-line")
         button(class="btn btn-sm btn-clean btn-icon btn-icon-md", :disabled="!editable", @click="remove()", title="Xóa")
           i.la.la-trash
     tr(v-for="(product, idx) in item.products", v-show="is_show(product)")
+      td()
+        label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand
+          input(type="checkbox", v-model="product.selected", :disabled="!selectable(item, product)")
+          span
       template(v-if="!product.edit")
         td(v-show="columns[15]") 
           a(:href="product_url(product)", target="_blank") {{product.product_display_name}}
