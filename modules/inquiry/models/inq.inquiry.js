@@ -192,6 +192,7 @@ class InqInquiry extends Model {
                                     margin: product.margin,
                                     list_price: product.list_price,
                                     select_type: 'Gợi ý',
+                                    supplier: product.supplier,
                                     score: 0,
                                 }
                             ]
