@@ -121,6 +121,10 @@ script(type="text/x-template", id="tpl-inquiry-line")
         td(v-show="columns[24]").editable
           input(type="text", v-model="product.notes", placeholder="Ghi chú")
       td().editable.buttons
+        button(class="btn btn-sm btn-clean btn-icon btn-icon-md", 
+        :disabled="!editable",
+        @click="accept(product)", title="Chấp nhận", v-if="product.score == 0")
+          i.la.la-check
         button(class="btn btn-sm btn-clean btn-icon btn-icon-md",
         :disabled="!editable",
         @click="approve(product, true)", title="Đạt", v-if="product.score > 0 && product.approved !== true")
