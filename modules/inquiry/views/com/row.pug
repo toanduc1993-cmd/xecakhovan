@@ -16,7 +16,8 @@ script(type="text/x-template", id="tpl-inquiry-line")
         td(:rowspan="rowspan", v-show="columns[7]") {{item.customer_product_unit}}
         td(:rowspan="rowspan", v-show="columns[8]").text-right {{item.quantity}}
         td(:rowspan="rowspan", v-show="columns[9]").text-right {{$fn.format.money(item.quantity * item.customer_product_price)}}
-        td(:rowspan="rowspan", v-show="columns[10]") {{item.specs}}
+        td(:rowspan="rowspan", v-show="columns[10]").scroll
+          div {{item.specs}}
         td(:rowspan="rowspan", v-show="columns[11]") {{item.description}}
         td(:rowspan="rowspan", v-show="columns[12]") {{$fn.format.date(item.updated_at)}}
         td(:rowspan="rowspan", v-show="columns[13]") {{item.pic_name}}
