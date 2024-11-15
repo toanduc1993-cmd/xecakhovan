@@ -20,6 +20,7 @@ class InqInquiryLineProduct extends Model {
             select_type: {datatype: DATATYPES.STRING, label: "Phân loại"},
             score: {datatype: DATATYPES.FLOAT, required, label: "Match score", default: 0},
             notes: {datatype: DATATYPES.TEXT, label: "Ghi chú"},
+            supplier: {datatype: DATATYPES.INTEGER, required, relationship: {model: 'product.supplier'}},
             approved: {datatype: DATATYPES.BOOLEAN, label: "Đạt?"},
         }, db);
     }

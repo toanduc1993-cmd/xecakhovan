@@ -1,0 +1,17 @@
+#dl_columns.modal(data-backdrop='static', aria-hidden='false')
+  .modal-dialog.modal-xl
+    .modal-content
+      .modal-header
+        h5.modal-title Cột
+        button.close(type='button', data-dismiss='modal', aria-hidden='true')
+      .modal-body
+        .kt-form 
+          .form-group 
+            label Các cột hiện thị 
+            .kt-checkbox-list 
+              label.kt-checkbox.kt-checkbox--brand(v-for="(col, idx) in columns")
+                input(type="checkbox", v-model="display_columns[idx]") 
+                | {{col}}
+                span
+      .modal-footer
+        button.btn.btn-default(type='button', data-dismiss='modal') Đóng

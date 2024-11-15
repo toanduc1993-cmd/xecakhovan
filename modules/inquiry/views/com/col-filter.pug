@@ -28,7 +28,7 @@ script.
       },
       classes: function(){
         return {
-          "kt-font-primary": !!this.value
+          "kt-font-primary": (!!this.value || this.value === false)
         }
       }
     },

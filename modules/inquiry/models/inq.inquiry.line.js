@@ -41,10 +41,12 @@ class InqInquiryLine extends Model {
                     'product.name', 'product.code', 
                     'product.list_price',
                     'product.catalog_page',
+                    'supplier.name',
                     'mfr.name', 'unit.display_name'],
                 joins: [
                     {to: 'product', by: 'product', as: 'product'},
                     {to: 'product.manufacturer', by: 'product.manufacturer_id', as: 'mfr'},
+                    {to: 'product.supplier', by: 'supplier', as: 'supplier'},
                     {to: 'res.unit', by: 'unit', as: 'unit'},
                 ]
             });

@@ -93,43 +93,60 @@ block main
               table.table.table-striped.table-hover.table-bordered.kt-datatable__table
                 thead.kt-datatable__head
                   tr.heading(role='row')
-                    th(width="50px") STT
-                    th Mã sản phẩm
-                      column-filter(v-model="filter.customer_product_code")
-                    th Tên 
-                      column-filter(v-model="filter.customer_product_name")
-                    th Hãng 
-                      column-filter(v-model="filter.customer_product_mfr")
-                    th Xuất xứ
-                      column-filter(v-model="filter.customer_product_org")
-                    th Mã hàng
-                      column-filter(v-model="filter.product_mfr_code")
-                    th Giá toán
-                      column-filter(v-model="filter.customer_product_price")
-                    th Đơn vị 
-                      column-filter(v-model="filter.customer_product_unit")
-                    th Số lượng
-                      column-filter(v-model="filter.quantity")
-                    th Thành tiền dự toán
-                    th Thông số
-                      column-filter(v-model="filter.specs")
-                    th Mô tả 
-                      column-filter(v-model="filter.notes")
-                    th Ngày cập nhật
-                    th Phụ trách
-                      column-filter(v-model="filter.pic", :options="filter_pic")
-                    th Trạng thái hỏi hàng
-                      column-filter(v-model="filter.status", :options="statuses")
                     th
+                    th(width="50px", v-show="display_columns[0]") STT
+                    th(v-show="display_columns[0]") Mã sản phẩm
+                      column-filter(v-model="filter.customer_product_code")
+                    th(v-show="display_columns[1]") Tên 
+                      column-filter(v-model="filter.customer_product_name")
+                    th(v-show="display_columns[2]") Hãng 
+                      column-filter(v-model="filter.customer_product_mfr")
+                    th(v-show="display_columns[3]") Xuất xứ
+                      column-filter(v-model="filter.customer_product_org")
+                    th(v-show="display_columns[4]") Mã hàng
+                      column-filter(v-model="filter.product_mfr_code")
+                    th(v-show="display_columns[5]") Giá toán
+                      column-filter(v-model="filter.customer_product_price")
+                    th(v-show="display_columns[6]") Đơn vị 
+                      column-filter(v-model="filter.customer_product_unit")
+                    th(v-show="display_columns[7]") Số lượng
+                      column-filter(v-model="filter.quantity")
+                    th(v-show="display_columns[8]") Thành tiền dự toán
+                    th(v-show="display_columns[9]") Thông số
+                      column-filter(v-model="filter.specs")
+                    th(v-show="display_columns[10]") Mô tả 
+                      column-filter(v-model="filter.notes")
+                    th(v-show="display_columns[11]") Ngày cập nhật
+                    th(v-show="display_columns[12]") Phụ trách
+                      column-filter(v-model="filter.pic", :options="filter_pic")
+                    th(v-show="display_columns[13]") Trạng thái hỏi hàng
+                      column-filter(v-model="filter.status", :options="statuses")
+                    th(v-show="display_columns[14]") SP Option 
+                      column-filter(v-model="optfilter.product_display_name")
+                    th(v-show="display_columns[15]") Đơn vị
+                    th(v-show="display_columns[16]") Giá mua
+                    th(v-show="display_columns[17]") Lợi nhuận (%)
+                    th(v-show="display_columns[18]") Giá bán
+                    th(v-show="display_columns[19]") Hãng
+                      column-filter(v-model="optfilter.mfr_name")
+                    th(v-show="display_columns[20]") NCC
+                      column-filter(v-model="optfilter.supplier_name")
+                    th(v-show="display_columns[21]") Phân Loại
+                      column-filter(v-model="optfilter.select_type", :options="filter_selects")
+                    th(v-show="display_columns[22]") Trạng thái kiểm tra
+                      column-filter(v-model="optfilter.approved", :options="filter_approves")
+                    th(v-show="display_columns[23]") Ghi chú
+                    th(width="150px")
+                      a(href="javascript:;", @click="open_dl_columns") Chọn cột
                 template(v-for="item,index in model.lines")
                   inquiry-line(v-model="model.lines[index]", 
                     @price-history="open_dl_price",
                     v-show="is_show(item)",
+                    :filters="optfilter",
+                    :columns="display_columns",
                     :index="index", @remove="line_removed(index)")
             .row
               .col-4 
-                
-                
               .col-8
                 if recordId
                   notes(oid=modelId + ':' + recordId, ref='notes')      
@@ -164,6 +181,7 @@ block main
           button.btn.btn-default(type='button', data-dismiss='modal') Đóng
   include ./dl-price
   include ./dl-product
+  include ./dl-columns
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   link(rel='stylesheet', href='/vendors/perfect-scrollbar/perfect-scrollbar.css')
@@ -215,6 +233,15 @@ block script
         unitDomains: [['category_id', '=', 1]],
         unit_options: [],
         filter: {},
+        optfilter: {},
+        filter_selects: [
+          {value: 'Đáp ứng', text: 'Đáp ứng'},
+          {value: 'Tương đương', text: 'Tương đương'},
+        ],
+        filter_approves: [
+          {value: true, text: 'Đạt'},
+          {value: false, text: 'Không đạt'},
+        ],
         dlprice: {
           product: 0, price: 0, notes: '', docs: ''
         },
@@ -225,6 +252,34 @@ block script
         tmopts: {
           height: 120,
         },
+        display_columns: [],
+        columns: [
+          "STT",
+          "Mã sản phẩm",
+          "Tên",
+          "Hãng",
+          "Xuất xứ",
+          "Mã hàng", 
+          "Giá toán", 
+          "Đơn vị ", 
+          "Số lượng", 
+          "Thành tiền dự toán", 
+          "Thông số", 
+          "Mô tả ", 
+          "Ngày cập nhật", 
+          "Phụ trách", 
+          "Trạng thái hỏi hàng", 
+          "SP Option ", 
+          "Đơn vị", 
+          "Giá mua", 
+          "Lợi nhuận (%)", 
+          "Giá bán", 
+          "Hãng", 
+          "NCC", 
+          "Phân Loại", 
+          "Trạng thái kiểm tra", 
+          "Ghi chú",
+        ],
       },
       computed: {
         dlprice_domains(){
@@ -266,6 +321,9 @@ block script
         },
       },
       created: function(){
+        for(let i=0; i< this.columns.length; i++){
+          this.display_columns[i] = true;
+        }
       },
       mounted: function(){
         const urlParams = new URLSearchParams(window.location.search);
@@ -391,6 +449,9 @@ block script
           }
           return true;
         },
+        open_dl_columns(ev){
+          $('#dl_columns').modal('show');
+        },
         open_dl_price(ev){
           this.dlprice.product = ev.product;
           this.dlprice.current = ev;
@@ -398,6 +459,9 @@ block script
         },
         select_price(price){
           this.dlprice.current.purchase_price = price.price;
+          this.dlprice.current.supplier = price.supplier;
+          this.dlprice.current.supplier_name = price.supplier_name;
+          $('#dl_price').modal('hide');
         },
         line_removed(idx){
           this.$delete(this.model.lines, idx);

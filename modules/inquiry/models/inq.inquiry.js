@@ -301,17 +301,17 @@ class InqInquiry extends Model {
             ['product', 'IN', products.map(p => p.id)],
             ['created_at', '>=', limitDate.toDate()],
         ], {
-            groupby: 'product',
-            orderBy: ['price', 'asc'],
-            fields: [
-                'product',
-                {col: 'price', func: 'MIN'}
-            ]
+            orderBy: ['product', 'price', 'asc'],
+            distinct_on: 'product',
+            includes: ['supplier'],
+            fields: ['*', 'supplier.name'],
         });
         for(let product of products){
             let pp = prices.find(p => p.product == product.id);
             if (pp){
                 product.purchase_price = pp.price;
+                product.supplier = pp.supplier;
+                product.supplier_name = pp.supplier_name;
             }else{
                 product.purchase_price = 0;
             }
@@ -327,6 +327,8 @@ class InqInquiry extends Model {
                 list_price: p.list_price,
                 mfr_name: p.manufacturer_id_name,
                 unit: p.default_uom,
+                supplier: p.supplier,
+                supplier_name: p.supplier_name,
             }
         });
     }
