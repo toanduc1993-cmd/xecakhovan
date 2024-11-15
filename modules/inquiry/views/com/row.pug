@@ -79,7 +79,7 @@ script(type="text/x-template", id="tpl-inquiry-line")
           i.la.la-plus
         button(class="btn btn-sm btn-clean btn-icon btn-icon-md", :disabled="!editable", @click="remove()", title="Xóa")
           i.la.la-trash
-    tr(v-for="(product, idx) in item.products", v-show="is_show(product)")
+    tr(v-for="(product, idx) in item.products", v-show="is_show(product)", :class="product_color(product)")
       td()
         label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand
           input(type="checkbox", v-model="product.selected", :disabled="!selectable(item, product)")
@@ -95,7 +95,8 @@ script(type="text/x-template", id="tpl-inquiry-line")
         td(v-show="columns[20]") {{product.mfr_name}}
         td(v-show="columns[21]") {{product.supplier_name}}
         td(v-show="columns[22]") {{product.select_type}}
-        td(v-show="columns[23]") {{product.notes}}
+        td(v-show="columns[23]") {{approved_text(product.approved)}}
+        td(v-show="columns[24]") {{product.notes}}
       template(v-if="product.edit")
         td(v-show="columns[15]").editable 
           model-search(model="inq.inquiry", 
@@ -111,13 +112,13 @@ script(type="text/x-template", id="tpl-inquiry-line")
         td(v-show="columns[19]").text-right(title="Giá bán") {{$fn.format.money(list_price(product))}}
         td(v-show="columns[20]") {{product.mfr_name}}
         td(v-show="columns[21]") {{product.supplier_name}}
-        td(width="150px", v-show="columns[15]").editable.buttons 
+        td(width="150px", v-show="columns[22]").editable.buttons 
           select(v-model="product.select_type", @change="on_type_change(product, $event)")
             option(value="Đáp ứng") Đáp ứng
             option(value="Tương đương") Tương đương
-        td(v-show="columns[22]").editable
+        td(v-show="columns[23]") {{approved_text(product.approved)}}
+        td(v-show="columns[24]").editable
           input(type="text", v-model="product.notes", placeholder="Ghi chú")
-      td(v-show="columns[23]") {{approved_text(product.approved)}}
       td().editable.buttons
         button(class="btn btn-sm btn-clean btn-icon btn-icon-md",
         :disabled="!editable",
@@ -243,8 +244,11 @@ script.
         this.onchange();
       },
       product_color(product){
+        if (product.edit){
+          return {};
+        }
         return {
-          "table-success": product.approved !== false && product.score > 0,
+          "table-success": product.approved === true,
           "table-warning": product.score == 0,
           "table-danger": product.approved == false
         }

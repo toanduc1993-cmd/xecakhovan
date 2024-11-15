@@ -89,53 +89,53 @@ block main
                 a(:href="quote_url(q)", target="_blank") {{q.quote_code}}
           .col-md-12
             h4 Sản phẩm
-            .my-datatable#lines
+            .my-datatable.table-responsive
               table.table.table-striped.table-hover.table-bordered.kt-datatable__table
                 thead.kt-datatable__head
                   tr.heading(role='row')
                     th
                     th(width="50px", v-show="display_columns[0]") STT
-                    th(v-show="display_columns[0]") Mã sản phẩm
+                    th(v-show="display_columns[1]") Mã sản phẩm
                       column-filter(v-model="filter.customer_product_code")
-                    th(v-show="display_columns[1]") Tên 
+                    th(v-show="display_columns[2]") Tên 
                       column-filter(v-model="filter.customer_product_name")
-                    th(v-show="display_columns[2]") Hãng 
+                    th(v-show="display_columns[3]") Hãng 
                       column-filter(v-model="filter.customer_product_mfr")
-                    th(v-show="display_columns[3]") Xuất xứ
+                    th(v-show="display_columns[4]") Xuất xứ
                       column-filter(v-model="filter.customer_product_org")
-                    th(v-show="display_columns[4]") Mã hàng
+                    th(v-show="display_columns[5]") Mã hàng
                       column-filter(v-model="filter.product_mfr_code")
-                    th(v-show="display_columns[5]") Giá toán
+                    th(v-show="display_columns[6]") Giá toán
                       column-filter(v-model="filter.customer_product_price")
-                    th(v-show="display_columns[6]") Đơn vị 
+                    th(v-show="display_columns[7]") Đơn vị 
                       column-filter(v-model="filter.customer_product_unit")
-                    th(v-show="display_columns[7]") Số lượng
+                    th(v-show="display_columns[8]") Số lượng
                       column-filter(v-model="filter.quantity")
-                    th(v-show="display_columns[8]") Thành tiền dự toán
-                    th(v-show="display_columns[9]") Thông số
+                    th(v-show="display_columns[9]") Thành tiền dự toán
+                    th(v-show="display_columns[10]") Thông số
                       column-filter(v-model="filter.specs")
-                    th(v-show="display_columns[10]") Mô tả 
+                    th(v-show="display_columns[11]") Mô tả 
                       column-filter(v-model="filter.notes")
-                    th(v-show="display_columns[11]") Ngày cập nhật
-                    th(v-show="display_columns[12]") Phụ trách
+                    th(v-show="display_columns[12]") Ngày cập nhật
+                    th(v-show="display_columns[13]") Phụ trách
                       column-filter(v-model="filter.pic", :options="filter_pic")
-                    th(v-show="display_columns[13]") Trạng thái hỏi hàng
+                    th(v-show="display_columns[14]") Trạng thái hỏi hàng
                       column-filter(v-model="filter.status", :options="statuses")
-                    th(v-show="display_columns[14]") SP Option 
+                    th(v-show="display_columns[15]") SP Option 
                       column-filter(v-model="optfilter.product_display_name")
-                    th(v-show="display_columns[15]") Đơn vị
-                    th(v-show="display_columns[16]") Giá mua
-                    th(v-show="display_columns[17]") Lợi nhuận (%)
-                    th(v-show="display_columns[18]") Giá bán
-                    th(v-show="display_columns[19]") Hãng
+                    th(v-show="display_columns[16]") Đơn vị
+                    th(v-show="display_columns[17]") Giá mua
+                    th(v-show="display_columns[18]") Lợi nhuận (%)
+                    th(v-show="display_columns[19]") Giá bán
+                    th(v-show="display_columns[20]") Hãng
                       column-filter(v-model="optfilter.mfr_name")
-                    th(v-show="display_columns[20]") NCC
+                    th(v-show="display_columns[21]") NCC
                       column-filter(v-model="optfilter.supplier_name")
-                    th(v-show="display_columns[21]") Phân Loại
+                    th(v-show="display_columns[22]") Phân Loại
                       column-filter(v-model="optfilter.select_type", :options="filter_selects")
-                    th(v-show="display_columns[22]") Trạng thái kiểm tra
+                    th(v-show="display_columns[23]") Trạng thái kiểm tra
                       column-filter(v-model="optfilter.approved", :options="filter_approves")
-                    th(v-show="display_columns[23]") Ghi chú
+                    th(v-show="display_columns[24]") Ghi chú
                     th(width="150px")
                       a(href="javascript:;", @click="open_dl_columns") Chọn cột
                 template(v-for="item,index in model.lines")
