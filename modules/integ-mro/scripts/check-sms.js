@@ -5,9 +5,10 @@ async function execute(context){
     let args = yargs(context.args).argv;
     try {
         const Logs = context.db.getModel('sys.log');
-        const date = moment().add(-1, 'days').toDate();
+        const date = moment().add(-1, 'days');
+        const from = moment();
         const logs = await Logs._search([
-            ['created_at', '>=', date],
+            ['created_at', '>=', date.toDate()],
             '|',
             ['category', '=', 'tp.send-sms.error'],
             ['category', '=', 'tp.send-sms'],
@@ -21,7 +22,7 @@ async function execute(context){
         const failed = logs.find(l => l.category == 'tp.send-sms.error');
         context.db.emit('sys.notify-telegram', {
             chat_id: args.chat,
-            text: `Thống kê tin nhắn sms trong vòng 24h:
+            text: `Thống kê tin nhắn sms trong từ ${date.format("DD/MM/YYYY HH:mm")} đến ${from.format("DD/MM/YYYY HH:mm")}
 Thành công: ${success ? success.qty : 0}
 Thất bại:  ${failed ? failed.qty : 0}`
         })
