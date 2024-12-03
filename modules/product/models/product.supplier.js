@@ -13,7 +13,7 @@ class Supplier extends Model {
             website: {datatype: DATATYPES.STRING, label: 'Website'},
             email: {datatype: DATATYPES.STRING, label: 'Email'},
             phone: {datatype: DATATYPES.SHORT_STRING, label: 'Số điện thoại'},
-            tax_id: {datatype: DATATYPES.STRING, label: 'Mã số thuế'},
+            tax_id: {datatype: DATATYPES.STRING, required: true, label: 'Mã số thuế'},
             address: {datatype: DATATYPES.INTEGER, relationship: {model: 'res.address'}, label: 'Địa chỉ'},
             bank_account_number: {datatype: DATATYPES.STRING, label: 'Số tài khoản'},
             bank_account_name: {datatype: DATATYPES.STRING, label: 'Tên tài khoản'},
@@ -50,6 +50,13 @@ class Supplier extends Model {
         if (!args.id && !args.code){
             const Seq = this.db.getModel('res.sequence');
             args.code = await Seq.gen('product.supplier.seq', args);
+        }
+        //chưa đặt index được nên phải check thủ công.
+        if (args.tax_id){
+            const exist = await this.first([['tax_id', '=', args.tax_id], ['id', '<>', args.id]])
+            if (exist){
+                throw new Error('Trùng mã số thuế với ' + exist.name);
+            }
         }
         return super.write(args, options);
     }
