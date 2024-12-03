@@ -1,0 +1,7 @@
+- Update trạng thái: bao gồm hủy
+- Tạo báo giá
+- Import dòng
+- Trang danh sách
+- Filter sản phẩm
+- Tạo nhanh sản phẩm
+- Lịch sử giá

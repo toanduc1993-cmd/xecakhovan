@@ -88,7 +88,7 @@
             return moment.unix(input).format(format);
         },
         datetime(input, format){
-            format = format || 'DD/MM/YYYY hh:mm:ss';
+            format = format || 'DD/MM/YYYY HH:mm:ss';
             return moment(input).format(format);
         }
     }

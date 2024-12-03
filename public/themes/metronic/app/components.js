@@ -1786,3 +1786,42 @@ Vue.directive('auto-select', {
     el.__vueSelectOnFocus = null;
   }
 })
+
+Vue.component("product-tag", {
+  template: '<span v-show="show" class="kt-badge kt-badge--warning kt-badge--inline kt-badge--pill kt-badge--rounded" style="margin-right: 3px;">{{label}}</span>',
+  props: ['product', 'prefix'],
+  data: function(){
+    return {
+      pre: this.prefix || ''
+    }
+  },
+  watch: {
+    value: function(val){
+      this.val = val;
+    }
+  },
+  computed: {
+    show(){
+      return this.product[this.pre + 'catalog_page'] == 'SP_TAM' || 
+        this.product[this.pre + 'salable'] === false || 
+        this.product[this.pre + 'purchasable'] === false;
+    },
+    label(){
+      if (this.product[this.pre + 'catalog_page'] == 'SP_TAM'){
+        return 'SP Tạm';
+      }
+      let s = this.product[this.pre + 'salable'] === false;
+      let p = this.product[this.pre + 'purchasable'] === false;
+      if (s && p){
+        return 'Ngừng kinh doanh';
+      }
+      if (s){
+        return 'Ngừng bán';
+      }
+      if (p){
+        return 'Ngừng mua';
+      }
+      return '';
+    }
+  }
+})

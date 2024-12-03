@@ -1,0 +1,118 @@
+el-dialog(:visible.sync="modal.visible", :title="modal.title")
+  .form-group.row
+    label.col-2.col-form-label Tên
+    .col-10
+      input.form-control(type='text', v-model="modal.form.name")
+  ul.nav.nav-tabs.nav-tabs-line(role='tablist')
+    li.nav-item
+      a.nav-link.active(data-toggle='tab', href='#kt_tabs_1', role='tab') Chung
+    li.nav-item
+      a.nav-link(data-toggle='tab', href='#kt_tabs_2', role='tab') Thuộc tính
+    li.nav-item
+      a.nav-link(data-toggle='tab', href='#kt_tabs_3', role='tab') Khác
+    li.nav-item
+      a.nav-link(data-toggle='tab', href='#kt_tabs_mro', role='tab') MRO
+  
+  .sidebar
+    .tab-content
+      #kt_tabs_1.tab-pane.active(role='tabpanel')
+        .form-group.row
+          label.col-2.col-form-label Danh mục
+          .col-10
+            model-select(v-model="modal.form.category_id", model="product.category", method="list", label="fullpath", 
+              @change="onCategoryChange", placeholder="Chọn danh mục")
+        .form-group.row
+          label.col-2.col-form-label Hãng sản xuất 
+          .col-10
+            model-select(v-model="modal.form.manufacturer_id", model="product.manufacturer", label="name")
+        .form-group.row
+          label.col-2.col-form-label Mã Sản phẩm (NSX)
+          .col-10
+            input.form-control(type='text', v-model="modal.form.manufacturer_code")
+        .form-group.row
+          label.col-2.col-form-label ĐVT cơ bản
+          .col-10
+            model-select(v-model="modal.form.default_uom", model="res.unit", label="display_name", :domains="unitDomains")
+        .form-group.row
+          label.col-2.col-form-label Đơn vị đóng gói
+          .col-10
+            el-select(v-model="modal.form.units", multiple, filterable, remote, :remote-method="unitSearch")
+              el-option(v-for="item in unit_options", :key="item.id", :value="item.id", :label="item.display_name")
+        .form-group.row
+          label.col-2.col-form-label Giá niêm yết DVCB
+          .col-10
+            cleave.form-control(numeral="true", v-model.number="modal.form.list_price")
+        .form-group.row
+          label.col-2.col-form-label Giá vốn
+          .col-10
+            cleave.form-control(numeral="true", v-model.number="modal.form.cogs")
+        .form-group.row
+          label.col-2.col-form-label VAT (%)
+          .col-10
+            cleave.form-control(numeral="true", v-model.number="modal.form.vat")
+      #kt_tabs_2.tab-pane(role='tabpanel') 
+        .form-group.row(v-for="attr in modal.form.attributes")
+          label.col-2.col-form-label {{attr.attribute_name}}
+          .col-10.input-group
+            input.form-control(type='text', v-model="attr.value")
+            .input-group-append(v-if="attr.unit_id != 1")
+              span.input-group-text {{attr.unit_symbol}}
+      #kt_tabs_3.tab-pane(role='tabpanel')
+        .form-group
+          label Mã vạch
+          input.form-control(type='text', v-model="modal.form.barcode")
+        .form-group
+          label Thời gian sử dụng (tháng)
+          input.form-control(type='text', v-model.number="modal.form.life_time")
+        .form-group
+          label Số lượng mỗi pallet
+          input.form-control(type='text', v-model.number="modal.form.item_per_pallet")
+        .form-group
+          label Quy cách
+          input.form-control(type='text', v-model.number="modal.form.items_per_box")
+        .form-group
+          label Trọng lượng (kg)
+          input.form-control(type='text', v-model.number="modal.form.weight")
+
+        .form-group
+          .kt-checkbox-inline
+            label.kt-checkbox.kt-checkbox--brand()
+              input(type="checkbox", v-model="modal.form.inv_receivable")
+              | Có thể nhập
+              span
+            label.kt-checkbox.kt-checkbox--brand()
+              input(type="checkbox", v-model="modal.form.inv_issuable")
+              | Có thể xuất 
+              span
+            label.kt-checkbox.kt-checkbox--brand()
+              input(type="checkbox", v-model="modal.form.purchasable")
+              | Có thể mua
+              span
+            label.kt-checkbox.kt-checkbox--brand()
+              input(type="checkbox", v-model="modal.form.salable")
+              | Có thể bán 
+              span
+        .form-group
+          tinymce(v-model="modal.form.description", :opts="tmopts")#product-desc
+          
+      #kt_tabs_mro.tab-pane(role='tabpanel')
+        .form-group
+          label Trang catalog
+          input.form-control(type='text', v-model="modal.form.catalog_page")
+        .form-group
+          label Xuất xứ
+          input.form-control(type='text', v-model="modal.form.origin")
+        .form-group
+          label Bảo hành
+          input.form-control(type='text', v-model="modal.form.mro_warranty")
+        .form-group
+          label Kích thước
+          input.form-control(type='text', v-model="modal.form.mro_size")
+        .form-group
+          label Từ khóa tìm kiếm
+          input.form-control(type='text', v-model="modal.form.mro_search_kewords")
+
+  span(slot="footer")
+    button.btn.btn-default(type='button', @click="modal.visible=false") Đóng
+    |  
+    button.btn.btn-primary(type='button', @click="save_product") Lưu lại

@@ -284,7 +284,9 @@ tsvector_update_trigger(tsv, 'public.vn', name);
         }
         let records = await super.search(domains, options);
         records = records.map(r => {
-            if (!r.salable) {
+            if (r.catalog_page == 'SP_TAM'){
+                r.display_name = "[SP Tạm] " + r.code + "." + r.name;
+            } else if (!r.salable) {
                 r.display_name = "[Ngừng kinh doanh] " + r.code + "." + r.name;
             } else {
                 r.display_name = r.code + "." + r.name;
@@ -395,7 +397,6 @@ tsvector_update_trigger(tsv, 'public.vn', name);
             "Danh mục":"category_id",
             "Hãng sản xuất":"manufacturer_id",
             "Mã nhà sản xuất":"manufacturer_code",
-            //"Ngừng kinh doanh": "salable", //!
             "Giá thị trường":"list_price",
             "Đơn vị tính":"default_uom",
             "Phần trăm VAT":"vat",

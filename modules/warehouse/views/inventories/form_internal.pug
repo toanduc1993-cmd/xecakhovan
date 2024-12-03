@@ -224,7 +224,7 @@ block main
                       span(:class='{"kt-font-success": item.status==3, "kt-font-warning": item.status==2, "kt-font-info": item.status==11}') {{_line_status(item)}}
                     td(v-if="editable && recordId > 0")
                     td 
-                      span(v-show="!item.product_salable").kt-badge.kt-badge--warning.kt-badge--inline.kt-badge--pill.kt-badge--rounded Ngừng kinh doanh
+                      product-tag(:product="item", prefix="product_")
                       a(:href="url_product(item.product)", target="_blank")  {{item.product_code}} - {{item.product_name}} 
                     td.text-right {{ $fn.format.number(item.quantity, '0,0.00')}}
                     td {{item.unit_display_name}}

@@ -1,0 +1,348 @@
+const core = require('template-core');
+const {DATATYPES, Model} = core.models;
+const moment = require('moment');
+
+const auth = require('../auth');
+const required = true;
+const {
+    INQUIRY_STATUS,
+    INQUIRY_LINE_STATUS
+} = require('./const');
+
+const FLOW = [
+    {from: INQUIRY_STATUS.NEW.id, to: INQUIRY_STATUS.PROCESSING.id, perm: auth.VIEW},
+    {from: INQUIRY_STATUS.NEW.id, to: INQUIRY_STATUS.QUOTED.id, perm: auth.VIEW},
+    {from: INQUIRY_STATUS.NEW.id, to: INQUIRY_STATUS.COMPLETED.id, perm: auth.COMPLETE},
+    {from: INQUIRY_STATUS.NEW.id, to: INQUIRY_STATUS.CANCELED.id, perm: auth.COMPLETE},
+    {from: INQUIRY_STATUS.PROCESSING.id, to: INQUIRY_STATUS.QUOTED.id, perm: auth.VIEW},
+    {from: INQUIRY_STATUS.PROCESSING.id, to: INQUIRY_STATUS.COMPLETED.id, perm: auth.COMPLETE},
+    {from: INQUIRY_STATUS.PROCESSING.id, to: INQUIRY_STATUS.CANCELED.id, perm: auth.COMPLETE},
+    {from: INQUIRY_STATUS.QUOTED.id, to: INQUIRY_STATUS.COMPLETED.id, perm: auth.COMPLETE},
+]
+
+class InqInquiry extends Model {
+    constructor(db){
+        super("inq_inquiry", {
+            id: {pk: true, datatype: DATATYPES.BIG_SERIAL, label: "ID"},
+            code: {datatype: DATATYPES.STRING, required, label: 'Mã', unique: true},
+            owner: {datatype: DATATYPES.INTEGER, required, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
+            customer: {datatype: DATATYPES.INTEGER, required, label: 'Khách hàng', relationship: {model: 'wh.customer'}},
+            quotation_days: {datatype: DATATYPES.INTEGER, required, label: 'Thời hạn báo giá'},
+            status: {datatype: DATATYPES.SHORT_STRING, required, label: "Trạng thái"},
+            created_by: {datatype: DATATYPES.STRING, required, label: "Người tạo"},
+            notes: {datatype: DATATYPES.TEXT, label: "Ghi chú"},
+            product_count: {datatype: DATATYPES.INTEGER, required, label: 'Số lượng hàng'},
+        }, db);
+
+        this.fields.status.options = Object.values(INQUIRY_STATUS);
+    }
+
+    permissions(){
+        return {
+            write: auth.MANAGE.id,
+            set_status: auth.MANAGE.id,
+            read: auth.VIEW.id,
+            search_product: auth.VIEW.id,
+            create_quotation: auth.QUOTE.id,
+        }
+    }
+
+    async create_quotation(args){
+        //select product and create quotation
+        const Quote = this.db.getModel('sale.quotation');
+        //const inquiry = await this.read([['id', '=', args.id]]);
+        let products = [];
+        for(let line of args.lines){
+            if (line.status != INQUIRY_LINE_STATUS.COMPLETED.id){
+                continue;
+            }
+            if (line.margin < 0){
+                continue;
+            }
+            for(let product of line.products){
+                //Thông tin đang lấy từ client.
+                //Có thể fake chỗ này. Nhưng nó không quan trọng đến mức phải lấy từ db ra.
+                if (product.selected && product.approved === true && product.purchase_price > 0){
+                    product.quantity = line.quantity;
+                    products.push(product);
+                    line.status = INQUIRY_LINE_STATUS.QUOTED.id;
+                }
+            }
+        }
+        if (products.length < 1){
+            throw new Error("Please select product");
+        }
+        const quote = await Quote.write({
+            "customer": args.customer,
+            "status": 1,
+            "owner": args.owner,
+            "notes": 'Create from Inquiry#' + args.id,
+            "effective_days": args.quotation_days,
+            "sale_price": 1, //bảng giá nào?
+            "discount": null,
+            "discount_rate": null,
+            "shipping_fee": 0,
+            "lines": products.map(l => {
+                return {
+                    "product": l.product,
+                    "quantity": l.quantity,
+                    "price": core.utils.round(l.purchase_price * (1 + l.margin / 100), 2),
+                    "unit": l.unit,
+                    "notes": null,
+                    "vat": 0,
+                    "discount": 0,
+                    "discount_rate": 0,
+                    }
+                }),
+            }, {
+                //Cho phép tạo báo giá từ sản phẩm tạm (salable == false)
+                _allow_not_salable: true,
+            }
+        )
+        
+        //Đổi trạng thái sang đã chốt giá.
+        //Sẽ không thêm được sp hay sửa giá.
+        // await Quote._write({
+        //     id: quote.id,
+        //     status: Quote.STATUS.PRICE_OK,
+        // });
+
+        const Map = this.db.getModel('inq.inquiry.quote');
+        await Map.write({
+            inquiry: args.id,
+            quote: quote.id
+        });
+        const Line = this.db.getModel('inq.inquiry.line');
+        for(let line of args.lines){
+            if (line.status == INQUIRY_LINE_STATUS.QUOTED.id){
+                await Line._write({
+                    id: line.id, status: line.status
+                });
+            }
+        }
+        
+        /**
+         * J56: Tự động chuyển sang hoàn thành nếu tất cả đã báo giá.
+         */
+        const inq = await this.findById(args.id);
+        let status = INQUIRY_STATUS.QUOTED.id;
+        if (inq.status == INQUIRY_STATUS.PROCESSING.id){
+            let not_quoted = await Line.search([['inquiry', '=', inq.id], ['status', '<>', INQUIRY_LINE_STATUS.QUOTED.id]]);
+            if (not_quoted.length == 0){
+                status = INQUIRY_STATUS.COMPLETED.id;
+            }
+        }
+        await this._write({
+            id: args.id,
+            status,
+        });
+        return quote;
+    }
+
+    async set_status(id, status){
+        const inq = await this.findById(id);
+        let flow = FLOW.find(f => f.to == status && f.from == inq.status);
+        if (!flow){
+            throw new Error('Không thể chuyển trạng thái');
+        }
+        if (!this._user_can(flow.perm)){
+            throw new Error('Bạn không được quyền thực hiện.');
+        }
+        return this._write({id, status});
+    }
+    async write(args, opts={}){
+        const Line = this.db.getModel('inq.inquiry.line');
+        const LineProduct = this.db.getModel('inq.inquiry.line.product');
+        let current_status = INQUIRY_STATUS.NEW;
+        if (!args.id){
+            args.created_by = this.user ? this.user.username : 'system';
+            args.status = INQUIRY_STATUS.NEW.id;
+            //generate code
+            const Sequence = this.db.getModel('res.sequence', this.context);
+            let sequence = await Sequence.findById('inq.inquiry');
+            args.code = await Sequence.generate(sequence, args);
+
+            //Gợi ý sản phẩm.
+            for(let line of args.lines){
+                if (!line.products || line.products.length < 1){
+                    let search_domain = [['status', '<>', INQUIRY_LINE_STATUS.NEW.id]];
+                    if (line.product_mfr_code){
+                        search_domain.push('|');
+                        search_domain.push(['customer_product_name', '=', line.customer_product_name]);
+                        search_domain.push(['product_mfr_code', '=', line.product_mfr_code]);
+                    }else{
+                        search_domain.push(['customer_product_name', '=', line.customer_product_name])
+                    }
+                    let similars = await Line._search(search_domain, {
+                        limit: 2
+                    });
+                    if (similars && similars.length > 0){
+                        let product = await LineProduct.first([
+                            ['line', '=', similars[0].id],
+                            ['approved', '<>', false]
+                        ], {
+                            order_by: ['score', 'desc'],
+                        });
+                        if (product){
+                            line.products = [
+                                {
+                                    product: product.product,
+                                    unit: product.unit,
+                                    purchase_price: product.purchase_price,
+                                    margin: product.margin,
+                                    list_price: product.list_price,
+                                    select_type: 'Gợi ý',
+                                    supplier: product.supplier,
+                                    score: 0,
+                                }
+                            ]
+                        }
+                    }
+                }
+            }
+            //hết gợi ý.
+        }else{
+            delete args.created_by;
+            let current = await this.findById(args.id);
+            current_status = INQUIRY_STATUS[current.status] || {id: current.status};
+        }
+        args.product_count = args.lines.length;
+
+        /**
+         * J56: Tu dong update trang thai inquiry
+         */
+        if (current_status.id == INQUIRY_STATUS.NEW.id){
+            if (args.id && args.lines.find(l => l.status && l.status != INQUIRY_LINE_STATUS.NEW.id)){
+                args.status = INQUIRY_STATUS.PROCESSING.id;
+            }
+        }else if (current_status.id == INQUIRY_STATUS.PROCESSING.id){
+            if (!args.lines.find(l => l.status != INQUIRY_LINE_STATUS.QUOTED.id)){
+                args.status = INQUIRY_STATUS.COMPLETED.id;
+            }
+        }
+
+        let _client = await this.pool.connect();
+        try {
+            await _client.query('BEGIN');
+            opts._client = _client;
+            const record = await this._write(args, opts);
+            
+            //handle removed lines
+            if (current_status.edit){
+                const current_lines = await Line.search([['inquiry', '=', record.id]]);
+                for(let line of current_lines){
+                    if (!args.lines.find(l => l.id == line.id)){
+                        await Line.remove([['id', '=', line.id], ['status', '=', INQUIRY_LINE_STATUS.NEW.id]]);
+                    }
+                }
+            }
+            for(let line of args.lines){
+                if (!current_status.edit && !(line.id > 0)){
+                    continue;
+                }
+                line.owner = args.owner;
+                line.inquiry = record.id;
+                await Line.write(line, {_client});
+            }
+            await _client.query('COMMIT');
+            return record;
+        } catch (error) {
+            await _client.query('ROLLBACK');
+            throw error;
+        } finally {
+            _client.release();
+        }
+        
+    }
+
+    async search(domains, opts){
+        const records = await this._search(domains, opts);
+        for(let record of records){
+            record._status = INQUIRY_STATUS[record.status] || {text: record.status};
+        }
+        return records;
+    }
+
+    async read(domains, opts){
+        const records = await this.search(domains, opts);
+        const Line = this.db.getModel('inq.inquiry.line');
+        const Quote = this.db.getModel('inq.inquiry.quote');
+        for(let record of records){
+            record.lines = await Line.read([['inquiry', '=', record.id]], {
+                includes: ['pic'],
+                fields: ['*', 'pic.name'],
+                order_by: ['id', 'asc'],
+            });
+            record.next_status = FLOW.filter(f => f.from == record.status).map(f => INQUIRY_STATUS[f.to]);
+            record.quotes = await Quote.search([['inquiry', '=', record.id]], {
+                includes: ['quote'],
+                fields: ['quote.id', 'quote.code']
+            });
+        }
+        return records;
+    }
+
+    /**
+     * Tìm sản phẩm 
+     */
+    async search_product(domains, opts){
+        const Product = this.db.getModel('product');
+        const Price = this.db.getModel('inq.product.price');
+
+        const opts_ = Object.assign({
+            limit: 25,
+            includes: ['manufacturer_id'],
+            fields: ['*', 'manufacturer_id.name'],
+        }, opts);
+
+        let products = await Product.search(domains, opts_);
+        let limitDate = moment().add(-3, 'months');
+
+        let prices = await Price.search([
+            ['product', 'IN', products.map(p => p.id)],
+            ['created_at', '>=', limitDate.toDate()],
+        ], {
+            orderBy: ['product', 'price', 'asc'],
+            distinct_on: 'product',
+            includes: ['supplier'],
+            fields: ['*', 'supplier.name'],
+        });
+        for(let product of products){
+            let pp = prices.find(p => p.product == product.id);
+            if (pp){
+                product.purchase_price = pp.price;
+                product.supplier = pp.supplier;
+                product.supplier_name = pp.supplier_name;
+            }else{
+                product.purchase_price = 0;
+            }
+        }
+        return products.map(p => {
+            return {
+                id: p.id,
+                code: p.code,
+                name: p.name,
+                display_name: p.display_name,
+                price: p.price,
+                purchase_price: p.purchase_price,
+                list_price: p.list_price,
+                mfr_name: p.manufacturer_id_name,
+                unit: p.default_uom,
+                supplier: p.supplier,
+                supplier_name: p.supplier_name,
+            }
+        });
+    }
+
+    async remove(domains, options){
+        /**
+         * Chi xoa INQ moi
+         */
+        let d = [
+            ['status', '=', INQUIRY_STATUS.NEW.id]
+        ].concat(domains);
+        return super.remove(d, options);
+    }
+}
+
+module.exports = InqInquiry;

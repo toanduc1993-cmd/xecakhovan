@@ -212,7 +212,7 @@ block main
                     td.editable(v-if="editable")
                       cleave(numeral="true", v-model.number="item.quantity", :readonly="!editable")
                     td(v-if="!editable")
-                      span(v-show="!item.product_salable").kt-badge.kt-badge--warning.kt-badge--inline.kt-badge--pill.kt-badge--rounded Ngừng kinh doanh
+                      product-tag(:product="item", prefix="product_")
                       a(:href="url_product(item.product)", target="_blank")  {{item.product_code}} - {{item.product_name}}
                     td(v-if="!editable").text-right {{convert_quantity(item.unit, item.qty_base, item.quantity) | number}}
                     td.editable
@@ -263,7 +263,7 @@ block main
                     td(v-if="editable && recordId > 0")
                     td(v-if ="model.meta.has_packing_code") {{item.meta.packing_code}} 
                     td
-                      span(v-show="!item.product_salable").kt-badge.kt-badge--warning.kt-badge--inline.kt-badge--pill.kt-badge--rounded Ngừng kinh doanh
+                      product-tag(:product="item", prefix="product_")
                       a(:href="url_product(item.product)", target="_blank")  {{item.product_code}} - {{item.product_name}} 
                     td.text-right {{ $fn.format.number(item.quantity, '0,0.00')}}
                     td {{item.unit_display_name}}

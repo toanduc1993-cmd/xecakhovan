@@ -51,6 +51,7 @@ class SaleQuotation extends Model {
             discount_rate: {datatype: DATATYPES.PERCENT, label: 'Khuyến mãi (%)', default: 0},
             total_value: {datatype: DATATYPES.FLOAT, label: "Tổng giá trị hàng hóa", default: 0},
             shipping_fee: {datatype: DATATYPES.DECIMAL, label: 'Phí vận chuyển', default: 0},
+            meta: {datatype: DATATYPES.JSONB, label: "Meta"},
         }, db);
         this.STATUS = status;
     }
@@ -93,13 +94,15 @@ class SaleQuotation extends Model {
                 throw new Error('Bạn không được phép thực hiện');
             }
             const Line = this.db.getModel('sale.quotation.line');
-            let line = await Line.first([
-                ['quotation', '=', id], ['product.salable', '=', false]], {
-                includes: ['product'],
-                fields: ['*', 'product.name', 'product.code']
-            });
-            if (line){
-                throw new Error(`Sản phẩm ${line.product_code} ${line.product_name} không được phép báo giá`);
+            if (!(order.meta && order.meta.allow_not_salable)){
+                let line = await Line.first([
+                    ['quotation', '=', id], ['product.salable', '=', false]], {
+                    includes: ['product'],
+                    fields: ['*', 'product.name', 'product.code']
+                });
+                if (line){
+                    throw new Error(`Sản phẩm ${line.product_code} ${line.product_name} không được phép báo giá`);
+                }
             }
             if (target == status.APPROVED){
                 let line_count = await Line.count([['quotation', '=', id]]);
@@ -143,7 +146,7 @@ class SaleQuotation extends Model {
         return super.write(allow_changes, options);
     }
 
-    async write(data, options){
+    async write(data, options={}){
         const Line = this.db.getModel('sale.quotation.line', this.context);
         const Sequence = this.db.getModel('res.sequence', this.context);
         const StorerUser = this.db.getModel('wh.storer.user', this.context);
@@ -152,11 +155,28 @@ class SaleQuotation extends Model {
         let lines = data.lines;
         let current_lines = [];
 
-        for(let line of lines){
-            const product = await Product.findById(line.product);
-            
-            if(!product.salable){
-                throw new Error(`Sản phẩm ${line.product_code}.${line.product_name} không được phép báo giá`);
+        if (!data.meta){
+            data.meta = {};
+        }
+        let order;
+        //chi lay gia tri bo qua check salable tu options hoac database.
+        if (data.id){
+            order = await this.findById(data.id);
+            if (order.meta){
+                data.meta.allow_not_salable = order.meta.allow_not_salable;
+            }else{
+                data.meta.allow_not_salable = options._allow_not_salable;    
+            }
+        } else{
+            data.meta.allow_not_salable = options._allow_not_salable;
+        }
+        //Option cho phep tao bao gia voi san pham khong duoc ban.
+        if (data.meta.allow_not_salable !== true){
+            for(let line of lines){
+                const product = await Product.findById(line.product);
+                if(!product.salable){
+                    throw new Error(`Sản phẩm ${line.product_code}.${line.product_name} không được phép báo giá`);
+                }
             }
         }
         let cost = lines.reduce((prev, item) => { 
@@ -165,7 +185,6 @@ class SaleQuotation extends Model {
           }, 0);
         data.total_value = utils.round(cost, 2);
         if (data.id){
-            let order = await this.findById(data.id);
             if (status._properties[order.status].update !== true){
                 return this._write_after_draft(data, options);
             }
