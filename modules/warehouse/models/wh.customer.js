@@ -37,6 +37,14 @@ class WhCustomer extends Model {
         if (args.address == 0){
             args.address = null;
         }
+        //Vì chưa thể đặt index nên phải check như này.
+        //Khi dữ liệu đã sạch rồi thì có thể đặt index và bỏ đoạn này đi.
+        if (args.tax_code){
+            const exist = await this.first([['tax_code', '=', args.tax_code], ['id', '<>', args.id]]);
+            if (exist){
+                throw new Error(`Trùng mã số thuế với khách hàng: ${exist.code} ${exist.name}`);
+            }
+        }
         if (!args.id && !args.code){
             const Sequence = await this.db.getModel('res.sequence');
             let sequence = await Sequence.findById('wh.customer');
