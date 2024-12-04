@@ -178,6 +178,7 @@ class Model extends EventEmitter {
         for (let i = 0; i < columns.length; i++) {
             let column = columns[i];
             let field = this.fields[columns[i]];
+            if (field.computed && field.sql) continue;
             let _definition = `${columns[i]} ${field.datatype}`;
             if (field.unique) { _definition += " UNIQUE" }
             if (field.required || field.pk) { _definition += " NOT NULL" }
@@ -236,6 +237,7 @@ class Model extends EventEmitter {
         for (let i = 0; i < this.columns.length; i++) {
             let column = this.columns[i];
             let field = this.fields[column];
+            if (field.computed && field.sql) continue;
             let dbColumn = dbColumns.find(p => p.column_name == column);
             if (dbColumn) {
                 let dt = "";
