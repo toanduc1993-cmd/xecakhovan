@@ -113,7 +113,7 @@ nav.register([
             {text: 'Đơn vị vận chuyển', id: 'tp-setting-carrier', url: 'tp-get', params: {folder: 'settings', file: 'carriers'}},
         ]
     },
-
+    {parent: 'root', id: 'tp-helps', url: "common-docs", params: {folder: 'transport', file: 'readme'}, text: 'Help'},
 ])
 const worker = require('./worker');
 root.init = function(app){
