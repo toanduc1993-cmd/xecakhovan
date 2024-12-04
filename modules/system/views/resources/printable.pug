@@ -106,6 +106,8 @@ block main
                 a.nav-link.active(data-toggle='tab', href='#kt_tabs_1', role='tab') Cơ bản
               li.nav-item
                 a.nav-link(data-toggle='tab', href='#kt_tabs_2', role='tab', @click="edit_layout") Nâng cao
+              li.nav-item
+                a.nav-link(data-toggle='tab', href='#kt_tabs_3', role='tab', @click="def_layout") JSON
             .sidebar
               form(ref="form").tab-content
                 #kt_tabs_1.tab-pane.active(role='tabpanel')
@@ -182,6 +184,11 @@ block main
                   .form-group
                     label Read Options
                     monaco(language="json", style="width: 100%; height: 300px", v-model="modal.form.read_options", ref="jsonedit")
+                #kt_tabs_3.tab-pane(role='tabpanel')
+                  .form-group
+                    monaco(language="json", style="width: 100%; height: 400px", v-model="json_definition", ref="jsondef")
+                  .form-group 
+                    button.btn.btn-success(type='button', @click="update_from_json") Update
           .modal-footer
             button.btn.btn-default(type='button', data-dismiss='modal') Đóng
             a.btn.btn-default(:href="'/system/res/printable/template?id=' + modal.form.id", download) Template
@@ -207,6 +214,7 @@ block script
         domains: [],
         allChecked: false,
         modelId: 'res.printable',
+        json_definition: '{}',
         filters: {q: ""},
         dlColumn: {visible: false, cols: [], col: '', value: ''},
         modal: {
@@ -294,6 +302,13 @@ block script
             vm.$refs.jsonedit.layout();
           }, 100);
         },
+        def_layout(){
+          let vm = this;
+          this.json_definition = JSON.stringify(this.modal.form, null, "  ");
+          setTimeout(() => {
+            vm.$refs.jsondef.layout();
+          }, 100);
+        },
         edit: function(item){
           var vm = this;
           vm.$refs.form.reset();
@@ -346,6 +361,10 @@ block script
         clone(){
           this.modal.title = "Nhân đôi";
           this.modal.form.id = undefined;
+        },
+        update_from_json(){
+          this.modal.from = JSON.parse(this.json_definition);
+          this._save();
         },
         //end method
       }
