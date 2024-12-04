@@ -8,10 +8,11 @@ block subheader
       a.btn.btn-secondary(href=url("tp-get", {folder: 'trip', file: 'view'}))
         i.flaticon2-back
         | Quay lại
-      h3.kt-subheader__title #{title}: \#{{model.id}}
+      h3.kt-subheader__title #{title}: \#{{model.id}} {{model.weight}}kg
       
     .kt-subheader__toolbar
       .kt-subheader__wrapper
+        print-dialog(title="In", model=modelId, :recordid="model.id", category="tp.trip")
         button.btn.btn-icon.btn-success(@click="_save", title="Lưu", v-if="editable")
           i.fa.fa-save
         button.btn.btn-icon.btn-primary(@click="add_blank()", title="Thêm dòng", :disabled="!editable")
@@ -81,6 +82,7 @@ block main
                       label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                         input(type="checkbox", @change="toggle")
                         span
+                    th STT
                     th() Mã vận đơn / Tham chiếu
                     th() Ngày dự kiến
                     th Lấy hàng 
@@ -92,12 +94,13 @@ block main
                     th
                     
                 tbody
-                  template(v-for="item in model.lines")
+                  template(v-for="(item, idx) in model.lines")
                     tr
                       td(rowspan="2")
                         label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                           input(type="checkbox", v-model="item.selected")
                           span
+                      td {{idx + 1}}
                       td 
                         | {{item.order.code}} /
                         br
@@ -191,7 +194,10 @@ block script
       computed: {
         editable(){
           return this.model.status == 1;
-        }
+        },
+        print_category(){
+          return 'tp.trip';
+        },
       },
       created: function(){
         this.model.status = 1;

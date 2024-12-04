@@ -27,6 +27,7 @@ class SaleTpOrder extends Model {
 
     permissions(){
         return {
+            read: auth.VIEW_ORDER
         }
     }
 }

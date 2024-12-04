@@ -101,78 +101,87 @@ block main
             h5.modal-title {{modal.title}}
             button.close(type='button', data-dismiss='modal', aria-hidden='true')
           .modal-body
-            form(ref="form")
-              .row
-                .col-3
-                  input(type="hidden", v-model="modal.form.id", name="id")
-                  .form-group
-                    label Tên
-                    input.form-control(type='text', v-model="modal.form.name", name="name")
-                  .form-group
-                    label Module
-                    input.form-control(type='text', v-model="modal.form.module", name="module")
-                  .form-group
-                    label Model
-                    input.form-control(type='text', v-model="modal.form.model", name="model", @change="load_fields")
-                  .form-group
-                    label Nhóm
-                    model-select(model="res.enum", label="text", method="printable", v-model="modal.form.category")
-                  .form-group
-                    label File mẫu
-                    div
-                      input(type="file", name="file", ref="file")
+            ul.nav.nav-tabs.nav-tabs-line(role='tablist')
+              li.nav-item
+                a.nav-link.active(data-toggle='tab', href='#kt_tabs_1', role='tab') Cơ bản
+              li.nav-item
+                a.nav-link(data-toggle='tab', href='#kt_tabs_2', role='tab', @click="edit_layout") Nâng cao
+            .sidebar
+              form(ref="form").tab-content
+                #kt_tabs_1.tab-pane.active(role='tabpanel')
+                  .row
+                    .col-3
+                      input(type="hidden", v-model="modal.form.id", name="id")
+                      .form-group
+                        label Tên
+                        input.form-control(type='text', v-model="modal.form.name", name="name")
+                      .form-group
+                        label Module
+                        input.form-control(type='text', v-model="modal.form.module", name="module")
+                      .form-group
+                        label Model
+                        input.form-control(type='text', v-model="modal.form.model", name="model", @change="load_fields")
+                      .form-group
+                        label Nhóm
+                        model-select(model="res.enum", label="text", method="printable", v-model="modal.form.category")
+                      .form-group
+                        label File mẫu
+                        div
+                          input(type="file", name="file", ref="file")
 
-                  .form-group
-                    label Sheet
-                    input.form-control(type='number', v-model="modal.form.sheet", name="sheet")
+                      .form-group
+                        label Sheet
+                        input.form-control(type='number', v-model="modal.form.sheet", name="sheet")
+                      
+                    .col
+                      .form-group
+                        label Cấu hình
+                        table.table.table-bordered
+                          thead
+                            tr
+                              th Ô 
+                              th Giá trị
+                              th Định dạng
+                              th
+                            tr
+                              th
+                                input.form-control(type="text", v-model="modal.definition.cell")
+                              th
+                                input.form-control(type="text", v-model="modal.definition.value")
+                              th
+                                input.form-control(type="text", v-model="modal.definition.format")
+                              th
+                                button.btn.btn-primary(type="button", @click="add_definition") Thêm
+                          tbody
+                            tr(v-for="(row,i) in modal.form.definition")
+                              td.editable
+                                input(v-model="row.cell")
+                              td.editable 
+                                input(v-model="row.value")
+                              td.editable
+                                input(v-model="row.format")
+                              td.buttons
+                                a(href="javascript:;", @click="remove_definition(i)")
+                                  i.flaticon2-trash
+                                a(href="javascript:;", @click="dl_open(row)", title="Chỉnh sửa các cột đối với mảng")
+                                  i.flaticon2-add
+                                a(href="javascript:;", @click="dl_move_up(i)", title="Cho lên")
+                                  i.flaticon2-up
+                    .col-3
+                      p Có thể định dạng giá trị trước khi cho vào ô excel bằng cách nhập vào ô định dạng như ví dụ sau:
+                        | "Tên: {}". Khi đó {} sẽ được thay bằng giá trị thật.
+                      p 
+                        span Để in mã QR thì dùng format: qrcode:{L/M/Q/H}{0-9},{0-9} trong đó, L/M/Q/H là ec level, số đầu tiên là margin, số thứ 2 là kích thước
+                        br
+                        span Ví dụ: qrcode:M1,3
+                      p
+                        span $date - Ngày hiện tại, format theo momentjs <br/>
+                        span $user - Người dùng đang thao tác <br/>
+                        span(v-for="f in modal.fields") {{f.name}} - {{f.label}} <br/>
+                #kt_tabs_2.tab-pane(role='tabpanel')
                   .form-group
                     label Read Options
-                    textarea.form-control(name="read_options", v-model="modal.form.read_options", cols="30", rows="10")
-                .col
-                  .form-group
-                    label Cấu hình
-                    table.table.table-bordered
-                      thead
-                        tr
-                          th Ô 
-                          th Giá trị
-                          th Định dạng
-                          th
-                        tr
-                          th
-                            input.form-control(type="text", v-model="modal.definition.cell")
-                          th
-                            input.form-control(type="text", v-model="modal.definition.value")
-                          th
-                            input.form-control(type="text", v-model="modal.definition.format")
-                          th
-                            button.btn.btn-primary(type="button", @click="add_definition") Thêm
-                      tbody
-                        tr(v-for="(row,i) in modal.form.definition")
-                          td.editable
-                            input(v-model="row.cell")
-                          td.editable 
-                            input(v-model="row.value")
-                          td.editable
-                            input(v-model="row.format")
-                          td.buttons
-                            a(href="javascript:;", @click="remove_definition(i)")
-                              i.flaticon2-trash
-                            a(href="javascript:;", @click="dl_open(row)", title="Chỉnh sửa các cột đối với mảng")
-                              i.flaticon2-add
-                            a(href="javascript:;", @click="dl_move_up(i)", title="Cho lên")
-                              i.flaticon2-up
-                .col-3
-                  p Có thể định dạng giá trị trước khi cho vào ô excel bằng cách nhập vào ô định dạng như ví dụ sau:
-                    | "Tên: {}". Khi đó {} sẽ được thay bằng giá trị thật.
-                  p 
-                    span Để in mã QR thì dùng format: qrcode:{L/M/Q/H}{0-9},{0-9} trong đó, L/M/Q/H là ec level, số đầu tiên là margin, số thứ 2 là kích thước
-                    br
-                    span Ví dụ: qrcode:M1,3
-                  p
-                    span $date - Ngày hiện tại, format theo momentjs <br/>
-                    span $user - Người dùng đang thao tác <br/>
-                    span(v-for="f in modal.fields") {{f.name}} - {{f.label}} <br/>
+                    monaco(language="json", style="width: 100%; height: 300px", v-model="modal.form.read_options", ref="jsonedit")
           .modal-footer
             button.btn.btn-default(type='button', data-dismiss='modal') Đóng
             a.btn.btn-default(:href="'/system/res/printable/template?id=' + modal.form.id", download) Template
@@ -181,13 +190,15 @@ block main
 
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  link(rel='stylesheet', data-name="vs/editor/editor.main", href='/vendors/monaco/vs/editor/editor.main.css')
   style.
     td.buttons a {margin-left: 5px;}
 block script
   script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
+  include /components/monaco
   script.
-    var templateModel = {name: '', category: '', module: '', template: '', sheet: 0, definition: [], read_options: {}};
+    var templateModel = {name: '', category: '', module: '', template: '', sheet: 0, definition: new Array(), read_options: {}};
     var app = new Vue({
       el: '#vueapp',
       data: {
@@ -251,9 +262,11 @@ block script
         load_fields(){
           var vm = this;
           if (this.modal.form.model){
+            let args = [{to_print: true}];
             this.$http.post('#{url("common-model-execute")}', {
               model: this.modal.form.model,
-              method: 'get_fields', args: [{to_print: true}]
+              method: 'get_fields', 
+              args,
             }).then(res => {
               if (res.body.ok){
                 vm.modal.fields = res.body.result;
@@ -274,6 +287,12 @@ block script
             this.domains = [];
           }
           this.$refs.units.read(this.domains);
+        },
+        edit_layout(){
+          let vm = this;
+          setTimeout(() => {
+            vm.$refs.jsonedit.layout();
+          }, 100);
         },
         edit: function(item){
           var vm = this;
@@ -299,6 +318,8 @@ block script
           var formData = new FormData(this.$refs.form);
           formData.set("category", this.modal.form.category);
           formData.set("definition", JSON.stringify(this.modal.form.definition));
+          formData.set("read_options", this.modal.form.read_options);
+
           this.$http.post('#{url("res-printable-save")}', formData, {headers: {
               'Content-Type': 'multipart/form-data'
           }}).then(function(res){

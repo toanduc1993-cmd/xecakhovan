@@ -14,6 +14,7 @@ class TpTrip extends Model {
             planned_time: { datatype: DATATYPES.STRING, label: 'Thời gian' },
             status: { datatype: DATATYPES.SMALLINT, label: 'Trạng thái', required: true },
             notes: { datatype: DATATYPES.STRING, label: 'Ghi chú' },
+            weight: {datatype: DATATYPES.FLOAT, label: 'Trọng lượng', default: 0},
         }, db);
 
         this.statuses = {
@@ -368,6 +369,8 @@ class TpTrip extends Model {
             }
             return l;
         });
+        const OrderLine = this.db.getModel('tp.order.line');
+        data.weight = 0;
         for (let line of new_lines) {
             let cond = [['tporder', '=', line.tporder], ['status', '=', this.lines().statuses.DRAFT.id]];
             if (line.id) {
@@ -377,6 +380,10 @@ class TpTrip extends Model {
             if (exist > 0) {
                 throw new Error(`Vận đơn ${line.order.code} đã được thêm vào chuyến khác`);
             }
+            //tinh toán trọng lượng.
+            let w = await OrderLine._search([['tporder', '=', line.tporder]], {orderBy: []}, {select: "SUM(weight) as weight"});
+            line.weight = w[0].weight;
+            data.weight += line.weight;
         }
 
         const OrderHistory = this.db.getModel('tp.order.history');
@@ -449,12 +456,35 @@ class TpTrip extends Model {
                         ]
                     }))[0];
                 }
+                //combined mode
+                if (options.combine){
+                    let products = {};
+                    for(let line of record.lines){
+                        for(let oline of line.order.lines){
+                            if (products[oline.product]){
+                                products[oline.product].quantity += oline.quantity;
+                                products[oline.product].weight += oline.weight;
+                                products[oline.product]._orders.push(oline.order.code);
+                                products[oline.product].orders = products[oline.product]._orders.joins(", ");
+                            }else{
+                                products[oline.product] = {
+                                    quantity: oline.quantity,
+                                    weight: oline.weight,
+                                    product: oline.product,
+                                    product_code: oline.product_code,
+                                    orders: line.order.code,
+                                    _orders: [line.order.code]
+                                }
+                            }
+                        }
+                    }
+                    record.combined_lines = Object.values(products);
+                }
             }
             return records;
         } catch (error) {
             console.log(error);
         }
-
     }
 }
 

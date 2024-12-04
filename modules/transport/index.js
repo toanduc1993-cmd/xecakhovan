@@ -30,6 +30,7 @@ root.install = async function(db){
         {id: 'tp.order.seq',name: 'Vận đơn',module: 'transport',category: Enum.categories.SEQUENCE,evalue: 'tp.order.seq',description: ""},
         {id: 'tp.vehicle.truck',name: 'Xe tải', module: 'transport', category: 'tp.vehicle', evalue: 'tp.vehicle.truck', description: ""},
         {id: 'tp.vehicle.bike',name: 'Xe máy', module: 'transport', category: 'tp.vehicle', evalue: 'tp.vehicle.bike', description: ""},
+        {id: 'tp.printable.trip', name: 'Chuyến vận đơn', module: 'transport', category: Enum.categories.PRINTABLE, evalue: 'tp.trip', description: "Danh mục in chuyến"},
     ]
     const settings = [
         //{id: 'kiotviet.api.retailer', name: 'Retailer', description: '', category: 'kiotviet.api', module: 'wh',datatype:'string', _value: ' '},
@@ -117,5 +118,6 @@ nav.register([
 const worker = require('./worker');
 root.init = function(app){
     worker.listen(app.db);
+    root.install(app.db);
 }
 module.exports = root;

@@ -22,6 +22,7 @@ script(type="text/x-template", id="dlorder")
                       th(is="sorting-cell", title="Người nhận", field="receiver_name", @sorting="data.sort")
                       th(is="sorting-cell", title="Ngày dự kiến", field="planned_date", @sorting="data.sort")
                       th Thời gian
+                      th.text-right(title="Trọng lượng") TL (kg)
                       th(is="sorting-cell", title="Từ", field="pickup", @sorting="data.sort")
                       th(is="sorting-cell", title="Đến", :field="['drop_point.district', 'id ASC']", @sorting="data.sort")
                       th Ghi chú
@@ -37,9 +38,11 @@ script(type="text/x-template", id="dlorder")
                           span
                       td {{item.code}}
                       td {{item.reference}}
+                        a(v-if="item.sale_name", href="javascript:;", @click="filter_sale(item.sale_id)") &nbsp; - {{item.sale_name}}
                       td {{item.receiver_name}}
                       td {{item.planned_date | date}}
                       td {{item.planned_time}}
+                      td.text-right {{item.weight | number}}
                       td 
                         | {{item.pickup_line1}}, {{item.pickup_ward}}, {{item.pickup_district}}, {{item.pickup_province}}
                       td 
@@ -58,28 +61,6 @@ script.
     template: '#dlorder',
     props: {
       visible: {type: Boolean, default: false}
-    },
-    data: function(){
-      return {
-        domains: [['status', '=', 20]],
-        selected: {},
-        customFields: [
-          {
-            label: 'Quận/Huyện', ops: ['=', '<>'], operator: '=', value: '', ops_type: 'model-search', relationship: 'res.address.entity', display_field: 'name',
-            domains: [],
-            field: 'drop_point.district_id'
-          }
-        ],
-        options: {
-          read: true,
-          includes: ['pickup', 'drop_point', 'carrier'],
-          orderBy: ["drop_point.district", "DESC", "id", "ASC"],
-          fields: [
-            'tp_order.*', 'pickup.line1', 'pickup.province', 'pickup.district', 'pickup.ward',
-            'drop_point.line1', 'drop_point.province', 'drop_point.district', 'drop_point.ward',
-            'carrier.name',
-          ]}
-      }
     },
     watch: {
       visible: function(val){
@@ -115,6 +96,48 @@ script.
       close(){
         this.visible = false;
         this.$emit('update:visible', this.visible);
+      },
+      filter_sale(id){
+        let sale = this.domains.find(d => d[0] == 'sale.id');
+        if (sale){
+          sale[2] = id;
+        }else{
+          this.domains.push(['sale.id', '=', id]);
+        }
+      },
+    },
+    data: function(){
+      return {
+        domains: [['status', '=', 20]],
+        selected: {},
+        customFields: [
+          {
+            label: 'Quận/Huyện', ops: ['=', '<>'], operator: '=', value: '', ops_type: 'model-search', relationship: 'res.address.entity', display_field: 'name',
+            domains: [],
+            field: 'drop_point.district_id'
+          },
+          {
+            label: 'Sale', ops: ['=', '<>'], operator: '=', value: '', ops_type: 'model-search', relationship: 'res.party', display_field: 'name',
+            domains: [],
+            field: 'sale.id'
+          }
+        ],
+        options: {
+          joins: [
+            {to: "sale.tp.order", by: "id", column: "tp_order", as: "stmap"},
+            {to: "sale.order", by: "stmap.sale_order", as: "so"},
+            {to: "res.party", by: "so.support", as: "sale"},
+          ],
+          read: true,
+          includes: ['pickup', 'drop_point', 'carrier'],
+          orderBy: ["drop_point.district", "DESC", "id", "ASC"],
+          fields: [
+            'tp_order.*', 'pickup.line1', 'pickup.province', 'pickup.district', 'pickup.ward',
+            'drop_point.line1', 'drop_point.province', 'drop_point.district', 'drop_point.ward',
+            'carrier.name',
+            'sale.name',
+            'sale.id',
+          ]},
       }
-    }
+    },
   })

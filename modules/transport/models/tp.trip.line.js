@@ -11,7 +11,8 @@ class TpTripLine extends Model {
             tporder: { datatype: DATATYPES.INTEGER, required: true, relationship: { model: 'tp.order' }, label: 'Vận đơn' },
             status: { datatype: DATATYPES.SMALLINT, required: true, label: 'Trạng thái' },
             delivered_point: { datatype: DATATYPES.INTEGER, label: 'Điểm giao hàng' },
-            delivered_time: { datatype: DATATYPES.TIMESTAMPTZ, label: 'Thời gian giao hàng' }
+            delivered_time: { datatype: DATATYPES.TIMESTAMPTZ, label: 'Thời gian giao hàng' },
+            weight: {datatype: DATATYPES.FLOAT, label: 'Trọng lượng', default: 0},
         }, db)
 
         this.statuses = {

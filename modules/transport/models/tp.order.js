@@ -594,7 +594,7 @@ class TpOrder extends Model {
             }).join('\n');
             record.pickup_address = [record.pickup_line1, record.pickup_ward, record.pickup_district, record.pickup_province].join(', ');
             record.drop_point_address = [record.drop_point_line1, record.drop_point_ward, record.drop_point_district, record.drop_point_province].join(', ');
-
+            record.weight = record.lines.reduce((prev, line) => prev + line.weight, 0);
             //get carrier config
             if (record.carrier && record.carrier > 0){
                 const carrier_db = await Carrier.findById(record.carrier);
