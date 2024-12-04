@@ -474,10 +474,8 @@ class TpTrip extends Model {
                                     _orders: []
                                 }
                             }
-                            if (oline.order){
-                                products[oline.product]._orders.push(oline.order.code);
-                                products[oline.product].orders = products[oline.product]._orders.joins(", ");
-                            }
+                            products[oline.product]._orders.push(line.order.code);
+                            products[oline.product].orders = products[oline.product]._orders.joins(", ");
                         }
                     }
                     record.combined_lines = Object.values(products);
@@ -485,7 +483,7 @@ class TpTrip extends Model {
             }
             return records;
         } catch (error) {
-            console.log(error);
+            throw error;
         }
     }
 }
