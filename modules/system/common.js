@@ -791,4 +791,71 @@ ctrl.upload = async function(req, res, next){
     }
 }
 
+ctrl.docs = async function(req, res, next){
+    const fs = require('fs'), marked = require('marked');
+    let filename = req.params.file.endsWith(".md") ? req.params.file : req.params.file + ".md";
+    let module_dir = path.resolve(__dirname, "../");
+    let file;
+    let docs = [];
+    file = path.join(module_dir, req.params.folder, "docs", filename);
+    console.log(file)
+    if (!fs.existsSync(file)){
+        throw new Error("Not found");
+    }
+
+    //const hljs = require('highlight.js');
+    let content = fs.readFileSync(file).toString();
+    // Set options
+    // `highlight` example uses https://highlightjs.org
+
+    var renderer = new marked.Renderer();
+    var toc = [];
+    renderer.heading = function(text, level, raw) {
+        var anchor = this.options.headerPrefix + raw.toLowerCase().replace(/[^\w]+/g, '-');
+        toc.push({
+            anchor: anchor,
+            level: level,
+            text: text,
+        });
+        return `<h${level} id="${anchor}">${text}</h${level}>\n`;
+    };
+    renderer.link = function(href, title, text){
+        if (title == 'include' && href.endsWith('.md')){
+            let include;
+            if (href.startsWith('/')){
+                include = path.join(module_dir, '../docs', href);
+            }else{
+                include = path.join(path.dirname(file), href);
+            }
+            let includeContent = fs.readFileSync(include).toString();
+            return marked.parse(includeContent);
+        }else{
+            return `<a href="${href}" title="${title}">${text}</a>`
+        }
+    }
+    
+
+    marked.setOptions({
+        renderer: renderer,
+        // highlight: function(code, lang) {
+        //     const language = hljs.getLanguage(lang) ? lang : 'plaintext';
+        //     return hljs.highlight(code, { language }).value;
+        // },
+        pedantic: false,
+        gfm: true,
+        breaks: false,
+        sanitize: false,
+        smartLists: true,
+        smartypants: false,
+        xhtml: false
+    });
+    let html = marked.parse(content);
+    toc.map(t => {
+        t.text = t.text.replace(/<[^>]*>?/gm, '');
+    })
+    res.render('system:docs', {
+        html, toc, docs
+    });
+},
+
 module.exports = ctrl;

@@ -1,0 +1,86 @@
+extends /layout 
+block vars
+  - var title = "API Docs"
+  - subheaderEnabled = false
+//- Step
+
+block main
+  .row(style="font-size: 16px;")#main 
+    .col-3.noprint 
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Table of Contents
+        .kt-form
+          .kt-portlet__body
+            ul 
+              each item in toc
+                li(class="level-" + item.level) 
+                  a(href='#' + item.anchor) #{item.text} 
+    .col-9
+      .kt-portlet
+        .kt-portlet__head.noprint
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title
+          .kt-portlet__head-toolbar
+            .kt-portlet__head-actions
+              button(class="btn btn-outline-success btn-sm btn-icon btn-icon-md", @click="_print")
+                i.fa.fa-print
+        .kt-form
+          .kt-portlet__body
+            #api-doc !{html}
+    
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  style.
+    .hljs{display:block;background:#fff;padding:.5em;color:#333;overflow-x:auto}.hljs-comment,.hljs-meta{color:#969896}.hljs-emphasis,.hljs-quote,.hljs-string,.hljs-strong,.hljs-template-variable,.hljs-variable{color:#df5000}.hljs-keyword,.hljs-selector-tag,.hljs-type{color:#a71d5d}.hljs-attribute,.hljs-bullet,.hljs-literal,.hljs-symbol{color:#0086b3}.hljs-name,.hljs-section{color:#63a35c}.hljs-tag{color:#333}.hljs-attr,.hljs-selector-attr,.hljs-selector-class,.hljs-selector-id,.hljs-selector-pseudo,.hljs-title{color:#795da3}.hljs-addition{color:#55a532;background-color:#eaffea}.hljs-deletion{color:#bd2c00;background-color:#ffecec}.hljs-link{text-decoration:underline}
+    pre {
+        white-space: pre-wrap;       /* Since CSS 2.1 */
+        white-space: -moz-pre-wrap;  /* Mozilla, since 1999 */
+        white-space: -pre-wrap;      /* Opera 4-6 */
+        white-space: -o-pre-wrap;    /* Opera 7 */
+        word-wrap: break-word;       /* Internet Explorer 5.5+ */
+    }
+    li.level-2 {margin-left: 15px; list-style-type: square;}
+    li.level-3 {margin-left: 30px}
+    table {
+      width: 100%;
+      margin-bottom: 1rem;
+      background-color: transparent;
+    }
+    table td, table th {
+        padding: .75rem;
+        vertical-align: top;
+        border-top: 1px solid #ebedf2;
+    }
+    @media print {
+        .noprint, #kt_subheader, #kt_header, #kt_header_mobile, .kt-footer {
+          visibility: hidden;
+          display: none !important;
+        }
+        #main > .col-3 {display: none;}
+        #main > .col-9 {max-width: 100%;}
+        #kt_wrapper {padding-top: 0}
+        h1, h2, h3, h4, h5 {
+          margin: 20px 0 30px 0;
+        }
+    }
+block script
+  include /components/searchBox
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+      },
+      mounted: function(){
+      },
+      methods: {
+        _print(){
+          window.print();
+        }
+        //end method
+      }
+    });
