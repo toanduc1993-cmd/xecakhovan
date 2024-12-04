@@ -229,8 +229,8 @@ block script
         order_selected(orders){
           for(let order of orders){
             if (this.model.lines.find(l => l.tporder == order.id)){
-              toastr.error('Vận đơn ' + order.code + ' đã có trong danh sách.');
-              return;
+              //toastr.error('Vận đơn ' + order.code + ' đã có trong danh sách.');
+              continue;
             }
             let weight = order.lines.reduce((prev, l) => prev + l.weight, 0);
             this.model.weight += weight;
@@ -293,6 +293,7 @@ block script
         },
         line_delete(){
           this.model.lines = this.model.lines.filter(l => !l.selected);
+          this.model.weight = this.model.lines.reduce((prev, line) => prev + line.weight, 0);
         },
         line_copy(){
           var l = this.model.lines.find(l => l.selected);
