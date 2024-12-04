@@ -100,7 +100,7 @@ script.
     initMonaco() {
       const { value, json, language, theme, options } = this;
       Object.assign(options, this._editorBeforeMount());
-      let modelValue = value;
+      let modelValue = typeof value == 'object' ? JSON.stringify(value) : "";
       if (!modelValue && json){
         modelValue = JSON.stringify(json, null, "  ");
       }
