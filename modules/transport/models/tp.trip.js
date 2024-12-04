@@ -464,17 +464,19 @@ class TpTrip extends Model {
                             if (products[oline.product]){
                                 products[oline.product].quantity += oline.quantity;
                                 products[oline.product].weight += oline.weight;
-                                products[oline.product]._orders.push(oline.order.code);
-                                products[oline.product].orders = products[oline.product]._orders.joins(", ");
                             }else{
                                 products[oline.product] = {
                                     quantity: oline.quantity,
                                     weight: oline.weight,
                                     product: oline.product,
                                     product_code: oline.product_code,
-                                    orders: line.order.code,
-                                    _orders: [line.order.code]
+                                    orders: '',
+                                    _orders: []
                                 }
+                            }
+                            if (oline.order){
+                                products[oline.product]._orders.push(oline.order.code);
+                                products[oline.product].orders = products[oline.product]._orders.joins(", ");
                             }
                         }
                     }
