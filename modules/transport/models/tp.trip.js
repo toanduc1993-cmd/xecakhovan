@@ -475,7 +475,7 @@ class TpTrip extends Model {
                                 }
                             }
                             products[oline.product]._orders.push(line.order.code);
-                            products[oline.product].orders = products[oline.product]._orders.joins(", ");
+                            products[oline.product].orders = products[oline.product]._orders.join(", ");
                         }
                     }
                     record.combined_lines = Object.values(products);
