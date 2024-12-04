@@ -8,7 +8,7 @@ block subheader
       a.btn.btn-secondary(href=url("tp-get", {folder: 'trip', file: 'view'}))
         i.flaticon2-back
         | Quay lại
-      h3.kt-subheader__title #{title}: \#{{model.id}} {{model.weight}}kg
+      h3.kt-subheader__title #{title}: \#{{model.id}}, {{model.weight | number}}kg
       
     .kt-subheader__toolbar
       .kt-subheader__wrapper
@@ -178,6 +178,7 @@ block script
           is_cod: false,
           notes: '',
           lines: [],
+          weight: 0,
         },
         reappoint: {
           date: null, time: '', notes: '', line: null,
@@ -231,12 +232,15 @@ block script
               toastr.error('Vận đơn ' + order.code + ' đã có trong danh sách.');
               return;
             }
+            let weight = order.lines.reduce((prev, l) => prev + l.weight, 0);
+            this.model.weight += weight;
             this.model.lines.push({
               selected: false,
               tporder: order.id,
               order,
               status: 1,
-            })
+              weight,
+            });
           }
         },
         execute(model, method, args){
