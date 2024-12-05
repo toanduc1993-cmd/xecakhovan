@@ -2,7 +2,7 @@ extends /layout
 block vars
   - var title = 'Báo cáo'
 block subheader
-  #kt_subheader.kt-subheader.kt-grid__item
+  #kt_subheader.kt-subheader.kt-grid__item(v-cloak)
     .kt-subheader__main
       daterange-subheader(v-model="dates")
       filter-box(:fields="model.fields", v-model="filters", :default-open="model.read_options._open_filter", v-if="model.id")
@@ -10,6 +10,9 @@ block subheader
       
     .kt-subheader__toolbar
       .kt-subheader__wrapper
+        button.btn.btn-secondary(@click="drill = false", title="Bỏ lọc", v-show="drill") {{drill.label}}
+          | &nbsp;
+          i.flaticon-circle
         button.btn.btn-icon.btn-success(@click="_save(false)", title="Lưu", v-show="edit")
           i.fa.fa-save
         button.btn.btn-icon.btn-success(@click="export_excel()", title="Export excel", v-show="!model.print_category")
@@ -54,7 +57,7 @@ block subheader
                   span.kt-nav__link-text Delete
 
 block main
-  .kt-portlet.kt-portlet--height-fluid
+  .kt-portlet.kt-portlet--height-fluid(v-cloak)
     .kt-portlet__body
       .kt-form
         .row
@@ -132,7 +135,9 @@ block main
                           label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                             input(type="checkbox", v-model="item.selected")
                             span
-                        td(v-for="f in display_fields", :class="col_class(item, f)", :style="cell_style(item, f)") {{print_field(item, f)}}
+                        td(v-for="f in display_fields", :class="col_class(item, f)", :style="cell_style(item, f)") 
+                          a(v-if="f.drill", href="javascript:;", @click="do_drill(f, item)") {{print_field(item, f)}}
+                          span(v-if="!f.drill") {{print_field(item, f)}}
                       tr(v-if="data.meta.summary").table-warning.kt-font-bold
                         td Sum
                         td(v-for="f in display_fields").text-right {{print_summary(data.meta.summary, f)}}
@@ -378,6 +383,7 @@ block script
         fields: {},
         filters: [],
         roles: [],
+        drill: false,
       },
       computed: {
         domains(){
@@ -397,16 +403,24 @@ block script
           let d2 = this.filters.filter(f => f.value != '' && f.value != null && f.value != undefined).map(f => {
             return [f.key, f.operator, f.value]
           });
+          if (this.drill){
+            domains.push([this.drill.key, '=', this.drill.value]);
+          }
           return domains.concat(d).concat(d2);
         },
         display_fields(){
           let fields = this.model.fields.map(f => {
-            if (!f.order){
+            if (isNaN(f.order)){
               f.order = 10000;
             }
             return f;
-          }).filter(f => f.order > 0);
-          fields.sort((a, b) => {return a.order - b.order})
+          });
+          if (this.drill && this.drill.columns){
+            fields = this.model.fields.filter(f => this.drill.columns.includes(f.col));
+          }else{
+            fields = fields.filter(f => f.order > 0);
+          }
+          fields.sort((a, b) => {return Math.abs(a.order) - Math.abs(b.order)})
           return fields;
         },
         editable(){
@@ -422,6 +436,13 @@ block script
             report_id: this.model.id,
             script: this.model.script,
             client_paging: !!this.model.meta.pivot,
+          }
+          if (this.drill){
+            if (this.drill.groupby){
+              t.groupby = this.drill.groupby;
+              t.orderBy = this.drill.orderby;
+              t.fields = this.model.fields.filter(f => this.drill.columns.includes(f.col));
+            }
           }
           if (t.orderBy.length < 2){
             delete t.orderBy;
@@ -450,6 +471,13 @@ block script
         })
       },
       methods: {
+        do_drill(field, row){
+          this.drill = Object.assign({
+            key: field.col,
+            value: row[field.as],
+            label: field.label,
+          }, field.drill);
+        },
         edit_json(){
           this.model_json = JSON.stringify(this.model, null, '  ');
           $('#dledit').modal('show');

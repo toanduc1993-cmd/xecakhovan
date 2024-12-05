@@ -180,6 +180,17 @@ ctrl.getData = async function(req, res, next){
             if (options.groupby.length < 1){
                 delete options.groupby;
             }
+            //User vẫn được phép thay đổi groupby, orderby và các trường dữ liệu nằm
+            //trong danh sách các trường đã được định nghĩa.
+            if (data.options.groupby){
+                options.groupby = data.options.groupby;
+            }
+            if (data.options.orderBy){
+                options.groupby = data.options.orderBy;
+            }
+            if (data.options.fields){
+                options.fields = report.fields.filter(f => data.options.fields.find(ff => ff.col == f.col));
+            }
             if (report.timestamp){
                 if (data.options.dates_start){
                     data.domains.unshift([report.timestamp, '>=', data.options.dates_start]);
