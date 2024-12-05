@@ -157,6 +157,7 @@ ctrl.getData = async function(req, res, next){
         if (data.report_id || data.options.report_id) {
             report = await Report.findById(data.report_id || data.options.report_id);
             script = report.script;
+            req._usage_object.object_id = report.id;
         }
         if (!req.allowTo(_actions.MANAGE) || data.report_id){
             if (!report.read_options){

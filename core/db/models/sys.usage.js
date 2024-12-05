@@ -9,7 +9,8 @@ class SysUsage extends Model {
             url: {datatype: DATATYPES.STRING},
             started: {datatype: DATATYPES.TIMESTAMPTZ, required: true, label: "Bắt đầu"},
             duration: {datatype: DATATYPES.INTEGER, label: "Thời gian (ms)"},
-            info: {datatype: DATATYPES.JSON}
+            info: {datatype: DATATYPES.JSON},
+            object_id: {datatype: DATATYPES.INTEGER, label: "Object Id"},
         }, db)
         this.name = "sys.usage";
     }
