@@ -144,6 +144,7 @@ rt.get('sale-get', '/:folder/:file', function(req, res, next){
         }
         if (req.query.id){
             req._usage_object.action = req.query.id;
+            req._usage_object.object_id = req.query.id;
         }
         res.render(`sale:${req.params.folder}/${req.params.file}`);
     } catch (error) {
