@@ -186,7 +186,7 @@ ctrl.getData = async function(req, res, next){
                 options.groupby = data.options.groupby;
             }
             if (data.options.orderBy){
-                options.groupby = data.options.orderBy;
+                options.orderBy = data.options.orderBy;
             }
             if (data.options.fields){
                 options.fields = report.fields.filter(f => data.options.fields.find(ff => ff.col == f.col));
