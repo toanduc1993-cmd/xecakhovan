@@ -439,7 +439,7 @@ class TpTrip extends Model {
         }
     }
 
-    async read(domains, options) {
+    async read(domains, options={}) {
         try {
             let records = await super.search(domains, options);
             const Order = this.db.getModel('tp.order');
