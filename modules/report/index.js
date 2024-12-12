@@ -43,6 +43,12 @@ root.init = function(app){
 const path = require('path');
 var nav = new NavigationBuilder();
 var rt = new RouteBuilder(root.prefix);
+/**
+ * Không cần khai báo stragy jwt hay basic vì module api đã khai báo rồi. ở đây chỉ cần sử dụng
+ * là được.
+ */
+const passport = require('passport');
+root.router.use('/api', passport.authenticate(['jwt', 'basic'], { session: false, params: true }));
 root.router.use(core.auth.authenticated);
 root.router.use(async function(req, res, next){
     //render menu from source module.
@@ -67,6 +73,10 @@ root.router.use(async function(req, res, next){
 })
 
 const controller = require('./controller');
+//Endpoints cho API
+rt.post('rp-data-api', '/api/data', controller.getData);
+
+//Endpoints cho WEB
 rt.get('rp-startpage', '/', controller.startpage);
 rt.post('rp-data', '/data', controller.getData);
 rt.post('rp-export', '/export', controller.exportFile);
