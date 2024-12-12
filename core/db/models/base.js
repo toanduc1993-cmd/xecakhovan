@@ -363,7 +363,11 @@ class Model extends EventEmitter {
         } else if (options.distinct) {
             sql = `DISTINCT ${escapeIdentifier(options.distinct)}, ` + sql;
         } else if (options.distinct_on) {
-            sql = `DISTINCT ON (${escapeIdentifier(options.distinct_on)}) ${this.tableName}.id,` + sql;
+            if (Array.isArray(options.distinct_on)){
+                sql = `DISTINCT ON (${options.distinct_on.map(d => escapeIdentifier(d)).join(", ")}) ${this.tableName}.id,` + sql;
+            }else{
+                sql = `DISTINCT ON (${escapeIdentifier(options.distinct_on)}) ${this.tableName}.id,` + sql;
+            }
         }
 
         return sql;
