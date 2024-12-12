@@ -549,7 +549,16 @@ class Model extends EventEmitter {
         } else if (options.distinct) {
             s = `COUNT(DISTINCT ${escapeIdentifier(options.distinct)})${over} AS total`;
         } else if (options.distinct_on) {
-            s = `COUNT(DISTINCT ${escapeIdentifier(options.distinct_on)})${over} AS total`;
+            if (Array.isArray(options.distinct_on)){
+                /**
+                 * Không thể count distinct theo nhiêu trường được, buộc phải lấy 1 trường để count.
+                 * Việc này là để hack trường hợp mặc dù distinct theo id, nhưng lại muốn order by
+                 * theo các trường khác nữa. 
+                 */
+                s = `COUNT(DISTINCT ${escapeIdentifier(options.distinct_on[options.distinct_on.length - 1])})${over} AS total`;
+            }else{
+                s = `COUNT(DISTINCT ${escapeIdentifier(options.distinct_on)})${over} AS total`;
+            }
         }
         //select field de tranh loi khi group by va co function
         if (options.fields && options.groupby){
