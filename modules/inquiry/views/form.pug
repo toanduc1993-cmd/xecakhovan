@@ -129,6 +129,7 @@ block main
                     th(v-show="display_columns[19]") Giá bán
                     th(v-show="display_columns[20]") Hãng
                       column-filter(v-model="optfilter.mfr_name")
+                    th Mã SP (NSX)
                     th(v-show="display_columns[21]") NCC
                       column-filter(v-model="optfilter.supplier_name")
                     th(v-show="display_columns[22]") Phân Loại
@@ -245,7 +246,9 @@ block script
           {value: false, text: 'Không đạt'},
         ],
         dlprice: {
-          product: 0, price: 0, notes: '', docs: ''
+          add: false,
+          form: { price: 0, notes: '', docs: ''},
+          product: 0
         },
         dlprice_options: {
           includes: ['product', 'supplier'],
@@ -459,6 +462,26 @@ block script
           this.dlprice.current = ev;
           $('#dl_price').modal('show');
         },
+        dlprice_add(){
+          this.dlprice.add = true;
+        },
+        async dlprice_save(){
+          if (this.busy) return;
+          this.busy = true;
+          var vm = this;
+          this.dlprice.form.product = this.dlprice.product;
+          var res = await $fn.model.write('inq.product.price', this.dlprice.form).catch(function(body, text, res){
+            var r = body.responseJSON;
+            toastr.error(r.message || "failed");
+          });
+          vm.busy = false;
+          if (res && res.ok){
+            toastr.success(res.message);
+            vm.dlprice.add = false;
+            vm.dlprice.form = {price: 0, notes: '', docs: ''};
+            vm.$refs.price.read();
+          }
+        },
         select_price(price){
           this.dlprice.current.purchase_price = price.price;
           this.dlprice.current.supplier = price.supplier;
@@ -505,6 +528,16 @@ block script
         async quote(){
           if (this.busy){
             return;
+          }
+          for(let line of this.model.lines){
+            for(let product of line.products){
+              if (product.selected){
+                if (product.purchase_price <= 0 || !product.supplier){
+                  toastr.error('Sản phẩm không có giá mua');
+                  return;
+                }
+              }
+            }
           }
           this.busy = true;
           try {

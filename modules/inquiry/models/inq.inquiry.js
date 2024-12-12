@@ -8,6 +8,7 @@ const {
     INQUIRY_STATUS,
     INQUIRY_LINE_STATUS
 } = require('./const');
+const { manufacturer } = require('../../product/controller');
 
 const FLOW = [
     {from: INQUIRY_STATUS.NEW.id, to: INQUIRY_STATUS.PROCESSING.id, perm: auth.VIEW},
@@ -62,7 +63,10 @@ class InqInquiry extends Model {
             for(let product of line.products){
                 //Thông tin đang lấy từ client.
                 //Có thể fake chỗ này. Nhưng nó không quan trọng đến mức phải lấy từ db ra.
-                if (product.selected && product.approved === true && product.purchase_price > 0){
+                if (product.selected 
+                    && product.supplier > 0
+                    && product.approved === true 
+                    && product.purchase_price > 0){
                     product.quantity = line.quantity;
                     products.push(product);
                     line.status = INQUIRY_LINE_STATUS.QUOTED.id;
@@ -330,6 +334,7 @@ class InqInquiry extends Model {
                 unit: p.default_uom,
                 supplier: p.supplier,
                 supplier_name: p.supplier_name,
+                manufacturer_code: p.manufacturer_code,
             }
         });
     }

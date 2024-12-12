@@ -38,7 +38,9 @@ class InqInquiryLine extends Model {
             record._status = INQUIRY_LINE_STATUS[record.status] || {id: record.status, text: `<${record.status}>`};
             record.products = await Product.search([['line', '=', record.id]], {
                 fields: ['*', 
-                    'product.name', 'product.code', 
+                    'product.name', 
+                    'product.code', 
+                    'product.manufacturer_code',
                     'product.list_price',
                     'product.catalog_page',
                     'supplier.name',

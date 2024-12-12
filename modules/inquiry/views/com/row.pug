@@ -65,6 +65,7 @@ script(type="text/x-template", id="tpl-inquiry-line")
       td(v-show="columns[19]").editable  
         input(placeholder="0", v-model="filter.sale_price")
       td(v-show="columns[20]")
+      td
       td(v-show="columns[21]") 
       td(v-show="columns[22]").editable 
         select(v-model="filter.select_type")
@@ -94,6 +95,7 @@ script(type="text/x-template", id="tpl-inquiry-line")
         td(v-show="columns[18]").text-right {{$fn.format.number(product.margin)}}%
         td(v-show="columns[19]").text-right {{$fn.format.money(list_price(product))}}
         td(v-show="columns[20]") {{product.mfr_name}}
+        td {{product.product_manufacturer_code}}
         td(v-show="columns[21]") {{product.supplier_name}}
         td(v-show="columns[22]") {{product.select_type}}
         td(v-show="columns[23]") {{approved_text(product.approved)}}
@@ -112,6 +114,7 @@ script(type="text/x-template", id="tpl-inquiry-line")
           cleave(v-model="product.margin")
         td(v-show="columns[19]").text-right(title="Giá bán") {{$fn.format.money(list_price(product))}}
         td(v-show="columns[20]") {{product.mfr_name}}
+        td {{product.product_manufacturer_code}}
         td(v-show="columns[21]") {{product.supplier_name}}
         td(width="150px", v-show="columns[22]").editable.buttons 
           select(v-model="product.select_type", @change="on_type_change(product, $event)")
@@ -275,6 +278,7 @@ script.
         product.unit = e.unit;
         product.supplier = e.supplier;
         product.supplier_name = e.supplier_name;
+        product.product_manufacturer_code = e.manufacturer_code;
         this.changed();
       },
       add_product(){
