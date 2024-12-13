@@ -21,6 +21,9 @@ class SaleGTReport extends Model {
             ref_code: {datatype: DATATYPES.STRING, label: "Mã PX/Đơn trả"},
             discount: {datatype: DATATYPES.FLOAT, label: "Giá trị CK"},
             discount_rate: {datatype: DATATYPES.PERCENT, label: "Tỉ lệ CK"},
+            value_discounted: {datatype: DATATYPES.FLOAT, label: "Giá trị sau ck", sql: "price_discounted * quantity * (1 + vat/100)"},
+            value_no_vat: {datatype: DATATYPES.FLOAT, label: "Giá trị không VAT", sql: "price * quantity"},
+            value: {datatype: DATATYPES.FLOAT, label: "Giá trị có VAT", sql: "price * quantity * (1 + vat/100)"},
         }, db);
         this.name = "sale.gt.report";
         this.update_issue_code();
