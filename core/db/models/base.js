@@ -40,6 +40,8 @@ const ALLOW_FUNCTIONS = ['max', 'min', 'sum', 'avg', 'count', 'date',
     'date_trunc_month',
     'date_trunc_week',
     'date_trunc_year',
+    'extract_week',
+    'age',
 ];
 
 class Model extends EventEmitter {
@@ -339,6 +341,8 @@ class Model extends EventEmitter {
                             case 'date_trunc_week': _f = `DATE_TRUNC('Week', ${_f})`; break;
                             case 'date_trunc_month': _f = `DATE_TRUNC('Month', ${_f})`; break;
                             case 'date_trunc_year': _f = `DATE_TRUNC('Year', ${_f})`; break;
+                            case 'extract_week': _f = `EXTRACT(WEEK FROM ${_f})`; break;
+                            case 'age': _f = `NOW()::date - ${_f}::date`; break;
                             case 'sum': _f = `SUM(COALESCE(${_f}, 0))`; break;
                             default:
                                 _f = `${field.func}(${_f})`;
