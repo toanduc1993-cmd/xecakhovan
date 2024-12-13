@@ -165,6 +165,7 @@ ctrl.getData = async function(req, res, next){
     try {
         req.required(_actions.VIEW);
         let data = req.body;
+        const client_options = data.options || {};
         const Report = req.db.getModel('rp.basic', {user: req.user});
         //chuyen ra ngoai de lay script.
         //neu khong co quyen edit script thi se chay script tu database.
@@ -289,11 +290,13 @@ ctrl.getData = async function(req, res, next){
                 }
                 await vm.runInContext(script, vm.createContext({
                     rows: items, 
-                    app: {call_model},
-                    filters: {
-                        start_date,
-                        end_date,
-                    }
+                    app: {
+                        call_model,
+                    },
+                    libs: {
+                        moment,
+                    },
+                    dates: client_options.meta && client_options.meta.dates ? client_options.meta.dates : {},
                 }));
             } catch (error) {
                 console.log(error)

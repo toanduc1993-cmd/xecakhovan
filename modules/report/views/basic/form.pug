@@ -392,7 +392,15 @@ block script
             domains = [
               [this.model.timestamp, '>=', this.dates.start],
               [this.model.timestamp, '<=', this.dates.end],
-            ]
+            ];
+            if (this.model.meta.prev_period){
+              let range = moment(this.dates.start).diff(this.dates.end, 'days');
+              let real_start = moment(this.dates.start).add(range, 'days').toDate();
+              domains = [
+                [this.model.timestamp, '>=', real_start],
+                [this.model.timestamp, '<=', this.dates.end],
+              ];
+            }
           }
           let d = this.model.domains.filter(d => d[0] != '').map(d => {
             if (d[1] == 'IN' && typeof d[2] == 'string'){
@@ -436,6 +444,9 @@ block script
             report_id: this.model.id,
             script: this.model.script,
             client_paging: !!this.model.meta.pivot,
+            meta: {
+              dates: this.dates,
+            },
           }
           if (this.drill){
             if (this.drill.groupby){
