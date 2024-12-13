@@ -59,7 +59,15 @@ function pivot(data, report){
             }
         }
         let group_key = pivot.group_by.map(k => item[k]).join(";");
+        let total_key = group_key.replace(item[pivot.group_by[0]], pivot.total_label);
         for(let v of pivot.values){
+            if (!pivot_data[key][total_key+v]){
+                pivot_data[key][total_key+v] = 0;
+            }
+            if (!isNaN(item[v])){
+                pivot_data[key][total_key+v] += parseFloat(item[v]);
+            }
+
             if (!pivot_data[key][group_key+v]){
                 pivot_data[key][group_key+v] = item[v];
             }else{
@@ -70,7 +78,14 @@ function pivot(data, report){
             }
         }
     }
-   
+    if (pivot.total_label){
+        headers[0].push({
+            label: pivot.total_label,
+            rowspan: 1, 
+            colspan: pivot.values.length
+        });
+    }
+    
     //cal row span.
     let _colspan = pivot.values.length;
     for(let i=headers.length-1; i>=0; i--){
