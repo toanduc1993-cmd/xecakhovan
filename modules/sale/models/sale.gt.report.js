@@ -165,10 +165,15 @@ class SaleGTReport extends Model {
     }
     async write(args, options){}
 
+    week_label(n, f){
+        return moment(n).format(f);
+    }
+
     permissions(){
         return {
             sale: auth.GT_REPORT.id,
             read: auth.GT_REPORT.id,
+            week_label: true,
         }
     }
 

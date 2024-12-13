@@ -85,7 +85,7 @@ function pivot(data, report){
             colspan: pivot.values.length
         });
     }
-    
+
     //cal row span.
     let _colspan = pivot.values.length;
     for(let i=headers.length-1; i>=0; i--){
@@ -270,10 +270,31 @@ ctrl.getData = async function(req, res, next){
         if (script){
             try {
                 async function call_model(model, method, args){
-                    let res = await req.db.call_model_method(model, method, args);
-                    return res;
+                    try {
+                        return req.db.call_model_method(model, method, args);    
+                    } catch (error) {
+                        return null;
+                    }
                 }
-                await vm.runInContext(script, vm.createContext({rows: items, app: {call_model}}));
+                let start_date, end_date;
+                if (report.timestamp){
+                    let ds = data.domains.find(d => d[0] == report.timestamp && d[1] == '>=');
+                    if (ds){
+                        start_date = ds[2];
+                    }
+                    ds = data.domains.find(d => d[0] == report.timestamp && d[1] == '<=');
+                    if (ds){
+                        end_date = ds[2];
+                    }
+                }
+                await vm.runInContext(script, vm.createContext({
+                    rows: items, 
+                    app: {call_model},
+                    filters: {
+                        start_date,
+                        end_date,
+                    }
+                }));
             } catch (error) {
                 console.log(error)
             }
