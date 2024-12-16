@@ -111,7 +111,7 @@ block script
           return 0;
         },
         get_percent(key){
-          return this.get_amount(key) / this.target.amount;
+          return this.get_amount(key) * 100 / this.target.amount;
         },
         async load(item){
           let target = await this.$http.post('#{url("common-model-read")}', {model: 'bt.target', id: this.id});
