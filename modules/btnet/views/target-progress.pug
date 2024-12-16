@@ -18,7 +18,7 @@ block subheader
 block main
   .row
     .col-md-12
-      .kt-portlet
+      .kt-portlet(v-show="target.detail['customer_group'].length > 0")
         .kt-portlet__head
           .kt-portlet__head-label
             h3.kt-portlet__head-title Chi tiết theo nhóm khách hàng
@@ -40,7 +40,7 @@ block main
                     td.text-right {{$fn.format.number(item.amount)}}
                     td.text-right {{$fn.format.number(get_amount(item.customer_group))}}
                     td {{$fn.round(get_percent(item.customer_group), 2)}}%
-      .kt-portlet
+      .kt-portlet(v-show="target.detail['category'].length > 0")
         .kt-portlet__head
           .kt-portlet__head-label
             h3.kt-portlet__head-title Chi tiết theo ngành hàng 
