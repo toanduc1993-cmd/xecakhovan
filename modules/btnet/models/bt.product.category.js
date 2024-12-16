@@ -22,7 +22,7 @@ class BtnetProductCategory extends Model {
     async _import(data, orgs){
         if (data.product_code){
             const Product = this.db.getModel('product');
-            const product = await Product.first([['code', '=', data.product_code.trim()]]);
+            const product = await Product.first([['code', '=', data.product_code.toString().trim()]]);
             if (product){
                 data.id = product.id;
             }else{
@@ -32,7 +32,7 @@ class BtnetProductCategory extends Model {
         if (data.category1){
             const Category = this.db.getModel('bt.category');
             const cat = await Category.first([
-                ['key', '=', Category.makekey([data.category1.trim(), data.category2.trim(), data.category3.trim()])]
+                ['key', '=', Category.makekey([data.category1, data.category2, data.category3])]
             ]);
             if (cat){
                 data.category = cat.id;
