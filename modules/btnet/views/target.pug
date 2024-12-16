@@ -1,0 +1,262 @@
+extends /layout 
+block vars
+  - var title = "Chỉ tiêu"
+  - var modelId = "bt.target"
+//- Step
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      button.btn.btn-label-success.btn-bold(@click="create")
+        | Create
+      search-box(model=modelId, v-model="domains", :search-fields='["id.name"]')
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="_export")
+                  i.kt-nav__link-icon.flaticon2-download-symbol
+                  span.kt-nav__link-text Export
+              li.kt-nav__item
+                a.kt-nav__link(href=url('product-import', {model: modelId}))
+                  i.kt-nav__link-icon.flaticon2-layers-1
+                  span.kt-nav__link-text Import
+              li.kt-nav__separator
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="remove")
+                  i.kt-nav__link-icon.flaticon2-trash
+                  span.kt-nav__link-text Delete
+
+block main
+  .row
+    .col-md-12
+      .kt-portlet#table_main
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title #{title}
+          
+        .kt-portlet__body.kt-portlet__body--fit
+          .kt-section
+            .kt-section__content.my-datatable.table-responsive
+              datasource(model=modelId, :domains="domains", ref="datasource", :options="options")
+                template(v-slot:default="data")
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th(width="50px")
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
+                            span
+                        th Tên
+                        th Từ ngày
+                        th Đến ngày
+                        th.text-right Giá trị 
+                        th 
+                    tbody
+                      tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                        td 
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="item.selected")
+                            span
+                        td(@click="edit(item)").cursor-pointer {{item.name}}
+                        td(@click="edit(item)").cursor-pointer {{item.from_date | date}}
+                        td(@click="edit(item)").cursor-pointer {{item.to_date | date}}
+                        td(@click="edit(item)").cursor-pointer.text-right {{$fn.format.number(item.amount)}}
+                        td
+                          a(:href="Route.url('bt-target-progress', {id: item.id})", target="_blank") Tiến độ
+    //- 
+    #form_modal.modal(data-backdrop='static', aria-hidden='false')
+      .modal-dialog.modal-xl
+        .modal-content
+          .modal-header
+            h5.modal-title {{modal.title}}
+            button.close(type='button', data-dismiss='modal', aria-hidden='true')
+          .modal-body
+            .row 
+              .col-3 
+                .form-group
+                  label Tên
+                  input.form-control(type="text", v-model="modal.form.name")
+                .form-group
+                  label Từ ngày
+                  date-picker(type='text', v-model.number="modal.form.from_date")
+                .form-group
+                  label Đến ngày
+                  date-picker(type='text', v-model.number="modal.form.to_date")
+                .form-group
+                  label Giá trị
+                  cleave.form-control.text-right(numeral="true", vnstyle="true", v-model.number="modal.form.amount")
+                .form-group 
+                  label Báo cáo lấy dữ liệu
+                  input.form-control(type="text", v-model="modal.form.report_id")
+              .col 
+                h3 Chi tiết theo nhóm khách hàng
+                button.btn.btn-success.btn-sm(@click="add('customer_group')") Thêm
+                table.table.table-striped.table-hover
+                  thead.my-datatable__head
+                    tr.heading(role='row')
+                      th Nhóm khách hàng 
+                      th Tỉ trọng 
+                      th.text-right Giá trị 
+                      th
+                  tbody
+                    tr(v-for="item, i in modal.form.detail['customer_group']")
+                      td.editable 
+                        model-select(model="sale.customer.group", v-model="item.customer_group", label="name") 
+                      td.editable   
+                        cleave(type="text", v-model.number="item.percentage", vnstyle="true", @change="on_percentage_change(item)")
+                      td.editable
+                        cleave(type="text", v-model.number="item.amount", vnstyle="true", @change="on_amount_change(item)")
+                      td.editable.buttons
+                        button(class="btn btn-sm btn-clean btn-icon btn-icon-md", 
+                          @click="remove_detail('customer_group', i)", title="Xóa")
+                            i.la.la-trash
+                        
+                h3 Chi tiết theo ngành hàng 
+                button.btn.btn-success.btn-sm(@click="add('category')") Thêm
+                table.table.table-striped.table-hover
+                  thead.my-datatable__head
+                    tr.heading(role='row')
+                      th Ngành hàng
+                      th Tỉ trọng
+                      th.text-right Giá trị 
+                      th 
+                  tbody
+                    tr(v-for="item, i in modal.form.detail['category']")
+                      td.editable 
+                        model-select(model="bt.category", v-model="item.product_category", label="level1", method="get_level1") 
+                      td.editable   
+                        cleave(type="text", v-model.number="item.percentage", vnstyle="true", @change="on_percentage_change(item)")
+                      td.editable
+                        cleave(type="text", v-model.number="item.amount", vnstyle="true", @change="on_amount_change(item)")
+                      td.editable.buttons
+                        button(class="btn btn-sm btn-clean btn-icon btn-icon-md", 
+                          @click="remove_detail('category', i)", title="Xóa")
+                            i.la.la-trash
+
+          .modal-footer
+            button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+            button.btn.btn-primary(type='button', @click="save") Lưu lại
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  link(rel='stylesheet', data-name="vs/editor/editor.main", href='/vendors/monaco/vs/editor/editor.main.css')
+  style.
+    .editable.buttons {padding: 3px;}
+block script
+  include /components/searchBox
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  include /components/monaco
+  script.
+    var templateModel = { id: '', name: '', from_date: '', to_date: '', amount: 0, 
+      detail: {
+        customer_group: [],
+        category: []
+      }
+    };
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        options: {
+        },
+        domains: [],
+        modelId: '#{modelId}',
+        modal: {
+          title: "",
+          form: Object.assign({}, templateModel)
+        }
+      },
+      computed: {
+      },
+      created: function(){
+      },
+      methods: {
+        add: function(group){
+          this.modal.form.detail[group].push({customer_group: '', product_category: '', amount: 0, percentage: 0})
+        },
+        remove_detail(group, idx){
+          this.$delete(this.modal.form.detail[group], idx);
+        },
+        search: function(){
+          this._read();
+        },
+        _export: function(){
+          this.$refs.datasource.export();
+        },
+        remove: function(){
+          this.$refs.datasource.remove();
+        },
+        edit: function(item){
+          this.$http.post('#{url("common-model-read")}', {model: this.modelId, id: item.id}).then(function(res){
+            this.modal.form = res.body.data;
+            this.modal.title = "Cập nhật: " + this.modal.form.name;
+            $('#form_modal').modal('show');
+          });
+        },
+        validate(){
+          let groups = ['category', 'customer_group'];
+          for(let g of groups){
+            let total = 0;
+            if (this.modal.form.detail[g].length > 0){
+              let dict =  {};
+              for(let item of this.modal.form.detail[g]){
+                total += item.percentage;
+                let key = item.product_category + '' + item.customer_group;
+                if (dict[key]){
+                  return "Trùng key";
+                }
+                dict[key] = true;
+              }
+              if (total != 100){
+                return "Chi tiết phải đủ 100%";
+              }
+            }
+            
+          }
+          return null;
+        },
+        on_percentage_change(item){
+          item.amount = Math.floor(item.percentage * this.modal.form.amount / 100);
+        },
+        on_amount_change(item){
+          item.percentage = $fn.round(item.amount * 100 / this.modal.form.amount, 2);
+        },
+        save: function(){
+          if (this.busy) return;
+          var vm = this;
+          if (moment(this.modal.form.to_date).isBefore(moment(this.modal.form.from_date))){
+            toastr.error('Invalid date');
+          }
+          let error = this.validate();
+          if (error){
+            return toastr.error(error)
+          }
+          this.busy = true;
+          this.$http.post('#{url("common-model-write")}', {
+            model:  vm.modelId,
+            args: vm.modal.form
+          }).then(function(res){
+            vm.busy = false;
+            $('#form_modal').modal('hide');
+            toastr.success(res.body.message);
+            vm._read();
+          }, function(res){
+            vm.busy = false;
+            toastr.error(res.body.message || "failed");
+          })
+        },
+        create: function(){
+          this.modal.title = "Tạo mới";
+          this.modal.form = Object.assign({}, templateModel);
+          $('#form_modal').modal('show');
+        },
+        _read: function(){
+          this.$refs.datasource.read();
+        }
+      }
+    });

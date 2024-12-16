@@ -14,6 +14,8 @@ var root = {
     models: [
         'bt.category',
         'bt.product.category',
+        'bt.target',
+        'bt.target.detail',
     ]
 };
 root.install = async function(db){
@@ -65,10 +67,13 @@ function get(opts) {
 }
 rt.get('bt-product', '/products', get({folder: '.', file: 'list', auth: [p.VIEW]}));
 rt.get('bt-category', '/categories', get({folder: '.', file: 'category', auth: [p.VIEW]}));
+rt.get('bt-target', '/targets', get({folder: '.', file: 'target', auth: [p.VIEW]}));
+rt.get('bt-target-progress', '/target/progress', get({folder: '.', file: 'target-progress', auth: [p.VIEW]}));
 rt.build(root.router);
 nav.register([
     {parent: 'root', id: 'bt-products', url: "bt-product", text: 'Sản phẩm', p: p.VIEW},
     {parent: 'root', id: 'bt-category', url: "bt-category", text: 'Danh mục', p: p.VIEW},
+    {parent: 'root', id: 'bt-target', url: "bt-target", text: 'Chỉ tiêu', p: p.VIEW},
     {parent: 'root', id: 'rp-helps', url: "common-docs", params: {folder: 'btnet', file: 'readme'}, text: 'Help', p: p.VIEW},
 ])
 

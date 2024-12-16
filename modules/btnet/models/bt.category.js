@@ -19,7 +19,15 @@ class BtnetCategory extends Model {
         return {
             read: auth.VIEW.id,
             write: auth.MANAGE,
+            get_level1: true,
         }
+    }
+
+    get_level1(domains, opts){
+        return this._search([
+            ['level2', '=', ''],
+            ['level3', '=', '']
+        ], opts, {});
     }
 
     async search(domains, opts){
