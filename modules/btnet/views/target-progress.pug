@@ -39,7 +39,7 @@ block main
                     td {{item.percentage}}%   
                     td.text-right {{$fn.format.number(item.amount)}}
                     td.text-right {{$fn.format.number(get_amount(item.customer_group))}}
-                    td {{$fn.round(get_percent(item.customer_group), 2)}}%
+                    td {{$fn.round(get_percent(item.customer_group, item), 2)}}%
       .kt-portlet(v-show="target.detail['category'].length > 0")
         .kt-portlet__head
           .kt-portlet__head-label
@@ -61,7 +61,7 @@ block main
                     td {{item.percentage}}%   
                     td.text-right {{$fn.format.number(item.amount)}}
                     td.text-right {{$fn.format.number(get_amount(item.product_category_level1))}}
-                    td {{$fn.round(get_percent(item.product_category_level1), 2)}}%
+                    td {{$fn.round(get_percent(item.product_category_level1, item), 2)}}%
 
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
@@ -110,8 +110,8 @@ block script
           }
           return 0;
         },
-        get_percent(key){
-          return this.get_amount(key) * 100 / this.target.amount;
+        get_percent(key, item){
+          return (this.get_amount(key) * 100) / item.amount;
         },
         async load(item){
           let target = await this.$http.post('#{url("common-model-read")}', {model: 'bt.target', id: this.id});
