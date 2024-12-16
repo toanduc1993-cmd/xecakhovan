@@ -1,0 +1,157 @@
+extends /layout 
+block vars
+  - var title = "Danh mục Sản phẩm"
+  - var modelId = "bt.product.category"
+//- Step
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      button.btn.btn-label-success.btn-bold(@click="create")
+        | Create
+      search-box(model=modelId, v-model="domains", :search-fields='["id.name"]')
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="_export")
+                  i.kt-nav__link-icon.flaticon2-download-symbol
+                  span.kt-nav__link-text Export
+              li.kt-nav__item
+                a.kt-nav__link(href=url('product-import', {model: modelId}))
+                  i.kt-nav__link-icon.flaticon2-layers-1
+                  span.kt-nav__link-text Import
+              li.kt-nav__separator
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="remove")
+                  i.kt-nav__link-icon.flaticon2-trash
+                  span.kt-nav__link-text Delete
+
+block main
+  .row
+    .col-md-12
+      .kt-portlet#table_main
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title #{title}
+          
+        .kt-portlet__body.kt-portlet__body--fit
+          .kt-section
+            .kt-section__content.my-datatable.table-responsive
+              datasource(model=modelId, :domains="domains", ref="datasource", :options="options")
+                template(v-slot:default="data")
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th(width="50px")
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
+                            span
+                        th Sản phẩm
+                        th Ngành hàng
+                        th Nhóm hàng
+                        th Nhóm sản phẩm 
+                    tbody
+                      tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                        td 
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="item.selected")
+                            span
+                        td(@click="edit(item)").cursor-pointer {{item.id_code}}.{{item.id_name}}
+                        td(@click="edit(item)").cursor-pointer {{item.category_level1}}
+                        td(@click="edit(item)").cursor-pointer {{item.category_level2}}
+                        td(@click="edit(item)").cursor-pointer {{item.category_level3}}
+    //- 
+    #form_modal.modal(data-backdrop='static', aria-hidden='false')
+      .modal-dialog.modal-xl
+        .modal-content
+          .modal-header
+            h5.modal-title {{modal.title}}
+            button.close(type='button', data-dismiss='modal', aria-hidden='true')
+          .modal-body
+            .form-group
+              label Sản phẩm
+              model-search(model="product", label="display_name", v-model="modal.form.id")
+            .form-group
+              label Danh mục
+              model-select(model="bt.category", label="display_name", v-model="modal.form.category")
+          .modal-footer
+            button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+            button.btn.btn-primary(type='button', @click="save") Lưu lại
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  link(rel='stylesheet', data-name="vs/editor/editor.main", href='/vendors/monaco/vs/editor/editor.main.css')
+block script
+  include /components/searchBox
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  include /components/monaco
+  script.
+    var templateModel = { id: '', category: '' };
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        options: {
+          includes:['id', 'category'],
+          fields: ['id.code', 'id.name', 'category.level1', 'category.level2', 'category.level3']
+        },
+        domains: [],
+        modelId: '#{modelId}',
+        modal: {
+          title: "",
+          form: Object.assign({}, templateModel)
+        }
+      },
+      computed: {
+      },
+      created: function(){
+      },
+      methods: {
+        search: function(){
+          this._read();
+        },
+        _export: function(){
+          this.$refs.datasource.export();
+        },
+        remove: function(){
+          this.$refs.datasource.remove();
+        },
+        edit: function(item){
+          this.$http.post('#{url("common-model-read")}', {model: this.modelId, id: item.id}).then(function(res){
+            this.modal.form = res.body.data;
+            this.modal.title = "Cập nhật: " + this.modal.form.name;
+            $('#form_modal').modal('show');
+          });
+        },
+        save: function(){
+          if (this.busy) return;
+          var vm = this;
+          this.busy = true;
+          this.$http.post('#{url("common-model-write")}', {
+            model:  vm.modelId,
+            args: vm.modal.form
+          }).then(function(res){
+            vm.busy = false;
+            $('#form_modal').modal('hide');
+            toastr.success(res.body.message);
+            vm._read();
+          }, function(res){
+            vm.busy = false;
+            toastr.error(res.body.message || "failed");
+          })
+        },
+        create: function(){
+          this.modal.title = "Tạo mới";
+          this.modal.form = Object.assign({}, templateModel);
+          $('#form_modal').modal('show');
+        },
+        _read: function(){
+          this.$refs.datasource.read();
+        }
+      }
+    });
