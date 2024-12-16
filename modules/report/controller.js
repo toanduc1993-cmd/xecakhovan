@@ -40,8 +40,10 @@ function pivot(data, report){
     const pivot = report.meta.pivot;
     const headers = pivot.group_by.map(t => []);
     for(let item of items){
-        //TODO: can be composed key
         let key = item[pivot.key];
+        if (Array.isArray(pivot.key)){
+            key = pivot.key.map(k => item[k]).join('_');
+        }
         if (!pivot_data[key]){
             pivot_data[key] = item;
         }
