@@ -39,8 +39,8 @@ class BtnetProductCategory extends Model {
             }else{
                 let c = await Category.write({
                     level1: data.category1.trim(),
-                    level2: data.category2.trim(),
-                    level3: data.category3.trim(),
+                    level2: data.category2 ? data.category2.trim() : '',
+                    level3: data.category3 ? data.category3.trim() : '',
                 });
                 data.category = c.id;
             }
