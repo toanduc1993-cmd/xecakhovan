@@ -104,6 +104,7 @@ rt.get('rp-visual', '/visual', get({folder: 'visual', file: 'list', auth: [p.MAN
 rt.get('rp-dashboard', '/dashboard', get({folder: 'visual', file: 'dashboard', auth: [p.VIEW]}));
 rt.get('rp-dashboard-id', '/dashboard/:id', get({folder: 'visual', file: 'dashboard', auth: [p.VIEW]}));
 rt.get('rp-dashboard-list', '/dashboards', get({folder: 'visual', file: 'dashboards', auth: [p.MANAGE]}));
+rt.get('rp-view', '/view', get({folder: 'basic', file: 'form', auth: [p.VIEW]}));
 rt.get('rp-get', '/:folder/:file', function(req, res, next){
     try {
         req.required('rp_manage', 'rp_' + req.params.folder, `rp_${req.params.folder}_${req.params.file}`);

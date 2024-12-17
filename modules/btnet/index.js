@@ -42,12 +42,29 @@ root.init = function(app){
 
 var nav = new NavigationBuilder();
 var rt = new RouteBuilder(root.prefix);
-
+root.build_menu = async function(req){
+    //load dynamic menu
+    try {
+        const Report = req.db.getModel('rp.basic');
+        let reports = await Report.search([['group_label', '=', 'BTNET']], {orderBy: 'display_index DESC'});
+        let pages = nav.pages.concat(reports.map(r => {
+            return {
+                parent: 'bt-report', text: r.name, id: 'bt-report-' + r.id, url: 'rp-get', params: {
+                    folder: 'basic', 
+                    file: 'form', 
+                    id: r.id,
+                    module: root.id,
+                }, p: p.VIEW
+            }
+        }));
+        return nav.build_pages(pages, req);
+    } catch (error) {
+    }
+}
 root.router.use(core.auth.authenticated);
 root.router.use(async function(req, res, next){
-    //render menu from source module.
+    res.locals.moduleNavigations = await root.build_menu(req);
     res.locals.moduleName = root.name;
-    res.locals.moduleNavigations = nav.build(req);
     next();    
 })
 function get(opts) {
@@ -75,6 +92,7 @@ nav.register([
     {parent: 'root', id: 'bt-products', url: "bt-product", text: 'Sản phẩm', p: p.VIEW},
     {parent: 'root', id: 'bt-category', url: "bt-category", text: 'Danh mục', p: p.VIEW},
     {parent: 'root', id: 'bt-target', url: "bt-target", text: 'Chỉ tiêu', p: p.VIEW},
+    {parent: 'root', id: 'bt-report', url: "#", text: 'Báo cáo', p: p.VIEW},
     {parent: 'root', id: 'rp-helps', url: "common-docs", params: {folder: 'btnet', file: 'readme'}, text: 'Help', p: p.VIEW},
 ])
 
