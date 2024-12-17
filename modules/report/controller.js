@@ -39,6 +39,7 @@ function pivot(data, report){
     let items = data;
     const pivot = report.meta.pivot;
     const headers = pivot.group_by.map(t => []);
+    const total = {};
     for(let item of items){
         let key = item[pivot.key];
         if (Array.isArray(pivot.key)){
@@ -69,7 +70,11 @@ function pivot(data, report){
             if (!isNaN(item[v])){
                 pivot_data[key][total_key+v] += parseFloat(item[v]);
             }
-
+            if (!total[group_key+v]){
+                total[group_key+v] = parseFloat(item[v]);
+            }else{
+                total[group_key+v] += parseFloat(item[v]);
+            }
             if (!pivot_data[key][group_key+v]){
                 pivot_data[key][group_key+v] = item[v];
             }else{
@@ -136,6 +141,37 @@ function pivot(data, report){
     }).concat(headers[0]);
 
     items = Object.values(pivot_data);
+    //thêm sub total.
+    if (pivot.subtotal){
+        let total_keys = Object.keys(total);
+        let items_ = [];
+        let key = null;
+        let sub = {};
+        for(let item of items){
+            let newkey = pivot.subtotal.map(t => item[t]).join("-");
+            if (newkey != key){
+                if (key){
+                    items_.push(sub);
+                }
+                sub = {
+                    subtotal: true
+                };
+                for(let k of total_keys){
+                    sub[k] = item[k];
+                }                
+                sub[pivot.columns[0]] = 'Tổng ' + pivot.subtotal.map(t => item[t]).join(" ");
+                key = newkey;
+            }else{
+                for(let k of total_keys){
+                    sub[k] += item[k];
+                }
+            }
+            items_.push(item);
+        }
+        items_.push(sub);
+        items = items_;
+    }
+    total[pivot.columns[0]] = 'Tổng';
 
     const cols = pivot.columns.map(c => {
         let f = report.fields.find(ff => ff.as == c);
@@ -159,6 +195,7 @@ function pivot(data, report){
             headers,
             columns: cols.concat(values),
             total: parseInt(count),
+            summary: pivot.summary ? total : null,
         }
     };
 }

@@ -23,6 +23,8 @@ Cấu hình meta như sau:
         "week_number"
       ],
       "total_label": "Tổng tháng" //optional. thêm 1 cột tổng ở cuối.
+      "subtotal": ["product_code"],
+      "summary": true, //Thêm 1 dòng tổng ở cuối.
     }
   }
 }
