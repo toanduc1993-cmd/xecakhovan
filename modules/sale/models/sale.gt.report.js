@@ -262,19 +262,19 @@ class SaleGTReport extends Model {
                 row.cost = row.quantity * row.price_discounted * (1 + row.vat / 100);
             }
         }
-        if (opts.summary){
-            let sopts = Object.assign({}, opts);
-            delete sopts.orderBy;
-            delete sopts.order_by;
-            let sum = await super._search(domains, sopts, {
-                select: 'SUM(vw_sale_gt_report.quantity) as quantity, SUM(vw_sale_gt_report.quantity * vw_sale_gt_report.price_discounted * (1 + vw_sale_gt_report.vat / 100)) as cost'});
-            rows.push({
-                quantity: sum[0].quantity || 0,
-                cost: sum[0].cost || 0,
-                order_code: 'Tổng',
-                _is_summary: true,
-            });
-        }
+        // if (opts.summary){
+        //     let sopts = Object.assign({}, opts);
+        //     delete sopts.orderBy;
+        //     delete sopts.order_by;
+        //     let sum = await super._search(domains, sopts, {
+        //         select: 'SUM(vw_sale_gt_report.quantity) as quantity, SUM(vw_sale_gt_report.quantity * vw_sale_gt_report.price_discounted * (1 + vw_sale_gt_report.vat / 100)) as cost'});
+        //     rows.push({
+        //         quantity: sum[0].quantity || 0,
+        //         cost: sum[0].cost || 0,
+        //         order_code: 'Tổng',
+        //         _is_summary: true,
+        //     });
+        // }
         return rows;
     }
 
