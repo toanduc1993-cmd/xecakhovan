@@ -9,6 +9,7 @@ Vue.component('chart-pie', {
         dates: {},
         domains: {type: Array, default: []},
         title: { type: String, default: "" },
+        getdata: {},
     },
     data: function () {
         return {
@@ -86,41 +87,51 @@ Vue.component('chart-pie', {
             this.busy = true;
             let d = Array.isArray(this.config.domains) ? this.config.domains : [];
             let domains = d.concat(this.domains);
-            this.$http.post(Route.url('rp-data'), {
-                report_id: this.report,
-                fetchall: true,
-                domains,
-                options: {
-                    dates_start: this.dates_start,
-                    dates_end: this.dates_end,
-                }
-            }).then(function (res) {
-                this.busy = false;
-                let raw = res.body.data;
-                let series = {};
-                let total = raw.reduce((prev, item) => {
-                    return prev + parseFloat(item[this.y]);
-                }, 0);
-                if (total > 0) {
-                    for (let row of raw) {
-                        let seri_name = row[this.seri];
-                        series[seri_name] = series[seri_name] || {
-                            label: seri_name,
-                            data: row[this.y],
-                        };
-                        //series[seri_name].data = (row[this.y] / total).toFixed(2);
+            let raw;
+            if (this.getdata && typeof this.getdata == 'function'){
+                raw = await this.getdata({
+                    report_id: this.report,
+                    fetchall: true,
+                    domains,
+                    options: {
+                        dates_start: this.dates_start,
+                        dates_end: this.dates_end,
                     }
+                });
+            }else{
+                let res = await this.$http.post(Route.url('rp-data'), {
+                    report_id: this.report,
+                    fetchall: true,
+                    domains,
+                    options: {
+                        dates_start: this.dates_start,
+                        dates_end: this.dates_end,
+                    }
+                });
+                raw = res.body.data;
+            }
+            this.busy = false;
+            let series = {};
+            let total = raw.reduce((prev, item) => {
+                return prev + parseFloat(item[this.y]);
+            }, 0);
+            if (total > 0) {
+                for (let row of raw) {
+                    let seri_name = row[this.seri];
+                    series[seri_name] = series[seri_name] || {
+                        label: seri_name,
+                        data: row[this.y],
+                    };
+                    //series[seri_name].data = (row[this.y] / total).toFixed(2);
                 }
-                if (Object.values(series).length > 0){
-                    this.plot = $.plot(this.$refs.chart, Object.values(series), this.chartopts);
-                }else{
-                    this.plot = $.plot(this.$refs.chart, [{ label: "no data", data: 0 }], this.chartopts);
-                }
-                this.plot.setupGrid();
-                this.plot.draw();
-            }).catch(function (res) {
-
-            });
+            }
+            if (Object.values(series).length > 0){
+                this.plot = $.plot(this.$refs.chart, Object.values(series), this.chartopts);
+            }else{
+                this.plot = $.plot(this.$refs.chart, [{ label: "no data", data: 0 }], this.chartopts);
+            }
+            this.plot.setupGrid();
+            this.plot.draw();
         },
     },
 })
