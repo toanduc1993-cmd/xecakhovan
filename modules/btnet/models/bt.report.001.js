@@ -33,7 +33,7 @@ class BTReport001 extends Model {
             t1.total_receivable as amount,
             t1.status,
             SUM(COALESCE(t2.amount, 0) - COALESCE(t3.amount, 0) + COALESCE(t4.amount, 0)) as revenue,
-            t1.total_receivable - SUM(COALESCE(t2.amount, 0) - COALESCE(t3.amount, 0) + COALESCE(t4.amount, 0)) as diff
+            ROUND(t1.total_receivable - SUM(COALESCE(t2.amount, 0) - COALESCE(t3.amount, 0) + COALESCE(t4.amount, 0))) as diff
         FROM sale_order t1
         LEFT JOIN sale_liability t2 ON t2.sale_order = t1.id
         LEFT JOIN sale_order_return t3 ON t3.order_id = t1.id
