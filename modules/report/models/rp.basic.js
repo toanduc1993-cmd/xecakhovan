@@ -40,7 +40,11 @@ class PurchaseTpOrder extends Model {
             return [];
         }
         if (!this._user_can(auth.MANAGE)){
-            domains = ['|', '|', ['roles', '&&', this.user.roles], ['roles', '=', 'NULL'], ['roles', '=', '{}']].concat(domains);
+            if (!this._user_can(auth.VIEW_ALL)){
+                domains = [['roles', '&&', this.user.roles]].concat(domains);
+            }else{
+                domains = ['|', '|', ['roles', '&&', this.user.roles], ['roles', '=', 'NULL'], ['roles', '=', '{}']].concat(domains);
+            }
         }
         return super.search(domains, options)
     }
