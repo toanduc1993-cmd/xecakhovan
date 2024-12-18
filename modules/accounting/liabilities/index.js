@@ -23,6 +23,7 @@ var root = {
         'lia.supplier.liabilities',
         'lia.supplier',
         'lia.report.gt',
+        'lia.report.002',
     ]
 };
 root.install = async function(db){

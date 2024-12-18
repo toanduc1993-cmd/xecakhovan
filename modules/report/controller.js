@@ -39,9 +39,12 @@ function pivot(data, report){
     let items = data;
     const pivot = report.meta.pivot;
     const headers = pivot.group_by.map(t => []);
+    const total = {};
     for(let item of items){
-        //TODO: can be composed key
         let key = item[pivot.key];
+        if (Array.isArray(pivot.key)){
+            key = pivot.key.map(k => item[k]).join('_');
+        }
         if (!pivot_data[key]){
             pivot_data[key] = item;
         }
@@ -59,7 +62,19 @@ function pivot(data, report){
             }
         }
         let group_key = pivot.group_by.map(k => item[k]).join(";");
+        let total_key = group_key.replace(item[pivot.group_by[0]], pivot.total_label);
         for(let v of pivot.values){
+            if (!pivot_data[key][total_key+v]){
+                pivot_data[key][total_key+v] = 0;
+            }
+            if (!isNaN(item[v])){
+                pivot_data[key][total_key+v] += parseFloat(item[v]);
+            }
+            if (!total[group_key+v]){
+                total[group_key+v] = parseFloat(item[v]);
+            }else{
+                total[group_key+v] += parseFloat(item[v]);
+            }
             if (!pivot_data[key][group_key+v]){
                 pivot_data[key][group_key+v] = item[v];
             }else{
@@ -70,7 +85,14 @@ function pivot(data, report){
             }
         }
     }
-   
+    if (pivot.total_label){
+        headers[0].push({
+            label: pivot.total_label,
+            rowspan: 1, 
+            colspan: pivot.values.length
+        });
+    }
+
     //cal row span.
     let _colspan = pivot.values.length;
     for(let i=headers.length-1; i>=0; i--){
@@ -119,6 +141,37 @@ function pivot(data, report){
     }).concat(headers[0]);
 
     items = Object.values(pivot_data);
+    //thêm sub total.
+    if (pivot.subtotal){
+        let total_keys = Object.keys(total);
+        let items_ = [];
+        let key = null;
+        let sub = {};
+        for(let item of items){
+            let newkey = pivot.subtotal.map(t => item[t]).join("-");
+            if (newkey != key){
+                if (key){
+                    items_.push(sub);
+                }
+                sub = {
+                    subtotal: true
+                };
+                for(let k of total_keys){
+                    sub[k] = item[k];
+                }                
+                sub[pivot.columns[0]] = 'Tổng ' + pivot.subtotal.map(t => item[t]).join(" ");
+                key = newkey;
+            }else{
+                for(let k of total_keys){
+                    sub[k] += item[k];
+                }
+            }
+            items_.push(item);
+        }
+        items_.push(sub);
+        items = items_;
+    }
+    total[pivot.columns[0]] = 'Tổng';
 
     const cols = pivot.columns.map(c => {
         let f = report.fields.find(ff => ff.as == c);
@@ -142,6 +195,7 @@ function pivot(data, report){
             headers,
             columns: cols.concat(values),
             total: parseInt(count),
+            summary: pivot.summary ? total : null,
         }
     };
 }
@@ -150,6 +204,7 @@ ctrl.getData = async function(req, res, next){
     try {
         req.required(_actions.VIEW);
         let data = req.body;
+        const client_options = data.options || {};
         const Report = req.db.getModel('rp.basic', {user: req.user});
         //chuyen ra ngoai de lay script.
         //neu khong co quyen edit script thi se chay script tu database.
@@ -255,10 +310,33 @@ ctrl.getData = async function(req, res, next){
         if (script){
             try {
                 async function call_model(model, method, args){
-                    let res = await req.db.call_model_method(model, method, args);
-                    return res;
+                    try {
+                        return req.db.call_model_method(model, method, args);    
+                    } catch (error) {
+                        return null;
+                    }
                 }
-                await vm.runInContext(script, vm.createContext({rows: items, app: {call_model}}));
+                let start_date, end_date;
+                if (report.timestamp){
+                    let ds = data.domains.find(d => d[0] == report.timestamp && d[1] == '>=');
+                    if (ds){
+                        start_date = ds[2];
+                    }
+                    ds = data.domains.find(d => d[0] == report.timestamp && d[1] == '<=');
+                    if (ds){
+                        end_date = ds[2];
+                    }
+                }
+                await vm.runInContext(script, vm.createContext({
+                    rows: items, 
+                    app: {
+                        call_model,
+                    },
+                    libs: {
+                        moment,
+                    },
+                    dates: client_options.meta && client_options.meta.dates ? client_options.meta.dates : {},
+                }));
             } catch (error) {
                 console.log(error)
             }

@@ -1,0 +1,99 @@
+const core = require('template-core'), 
+    NavigationBuilder = core.NavigationBuilder,
+    RouteBuilder = core.RouteBuilder;
+
+const p = require('./auth');
+var root = {
+    id: 'btnet',
+    //icon: 'fa fa-shopping-cart',
+    prefix: "/admin/btnet",
+    name: 'BTNET',
+    permissions: p,
+    startpage: 'bt-product',
+    router: core.Router(),
+    models: [
+        'bt.category',
+        'bt.product.category',
+        'bt.target',
+        'bt.target.detail',
+        'bt.report.001',
+    ]
+};
+root.install = async function(db){
+    const Setting = db.getModel('res.setting');
+    const Enum = db.getModel('res.enum');
+    const enums = [
+        //{id: 'pu.order.seq',name: 'Đơn mua',module: 'pu',category: Enum.categories.SEQUENCE,evalue: 'pu.order',description: ""},
+    ]
+    const settings = [
+        //{id: 'pu.default_vat', name: 'VAT mặc định (%)', description: '', category: 'pu.default', module: 'pu',datatype:'number', _value: '10'},
+    ]
+    for(let setting of settings){
+        await Setting.write(setting, {write_only: true});
+    }
+    for(let e of enums){
+        await Enum.write(e, {write_only: true});
+    }
+}
+//const worker = require('./worker');
+root.init = function(app){
+    //worker.listen(app.db);
+}
+
+var nav = new NavigationBuilder();
+var rt = new RouteBuilder(root.prefix);
+root.build_menu = async function(req){
+    //load dynamic menu
+    try {
+        const Report = req.db.getModel('rp.basic');
+        let reports = await Report.search([['group_label', '=', 'BTNET']], {orderBy: 'display_index DESC'});
+        let pages = nav.pages.concat(reports.map(r => {
+            return {
+                parent: 'bt-report', text: r.name, id: 'bt-report-' + r.id, url: 'rp-get', params: {
+                    folder: 'basic', 
+                    file: 'form', 
+                    id: r.id,
+                    module: root.id,
+                }, p: p.VIEW
+            }
+        }));
+        return nav.build_pages(pages, req);
+    } catch (error) {
+    }
+}
+root.router.use(core.auth.authenticated);
+root.router.use(async function(req, res, next){
+    res.locals.moduleNavigations = await root.build_menu(req);
+    res.locals.moduleName = root.name;
+    next();    
+})
+function get(opts) {
+    return function (req, res, next) {
+        try {
+            req.required(...opts.auth);
+            let view;
+            if (opts.folder == '.'){
+                view = opts.file;
+            }else{
+                view = `${opts.folder}/${opts.file}`;
+            }
+            res.render(`btnet:${view}`, Object.assign({}, req.params));
+        } catch (error) {
+            next(error);
+        }
+    }
+}
+rt.get('bt-product', '/products', get({folder: '.', file: 'list', auth: [p.VIEW]}));
+rt.get('bt-category', '/categories', get({folder: '.', file: 'category', auth: [p.VIEW]}));
+rt.get('bt-target', '/targets', get({folder: '.', file: 'target', auth: [p.VIEW]}));
+rt.get('bt-target-progress', '/target/progress', get({folder: '.', file: 'target-progress', auth: [p.VIEW]}));
+rt.build(root.router);
+nav.register([
+    {parent: 'root', id: 'bt-products', url: "bt-product", text: 'Sản phẩm', p: p.VIEW},
+    {parent: 'root', id: 'bt-category', url: "bt-category", text: 'Danh mục', p: p.VIEW},
+    {parent: 'root', id: 'bt-target', url: "bt-target", text: 'Chỉ tiêu', p: p.VIEW},
+    {parent: 'root', id: 'bt-report', url: "#", text: 'Báo cáo', p: p.VIEW},
+    {parent: 'root', id: 'rp-helps', url: "common-docs", params: {folder: 'btnet', file: 'readme'}, text: 'Help', p: p.VIEW},
+])
+
+module.exports = root;

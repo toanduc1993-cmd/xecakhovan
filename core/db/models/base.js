@@ -40,6 +40,8 @@ const ALLOW_FUNCTIONS = ['max', 'min', 'sum', 'avg', 'count', 'date',
     'date_trunc_month',
     'date_trunc_week',
     'date_trunc_year',
+    'extract_week',
+    'age',
 ];
 
 class Model extends EventEmitter {
@@ -339,6 +341,8 @@ class Model extends EventEmitter {
                             case 'date_trunc_week': _f = `DATE_TRUNC('Week', ${_f})`; break;
                             case 'date_trunc_month': _f = `DATE_TRUNC('Month', ${_f})`; break;
                             case 'date_trunc_year': _f = `DATE_TRUNC('Year', ${_f})`; break;
+                            case 'extract_week': _f = `EXTRACT(WEEK FROM ${_f})`; break;
+                            case 'age': _f = `NOW()::date - ${_f}::date`; break;
                             case 'sum': _f = `SUM(COALESCE(${_f}, 0))`; break;
                             default:
                                 _f = `${field.func}(${_f})`;
@@ -363,7 +367,11 @@ class Model extends EventEmitter {
         } else if (options.distinct) {
             sql = `DISTINCT ${escapeIdentifier(options.distinct)}, ` + sql;
         } else if (options.distinct_on) {
-            sql = `DISTINCT ON (${escapeIdentifier(options.distinct_on)}) ${this.tableName}.id,` + sql;
+            if (Array.isArray(options.distinct_on)){
+                sql = `DISTINCT ON (${options.distinct_on.map(d => escapeIdentifier(d)).join(", ")}) ${this.tableName}.id,` + sql;
+            }else{
+                sql = `DISTINCT ON (${escapeIdentifier(options.distinct_on)}) ${this.tableName}.id,` + sql;
+            }
         }
 
         return sql;
@@ -545,7 +553,16 @@ class Model extends EventEmitter {
         } else if (options.distinct) {
             s = `COUNT(DISTINCT ${escapeIdentifier(options.distinct)})${over} AS total`;
         } else if (options.distinct_on) {
-            s = `COUNT(DISTINCT ${escapeIdentifier(options.distinct_on)})${over} AS total`;
+            if (Array.isArray(options.distinct_on)){
+                /**
+                 * Không thể count distinct theo nhiêu trường được, buộc phải lấy 1 trường để count.
+                 * Việc này là để hack trường hợp mặc dù distinct theo id, nhưng lại muốn order by
+                 * theo các trường khác nữa. 
+                 */
+                s = `COUNT(DISTINCT ${escapeIdentifier(options.distinct_on[options.distinct_on.length - 1])})${over} AS total`;
+            }else{
+                s = `COUNT(DISTINCT ${escapeIdentifier(options.distinct_on)})${over} AS total`;
+            }
         }
         //select field de tranh loi khi group by va co function
         if (options.fields && options.groupby){

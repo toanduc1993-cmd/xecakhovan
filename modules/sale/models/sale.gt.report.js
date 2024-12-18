@@ -21,6 +21,9 @@ class SaleGTReport extends Model {
             ref_code: {datatype: DATATYPES.STRING, label: "Mã PX/Đơn trả"},
             discount: {datatype: DATATYPES.FLOAT, label: "Giá trị CK"},
             discount_rate: {datatype: DATATYPES.PERCENT, label: "Tỉ lệ CK"},
+            value_discounted: {datatype: DATATYPES.FLOAT, label: "Giá trị sau ck", sql: "price_discounted * quantity * (1 + vat/100)"},
+            value_no_vat: {datatype: DATATYPES.FLOAT, label: "Giá trị không VAT", sql: "price * quantity"},
+            value: {datatype: DATATYPES.FLOAT, label: "Giá trị có VAT", sql: "price * quantity * (1 + vat/100)"},
         }, db);
         this.name = "sale.gt.report";
         this.update_issue_code();
@@ -162,10 +165,15 @@ class SaleGTReport extends Model {
     }
     async write(args, options){}
 
+    week_label(n, f){
+        return moment(n).format(f);
+    }
+
     permissions(){
         return {
             sale: auth.GT_REPORT.id,
             read: auth.GT_REPORT.id,
+            week_label: true,
         }
     }
 
@@ -254,19 +262,19 @@ class SaleGTReport extends Model {
                 row.cost = row.quantity * row.price_discounted * (1 + row.vat / 100);
             }
         }
-        if (opts.summary){
-            let sopts = Object.assign({}, opts);
-            delete sopts.orderBy;
-            delete sopts.order_by;
-            let sum = await super._search(domains, sopts, {
-                select: 'SUM(vw_sale_gt_report.quantity) as quantity, SUM(vw_sale_gt_report.quantity * vw_sale_gt_report.price_discounted * (1 + vw_sale_gt_report.vat / 100)) as cost'});
-            rows.push({
-                quantity: sum[0].quantity || 0,
-                cost: sum[0].cost || 0,
-                order_code: 'Tổng',
-                _is_summary: true,
-            });
-        }
+        // if (opts.summary){
+        //     let sopts = Object.assign({}, opts);
+        //     delete sopts.orderBy;
+        //     delete sopts.order_by;
+        //     let sum = await super._search(domains, sopts, {
+        //         select: 'SUM(vw_sale_gt_report.quantity) as quantity, SUM(vw_sale_gt_report.quantity * vw_sale_gt_report.price_discounted * (1 + vw_sale_gt_report.vat / 100)) as cost'});
+        //     rows.push({
+        //         quantity: sum[0].quantity || 0,
+        //         cost: sum[0].cost || 0,
+        //         order_code: 'Tổng',
+        //         _is_summary: true,
+        //     });
+        // }
         return rows;
     }
 

@@ -26,6 +26,7 @@ var root = {
         'wh.inventory.carrier',
         'wh.report.001',
         'wh.report.002',
+        'wh.report.003',
     ]
 };
 root.install = async function(db){

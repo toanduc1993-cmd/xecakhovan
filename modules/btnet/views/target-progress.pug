@@ -1,0 +1,239 @@
+extends /layout 
+block vars
+  - var title = "Tiến độ chỉ tiêu"
+  - var modelId = "bt.target"
+//- Step
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              
+
+block main
+  .row(v-cloak) 
+    .col-md-4
+      .kt-portlet(v-show="target.detail['customer_group'].length > 0")
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Tổng toàn bộ
+        .kt-portlet__body
+          .kt-section
+            .kt-section__content
+              div.text-center(style="height: 200px")
+                h3.display-1(:title="$fn.format.number(progress.total)") {{format_label(progress.total)}}
+                h3(class="kt-font-success") {{$fn.round(progress.total * 100 / target.amount, 1)}}%
+    .col-md-4
+      .kt-portlet(v-show="target.detail['customer_group'].length > 0")
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Tỉ tệ theo nhóm khách hàng 
+        .kt-portlet__body
+          .kt-section
+            .kt-section__content
+              chart-pie(:getdata="get_customer_pie_data", :config="pieconfig", style="height: 200px")
+    .col-md-4
+      .kt-portlet(v-show="target.detail['customer_group'].length > 0")
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Tỉ lệ theo ngành hàng
+        .kt-portlet__body
+          .kt-section
+            .kt-section__content
+              chart-pie(:getdata="get_category_pie_data", :config="pieconfig", style="height: 200px")
+  .row(v-cloak) 
+    .col-md-12
+      .kt-portlet(v-show="target.detail['customer_group'].length > 0")
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Chi tiết theo nhóm khách hàng
+        .kt-portlet__body
+          .kt-section
+            .kt-section__content
+              table.table.table-striped.table-hover
+                thead.my-datatable__head
+                  tr.heading(role='row')
+                    th Nhóm khách hàng 
+                    th Tỉ trọng 
+                    th.text-right Giá trị 
+                    th.text-right Đạt 
+                    th %
+                tbody
+                  tr(v-for="item, i in target.detail['customer_group']")
+                    td {{item.customer_group_name}}
+                    td {{item.percentage}}%   
+                    td.text-right {{$fn.format.number(item.amount)}}
+                    td.text-right {{$fn.format.number(get_amount(item.customer_group))}}
+                    td(:title="get_percent(item.customer_group, item)") 
+                      .progress
+                        div.progress-bar(role="progressbar" :style="progress_style(item.customer_group, item)" aria-valuenow="25" aria-valuemin="0" aria-valuemax="100")
+
+      .kt-portlet(v-show="target.detail['category'].length > 0")
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Chi tiết theo ngành hàng 
+        .kt-portlet__body
+          .kt-section
+            .kt-section__content                  
+              table.table.table-striped.table-hover
+                thead.my-datatable__head
+                  tr.heading(role='row')
+                    th Ngành hàng
+                    th Tỉ trọng
+                    th.text-right Giá trị 
+                    th.text-right Đạt 
+                    th %
+                tbody
+                  tr(v-for="item, i in target.detail['category']")
+                    td {{item.product_category_level1}}
+                    td {{item.percentage}}%   
+                    td.text-right {{$fn.format.number(item.amount)}}
+                    td.text-right {{$fn.format.number(get_amount(item.product_category_level1))}}
+                    td(:title="get_percent(item.product_category_level1, item)") 
+                      .progress
+                        div.progress-bar(role="progressbar" :style="progress_style(item.product_category_level1, item)" aria-valuenow="25" aria-valuemin="0" aria-valuemax="100")
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  link(rel='stylesheet', data-name="vs/editor/editor.main", href='/vendors/monaco/vs/editor/editor.main.css')
+  style.
+    .editable.buttons {padding: 3px;}
+block script
+  include /components/searchBox
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/vendors/flot/flot.bundle.min.js")
+  script(src="/vendors/flot/jquery.flot.time.min.js")
+  script(src="/vendors/flot/jquery.flot.tooltip.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/assets/common/chart.js")
+  include /components/monaco
+  script.
+    var templateModel = { id: '', name: '', from_date: '', to_date: '', amount: 0, 
+      detail: {
+        customer_group: [],
+        category: []
+      }
+    };
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        options: {
+        },
+        domains: [],
+        modelId: '#{modelId}',
+        id: 0,
+        target: {
+          detail: {},
+        },
+        progress: {},
+        pieconfig: {
+          y: 'actual',
+          seri: 'name',
+          chart: {}
+        },
+      },
+      computed: {
+      },
+      created: function(){
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.has('id')){
+          this.id = urlParams.get('id');
+          this.load();
+        }
+      },
+      methods: {
+        get_amount(key){
+          if (this.progress[key]){
+            return this.progress[key]
+          }
+          return 0;
+        },
+        get_percent(key, item){
+          return $fn.round((this.get_amount(key) * 100) / item.amount, 2) + '%';
+        },
+        progress_style(key, item){
+          return {
+            width: this.get_percent(key, item)
+          }
+        },
+        format_label(n){
+            let steps = [
+                [1e12, "T"],
+                [1e9, "B"],
+                [1e6, "M"],
+            ];
+            for (let step of steps) {
+                if (n >= step[0]) {
+                    return $fn.round(n / step[0], 2) + step[1];
+                }
+            }
+            return $fn.round(n, 0);
+        },
+        get_customer_pie_data(){
+          return this.target.detail['customer_group'].map(t => {
+            return {
+              actual: t.actual,
+              name: t.customer_group_name
+            }
+          });
+        },
+        get_category_pie_data(){
+          return this.target.detail['category'].map(t => {
+            return {
+              actual: t.actual,
+              name: t.product_category_level1
+            }
+          });
+        },
+        async load(item){
+          let target = await this.$http.post('#{url("common-model-read")}', {model: 'bt.target', id: this.id});
+          this.target = target.body.data;
+          let progress = {
+            total: 0
+          };
+          if (this.target.report_id){
+            let r = await this.$http.post(Route.url('rp-data'), {
+            report_id: this.target.report_id, 
+            domains: new Array(),
+            fetchall: true,
+            options: {
+                dates_start: this.target.from_date, 
+                dates_end: this.target.to_date
+              }
+            });
+            for(let row of r.body.data){
+              if (!progress[row.product_category]){
+                progress[row.product_category] = 0;
+              }
+              if (!progress[row.customer_group]){
+                progress[row.customer_group] = 0;
+              }
+              progress[row.product_category] += row.amount;
+              progress[row.customer_group] += row.amount;
+              progress.total += row.amount;
+            }
+            for(let g of ['category', 'customer_group']){
+              for(let item of this.target.detail[g]){
+                if (item[g]){
+                  item.actual = progress[item[g]] || 0;
+                }else if (item.product_category_level1){
+                  item.actual = progress[item.product_category_level1] || 0;
+                }
+              }
+            }
+            this.progress = progress;
+            this.pieconfig = {
+              y: 'actual',
+              seri: 'name',
+              chart: {}
+            }
+          }
+        },
+      }
+    });

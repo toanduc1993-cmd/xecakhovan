@@ -104,6 +104,7 @@ rt.get('rp-visual', '/visual', get({folder: 'visual', file: 'list', auth: [p.MAN
 rt.get('rp-dashboard', '/dashboard', get({folder: 'visual', file: 'dashboard', auth: [p.VIEW]}));
 rt.get('rp-dashboard-id', '/dashboard/:id', get({folder: 'visual', file: 'dashboard', auth: [p.VIEW]}));
 rt.get('rp-dashboard-list', '/dashboards', get({folder: 'visual', file: 'dashboards', auth: [p.MANAGE]}));
+rt.get('rp-view', '/view', get({folder: 'basic', file: 'form', auth: [p.VIEW]}));
 rt.get('rp-get', '/:folder/:file', function(req, res, next){
     try {
         req.required('rp_manage', 'rp_' + req.params.folder, `rp_${req.params.folder}_${req.params.file}`);
@@ -128,6 +129,7 @@ nav.register([
     {parent: 'root', id: 'rp-dashboard', url: "rp-dashboard", text: 'Dashboard', p: p.MANAGE},
     {parent: 'root', id: 'rp-visual', url: "rp-visual", text: 'Visual', p: p.MANAGE},
     {parent: 'root', id: 'rp-dashboard-list', url: "rp-dashboard-list", text: 'Quản lí dashboard', p: p.MANAGE},
+    {parent: 'root', id: 'rp-helps', url: "common-docs", params: {folder: 'report', file: 'readme'}, text: 'Help', p: p.VIEW},
     // {parent: 'root', id: 'pu-setting', url: "#", text: 'Cài đặt', p: p.MANAGE, children: [
     //         {text: 'Định mức tồn kho', id: 'pu-setting-limit', url: 'pu-get', params: {folder: 'settings', file: 'limit'}},
     //     ]
