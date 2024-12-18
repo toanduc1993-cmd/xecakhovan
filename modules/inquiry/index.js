@@ -17,6 +17,7 @@ var root = {
         'inq.inquiry.line.product',
         'inq.inquiry.quote',
         'inq.product.price',
+        'inq.supplier',
     ]
 };
 root.install = async function(db){
@@ -86,11 +87,13 @@ rt.get('inq-list', '/', get({file: 'inquiries', auth: [p.VIEW]}));
 rt.get('inq-form', '/form', get({file: 'form', auth: [p.VIEW]}));
 rt.get('inq-price', '/product-prices', get({file: 'prices', auth: [p.VIEW]}));
 rt.get('inq-import', '/import', controller.import);
+rt.get('inq-supplier', '/supplier', get({file: 'supplier', auth: [p.SUPPLIER]}));
 
 rt.build(root.router);
 nav.register([
     {parent: 'root', id: 'inq-list', url: "inq-list", text: 'Danh sách hỏi hàng', p: p.VIEW},
     {parent: 'root', id: 'inq-product-prices', url: "inq-price", text: 'Lịch sử giá', p: p.VIEW},
+    {parent: 'root', id: 'inq-supplier', url: "inq-supplier", text: 'Nhà cung cấp tạm', p: p.SUPPLIER},
     {parent: 'root', id: 'inq-report', url: "#", text: 'Báo cáo', children: []},
     {parent: 'root', id: 'inq-setting', url: "#", text: 'Cài đặt', p: p.MANAGE, 
         children: [

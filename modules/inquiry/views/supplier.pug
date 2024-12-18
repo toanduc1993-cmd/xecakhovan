@@ -1,0 +1,227 @@
+extends /layout 
+block vars
+  - var title = "Nhà cung cấp tạm"
+  - var modelId = "inq.supplier"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      button.btn.btn-label-success.btn-bold(@click="create")
+        | Create
+      search-box(model=modelId, v-model="domains", :search-fields="['supplier.code', 'supplier.name']")
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="_export")
+                  i.kt-nav__link-icon.flaticon2-download-symbol
+                  span.kt-nav__link-text Export
+              li.kt-nav__item
+                a.kt-nav__link(href=url('product-import', {model: modelId}))
+                  i.kt-nav__link-icon.flaticon2-layers-1
+                  span.kt-nav__link-text Import
+              li.kt-nav__separator
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="remove")
+                  i.kt-nav__link-icon.flaticon2-trash
+                  span.kt-nav__link-text Delete
+
+block main
+  .row
+    .col-md-12
+      .kt-portlet#table_main
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title #{title}
+          
+        .kt-portlet__body.kt-portlet__body--fit
+          .kt-section
+            .kt-section__content.my-datatable
+              datasource(:model="modelId", ref="vehicles", :domains="domains", :options="options")
+                template(v-slot:default="data")
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th(width="50px")
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
+                            span
+                        th ID
+                        th Mã 
+                        th Tên
+                        th Tên đầy đủ
+                        th Email 
+                        th SĐT 
+                        th MST
+                        th Active
+                        th 
+                    tbody
+                      tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                        td 
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="item.selected")
+                            span
+                        td(@click="edit(item)").cursor-pointer {{item.id}}
+                        td(@click="edit(item)").cursor-pointer {{item.supplier_code}}
+                        td(@click="edit(item)").cursor-pointer {{item.supplier_name}}
+                        td(@click="edit(item)").cursor-pointer {{item.supplier_fullname}}
+                        td(@click="edit(item)").cursor-pointer {{item.supplier_email}}
+                        td(@click="edit(item)").cursor-pointer {{item.supplier_phone}}
+                        td(@click="edit(item)").cursor-pointer {{item.supplier_tax_id}}
+                        td(@click="edit(item)").cursor-pointer {{item.supplier_active}}
+                        td
+                          a(href="javascript:;", @click="approve(item)", title="Chuyển sang chính thức", v-if="!item.approved") Xác minh
+                          span(v-if="item.approved") Chính thức
+  
+  el-dialog(:visible.sync="fdialog.visible", :title="fdialog.title")
+    div
+      .kt-form
+        .form-group.row
+          label.col-2.col-form-label Tên
+          .col-10
+            input.form-control(type='text', v-model="fdialog.form.name")
+        .form-group.row
+          label.col-2.col-form-label Tên đầy đủ
+          .col-10
+            input.form-control(type='text', v-model="fdialog.form.fullname")
+        .form-group.row
+          label.col-2.col-form-label Website
+          .col-10
+            input.form-control(type='text', v-model="fdialog.form.website")
+        .form-group.row
+          label.col-2.col-form-label Email
+          .col-10
+            input.form-control(type='text', v-model="fdialog.form.email")
+        .form-group.row
+          label.col-2.col-form-label Mã số thuể
+          .col-10
+            input.form-control(type='text', v-model="fdialog.form.tax_id")
+        .form-group.row
+          label.col-2.col-form-label Số điện thoại 
+          .col-10
+            input.form-control(type='text', v-model="fdialog.form.phone")
+        .form-group.row
+          label.col-2.col-form-label Địa chỉ 
+          .col-10
+            address-input(v-model="fdialog.form.address")
+        .form-group.row
+          label.col-2.col-form-label Tên ngân hàng 
+          .col-10
+            input.form-control(type='text', v-model="fdialog.form.bank_account_bank")
+        .form-group.row
+          label.col-2.col-form-label Số tài khoản 
+          .col-10
+            input.form-control(type='text', v-model="fdialog.form.bank_account_number")
+        .form-group.row
+          label.col-2.col-form-label Tên tài khoản  
+          .col-10
+            input.form-control(type='text', v-model="fdialog.form.bank_account_name")
+        .form-group.row
+          label.col-2.col-form-label Chi nhánh
+          .col-10
+            input.form-control(type='text', v-model="fdialog.form.bank_account_branch")
+        
+        .form-group.row
+          label.col-2
+          .col-10
+            label.kt-checkbox.kt-checkbox--brand()
+              input(type="checkbox", v-model="fdialog.form.active")
+              | Hoạt động
+              span
+    span(slot="footer")
+      button.btn.btn-secondary(@click="fdialog.visible=false") Đóng
+      |  
+      button.btn.btn-primary(@click="save") Ok
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  include /components/searchBox
+  include /components/addressInput
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        fdialog: {visible: false, title:"Thêm ncc mới", form: {}},
+        options: {
+          includes: ["supplier"],
+          fields: ["*", 
+            "supplier.code", "supplier.name", "supplier.fullname", "supplier.email", "supplier.tax_id", "supplier.phone", "supplier.active",
+          ]
+        },
+        domains: [],
+        modelId: '#{modelId}',
+        filters: {q: ""},
+      },
+      methods: {
+        product_url(item){
+          return "/admin/product/supplier/" + item.id + "/products";
+        },
+        po_url(item){
+          return `#{url("pu-orders")}?supplier=${item.id}`;
+        },
+        create: function(){
+          this.fdialog.title = "Thêm ncc mới";
+          this.fdialog.form = { name: "", code: "", active: true };
+          this.fdialog.visible = true;
+        },
+        save: function(){
+          if (this.busy) return;
+          this.busy = true;
+          var vm = this;
+          this.$refs.vehicles.save(this.fdialog.form, (err, result) => {
+            this.busy = false;
+            if (!err){
+              vm.fdialog.visible = false;
+            }
+          })
+        },
+        edit: function(item){
+          this.$http.post('#{url("common-model-read")}', {model: this.modelId, id: item.id}).then(function(res){
+            this.fdialog.title = "Cập nhật thông tin";
+            this.fdialog.form = res.body.data;;
+            this.fdialog.visible = true;
+          });
+        },
+        approve(item){
+          var vm = this;
+          Swal.fire({
+            title: 'Xác nhận!',
+            text: 'Xác thực nhà cung cấp sang chính thức',
+            type: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Xác thực',
+            cancelButtonText: 'Hủy',
+          }).then((result) => {
+            if (result.value) {
+              vm.$execute(vm.modelId, 'approve', [item.id]).then(res => {
+                if (res.body.ok){
+                  toastr.success("Thành công");
+                  vm.search();
+                }else{
+                  toastr.error(res.body.message);
+                }
+              }).catch(res => {
+                toastr.error(res.body.message);
+              })
+            }
+          })
+        },
+        _export: function(){
+          this.$refs.vehicles.export();
+        },
+        remove: function(){
+          this.$refs.vehicles.remove();
+        },
+        search: function(){
+          this.$refs.vehicles.read();
+        },
+      }
+    });
