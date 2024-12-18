@@ -56,6 +56,7 @@ function pivot(data, report){
             if (!values.find(h => h.label == item[pivot.group_by[i]])){
                 values.push({
                     label: item[pivot.group_by[i]], 
+                    val: item._sortkey,
                     rowspan: 1, 
                     colspan: pivot.values.length
                 });
@@ -84,6 +85,9 @@ function pivot(data, report){
                 pivot_data[key][group_key+v] = parseFloat(pivot_data[key][group_key+v]) + parseFloat(item[v]);
             }
         }
+    }
+    if (pivot.sort_header){
+        headers[0] = headers[0].sort((a, b) => a.val - b.val);
     }
     if (pivot.total_label){
         headers[0].push({
