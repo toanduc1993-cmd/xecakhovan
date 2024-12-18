@@ -167,7 +167,7 @@ function pivot(data, report){
                 key = newkey;
             }else{
                 for(let k of total_keys){
-                    sub[k] += item[k];
+                    sub[k] += (item[k] || 0);
                 }
             }
             items_.push(item);
