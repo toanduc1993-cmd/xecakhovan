@@ -125,6 +125,7 @@ block main
                       column-filter(v-model="optfilter.product_display_name")
                     th(v-show="display_columns[16]") Đơn vị
                     th(v-show="display_columns[17]") Giá mua
+                    th Thành tiền
                     th(v-show="display_columns[18]") Lợi nhuận (%)
                     th(v-show="display_columns[19]") Giá bán
                     th(v-show="display_columns[20]") Hãng
@@ -358,6 +359,16 @@ block script
         },
         save_product(){
           if (this.busy) return;
+          if (!this.modal.form.name ||
+          !this.modal.form.manufacturer ||
+          !this.modal.form.manufacturer_code ||
+          !this.modal.form.default_uom ||
+          !this.modal.form.units ||
+          this.modal.form.units.length <= 0 ||
+          !this.modal.form.vat
+          ){
+            return toastr.error('Vui lòng nhập đủ thông tin');
+          }
           this.busy = true;
           var vm = this;
           this.$http.post('#{url("common-model-write")}', {

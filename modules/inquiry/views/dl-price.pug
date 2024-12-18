@@ -18,6 +18,17 @@
           .form-group
             label Giấy tờ đi kèm
             input.form-control(v-model="dlprice.form.docs")
+          .form-group
+            label.kt-checkbox.kt-checkbox--brand()
+              input(type="checkbox", v-model="dlprice.form.has_invoice")
+              | Có hóa đơn
+              span
+          .form-group
+            label Thời gian có hàng tại kho
+            cleave.form-control(v-model.number="dlprice.form.lead_days", vnstyle="true")
+          .form-group
+            label Link sản phẩm
+            input.form-control(v-model="dlprice.form.product_link")
         datasource(model="inq.product.price", ref="price", :domains="dlprice_domains", :options="dlprice_options", v-show="!dlprice.add")
           template(v-slot:default="data")
             table.table.table-striped.table-hover
@@ -30,6 +41,9 @@
                   th Thời gian hỏi giá 
                   th Người thực hiện 
                   th Giấy tờ đi kèm 
+                  th Có hóa đơn
+                  th Thời gian có hàng tại kho (ngày)
+                  th Link sản phẩm 
                   th Đơn vị cung cấp 
                   th Website 
                   th Email 
@@ -44,6 +58,9 @@
                   td {{$fn.format.date(item.created_at)}}
                   td {{item.created_by}}
                   td {{item.docs}}
+                  td {{item.has_invoice}}
+                  td {{item.lead_days}}
+                  td {{item.product_link}}
                   td 
                     a(:href="sup_url(item.supplier)") {{item.supplier_name}}
                   td {{item.supplier_website}}

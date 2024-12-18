@@ -60,6 +60,7 @@ script(type="text/x-template", id="tpl-inquiry-line")
       td(v-show="columns[16]") 
       td(v-show="columns[17]").editable  
         input(placeholder="0", v-model="filter.purchase_price")
+      td 
       td(v-show="columns[18]").editable  
         input(placeholder="0", v-model="filter.margin")
       td(v-show="columns[19]").editable  
@@ -92,6 +93,7 @@ script(type="text/x-template", id="tpl-inquiry-line")
           span(title="Giá niêm yết tham khảo") &nbsp; ({{$fn.format.number(product.product_list_price)}}đ)
         td(v-show="columns[16]") {{product.unit_display_name}}
         td(v-show="columns[17]", @click="open_dl_price(product)").text-right.pointer {{$fn.format.money(product.purchase_price)}}
+        td.text-right {{$fn.format.money(product.purchase_price * item.quantity)}}
         td(v-show="columns[18]").text-right {{$fn.format.number(product.margin)}}%
         td(v-show="columns[19]").text-right {{$fn.format.money(list_price(product))}}
         td(v-show="columns[20]") {{product.mfr_name}}
@@ -110,6 +112,7 @@ script(type="text/x-template", id="tpl-inquiry-line")
           model-select(model="product", v-model="product.unit", :domains="product.product", 
             method="get_units", label="name")
         td(v-show="columns[17]").text-right(title="Giá mua", @click="open_dl_price(product)").pointer {{$fn.format.money(product.purchase_price)}}
+        td.text-right {{$fn.format.money(product.purchase_price * item.quantity)}}
         td(v-show="columns[18]").text-right(title="Lợi nhuân").editable
           cleave(v-model="product.margin")
         td(v-show="columns[19]").text-right(title="Giá bán") {{$fn.format.money(list_price(product))}}

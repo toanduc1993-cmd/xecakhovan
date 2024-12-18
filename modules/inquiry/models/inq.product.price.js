@@ -15,6 +15,9 @@ class InqProductPrice extends Model {
             notes: {datatype: DATATYPES.TEXT, label: "Tình trạng hàng hóa"},
             price: {datatype: DATATYPES.DECIMAL, required, label: "Giá"},
             created_by: {datatype: DATATYPES.STRING, required, label: "Người hỏi"},
+            has_invoice: {datatype: DATATYPES.BOOLEAN, required, label: "Có hóa đơn"},
+            lead_days: {datatype: DATATYPES.INTEGER, label: "Thời gian có hàng tại kho"},
+            product_link: {datatype: DATATYPES.STRING_LONG, label: "Link sản phẩm"},
         }, db);
     }
 

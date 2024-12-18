@@ -51,6 +51,7 @@ class InqInquiry extends Model {
     async create_quotation(args){
         //select product and create quotation
         const Quote = this.db.getModel('sale.quotation');
+        const Product = this.db.getModel('product');
         //const inquiry = await this.read([['id', '=', args.id]]);
         let products = [];
         for(let line of args.lines){
@@ -68,6 +69,9 @@ class InqInquiry extends Model {
                     && product.approved === true 
                     && product.purchase_price > 0){
                     product.quantity = line.quantity;
+                    //lấy VAT
+                    const p = await Product.findById(product.product);
+                    product.vat = p.vat;
                     products.push(product);
                     line.status = INQUIRY_LINE_STATUS.QUOTED.id;
                 }
@@ -93,7 +97,7 @@ class InqInquiry extends Model {
                     "price": core.utils.round(l.purchase_price * (1 + l.margin / 100), 2),
                     "unit": l.unit,
                     "notes": null,
-                    "vat": 0,
+                    "vat": l.vat,
                     "discount": 0,
                     "discount_rate": 0,
                     }
