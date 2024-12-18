@@ -161,7 +161,7 @@ function pivot(data, report){
                     subtotal: true
                 };
                 for(let k of total_keys){
-                    sub[k] = item[k];
+                    sub[k] = (item[k] || 0);
                 }                
                 sub[pivot.columns[0]] = 'Tổng ' + pivot.subtotal.map(t => item[t]).join(" ");
                 key = newkey;
