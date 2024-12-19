@@ -300,7 +300,7 @@ class InqInquiry extends Model {
         return records;
     }
 
-    async get_fields(opts){
+    async get_fields(opts={}){
         let fields = super.get_fields(opts);
         if (opts.to_print){
             fields = fields.concat([
