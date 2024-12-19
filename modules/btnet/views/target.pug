@@ -88,7 +88,7 @@ block main
                   date-picker(type='text', v-model.number="modal.form.to_date")
                 .form-group
                   label Giá trị
-                  cleave.form-control.text-right(numeral="true", vnstyle="true", v-model.number="modal.form.amount")
+                  cleave.form-control.text-right(numeral="true", vnstyle="true", v-model.number="modal.form.amount", @change="on_target_change")
                 .form-group 
                   label Báo cáo lấy dữ liệu
                   input.form-control(type="text", v-model="modal.form.report_id")
@@ -107,9 +107,9 @@ block main
                       td.editable 
                         model-select(model="sale.customer.group", v-model="item.customer_group", label="name") 
                       td.editable   
-                        cleave(type="text", v-model.number="item.percentage", vnstyle="true", @change="on_percentage_change(item)")
+                        cleave.text-right(type="text", v-model.number="item.percentage", vnstyle="true", @change="on_percentage_change(item)")
                       td.editable
-                        cleave(type="text", v-model.number="item.amount", vnstyle="true", @change="on_amount_change(item)")
+                        cleave.text-right(type="text", v-model.number="item.amount", vnstyle="true")
                       td.editable.buttons
                         button(class="btn btn-sm btn-clean btn-icon btn-icon-md", 
                           @click="remove_detail('customer_group', i)", title="Xóa")
@@ -129,9 +129,9 @@ block main
                       td.editable 
                         model-select(model="bt.category", v-model="item.product_category", label="level1", method="get_level1") 
                       td.editable   
-                        cleave(type="text", v-model.number="item.percentage", vnstyle="true", @change="on_percentage_change(item)")
+                        cleave.text-right(type="text", v-model.number="item.percentage", vnstyle="true", @change="on_percentage_change(item)")
                       td.editable
-                        cleave(type="text", v-model.number="item.amount", vnstyle="true", @change="on_amount_change(item)")
+                        cleave.text-right(type="text", v-model.number="item.amount", vnstyle="true")
                       td.editable.buttons
                         button(class="btn btn-sm btn-clean btn-icon btn-icon-md", 
                           @click="remove_detail('category', i)", title="Xóa")
@@ -211,6 +211,7 @@ block script
                   return "Trùng key";
                 }
                 dict[key] = true;
+                item.amount = Math.floor(item.percentage * this.modal.form.amount / 100);
               }
               if (total != 100){
                 return "Chi tiết phải đủ 100%";
@@ -219,6 +220,12 @@ block script
             
           }
           return null;
+        },
+        on_target_change(){
+          let error = this.validate();
+          if (error){
+            toastr.error(error)
+          }
         },
         on_percentage_change(item){
           item.amount = Math.floor(item.percentage * this.modal.form.amount / 100);
