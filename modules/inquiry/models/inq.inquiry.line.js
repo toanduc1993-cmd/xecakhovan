@@ -34,6 +34,7 @@ class InqInquiryLine extends Model {
     async read(domains, opts){
         const records = await this._search(domains, opts);
         const Product = this.db.getModel('inq.inquiry.line.product');
+        const Attributes = this.db.getModel('product.attribute.values');
         for(let record of records){
             record._status = INQUIRY_LINE_STATUS[record.status] || {id: record.status, text: `<${record.status}>`};
             record.products = await Product.search([['line', '=', record.id]], {
@@ -43,13 +44,22 @@ class InqInquiryLine extends Model {
                     'product.manufacturer_code',
                     'product.list_price',
                     'product.catalog_page',
+                    'product.origin',
+                    'product.vat',
+                    'product.life_time',
                     'supplier.name',
+                    'price_id.docs',
+                    'price_id.notes',
+                    'price_id.has_invoice',
+                    'price_id.lead_days',
+                    'price_id.product_link',
                     'mfr.name', 'unit.display_name'],
                 joins: [
                     {to: 'product', by: 'product', as: 'product'},
                     {to: 'product.manufacturer', by: 'product.manufacturer_id', as: 'mfr'},
                     {to: 'product.supplier', by: 'supplier', as: 'supplier'},
                     {to: 'res.unit', by: 'unit', as: 'unit'},
+                    {to: 'inq.product.price', by: 'price_id', as: 'price_id'},
                 ]
             });
             for(let p of record.products){
@@ -58,6 +68,27 @@ class InqInquiryLine extends Model {
                 }else{
                     p.product_display_name = `${p.product_code}.${p.product_name}`;
                 }
+                //read product specs
+                let items = await Attributes.search([['product_id', '=', p.product]], 
+                    {includes: ['unit_id', 'attribute_id'], 
+                    fields: ['string_value', 'integer_value', 'double_value', 'unit_id.id', 'attribute_id.id',
+                        'unit_id.display_name', 'attribute_id.display_name', 'attribute_id.datatype']});
+                p.attributes = items.map(item => {
+                    let value = item.string_value;
+                    switch (item.attribute_id_datatype ){
+                        case "integer": value = item.integer_value; break;
+                        case "double": value = item.double_value; break;
+                    }
+                    return {
+                        attribute_id: item.attribute_id,
+                        unit_id: item.unit_id,
+                        unit_name: item.unit_id_display_name,
+                        attribute_name: item.attribute_id_display_name,
+                        datatype: item.attribute_id_datatype,
+                        value
+                    }
+                });
+                p.attributes_str = p.attributes.map(a => `${a.attribute_name}: ${a.value} ${a.unit_name}`).join('\n');
             }
         }
         return records;

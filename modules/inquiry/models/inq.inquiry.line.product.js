@@ -21,6 +21,7 @@ class InqInquiryLineProduct extends Model {
             score: {datatype: DATATYPES.FLOAT, required, label: "Match score", default: 0},
             notes: {datatype: DATATYPES.TEXT, label: "Ghi chú"},
             supplier: {datatype: DATATYPES.INTEGER, label: "Nhà cung cấp", relationship: {model: 'product.supplier'}},
+            price_id: {datatype: DATATYPES.INTEGER, label: "Price Id", relationship: {model: 'inq.product.price'}},
             approved: {datatype: DATATYPES.BOOLEAN, label: "Đạt?"},
         }, db);
 

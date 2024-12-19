@@ -1,0 +1,31 @@
+#dl_compare_specs.modal(data-backdrop='static', aria-hidden='false')
+  .modal-dialog.modal-xl
+    .modal-content
+      .modal-header
+        h5.modal-title Bảng so sánh thông số
+        button.close(type='button', data-dismiss='modal', aria-hidden='true')
+      .modal-body
+        table.table.table-striped.table-hover
+          thead.my-datatable__head
+            tr.heading(role='row')
+              th(colspan="2", width="50%") Sản phẩm hỏi hàng
+              th(colspan="2") Sản phẩm option
+          tbody
+            tr(v-if="dl_compare_specs.products")
+              td(:rowspan="dl_compare_specs.products.length+1") 
+                | Tên sản phẩm 
+                br
+                | Thông số 
+              td(:rowspan="dl_compare_specs.products.length+1") {{dl_compare_specs.customer_product_name}}
+                br  
+                | {{dl_compare_specs.specs}}
+            tr(v-for="(item, idx) in dl_compare_specs.products")
+              td 
+                | Tên sản phẩm 
+                br
+                | Thông số 
+              td {{item.product_display_name}}
+                br
+                span(v-for="a in item.attributes") {{a.attribute_name}}: {{a.value}} {{a.unit_name}} <br/>
+      .modal-footer
+        button.btn.btn-default(type='button', data-dismiss='modal', v-show="!dlprice.add") Đóng

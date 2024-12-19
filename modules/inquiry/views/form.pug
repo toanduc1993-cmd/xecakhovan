@@ -35,7 +35,7 @@ block subheader
                   i.kt-nav__link-icon.flaticon2-checkmark
                   span.kt-nav__link-text {{s.text}}
         |&nbsp;&nbsp;
-        
+
         .dropdown.dropdown-inline()
           a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
             | Actions
@@ -146,7 +146,9 @@ block main
                     v-show="is_show(item)",
                     :filters="optfilter",
                     :columns="display_columns",
-                    :index="index", @remove="line_removed(index)")
+                    :index="index", 
+                    @open-compare="open_dl_compare_specs"
+                    @remove="line_removed(index)")
             .row
               .col-4 
               .col-8
@@ -184,6 +186,7 @@ block main
   include ./dl-price
   include ./dl-product
   include ./dl-columns
+  include ./dl-compare
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   link(rel='stylesheet', href='/vendors/perfect-scrollbar/perfect-scrollbar.css')
@@ -255,6 +258,7 @@ block script
           includes: ['product', 'supplier'],
           fields: ['*', 'product.name', 'supplier.name', 'supplier.phone', 'supplier.email', 'supplier.website']
         },
+        dl_compare_specs: {},
         tmopts: {
           height: 120,
         },
@@ -319,7 +323,7 @@ block script
           })
         },
         print_category(){
-          let start = 'pu.order';
+          let start = 'inq.inquiry';
           if (this.model.owner){
             start += '.' + this.model.owner;
           }
@@ -468,6 +472,11 @@ block script
         open_dl_columns(ev){
           $('#dl_columns').modal('show');
         },
+        open_dl_compare_specs(item){
+          console.log("HIHIHI");
+          this.dl_compare_specs = item;
+          $('#dl_compare_specs').modal('show');
+        },
         open_dl_price(ev){
           this.dlprice.product = ev.product;
           this.dlprice.current = ev;
@@ -497,6 +506,7 @@ block script
           this.dlprice.current.purchase_price = price.price;
           this.dlprice.current.supplier = price.supplier;
           this.dlprice.current.supplier_name = price.supplier_name;
+          this.dlprice.current.price_id = price.id;
           $('#dl_price').modal('hide');
         },
         line_removed(idx){

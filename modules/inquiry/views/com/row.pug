@@ -23,6 +23,8 @@ script(type="text/x-template", id="tpl-inquiry-line")
         td(:rowspan="rowspan", v-show="columns[13]") {{item.pic_name}}
         td(:rowspan="rowspan", v-show="columns[14]") 
           span.kt-badge.kt-badge--inline(:class="item._status.color") {{item._status.text}}
+          br
+          a(href="javascript:;", @click="open_dl_compare_specs(item)") So sánh thông số
       template(v-if="item.edit")
         td(:rowspan="rowspan", v-show="columns[1]").editable 
           input(v-model="item.customer_product_code", @change="changed", @input="oninput")
@@ -198,6 +200,10 @@ script.
       }
     },
     methods: {
+      open_dl_compare_specs(item){
+        console.log("fire")
+        this.$emit('open-compare', this.item);
+      },
       is_show(item){
         const fields = [
           'product_display_name', 

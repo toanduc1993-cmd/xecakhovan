@@ -286,8 +286,62 @@ class InqInquiry extends Model {
                 includes: ['quote'],
                 fields: ['quote.id', 'quote.code']
             });
+            if (opts.unnest_lines){
+                let lines = [];
+                for(let l of record.lines){
+                    for(let p of l.products){
+                        lines.push(Object.assign({}, p, l));
+                    }
+                }
+                record.lines = lines;
+                console.log(lines[0]);
+            }
         }
         return records;
+    }
+
+    async get_fields(opts){
+        let fields = super.get_fields(opts);
+        if (opts.to_print){
+            fields = fields.concat([
+                {name: "lines.id", label: 'ID'},
+                {name: "lines.purchase_price", label: 'Giá mua'},
+                {name: "lines.margin", label: 'Margin'},
+                {name: "lines.select_type", label: 'Loại'},
+                {name: "lines.notes", label: ''},
+                {name: "lines.approved", label: 'Đạt'},
+                {name: "lines.product_name", label: 'Tên sản phẩm'},
+                {name: "lines.product_code", label: 'Mã sản phẩm'},
+                {name: "lines.product_manufacturer_code", label: 'Mã hàng SX'},
+                {name: "lines.product_list_price", label: 'Giá niêm yết'},
+                {name: "lines.product_catalog_page", label: 'Catalog'},
+                {name: "lines.product_origin", label: 'Xuất xứ'},
+                {name: "lines.product_vat", label: 'VAT'},
+                {name: "lines.product_life_time", label: 'Hạn sử dụng (tháng)'},
+                {name: "lines.supplier_name", label: 'Nhà cung cấp'},
+                {name: "lines.price_id_docs", label: 'Giấy tờ đi kèm'},
+                {name: "lines.price_id_notes", label: 'Tình trạng hàng hóa'},
+                {name: "lines.price_id_has_invoice", label: 'Có hóa đơn'},
+                {name: "lines.price_id_lead_days", label: 'Ngày có hàng ở kho'},
+                {name: "lines.price_id_product_link", label: 'Link sản phẩm'},
+                {name: "lines.mfr_name", label: 'Hãng sx'},
+                {name: "lines.unit_display_name", label: 'Đơn vị'},
+                {name: "lines.product_display_name", label: 'Tên sản phẩm có mã'},
+                {name: "lines.attributes_str", label: 'Thuộc tính'},
+                {name: "lines.customer_product_code", label: 'Mã sản phẩm KH'},
+                {name: "lines.customer_product_name", label: 'Tên sản phẩm KH'},
+                {name: "lines.customer_product_mfr", label: 'Nhà sản xuất KH'},
+                {name: "lines.customer_product_org", label: 'Xuất xứ KH'},
+                {name: "lines.customer_product_price", label: 'Giá Toán'},
+                {name: "lines.customer_product_unit", label: 'Đơn vị KH'},
+                {name: "lines.quantity", label: 'Số lượng'},
+                {name: "lines.specs", label: 'Thông số kt KH'},
+                {name: "lines.description", label: 'Mô tả'},
+                {name: "lines.pic_name", label: 'Phụ trách'},
+                {name: "lines._status.text", label: 'Trạng thái' },
+            ])
+        }
+        return fields;
     }
 
     /**
