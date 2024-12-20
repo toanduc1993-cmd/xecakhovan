@@ -524,7 +524,7 @@ block script
           }
 
           if (val === null || val === undefined || val === ''){
-            return '-';
+            return field.format ? '-' : '';
           }
 
           if (field.format){
