@@ -13,6 +13,8 @@ class BTReport002 extends Model {
             status: {datatype: DATATYPES.INTEGER, required: true, label: 'Trạng thái', default: 1},
             inventory: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'wh.inventory', ondelete: "CASCADE"}, label: 'Chứng từ'},
             product: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'product'}, label: 'Sản phẩm'},
+            sale_order: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'sale.order'}, label: 'Đơn hàng'},
+            purchase_id: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'pu.order'}, label: 'Đơn mua'},
             quantity: {datatype: DATATYPES.FLOAT, required: true, label: 'Số lượng dự kiến'},
             unit: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'res.unit'}, label: 'Đơn vị'},
             ship_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày chuyển hàng'},
