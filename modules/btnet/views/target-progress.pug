@@ -74,7 +74,16 @@ block main
                     td.text-right {{$fn.format.number(get_amount(item.customer_group))}}
                     td(:title="get_percent(item.customer_group, item)") 
                       .progress
-                        div.progress-bar(role="progressbar" :style="progress_style(item.customer_group, item)" aria-valuenow="25" aria-valuemin="0" aria-valuemax="100")
+                        div.progress-bar(role="progressbar" :style="progress_style(item.customer_group, item)" aria-valuemin="0" aria-valuemax="100")
+                  tr.table-warning.kt-font-bold
+                    td Tổng
+                    td 
+                    td.text-right {{$fn.format.number(sum('customer_group', 'target'))}}
+                    td.text-right {{$fn.format.number(sum('customer_group', 'actual'))}}
+                    td(:title="sum('customer_group', 'percent')") 
+                      .progress
+                        div.progress-bar(role="progressbar" :style="sum_progress_style('customer_group')" aria-valuemin="0" aria-valuemax="100")
+                  
 
       .kt-portlet(v-show="target.detail['category'].length > 0")
         .kt-portlet__head
@@ -100,6 +109,14 @@ block main
                     td(:title="get_percent(item.product_category_level1, item)") 
                       .progress
                         div.progress-bar(role="progressbar" :style="progress_style(item.product_category_level1, item)" aria-valuenow="25" aria-valuemin="0" aria-valuemax="100")
+                  tr.table-warning.kt-font-bold
+                    td Tổng
+                    td 
+                    td.text-right {{$fn.format.number(sum('category', 'target'))}}
+                    td.text-right {{$fn.format.number(sum('category', 'actual'))}}
+                    td(:title="sum('category', 'percent')") 
+                      .progress
+                        div.progress-bar(role="progressbar" :style="sum_progress_style('category')" aria-valuemin="0" aria-valuemax="100")
 
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
@@ -162,7 +179,7 @@ block script
         },
         progress_style(key, item){
           return {
-            width: this.get_percent(key, item)
+            width: this.get_percent(key, item),
           }
         },
         format_label(n){
@@ -177,6 +194,26 @@ block script
                 }
             }
             return $fn.round(n, 0);
+        },
+        sum(group, type){
+          let target = 0;
+          let actual = 0;
+          for(let item of this.target.detail[group]){
+            target += parseInt(item.amount);
+            actual += parseInt(item.actual);
+          }
+          if (type == 'target'){
+            return target;
+          }else if (type == 'actual'){
+            return actual;
+          }else{
+            return actual * 100 / target;
+          }
+        },
+        sum_progress_style(key){
+          return {
+            width: this.sum(key, 'percent') + '%',
+          }
         },
         get_customer_pie_data(){
           return this.target.detail['customer_group'].map(t => {
