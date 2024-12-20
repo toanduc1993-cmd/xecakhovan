@@ -39,7 +39,7 @@ class BTReport002 extends Model {
             purchase_value: {datatype: DATATYPES.FLOAT, label: "Giá trị mua", sql: "quantity * purchase_price"},
             purchase_value_vat: {datatype: DATATYPES.FLOAT, label: "Giá trị mua +VAT"},
             profit: {datatype: DATATYPES.FLOAT, label: "Lợi nhuận gộp", sql: "sale_value_vat - purchase_value_vat"},
-            profit_percent: {datatype: DATATYPES.FLOAT, label: "Lãi", sql: "(sale_value_vat - purchase_value_vat) / NULLIF(purchase_value_vat,0)"},
+            profit_percent: {datatype: DATATYPES.FLOAT, label: "Lãi", sql: "(sale_value_vat - purchase_value_vat) / NULLIF(sale_value_vat,0)"},
         }, db);
         this.name = "bt.report.002";
     }
