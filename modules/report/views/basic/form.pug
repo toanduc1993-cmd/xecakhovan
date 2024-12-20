@@ -437,11 +437,12 @@ block script
           return this.model._editable === true;
         },
         ds_options(){
+          let spacereg = new RegExp(/[,\s]/);
           let t = {
             fields: this.model.fields.filter(f => f.col && f.computed !== true),
             joins: this.model.joins,
-            orderBy: this.model.orderby.split(/[,\s]/).map(f => f.trim()).filter(f => f),
-            groupby: this.model.groupby.split(/[,]/).map(f => f.trim()).filter(f => f),
+            orderBy: this.model.orderby.split(spacereg).map(f => f.trim()).filter(f => f),
+            groupby: this.model.groupby.split(spacereg).map(f => f.trim()).filter(f => f),
             post_join_process: true,
             report_id: this.model.id,
             script: this.model.script,
@@ -514,15 +515,25 @@ block script
           if (!val && field.as.includes('.')){
             val = get_val(item, field.as);
           }
+          
+          if (!field.format && (
+            typeof val == 'number' ||
+            (field.func && ['count', 'sum'].includes(field.func.toLowerCase()))
+          )){
+            field.format = "number";
+          }
 
-          if (val == null || val == undefined || val == ''){
-            return '';
+          if (val === null || val === undefined){
+            val = '';
           }
 
           if (field.format){
             let [type, format] = field.format.split(':').map(r => r.trim());
             switch(type){
               case "number":
+                if (val === ''){
+                  return '-';
+                }
                 return numeral(val).format(format || '0,0[.]00');
               case "date":
                 let t = moment(val, moment.ISO_8601, true);
@@ -530,12 +541,6 @@ block script
               default: 
                 return val;
             }
-          }
-          if (field.func && ['count', 'sum'].includes(field.func.toLowerCase())){
-            return numeral(parseFloat(val)).format('0,0.00');
-          }
-          if (typeof val == "number"){
-            return numeral(val).format('0,0[.]00');
           }
           return val;
         },
