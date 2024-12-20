@@ -21,6 +21,8 @@ class BTReport001 extends Model {
         }, db);
         this.name = "bt.report.001";
     }
+    async _drop() {
+    }
     async init(){
         let text = `DROP VIEW IF EXISTS ${this.tableName};
         CREATE VIEW ${this.tableName} AS

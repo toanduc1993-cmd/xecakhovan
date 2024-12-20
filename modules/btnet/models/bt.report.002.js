@@ -1,0 +1,98 @@
+const {Model, DATATYPES} = require('template-core').models;
+const auth = require('../auth');
+const moment = require('moment');
+const required = true;
+
+/**
+ * Bao cao doanh thu tong hop.
+ */
+class BTReport002 extends Model {
+    constructor(db){
+        super("vw_bt_report_002", {
+            id: {pk: true, datatype: "serial", label: 'ID'},
+            status: {datatype: DATATYPES.INTEGER, required: true, label: 'Trạng thái', default: 1},
+            inventory: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'wh.inventory', ondelete: "CASCADE"}, label: 'Chứng từ'},
+            product: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'product'}, label: 'Sản phẩm'},
+            quantity: {datatype: DATATYPES.FLOAT, required: true, label: 'Số lượng dự kiến'},
+            unit: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'res.unit'}, label: 'Đơn vị'},
+            ship_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày chuyển hàng'},
+            receive_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày nhận'},
+            expired_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Hạn sử dụng'},
+            mfg_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày sản xuất'},
+            location: {datatype: DATATYPES.INTEGER, relationship: {model: 'wh.location'}, label: 'Vị trí'}, //vi tri den
+            loc_from: {datatype: DATATYPES.INTEGER, relationship: {model: 'wh.location'}, label: 'Vị trí (đi)'}, //vi tri di
+            owner: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'wh.storer'}, label: 'Chủ hàng'},
+            discount: {datatype: DATATYPES.FLOAT, label: 'Chiết khẩu'},
+            discount_rate: {datatype: DATATYPES.PERCENT, label: 'Chiết khấu (%)'},
+            vat: {datatype: DATATYPES.PERCENT, label: 'VAT', default: 0},
+            order_line_id: {datatype: DATATYPES.INTEGER, label: 'Order Line'},
+            issue_code: {datatype: DATATYPES.SMALLINT, label: 'Mã vụ việc', default: 0},
+            supplier: {datatype: DATATYPES.INTEGER, label: "Nhà cung cấp", relationship: {model: 'product.supplier'}},
+            sale_price: {datatype: DATATYPES.FLOAT, required: true, label: 'Giá'}, //gia 1 don vi co ban
+            sale_value: {datatype: DATATYPES.FLOAT, label: "Giá trị", sql: "quantity * price"},
+            sale_value_vat: {datatype: DATATYPES.FLOAT, label: "Lợi nhuận gộp"},
+            purchase_price: {datatype: DATATYPES.FLOAT, label: "Giá mua"},
+            purchase_value: {datatype: DATATYPES.FLOAT, label: "Giá trị mua"},
+            purchase_value_vat: {datatype: DATATYPES.FLOAT, label: "Giá trị mua +VAT"},
+            profit: {datatype: DATATYPES.FLOAT, label: "Lợi nhuận gộp", sql: "sale_value_vat - purchase_value_vat"},
+            profit_percent: {datatype: DATATYPES.FLOAT, label: "Lãi", sql: "(sale_value_vat - purchase_value_vat) / purchase_value_vat"},
+        }, db);
+        this.name = "bt.report.002";
+    }
+    async _drop() {
+    }
+    async init(){
+        let text = `DROP VIEW IF EXISTS ${this.tableName};
+        CREATE VIEW ${this.tableName} AS
+        SELECT
+            t1.id,
+            t1.status,
+            t1.inventory,
+            t1.product,
+            t1.unit,
+            t1.ship_date,
+            t1.receive_date,
+            t1.expired_date,
+            t1.mfg_date,
+            t1.location,
+            t1.loc_from,
+            t1.owner,
+            t1.price,
+            t1.discount,
+            t1.discount_rate,
+            t1.order_line_id,
+            t1.issue_code,
+            t1.quantity * t2.quantity / t1.qty_base as quantity,
+            t4.supplier,
+            t6.id as sale_order,
+            t7.price as sale_price,
+            t7.vat as vat,
+            t8.price as purchase_price,
+            t8.order_id as purchase_id,
+            (t1.quantity * t2.quantity / t1.qty_base) * t7.price * (1 + t7.vat / 100) as sale_value_vat,
+            (t1.quantity * t2.quantity / t1.qty_base) * t8.price * (1 + t8.vat / 100) as purchase_value_vat
+        FROM wh_inventory_line t1
+        JOIN wh_inventory_line_out t2 ON t1.id = t2.line 
+        JOIN wh_inventory_line t3 ON t2.line_source = t3.id
+        JOIN wh_inventory t4 on t3.inventory = t4.id
+        JOIN sale_liability t5 ON t1.inventory = t5.inventory
+        JOIN sale_order t6 ON t5.sale_order = t6.id
+        JOIN sale_order_line t7 ON t1.order_line_id = t7.id
+        JOIN pu_order_line t8 ON t3.order_line_id = t8.id
+        `
+        //20 là xuất bán
+        return this.pool.query(text);
+    }
+    async sync(){
+        return this.init();
+    }
+    async write(args, options){}
+
+    permissions(){
+        return {
+            read: auth.VIEW.id,
+        }
+    }
+}
+
+module.exports = BTReport002;
