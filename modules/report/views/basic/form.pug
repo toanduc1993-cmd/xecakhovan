@@ -523,17 +523,14 @@ block script
             field.format = "number";
           }
 
-          if (val === null || val === undefined){
-            val = '';
+          if (val === null || val === undefined || val === ''){
+            return '-';
           }
 
           if (field.format){
             let [type, format] = field.format.split(':').map(r => r.trim());
             switch(type){
               case "number":
-                if (val === ''){
-                  return '-';
-                }
                 return numeral(val).format(format || '0,0[.]00');
               case "date":
                 let t = moment(val, moment.ISO_8601, true);
