@@ -78,7 +78,9 @@ function get(opts) {
             }else{
                 view = `${opts.folder}/${opts.file}`;
             }
-            res.render(`btnet:${view}`, Object.assign({}, req.params));
+            res.render(`btnet:${view}`, Object.assign({}, req.params, {
+                is_manager: req.allowTo(p.MANAGE)
+            }));
         } catch (error) {
             next(error);
         }

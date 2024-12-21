@@ -20,7 +20,7 @@ block subheader
 
 block main
   .row(v-cloak) 
-    .col-md-4
+    .col
       .kt-portlet(v-show="target.detail['customer_group'].length > 0")
         .kt-portlet__head
           .kt-portlet__head-label
@@ -29,26 +29,27 @@ block main
           .kt-section
             .kt-section__content
               div.text-center(style="height: 200px")
-                h3.display-1(:title="$fn.format.number(progress.total)") {{format_label(progress.total)}}
+                h3.display-1(:title="$fn.format.number(progress.total)") {{$fn.format.number(progress.total)}}
                 h3(class="kt-font-success") {{$fn.round(progress.total * 100 / target.amount, 1)}}%
-    .col-md-4
-      .kt-portlet(v-show="target.detail['customer_group'].length > 0")
-        .kt-portlet__head
-          .kt-portlet__head-label
-            h3.kt-portlet__head-title Tỉ tệ theo nhóm khách hàng 
-        .kt-portlet__body
-          .kt-section
-            .kt-section__content
-              chart-pie(:getdata="get_customer_pie_data", :config="pieconfig", style="height: 200px")
-    .col-md-4
-      .kt-portlet(v-show="target.detail['customer_group'].length > 0")
-        .kt-portlet__head
-          .kt-portlet__head-label
-            h3.kt-portlet__head-title Tỉ lệ theo ngành hàng
-        .kt-portlet__body
-          .kt-section
-            .kt-section__content
-              chart-pie(:getdata="get_category_pie_data", :config="pieconfig", style="height: 200px")
+    if is_manager
+      .col-md-4
+        .kt-portlet(v-show="target.detail['customer_group'].length > 0")
+          .kt-portlet__head
+            .kt-portlet__head-label
+              h3.kt-portlet__head-title Tỉ tệ theo nhóm khách hàng 
+          .kt-portlet__body
+            .kt-section
+              .kt-section__content
+                chart-pie(:getdata="get_customer_pie_data", :config="pieconfig", style="height: 200px")
+      .col-md-4
+        .kt-portlet(v-show="target.detail['customer_group'].length > 0")
+          .kt-portlet__head
+            .kt-portlet__head-label
+              h3.kt-portlet__head-title Tỉ lệ theo ngành hàng
+          .kt-portlet__body
+            .kt-section
+              .kt-section__content
+                chart-pie(:getdata="get_category_pie_data", :config="pieconfig", style="height: 200px")
   .row(v-cloak) 
     .col-md-12
       .kt-portlet(v-show="target.detail['customer_group'].length > 0")
@@ -184,9 +185,9 @@ block script
         },
         format_label(n){
             let steps = [
-                [1e12, "T"],
-                [1e9, "B"],
-                [1e6, "M"],
+                [1e12, "Nghìn tỷ"],
+                [1e9, "Tỷ"],
+                [1e6, "Triệu"],
             ];
             for (let step of steps) {
                 if (n >= step[0]) {
