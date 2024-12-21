@@ -407,6 +407,7 @@ ctrl.exportFile = async function(req, res, next){
     try {
         req.required(_actions.VIEW);
         let data = req.body;
+        const client_options = data.options || {};
         const Report = req.db.getModel('rp.basic', {user: req.user});
         let report;
         if (data.options.report_id){
@@ -425,6 +426,17 @@ ctrl.exportFile = async function(req, res, next){
             }
             if (options.groupby.length < 1){
                 delete options.groupby;
+            }
+            //User vẫn được phép thay đổi groupby, orderby và các trường dữ liệu nằm
+            //trong danh sách các trường đã được định nghĩa.
+            if (client_options.groupby){
+                options.groupby = client_options.groupby;
+            }
+            if (client_options.orderBy){
+                options.orderBy = client_options.orderBy;
+            }
+            if (client_options.fields){
+                options.fields = report.fields.filter(f => client_options.fields.find(ff => ff.col == f.col));
             }
             data.options = Object.assign({}, report.read_options, options);
         }
