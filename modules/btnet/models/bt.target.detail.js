@@ -12,6 +12,7 @@ class BtnetTargetDetail extends Model {
             detail_group: {datatype: DATATYPES.STRING, required, label: "Nhóm chỉ tiêu"},
             customer_group: {datatype: DATATYPES.INTEGER, label: "Nhóm khách hàng", relationship: {model: "sale.customer.group"}},
             product_category: {datatype: DATATYPES.INTEGER, label: "Danh mục sản phẩm", relationship: {model: "bt.category"}},
+            product: {datatype: DATATYPES.INTEGER, label: "Sản phẩm", relationship: {model: "product"}},
             amount: {datatype: DATATYPES.BIGINT, label: "Giá trị", required},
             percentage: {datatype: DATATYPES.PERCENT, label: "Tỉ trọng", required},
         }, db);

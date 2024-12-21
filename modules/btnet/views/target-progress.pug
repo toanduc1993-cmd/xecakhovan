@@ -118,6 +118,38 @@ block main
                     td(:title="sum('category', 'percent')") 
                       .progress
                         div.progress-bar(role="progressbar" :style="sum_progress_style('category')" aria-valuemin="0" aria-valuemax="100")
+      .kt-portlet(v-show="target.detail['product'].length > 0")
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Chi tiết theo sản phẩm
+        .kt-portlet__body
+          .kt-section
+            .kt-section__content                  
+              table.table.table-striped.table-hover
+                thead.my-datatable__head
+                  tr.heading(role='row')
+                    th Sản phẩm
+                    th Tỉ trọng
+                    th.text-right Giá trị 
+                    th.text-right Đạt 
+                    th %
+                tbody
+                  tr(v-for="item, i in target.detail['product']")
+                    td {{item.product_name}}
+                    td {{item.percentage}}%   
+                    td.text-right {{$fn.format.number(item.amount)}}
+                    td.text-right {{$fn.format.number(get_amount(item.product))}}
+                    td(:title="get_percent(item.product, item)") 
+                      .progress
+                        div.progress-bar(role="progressbar" :style="progress_style(item.product, item)" aria-valuenow="25" aria-valuemin="0" aria-valuemax="100")
+                  tr.table-warning.kt-font-bold
+                    td Tổng
+                    td 
+                    td.text-right {{$fn.format.number(sum('product', 'target'))}}
+                    td.text-right {{$fn.format.number(sum('product', 'actual'))}}
+                    td(:title="sum('product', 'percent')") 
+                      .progress
+                        div.progress-bar(role="progressbar" :style="sum_progress_style('product')" aria-valuemin="0" aria-valuemax="100")
 
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
@@ -255,11 +287,15 @@ block script
               if (!progress[row.customer_group]){
                 progress[row.customer_group] = 0;
               }
+              if (!progress[row.product]){
+                progress[row.product] = 0;
+              }
               progress[row.product_category] += row.amount;
               progress[row.customer_group] += row.amount;
+              progress[row.product] += row.amount;
               progress.total += row.amount;
             }
-            for(let g of ['category', 'customer_group']){
+            for(let g of ['category', 'customer_group', 'product']){
               for(let item of this.target.detail[g]){
                 if (item[g]){
                   item.actual = progress[item[g]] || 0;
