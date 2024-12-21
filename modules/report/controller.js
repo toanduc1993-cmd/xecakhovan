@@ -118,23 +118,42 @@ function pivot(data, report){
         }
     }
     build(0, null);
-
+    
     let repeat = headers[0].length;
     for(let i=1; i<headers.length; i++){
         let start = headers[i].splice(0)
         for(let r=0; r<repeat; r++){
-            headers[i] = headers[i].concat(start);
+            headers[i] = headers[i].concat(JSON.parse(JSON.stringify(start)));
         }
         repeat = headers[i].length;
     }
+    for(let i=0; i<headers.length; i++){
+        let span_expand = keys.length / headers[i].length;
+        for(let j=0; j<headers[i].length; j++){
+            if (j==0){
+                headers[i][j].colspan += (span_expand - 1);
+            }else{
+                headers[i][j].colspan += span_expand;
+            }
+        }
+    }
     let values = [];
-    for(let k of keys){
+    for(let i=0; i<keys.length; i++){
+        let k = keys[i];
         for(let v of pivot.values){
             let f = report.fields.find(c => c.as == v);
             values.push({
                 label: f.label, 
                 format: f.format,
                 as: k+v,
+                colspan: 1, rowspan: 1
+            });
+        }
+        if (pivot.calculate && i > 0){
+            values.push({
+                label: pivot.calculate.label,
+                format: pivot.calculate.format || 'number:0[.]0',
+                as: k+pivot.calculate.type,
                 colspan: 1, rowspan: 1
             });
         }
@@ -174,6 +193,16 @@ function pivot(data, report){
         }
         items_.push(sub);
         items = items_;
+    }
+    if(pivot.calculate){
+        for(let item of items){
+            for(let i=1; i<keys.length; i++){
+                let base = item[keys[i-1]+pivot.calculate.value];
+                if (base != 0){
+                    item[keys[i]+pivot.calculate.type] = (item[keys[i]+pivot.calculate.value] - base) / base
+                }
+            }
+        }
     }
     total[pivot.columns[0]] = 'Tổng';
 
@@ -339,6 +368,7 @@ ctrl.getData = async function(req, res, next){
                     libs: {
                         moment,
                     },
+                    report,
                     dates: client_options.meta && client_options.meta.dates ? client_options.meta.dates : {},
                 }));
             } catch (error) {
