@@ -122,18 +122,33 @@ async function print(model, data, prepare) {
                     cells.copyRows(cells, row + offset, row + offset + i, 1);
                 }
                 for (let item of value) {
-                    for (let col of def.cols) {
-                        if (col.length < 2) continue;
-                        item['$index'] = index + 1;
-                        let col_val = parseValue(item, col[1]);
-                        if (col_val instanceof Date) {
-                            col_val = moment(col_val).format('DD/MM/YYYY');
+                    if (def.cols){
+                        for (let col of def.cols) {
+                            if (col.length < 2) continue;
+                            item['$index'] = index + 1;
+                            let col_val = parseValue(item, col[1]);
+                            if (col_val instanceof Date) {
+                                col_val = moment(col_val).format('DD/MM/YYYY');
+                            }
+                            if (col_val !== undefined && col_val != null) {
+                                if (typeof col[0] === 'number') {
+                                    cells.get(row + offset + index, col[0]).putValue(col_val);
+                                } else {
+                                    cells.get(`${col[0]}${row + offset + index + 1}`).putValue(col_val);
+                                }
+                            }
                         }
-                        if (col_val !== undefined && col_val != null) {
-                            if (typeof col[0] === 'number') {
-                                cells.get(row + offset + index, col[0]).putValue(col_val);
-                            } else {
-                                cells.get(`${col[0]}${row + offset + index + 1}`).putValue(col_val);
+                    }else if (model.item_columns){
+                        //Hiện thị toàn bộ các trường theo thứ tự như trong báo cáo webview.
+                        //Áp dụng cho báo cáo pivot vì cố lượng các cột không biết trước.
+                        for (let i=0; i<model.item_columns.length; i++){
+                            let c = model.item_columns[i];
+                            let col_val = parseValue(item, c.col);
+                            if (col_val instanceof Date) {
+                                col_val = moment(col_val).format('DD/MM/YYYY');
+                            }
+                            if (col_val !== undefined && col_val != null) {
+                                cells.get(row + offset + index, col + i).putValue(col_val);
                             }
                         }
                     }

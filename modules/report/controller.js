@@ -146,7 +146,8 @@ function pivot(data, report){
                 label: f.label, 
                 format: f.format,
                 as: k+v,
-                colspan: 1, rowspan: 1
+                colspan: 1, rowspan: 1,
+                key: k
             });
         }
         if (pivot.calculate && i > 0){
@@ -216,6 +217,7 @@ function pivot(data, report){
         let f = report.fields.find(ff => ff.as == c);
         return {
             as: c,
+            label: f.label,
             format: f.format,
         };
     })
@@ -482,17 +484,22 @@ ctrl.exportFile = async function(req, res, next){
                 console.log(error)
             }
         }
-
+        let columns = data.columns;
         if (report && report.meta && report.meta.pivot){
             const pi = pivot(items, report);
             items = pi.data;
+            //columns = pi.meta.columns;
+            columns = pi.meta.columns.map(c => {
+                return {
+                    label: c.key ? c.key + ';' + c.label : (c.label || c.as),
+                    col: c.as
+                }
+            });
         }
-
         if (data.format && data.format != 'csv'){
             const Print = req.db.getModel("res.printable", {user: {admin: true}});
             let filename = report.name;
             res.setHeader('x-filename', encodeURIComponent(`${filename}-${moment().unix()}`));
-            let columns = data.columns;
             if (!columns){
                 columns = report.fields.filter(f => f.order > 0).map(f => {
                     return {
@@ -523,7 +530,7 @@ ctrl.exportFile = async function(req, res, next){
                         }
                     }
                 }
-
+                template.item_columns = columns;
                 if (typeof Model["search_meta"] == 'function'){
                     meta = await Model.search_meta(data.domains, data.options);
                 }
