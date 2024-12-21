@@ -438,10 +438,34 @@ ctrl.exportFile = async function(req, res, next){
         if (report && report.script){
             try {
                 async function call_model(model, method, args){
-                    let res = await req.db.call_model_method(model, method, args);
-                    return res;
+                    try {
+                        return req.db.call_model_method(model, method, args);    
+                    } catch (error) {
+                        return null;
+                    }
                 }
-                await vm.runInContext(report.script, vm.createContext({rows: items, app: {call_model}}));
+                let start_date, end_date;
+                if (report.timestamp){
+                    let ds = data.domains.find(d => d[0] == report.timestamp && d[1] == '>=');
+                    if (ds){
+                        start_date = ds[2];
+                    }
+                    ds = data.domains.find(d => d[0] == report.timestamp && d[1] == '<=');
+                    if (ds){
+                        end_date = ds[2];
+                    }
+                }
+                await vm.runInContext(report.script, vm.createContext({
+                    rows: items, 
+                    app: {
+                        call_model,
+                    },
+                    libs: {
+                        moment,
+                    },
+                    report,
+                    dates: client_options.meta && client_options.meta.dates ? client_options.meta.dates : {},
+                }));
             } catch (error) {
                 console.log(error)
             }
