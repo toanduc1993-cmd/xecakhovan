@@ -29,7 +29,7 @@ block main
           .kt-section
             .kt-section__content
               div.text-center(style="height: 200px")
-                h3.display-1(:title="$fn.format.number(progress.total)") {{$fn.format.number(progress.total)}}
+                h3.display-1(:title="$fn.format.number(progress.total)") {{$fn.format.number(progress.total, "0,0")}}
                 h3(class="kt-font-success") {{$fn.round(progress.total * 100 / target.amount, 1)}}%
     if is_manager
       .col-md-4
