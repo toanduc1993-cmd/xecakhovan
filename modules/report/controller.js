@@ -203,6 +203,12 @@ function pivot(data, report){
                 }
             }
         }
+        for(let i=1; i<keys.length; i++){
+            let base = total[keys[i-1]+pivot.calculate.value];
+            if (base != 0){
+                total[keys[i]+pivot.calculate.type] = (total[keys[i]+pivot.calculate.value] - base) / base
+            }
+        }
     }
     total[pivot.columns[0]] = 'Tổng';
 
