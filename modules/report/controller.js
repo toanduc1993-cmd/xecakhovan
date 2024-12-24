@@ -118,23 +118,43 @@ function pivot(data, report){
         }
     }
     build(0, null);
-
+    
     let repeat = headers[0].length;
     for(let i=1; i<headers.length; i++){
         let start = headers[i].splice(0)
         for(let r=0; r<repeat; r++){
-            headers[i] = headers[i].concat(start);
+            headers[i] = headers[i].concat(JSON.parse(JSON.stringify(start)));
         }
         repeat = headers[i].length;
     }
+    for(let i=0; i<headers.length; i++){
+        let span_expand = keys.length / headers[i].length;
+        for(let j=0; j<headers[i].length; j++){
+            if (j==0){
+                headers[i][j].colspan += (span_expand - 1);
+            }else{
+                headers[i][j].colspan += span_expand;
+            }
+        }
+    }
     let values = [];
-    for(let k of keys){
+    for(let i=0; i<keys.length; i++){
+        let k = keys[i];
         for(let v of pivot.values){
             let f = report.fields.find(c => c.as == v);
             values.push({
                 label: f.label, 
                 format: f.format,
                 as: k+v,
+                colspan: 1, rowspan: 1,
+                key: k
+            });
+        }
+        if (pivot.calculate && i > 0){
+            values.push({
+                label: pivot.calculate.label,
+                format: pivot.calculate.format || 'number:0[.]0',
+                as: k+pivot.calculate.type,
                 colspan: 1, rowspan: 1
             });
         }
@@ -175,12 +195,29 @@ function pivot(data, report){
         items_.push(sub);
         items = items_;
     }
+    if(pivot.calculate){
+        for(let item of items){
+            for(let i=1; i<keys.length; i++){
+                let base = item[keys[i-1]+pivot.calculate.value];
+                if (base != 0){
+                    item[keys[i]+pivot.calculate.type] = (item[keys[i]+pivot.calculate.value] - base) / base
+                }
+            }
+        }
+        for(let i=1; i<keys.length; i++){
+            let base = total[keys[i-1]+pivot.calculate.value];
+            if (base != 0){
+                total[keys[i]+pivot.calculate.type] = (total[keys[i]+pivot.calculate.value] - base) / base
+            }
+        }
+    }
     total[pivot.columns[0]] = 'Tổng';
 
     const cols = pivot.columns.map(c => {
         let f = report.fields.find(ff => ff.as == c);
         return {
             as: c,
+            label: f.label,
             format: f.format,
         };
     })
@@ -339,6 +376,7 @@ ctrl.getData = async function(req, res, next){
                     libs: {
                         moment,
                     },
+                    report,
                     dates: client_options.meta && client_options.meta.dates ? client_options.meta.dates : {},
                 }));
             } catch (error) {
@@ -371,6 +409,7 @@ ctrl.exportFile = async function(req, res, next){
     try {
         req.required(_actions.VIEW);
         let data = req.body;
+        const client_options = data.options || {};
         const Report = req.db.getModel('rp.basic', {user: req.user});
         let report;
         if (data.options.report_id){
@@ -390,6 +429,17 @@ ctrl.exportFile = async function(req, res, next){
             if (options.groupby.length < 1){
                 delete options.groupby;
             }
+            //User vẫn được phép thay đổi groupby, orderby và các trường dữ liệu nằm
+            //trong danh sách các trường đã được định nghĩa.
+            if (client_options.groupby){
+                options.groupby = client_options.groupby;
+            }
+            if (client_options.orderBy){
+                options.orderBy = client_options.orderBy;
+            }
+            if (client_options.fields){
+                options.fields = report.fields.filter(f => client_options.fields.find(ff => ff.col == f.col));
+            }
             data.options = Object.assign({}, report.read_options, options);
         }
         const Model = req.db.getModel(data.model, {user: {admin: true}});
@@ -402,25 +452,54 @@ ctrl.exportFile = async function(req, res, next){
         if (report && report.script){
             try {
                 async function call_model(model, method, args){
-                    let res = await req.db.call_model_method(model, method, args);
-                    return res;
+                    try {
+                        return req.db.call_model_method(model, method, args);    
+                    } catch (error) {
+                        return null;
+                    }
                 }
-                await vm.runInContext(report.script, vm.createContext({rows: items, app: {call_model}}));
+                let start_date, end_date;
+                if (report.timestamp){
+                    let ds = data.domains.find(d => d[0] == report.timestamp && d[1] == '>=');
+                    if (ds){
+                        start_date = ds[2];
+                    }
+                    ds = data.domains.find(d => d[0] == report.timestamp && d[1] == '<=');
+                    if (ds){
+                        end_date = ds[2];
+                    }
+                }
+                await vm.runInContext(report.script, vm.createContext({
+                    rows: items, 
+                    app: {
+                        call_model,
+                    },
+                    libs: {
+                        moment,
+                    },
+                    report,
+                    dates: client_options.meta && client_options.meta.dates ? client_options.meta.dates : {},
+                }));
             } catch (error) {
                 console.log(error)
             }
         }
-
+        let columns = data.columns;
         if (report && report.meta && report.meta.pivot){
             const pi = pivot(items, report);
             items = pi.data;
+            //columns = pi.meta.columns;
+            columns = pi.meta.columns.map(c => {
+                return {
+                    label: c.key ? c.key + ';' + c.label : (c.label || c.as),
+                    col: c.as
+                }
+            });
         }
-
         if (data.format && data.format != 'csv'){
             const Print = req.db.getModel("res.printable", {user: {admin: true}});
             let filename = report.name;
             res.setHeader('x-filename', encodeURIComponent(`${filename}-${moment().unix()}`));
-            let columns = data.columns;
             if (!columns){
                 columns = report.fields.filter(f => f.order > 0).map(f => {
                     return {
@@ -451,7 +530,7 @@ ctrl.exportFile = async function(req, res, next){
                         }
                     }
                 }
-
+                template.item_columns = columns;
                 if (typeof Model["search_meta"] == 'function'){
                     meta = await Model.search_meta(data.domains, data.options);
                 }

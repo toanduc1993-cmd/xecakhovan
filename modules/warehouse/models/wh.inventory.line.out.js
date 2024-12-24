@@ -8,7 +8,8 @@ class WhInventoryLineOut extends Model {
         super("wh_inventory_line_out", {
             line_source: {pk: true, datatype: DATATYPES.INTEGER},
             line: {pk: true, datatype: DATATYPES.INTEGER},
-            quantity: {datatype: DATATYPES.FLOAT, required: true, label: 'Số lượng'}
+            //số lượng theo đơn vi tính cơ bản
+            quantity: {datatype: DATATYPES.FLOAT, required: true, label: 'Số lượng cơ bản'} 
         }, db);
     }
     async write(args, opts){

@@ -437,11 +437,12 @@ block script
           return this.model._editable === true;
         },
         ds_options(){
+          let spacereg = new RegExp(/[,\s]/);
           let t = {
             fields: this.model.fields.filter(f => f.col && f.computed !== true),
             joins: this.model.joins,
-            orderBy: this.model.orderby.split(/[,\s]/).map(f => f.trim()).filter(f => f),
-            groupby: this.model.groupby.split(/[,]/).map(f => f.trim()).filter(f => f),
+            orderBy: this.model.orderby.split(spacereg).map(f => f.trim()).filter(f => f),
+            groupby: this.model.groupby.split(spacereg).map(f => f.trim()).filter(f => f),
             post_join_process: true,
             report_id: this.model.id,
             script: this.model.script,
@@ -484,6 +485,43 @@ block script
         })
       },
       methods: {
+        to_excel(){
+          /**
+          * Xuất excel từ html table.
+          * Dùng cho trường hợp có pivot. Khi có pivot thì đã sử dụng client_paging. Toàn bộ data đã tải về 
+          * Ngoài ra, do các cột không biết trước, sinh file excel quá khó.
+          */
+          var uri = 'data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,'
+            , template = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40"><head><!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>{worksheet}</x:Name><x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]--><meta http-equiv="content-type" content="text/plain; charset=UTF-8"/></head><body><table>{table}</table></body></html>'
+            , base64 = function(s) { return window.btoa(unescape(encodeURIComponent(s))) }
+            , format = function(s, c) { return s.replace(/{(\w+)}/g, function(m, p) { return c[p]; }) }
+          var header = document.getElementsByClassName('my-datatable__head')[0].innerHTML;
+          var table = '<thead>' + header + '</thead><tbody>';
+          const value = function(item, field){
+            const val = item[field.as];
+            if (val === null || val === undefined){
+              return '';
+            }
+            return val;
+          }
+          for(let item of this.$refs.datasource.items){
+            table += '<tr>';
+            for(let td of this.$refs.datasource.meta.columns){
+              table += '<td>' + value(item, td) + '</td>'
+            }
+            table += '</tr>\n';
+          }
+          if (this.$refs.datasource.meta.summary){
+            table += '<tr>';
+            for(let td of this.$refs.datasource.meta.columns){
+              table += '<td>' + value(this.$refs.datasource.meta.summary, td) + '</td>'
+            }
+            table += '</tr>\n';
+          }
+          table += '</tbody>';
+          var ctx = {worksheet: 'Worksheet', table}
+          window.location.href = uri + base64(format(template, ctx));
+        },
         do_drill(field, row){
           this.drill = Object.assign({
             key: field.col,
@@ -514,9 +552,16 @@ block script
           if (!val && field.as.includes('.')){
             val = get_val(item, field.as);
           }
+          
+          if (!field.format && (
+            typeof val == 'number' ||
+            (field.func && ['count', 'sum'].includes(field.func.toLowerCase()))
+          )){
+            field.format = "number";
+          }
 
-          if (val == null || val == undefined || val == ''){
-            return '';
+          if (val === null || val === undefined || val === ''){
+            return field.format ? '-' : '';
           }
 
           if (field.format){
@@ -530,12 +575,6 @@ block script
               default: 
                 return val;
             }
-          }
-          if (field.func && ['count', 'sum'].includes(field.func.toLowerCase())){
-            return numeral(parseFloat(val)).format('0,0.00');
-          }
-          if (typeof val == "number"){
-            return numeral(val).format('0,0[.]00');
           }
           return val;
         },
@@ -603,6 +642,9 @@ block script
           this.model.fields.sort((a, b) => a.order - b.order);
         },
         export_excel(template, format='excel'){
+          if (!template && this.model.meta.pivot){
+            return this.to_excel();
+          }
           let vm = this;
           if (vm.busy) return;
           if (!template){

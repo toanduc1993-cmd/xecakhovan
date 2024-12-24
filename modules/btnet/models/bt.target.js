@@ -6,7 +6,7 @@ const required = true;
 const moment = require('moment');
 const { round } = require('template-core/lib/utils');
 
-const DETAIL_GROUPS = ['category', 'customer_group'];
+const DETAIL_GROUPS = ['category', 'customer_group', 'product'];
 
 class BtnetTarget extends Model {
     constructor(db){
@@ -73,8 +73,8 @@ class BtnetTarget extends Model {
         for(let r of records){
             const Detail = this.db.getModel('bt.target.detail');
             const detail = await Detail.search([['target', '=', r.id]], {
-                includes: ['product_category', 'customer_group'],
-                fields: ['*', 'product_category.level1', 'customer_group.name']
+                includes: ['product_category', 'customer_group', 'product'],
+                fields: ['*', 'product_category.level1', 'customer_group.name', 'product.name', 'product.code']
             });
             r.detail = {};
             for(let g of DETAIL_GROUPS){

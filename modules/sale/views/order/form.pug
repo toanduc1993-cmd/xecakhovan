@@ -593,6 +593,7 @@ block script
   script(src="/vendors/perfect-scrollbar/perfect-scrollbar.min.js")
   script(src="/themes/metronic/app/components.js")
   script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script(src="/vendors/onscan/onscan.min.js")
   include ./com-receivable
   include ./com-payment
   include ./com-cancel-request
@@ -736,7 +737,6 @@ block script
           this.item.price = $fn.round(this.item.base_price * p.unit_factor, 4);
           this.item.unit = p.default_uom;
           this.unit = { factor: p.unit_factor, rate: p.unit_rate };
-          console.log('product change', p)
           if (this.onproductchange){
             this.onproductchange(p);
           }
@@ -1010,8 +1010,61 @@ block script
         }
         new PerfectScrollbar('.scrollbar');
         //this.check();
+        var vm = this;
+        onScan.attachTo(document, {
+          onScanError: function(e){
+          },
+          onScan: function(code, q){
+            vm.on_barcode_scan(code, q);
+          }
+        });
       },
       methods: {
+        on_barcode_scan(code, qty){
+          let vm = this;
+          this.execute('sale.price', 'products', [[['barcode', '=', code]], {
+            sale_price: vm.model.sale_price, 
+            owner: vm.model.owner, 
+            limit: 2
+          }]).then(res => {
+            if (res.body.ok && res.body.result[0]){
+              var product = res.body.result[0];
+              var added = false;
+              for(var i=0; i<vm.model.lines.length; i++){
+                var line = vm.model.lines[i];
+                if (line.product == product.id && line.status == 1){
+                  line.quantity += qty;
+                  added = true;
+                  break;
+                }
+              }
+              if (!added){
+                let base_price = product.price || product.list_price;
+                vm.model.lines.push({
+                  product: product.id,
+                  quantity: qty, 
+                  product_code: product.code,
+                  product_name: product.name,
+                  vat: product.vat,
+                  base_price,
+                  price: $fn.round(base_price * product.unit_factor, 4),
+                  unit: product.default_uom,
+                  selected: false,  
+                  discount: 0, 
+                  discount_rate: 0, 
+                  status: 1, 
+                  issue_code: 0, 
+                  promotion_status: 0, 
+                  edit: true, 
+                  meta: {packing_code: ''}});
+              }
+            }else{
+              toastr.error('Không tìm thấy sản phẩm');
+            }
+          }).catch(res => {
+            toastr.error('Không tìm thấy sản phẩm');
+          })
+        },
         edit(item){
           item.edit = true
         },

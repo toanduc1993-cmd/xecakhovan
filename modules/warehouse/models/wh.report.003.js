@@ -41,11 +41,29 @@ class WhReport extends Model {
         }, db);
         this.name = 'wh.report.003';
     }
+    async _drop(){}
     async init(){
         const view_sql = `DROP VIEW IF EXISTS wh_report_003;
         CREATE VIEW wh_report_003 AS
         SELECT
-            t1.*,
+            t1.id,
+            t1.status,
+            t1.inventory,
+            t1.product,
+            t1.unit,
+            t1.ship_date,
+            t1.receive_date,
+            t1.expired_date,
+            t1.mfg_date,
+            t1.location,
+            t1.loc_from,
+            t1.owner,
+            t1.price,
+            t1.discount,
+            t1.discount_rate,
+            t1.order_line_id,
+            t1.issue_code,
+            t1.quantity * t2.quantity / t1.qty_base as quantity,
             t4.supplier
         FROM wh_inventory_line t1
         JOIN wh_inventory_line_out t2 ON t1.id = t2.line 

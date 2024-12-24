@@ -136,6 +136,27 @@ block main
                         button(class="btn btn-sm btn-clean btn-icon btn-icon-md", 
                           @click="remove_detail('category', i)", title="Xóa")
                             i.la.la-trash
+                h3 Chi tiết theo sản phẩm 
+                button.btn.btn-success.btn-sm(@click="add('product')") Thêm
+                table.table.table-striped.table-hover
+                  thead.my-datatable__head
+                    tr.heading(role='row')
+                      th Sản phẩm
+                      th Tỉ trọng (%)
+                      th.text-right Giá trị 
+                      th 
+                  tbody
+                    tr(v-for="item, i in modal.form.detail['product']")
+                      td.editable 
+                        model-search(model="product", v-model="item.product", label="display_name") 
+                      td.editable   
+                        cleave.text-right(type="text", v-model.number="item.percentage", vnstyle="true", @change="on_percentage_change(item)")
+                      td.editable
+                        cleave.text-right(type="text", v-model.number="item.amount", vnstyle="true")
+                      td.editable.buttons
+                        button(class="btn btn-sm btn-clean btn-icon btn-icon-md", 
+                          @click="remove_detail('product', i)", title="Xóa")
+                            i.la.la-trash
 
           .modal-footer
             button.btn.btn-default(type='button', data-dismiss='modal') Đóng
@@ -199,14 +220,14 @@ block script
           });
         },
         validate(){
-          let groups = ['category', 'customer_group'];
+          let groups = ['category', 'customer_group', 'product'];
           for(let g of groups){
             let total = 0;
             if (this.modal.form.detail[g].length > 0){
               let dict =  {};
               for(let item of this.modal.form.detail[g]){
                 total += item.percentage;
-                let key = item.product_category + '' + item.customer_group;
+                let key = item.product_category + '' + item.customer_group + '' + item.product;
                 if (dict[key]){
                   return "Trùng key";
                 }
