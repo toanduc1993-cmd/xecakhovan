@@ -26,6 +26,6 @@
                 | Thông số 
               td {{item.product_display_name}}
                 br
-                span(v-for="a in item.attributes") {{a.attribute_name}}: {{a.value}} {{a.unit_name}} <br/>
+                span(v-for="a in item.attributes") {{a.attribute_name}}: {{a.value}} {{a.unit_symbol}} <br/>
       .modal-footer
         button.btn.btn-default(type='button', data-dismiss='modal', v-show="!dlprice.add") Đóng

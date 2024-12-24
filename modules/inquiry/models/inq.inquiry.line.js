@@ -81,21 +81,21 @@ class InqInquiryLine extends Model {
                         case "integer": value = item.integer_value; break;
                         case "double": value = item.double_value; break;
                     }
-                    let unit_label = item.unit_id_symbol;
+                    let unit_symbol = item.unit_id_symbol;
                     if (item.unit_id == 1 || item.unit_id_symbol == '[KHONG]'){
-                        unit_label = '';
+                        unit_symbol = '';
                     }
                     return {
                         attribute_id: item.attribute_id,
                         unit_id: item.unit_id,
                         unit_name: item.unit_id_display_name,
-                        unit_label,
+                        unit_symbol,
                         attribute_name: item.attribute_id_display_name,
                         datatype: item.attribute_id_datatype,
                         value
                     }
                 });
-                p.attributes_str = p.attributes.map(a => `${a.attribute_name}: ${a.value} ${a.unit_label}`).join('\n');
+                p.attributes_str = p.attributes.map(a => `${a.attribute_name}: ${a.value} ${a.unit_symbol}`).join('\n');
             }
         }
         return records;
