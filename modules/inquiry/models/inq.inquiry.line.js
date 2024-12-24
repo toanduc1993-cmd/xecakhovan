@@ -72,23 +72,30 @@ class InqInquiryLine extends Model {
                 let items = await Attributes.search([['product_id', '=', p.product]], 
                     {includes: ['unit_id', 'attribute_id'], 
                     fields: ['string_value', 'integer_value', 'double_value', 'unit_id.id', 'attribute_id.id',
-                        'unit_id.display_name', 'attribute_id.display_name', 'attribute_id.datatype']});
+                        'unit_id.display_name', 
+                        'unit_id.symbol',
+                        'attribute_id.display_name', 'attribute_id.datatype']});
                 p.attributes = items.map(item => {
                     let value = item.string_value;
                     switch (item.attribute_id_datatype ){
                         case "integer": value = item.integer_value; break;
                         case "double": value = item.double_value; break;
                     }
+                    let unit_label = item.unit_id_symbol;
+                    if (item.unit_id == 1 || item.unit_id_symbol == '[KHONG]'){
+                        unit_label = '';
+                    }
                     return {
                         attribute_id: item.attribute_id,
                         unit_id: item.unit_id,
                         unit_name: item.unit_id_display_name,
+                        unit_label,
                         attribute_name: item.attribute_id_display_name,
                         datatype: item.attribute_id_datatype,
                         value
                     }
                 });
-                p.attributes_str = p.attributes.map(a => `${a.attribute_name}: ${a.value} ${a.unit_name}`).join('\n');
+                p.attributes_str = p.attributes.map(a => `${a.attribute_name}: ${a.value} ${a.unit_label}`).join('\n');
             }
         }
         return records;
