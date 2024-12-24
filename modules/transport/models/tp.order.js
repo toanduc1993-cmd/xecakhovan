@@ -31,7 +31,8 @@ class TpOrder extends Model {
 
         //update completed date from history
         //update tp_order set completed_date = sub.created_at FROM (select created_at, tporder FROM tp_order_history where action='Xác nhận: Hoàn thành') as sub where tp_order.status = 80 and tp_order.completed_date is null and tp_order.id = sub.tporder;
-
+        //Update thời gian giao hàng từ lịch sử
+        //update tp_order set deliver_time = sub.created_at FROM (select created_at, tporder FROM tp_order_history where action='Đã giao hàng') as sub where tp_order.status IN (35, 80) and tp_order.deliver_time is null and tp_order.id = sub.tporder;
         this.statuses = {
             DRAFT: {id: 1, text: "Mới", change_carrier: true},
             READY: {id: 20, text: "Sẵn sàng", change_carrier: true},
