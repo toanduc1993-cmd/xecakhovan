@@ -87,7 +87,7 @@ class TpOrder extends Model {
             status: target
         }
         if (target == this.statuses.DELIVERED.id){
-            deliver_time = new Date();
+            _update.deliver_time = new Date();
         }else if (target == this.statuses.COMPLETED.id){
             _update.completed_date = new Date();
         }
@@ -112,7 +112,9 @@ class TpOrder extends Model {
                     id,
                     status: target
                 }
-                if (target == this.statuses.COMPLETED.id){
+                if (target == this.statuses.DELIVERED.id){
+                    _update.deliver_time = new Date();
+                }else if (target == this.statuses.COMPLETED.id){
                     _update.completed_date = new Date();
                 }
 
