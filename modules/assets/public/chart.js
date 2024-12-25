@@ -239,6 +239,7 @@ Vue.component('chart-plot', {
         dates: {},
         domains: {type: Array, default: []},
         title: { type: String, default: "" },
+        getdata: {},
     },
     data: function () {
         return {
@@ -327,7 +328,12 @@ Vue.component('chart-plot', {
             try {
                 if (this.busy) return;
                 this.busy = true;
-                let series = await fetch_data(this);
+                let series; 
+                if (this.getdata && typeof this.getdata === 'function'){
+                    series = await this.getdata(this);
+                }else{
+                    series = await fetch_data(this);
+                }
                 this.plot = $.plot(this.$refs.chart, series, this.chartopts);
                 this.plot.setupGrid();
                 this.plot.draw();  
@@ -336,64 +342,6 @@ Vue.component('chart-plot', {
             } finally{
                 this.busy = false;
             }
-        },
-        async load_data_() {
-            if (this.busy) return;
-            this.busy = true;
-            let domains = this.domains;
-            this.$http.post(Route.url('rp-data'), {
-                report_id: this.report,
-                fetchall: true,
-                domains,
-                options: {
-                    dates_start: this.dates_start,
-                    dates_end: this.dates_end,
-                }
-            }).then(function (res) {
-                this.busy = false;
-                let raw = res.body.data;
-                let series = {};
-                for (let row of raw) {
-                    let seri_name = row[this.seri] || this.seri;
-                    series[seri_name] = series[seri_name] || {
-                        label: seri_name,
-                        data: [],
-                    };
-                    series[seri_name].data.push([
-                        this.chartopts.xaxis.mode == 'time' ? moment(row[this.x]).valueOf() : row[this.x],
-                        parseInt(row[this.y]),
-                    ]);
-                }
-
-                //set gia tri = 0 neu bi thieu voi time series
-                if (this.config.timeseries){
-                    let series_keys = Object.keys(series);
-                    let start_key = moment(this.dates_start).startOf("day").valueOf();
-                    let end_key = moment(this.dates_end).valueOf();
-                    let one_day = moment.duration(1, "days").as("milliseconds");
-                    let day_count = Math.round((end_key - start_key) / one_day);
-                    let now = moment().valueOf();
-                    for (let s of series_keys) {
-                        let data = series[s].data;
-                        for (let i = 0; i <= day_count; i++) {
-                            let k = start_key + i * one_day;
-                            if (k > now) {
-                                break;
-                            }
-                            if (!data.find((x) => x[0] == k)) {
-                                data.push([k, 0]);
-                            }
-                        }
-                        //sort data to make stack option works
-                        series[s].data = data.sort((a, b) => a[0] - b[0]);
-                    }
-                }
-                this.plot = $.plot(this.$refs.chart, Object.values(series), this.chartopts);
-                this.plot.setupGrid();
-                this.plot.draw();
-            }).catch(function (res) {
-
-            });
         },
     },
 })

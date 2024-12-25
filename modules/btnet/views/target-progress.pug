@@ -36,13 +36,13 @@ block main
         .kt-portlet(v-show="target.detail['customer_group'].length > 0")
           .kt-portlet__head
             .kt-portlet__head-label
-              h3.kt-portlet__head-title Tỉ tệ theo nhóm khách hàng 
+              h3.kt-portlet__head-title Tỉ tệ theo nhóm
           .kt-portlet__body
             .kt-section
               .kt-section__content
                 chart-pie(:getdata="get_customer_pie_data", :config="pieconfig", style="height: 200px")
       .col-md-4
-        .kt-portlet(v-show="target.detail['customer_group'].length > 0")
+        .kt-portlet(v-show="target.detail['category'].length > 0")
           .kt-portlet__head
             .kt-portlet__head-label
               h3.kt-portlet__head-title Tỉ lệ theo ngành hàng
@@ -55,35 +55,42 @@ block main
       .kt-portlet(v-show="target.detail['customer_group'].length > 0")
         .kt-portlet__head
           .kt-portlet__head-label
-            h3.kt-portlet__head-title Chi tiết theo nhóm khách hàng
+            h3.kt-portlet__head-title Chi tiết theo nhóm
         .kt-portlet__body
           .kt-section
             .kt-section__content
-              table.table.table-striped.table-hover
-                thead.my-datatable__head
-                  tr.heading(role='row')
-                    th Nhóm khách hàng 
-                    th Tỉ trọng 
-                    th.text-right Giá trị 
-                    th.text-right Đạt 
-                    th %
-                tbody
-                  tr(v-for="item, i in target.detail['customer_group']")
-                    td {{item.customer_group_name}}
-                    td {{item.percentage}}%   
-                    td.text-right {{$fn.format.number(item.amount)}}
-                    td.text-right {{$fn.format.number(get_amount(item.customer_group))}}
-                    td(:title="get_percent(item.customer_group, item)") 
-                      .progress
-                        div.progress-bar(role="progressbar" :style="progress_style(item.customer_group, item)" aria-valuemin="0" aria-valuemax="100")
-                  tr.table-warning.kt-font-bold
-                    td Tổng
-                    td 
-                    td.text-right {{$fn.format.number(sum('customer_group', 'target'))}}
-                    td.text-right {{$fn.format.number(sum('customer_group', 'actual'))}}
-                    td(:title="sum('customer_group', 'percent')") 
-                      .progress
-                        div.progress-bar(role="progressbar" :style="sum_progress_style('customer_group')" aria-valuemin="0" aria-valuemax="100")
+              .row 
+                .col-7 
+                  chart-plot(:getdata="get_customer_plot_data", :config="plotconfig", style="height: 300px", :dates_start="date")
+                .col
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th Nhóm
+                        th Tỉ trọng 
+                        th.text-right Giá trị 
+                        th.text-right Đạt 
+                        th.text-right
+                        th(width="150px")
+                    tbody
+                      tr(v-for="item, i in target.detail['customer_group']")
+                        td {{item.customer_group_name}}
+                        td {{item.percentage}}%   
+                        td.text-right {{$fn.format.number(item.amount)}}
+                        td.text-right {{$fn.format.number(get_amount(item.customer_group))}}
+                        th.text-right {{$fn.format.number(get_percent(item.customer_group, item))}}%
+                        td(:title="get_percent(item.customer_group, item)") 
+                          .progress
+                            div.progress-bar(role="progressbar" :style="progress_style(item.customer_group, item)" aria-valuemin="0" aria-valuemax="100")
+                      tr.table-warning.kt-font-bold
+                        td Tổng
+                        td 
+                        td.text-right {{$fn.format.number(sum('customer_group', 'target'))}}
+                        td.text-right {{$fn.format.number(sum('customer_group', 'actual'))}}
+                        th.text-right {{$fn.format.number(sum('customer_group', 'percent'))}}%
+                        td(:title="sum('customer_group', 'percent')",) 
+                          .progress
+                            div.progress-bar(role="progressbar" :style="sum_progress_style('customer_group')" aria-valuemin="0" aria-valuemax="100")
                   
 
       .kt-portlet(v-show="target.detail['category'].length > 0")
@@ -93,31 +100,38 @@ block main
         .kt-portlet__body
           .kt-section
             .kt-section__content                  
-              table.table.table-striped.table-hover
-                thead.my-datatable__head
-                  tr.heading(role='row')
-                    th Ngành hàng
-                    th Tỉ trọng
-                    th.text-right Giá trị 
-                    th.text-right Đạt 
-                    th %
-                tbody
-                  tr(v-for="item, i in target.detail['category']")
-                    td {{item.product_category_level1}}
-                    td {{item.percentage}}%   
-                    td.text-right {{$fn.format.number(item.amount)}}
-                    td.text-right {{$fn.format.number(get_amount(item.product_category_level1))}}
-                    td(:title="get_percent(item.product_category_level1, item)") 
-                      .progress
-                        div.progress-bar(role="progressbar" :style="progress_style(item.product_category_level1, item)" aria-valuenow="25" aria-valuemin="0" aria-valuemax="100")
-                  tr.table-warning.kt-font-bold
-                    td Tổng
-                    td 
-                    td.text-right {{$fn.format.number(sum('category', 'target'))}}
-                    td.text-right {{$fn.format.number(sum('category', 'actual'))}}
-                    td(:title="sum('category', 'percent')") 
-                      .progress
-                        div.progress-bar(role="progressbar" :style="sum_progress_style('category')" aria-valuemin="0" aria-valuemax="100")
+              .row 
+                .col-7 
+                  chart-plot(:getdata="get_category_plot_data", :config="plotconfig", style="height: 300px", :dates_start="date")
+                .col
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th Ngành hàng
+                        th Tỉ trọng
+                        th.text-right Giá trị 
+                        th.text-right Đạt 
+                        th
+                        th(width="150px") 
+                    tbody
+                      tr(v-for="item, i in target.detail['category']")
+                        td {{item.product_category_level1}}
+                        td {{item.percentage}}%   
+                        td.text-right {{$fn.format.number(item.amount)}}
+                        td.text-right {{$fn.format.number(get_amount(item.product_category_level1))}}
+                        td.text-right {{$fn.format.number(get_percent(item.product_category_level1, item))}}%
+                        td() 
+                          .progress
+                            div.progress-bar(role="progressbar" :style="progress_style(item.product_category_level1, item)" aria-valuenow="25" aria-valuemin="0" aria-valuemax="100")
+                      tr.table-warning.kt-font-bold
+                        td Tổng
+                        td 
+                        td.text-right {{$fn.format.number(sum('category', 'target'))}}
+                        td.text-right {{$fn.format.number(sum('category', 'actual'))}}
+                        td.text-right {{$fn.format.number(sum('category', 'pecent'))}}%
+                        td(:title="sum('category', 'percent')") 
+                          .progress
+                            div.progress-bar(role="progressbar" :style="sum_progress_style('category')" aria-valuemin="0" aria-valuemax="100")
       .kt-portlet(v-show="target.detail['product'].length > 0")
         .kt-portlet__head
           .kt-portlet__head-label
@@ -190,6 +204,37 @@ block script
           seri: 'name',
           chart: {}
         },
+        date: new Date(),
+        plotconfig: {
+          chart: {
+            "xaxis": {
+              "mode": "categories"
+            },
+            tooltip: {
+                show: true,
+                content: (a, b, c) => {
+                    return (
+                        "%s: <strong>" + c.toLocaleString() + "%</strong><br/>"
+                    );
+                },
+            },
+            yaxes: [
+                { position: 'left', axisLabel: 'Hoàn thành (%)', show: true, },
+            ],
+            colors: ['#edc240', '#cccccc'],
+            series: {
+              stack: true,
+              lines: {
+                show: false,
+              },
+              bars: {
+                show: true,
+                barWidth: 0.6,
+                align: "center",
+              }
+            },
+          },
+        }
       },
       computed: {
       },
@@ -248,6 +293,46 @@ block script
             width: this.sum(key, 'percent') + '%',
           }
         },
+        get_customer_plot_data(){
+          let data = this.target.detail['customer_group'].map(t => {
+            return [
+              t.customer_group_name,
+              $fn.round(t.actual * 100 / parseInt(t.amount), 1)
+            ]
+          });
+          let data_remain = data.map(d => {
+            if (d[1] < 100){
+              return [d[0], 100-d[1]]
+            }else{
+              return [d[0], 0]
+            }
+          });
+          return [{
+            label: 'Thực đạt',
+            data
+          }, {
+            label: 'Còn lại',
+            data: data_remain
+          }];
+        },
+        get_category_plot_data(){
+          let data = this.target.detail['category'].map(t => {
+            return [
+              t.product_category_level1,
+              $fn.round(t.actual * 100 / parseInt(t.amount), 1)
+            ]
+          });
+          let data_remain = data.map(d => {
+            return [d[0], 100-d[1]]
+          });
+          return [{
+            label: 'Thực đạt',
+            data
+          }, {
+            label: 'Còn lại',
+            data: data_remain
+          }];
+        },
         get_customer_pie_data(){
           return this.target.detail['customer_group'].map(t => {
             return {
@@ -305,6 +390,7 @@ block script
               }
             }
             this.progress = progress;
+            this.date = new Date();
             this.pieconfig = {
               y: 'actual',
               seri: 'name',
