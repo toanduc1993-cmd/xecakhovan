@@ -377,6 +377,7 @@ ctrl.getData = async function(req, res, next){
                         moment,
                     },
                     report,
+                    summary,
                     dates: client_options.meta && client_options.meta.dates ? client_options.meta.dates : {},
                 }));
             } catch (error) {

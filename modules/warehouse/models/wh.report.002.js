@@ -33,16 +33,22 @@ class WhReport extends Model {
             issue_code: {datatype: DATATYPES.SMALLINT, label: 'Mã vụ việc', default: 0},
             packing_list: {datatype: DATATYPES.BIGINT, label: "ID Nhập hàng"},
             age: {datatype: DATATYPES.INTEGER, label: "Tuổi kho"},
+            purchase_price: {datatype: DATATYPES.FLOAT, label: "Giá mua"},
+            purchase_instock_value: {datatype: DATATYPES.FLOAT, label: "Giá trị tồn theo giá mua"},
         }, db);
         this.name = 'wh.report.002';
     }
+    async _drop(){};
     async init(){
         const view_sql = `DROP VIEW IF EXISTS wh_report_002;
         CREATE VIEW wh_report_002 AS
         SELECT
-            *,
-            (now()::date - receive_date::date) as age
-        FROM wh_inventory_line
+            t1.*,
+            (now()::date - t1.receive_date::date) as age,
+            t2.price as purchase_price,
+            (t1.qty_instock * t2.quantity / t2.qty_base) * t2.price as purchase_instock_value
+        FROM wh_inventory_line t1
+        LEFT JOIN pu_order_line t2 ON t1.order_line_id = t2.id
         WHERE receive_date IS NOT NULL AND qty_instock > 0 AND status = 3`;
         await this.pool.query(view_sql);
     }
