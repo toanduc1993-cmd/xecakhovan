@@ -39,7 +39,7 @@ class BTReport002 extends Model {
             purchase_value: {datatype: DATATYPES.FLOAT, label: "Giá trị mua", sql: "quantity * purchase_price"},
             purchase_value_vat: {datatype: DATATYPES.FLOAT, label: "Giá trị mua +VAT"},
             profit: {datatype: DATATYPES.FLOAT, label: "Lợi nhuận gộp", sql: "sale_value_vat - purchase_value_vat"},
-            profit_percent: {datatype: DATATYPES.FLOAT, label: "Lãi", sql: "(sale_value_vat - purchase_value_vat) / NULLIF(sale_value_vat,0)"},
+            profit_percent: {datatype: DATATYPES.FLOAT, label: "Lãi/Lỗ"},
         }, db);
         this.name = "bt.report.002";
     }
@@ -74,7 +74,8 @@ class BTReport002 extends Model {
             t8.price as purchase_price,
             t8.order_id as purchase_id,
             (t1.quantity * t2.quantity / t1.qty_base) * t7.price * (1 + t7.vat / 100) as sale_value_vat,
-            (t1.quantity * t2.quantity / t1.qty_base) * t8.price * (1 + t8.vat / 100) as purchase_value_vat
+            (t1.quantity * t2.quantity / t1.qty_base) * t8.price * (1 + t8.vat / 100) as purchase_value_vat,
+            NULLIF((t7.price - t8.price) / t7.price, 0) as profit_percent
         FROM wh_inventory_line t1
         JOIN wh_inventory_line_out t2 ON t1.id = t2.line 
         JOIN wh_inventory_line t3 ON t2.line_source = t3.id
