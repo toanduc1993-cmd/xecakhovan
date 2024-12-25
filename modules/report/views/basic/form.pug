@@ -581,6 +581,10 @@ block script
         print_summary(item, field){
           let val = item[field.as];
           if (val !== undefined && val !== null){
+            if (field.format){
+              let [type, format] = field.format.split(':').map(r => r.trim());
+              return numeral(val).format(format || '0,0[.]00');
+            }
             return numeral(val).format('0,0');
           }
           return "";
