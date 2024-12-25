@@ -499,8 +499,8 @@ ctrl.exportFile = async function(req, res, next){
                 template.template = path.resolve(path.join("./", template.template));
                 let meta = {};
                 if (client_options.meta && client_options.meta.dates){
-                    meta.date_start = client_options.meta.dates.start;
-                    meta.date_end = client_options.meta.dates.end;
+                    meta.date_start = moment(client_options.meta.dates.start).toDate();
+                    meta.date_end = moment(client_options.meta.dates.end).toDate();
                 }else if (report && report.timestamp){
                     for(let d of data.domains){
                         if (d[0] == report.timestamp){
