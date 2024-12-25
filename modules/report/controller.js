@@ -520,7 +520,10 @@ ctrl.exportFile = async function(req, res, next){
                 let template = await Print.findById(data.template);
                 template.template = path.resolve(path.join("./", template.template));
                 let meta = {};
-                if (report && report.timestamp){
+                if (client_options.meta && client_options.meta.dates){
+                    meta.start_date = client_options.meta.dates.start;
+                    meta.end_date = client_options.meta.dates.end;
+                }else if (report && report.timestamp){
                     for(let d of data.domains){
                         if (d[0] == report.timestamp){
                             if (d[1] == '>='){
