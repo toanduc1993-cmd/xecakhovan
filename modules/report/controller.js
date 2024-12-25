@@ -357,17 +357,6 @@ ctrl.getData = async function(req, res, next){
                         return null;
                     }
                 }
-                let start_date, end_date;
-                if (report.timestamp){
-                    let ds = data.domains.find(d => d[0] == report.timestamp && d[1] == '>=');
-                    if (ds){
-                        start_date = ds[2];
-                    }
-                    ds = data.domains.find(d => d[0] == report.timestamp && d[1] == '<=');
-                    if (ds){
-                        end_date = ds[2];
-                    }
-                }
                 await vm.runInContext(script, vm.createContext({
                     rows: items, 
                     app: {
@@ -457,17 +446,6 @@ ctrl.exportFile = async function(req, res, next){
                         return req.db.call_model_method(model, method, args);    
                     } catch (error) {
                         return null;
-                    }
-                }
-                let start_date, end_date;
-                if (report.timestamp){
-                    let ds = data.domains.find(d => d[0] == report.timestamp && d[1] == '>=');
-                    if (ds){
-                        start_date = ds[2];
-                    }
-                    ds = data.domains.find(d => d[0] == report.timestamp && d[1] == '<=');
-                    if (ds){
-                        end_date = ds[2];
                     }
                 }
                 await vm.runInContext(report.script, vm.createContext({
