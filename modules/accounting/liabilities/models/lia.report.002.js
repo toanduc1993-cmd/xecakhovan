@@ -10,6 +10,7 @@ class LiaReport002 extends Model {
             code: {datatype: DATATYPES.SHORT_STRING, label: "Mã"},
             amount: {datatype: DATATYPES.FLOAT, label: "Giá trị"},
             collected_amount: {datatype: DATATYPES.FLOAT, label: "Đã trả", default: 0},
+            debt_amount: {datatype: DATATYPES.FLOAT, label: "Chưa thanh toán", sql: "amount - collected_amount"},
             status: {datatype: DATATYPES.SMALLINT, label: "Trạng thái"},
             notes: {datatype: DATATYPES.TEXT, label: "Ghi chú"},
             effective_date: {datatype: DATATYPES.TIMESTAMPTZ, label: "Ngày chứng từ"},
@@ -30,6 +31,7 @@ class LiaReport002 extends Model {
         WHERE effective_date IS NOT NULL AND collected_amount < amount`;
         await this.pool.query(view_sql);
     }
+    async _drop(){}
     async sync(){
         return this.init();
     }
