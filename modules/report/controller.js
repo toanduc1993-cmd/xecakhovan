@@ -514,7 +514,8 @@ ctrl.exportFile = async function(req, res, next){
                 }
                 template.item_columns = columns;
                 if (typeof Model["search_meta"] == 'function'){
-                    meta = await Model.search_meta(data.domains, data.options);
+                    let mt = await Model.search_meta(data.domains, data.options);
+                    meta = Object.assign(meta, mt);
                 }
                 Print.printToRes(res, template, {
                     rows: items,
