@@ -18,6 +18,8 @@ class SaleGTReport extends Model {
             price_discounted: {datatype: DATATYPES.FLOAT, label: "Giá sau CK"},
             owner: {datatype: DATATYPES.INTEGER, relationship: {model: 'wh.storer'}, label: "Chủ hàng"},
             vat: {datatype: DATATYPES.FLOAT, label: "VAT"},
+            qty_base: {datatype: DATATYPES.FLOAT, label: "Số lượng cơ bản"},
+            quantity: {datatype: DATATYPES.FLOAT, label: "Số lượng"},
             ref_code: {datatype: DATATYPES.STRING, label: "Mã PX/Đơn trả"},
             discount: {datatype: DATATYPES.FLOAT, label: "Giá trị CK"},
             discount_rate: {datatype: DATATYPES.PERCENT, label: "Tỉ lệ CK"},
@@ -35,6 +37,7 @@ class SaleGTReport extends Model {
             }
         });
     }
+    async _drop(){}
     async init(){
         let text = `DROP VIEW IF EXISTS ${this.tableName};
         CREATE VIEW ${this.tableName} AS
@@ -57,6 +60,7 @@ class SaleGTReport extends Model {
                 ELSE 0
             END as product_issue_type,
             line.quantity as quantity,
+            line.quantity * ol.qty_base / ol.quantity as qty_base,
             line.price as price,
             line.price - COALESCE(line.discount, 0) as price_discounted,
             o.status as status,
@@ -88,6 +92,7 @@ class SaleGTReport extends Model {
             p.items_per_box as product_items_per_box,
             invl.issue_code as product_issue_type,
             -line.quantity_return as quantity,
+            -line.quantity_return * invl.qty_base / invl.quantity as qty_base,
             line.price as price,
             line.price - COALESCE(line.discount, 0) as price_discounted,
             o.status as status,
@@ -119,6 +124,7 @@ class SaleGTReport extends Model {
             1 as product_items_per_box,
             0 as product_issue_type,
             1 as quantity,
+            1 as qty_base,
             line.amount as price,
             line.amount as price_discounted,
             o.status as status,
@@ -146,6 +152,7 @@ class SaleGTReport extends Model {
             1 as product_items_per_box,
             0 as product_issue_type,
             1 as quantity,
+            1 as qty_base,
             r.discount as price,
             r.discount as price_discounted,
             o.status as status,
