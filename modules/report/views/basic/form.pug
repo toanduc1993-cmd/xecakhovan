@@ -569,6 +569,9 @@ block script
             let [type, format] = field.format.split(':').map(r => r.trim());
             switch(type){
               case "number":
+                if (val == 0){
+                  return '-';
+                }
                 return numeral(val).format(format || '0,0[.]00');
               case "date":
                 let t = moment(val, moment.ISO_8601, true);
