@@ -28,7 +28,7 @@ class BtReport003 extends Model {
             *,
             (now()::date - first_deliver_time::date) as age
         FROM sale_liability
-        WHERE effective_date IS NOT NULL AND collected_amount < amount`;
+        WHERE first_deliver_time IS NOT NULL AND collected_amount < amount`;
         await this.pool.query(view_sql);
     }
     async _drop(){}
