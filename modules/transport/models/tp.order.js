@@ -81,14 +81,36 @@ class TpOrder extends Model {
     async sync(){
         await super.sync();
     }
+
+    async _update_liability_delivery_time(id, time, options){
+        const TPOrderWh = this.db.getModel('tp.order.wh');
+        let inventories = await TPOrderWh.search([
+            ['tl.tporder', '=', id]
+        ], {
+            fields: ['il.inventory'],
+            distrinct: true,
+            joins: [
+                {to: 'tp.order.line', by: 'torder_line', column: 'id', as: 'tl'},
+                {to: 'wh.inventory.line', by: 'inventory_line', column: 'id', as: 'il'}
+            ]
+        });
+        const Lia = this.db.getModel('sale.liability');
+        for(let id of inventories){
+            let lia = await Lia.search([['inventory', '=', id.il_inventory]]);
+            for(let l of lia){
+                await Lia._write({id: l.id, first_deliver_time: time}, options);
+            }
+        }
+    }
+
     async _update_status_forced(id, target, options){
-        let deliver_time = null;
         let _update = {
             id,
             status: target
         }
         if (target == this.statuses.DELIVERED.id){
             _update.deliver_time = new Date();
+            await this._update_liability_delivery_time(id, _update.deliver_time, options);
         }else if (target == this.statuses.COMPLETED.id){
             _update.completed_date = new Date();
         }
@@ -115,6 +137,7 @@ class TpOrder extends Model {
                 }
                 if (target == this.statuses.DELIVERED.id){
                     _update.deliver_time = new Date();
+                    await this._update_liability_delivery_time(id, _update.deliver_time, {_client});
                 }else if (target == this.statuses.COMPLETED.id){
                     _update.completed_date = new Date();
                 }
