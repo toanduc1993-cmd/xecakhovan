@@ -18,6 +18,7 @@ var root = {
         'bt.target.detail',
         'bt.report.001',
         'bt.report.002',
+        'bt.report.003',
     ]
 };
 root.install = async function(db){
