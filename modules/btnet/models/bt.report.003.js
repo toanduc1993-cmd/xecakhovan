@@ -26,7 +26,7 @@ class BtReport003 extends Model {
         CREATE VIEW vw_inventory_delivery AS
         SELECT 
             t2.inventory, 
-            MAX(t4.deliver_time) as deliver_time
+            MIN(t4.deliver_time) as deliver_time
         FROM tp_order_wh t1 
         JOIN wh_inventory_line t2 ON t1.inventory_line = t2.id 
         JOIN tp_order_line t3 ON t1.torder_line = t3.id 
