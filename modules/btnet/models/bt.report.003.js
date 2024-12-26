@@ -22,25 +22,12 @@ class BtReport003 extends Model {
         this.name = 'bt.report.003';
     }
     async init(){
-        await this.pool.query(`DROP VIEW IF EXISTS vw_inventory_delivery;
-        CREATE VIEW vw_inventory_delivery AS
-        SELECT 
-            t2.inventory, 
-            MIN(t4.deliver_time) as deliver_time
-        FROM tp_order_wh t1 
-        JOIN wh_inventory_line t2 ON t1.inventory_line = t2.id 
-        JOIN tp_order_line t3 ON t1.torder_line = t3.id 
-        JOIN tp_order t4 ON t3.tporder = t4.id
-        WHERE t4.deliver_time IS NOT NULL
-        GROUP BY t2.inventory`);
-
         const view_sql = `DROP VIEW IF EXISTS vw_bt_report_003;
         CREATE VIEW vw_bt_report_003 AS
         SELECT
-            t1.*,
-            (now()::date - t2.deliver_time::date) as age
-        FROM sale_liability t1
-        JOIN vw_inventory_delivery t2 ON t1.inventory = t2.inventory
+            *,
+            (now()::date - first_deliver_time::date) as age
+        FROM sale_liability
         WHERE effective_date IS NOT NULL AND collected_amount < amount`;
         await this.pool.query(view_sql);
     }
