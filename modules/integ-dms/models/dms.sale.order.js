@@ -18,6 +18,7 @@ class DMSSaleOrder extends Model {
             write: false,
             pull: auth.MANAGE.id,
             create: auth.CREATE_ORDER,
+            create_sale_out: auth.CREATE_ORDER,
         }
     }
 
@@ -376,6 +377,10 @@ class DMSSaleOrder extends Model {
         } finally {
             locker.unlock();
         }
+    }
+
+    async create_sale_out(order){
+        return this.create(order);
     }
 
     async pull(args) {
