@@ -27,5 +27,25 @@
               td {{item.product_display_name}}
                 br
                 span(v-for="a in item.attributes") {{a.attribute_name}}: {{a.value}} {{a.unit_symbol}} <br/>
+                span Mô tả: 
+                div(v-html="item.product_description")
+                br
+                span Mã sản phẩm (NSX): {{item.product_manufacturer_code}}
+                br
+                span Hãng sản xuất: {{item.product_mfr_name}}
+                br
+                span Xuất xứ: {{item.product_origin}}
+                br
+                span Kích thước: {{item.product_mro_size}}
+                br
+                span Trọng lượng: {{item.product_weight}} kg
+                br
+                span Bảo hành: {{item.product_mro_warranty}}
+                br
+                span Thời gian sử dụng: {{item.product_life_time}} tháng 
+                br
+                span Số lượng mỗi pallet: {{item.product_item_per_pallet}}
+                br
+                span Quy cách: {{item.product_items_per_box}}
       .modal-footer
         button.btn.btn-default(type='button', data-dismiss='modal', v-show="!dlprice.add") Đóng
