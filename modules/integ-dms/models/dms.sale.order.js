@@ -380,7 +380,127 @@ class DMSSaleOrder extends Model {
     }
 
     async create_sale_out(order){
-        return this.create(order);
+        let context = {
+            user: { username: 'system', admin: true }
+        }
+        const Setting = this.db.getModel('res.setting');
+        const Order = this.db.getModel('sale.order', context);
+        const ProductMap = this.db.getModel('dms.product');
+        const Customer = this.db.getModel('dms.customer');
+
+        let config = await Setting.read_to_object('integ.dms');
+        const default_owner = config['integ.dms.default_owner'];
+        const sale_price_id = config['integ.dms.default_sale_price'];
+        const default_address = config['integ.dms.default_address'];
+        const default_customer = config['integ.dms.default_customer'];
+
+        this.log.info({
+            order
+        }, 'create dms sale out orders');
+
+        //đảm bảo chỉ có 1 worker
+        const locker = await this.db.lock('create-dms-order: ' + order.ma_phieu, 60000);
+
+        let lilog_id = 0;
+        const exist = await this.first([['code', '=', order.ma_phieu]]);
+        if (exist) {
+            if (exist.lilog_id > 0) {
+                return {
+                    message: "Order existed"
+                }
+            }
+        }
+
+        try {
+            let lines = [];
+            for (let line of order.san_pham) {
+                let product = await ProductMap.get_product(line);
+                if (line.is_km){
+                    line.don_gia = 0;
+                    line.chiet_khau = 0;
+                    line.vat = 0;
+                }
+                let l = {
+                    product: product.id,
+                    quantity: parseFloat(line.so_luong),
+                    price: parseFloat(line.don_gia),
+                    discount: utils.round((parseFloat(line.chiet_khau) || 0) / parseFloat(line.so_luong), 1),
+                    discount_rate: 0,
+                    vat: parseFloat(line.vat) || 0,
+                    issued: 0,
+                    unit: product.default_uom,
+                    promotion_status: 0,
+                    issue_code: 0,
+                    meta: {
+                        lock_product: true, //khong doi san pham hay don vi tinh
+                        dms_note: line.ghi_chu,
+                        dms_ctkm: line.ctkm,
+                        dms_product: line.ma_sp,
+                        dms_unit: line.ten_dvt,
+                        ma_kho_xuat: line.ma_kho_xuat,
+                    }
+                }
+                if (line.is_km){
+                    l.promotion_status = 3; //sp km bang tay
+                    l.issue_code = 1; //km
+                    l.meta.dms_promotion = {};
+                }
+                lines.push(l);
+            }
+            //Tim khach hang theo ma nguoi dat
+            let customer = await Customer.get_customer(order.ma_kh, order.ma_nv_dat);
+            let planned_date = moment(order.ngay_du_kien_giao_hang, "YYYY-MM-DD");
+
+            let lilog_order = await Order.write({
+                _skip_promotion: config['integ.dms.disable_promotion'] == 'true',
+                id: lilog_id,
+                customer: customer ? customer.id : default_customer,
+                status: 1,
+                payment_method: 5, //Khac
+                payment_status: 1,
+                discount: order.ck_don_hang,
+                discount_rate: 0,
+
+                billing_name: order.ten_kh || order.ten_nguoi_dat,
+                billing_address: customer ? customer.address: default_address,
+                billing_notes: '',
+
+                shipping_name: order.ten_kh || order.ten_nguoi_dat,
+                shipping_address: customer ? customer.address: "",
+                shipping_notes: order.dia_chi,
+                shipping_mobile: order.sdt || '0',
+
+                expected_delivery: planned_date.isValid() ? planned_date.toDate() : undefined,
+
+                sale_price: sale_price_id,
+                created_by: this.user ? this.user.username : 'dms-api',
+                owner: default_owner,
+                notes: order.ma_phieu + ' ' + order.dien_giai,
+                received: 0,
+                cod_amount: 0,
+                promotion_status: 0,
+                meta: { dms_order_sale_code: order.ma_phieu },
+                receivables: [],
+                lines
+            }, { _allow_expired_sale_price: true });
+            await this.write({
+                id: order.ma_phieu,
+                code: order.ma_phieu,
+                message: 'OK',
+                lilog_id: lilog_order.id
+            });
+        } catch (error) {
+            this.db.log('system', 'DMS create Order Sale ' + error.message, 'integ.dms.error', { order, stack: error.stack });
+            await this.write({
+                id: order.ma_phieu,
+                code: order.ma_phieu,
+                message: error.message,
+                lilog_id: null
+            });
+            throw error;
+        } finally {
+            locker.unlock();
+        }
     }
 
     async pull(args) {
