@@ -153,10 +153,18 @@ function pivot(data, report){
         if (pivot.calculate && i > 0){
             values.push({
                 label: pivot.calculate.label,
+                notes: pivot.calculate.notes,
                 format: pivot.calculate.format || 'number:0[.]0',
                 as: k+pivot.calculate.type,
                 colspan: 1, rowspan: 1
             });
+        }
+    }
+    if (pivot.column_alias){
+        for (let i=0; i<values.length; i++){
+            if (!values[i].notes){
+                values[i].notes = `(${i+1})`;
+            }
         }
     }
     headers.push(values);
