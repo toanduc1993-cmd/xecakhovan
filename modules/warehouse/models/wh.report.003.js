@@ -37,7 +37,7 @@ class WhReport extends Model {
             issue_code: {datatype: DATATYPES.SMALLINT, label: 'Mã vụ việc', default: 0},
             packing_list: {datatype: DATATYPES.BIGINT, label: "ID Nhập hàng"},
             supplier: {datatype: DATATYPES.INTEGER, label: "Nhà cung cấp", relationship: {model: 'product.supplier'}},
-            value: {datatype: DATATYPES.FLOAT, label: "Giá trị"}
+            value: {datatype: DATATYPES.FLOAT, label: "Giá trị", sql:"quantity * price"},
         }, db);
         this.name = 'wh.report.003';
     }
@@ -64,8 +64,8 @@ class WhReport extends Model {
             t1.order_line_id,
             t1.issue_code,
             t1.quantity * t2.quantity / t1.qty_base as quantity,
-            t4.supplier,
-            t2.quantity * t1.price as value
+            t2.quantity as qty_base,
+            t4.supplier
         FROM wh_inventory_line t1
         JOIN wh_inventory_line_out t2 ON t1.id = t2.line 
         JOIN wh_inventory_line t3 ON t2.line_source = t3.id

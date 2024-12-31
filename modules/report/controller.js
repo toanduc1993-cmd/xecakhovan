@@ -179,25 +179,28 @@ function pivot(data, report){
         let items_ = [];
         let key = null;
         let sub = {};
+        let subindex = 1;
         for(let item of items){
             let newkey = pivot.subtotal.map(t => item[t]).join("-");
             if (newkey != key){
                 if (key){
                     items_.push(sub);
+                    subindex = 1;
                 }
                 sub = {
                     subtotal: true
                 };
                 for(let k of total_keys){
                     sub[k] = (item[k] || 0);
-                }                
-                sub[pivot.columns[0]] = 'Tổng ' + pivot.subtotal.map(t => item[t]).join(" ");
+                }
+                sub[pivot.subtotal[0]] = 'Tổng ' + pivot.subtotal.map(t => item[t]).join(" ");
                 key = newkey;
             }else{
                 for(let k of total_keys){
                     sub[k] += (item[k] || 0);
                 }
             }
+            item.subindex = subindex++;
             items_.push(item);
         }
         items_.push(sub);

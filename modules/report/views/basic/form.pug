@@ -555,20 +555,18 @@ block script
           if (!val && field.as.includes('.')){
             val = get_val(item, field.as);
           }
-          
+          if (val === null || val === undefined || val === ''){
+            return field.format ? '-' : '';
+          }
+          let ff = field.format;
           if (!field.format && (
             typeof val == 'number' ||
             (field.func && ['count', 'sum'].includes(field.func.toLowerCase()))
           )){
-            field.format = "number";
+            ff = "number";
           }
-
-          if (val === null || val === undefined || val === ''){
-            return field.format ? '-' : '';
-          }
-
-          if (field.format){
-            let [type, format] = field.format.split(':').map(r => r.trim());
+          if (ff){
+            let [type, format] = ff.split(':').map(r => r.trim());
             switch(type){
               case "number":
                 if (val == 0){
