@@ -122,7 +122,7 @@ async function print(model, data, prepare) {
                     cells.copyRows(cells, row + offset, row + offset + i, 1);
                 }
                 for (let item of value) {
-                    if (def.cols){
+                    if (def.cols && def.cols.length > 0){
                         for (let col of def.cols) {
                             if (col.length < 2) continue;
                             item['$index'] = index + 1;
