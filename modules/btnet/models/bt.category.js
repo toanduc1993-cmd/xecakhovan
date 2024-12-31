@@ -13,6 +13,7 @@ class BtnetCategory extends Model {
             level3: {datatype: DATATYPES.STRING_LONG, label: "Nhóm sản phẩm"},
             key: {datatype: DATATYPES.STRING_LONG, label: "Key", unique: true, required},
         }, db);
+        this._query_search_fields = ['level1', 'level2', 'level3'];
     }
 
     permissions(){
@@ -30,10 +31,21 @@ class BtnetCategory extends Model {
         ], opts, {});
     }
 
-    async search(domains, opts){
+    async search(domains, opts={}){
+        console.log(opts);
+        if (opts.dropdown){
+            return this.dropdown(domains, opts);
+        }
         let rows = await this._search(domains, opts, {});
         for(let row of rows){
             row.display_name = [row.level1, row.level2, row.level3].filter(l => l).join(" > ");
+        }
+        return rows;
+    }
+    async dropdown(domains, opts={}){
+        let rows = await this._search(domains, opts, {});
+        for(let row of rows){
+            row.name = [row.level1, row.level2, row.level3].filter(l => l).join(" > ");
         }
         return rows;
     }
