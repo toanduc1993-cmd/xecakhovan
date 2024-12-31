@@ -71,7 +71,7 @@ class BTReport002 extends Model {
             t6.id as sale_order,
             t7.price as sale_price,
             t7.vat as vat,
-            t8.price * t8.qty_base / t8.quantity as purchase_price,
+            t8.price * t8.quantity / t8.qty_base as purchase_price,
             t8.order_id as purchase_id,
             (t1.quantity * t2.quantity / t1.qty_base) * t7.price * (1 + t7.vat / 100) as sale_value_vat,
             (t8.quantity * t2.quantity / t8.qty_base) * t8.price * (1 + t8.vat / 100) as purchase_value_vat,
