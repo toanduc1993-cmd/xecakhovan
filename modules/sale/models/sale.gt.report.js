@@ -12,6 +12,7 @@ class SaleGTReport extends Model {
             order_date: {datatype: DATATYPES.TIMESTAMPTZ, label: "Ngày tạo"},
             order_code: {datatype: DATATYPES.STRING, label: "Mã đơn hàng"},
             product_category: {datatype: DATATYPES.INTEGER, label: "Nhóm hàng", relationship: {model: 'product.category'}},
+            default_unit: {datatype: DATATYPES.INTEGER, label: "ĐVT mặc định", relationship: {model: 'res.unit'}},
             product: {datatype: DATATYPES.INTEGER, label: "Sản phẩm", relationship: {model: 'product'}},
             product_issue_type: {datatype: DATATYPES.INTEGER, label: "Mã vụ việc"},
             price: {datatype: DATATYPES.FLOAT, label: "Giá"},
@@ -68,7 +69,8 @@ class SaleGTReport extends Model {
             line.vat as vat,
             wh_inventory.code as ref_code,
             line.discount as discount,
-            line.discount_rate as discount_rate
+            line.discount_rate as discount_rate,
+            p.default_uom as default_unit
         FROM sale_liability_line line
         JOIN sale_liability lia ON line.liability = lia.id
         JOIN sale_order o ON lia.sale_order = o.id
@@ -100,7 +102,8 @@ class SaleGTReport extends Model {
             line.vat as vat,
             r.code as ref_code,
             line.discount as discount,
-            line.discount_rate as discount_rate
+            line.discount_rate as discount_rate,
+            p.default_uom as default_unit
         FROM sale_order_return_line line
         JOIN sale_order_return r ON line.order_return_id = r.id
         JOIN sale_order o ON r.order_id = o.id
@@ -132,7 +135,8 @@ class SaleGTReport extends Model {
             0 as vat,
             r.code as ref_code,
             0 as discount,
-            0 as discount_rate
+            0 as discount_rate,
+            0 as default_unit
         FROM sale_order_return_fee line
         JOIN sale_order_return r ON line.order_return_id = r.id
         JOIN sale_order o ON r.order_id = o.id
@@ -160,7 +164,8 @@ class SaleGTReport extends Model {
             0 as vat,
             r.code as ref_code,
             0 as discount,
-            0 as discount_rate
+            0 as discount_rate,
+            0 as default_unit
         FROM sale_order_return r
         JOIN sale_order o ON r.order_id = o.id
         WHERE r.status <> 2 AND r.discount > 0
