@@ -34,7 +34,7 @@ class BTReport002 extends Model {
             sale_price_vat: {datatype: DATATYPES.FLOAT, label: 'Giá bán VAT', sql: "vw_bt_report_002.sale_price * (1 + vw_bt_report_002.vat / 100)"},
             sale_value: {datatype: DATATYPES.FLOAT, label: "Thành tiền bán", sql: "quantity * vw_bt_report_002.sale_price"},
             sale_value_vat: {datatype: DATATYPES.FLOAT, label: "Thành tiền bán +VAT"},
-            purchase_price: {datatype: DATATYPES.FLOAT, label: "Giá mua"},
+            purchase_price: {datatype: DATATYPES.FLOAT, label: "Giá mua ĐVCB"},
             purchase_price_vat: {datatype: DATATYPES.FLOAT, label: "Giá mua VAT", sql: "purchase_price * (1 + vw_bt_report_002.vat / 100)"},
             purchase_value: {datatype: DATATYPES.FLOAT, label: "Giá trị mua", sql: "quantity * purchase_price"},
             purchase_value_vat: {datatype: DATATYPES.FLOAT, label: "Giá trị mua +VAT"},
@@ -71,10 +71,10 @@ class BTReport002 extends Model {
             t6.id as sale_order,
             t7.price as sale_price,
             t7.vat as vat,
-            t8.price as purchase_price,
+            t8.price * t8.qty_base / t8.quantity as purchase_price,
             t8.order_id as purchase_id,
             (t1.quantity * t2.quantity / t1.qty_base) * t7.price * (1 + t7.vat / 100) as sale_value_vat,
-            (t1.quantity * t2.quantity / t1.qty_base) * t8.price * (1 + t8.vat / 100) as purchase_value_vat,
+            (t8.quantity * t2.quantity / t8.qty_base) * t8.price * (1 + t8.vat / 100) as purchase_value_vat,
             (t7.price - t8.price) / NULLIF(t7.price, 0) as profit_percent
         FROM wh_inventory_line t1
         JOIN wh_inventory_line_out t2 ON t1.id = t2.line 
