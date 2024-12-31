@@ -236,7 +236,11 @@ function pivot(data, report){
             }
         }
     }
-    total[pivot.columns[0]] = 'Tổng';
+    if (pivot.columns[0] == '$index'){
+        total[pivot.columns[1]] = 'Tổng';
+    }else{
+        total[pivot.columns[0]] = 'Tổng';
+    }
 
     const cols = pivot.columns.map(c => {
         let f = report.fields.find(ff => ff.as == c);
