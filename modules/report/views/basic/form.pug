@@ -554,7 +554,7 @@ block script
           if (!val && field.as.includes('.')){
             val = get_val(item, field.as);
           }
-          if (field.as == '$index'){
+          if (field.as == '$index' && index >= 0){
             let p = this.$refs.datasource.paging;
             val = 1 + index + ((p.page - 1) * p.perpage);
           }
