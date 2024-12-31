@@ -29,7 +29,10 @@ Cấu hình meta như sau:
       //Thêm 1 cột tăng trưởng so với kỳ trước.
       //Hiện tại chỉ có thể chạy nếu group_by theo 1 trường.
       "calculate": {
-        "type": "percent_diff",
+        "type": "percent_diff", 
+        //percent_change  
+        //nếu là percent_diff thì lấy value_kỳ này - value trước/value trước, 
+        //nếu là percent_change thì lấy value kỳ này/value trước
         "label": "Tăng trưởng",
         "value": "value",
         "format": "number:0[.]0%"

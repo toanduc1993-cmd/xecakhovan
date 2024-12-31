@@ -200,14 +200,28 @@ function pivot(data, report){
             for(let i=1; i<keys.length; i++){
                 let base = item[keys[i-1]+pivot.calculate.value];
                 if (base != 0){
-                    item[keys[i]+pivot.calculate.type] = (item[keys[i]+pivot.calculate.value] - base) / base
+                    switch(pivot.calculate.type){
+                        case 'percent_diff':
+                            item[keys[i]+pivot.calculate.type] = (item[keys[i]+pivot.calculate.value] - base) / base;
+                            break;
+                        case 'percent_change':
+                            item[keys[i]+pivot.calculate.type] = item[keys[i]+pivot.calculate.value] / base;
+                            break;
+                    }
                 }
             }
         }
         for(let i=1; i<keys.length; i++){
             let base = total[keys[i-1]+pivot.calculate.value];
             if (base != 0){
-                total[keys[i]+pivot.calculate.type] = (total[keys[i]+pivot.calculate.value] - base) / base
+                switch(pivot.calculate.type){
+                    case 'percent_diff':
+                        total[keys[i]+pivot.calculate.type] = (total[keys[i]+pivot.calculate.value] - base) / base
+                        break;
+                    case 'percent_change':
+                        total[keys[i]+pivot.calculate.type] = total[keys[i]+pivot.calculate.value] / base
+                        break;
+                }
             }
         }
     }
