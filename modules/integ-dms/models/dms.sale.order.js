@@ -380,11 +380,8 @@ class DMSSaleOrder extends Model {
     }
 
     async create_sale_out(order){
-        let context = {
-            user: { username: 'system', admin: true }
-        }
         const Setting = this.db.getModel('res.setting');
-        const Order = this.db.getModel('sale.order', context);
+        const Order = this.db.getModel('sale.order', this.context);
         const ProductMap = this.db.getModel('dms.product');
         const Customer = this.db.getModel('dms.customer');
 
