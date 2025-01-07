@@ -2185,6 +2185,7 @@ class WhInventory extends Model {
                 'unit.rate',
                 'product.weight',
                 'product.items_per_box',
+                'product.barcode',
             ]
             });
             if (record.destination_address){
