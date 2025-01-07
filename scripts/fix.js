@@ -129,7 +129,7 @@ async function init() {
         await db.connect(app.config.database);
         app.db = db;
 
-        const argv = require('yargs')
+        const argv = await require('yargs')
             .command(database)
             .help()
             .wrap(null)
