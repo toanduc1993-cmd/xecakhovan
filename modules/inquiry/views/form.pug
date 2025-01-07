@@ -251,7 +251,7 @@ block script
         ],
         dlprice: {
           add: false,
-          form: { price: 0, notes: '', docs: ''},
+          form: { price: 0, notes: '', docs: '', has_invoice: true},
           product: 0
         },
         dlprice_options: {
@@ -483,6 +483,7 @@ block script
           $('#dl_price').modal('show');
         },
         dlprice_add(){
+          this.dlprice.form = { price: 0, notes: '', docs: '', has_invoice: true};
           this.dlprice.add = true;
         },
         async dlprice_save(){
