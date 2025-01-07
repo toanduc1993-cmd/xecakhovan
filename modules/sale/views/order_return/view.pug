@@ -333,6 +333,10 @@ block script
           if(this.return_recordId) {
             return false;
           }
+          //đơn đã hủy
+          if (this.order_return && this.order_return.status == 2){
+            return false;
+          }
           return true;
         },
         disabled_search() {
