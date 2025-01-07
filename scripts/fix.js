@@ -108,6 +108,7 @@ const database = {
             } else if (argv.generateCode) {
                 await gen_new_code(argv);
             }
+            process.exit(0);
         } catch (e) {
             console.error(e);
             argv._error = true;
@@ -138,11 +139,11 @@ async function init() {
         if (!argv._handled) { console.log("Nothing processed"); }
 
         //await db.disconnect();
-        if (argv._error){
-            process.exit(1)
-        }else{
-            process.exit(0);
-        }
+        // if (argv._error){
+        //     process.exit(1)
+        // }else{
+        //     process.exit(0);
+        // }
     } catch (e) {
         throw e;
     }
