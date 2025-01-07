@@ -16,10 +16,10 @@ block subheader
         button.btn.btn-secondary(@click="dlfee_show")
           | Chi phí
         |&nbsp;&nbsp;
-        button.btn.btn-primary(@click="dlpayment_show(true)", title="Xác nhận thanh toán", :disabled="!disabled")
+        button.btn.btn-primary(@click="dlpayment_show(true)", title="Xác nhận thanh toán", :disabled="!!return_recordId")
           | Trả tiền
         |&nbsp;&nbsp;
-        button.btn.btn-success(v-if="disabled", @click="_save", title="Trả hàng")
+        button.btn.btn-success(v-if="!return_recordId", @click="_save", title="Trả hàng")
           | Trả hàng
         |&nbsp;&nbsp;
         button.btn.btn-success(@click="dl_req_show", :disabled='disabled', title="Tạo yêu cầu nhập kho")
@@ -336,11 +336,11 @@ block script
           return this.model._editable === true;
         },
         disabled() {
-          if(this.return_recordId) {
-            return false;
-          }
           //đơn đã hủy
           if (this.order_return && this.order_return.status == 2){
+            return true;
+          }
+          if(this.return_recordId) {
             return false;
           }
           return true;
