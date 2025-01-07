@@ -12,7 +12,7 @@
               th(colspan="2") Sản phẩm option
           tbody
             tr(v-if="dl_compare_specs.products")
-              td(:rowspan="dl_compare_specs.products.length+1", width="115px") 
+              td(:rowspan="dl_compare_specs.products.length+1", width="130px") 
                 | Tên sản phẩm 
                 br
                 | Thông số 
@@ -20,7 +20,7 @@
                 br  
                 | {{dl_compare_specs.specs}}
             tr(v-for="(item, idx) in dl_compare_specs.products")
-              td(width="115px") 
+              td(width="130px") 
                 | Tên sản phẩm 
                 br
                 | Thông số 
