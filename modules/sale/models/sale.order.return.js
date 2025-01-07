@@ -429,6 +429,10 @@ class SaleOrderReturn extends Model {
         }
         const order = await this.findById(id);
 
+        if (order.status == status.CANCELED){
+            throw new Error('Đơn đã hủy');
+        }
+
         if (order.to_inv) {
             throw new Error('Đơn trả đã tạo yêu cầu nhập kho');
         }
