@@ -465,6 +465,10 @@ class DMSSaleOrder extends Model {
                     last_sync: new Date()
                 });
             }
+            //tìm người phụ trách
+            const User = this.db.getModel('user');
+            const user = await User.first([['name', '=', 'ten_nguoi_dat']]);
+
             let planned_date = moment(order.ngay_du_kien_giao_hang, "YYYY-MM-DD");
 
             let lilog_order = await Order.write({
@@ -490,6 +494,7 @@ class DMSSaleOrder extends Model {
 
                 sale_price: sale_price_id,
                 created_by: this.user ? this.user.username : 'dms-api',
+                support: user ? user.party_id : undefined,
                 owner: default_owner,
                 notes: order.ma_phieu + ' ' + order.dien_giai,
                 received: 0,
