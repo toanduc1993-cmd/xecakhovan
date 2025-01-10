@@ -28,7 +28,7 @@ class InqProductPrice extends Model {
         }
     }
     validate(data, insert){
-        if (data.price && data.price <= 0){
+        if (data.price <= 0){
             throw new Error("Giá phải lớn hơn 0");
         }
         return super.validate(data, insert);
