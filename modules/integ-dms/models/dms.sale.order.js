@@ -504,6 +504,10 @@ class DMSSaleOrder extends Model {
                 receivables: [],
                 lines
             }, { _allow_expired_sale_price: true });
+            await Order._write({
+                id: lilog_order.id,
+                status: Order.STATUS.APPROVED
+            });
             await this.write({
                 id: order.ma_phieu,
                 code: order.ma_phieu,
