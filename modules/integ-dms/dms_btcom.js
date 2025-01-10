@@ -135,6 +135,21 @@ class DMSClient extends BaseProvider {
         }
         return status_map[status];
     }
+
+    saleout_to_dms_status(status) {
+        //convert status
+        const status_map = {
+            1: "Chờ duyệt",
+            20: "Đã xác nhận",
+            30: "Đã duyệt",
+            40: "Xuất một phần", //đơn hàng xuất 1 phần
+            50: "Đã xuất hàng",  //đơn hàng xuất hết
+            80: "Đã xuất hàng",  //đơn hàng hoàn thành
+            90: "Từ chối",
+        }
+        return status_map[status];
+    }
+
     should_update(order) {
         return !!this.to_dms_status(order.status);
     }
@@ -156,6 +171,19 @@ class DMSClient extends BaseProvider {
             ]
         }
         let res = await this._post('OrderStatus', payload);
+        return res;
+    }
+
+    async update_order_sale_status(order){
+        let status = this.saleout_to_dms_status(order.status);
+        if (!status){
+            return;
+        }
+        let payload = {
+            "trang_thai": status,
+            "ma_phieu": order.meta.dms_order_sale_code,
+        }
+        let res = await this._put('Bill', payload);
         return res;
     }
 
