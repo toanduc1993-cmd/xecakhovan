@@ -138,14 +138,14 @@ class DMSClient extends BaseProvider {
 
     saleout_to_dms_status(status) {
         //convert status
+        //Hủy, Đã duyệt, Xuất kho một phần, Đã xuất kho, Đã giao hàng
         const status_map = {
-            1: "Chờ duyệt",
-            20: "Đã xác nhận",
             30: "Đã duyệt",
             40: "Xuất kho một phần", //đơn hàng xuất 1 phần
             50: "Đã xuất kho",  //đơn hàng xuất hết
-            80: "Đã xuất kho",  //đơn hàng hoàn thành
-            90: "Từ chối",
+            80: "Đã giao hàng",  //đơn hàng hoàn thành
+            90: "Hủy",
+            61: "Đã giao hàng",
         }
         return status_map[status];
     }
