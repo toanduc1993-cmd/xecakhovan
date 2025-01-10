@@ -446,6 +446,25 @@ class DMSSaleOrder extends Model {
             }
             //Tim khach hang theo ma nguoi dat
             let customer = await Customer.get_customer(order.ma_kh, order.ma_nv_dat);
+            //tạo mới khách hàng nếu cần.
+            if (!customer){
+                const LilogCustomer = this.db.getModel('wh.customer');
+                customer = await LilogCustomer.write({
+                    name: order.ten_kh,
+                    contact_number: order.sdt,
+                    address_raw: order.dia_chi,
+                    notes: 'Tạo từ DMS ' + order.ma_kh,
+                    meta: {
+                        dms_code: order.ma_kh
+                    }
+                });
+                await Customer.write({
+                    id: customer.id,
+                    dms_code: order.ma_kh,
+                    message: 'OK',
+                    last_sync: new Date()
+                });
+            }
             let planned_date = moment(order.ngay_du_kien_giao_hang, "YYYY-MM-DD");
 
             let lilog_order = await Order.write({

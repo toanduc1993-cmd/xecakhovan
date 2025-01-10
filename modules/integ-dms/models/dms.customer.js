@@ -63,11 +63,12 @@ class DMSCustomer extends Model {
             let cust = await Customer.first([['code', '=', customer_code]]);
             if (cust){
                 return cust;
-            }else{
-                let map = await this.findById(usercode);
-                cust = await Customer.findById(map.customer);
             }
-            return cust;
+            let map = await this.first([['dms_code', '=', customer_code]]);
+            if (map){
+                return await Customer.findById(map.id);
+            }
+            return null;
         } catch (error) {
             return null;
             //throw new Error('Cannot find customer for "' + usercode + '"');    
