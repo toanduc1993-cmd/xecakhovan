@@ -467,7 +467,7 @@ class DMSSaleOrder extends Model {
             }
             //tìm người phụ trách
             const User = this.db.getModel('user');
-            const user = await User.first([['name', '=', 'ten_nguoi_dat']]);
+            const user = await User.first([['name', '=', order.ten_nguoi_dat]]);
 
             let planned_date = moment(order.ngay_du_kien_giao_hang, "YYYY-MM-DD");
 
