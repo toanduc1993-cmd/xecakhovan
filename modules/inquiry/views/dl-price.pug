@@ -31,7 +31,7 @@
             input.form-control(v-model="dlprice.form.product_link")
         datasource(model="inq.product.price", ref="price", :domains="dlprice_domains", :options="dlprice_options", v-show="!dlprice.add")
           template(v-slot:default="data")
-            table.table.table-striped.table-hover
+            table.table.table-striped.table-hover.table-responsive
               thead.my-datatable__head
                 tr.heading(role='row')
                   th STT
