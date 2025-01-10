@@ -141,7 +141,7 @@ class DMSClient extends BaseProvider {
         //Hủy, Đã duyệt, Xuất kho một phần, Đã xuất kho, Đã giao hàng
         const status_map = {
             30: "Đã duyệt",
-            40: "Xuất kho một phần", //đơn hàng xuất 1 phần
+            //40: "Xuất kho một phần", //đơn hàng xuất 1 phần
             50: "Đã xuất kho",  //đơn hàng xuất hết
             80: "Đã giao hàng",  //đơn hàng hoàn thành
             90: "Hủy",
