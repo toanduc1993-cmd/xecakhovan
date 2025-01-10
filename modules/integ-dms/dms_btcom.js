@@ -175,15 +175,22 @@ class DMSClient extends BaseProvider {
     }
 
     async update_order_sale_status(order){
+        if (!order.meta || !order.meta.dms_order_sale_code){
+            return;
+        }
         let status = this.saleout_to_dms_status(order.status);
         if (!status){
             return;
         }
         let payload = {
-            "trang_thai": status,
-            "ma_phieu": order.meta.dms_order_sale_code,
+            data: [
+                {
+                    code: order.meta.dms_order_sale_code,
+                    status
+                }
+            ]
         }
-        let res = await this._put('Bill', payload);
+        let res = await this._post('SaloutStatus', payload);
         return res;
     }
 
