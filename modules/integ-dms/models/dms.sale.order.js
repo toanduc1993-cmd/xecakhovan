@@ -450,7 +450,7 @@ class DMSSaleOrder extends Model {
             if (!customer){
                 const LilogCustomer = this.db.getModel('wh.customer');
                 customer = await LilogCustomer.write({
-                    name: order.ten_kh,
+                    name: order.ten_kh || ('KH ' + order.sdt),
                     contact_number: order.sdt,
                     address_raw: order.dia_chi,
                     notes: 'Tạo từ DMS ' + order.ma_kh,
