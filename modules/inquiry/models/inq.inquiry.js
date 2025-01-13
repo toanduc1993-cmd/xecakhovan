@@ -1,6 +1,7 @@
 const core = require('template-core');
 const {DATATYPES, Model} = core.models;
 const moment = require('moment');
+const sanitizeHtml = require('sanitize-html');
 
 const auth = require('../auth');
 const required = true;
@@ -8,7 +9,10 @@ const {
     INQUIRY_STATUS,
     INQUIRY_LINE_STATUS
 } = require('./const');
-const { manufacturer } = require('../../product/controller');
+
+function removeHtml(html){
+    return sanitizeHtml(html, {allowedTags: []});
+}
 
 const FLOW = [
     {from: INQUIRY_STATUS.NEW.id, to: INQUIRY_STATUS.PROCESSING.id, perm: auth.VIEW},
@@ -290,11 +294,21 @@ class InqInquiry extends Model {
                 let lines = [];
                 for(let l of record.lines){
                     for(let p of l.products){
-                        lines.push(Object.assign({}, p, l));
+                        let _line = Object.assign({}, p, l)
+                        _line.attributes_full = _line.attributes_str + `\nMô tả: ${removeHtml(_line.product_description)}
+Mã sản phẩm (NSX): ${_line.product_manufacturer_code}
+Hãng sản xuất: ${_line.mfr_name}
+Xuất xứ: ${_line.product_origin}
+Kích thước: ${_line.product_mro_size}
+Trọng lượng: ${_line.product_weight} kg
+Bảo hành: ${_line.product_mro_warranty}
+Thời gian sử dụng: ${_line.product_life_time} tháng 
+Số lượng mỗi pallet: ${_line.product_item_per_pallet}
+Quy cách: ${_line.product_items_per_box}`
+                        lines.push(_line);
                     }
                 }
                 record.lines = lines;
-                console.log(lines[0]);
             }
         }
         return records;
