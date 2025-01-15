@@ -303,10 +303,10 @@ const root = {
                 let order = await Order.findById(data.id);
                 db.app.logger.debug({code: order.code, status: order.status}, "order status changed");
                 db.addJob(OrderQueue, data, {
-                    attempts: 6,
+                    attempts: 3,
                     jobId: `update-dms-order-${data.id}:${order.status}`,
                     removeOnComplete: {
-                        age: 3, //giu 3 giây
+                        age: 30, //giu 3 giây
                     },
                     removeOnFail: true,
                 });
