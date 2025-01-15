@@ -167,7 +167,12 @@ const root = {
                     }
                     //đây là đồng bộ sale out
                     if(order.meta.dms_order_sale_code){
-                        db.app.logger.info({id: order.id, status: order.status}, 'update dms bill status');
+                        db.app.logger.info({
+                            id: order.id, 
+                            status: order.status, 
+                            code: order.code, 
+                            dms_code: order.meta.dms_order_sale_code
+                        }, 'update dms bill status');
                         let res = await client.update_order_sale_status(order);
                         if (!res.status){
                             db.app.logger.error(res, 'failed to update dms bill');
@@ -296,6 +301,7 @@ const root = {
             if (data.meta.changed.includes('status')){
                 const Order = db.getModel('sale.order', {user: {username: 'system', admin: true}});
                 let order = await Order.findById(data.id);
+                db.app.logger.debug({code: order.code, status: order.status}, "order status changed");
                 db.addJob(OrderQueue, data, {
                     attempts: 6,
                     jobId: `update-dms-order-${data.id}:${order.status}`,
