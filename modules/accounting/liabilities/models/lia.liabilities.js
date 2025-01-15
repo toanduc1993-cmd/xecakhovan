@@ -20,7 +20,8 @@ class LiaLiabilities extends Model {
             'Đơn hàng' as type, 
             l.code as code, 
             l.created_at,
-            l.effective_date
+            l.effective_date,
+            o.code as sale_order
         FROM sale_liability l
         JOIN sale_order o ON l.sale_order = o.id
         WHERE l.status <> 90 AND l.effective_date IS NOT NULL
@@ -34,7 +35,8 @@ class LiaLiabilities extends Model {
             'Thanh toán' as type, 
             p.code as code, 
             p.created_at,
-            p.effective_date
+            p.effective_date,
+            'N/A' as sale_order
         FROM lia_customer_payment p
         WHERE p.deleted = false
         UNION
@@ -42,7 +44,8 @@ class LiaLiabilities extends Model {
         o.owner,
         amount as returned_amount,
         'Trả hàng' as type, r.code as code, r.created_at, 
-        r.effective_date as effective_date
+        r.effective_date as effective_date,
+        o.code as sale_order
         FROM sale_order_return r
         JOIN sale_order o ON r.order_id = o.id
         WHERE r.status <> 2`;
