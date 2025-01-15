@@ -292,16 +292,13 @@ class InqInquiry extends Model {
             });
             if (opts.unnest_lines){
                 let lines = [];
+                //Mã sản phẩm (NSX): ${_line.product_manufacturer_code || ''}
                 for(let l of record.lines){
                     for(let p of l.products){
                         let _line = Object.assign({}, p, l)
                         _line.attributes_full = _line.attributes_str + `\nMô tả: ${removeHtml(_line.product_description)}
-Mã sản phẩm (NSX): ${_line.product_manufacturer_code || ''}
-Hãng sản xuất: ${_line.mfr_name || ''}
-Xuất xứ: ${_line.product_origin || ''}
 Kích thước: ${_line.product_mro_size || ''}
 Trọng lượng: ${_line.product_weight || 'N/A'} kg
-Bảo hành: ${_line.product_mro_warranty || ''}
 Thời gian sử dụng: ${_line.product_life_time || 'N/A'} tháng 
 Số lượng mỗi pallet: ${_line.product_item_per_pallet || ''}
 Quy cách: ${_line.product_items_per_box || ''}`
