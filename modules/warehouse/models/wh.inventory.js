@@ -2296,12 +2296,13 @@ class WhInventory extends Model {
                                 map[key] = Object.assign({}, line, {     
                                     source_expired_date: loc.expired_date,
                                     source_qty_select: loc.qty_select,
-                                    source_receive_date: loc.receive_date
+                                    source_receive_date: loc.receive_date,
+                                    qty_approved: loc.qty_select,
                                 });
                             }else{
                                 map[key].source_qty_select += loc.qty_select;
                                 map[key].quantity += line.quantity;
-                                map[key].qty_approved += line.qty_approved;
+                                map[key].qty_approved = map[key].source_qty_select;
                             }
                         }
                     }else{
@@ -2315,6 +2316,7 @@ class WhInventory extends Model {
                         }else{
                             map[key].quantity += line.quantity;
                             map[key].qty_approved += line.qty_approved;
+                            map[key].source_qty_select = map[key].qty_approved;
                         }
                     }
                 }
