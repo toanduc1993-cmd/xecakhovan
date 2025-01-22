@@ -2180,7 +2180,9 @@ class WhInventory extends Model {
             let items = await this.lines().search([['inventory', '=', records[i].id]], {
                 orderBy: 'id ASC',
                 includes: ['product', 'unit', 'location', 'loc_from'],
-                fields: ['wh_inventory_line.*', 'product.name', 'unit.display_name', 
+                fields: ['wh_inventory_line.*', 'product.name', 
+                'unit.display_name', 
+                'unit.id',
                 'location.name', 'loc_from.name', 'product.code', 'unit.factor', 
                 'unit.rate',
                 'product.weight',
@@ -2289,7 +2291,7 @@ class WhInventory extends Model {
                 for(let line of items){
                     if (line.shipped_from && line.shipped_from.length > 0){
                         for(let loc of line.shipped_from){
-                            let key = `${line.product}-${line.issue_code}-${loc.expired_date}`;
+                            let key = `${line.product}-${line.unit_id}-${line.issue_code}-${loc.expired_date}`;
                             if (!map[key]){
                                 map[key] = Object.assign({}, line, {     
                                     source_expired_date: loc.expired_date,
@@ -2299,10 +2301,11 @@ class WhInventory extends Model {
                             }else{
                                 map[key].source_qty_select += loc.qty_select;
                                 map[key].quantity += line.quantity;
+                                map[key].qty_approved += line.qty_approved;
                             }
                         }
                     }else{
-                        let key = `${line.product}-${line.issue_code}`;
+                        let key = `${line.product}-${line.unit_id}-${line.issue_code}`;
                         if (!map[key]){
                             map[key] = Object.assign({}, line, {     
                                 source_expired_date: '',
@@ -2311,6 +2314,7 @@ class WhInventory extends Model {
                             });
                         }else{
                             map[key].quantity += line.quantity;
+                            map[key].qty_approved += line.qty_approved;
                         }
                     }
                 }
