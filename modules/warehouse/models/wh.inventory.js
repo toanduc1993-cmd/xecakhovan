@@ -2,6 +2,7 @@ const {Model, DATATYPES} = require('template-core').models;
 const {moneyToText, round} = require('template-core').utils;
 const moment = require('moment');
 const auth = require('../auth');
+const { ApiError } = require('../../api/errors');
 
 class WhInventoryReturn extends Model{
     constructor(db, line){
@@ -1545,14 +1546,17 @@ class WhInventory extends Model {
                 }
             }
             if (!product){
-                throw new Error(`Không có sản phẩm ${line.product_code}`);
+                throw new ApiError(`Không có sản phẩm ${line.product_code}`);
             }
 
             if (!product.inv_issuable){
-                throw new Error(`Sản phẩm ${product.code}.${product.name} không được phép xuất kho`);
+                throw new ApiError(`Sản phẩm ${product.code}.${product.name} không được phép xuất kho`);
             }
             if (!line.unit){
                 line.unit = product.base_unit.id;
+            }
+            if (!line.unit || line.unit == 0){
+                throw new ApiError(`${product.code} Không có đơn vị cơ bản`);
             }
         }
         return this.write(data, {
