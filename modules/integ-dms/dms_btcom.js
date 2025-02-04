@@ -135,6 +135,21 @@ class DMSClient extends BaseProvider {
         }
         return status_map[status];
     }
+
+    saleout_to_dms_status(status) {
+        //convert status
+        //Hủy, Đã duyệt, Xuất kho một phần, Đã xuất kho, Đã giao hàng
+        const status_map = {
+            //30: "Đã duyệt",
+            //40: "Xuất kho một phần", //đơn hàng xuất 1 phần
+            50: "Đã xuất kho",  //đơn hàng xuất hết
+            80: "Đã giao hàng",  //đơn hàng hoàn thành
+            90: "Hủy",
+            61: "Đã giao hàng",
+        }
+        return status_map[status];
+    }
+
     should_update(order) {
         return !!this.to_dms_status(order.status);
     }
@@ -156,6 +171,47 @@ class DMSClient extends BaseProvider {
             ]
         }
         let res = await this._post('OrderStatus', payload);
+        return res;
+    }
+    /**
+     * {
+            "data": [
+                {
+                    "code": "ĐH_031502025",
+                    "status": "Xuất kho một phần",
+                    "data": {
+                        "san_pham": [
+                            {
+                                "ma_san_pham": "1X500",
+                                "don_gia": 174000,
+                                "so_luong": 1,
+                                "is_km": false
+                            }
+                        ]
+                    }
+                }
+            ]
+        }
+     * @param {*} order 
+     * @returns 
+     */
+    async update_order_sale_status(order){
+        if (!order.meta || !order.meta.dms_order_sale_code){
+            return;
+        }
+        let status = this.saleout_to_dms_status(order.status);
+        if (!status){
+            return;
+        }
+        let payload = {
+            data: [
+                {
+                    code: order.meta.dms_order_sale_code,
+                    status
+                }
+            ]
+        }
+        let res = await this._post('SaloutStatus', payload);
         return res;
     }
 

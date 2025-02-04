@@ -148,7 +148,7 @@ const root = {
                 const Order = db.getModel('sale.order', {user: {username: 'system', admin: true}});
                 let data = job.data;
                 let order = await Order.findById(data.id);
-                if (order.meta && order.meta.dms_order_code){
+                if (order.meta){
                     const ServiceProvider = db.getModel('sys.service.provider');
                     const Setting = db.getModel('res.setting');
                     const client_id = await Setting.readStr('integ.dms.client')
@@ -156,11 +156,28 @@ const root = {
                     if (!client.should_update(order)){
                         return true;
                     }
-                    db.app.logger.info({id: order.id, status: order.status}, 'update dms order status');
-                    let res = await client.update_purchase_order_status(order);
-                    if (!res.status){
-                        db.app.logger.error(res, 'failed to update dms order');
-                        throw new Error('update order failed');
+                    //đây là đồng bộ sale in
+                    if(order.meta.dms_order_code){
+                        db.app.logger.info({id: order.id, status: order.status}, 'update dms order status');
+                        let res = await client.update_purchase_order_status(order);
+                        if (!res.status){
+                            db.app.logger.error(res, 'failed to update dms order');
+                            throw new Error('update order failed');
+                        }
+                    }
+                    //đây là đồng bộ sale out
+                    if(order.meta.dms_order_sale_code){
+                        db.app.logger.info({
+                            id: order.id, 
+                            status: order.status, 
+                            code: order.code, 
+                            dms_code: order.meta.dms_order_sale_code
+                        }, 'update dms bill status');
+                        let res = await client.update_order_sale_status(order);
+                        if (!res.status){
+                            db.app.logger.error(res, 'failed to update dms bill');
+                            throw new Error('update bill failed');
+                        }
                     }
                 }
             } catch (error) {
@@ -284,11 +301,12 @@ const root = {
             if (data.meta.changed.includes('status')){
                 const Order = db.getModel('sale.order', {user: {username: 'system', admin: true}});
                 let order = await Order.findById(data.id);
+                db.app.logger.debug({code: order.code, status: order.status}, "order status changed");
                 db.addJob(OrderQueue, data, {
-                    attempts: 6,
+                    attempts: 3,
                     jobId: `update-dms-order-${data.id}:${order.status}`,
                     removeOnComplete: {
-                        age: 3, //giu 3 giây
+                        age: 30, //giu 3 giây
                     },
                     removeOnFail: true,
                 });
