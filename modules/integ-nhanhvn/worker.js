@@ -63,6 +63,21 @@ const root = {
                                         product_code: np.sku,
                                         price: (line.quantity * (line.price - line.discount)) / qty,
                                     });  
+                                }else{
+                                    let r = await NProduct.write({
+                                        product:  line.product,
+                                        unit: line.unit,
+                                        is_published: true,
+                                        inventory_weight: 1,
+                                    }, {_auto: true});
+                                    np = await NProduct.findById(r.id);
+                                    order.lines.push({
+                                        product: np.sku,
+                                        nQuantity: line.quantity,
+                                        product_name: np.name,
+                                        product_code: np.sku,
+                                        price: (line.price - line.discount),
+                                    });
                                 }
                             }
                         }
