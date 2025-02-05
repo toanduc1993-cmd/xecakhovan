@@ -47,7 +47,7 @@ const root = {
                                     nQuantity: line.quantity,
                                     product_name: np.name,
                                     product_code: np.sku,
-                                    price: line.price,
+                                    price: line.price - line.discount,
                                 })
                             }else{
                                 //trường hợp không thể khớp được theo đơn vị tính.
@@ -61,7 +61,7 @@ const root = {
                                         nQuantity: qty,
                                         product_name: np.name,
                                         product_code: np.sku,
-                                        price: (line.quantity * line.price) / qty,
+                                        price: (line.quantity * (line.price - line.discount)) / qty,
                                     });  
                                 }
                             }
@@ -157,7 +157,7 @@ const root = {
                 removeOnFail: true,
             });
         });
-        
+
         //TODO:
     }
 }

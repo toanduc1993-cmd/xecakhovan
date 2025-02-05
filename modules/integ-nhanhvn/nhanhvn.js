@@ -140,10 +140,10 @@ class NhanhClient extends BaseProvider {
             "customerAddress": order.address.line1,
             "customerCityName": order.address.province,
             "customerDistrictName": order.address.district,
+            moneyDiscount: order.discount,
             //saleId
             //customerEmail
             //customerWardLocationName
-            //moneyDiscount
             //paymentMethod Các giá trị có thể là: COD //Thanh toán tại nhà Store // Thanh toán tại cửa hàng Gateway // Thanh toán qua cổng thanh toán Online // thanh toán Online
             deliveryDate: delivery_date.isValid() ? delivery_date.format('YYYY-MM-DD') : undefined, //Ngày giao hàng của đơn hàng này, định dạng yyyy-mm-dd
             status: 'Confirmed',
