@@ -500,7 +500,10 @@ class DMSSaleOrder extends Model {
                 received: 0,
                 cod_amount: 0,
                 promotion_status: 0,
-                meta: { dms_order_sale_code: order.ma_phieu },
+                meta: { 
+                    nhanhvn_push: 'dms_saleout', //đánh dấu để đẩy đơn này sang nhanhvn
+                    dms_order_sale_code: order.ma_phieu 
+                },
                 receivables: [],
                 lines
             }, { _allow_expired_sale_price: true });

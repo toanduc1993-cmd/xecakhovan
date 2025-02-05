@@ -7,7 +7,7 @@ const root = {
                 const Order = db.getModel('sale.order', {user: {username: 'system', admin: true}});
                 let data = job.data;
                 let order = await Order.findById(data.id);
-                if (order.meta && order.meta.nhanhvn_order_code){
+                if (order.meta){
                     const ServiceProvider = db.getModel('sys.service.provider');
                     const Setting = db.getModel('res.setting');
                     const client_id = await Setting.readStr('integ.nhanhvn.client')
@@ -15,11 +15,73 @@ const root = {
                     if (!client){
                         return true;
                     }
-                    if (!client.should_update(order)){
-                        return true;
+                    if (order.meta.nhanhvn_order_code && client.should_update(order)){
+                        db.app.logger.debug({id: order.id, status: order.status}, 'update nhanhvn order status');
+                        await client.update_order_status(order);
                     }
-                    db.app.logger.debug({id: order.id, status: order.status}, 'update nhanhvn order status');
-                    let res = await client.update_order_status(order);
+                    if (order.status == Order.STATUS.COMPLETED && order.meta.nhanhvn_push){
+                        //Nếu đơn hoàn thành, đẩy lên nhanhvn
+                        db.app.logger.debug({id: order.id, status: order.status}, 'push order to nhanhvn');
+                        const Address = db.getModel('res.address');
+                        const Line = db.getModel('sale.order.line');
+                        const NProduct = db.getModel('nhanhvn.product');
+                        const Unit = db.getModel('res.unit');
+                        const UnitConvert = Unit.create_converter();
+                        const NOrder = db.getModel('nhanhvn.sale.order');
+
+                        if (order.shipping_address){
+                            order.address = await Address.findById(order.shipping_address);
+                        }else{
+                            order.address = {};
+                        }
+                        order.lines = [];
+                        let lines = await Line.search([['order_id', '=', order.id]]);
+                        for(let line of lines){
+                            let np = await NProduct.first([['product', '=', line.product], ['unit', '=', line.unit]]);
+                            //TODO: trường hợp có giảm giá thì tính sao?
+                            if (np){
+                                //khớp được theo đơn vị tính
+                                order.lines.push({
+                                    product: np.sku,
+                                    nId: np.nhanh_id,
+                                    nQuantity: line.quantity,
+                                    product_name: np.name,
+                                    product_code: np.sku,
+                                    price: line.price,
+                                })
+                            }else{
+                                //trường hợp không thể khớp được theo đơn vị tính.
+                                np = await NProduct.first([['product', '=', line.product]]);
+                                if (np){
+                                    //can convert sang don vi tinh phu hop.
+                                    let qty = await UnitConvert.from_base_quantity(line.qty_base, np.unit);
+                                    order.lines.push({
+                                        product: np.sku,
+                                        nId: np.nhanh_id,
+                                        nQuantity: qty,
+                                        product_name: np.name,
+                                        product_code: np.sku,
+                                        price: (line.quantity * line.price) / qty,
+                                    });  
+                                }
+                            }
+                        }
+                        order.source = order.meta.nhanhvn_push;
+                        let res = await client.create_order(order);
+                        if (res.code == 1){
+                            await NOrder.write({
+                                id: res.data.orderId,
+                                lilog_id: order.id,
+                                message: 'OK',
+                                raw: {}
+                            });
+                            order.meta.nhanhvn_order_code = res.data.orderId;
+                            //fake status cua don hang nay de ham update status se chuyen trang thai
+                            //don tren nhanh sang Success.
+                            order.status = 61;
+                            await client.update_order_status(order);
+                        }
+                    }
                 }
             } catch (error) {
                 db.app.logger.error({err: error.message, data: error.response ? error.response.data : undefined}, 'Error integ-nhanhvn worker');
