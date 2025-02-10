@@ -1,3 +1,5 @@
+const utils = require("template-core/lib/utils");
+
 const root = {
     listen: async function(db){
         const OrderQueue = db.queue('nhanh-order');
@@ -41,13 +43,14 @@ const root = {
                             //TODO: trường hợp có giảm giá thì tính sao?
                             if (np){
                                 //khớp được theo đơn vị tính
+                                
                                 order.lines.push({
                                     product: np.sku,
                                     nId: np.nhanh_id,
                                     nQuantity: line.quantity,
                                     product_name: np.name,
                                     product_code: np.sku,
-                                    price: line.price - line.discount,
+                                    price: utils.round(line.price - line.discount, 0),
                                 })
                             }else{
                                 //trường hợp không thể khớp được theo đơn vị tính.
@@ -61,7 +64,7 @@ const root = {
                                         nQuantity: qty,
                                         product_name: np.name,
                                         product_code: np.sku,
-                                        price: (line.quantity * (line.price - line.discount)) / qty,
+                                        price: utils.round((line.quantity * (line.price - line.discount)) / qty, 0),
                                     });  
                                 }else{
                                     let r = await NProduct.write({
@@ -76,7 +79,7 @@ const root = {
                                         nQuantity: line.quantity,
                                         product_name: np.name,
                                         product_code: np.sku,
-                                        price: (line.price - line.discount),
+                                        price: utils.round(line.price - line.discount, 0),
                                     });
                                 }
                             }
