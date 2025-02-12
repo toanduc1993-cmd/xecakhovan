@@ -4,7 +4,7 @@ block vars
 block subheader
   #kt_subheader.kt-subheader.kt-grid__item(v-cloak)
     .kt-subheader__main
-      daterange-subheader(v-model="dates")
+      daterange-subheader(v-model="dates", v-show="model.timestamp")
       filter-box(:fields="model.fields", v-model="filters", :default-open="model.read_options._open_filter", v-if="model.id")
       h3.kt-subheader__title #{title}: {{model.name}}
       
