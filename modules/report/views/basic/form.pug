@@ -130,7 +130,7 @@ block main
                             span
                         th(v-for="f in display_fields", :class="col_class(data.items[0], f)") {{f.label}} 
                     tbody
-                      tr(v-for="item,i in data.items", :class="row_class(item)" :class="{'table-primary': item.selected}")
+                      tr(v-for="item,i in data.items", :class="row_class(item)")
                         td 
                           label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                             input(type="checkbox", v-model="item.selected")
