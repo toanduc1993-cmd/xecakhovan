@@ -292,10 +292,11 @@ ctrl.getData = async function(req, res, next){
                 data.domains = data.domains.concat(report.domains);
             }
             data.model = report.model;
+            //Không thể dùng space để tách orderby vì sẽ có "desc nulls first"
             let options = {
                 fields: report.fields.filter(f => f.computed !== true && f.col),
                 joins:  report.joins,
-                orderBy: report.orderby.split(/[,\s]/).map(f => f.trim()).filter(f => f),
+                orderBy: report.orderby.split(/[,]/).map(f => f.trim()).filter(f => f),
                 groupby: report.groupby.split(/[,]/).map(f => f.trim()).filter(f => f),
                 summary: report.read_options.summary,
             }
@@ -436,10 +437,11 @@ ctrl.exportFile = async function(req, res, next){
         }
         if (!req.allowTo(_actions.MANAGE)){
             data.model = report.model;
+            //Không thể dùng space để tách orderby vì sẽ có "desc nulls first"
             let options = {
                 fields: report.fields.filter(f => f.computed !== true && f.col),
                 joins:  report.joins,
-                orderBy: report.orderby.split(/[,\s]/).map(f => f.trim()).filter(f => f),
+                orderBy: report.orderby.split(/[,]/).map(f => f.trim()).filter(f => f),
                 groupby: report.groupby.split(/[,]/).map(f => f.trim()).filter(f => f),
             }
             if (options.orderBy.length < 2){

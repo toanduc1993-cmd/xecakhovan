@@ -439,7 +439,7 @@ block script
           return this.model._editable === true;
         },
         ds_options(){
-          let spacereg = new RegExp(/[,\s]/);
+          let spacereg = new RegExp(/[,]/);
           let t = {
             fields: this.model.fields.filter(f => f.col && f.computed !== true),
             joins: this.model.joins,

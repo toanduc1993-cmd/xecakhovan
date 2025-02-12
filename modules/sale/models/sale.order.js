@@ -1329,6 +1329,8 @@ class SaleOrder extends Model {
                     }
                 }
             }
+            //để chuyển phần cọc thừa vào tài khoản thì cần tăng value nên
+            //và xóa giá trị thừa của phần cọc.
 
             if (opts.create_tporder){
                 const InvLine = this.db.getModel('wh.inventory.line', this.context);

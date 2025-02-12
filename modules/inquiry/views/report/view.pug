@@ -298,10 +298,11 @@ block script
           return this.model._editable === true;
         },
         ds_options(){
+          //khong duoc dung space de tach orderby vi se co truong hop desc nulls first
           let t = {
             fields: this.model.fields.filter(f => f.col && f.computed !== true),
             joins: this.model.joins,
-            orderBy: this.model.orderby.split(/[,\s]/).map(f => f.trim()).filter(f => f),
+            orderBy: this.model.orderby.split(/[,]/).map(f => f.trim()).filter(f => f),
             groupby: this.model.groupby.split(/[,]/).map(f => f.trim()).filter(f => f),
             post_join_process: true,
             summary: true,
