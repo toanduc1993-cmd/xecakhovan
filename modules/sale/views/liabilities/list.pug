@@ -52,6 +52,7 @@ block main
                             span
                         th(is="sorting-cell", title="ID", field="id", @sorting="data.sort")
                         th(is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
+                        th Khách hàng
                         th.text-right(is="sorting-cell", title="Phải thu", field="amount", @sorting="data.sort")
                         th.text-right(is="sorting-cell", title="Đã thu", field="collected_amount", @sorting="data.sort")
                         th(is="sorting-cell", title="Trạng thái", field="status", @sorting="data.sort")
@@ -68,6 +69,7 @@ block main
                             span
                         td {{item.id}}
                         td.pointer(@click="showdetail(item)") {{item.code}}
+                        td {{item.cu_code}} {{item.cu_name}}
                         td.text-right {{$fn.format.money(item.amount)}}
                         td.text-right {{$fn.format.money(item.collected_amount)}}
                         td {{item._status.text}}
@@ -135,11 +137,15 @@ block script
       data: {
         busy: false,
         options: {
-          includes: ['sale_order', 'inventory'],
-          fields: ['*', 'sale_order.code', 'inventory.code'],
+          includes: ['inventory'],
+          fields: ['*', 'sale_order.code', 'inventory.code', 'cu.name', 'cu.code'],
+          joins: [
+            {to: 'sale.order', by: 'sale_order', as: 'sale_order'},
+            {to: 'wh.customer', by: 'sale_order.customer', as: 'cu'}
+          ]
         },
         domains: [],
-        search_fields: ['code'],
+        search_fields: ['code', 'cu.code', 'cu.name'],
         modelId: '#{modelId}',
         modal: {
           title: "",
