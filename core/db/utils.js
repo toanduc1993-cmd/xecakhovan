@@ -10,7 +10,7 @@ function evalPrefix(domains, values){
     //insert operator if need
     if (!domains || domains.length == 0) return {
         text: "1=1",
-        values:[]
+        values: values || []
     };
     let operatorCount = domains.filter(e => e === '&' || e === '|').length;
     let operandCount = domains.length - operatorCount;
