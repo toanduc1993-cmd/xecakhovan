@@ -15,7 +15,7 @@ class LiaReportBtcom extends Model {
             owner: {datatype: DATATYPES.INTEGER, label: 'Chủ hàng'},
             effective_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày chứng từ'},
             first_deliver_time: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày giao hàng'},
-            today: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày hiện tại'},
+            end_date: {datatype: DATATYPES.TIMESTAMPTZ, label: 'Ngày cuối'},
             amount: {datatype: DATATYPES.FLOAT, label: 'Phát sinh trong kỳ'},
             debt: {datatype: DATATYPES.FLOAT, label: 'Còn nợ'},
             payment: {datatype: DATATYPES.FLOAT, label: 'Thanh toán trong kỳ'},
@@ -72,7 +72,7 @@ class LiaReportBtcom extends Model {
                 t2.amount as payment,
                 CASE WHEN t1.effective_date >= $1 THEN r1.code ELSE NULL END as sale_order_code,
                 t1.first_deliver_time,
-                (now()::date - t1.first_deliver_time::date) - 30 as overdue_days,
+                ($2::date - t1.first_deliver_time::date) - 30 as overdue_days,
                 t1.amount - t2.amount -t2.prev_amount as debt,
                 t1.owner
             FROM sale_liability t1
@@ -82,7 +82,7 @@ class LiaReportBtcom extends Model {
                 t1.status <> 90
                 AND t1.effective_date <= $2
                 AND NOT (t1.status = 20 AND t1.updated_at <= $1)
-                AND t1.amount > t2.prev_amount
+                AND (t2.prev_amount IS NULL OR t1.amount > t2.prev_amount)
             )
             SELECT 
                 c.code as customer_code, 
@@ -111,6 +111,7 @@ class LiaReportBtcom extends Model {
         }
         const a = await this.pool.query(sql);
         let items = a.rows.map(r => {
+            r.end_date = end_date;
             if (r.order_codes){
                 r.order_codes_str = r.order_codes.join(', ');
             }else{
@@ -160,8 +161,9 @@ class LiaReportBtcom extends Model {
                 t2.amount as payment,
                 CASE WHEN t1.effective_date >= $1 THEN r1.code ELSE NULL END as sale_order_code,
                 t1.first_deliver_time,
-                (now()::date - t1.first_deliver_time::date) - 30 as overdue_days,
-                t1.amount - t2.amount -t2.prev_amount as debt
+                ($2::date - t1.first_deliver_time::date) - 30 as overdue_days,
+                t1.amount - t2.amount -t2.prev_amount as debt,
+                t1.owner
             FROM sale_liability t1
             JOIN sale_order r1 ON t1.sale_order = r1.id
             LEFT JOIN t2 ON t1.id = t2.sale_liability
