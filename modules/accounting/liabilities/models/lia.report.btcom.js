@@ -32,7 +32,7 @@ class LiaReportBtcom extends Model {
     async sync(){
     }
 
-    async search(domains, options){
+    async _search(domains, options){
         let _domains = domains.filter(d => d[0] != 'effective_date' && d[0] != 'vw_acc_report_btcom.effective_date');
         let where;
 
@@ -43,150 +43,132 @@ class LiaReportBtcom extends Model {
         }else{
             start_date = moment(date_domain[2]).toDate();
         }
-
-        //Tìm số đầu kỳ.
-        where = utils.evalPrefix(_domains, [start_date]);
-        const prev = await this.pool.query({
-            text: `WITH ${this.tableName} AS
-            (SELECT 
-                t3.customer,
-                SUM(t1.amount) - SUM(t2.amount) as prev_debt
-            FROM sale_liability t1
-            LEFT JOIN lia_customer_payment_detail t2 ON t1.id = t2.sale_liability
-            LEFT JOIN lia_customer_payment t3 ON t2.payment = t3.id
-            WHERE 
-                t1.status <> 90
-                AND NOT (t1.status = 20 AND t1.updated_at <= $1)
-                AND (t3.id IS NULL OR t3.deleted = false) 
-                AND t3.effective_date <= $1
-            GROUP BY t3.customer
-            )
-            SELECT c.code as customer_code, c.name as customer_name, t.*
-            FROM ${this.tableName} t
-            JOIN wh_customer c ON t.customer = c.id
-            WHERE ${where.text}`,
-            values: where.values
-        })
-        //Phat sinh trong ky
-        where = utils.evalPrefix(domains);
-        const inner = await this.pool.query({
-            text: `WITH ${this.tableName} AS
-            (SELECT 
-                t2.customer as customer,
-                t1.amount as amount,
-                t1.effective_date
-            FROM sale_liability t1
-            JOIN sale_order t2 on t1.sale_order = t2.id
-            WHERE 
-                t1.status <> 90
-            )
-            SELECT c.code as customer_code, c.name as customer_name, t.* FROM ${this.tableName} t
-            JOIN wh_customer c ON t.customer = c.id
-            WHERE ${where.text}`,
-            values: where.values
-        });
-        const payment = await this.pool.query({
-            text: `WITH ${this.tableName} AS
-            (SELECT 
-                t1.customer as customer,
-                t1.amount as amount,
-                t1.effective_date
-            FROM lia_customer_payment t1
-            WHERE 
-                t1.deleted = false
-            )
-            SELECT c.code as customer_code, c.name as customer_name, t.*
-            FROM ${this.tableName} t
-            JOIN wh_customer c ON t.customer = c.id
-            WHERE ${where.text}`,
-            values: where.values
-        });
-        //Overdue
-        const duedate = moment().add(-30, 'days').toDate();
         let end_date = domains.find(d => (d[0] == 'effective_date' || d[0] == 'vw_acc_report_btcom.effective_date') && d[1] == '<=');
         if (!end_date){
-            throw new Error("Invalid domains");
+            throw new Error('Invalid domain');
         }
         end_date = moment(end_date[2]).toDate();
-        where = utils.evalPrefix(_domains, [duedate, end_date]);
-        const overdue = await this.pool.query({
-            text: `WITH ${this.tableName} AS
+
+        //Tìm số đầu kỳ.
+        where = utils.evalPrefix(_domains, [start_date, end_date]);
+        const sql = {
+            text: `WITH 
+            t2 AS (
+                SELECT
+                    t11.sale_liability,
+                    SUM(CASE WHEN t12.effective_date < $1 THEN t11.amount ELSE 0 END) as prev_amount,
+                    SUM(CASE WHEN t12.effective_date >= $1 THEN t11.amount ELSE 0 END) as amount
+                FROM lia_customer_payment_detail t11
+                JOIN lia_customer_payment t12 ON t11.payment = t12.id
+                WHERE t12.deleted = false AND t12.effective_date <= $2
+                GROUP BY t11.sale_liability
+            ),
+            ${this.tableName} AS
             (SELECT 
-                t3.customer,
-                SUM(t1.amount) - SUM(t2.amount) as amount, 
-                MIN(t1.first_deliver_time) as first_deliver_time
+                r1.customer,
+                (CASE WHEN t1.effective_date < $1 THEN t1.amount - t2.prev_amount ELSE 0 END) as prev_debt,
+                (CASE WHEN t1.effective_date >= $1 THEN t1.amount ELSE 0 END) as amount,
+                t2.amount as payment,
+                CASE WHEN t1.effective_date >= $1 THEN r1.code ELSE NULL END as sale_order_code,
+                t1.first_deliver_time,
+                (now()::date - t1.first_deliver_time::date) - 30 as overdue_days,
+                t1.amount - t2.amount -t2.prev_amount as debt
             FROM sale_liability t1
-            LEFT JOIN lia_customer_payment_detail t2 ON t1.id = t2.sale_liability
-            LEFT JOIN lia_customer_payment t3 ON t2.payment = t3.id
+            JOIN sale_order r1 ON t1.sale_order = r1.id
+            LEFT JOIN t2 ON t1.id = t2.sale_liability
             WHERE 
                 t1.status <> 90
-                AND NOT (t1.status = 20 AND t1.updated_at <= $2) 
-                AND (t3.id IS NULL OR t3.deleted = false) 
-                AND t1.first_deliver_time <= $1 
-                AND t3.effective_date <= $2
-            GROUP BY t3.customer
+                AND t1.effective_date <= $2
+                AND NOT (t1.status = 20 AND t1.updated_at <= $1)
             )
             SELECT 
-                customer,
-                amount,
-                first_deliver_time,
-                (now()::date - first_deliver_time::date) - 30 as days
-            FROM ${this.tableName} WHERE ${where.text}`,
+                c.code as customer_code, 
+                c.name as customer_name, 
+                SUM(t.prev_debt) as prev_debt,
+                SUM(t.amount) as amount,
+                SUM(t.payment) as payment,
+                SUM(t.prev_debt + amount - payment) as debt,
+                SUM(t.debt) FILTER (WHERE overdue_days > 0) as overdue,
+                MAX(t.overdue_days) FILTER (WHERE t.debt > 0 AND overdue_days > 0) as overdue_days,
+                MIN(t.first_deliver_time) FILTER (WHERE t.debt > 0 AND overdue_days > 0) as first_deliver_time,
+                ARRAY_AGG(t.sale_order_code) FILTER (WHERE t.sale_order_code IS NOT NULL )
+            FROM ${this.tableName} t
+            JOIN wh_customer c ON t.customer = c.id
+            WHERE ${where.text}
+            GROUP BY c.id`,
             values: where.values
-        });
-        //phat sinh trong ky nhung khong co no tu truoc.
-        for(let i of inner.rows){
-            let p = prev.rows.find(item => item.customer == i.customer);
-            if (!p){
-                prev.rows.push({
-                    customer: i.customer,
-                    customer_code: i.customer_code,
-                    customer_name: i.customer_name,
-                    prev_debt: 0,
-                    amount: i.amount,
-                    payment: 0,
-                    debt: 0,
-                    overdue: 0,
-                    overdue_days: 0,
-                })
-            }
+        };
+        if (options.limit && options.limit > 0) {
+            sql.text += ` LIMIT $${sql.values.length + 1}`;
+            sql.values.push(options.limit);
         }
-        //co payment, nhung khong phat sinh tu truoc. ma cung khong co phat sinh trong ky.
-        for(let i of payment.rows){
-            let p = prev.rows.find(item => item.customer == i.customer);
-            if (!p){
-                prev.rows.push({
-                    customer: i.customer,
-                    customer_code: i.customer_code,
-                    customer_name: i.customer_name,
-                    prev_debt: 0,
-                    amount: 0,
-                    payment: i.amount,
-                    debt: 0,
-                    overdue: 0,
-                    overdue_days: 0,
-                })
-            }
+        if (options.offset && options.offset > 0) {
+            sql.text += ` OFFSET $${sql.values.length + 1}`;
+            sql.values.push(options.offset);
         }
-        for(let r of prev.rows){
-            let i = inner.rows.find(item => item.customer == r.customer);
-            r.today = end_date;
-            if (i){
-                r.amount = i.amount;
-            }
-            let p = payment.rows.find(item => item.customer == r.customer);
-            if (p){
-                r.payment = p.amount;
-            }
-            let o = overdue.rows.find(item => item.customer == r.customer);
-            if (o){
-                r.overdue = o.amount;
-                r.first_deliver_time = o.first_deliver_time;
-                r.overdue_days = o.age;
-            }
-            r.debt = r.prev_debt + r.amount - r.payment;
+        console.log(sql.text, sql.values);
+        const a = await this.pool.query(sql);
+        return a.rows;
+    }
+
+    async count(domains, options){
+        let _domains = domains.filter(d => d[0] != 'effective_date' && d[0] != 'vw_acc_report_btcom.effective_date');
+        let where;
+
+        let date_domain = domains.find(d => (d[0] == 'effective_date' || d[0] == 'vw_acc_report_btcom.effective_date') && d[1] == '>=');
+        let start_date;
+        if (!date_domain){
+            throw new Error('Invalid domain input. effective_date is missing');
+        }else{
+            start_date = moment(date_domain[2]).toDate();
         }
-        return prev.rows;
+        let end_date = domains.find(d => (d[0] == 'effective_date' || d[0] == 'vw_acc_report_btcom.effective_date') && d[1] == '<=');
+        if (!end_date){
+            throw new Error('Invalid domain');
+        }
+        end_date = moment(end_date[2]).toDate();
+
+        //Tìm số đầu kỳ.
+        where = utils.evalPrefix(_domains, [start_date, end_date]);
+        const sql = {
+            text: `WITH 
+            t2 AS (
+                SELECT
+                    t11.sale_liability,
+                    SUM(CASE WHEN t12.effective_date < $1 THEN t11.amount ELSE 0 END) as prev_amount,
+                    SUM(CASE WHEN t12.effective_date >= $1 THEN t11.amount ELSE 0 END) as amount
+                FROM lia_customer_payment_detail t11
+                JOIN lia_customer_payment t12 ON t11.payment = t12.id
+                WHERE t12.deleted = false AND t12.effective_date <= $2
+                GROUP BY t11.sale_liability
+            ),
+            ${this.tableName} AS
+            (SELECT 
+                r1.customer,
+                (CASE WHEN t1.effective_date < $1 THEN t1.amount - t2.prev_amount ELSE 0 END) as prev_debt,
+                (CASE WHEN t1.effective_date >= $1 THEN t1.amount ELSE 0 END) as amount,
+                t2.amount as payment,
+                CASE WHEN t1.effective_date >= $1 THEN r1.code ELSE NULL END as sale_order_code,
+                t1.first_deliver_time,
+                (now()::date - t1.first_deliver_time::date) - 30 as overdue_days,
+                t1.amount - t2.amount -t2.prev_amount as debt
+            FROM sale_liability t1
+            JOIN sale_order r1 ON t1.sale_order = r1.id
+            LEFT JOIN t2 ON t1.id = t2.sale_liability
+            WHERE 
+                t1.status <> 90
+                AND t1.effective_date <= $2
+                AND NOT (t1.status = 20 AND t1.updated_at <= $1)
+            )
+            SELECT 
+                COUNT(*) OVER() as total
+            FROM ${this.tableName} t
+            WHERE ${where.text}
+            GROUP BY t.customer`,
+            values: where.values
+        };
+        const a = await this.pool.query(sql);
+        return parseInt(a.rows[0].total);
     }
 
     permissions(){
