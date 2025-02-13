@@ -67,13 +67,13 @@ class LiaReportBtcom extends Model {
             ${this.tableName} AS
             (SELECT 
                 r1.customer,
-                (CASE WHEN t1.effective_date < $1 THEN t1.amount - t2.prev_amount ELSE 0 END) as prev_debt,
+                (CASE WHEN t1.effective_date < $1 THEN t1.amount - COALESCE(t2.prev_amount, 0) ELSE 0 END) as prev_debt,
                 (CASE WHEN t1.effective_date >= $1 THEN t1.amount ELSE 0 END) as amount,
-                t2.amount as payment,
+                COALESCE(t2.amount, 0) as payment,
                 CASE WHEN t1.effective_date >= $1 THEN r1.code ELSE NULL END as sale_order_code,
                 t1.first_deliver_time,
                 ($2::date - t1.first_deliver_time::date) - 30 as overdue_days,
-                t1.amount - t2.amount -t2.prev_amount as debt,
+                t1.amount - COALESCE(t2.amount, 0) - COALESCE(t2.prev_amount, 0) as debt,
                 t1.owner
             FROM sale_liability t1
             JOIN sale_order r1 ON t1.sale_order = r1.id
@@ -86,16 +86,16 @@ class LiaReportBtcom extends Model {
             SELECT 
                 c.code as customer_code, 
                 c.name as customer_name, 
-                SUM(t.prev_debt) as prev_debt,
-                SUM(t.amount) as amount,
-                SUM(t.payment) as payment,
-                SUM(t.prev_debt + amount - payment) as debt,
-                SUM(t.debt) FILTER (WHERE overdue_days > 0) as overdue,
-                MAX(t.overdue_days) FILTER (WHERE t.debt > 0 AND overdue_days > 0) as overdue_days,
-                MIN(t.first_deliver_time) FILTER (WHERE t.debt > 0 AND overdue_days > 0) as first_deliver_time,
-                ARRAY_AGG(t.sale_order_code) FILTER (WHERE t.sale_order_code IS NOT NULL ) as order_codes
-            FROM ${this.tableName} t
-            JOIN wh_customer c ON t.customer = c.id
+                SUM(prev_debt) as prev_debt,
+                SUM(amount) as amount,
+                SUM(payment) as payment,
+                SUM(prev_debt + amount - payment) as debt,
+                SUM(debt) FILTER (WHERE overdue_days > 0) as overdue,
+                MAX(overdue_days) FILTER (WHERE debt > 0 AND overdue_days > 0) as overdue_days,
+                MIN(first_deliver_time) FILTER (WHERE debt > 0 AND overdue_days > 0) as first_deliver_time,
+                ARRAY_AGG(sale_order_code) FILTER (WHERE sale_order_code IS NOT NULL ) as order_codes
+            FROM ${this.tableName}
+            JOIN wh_customer c ON ${this.tableName}.customer = c.id
             WHERE NOT (prev_debt = 0 AND amount = 0 AND payment = 0) AND ${where.text}
             GROUP BY c.id`,
             values: where.values
@@ -155,13 +155,13 @@ class LiaReportBtcom extends Model {
             ${this.tableName} AS
             (SELECT 
                 r1.customer,
-                (CASE WHEN t1.effective_date < $1 THEN t1.amount - t2.prev_amount ELSE 0 END) as prev_debt,
+                (CASE WHEN t1.effective_date < $1 THEN t1.amount - COALESCE(t2.prev_amount, 0) ELSE 0 END) as prev_debt,
                 (CASE WHEN t1.effective_date >= $1 THEN t1.amount ELSE 0 END) as amount,
-                t2.amount as payment,
+                COALESCE(t2.amount, 0) as payment,
                 CASE WHEN t1.effective_date >= $1 THEN r1.code ELSE NULL END as sale_order_code,
                 t1.first_deliver_time,
                 ($2::date - t1.first_deliver_time::date) - 30 as overdue_days,
-                t1.amount - t2.amount -t2.prev_amount as debt,
+                t1.amount - COALESCE(t2.amount, 0) - COALESCE(t2.prev_amount, 0) as debt,
                 t1.owner
             FROM sale_liability t1
             JOIN sale_order r1 ON t1.sale_order = r1.id
@@ -173,9 +173,9 @@ class LiaReportBtcom extends Model {
             )
             SELECT 
                 COUNT(*) OVER() as total
-            FROM ${this.tableName} t
+            FROM ${this.tableName}
             WHERE NOT (prev_debt = 0 AND amount = 0 AND payment = 0) AND ${where.text}
-            GROUP BY t.customer`,
+            GROUP BY customer`,
             values: where.values
         };
         const a = await this.pool.query(sql);
