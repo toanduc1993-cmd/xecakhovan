@@ -82,7 +82,6 @@ class LiaReportBtcom extends Model {
                 t1.status <> 90
                 AND t1.effective_date <= $2
                 AND NOT (t1.status = 20 AND t1.updated_at <= $1)
-                AND (t2.prev_amount IS NULL OR t1.amount > t2.prev_amount)
             )
             SELECT 
                 c.code as customer_code, 
@@ -97,7 +96,7 @@ class LiaReportBtcom extends Model {
                 ARRAY_AGG(t.sale_order_code) FILTER (WHERE t.sale_order_code IS NOT NULL ) as order_codes
             FROM ${this.tableName} t
             JOIN wh_customer c ON t.customer = c.id
-            WHERE ${where.text}
+            WHERE NOT (prev_debt = 0 AND amount = 0 AND payment = 0) AND ${where.text}
             GROUP BY c.id`,
             values: where.values
         };
@@ -175,7 +174,7 @@ class LiaReportBtcom extends Model {
             SELECT 
                 COUNT(*) OVER() as total
             FROM ${this.tableName} t
-            WHERE ${where.text}
+            WHERE NOT (prev_debt = 0 AND amount = 0 AND payment = 0) AND ${where.text}
             GROUP BY t.customer`,
             values: where.values
         };
