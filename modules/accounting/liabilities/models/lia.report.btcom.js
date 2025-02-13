@@ -22,6 +22,7 @@ class LiaReportBtcom extends Model {
             overdue: {datatype: DATATYPES.FLOAT, label: 'Công nợ đến hạn'},
             prev_debt: {datatype: DATATYPES.FLOAT, label: 'Nợ đầu kỳ'},
             overdue_days: {datatype: DATATYPES.INTEGER, label: 'Số ngày quá hạn'},
+            order_codes_str: {datatype: DATATYPES.STRING, label: 'Diễn giải'},
         }, db);
         this.name = "lia.report.btcom";
     }
@@ -80,6 +81,7 @@ class LiaReportBtcom extends Model {
                 t1.status <> 90
                 AND t1.effective_date <= $2
                 AND NOT (t1.status = 20 AND t1.updated_at <= $1)
+                AND t1.amount > t2.prev_amount
             )
             SELECT 
                 c.code as customer_code, 
@@ -91,7 +93,7 @@ class LiaReportBtcom extends Model {
                 SUM(t.debt) FILTER (WHERE overdue_days > 0) as overdue,
                 MAX(t.overdue_days) FILTER (WHERE t.debt > 0 AND overdue_days > 0) as overdue_days,
                 MIN(t.first_deliver_time) FILTER (WHERE t.debt > 0 AND overdue_days > 0) as first_deliver_time,
-                ARRAY_AGG(t.sale_order_code) FILTER (WHERE t.sale_order_code IS NOT NULL )
+                ARRAY_AGG(t.sale_order_code) FILTER (WHERE t.sale_order_code IS NOT NULL ) as order_codes
             FROM ${this.tableName} t
             JOIN wh_customer c ON t.customer = c.id
             WHERE ${where.text}
@@ -106,9 +108,16 @@ class LiaReportBtcom extends Model {
             sql.text += ` OFFSET $${sql.values.length + 1}`;
             sql.values.push(options.offset);
         }
-        console.log(sql.text, sql.values);
         const a = await this.pool.query(sql);
-        return a.rows;
+        let items = a.rows.map(r => {
+            if (r.order_codes){
+                r.order_codes_str = r.order_codes.join(', ');
+            }else{
+                r.order_codes_str = null;
+            }
+            return r;
+        })
+        return items;
     }
 
     async count(domains, options){
