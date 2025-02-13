@@ -73,7 +73,8 @@ class LiaReportBtcom extends Model {
                 CASE WHEN t1.effective_date >= $1 THEN r1.code ELSE NULL END as sale_order_code,
                 t1.first_deliver_time,
                 (now()::date - t1.first_deliver_time::date) - 30 as overdue_days,
-                t1.amount - t2.amount -t2.prev_amount as debt
+                t1.amount - t2.amount -t2.prev_amount as debt,
+                t1.owner
             FROM sale_liability t1
             JOIN sale_order r1 ON t1.sale_order = r1.id
             LEFT JOIN t2 ON t1.id = t2.sale_liability
