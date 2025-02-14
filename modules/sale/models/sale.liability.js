@@ -105,6 +105,35 @@ class SaleLiability extends Model {
         }
         return rs.rows[0];
     }
+
+    /**
+     * Thay đổi giá trị của phiếu công nợ.
+     * Dùng cho trường hợp trả hàng thì giá trị công nợ giảm xuống.
+     * @param {*} client 
+     * @param {*} id 
+     * @param {*} amount 
+     * @returns 
+     */
+    async _increase_amount(client, id, amount){
+        amount = utils.round(amount, 2);
+        let rs = await client.query({
+            text: `UPDATE ${this.tableName} SET amount=ROUND(amount::numeric + $2, 3) WHERE id=$1 RETURNING collected_amount, amount`,
+            values: [id, amount]
+        })
+        let row = rs.rows[0];
+        //cho pheps thanh toan nhieu hon
+        if (row.collected_amount >= row.amount){
+            await this._write({id, status: status.PAID}, {_client: client});
+        }
+        if (row.collected_amount < 0){
+            throw new Error('Số đã thu nhỏ hơn 0');
+        }
+        if (amount < 0 && row.collected_amount < row.amount){
+            await this._write({id, status: status.UNPAID}, {_client: client});
+        }
+        return rs.rows[0];
+    }
+
     validate(data, insert){
         if (data.amount < 0){
             throw new Error('Không thể tạo phiếu công nợ âm');
