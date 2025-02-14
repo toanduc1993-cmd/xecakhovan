@@ -71,28 +71,34 @@ block main
                         td(@click="edit(item)").cursor-pointer {{item.category}}
    
     //- 
-    el-dialog(title="Chỉnh sửa cột", :visible.sync="dlColumn.visible")
-      .form-group.row
-        table.table.table-bordered
-          thead
-            tr
-              th
-                input.form-control(type="text", v-model="dlColumn.col")
-              th
-                input.form-control(type="text", v-model="dlColumn.value")
-              th
-                button.btn.btn-primary(type="button", @click="dl_add") Thêm
-          tbody
-            tr(v-for="(row,i) in dlColumn.cols")
-              td.editable
-                input(v-model="row[0]")
-              td.editable
-                input(v-model="row[1]")
-              td
-                a(href="javascript:void()", @click="dl_remove(i)") Xóa
-      
-      span.dialog-footer(slot="footer")
-        button.btn.btn-default(type='button', @click="dlColumn.visible=false") Đóng
+    //-el-dialog(title="Chỉnh sửa cột", :visible.sync="dlColumn.visible")
+    #form_modal_cols.modal(data-backdrop='static', aria-hidden='false')
+      .modal-dialog.modal-xl
+        .modal-content
+          .modal-header
+            h5.modal-title Chỉnh sửa cột
+            button.close(type='button', data-dismiss='modal', aria-hidden='true')
+          .modal-body
+            .form-group.row
+              table.table.table-bordered
+                thead
+                  tr
+                    th
+                      input.form-control(type="text", v-model="dlColumn.col")
+                    th
+                      input.form-control(type="text", v-model="dlColumn.value")
+                    th
+                      button.btn.btn-primary(type="button", @click="dl_add") Thêm
+                tbody
+                  tr(v-for="(row,i) in dlColumn.cols")
+                    td.editable
+                      input(v-model="row[0]")
+                    td.editable
+                      input(v-model="row[1]")
+                    td
+                      a(href="javascript:void()", @click="dl_remove(i)") Xóa
+          .modal-footer
+            button.btn.btn-default(type='button', data-dismiss='modal') Đóng
 
     #form_modal.modal(data-backdrop='static', aria-hidden='false')
       .modal-dialog.modal-xl
@@ -232,6 +238,9 @@ block script
         //dirty hack to quickly copy print template
         window.print_model = function(){console.log(JSON.stringify(vm.modal.form))}
         window.set_model = function(data){ vm.modal.form = data; }
+        $('#form_modal_cols').on('hide.bs.modal', function () {
+           $('#form_modal').modal('show');
+        })
       },
       methods: {
         add_definition(){
@@ -253,7 +262,8 @@ block script
         dl_open(row){
           if (!row.cols) {row.cols = []}
           this.dlColumn.cols = row.cols;
-          this.dlColumn.visible = true;
+          $('#form_modal_cols').modal('show');
+          $('#form_modal').modal('hide');
         },
         dl_add(){
           if (this.dlColumn.col && this.dlColumn.value){
@@ -363,7 +373,7 @@ block script
           this.modal.form.id = undefined;
         },
         update_from_json(){
-          this.modal.from = JSON.parse(this.json_definition);
+          this.modal.form = JSON.parse(this.json_definition);
           this._save();
         },
         //end method
