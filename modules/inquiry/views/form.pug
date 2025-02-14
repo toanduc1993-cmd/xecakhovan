@@ -167,19 +167,20 @@ block main
               label File
               input.form-control(type="file", name="file")
             .alert.alert-secondary(role="alert")
-              .alert-text Upload file excel với các cột: 
-                pre.
-                  customer_product_code: Mã sản phẩm 
-                  customer_product_name: Tên sản phẩm
-                  customer_product_mfr: Hãng
-                  customer_product_org: Xuất xứ
-                  product_mfr_code: Mã Hàng
-                  customer_product_price: Giá toán 
-                  customer_product_unit: Đơn vị 
-                  quantity: Số lượng 
-                  specs: Thông số 
-                  description: Mô tả 
-                  pic: Phụ trách
+              .alert-text 
+                a(href="javascript:;", @click="dl_upload_template") Tải file mẫu
+                //- pre.
+                //-   customer_product_code: Mã sản phẩm 
+                //-   customer_product_name: Tên sản phẩm
+                //-   customer_product_mfr: Hãng
+                //-   customer_product_org: Xuất xứ
+                //-   product_mfr_code: Mã Hàng
+                //-   customer_product_price: Giá toán 
+                //-   customer_product_unit: Đơn vị 
+                //-   quantity: Số lượng 
+                //-   specs: Thông số 
+                //-   description: Mô tả 
+                //-   pic: Phụ trách
         .modal-footer
           button.btn.btn-primary(type='button', @click="dl_upload_submit") Upload
           button.btn.btn-default(type='button', data-dismiss='modal') Đóng
@@ -516,6 +517,33 @@ block script
         dl_upload_open(){
           document.getElementById("importline").reset();
           $('#dl_upload').modal('show');
+        },
+        dl_upload_template(){
+          /**
+          * Xuất excel từ html table.
+          */
+          var uri = 'data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,'
+            , template = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40"><head><!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>{worksheet}</x:Name><x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]--><meta http-equiv="content-type" content="text/plain; charset=UTF-8"/></head><body><table>{table}</table></body></html>'
+            , base64 = function(s) { return window.btoa(unescape(encodeURIComponent(s))) }
+            , format = function(s, c) { return s.replace(/{(\w+)}/g, function(m, p) { return c[p]; }) }
+          var header = document.getElementsByClassName('my-datatable__head')[0].innerHTML;
+          var headers = [
+            'customer_product_code',
+            'customer_product_name',
+            'customer_product_mfr',
+            'customer_product_org',
+            'product_mfr_code',
+            'customer_product_price',
+            'customer_product_unit',
+            'quantity',
+            'specs',
+            'description',
+            'pic'
+          ]
+          var table = '<thead>' + headers.map(h => '<th>' + h + '</th>').join('') + '</thead><tbody>';
+          table += '</tbody>';
+          var ctx = {worksheet: 'Worksheet', table}
+          window.location.href = uri + base64(format(template, ctx));
         },
         dl_upload_submit(){
           var vm = this;

@@ -5,20 +5,20 @@ script(type="text/x-template", id="tpl-inquiry-line")
           label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand
             input(type="checkbox", v-model="item.selected")
             span
-      td(:rowspan="rowspan", v-show="columns[0]") {{index+1}}
+      td(:rowspan="rowspan", v-show="columns[0]", class="kt-shape-bg-color-2") {{index+1}}
       template(v-if="!item.edit")
-        td(:rowspan="rowspan", v-show="columns[1]") {{item.customer_product_code}}
-        td(:rowspan="rowspan", v-show="columns[2]") {{item.customer_product_name}}
-        td(:rowspan="rowspan", v-show="columns[3]") {{item.customer_product_mfr}}
-        td(:rowspan="rowspan", v-show="columns[4]") {{item.customer_product_org}}
-        td(:rowspan="rowspan", v-show="columns[5]") {{item.product_mfr_code}}
-        td(:rowspan="rowspan", v-show="columns[6]").text-right {{$fn.format.money(item.customer_product_price)}}
-        td(:rowspan="rowspan", v-show="columns[7]") {{item.customer_product_unit}}
-        td(:rowspan="rowspan", v-show="columns[8]").text-right {{item.quantity}}
-        td(:rowspan="rowspan", v-show="columns[9]").text-right {{$fn.format.money(item.quantity * item.customer_product_price)}}
-        td(:rowspan="rowspan", v-show="columns[10]").scroll
+        td(:rowspan="rowspan", v-show="columns[1]", class="kt-shape-bg-color-2") {{item.customer_product_code}}
+        td(:rowspan="rowspan", v-show="columns[2]", class="kt-shape-bg-color-2") {{item.customer_product_name}}
+        td(:rowspan="rowspan", v-show="columns[3]", class="kt-shape-bg-color-2") {{item.customer_product_mfr}}
+        td(:rowspan="rowspan", v-show="columns[4]", class="kt-shape-bg-color-2") {{item.customer_product_org}}
+        td(:rowspan="rowspan", v-show="columns[5]", class="kt-shape-bg-color-2") {{item.product_mfr_code}}
+        td(:rowspan="rowspan", v-show="columns[6]", class="kt-shape-bg-color-2").text-right {{$fn.format.money(item.customer_product_price)}}
+        td(:rowspan="rowspan", v-show="columns[7]", class="kt-shape-bg-color-2") {{item.customer_product_unit}}
+        td(:rowspan="rowspan", v-show="columns[8]", class="kt-shape-bg-color-2").text-right {{item.quantity}}
+        td(:rowspan="rowspan", v-show="columns[9]", class="kt-shape-bg-color-2").text-right {{$fn.format.money(item.quantity * item.customer_product_price)}}
+        td(:rowspan="rowspan", v-show="columns[10]", class="kt-shape-bg-color-2").scroll
           div {{item.specs}}
-        td(:rowspan="rowspan", v-show="columns[11]") {{item.description}}
+        td(:rowspan="rowspan", v-show="columns[11]", class="kt-shape-bg-color-2") {{item.description}}
         td(:rowspan="rowspan", v-show="columns[12]") {{$fn.format.date(item.updated_at)}}
         td(:rowspan="rowspan", v-show="columns[13]") {{item.pic_name}}
         td(:rowspan="rowspan", v-show="columns[14]") 
@@ -58,7 +58,7 @@ script(type="text/x-template", id="tpl-inquiry-line")
             option(value="PRICE_AWAIT") Chờ giá nhà cung cấp
             option(value="COMPLETED") Hoàn thành
       td(v-show="columns[15]").editable 
-        input(placeholder="Tìm kiếm", v-model="filter.product_display_name")
+        input(placeholder="Tên sản phẩm", v-model="filter.product_display_name")
       td(v-show="columns[16]") 
       td(v-show="columns[17]").editable  
         input(placeholder="0", v-model="filter.purchase_price")
