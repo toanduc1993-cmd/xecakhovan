@@ -69,7 +69,7 @@ class LiaReportBtcom extends Model {
             ${this.tableName} AS
             (SELECT 
                 r1.customer,
-                (CASE WHEN t1.effective_date < $1 THEN t1.amount - COALESCE(t2.prev_amount, 0) ELSE 0 END) as prev_debt,
+                (CASE WHEN t1.effective_date < $1 THEN t1.amount ELSE 0 END) - COALESCE(t2.prev_amount, 0) as prev_debt,
                 (CASE WHEN t1.effective_date >= $1 THEN t1.amount ELSE 0 END) as amount,
                 COALESCE(t2.amount, 0) as payment,
                 CASE WHEN t1.effective_date >= $1 THEN r1.code ELSE NULL END as sale_order_code,
