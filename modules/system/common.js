@@ -506,6 +506,8 @@ ctrl.subscribe = async function(req, res, next){
         let model = req.db.getModel(req.query.model, {user: req.user});
         let permission = model.permissions();
         if (permission[`evt_${req.query.event}`]){
+            req.required(permission[`evt_${req.query.event}`]);
+        }else{
             req.required(permission.read, permission.write);
         }
         const headers = {
@@ -514,14 +516,23 @@ ctrl.subscribe = async function(req, res, next){
             'Cache-Control': 'no-cache'
         };
         res.writeHead(200, headers);
-        res.write('data: hello\n\n');
+        res.write('data: ping\n\n');
+        //send message to keep alive.
+        let to = setInterval(() => {
+            res.write('data: ping\n\n');
+        }, 15_000);
+
         let _channel = `${req.query.model}:${req.query.event}`;
         const listener = (message) => {
+            if (req.query.id && req.query.id != message.id){
+                return;
+            }
             res.write(`data: ${JSON.stringify(message)}\n\n`);
         }
         req.db.on(_channel, listener);
         req.on('close', () => {
-           req.db.off(_channel, listener);
+            clearInterval(to);
+            req.db.off(_channel, listener);
         });
     }catch(e){
         next(e);

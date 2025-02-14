@@ -7,20 +7,20 @@ script(type="text/x-template", id="tpl-inquiry-line")
             span
       td(:rowspan="rowspan", v-show="columns[0]", class="kt-shape-bg-color-2") {{index+1}}
       template(v-if="!item.edit")
-        td(:rowspan="rowspan", v-show="columns[1]", class="kt-shape-bg-color-2") {{item.customer_product_code}}
-        td(:rowspan="rowspan", v-show="columns[2]", class="kt-shape-bg-color-2") {{item.customer_product_name}}
-        td(:rowspan="rowspan", v-show="columns[3]", class="kt-shape-bg-color-2") {{item.customer_product_mfr}}
-        td(:rowspan="rowspan", v-show="columns[4]", class="kt-shape-bg-color-2") {{item.customer_product_org}}
-        td(:rowspan="rowspan", v-show="columns[5]", class="kt-shape-bg-color-2") {{item.product_mfr_code}}
-        td(:rowspan="rowspan", v-show="columns[6]", class="kt-shape-bg-color-2").text-right {{$fn.format.money(item.customer_product_price)}}
-        td(:rowspan="rowspan", v-show="columns[7]", class="kt-shape-bg-color-2") {{item.customer_product_unit}}
-        td(:rowspan="rowspan", v-show="columns[8]", class="kt-shape-bg-color-2").text-right {{item.quantity}}
+        td(:rowspan="rowspan", v-show="columns[1]", class="kt-shape-bg-color-2", :class="cell_class.customer_product_code") {{item.customer_product_code}}
+        td(:rowspan="rowspan", v-show="columns[2]", class="kt-shape-bg-color-2", :class="cell_class.customer_product_name") {{item.customer_product_name}}
+        td(:rowspan="rowspan", v-show="columns[3]", class="kt-shape-bg-color-2", :class="cell_class.customer_product_mfr") {{item.customer_product_mfr}}
+        td(:rowspan="rowspan", v-show="columns[4]", class="kt-shape-bg-color-2", :class="cell_class.customer_product_org") {{item.customer_product_org}}
+        td(:rowspan="rowspan", v-show="columns[5]", class="kt-shape-bg-color-2", :class="cell_class.product_mfr_code") {{item.product_mfr_code}}
+        td(:rowspan="rowspan", v-show="columns[6]", class="kt-shape-bg-color-2", :class="cell_class.customer_product_price").text-right {{$fn.format.money(item.customer_product_price)}}
+        td(:rowspan="rowspan", v-show="columns[7]", class="kt-shape-bg-color-2", :class="cell_class.customer_product_unit") {{item.customer_product_unit}}
+        td(:rowspan="rowspan", v-show="columns[8]", class="kt-shape-bg-color-2", :class="cell_class.quantity").text-right {{item.quantity}}
         td(:rowspan="rowspan", v-show="columns[9]", class="kt-shape-bg-color-2").text-right {{$fn.format.money(item.quantity * item.customer_product_price)}}
-        td(:rowspan="rowspan", v-show="columns[10]", class="kt-shape-bg-color-2").scroll
+        td(:rowspan="rowspan", v-show="columns[10]", class="kt-shape-bg-color-2", :class="cell_class.specs").scroll
           div {{item.specs}}
-        td(:rowspan="rowspan", v-show="columns[11]", class="kt-shape-bg-color-2") {{item.description}}
+        td(:rowspan="rowspan", v-show="columns[11]", class="kt-shape-bg-color-2", :class="cell_class.description") {{item.description}}
         td(:rowspan="rowspan", v-show="columns[12]") {{$fn.format.date(item.updated_at)}}
-        td(:rowspan="rowspan", v-show="columns[13]") {{item.pic_name}}
+        td(:rowspan="rowspan", v-show="columns[13]", :class="cell_class.pic_name") {{item.pic_name}}
         td(:rowspan="rowspan", v-show="columns[14]") 
           span.kt-badge.kt-badge--inline(:class="item._status.color") {{item._status.text}}
           br
@@ -28,7 +28,7 @@ script(type="text/x-template", id="tpl-inquiry-line")
       template(v-if="item.edit")
         td(:rowspan="rowspan", v-show="columns[1]").editable 
           input(v-model="item.customer_product_code", @change="changed", @input="oninput")
-        td(:rowspan="rowspan", v-show="columns[2]").editable
+        td(:rowspan="rowspan", v-show="columns[2]", :class="cell_class.customer_product_name").editable
           input(v-model="item.customer_product_name", @change="changed", @input="oninput")
         td(:rowspan="rowspan", v-show="columns[3]").editable
           input(v-model="item.customer_product_mfr", @change="changed", @input="oninput")
@@ -155,6 +155,7 @@ script.
     props: {
       value: {type: Object},
       filters: {type: Object},
+      editing: {type: Object},
       index: {type: Number},
       columns: {type: Array, default: []},
     },
@@ -197,11 +198,20 @@ script.
       },
       rowspan(){
         return this.item.products.length + 1;
+      },
+      cell_class(){
+        let cls = {};
+        let editings = Object.values(this.editing);
+        for(let e of editings){
+          if (e.type == 'line' && e.id == this.item.id){
+            cls[e.field] = {'other-editing': true}
+          }
+        }
+        return cls;
       }
     },
     methods: {
       open_dl_compare_specs(item){
-        console.log("fire")
         this.$emit('open-compare', this.item);
       },
       is_show(item){

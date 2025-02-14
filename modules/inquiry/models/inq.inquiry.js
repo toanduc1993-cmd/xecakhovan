@@ -45,7 +45,8 @@ class InqInquiry extends Model {
     permissions(){
         return {
             write: auth.MANAGE.id,
-            event: auth.MANAGE.id,
+            micro_update: auth.MANAGE.id,
+            evt_micro_update: auth.MANAGE.id,
             set_status: auth.MANAGE.id,
             read: auth.VIEW.id,
             search_product: auth.VIEW.id,
@@ -56,14 +57,77 @@ class InqInquiry extends Model {
     /**
      * Cập nhật từng phần của inq và bắn event cho các user khác
      */
-    async event(data){
-        let data = {
-            type: "line:update", //line:insert, product:update, product:insert, product:delete, line:delete
-            field: "product",
-            value: "ABC"
+    async micro_update(data){
+        // let data = {
+        //     type: "line:update", //line:insert, product:update, product:insert, product:delete, line:delete
+        //     field: "product",
+        //     value: "ABC",
+        //     id: 1,
+        // }
+        const inq = await this.findById(data.id);
+        const status = INQUIRY_STATUS[inq.status];
+        if (!status || !status.edit){
+            throw new Error("Không cho phép sửa ở trạng thái hiện tại");
         }
         //update database and return record id
-        //fire event
+        switch(data.type){
+            case "line:insert": 
+                data.value.inquiry = inq.id;
+                data.value.owner = inq.owner;
+                let rs = await this._event_line_insert(data.value); 
+                data.value.id = rs.id;
+                data.value.updated_at = new Date();
+                break;
+            case "line:update":
+                data.value.inquiry = inq.id;
+                data.value.owner = inq.owner;
+                await this._event_line_update(data.value);
+                data.value.updated_at = new Date();
+                break;
+            case "line:delete":
+                data.value.inquiry = inq.id;
+                data.value.owner = inq.owner;
+                await this._event_line_delete(data.value);
+                break;
+        }
+        this.db.publish('inq.inquiry:micro_update', JSON.stringify(data));
+        return data;
+    }
+
+    async _event_line_insert(data){
+        const Line = this.db.getModel('inq.inquiry.line');
+        delete data.id;
+        return Line.write(data);
+    }
+    async _event_line_update(data){
+        const Line = this.db.getModel('inq.inquiry.line');
+        const l = await Line.findById(data.id);
+        if (l.inquiry != data.inquiry){
+            throw new Error("Invalid data");
+        }
+        const status = INQUIRY_LINE_STATUS[l.status];
+        if (!status || status.edit !== true){
+            throw new Error("Invalid request");
+        }
+        return Line._write(data);
+    }
+    async _event_line_delete(data){
+        const Line = this.db.getModel('inq.inquiry.line');
+        const l = await Line.findById(data.id);
+        if (l.inquiry != data.inquiry){
+            throw new Error("Invalid data");
+        }
+        return Line.remove([['id', '=', data.id], ['status', '=', INQUIRY_LINE_STATUS.NEW.id]]);
+    }
+
+    async _event_product_insert(data){
+
+    }
+    async _event_product_update(data){
+        
+    }
+    async _event_product_delete(data){
+        
     }
 
     async create_quotation(args){

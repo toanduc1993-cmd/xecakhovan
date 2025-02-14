@@ -147,6 +147,7 @@ block main
                     :filters="optfilter",
                     :columns="display_columns",
                     :index="index", 
+                    :editing="editing",
                     @open-compare="open_dl_compare_specs"
                     @remove="line_removed(index)")
             .row
@@ -202,6 +203,7 @@ block css
     .scroll {overflow-y: auto;}
     .scroll > div {max-height: 100px;}
     .kt-badge {white-space: nowrap; overflow: hidden; max-width: 80px; text-overflow: ellipsis; justify-content: left;}
+    .other-editing {border: solid 2px #00b8ff !important;}
 block script
   include /components/addressInput
   include /components/customerQuickCreate
@@ -219,6 +221,8 @@ block script
       el: '#vueapp',
       data: {
         dummy: {},
+        eventId: crypto.randomUUID(),
+        editing: {},
         busy: false,
         modelId: '#{modelId}',
         recordId: #{recordId  || 0},
@@ -343,8 +347,59 @@ block script
         }else{
           this._read();
         }
+        this.listen();
+      },
+      unmounted: function(){
+        if (this.eventSource){
+          this.eventSource.close();
+        }
       },
       methods: {
+        listen(){
+          if (!window.EventSource || !this.recordId) {
+            return;
+          }
+          this.eventSource = new EventSource(Route.url('common-event-subscribe', {id: this.recordId, model: this.modelId, event: 'micro_update'}));
+          this.eventSource.onerror = function(e) {
+            if (this.readyState == EventSource.CONNECTING) {
+            } else {
+              console.log(e);
+            }
+          };
+
+          let that = this;
+          function update_line(data){
+            let line = that.model.lines.find(l => l.id == data.value.id);
+            if (line){
+              line[data.field] = data.value[data.field];
+              line.updated_at = data.value.updated_at;
+              that.$set(that.editing, data.source, {type: 'line', id: data.value.id, field: data.field})
+            }
+          }
+
+          function insert_line(){}
+          function delete_line(){}
+          function update_product(){}
+          function insert_product(){}
+          function delete_product(){}
+
+          this.eventSource.onmessage = function(e) {
+            if (e.data != 'ping'){
+              let js = JSON.parse(e.data);
+              if (js.source == that.eventId){
+                return;
+              }
+              switch(js.type){
+                case 'line:insert': insert_line(js); break;
+                case 'line:update': update_line(js); break;
+                case 'line:delete': delete_line(js); break;
+                case 'product:insert': insert_product(js); break;
+                case 'product:update': update_product(js); break;
+                case 'product:delete': delete_product(js); break;
+              }
+            }
+          };
+        },
         select_all(select){
           for(let line of this.model.lines){
             //select first product in each line
@@ -474,7 +529,6 @@ block script
           $('#dl_columns').modal('show');
         },
         open_dl_compare_specs(item){
-          console.log("HIHIHI");
           this.dl_compare_specs = item;
           $('#dl_compare_specs').modal('show');
         },
