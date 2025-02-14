@@ -238,7 +238,7 @@ block script
         //dirty hack to quickly copy print template
         window.print_model = function(){console.log(JSON.stringify(vm.modal.form))}
         window.set_model = function(data){ vm.modal.form = data; }
-        $('#form_modal_cols').on('hide.bs.modal', function () {
+        $('#form_modal_cols').on('hidden.bs.modal', function () {
            $('#form_modal').modal('show');
         })
       },
@@ -262,8 +262,8 @@ block script
         dl_open(row){
           if (!row.cols) {row.cols = []}
           this.dlColumn.cols = row.cols;
-          $('#form_modal_cols').modal('show');
           $('#form_modal').modal('hide');
+          $('#form_modal_cols').modal('show');
         },
         dl_add(){
           if (this.dlColumn.col && this.dlColumn.value){
