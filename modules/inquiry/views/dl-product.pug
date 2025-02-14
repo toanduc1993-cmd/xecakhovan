@@ -1,6 +1,6 @@
 el-dialog(:visible.sync="modal.visible", :title="modal.title")
   .form-group.row
-    label.col-2.col-form-label Tên
+    label.col-2.col-form-label Tên *
     .col-10
       input.form-control(type='text', v-model="modal.form.name")
   ul.nav.nav-tabs.nav-tabs-line(role='tablist')
@@ -22,19 +22,19 @@ el-dialog(:visible.sync="modal.visible", :title="modal.title")
             model-select(v-model="modal.form.category_id", model="product.category", method="list", label="fullpath", 
               @change="onCategoryChange", placeholder="Chọn danh mục")
         .form-group.row
-          label.col-2.col-form-label Hãng sản xuất 
+          label.col-2.col-form-label Hãng sản xuất *
           .col-10
             model-select(v-model="modal.form.manufacturer_id", model="product.manufacturer", label="name")
         .form-group.row
-          label.col-2.col-form-label Mã Sản phẩm (NSX)
+          label.col-2.col-form-label Mã Sản phẩm (NSX) *
           .col-10
             input.form-control(type='text', v-model="modal.form.manufacturer_code")
         .form-group.row
-          label.col-2.col-form-label ĐVT cơ bản
+          label.col-2.col-form-label ĐVT cơ bản *
           .col-10
             model-select(v-model="modal.form.default_uom", model="res.unit", label="display_name", :domains="unitDomains")
         .form-group.row
-          label.col-2.col-form-label Đơn vị đóng gói
+          label.col-2.col-form-label Đơn vị đóng gói *
           .col-10
             el-select(v-model="modal.form.units", multiple, filterable, remote, :remote-method="unitSearch")
               el-option(v-for="item in unit_options", :key="item.id", :value="item.id", :label="item.display_name")
@@ -47,7 +47,7 @@ el-dialog(:visible.sync="modal.visible", :title="modal.title")
           .col-10
             cleave.form-control(numeral="true", v-model.number="modal.form.cogs")
         .form-group.row
-          label.col-2.col-form-label VAT (%)
+          label.col-2.col-form-label VAT (%) *
           .col-10
             cleave.form-control(numeral="true", v-model.number="modal.form.vat")
       #kt_tabs_2.tab-pane(role='tabpanel') 

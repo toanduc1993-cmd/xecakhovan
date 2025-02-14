@@ -5,9 +5,33 @@
         h5.modal-title Lịch sử hỏi giá
         button.close(type='button', data-dismiss='modal', aria-hidden='true')
       .modal-body
-        datasource(model="inq.product.price", ref="price", :domains="dlprice_domains", :options="dlprice_options")
+        div(v-show="dlprice.add")
+          .form-group
+            label Nhà cung cấp
+            model-search(model="product.supplier", v-model="dlprice.form.supplier", label="name")
+          .form-group
+            label Giá 
+            cleave.form-control(v-model="dlprice.form.price")
+          .form-group
+            label Tình trạng hàng hóa
+            input.form-control(v-model="dlprice.form.notes")
+          .form-group
+            label Giấy tờ đi kèm
+            input.form-control(v-model="dlprice.form.docs")
+          .form-group
+            label.kt-checkbox.kt-checkbox--brand()
+              input(type="checkbox", v-model="dlprice.form.has_invoice")
+              | Có hóa đơn
+              span
+          .form-group
+            label Thời gian có hàng tại kho
+            cleave.form-control(v-model.number="dlprice.form.lead_days", vnstyle="true")
+          .form-group
+            label Link sản phẩm
+            input.form-control(v-model="dlprice.form.product_link")
+        datasource(model="inq.product.price", ref="price", :domains="dlprice_domains", :options="dlprice_options", v-show="!dlprice.add")
           template(v-slot:default="data")
-            table.table.table-striped.table-hover
+            table.table.table-striped.table-hover.table-responsive
               thead.my-datatable__head
                 tr.heading(role='row')
                   th STT
@@ -17,6 +41,9 @@
                   th Thời gian hỏi giá 
                   th Người thực hiện 
                   th Giấy tờ đi kèm 
+                  th Có hóa đơn
+                  th Thời gian có hàng tại kho (ngày)
+                  th Link sản phẩm 
                   th Đơn vị cung cấp 
                   th Website 
                   th Email 
@@ -31,6 +58,9 @@
                   td {{$fn.format.date(item.created_at)}}
                   td {{item.created_by}}
                   td {{item.docs}}
+                  td {{item.has_invoice}}
+                  td {{item.lead_days}}
+                  td {{item.product_link}}
                   td 
                     a(:href="sup_url(item.supplier)") {{item.supplier_name}}
                   td {{item.supplier_website}}
@@ -39,4 +69,7 @@
                   td
                     a(href="javascript:;", @click="select_price(item)") Chọn
       .modal-footer
-        button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+        button.btn.btn-brand(type='button', @click="dlprice_add", v-show="!dlprice.add") Thêm
+        button.btn.btn-brand(type='button', @click="dlprice_save", v-show="dlprice.add") Lưu
+        button.btn.btn-default(type='button', @click="dlprice.add = false", v-show="dlprice.add") Hủy
+        button.btn.btn-default(type='button', data-dismiss='modal', v-show="!dlprice.add") Đóng

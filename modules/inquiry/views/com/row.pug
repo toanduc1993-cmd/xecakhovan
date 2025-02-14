@@ -5,24 +5,26 @@ script(type="text/x-template", id="tpl-inquiry-line")
           label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand
             input(type="checkbox", v-model="item.selected")
             span
-      td(:rowspan="rowspan", v-show="columns[0]") {{index+1}}
+      td(:rowspan="rowspan", v-show="columns[0]", class="kt-shape-bg-color-2") {{index+1}}
       template(v-if="!item.edit")
-        td(:rowspan="rowspan", v-show="columns[1]") {{item.customer_product_code}}
-        td(:rowspan="rowspan", v-show="columns[2]") {{item.customer_product_name}}
-        td(:rowspan="rowspan", v-show="columns[3]") {{item.customer_product_mfr}}
-        td(:rowspan="rowspan", v-show="columns[4]") {{item.customer_product_org}}
-        td(:rowspan="rowspan", v-show="columns[5]") {{item.product_mfr_code}}
-        td(:rowspan="rowspan", v-show="columns[6]").text-right {{$fn.format.money(item.customer_product_price)}}
-        td(:rowspan="rowspan", v-show="columns[7]") {{item.customer_product_unit}}
-        td(:rowspan="rowspan", v-show="columns[8]").text-right {{item.quantity}}
-        td(:rowspan="rowspan", v-show="columns[9]").text-right {{$fn.format.money(item.quantity * item.customer_product_price)}}
-        td(:rowspan="rowspan", v-show="columns[10]").scroll
+        td(:rowspan="rowspan", v-show="columns[1]", class="kt-shape-bg-color-2") {{item.customer_product_code}}
+        td(:rowspan="rowspan", v-show="columns[2]", class="kt-shape-bg-color-2") {{item.customer_product_name}}
+        td(:rowspan="rowspan", v-show="columns[3]", class="kt-shape-bg-color-2") {{item.customer_product_mfr}}
+        td(:rowspan="rowspan", v-show="columns[4]", class="kt-shape-bg-color-2") {{item.customer_product_org}}
+        td(:rowspan="rowspan", v-show="columns[5]", class="kt-shape-bg-color-2") {{item.product_mfr_code}}
+        td(:rowspan="rowspan", v-show="columns[6]", class="kt-shape-bg-color-2").text-right {{$fn.format.money(item.customer_product_price)}}
+        td(:rowspan="rowspan", v-show="columns[7]", class="kt-shape-bg-color-2") {{item.customer_product_unit}}
+        td(:rowspan="rowspan", v-show="columns[8]", class="kt-shape-bg-color-2").text-right {{item.quantity}}
+        td(:rowspan="rowspan", v-show="columns[9]", class="kt-shape-bg-color-2").text-right {{$fn.format.money(item.quantity * item.customer_product_price)}}
+        td(:rowspan="rowspan", v-show="columns[10]", class="kt-shape-bg-color-2").scroll
           div {{item.specs}}
-        td(:rowspan="rowspan", v-show="columns[11]") {{item.description}}
+        td(:rowspan="rowspan", v-show="columns[11]", class="kt-shape-bg-color-2") {{item.description}}
         td(:rowspan="rowspan", v-show="columns[12]") {{$fn.format.date(item.updated_at)}}
         td(:rowspan="rowspan", v-show="columns[13]") {{item.pic_name}}
         td(:rowspan="rowspan", v-show="columns[14]") 
           span.kt-badge.kt-badge--inline(:class="item._status.color") {{item._status.text}}
+          br
+          a(href="javascript:;", @click="open_dl_compare_specs(item)") So sánh thông số
       template(v-if="item.edit")
         td(:rowspan="rowspan", v-show="columns[1]").editable 
           input(v-model="item.customer_product_code", @change="changed", @input="oninput")
@@ -56,15 +58,17 @@ script(type="text/x-template", id="tpl-inquiry-line")
             option(value="PRICE_AWAIT") Chờ giá nhà cung cấp
             option(value="COMPLETED") Hoàn thành
       td(v-show="columns[15]").editable 
-        input(placeholder="Tìm kiếm", v-model="filter.product_display_name")
+        input(placeholder="Tên sản phẩm", v-model="filter.product_display_name")
       td(v-show="columns[16]") 
       td(v-show="columns[17]").editable  
         input(placeholder="0", v-model="filter.purchase_price")
+      td 
       td(v-show="columns[18]").editable  
         input(placeholder="0", v-model="filter.margin")
       td(v-show="columns[19]").editable  
         input(placeholder="0", v-model="filter.sale_price")
       td(v-show="columns[20]")
+      td
       td(v-show="columns[21]") 
       td(v-show="columns[22]").editable 
         select(v-model="filter.select_type")
@@ -91,9 +95,11 @@ script(type="text/x-template", id="tpl-inquiry-line")
           span(title="Giá niêm yết tham khảo") &nbsp; ({{$fn.format.number(product.product_list_price)}}đ)
         td(v-show="columns[16]") {{product.unit_display_name}}
         td(v-show="columns[17]", @click="open_dl_price(product)").text-right.pointer {{$fn.format.money(product.purchase_price)}}
+        td.text-right {{$fn.format.money(product.purchase_price * item.quantity)}}
         td(v-show="columns[18]").text-right {{$fn.format.number(product.margin)}}%
         td(v-show="columns[19]").text-right {{$fn.format.money(list_price(product))}}
         td(v-show="columns[20]") {{product.mfr_name}}
+        td {{product.product_manufacturer_code}}
         td(v-show="columns[21]") {{product.supplier_name}}
         td(v-show="columns[22]") {{product.select_type}}
         td(v-show="columns[23]") {{approved_text(product.approved)}}
@@ -108,10 +114,12 @@ script(type="text/x-template", id="tpl-inquiry-line")
           model-select(model="product", v-model="product.unit", :domains="product.product", 
             method="get_units", label="name")
         td(v-show="columns[17]").text-right(title="Giá mua", @click="open_dl_price(product)").pointer {{$fn.format.money(product.purchase_price)}}
+        td.text-right {{$fn.format.money(product.purchase_price * item.quantity)}}
         td(v-show="columns[18]").text-right(title="Lợi nhuân").editable
           cleave(v-model="product.margin")
         td(v-show="columns[19]").text-right(title="Giá bán") {{$fn.format.money(list_price(product))}}
         td(v-show="columns[20]") {{product.mfr_name}}
+        td {{product.product_manufacturer_code}}
         td(v-show="columns[21]") {{product.supplier_name}}
         td(width="150px", v-show="columns[22]").editable.buttons 
           select(v-model="product.select_type", @change="on_type_change(product, $event)")
@@ -192,6 +200,10 @@ script.
       }
     },
     methods: {
+      open_dl_compare_specs(item){
+        console.log("fire")
+        this.$emit('open-compare', this.item);
+      },
       is_show(item){
         const fields = [
           'product_display_name', 
@@ -275,6 +287,7 @@ script.
         product.unit = e.unit;
         product.supplier = e.supplier;
         product.supplier_name = e.supplier_name;
+        product.product_manufacturer_code = e.manufacturer_code;
         this.changed();
       },
       add_product(){

@@ -20,9 +20,15 @@ class InqInquiryLineProduct extends Model {
             select_type: {datatype: DATATYPES.STRING, label: "Phân loại"},
             score: {datatype: DATATYPES.FLOAT, required, label: "Match score", default: 0},
             notes: {datatype: DATATYPES.TEXT, label: "Ghi chú"},
-            supplier: {datatype: DATATYPES.INTEGER, required, label: "Nhà cung cấp", relationship: {model: 'product.supplier'}},
+            supplier: {datatype: DATATYPES.INTEGER, label: "Nhà cung cấp", relationship: {model: 'product.supplier'}},
+            price_id: {datatype: DATATYPES.INTEGER, label: "Price Id", relationship: {model: 'inq.product.price'}},
             approved: {datatype: DATATYPES.BOOLEAN, label: "Đạt?"},
         }, db);
+
+        /**
+         * 11/12/2024. Bỏ required
+         * alter table inq_inquiry_line_product alter column supplier drop not null;
+         */
     }
 
     permissions(){

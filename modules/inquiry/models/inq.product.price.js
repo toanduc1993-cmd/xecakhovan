@@ -15,6 +15,9 @@ class InqProductPrice extends Model {
             notes: {datatype: DATATYPES.TEXT, label: "Tình trạng hàng hóa"},
             price: {datatype: DATATYPES.DECIMAL, required, label: "Giá"},
             created_by: {datatype: DATATYPES.STRING, required, label: "Người hỏi"},
+            has_invoice: {datatype: DATATYPES.BOOLEAN, required, label: "Có hóa đơn"},
+            lead_days: {datatype: DATATYPES.INTEGER, required, label: "Thời gian có hàng tại kho"},
+            product_link: {datatype: DATATYPES.STRING_LONG, required, label: "Link sản phẩm"},
         }, db);
     }
 
@@ -24,7 +27,12 @@ class InqProductPrice extends Model {
             write: auth.ADD_PRICE
         }
     }
-
+    validate(data, insert){
+        if (data.price <= 0){
+            throw new Error("Giá phải lớn hơn 0");
+        }
+        return super.validate(data, insert);
+    }
     async write(args, opts){
         if (!args.id){
             args.created_by = this.user ? this.user.username : "-";

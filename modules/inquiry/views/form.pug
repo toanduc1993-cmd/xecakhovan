@@ -35,7 +35,7 @@ block subheader
                   i.kt-nav__link-icon.flaticon2-checkmark
                   span.kt-nav__link-text {{s.text}}
         |&nbsp;&nbsp;
-        
+
         .dropdown.dropdown-inline()
           a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
             | Actions
@@ -125,10 +125,12 @@ block main
                       column-filter(v-model="optfilter.product_display_name")
                     th(v-show="display_columns[16]") Đơn vị
                     th(v-show="display_columns[17]") Giá mua
+                    th Thành tiền
                     th(v-show="display_columns[18]") Lợi nhuận (%)
                     th(v-show="display_columns[19]") Giá bán
                     th(v-show="display_columns[20]") Hãng
                       column-filter(v-model="optfilter.mfr_name")
+                    th Mã SP (NSX)
                     th(v-show="display_columns[21]") NCC
                       column-filter(v-model="optfilter.supplier_name")
                     th(v-show="display_columns[22]") Phân Loại
@@ -144,7 +146,9 @@ block main
                     v-show="is_show(item)",
                     :filters="optfilter",
                     :columns="display_columns",
-                    :index="index", @remove="line_removed(index)")
+                    :index="index", 
+                    @open-compare="open_dl_compare_specs"
+                    @remove="line_removed(index)")
             .row
               .col-4 
               .col-8
@@ -163,25 +167,27 @@ block main
               label File
               input.form-control(type="file", name="file")
             .alert.alert-secondary(role="alert")
-              .alert-text Upload file excel với các cột: 
-                pre.
-                  customer_product_code: Mã sản phẩm 
-                  customer_product_name: Tên sản phẩm
-                  customer_product_mfr: Hãng
-                  customer_product_org: Xuất xứ
-                  product_mfr_code: Mã Hàng
-                  customer_product_price: Giá toán 
-                  customer_product_unit: Đơn vị 
-                  quantity: Số lượng 
-                  specs: Thông số 
-                  description: Mô tả 
-                  pic: Phụ trách
+              .alert-text 
+                a(href="javascript:;", @click="dl_upload_template") Tải file mẫu
+                //- pre.
+                //-   customer_product_code: Mã sản phẩm 
+                //-   customer_product_name: Tên sản phẩm
+                //-   customer_product_mfr: Hãng
+                //-   customer_product_org: Xuất xứ
+                //-   product_mfr_code: Mã Hàng
+                //-   customer_product_price: Giá toán 
+                //-   customer_product_unit: Đơn vị 
+                //-   quantity: Số lượng 
+                //-   specs: Thông số 
+                //-   description: Mô tả 
+                //-   pic: Phụ trách
         .modal-footer
           button.btn.btn-primary(type='button', @click="dl_upload_submit") Upload
           button.btn.btn-default(type='button', data-dismiss='modal') Đóng
   include ./dl-price
   include ./dl-product
   include ./dl-columns
+  include ./dl-compare
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   link(rel='stylesheet', href='/vendors/perfect-scrollbar/perfect-scrollbar.css')
@@ -245,12 +251,15 @@ block script
           {value: false, text: 'Không đạt'},
         ],
         dlprice: {
-          product: 0, price: 0, notes: '', docs: ''
+          add: false,
+          form: { price: 0, notes: '', docs: '', has_invoice: true},
+          product: 0
         },
         dlprice_options: {
           includes: ['product', 'supplier'],
           fields: ['*', 'product.name', 'supplier.name', 'supplier.phone', 'supplier.email', 'supplier.website']
         },
+        dl_compare_specs: {},
         tmopts: {
           height: 120,
         },
@@ -315,7 +324,7 @@ block script
           })
         },
         print_category(){
-          let start = 'pu.order';
+          let start = 'inq.inquiry';
           if (this.model.owner){
             start += '.' + this.model.owner;
           }
@@ -355,6 +364,16 @@ block script
         },
         save_product(){
           if (this.busy) return;
+          if (!this.modal.form.name ||
+          !this.modal.form.manufacturer_id ||
+          !this.modal.form.manufacturer_code ||
+          !this.modal.form.default_uom ||
+          !this.modal.form.units ||
+          this.modal.form.units.length <= 0 ||
+          !this.modal.form.vat
+          ){
+            return toastr.error('Vui lòng nhập đủ thông tin');
+          }
           this.busy = true;
           var vm = this;
           this.$http.post('#{url("common-model-write")}', {
@@ -454,15 +473,42 @@ block script
         open_dl_columns(ev){
           $('#dl_columns').modal('show');
         },
+        open_dl_compare_specs(item){
+          console.log("HIHIHI");
+          this.dl_compare_specs = item;
+          $('#dl_compare_specs').modal('show');
+        },
         open_dl_price(ev){
           this.dlprice.product = ev.product;
           this.dlprice.current = ev;
           $('#dl_price').modal('show');
         },
+        dlprice_add(){
+          this.dlprice.form = { price: 0, notes: '', docs: '', has_invoice: true};
+          this.dlprice.add = true;
+        },
+        async dlprice_save(){
+          if (this.busy) return;
+          this.busy = true;
+          var vm = this;
+          this.dlprice.form.product = this.dlprice.product;
+          var res = await $fn.model.write('inq.product.price', this.dlprice.form).catch(function(body, text, res){
+            var r = body.responseJSON;
+            toastr.error(r.message || "failed");
+          });
+          vm.busy = false;
+          if (res && res.ok){
+            toastr.success(res.message);
+            vm.dlprice.add = false;
+            vm.dlprice.form = {price: 0, notes: '', docs: ''};
+            vm.$refs.price.read();
+          }
+        },
         select_price(price){
           this.dlprice.current.purchase_price = price.price;
           this.dlprice.current.supplier = price.supplier;
           this.dlprice.current.supplier_name = price.supplier_name;
+          this.dlprice.current.price_id = price.id;
           $('#dl_price').modal('hide');
         },
         line_removed(idx){
@@ -471,6 +517,33 @@ block script
         dl_upload_open(){
           document.getElementById("importline").reset();
           $('#dl_upload').modal('show');
+        },
+        dl_upload_template(){
+          /**
+          * Xuất excel từ html table.
+          */
+          var uri = 'data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,'
+            , template = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40"><head><!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>{worksheet}</x:Name><x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]--><meta http-equiv="content-type" content="text/plain; charset=UTF-8"/></head><body><table>{table}</table></body></html>'
+            , base64 = function(s) { return window.btoa(unescape(encodeURIComponent(s))) }
+            , format = function(s, c) { return s.replace(/{(\w+)}/g, function(m, p) { return c[p]; }) }
+          var header = document.getElementsByClassName('my-datatable__head')[0].innerHTML;
+          var headers = [
+            'customer_product_code',
+            'customer_product_name',
+            'customer_product_mfr',
+            'customer_product_org',
+            'product_mfr_code',
+            'customer_product_price',
+            'customer_product_unit',
+            'quantity',
+            'specs',
+            'description',
+            'pic'
+          ]
+          var table = '<thead>' + headers.map(h => '<th>' + h + '</th>').join('') + '</thead><tbody>';
+          table += '</tbody>';
+          var ctx = {worksheet: 'Worksheet', table}
+          window.location.href = uri + base64(format(template, ctx));
         },
         dl_upload_submit(){
           var vm = this;
@@ -505,6 +578,16 @@ block script
         async quote(){
           if (this.busy){
             return;
+          }
+          for(let line of this.model.lines){
+            for(let product of line.products){
+              if (product.selected){
+                if (product.purchase_price <= 0 || !product.supplier){
+                  toastr.error('Sản phẩm không có giá mua');
+                  return;
+                }
+              }
+            }
           }
           this.busy = true;
           try {

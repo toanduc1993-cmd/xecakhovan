@@ -1,6 +1,7 @@
 const core = require('template-core');
 const {DATATYPES, Model} = core.models;
 const moment = require('moment');
+const sanitizeHtml = require('sanitize-html');
 
 const auth = require('../auth');
 const required = true;
@@ -8,6 +9,10 @@ const {
     INQUIRY_STATUS,
     INQUIRY_LINE_STATUS
 } = require('./const');
+
+function removeHtml(html){
+    return sanitizeHtml(html, {allowedTags: []});
+}
 
 const FLOW = [
     {from: INQUIRY_STATUS.NEW.id, to: INQUIRY_STATUS.PROCESSING.id, perm: auth.VIEW},
@@ -50,6 +55,7 @@ class InqInquiry extends Model {
     async create_quotation(args){
         //select product and create quotation
         const Quote = this.db.getModel('sale.quotation');
+        const Product = this.db.getModel('product');
         //const inquiry = await this.read([['id', '=', args.id]]);
         let products = [];
         for(let line of args.lines){
@@ -62,8 +68,14 @@ class InqInquiry extends Model {
             for(let product of line.products){
                 //Thông tin đang lấy từ client.
                 //Có thể fake chỗ này. Nhưng nó không quan trọng đến mức phải lấy từ db ra.
-                if (product.selected && product.approved === true && product.purchase_price > 0){
+                if (product.selected 
+                    && product.supplier > 0
+                    && product.approved === true 
+                    && product.purchase_price > 0){
                     product.quantity = line.quantity;
+                    //lấy VAT
+                    const p = await Product.findById(product.product);
+                    product.vat = p.vat;
                     products.push(product);
                     line.status = INQUIRY_LINE_STATUS.QUOTED.id;
                 }
@@ -89,7 +101,7 @@ class InqInquiry extends Model {
                     "price": core.utils.round(l.purchase_price * (1 + l.margin / 100), 2),
                     "unit": l.unit,
                     "notes": null,
-                    "vat": 0,
+                    "vat": l.vat,
                     "discount": 0,
                     "discount_rate": 0,
                     }
@@ -278,8 +290,73 @@ class InqInquiry extends Model {
                 includes: ['quote'],
                 fields: ['quote.id', 'quote.code']
             });
+            if (opts.unnest_lines){
+                let lines = [];
+                //Mã sản phẩm (NSX): ${_line.product_manufacturer_code || ''}
+                for(let l of record.lines){
+                    if (Array.isArray(l.products) && l.products.length > 0){
+                        for(let p of l.products){
+                            let _line = Object.assign({}, p, l)
+                            _line.attributes_full = _line.attributes_str + `\nMô tả: ${removeHtml(_line.product_description)}
+    Kích thước: ${_line.product_mro_size || ''}
+    Trọng lượng: ${_line.product_weight || 'N/A'} kg
+    Thời gian sử dụng: ${_line.product_life_time || 'N/A'} tháng 
+    Số lượng mỗi pallet: ${_line.product_item_per_pallet || ''}
+    Quy cách: ${_line.product_items_per_box || ''}`
+                            lines.push(_line);
+                        }
+                    }else{
+                        lines.push(l);
+                    }
+                }
+                record.lines = lines;
+            }
         }
         return records;
+    }
+
+    async get_fields(opts={}){
+        let fields = super.get_fields(opts);
+        if (opts.to_print){
+            fields = fields.concat([
+                {name: "lines.id", label: 'ID'},
+                {name: "lines.purchase_price", label: 'Giá mua'},
+                {name: "lines.margin", label: 'Margin'},
+                {name: "lines.select_type", label: 'Loại'},
+                {name: "lines.notes", label: ''},
+                {name: "lines.approved", label: 'Đạt'},
+                {name: "lines.product_name", label: 'Tên sản phẩm'},
+                {name: "lines.product_code", label: 'Mã sản phẩm'},
+                {name: "lines.product_manufacturer_code", label: 'Mã hàng SX'},
+                {name: "lines.product_list_price", label: 'Giá niêm yết'},
+                {name: "lines.product_catalog_page", label: 'Catalog'},
+                {name: "lines.product_origin", label: 'Xuất xứ'},
+                {name: "lines.product_vat", label: 'VAT'},
+                {name: "lines.product_life_time", label: 'Hạn sử dụng (tháng)'},
+                {name: "lines.supplier_name", label: 'Nhà cung cấp'},
+                {name: "lines.price_id_docs", label: 'Giấy tờ đi kèm'},
+                {name: "lines.price_id_notes", label: 'Tình trạng hàng hóa'},
+                {name: "lines.price_id_has_invoice", label: 'Có hóa đơn'},
+                {name: "lines.price_id_lead_days", label: 'Ngày có hàng ở kho'},
+                {name: "lines.price_id_product_link", label: 'Link sản phẩm'},
+                {name: "lines.mfr_name", label: 'Hãng sx'},
+                {name: "lines.unit_display_name", label: 'Đơn vị'},
+                {name: "lines.product_display_name", label: 'Tên sản phẩm có mã'},
+                {name: "lines.attributes_str", label: 'Thuộc tính'},
+                {name: "lines.customer_product_code", label: 'Mã sản phẩm KH'},
+                {name: "lines.customer_product_name", label: 'Tên sản phẩm KH'},
+                {name: "lines.customer_product_mfr", label: 'Nhà sản xuất KH'},
+                {name: "lines.customer_product_org", label: 'Xuất xứ KH'},
+                {name: "lines.customer_product_price", label: 'Giá Toán'},
+                {name: "lines.customer_product_unit", label: 'Đơn vị KH'},
+                {name: "lines.quantity", label: 'Số lượng'},
+                {name: "lines.specs", label: 'Thông số kt KH'},
+                {name: "lines.description", label: 'Mô tả'},
+                {name: "lines.pic_name", label: 'Phụ trách'},
+                {name: "lines._status.text", label: 'Trạng thái' },
+            ])
+        }
+        return fields;
     }
 
     /**
@@ -330,6 +407,7 @@ class InqInquiry extends Model {
                 unit: p.default_uom,
                 supplier: p.supplier,
                 supplier_name: p.supplier_name,
+                manufacturer_code: p.manufacturer_code,
             }
         });
     }

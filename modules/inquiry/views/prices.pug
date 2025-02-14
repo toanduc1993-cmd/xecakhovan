@@ -61,6 +61,9 @@ block main
                         th Người thực hiện 
                         th Giấy tờ đi kèm 
                         th Đơn vị cung cấp 
+                        th Có hóa đơn
+                        th Thời gian có hàng tại kho (ngày)
+                        th Link sản phẩm 
                     tbody
                       tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
                         td 
@@ -76,6 +79,9 @@ block main
                         td {{item.created_by}}
                         td {{item.docs}}
                         td {{item.supplier_name}}
+                        td {{item.has_invoice}}
+                        td {{item.lead_days}}
+                        td {{item.product_link}}
   
   #dlform.modal(data-backdrop='static', aria-hidden='false')
     .modal-dialog.modal-lg
@@ -99,6 +105,17 @@ block main
           .form-group
             label Giấy tờ đi kèm
             input.form-control(v-model="modal.form.docs")
+          .form-group
+            label.kt-checkbox.kt-checkbox--brand()
+              input(type="checkbox", v-model="modal.form.has_invoice")
+              | Có hóa đơn
+              span
+          .form-group
+            label Thời gian có hàng tại kho
+            cleave.form-control(v-model.number="modal.form.lead_days", vnstyle="true")
+          .form-group
+            label Link sản phẩm
+            input.form-control(v-model="modal.form.product_link")
         .modal-footer
           button.btn.btn-primary(type='button', @click="save") Lưu
           button.btn.btn-default(type='button', data-dismiss='modal') Đóng
@@ -144,7 +161,7 @@ block script
         create: function(){
           this.modal.title = 'Thêm mới';
           this.modal.form = {
-            product: 0, supplier: 0, price: 0, notes: '', docs: ''
+            product: 0, supplier: 0, price: 0, notes: '', docs: '', has_invoice: true,
           }
           $('#dlform').modal('show');
         },
