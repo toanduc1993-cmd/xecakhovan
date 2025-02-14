@@ -45,11 +45,25 @@ class InqInquiry extends Model {
     permissions(){
         return {
             write: auth.MANAGE.id,
+            event: auth.MANAGE.id,
             set_status: auth.MANAGE.id,
             read: auth.VIEW.id,
             search_product: auth.VIEW.id,
             create_quotation: auth.QUOTE.id,
         }
+    }
+
+    /**
+     * Cập nhật từng phần của inq và bắn event cho các user khác
+     */
+    async event(data){
+        let data = {
+            type: "line:update", //line:insert, product:update, product:insert, product:delete, line:delete
+            field: "product",
+            value: "ABC"
+        }
+        //update database and return record id
+        //fire event
     }
 
     async create_quotation(args){
