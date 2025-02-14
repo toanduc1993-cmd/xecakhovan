@@ -1,6 +1,6 @@
 const core = require('template-core');
 const utils = require('template-core/db/utils');
-const {DATATYPES, Model} = core.models;
+const { DATATYPES, Model } = core.models;
 const moment = require('moment');
 
 const auth = require('../auth');
@@ -9,49 +9,41 @@ const required = true;
  * Chi tiết cho báo cáo btcom
  */
 class LiaReport003 extends Model {
-    constructor(db){
+    constructor(db) {
         super("sale_liability", {
-            id: {pk: true, datatype: DATATYPES.SERIAL, label: "ID"},
-            code: {datatype: DATATYPES.SHORT_STRING, required, label: "Mã"},
-            amount: {datatype: DATATYPES.FLOAT, required, label: "Giá trị"},
-            collected_amount: {datatype: DATATYPES.FLOAT, required, label: "Đã trả", default: 0},
-            status: {datatype: DATATYPES.SMALLINT, required, label: "Trạng thái"},
-            notes: {datatype: DATATYPES.TEXT, label: "Ghi chú"},
-            effective_date: {datatype: DATATYPES.TIMESTAMPTZ, label: "Ngày chứng từ"},
-            first_deliver_time: {datatype: DATATYPES.TIMESTAMPTZ, label: "Ngày giao hàng đầu tiên"},
-            sale_order: {datatype: DATATYPES.INTEGER, required, label: 'Đơn hàng', relationship: {model: 'sale.order', ondelete: "CASCADE", label: 'code'}},
-            inventory: {datatype: DATATYPES.INTEGER, required, label: 'Phiếu xuất/nhập', relationship: {model: 'wh.inventory', ondelete: "CASCADE", label: 'code'}},
-            owner: {datatype: DATATYPES.INTEGER, required, label: 'Chủ hàng', relationship: {model: 'wh.storer'}},
-            age: {datatype: DATATYPES.INTEGER, label: "Tuổi nợ"},
+            id: { pk: true, datatype: DATATYPES.SERIAL, label: "ID" },
+            code: { datatype: DATATYPES.SHORT_STRING, required, label: "Mã" },
+            amount: { datatype: DATATYPES.FLOAT, required, label: "Giá trị" },
+            collected_amount: { datatype: DATATYPES.FLOAT, required, label: "Đã trả", default: 0 },
+            status: { datatype: DATATYPES.SMALLINT, required, label: "Trạng thái" },
+            notes: { datatype: DATATYPES.TEXT, label: "Ghi chú" },
+            effective_date: { datatype: DATATYPES.TIMESTAMPTZ, label: "Ngày chứng từ" },
+            first_deliver_time: { datatype: DATATYPES.TIMESTAMPTZ, label: "Ngày giao hàng đầu tiên" },
+            sale_order: { datatype: DATATYPES.INTEGER, required, label: 'Đơn hàng', relationship: { model: 'sale.order', ondelete: "CASCADE", label: 'code' } },
+            inventory: { datatype: DATATYPES.INTEGER, required, label: 'Phiếu xuất/nhập', relationship: { model: 'wh.inventory', ondelete: "CASCADE", label: 'code' } },
+            owner: { datatype: DATATYPES.INTEGER, required, label: 'Chủ hàng', relationship: { model: 'wh.storer' } },
+            age: { datatype: DATATYPES.INTEGER, label: "Tuổi nợ" },
         }, db);
         this.name = "lia.report.003";
     }
-    async init(){
+    async init() {
     }
-    async _drop(){
+    async _drop() {
     }
-    async sync(){
+    async sync() {
     }
 
-    async search(domains, options){
+    async _search(domains, options) {
         let _domains = domains.filter(d => d[0] != 'effective_date' && d[0] != 'vw_acc_report_btcom.effective_date');
         let where;
-
-        let date_domain = domains.find(d => (d[0] == 'effective_date' || d[0] == 'vw_acc_report_btcom.effective_date') && d[1] == '>=');
-        let start_date;
-        if (!date_domain){
-            throw new Error('Invalid domain input. effective_date is missing');
-        }else{
-            start_date = moment(date_domain[2]).toDate();
-        }
         let end_date = domains.find(d => (d[0] == 'effective_date' || d[0] == 'vw_acc_report_btcom.effective_date') && d[1] == '<=');
-        if (!end_date){
+        if (!end_date) {
             throw new Error('Invalid domain');
         }
         end_date = moment(end_date[2]).toDate();
 
         //Tìm số đầu kỳ.
-        where = utils.evalPrefix(_domains, [start_date, end_date]);
+        where = utils.evalPrefix(_domains, [end_date]);
         const sql = {
             text: `WITH 
             t2 AS (
@@ -60,7 +52,7 @@ class LiaReport003 extends Model {
                     SUM(t11.amount) AS amount
                 FROM lia_customer_payment_detail t11
                 JOIN lia_customer_payment t12 ON t11.payment = t12.id
-                WHERE t12.deleted = false AND t12.effective_date <= $2
+                WHERE t12.deleted = false AND t12.effective_date <= $1
                 GROUP BY t11.sale_liability
             ),
             ${this.tableName} AS
@@ -76,19 +68,17 @@ class LiaReport003 extends Model {
                 t1.sale_order,
                 t1.inventory,
                 t1.owner,
-                ($2::date - t1.first_deliver_time::date) as age
+                ($1::date - t1.first_deliver_time::date) as age
             FROM sale_liability t1
             LEFT JOIN t2 ON t1.id = t2.sale_liability
-            WHERE t1.effective_date <= $2 
-                AND t1.effective_date >= $1
-            )
+            WHERE t1.effective_date <= $1)
             SELECT 
                 ${this._create_select_fields(options)}
             FROM ${this.tableName}`,
             values: where.values
         };
         if (options.joins) {
-            let {text, values} = this._create_join(options.joins, sql.values);
+            let { text, values } = this._create_join(options.joins, sql.values);
             sql.text += text;
             sql.values = values;
         }
@@ -110,7 +100,61 @@ class LiaReport003 extends Model {
         return items;
     }
 
-    permissions(){
+    async count(domains, options) {
+        let _domains = domains.filter(d => d[0] != 'effective_date' && d[0] != 'vw_acc_report_btcom.effective_date');
+        let where;
+        let end_date = domains.find(d => (d[0] == 'effective_date' || d[0] == 'vw_acc_report_btcom.effective_date') && d[1] == '<=');
+        if (!end_date) {
+            throw new Error('Invalid domain');
+        }
+        end_date = moment(end_date[2]).toDate();
+
+        //Tìm số đầu kỳ.
+        where = utils.evalPrefix(_domains, [end_date]);
+        const sql = {
+            text: `WITH 
+            t2 AS (
+                SELECT
+                    t11.sale_liability,
+                    SUM(t11.amount) AS amount
+                FROM lia_customer_payment_detail t11
+                JOIN lia_customer_payment t12 ON t11.payment = t12.id
+                WHERE t12.deleted = false AND t12.effective_date <= $1
+                GROUP BY t11.sale_liability
+            ),
+            ${this.tableName} AS
+            (SELECT 
+                t1.id,
+                t1.code,
+                t1.amount,
+                COALESCE(t2.amount, 0) as collected_amount,
+                t1.status,
+                t1.notes,
+                t1.effective_date,
+                t1.first_deliver_time,
+                t1.sale_order,
+                t1.inventory,
+                t1.owner,
+                ($1::date - t1.first_deliver_time::date) as age
+            FROM sale_liability t1
+            LEFT JOIN t2 ON t1.id = t2.sale_liability
+            WHERE t1.effective_date <= $1)
+            SELECT 
+                COUNT(*) as total
+            FROM ${this.tableName}`,
+            values: where.values
+        };
+        if (options.joins) {
+            let { text, values } = this._create_join(options.joins, sql.values);
+            sql.text += text;
+            sql.values = values;
+        }
+        sql.text += ` WHERE ${where.text}`;
+        const a = await this.pool.query(sql);
+        return parseInt(a.rows[0].total);
+    }
+
+    permissions() {
         return {
             read: auth.VIEW,
             write: false,
