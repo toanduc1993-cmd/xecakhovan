@@ -97,7 +97,7 @@ class LiaReportBtcom extends Model {
                 MAX(overdue_days) FILTER (WHERE debt > 0 AND overdue_days > 0) as overdue_days,
                 MIN(first_deliver_time) FILTER (WHERE debt > 0 AND overdue_days > 0) as first_deliver_time,
                 ARRAY_AGG(sale_order_code) FILTER (WHERE sale_order_code IS NOT NULL ) as order_codes,
-                ARRAY_AGG(so_code) FILTER (WHERE overdue_days > 0 ) as overdue_order_codes,
+                ARRAY_AGG(so_code) FILTER (WHERE debt > 0 AND overdue_days > 0 ) as overdue_order_codes,
                 ARRAY_AGG(so_code) FILTER (WHERE debt > 0 ) as debt_order_codes
             FROM ${this.tableName}
             JOIN wh_customer c ON ${this.tableName}.customer = c.id
