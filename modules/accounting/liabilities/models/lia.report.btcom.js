@@ -121,8 +121,8 @@ class LiaReportBtcom extends Model {
             }else{
                 r.order_codes_str = null;
             }
-            r.overdue_codes_str = r.overdue_order_codes.join(', ');
-            r.debt_codes_str = r.debt_order_codes.join(', ');
+            r.overdue_codes_str = r.overdue_order_codes ? r.overdue_order_codes.join(', ') : null;
+            r.debt_codes_str = r.debt_order_codes ? r.debt_order_codes.join(', ') : null;
             return r;
         })
         return items;
