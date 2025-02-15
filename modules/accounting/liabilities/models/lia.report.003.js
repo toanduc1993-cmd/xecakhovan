@@ -58,13 +58,20 @@ class LiaReport003 extends Model {
                 WHERE t12.deleted = false AND t12.effective_date <= $1
                 GROUP BY t11.sale_liability
             ),
+            t3 AS (
+                SELECT 
+                    inventory,
+                    SUM(subtract_amount) as amount
+                FROM sale_order_return
+                GROUP BY inventory
+            ),
             ${this.tableName} AS
             (SELECT 
                 t1.id,
                 t1.code,
                 t1.amount,
-                COALESCE(t2.amount, 0) as collected_amount,
-                t1.amount - COALESCE(t2.amount, 0) as debt,
+                COALESCE(t2.amount, 0) + COALESCE(t2.amount, 0) as collected_amount,
+                t1.amount - COALESCE(t2.amount, 0) - COALESCE(t3.amount, 0) as debt,
                 t1.status,
                 t1.notes,
                 t1.effective_date,
@@ -75,6 +82,7 @@ class LiaReport003 extends Model {
                 ($1::date - t1.first_deliver_time::date) as age
             FROM sale_liability t1
             LEFT JOIN t2 ON t1.id = t2.sale_liability
+            LEFT JOIN t3 ON t1.inventory = t3.inventory
             WHERE t1.effective_date <= $1)
             SELECT 
                 ${this._create_select_fields(options)}
