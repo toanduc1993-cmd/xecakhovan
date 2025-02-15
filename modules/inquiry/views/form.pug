@@ -377,14 +377,26 @@ block script
             }
           }
           function insert_line(data){
+            data.value.edit = false;
             that.model.lines.push(data.value);
           }
           function delete_line(data){
             let idx = that.model.lines.findIndex(t => t.id == data.value.id);
             that.$delete(that.model.lines, idx);
           }
-          function update_product(){}
-          function insert_product(){}
+          function update_product(data){
+            let line = that.model.lines.find(l => l.id == data.value.line);
+            if (line){
+              let product = line.products.find(p => p.id == data.value.id);
+              product = Object.assign(product, data.value);
+              that.$set(that.editing, data.source, {type: 'product', id: data.value.id, field: data.field, line: data.value.line});
+            }
+          }
+          function insert_product(data){
+            let line = that.model.lines.find(l => l.id == data.value.line);
+            data.value.edit = false;
+            line.products.push(data.value);
+          }
           function delete_product(){}
 
           this.eventSource.onmessage = function(e) {
@@ -660,7 +672,7 @@ block script
           }
         },
         add_blank(){
-          this.model.lines.push({
+          let line = {
             customer_product_code: '',
             customer_product_name: '',
             customer_product_mfr: '',
@@ -675,7 +687,25 @@ block script
             status: 'NEW',
             edit: true,
             products: new Array(),
-          });
+          }
+          let that = this;
+          if (this.model.id){
+            this.$execute('inq.inquiry', 'micro_update', [{
+              source: this.editing._id,
+              type: 'line:insert',
+              field: '',
+              value: line,
+              id: this.model.id,
+            }]).then(res => {
+              if (res.body.ok){
+                that.model.lines.push(res.body.result.value);
+              }else{
+                toastr.error(res.body.message);
+              }
+            }).catch(res => {
+              toastr.error(res.body.message);
+            })
+          }
         },
         line_delete(){
           this.model.lines = this.model.lines.filter(l => !l.selected);
