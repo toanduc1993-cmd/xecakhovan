@@ -66,11 +66,19 @@ class LiaReportBtcom extends Model {
                 WHERE t12.deleted = false AND t12.effective_date <= $2
                 GROUP BY t11.sale_liability
             ),
+            t3 AS (
+                SELECT 
+                    inventory,
+                    SUM(CASE WHEN effective_date < $1 THEN subtract_amount ELSE 0 END) as prev_amount,
+                    SUM(CASE WHEN effective_date >= $1 THEN subtract_amount ELSE 0 END) as amount
+                FROM sale_order_return
+                GROUP BY inventory
+            ),
             ${this.tableName} AS
             (SELECT 
                 r1.customer,
-                (CASE WHEN t1.effective_date < $1 THEN t1.amount ELSE 0 END) - COALESCE(t2.prev_amount, 0) as prev_debt,
-                (CASE WHEN t1.effective_date >= $1 THEN t1.amount ELSE 0 END) as amount,
+                (CASE WHEN t1.effective_date < $1 THEN t1.amount ELSE 0 END) - COALESCE(t2.prev_amount, 0) - COALESCE(t3.prev_amount, 0) as prev_debt,
+                (CASE WHEN t1.effective_date >= $1 THEN t1.amount ELSE 0 END) - COALESCE(t3.amount, 0) as amount,
                 COALESCE(t2.amount, 0) as payment,
                 CASE WHEN t1.effective_date >= $1 THEN r1.code ELSE NULL END as sale_order_code,
                 r1.code as so_code,
@@ -81,6 +89,7 @@ class LiaReportBtcom extends Model {
             FROM sale_liability t1
             JOIN sale_order r1 ON t1.sale_order = r1.id
             LEFT JOIN t2 ON t1.id = t2.sale_liability
+            LEFT JOIN t3 ON t1.inventory = t3.inventory
             WHERE 
                 t1.status <> 90
                 AND t1.effective_date <= $2
