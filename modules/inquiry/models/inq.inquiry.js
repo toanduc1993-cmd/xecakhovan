@@ -69,6 +69,7 @@ class InqInquiry extends Model {
         if (!status || !status.edit){
             throw new Error("Không cho phép sửa ở trạng thái hiện tại");
         }
+        const Product = this.db.getModel('inq.inquiry.line.product');
         if (data.value.line){
             const Line = this.db.getModel('inq.inquiry.line');
             const line = await Line.findById(data.value.line);
@@ -80,7 +81,6 @@ class InqInquiry extends Model {
                 throw new Error('Không cho phép sửa ở trạng thái hiện tại');
             }
             if (data.value.id){
-                const Product = this.db.getModel('inq.inquiry.line.product');
                 const product = await Product.findById(data.value.id);
                 if (product.line != line.id){
                     throw new Error('Invalid request data');
@@ -95,6 +95,7 @@ class InqInquiry extends Model {
                 let rs = await this._event_line_insert(data.value); 
                 data.value.id = rs.id;
                 data.value.updated_at = new Date();
+                data.value.edit = false;
                 break;
             case "line:update":
                 data.value.inquiry = inq.id;
@@ -104,6 +105,7 @@ class InqInquiry extends Model {
                 if (data.field == 'status'){
                     data.value._status = INQUIRY_LINE_STATUS[data.value.status];
                 }
+                delete data.value.edit;
                 break;
             case "line:delete":
                 data.value.inquiry = inq.id;
@@ -112,12 +114,21 @@ class InqInquiry extends Model {
                 break;
             case "product:insert":
                 data.value.owner = inq.owner;
-                let r = await this._event_product_insert(data.value);
-                data.value.id = r.id;
-                data.value.updated_at = new Date();
+                delete data.value.id;
+                let r = await Product.write(data.value);
+                let p = await Product._read(r.id);
+                p.edit = false;
+                data.value = p;
                 break;
             case "product:update":
-                await this._event_product_update(data.value);
+                delete data.value.edit;
+                await Product.write(data.value);
+                let p1 = await Product._read(data.value.id);
+                p1.edit = false;
+                data.value = p1;
+                break;
+            case "product:delete":
+                await Product.remove([['id', '=', data.value.id]]);
                 break;
         }
         this.db.publish('inq.inquiry:micro_update', JSON.stringify(data));
@@ -148,19 +159,6 @@ class InqInquiry extends Model {
             throw new Error("Invalid data");
         }
         return Line.remove([['id', '=', data.id], ['status', '=', INQUIRY_LINE_STATUS.NEW.id]]);
-    }
-
-    async _event_product_insert(data){
-        const Product = this.db.getModel('inq.inquiry.line.product');
-        delete data.id;
-        return Product.write(data);
-    }
-    async _event_product_update(data){
-        const Product = this.db.getModel('inq.inquiry.line.product');
-        return Product.write(data);
-    }
-    async _event_product_delete(data){
-        
     }
 
     async create_quotation(args){

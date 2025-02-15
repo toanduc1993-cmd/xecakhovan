@@ -397,7 +397,11 @@ block script
             data.value.edit = false;
             line.products.push(data.value);
           }
-          function delete_product(){}
+          function delete_product(data){
+            let line = that.model.lines.find(l => l.id == data.value.line);
+            let idx = line.products.findIndex(p => p.id == data.value.id);
+            that.$delete(line.products, idx);
+          }
 
           this.eventSource.onmessage = function(e) {
             let js = JSON.parse(e.data);

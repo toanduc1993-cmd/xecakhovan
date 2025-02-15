@@ -302,7 +302,8 @@ script.
         product.supplier = e.supplier;
         product.supplier_name = e.supplier_name;
         product.product_manufacturer_code = e.manufacturer_code;
-        this.$execute('inq.inquiry', 'micro_update', [{
+        if (product.product){
+          this.$execute('inq.inquiry', 'micro_update', [{
             source: this.editing._id,
             type: product.id ? 'product:update' : 'product:insert',
             field: 'product',
@@ -310,12 +311,14 @@ script.
             id: this.item.inquiry
           }]).then(res => {
             if (res.body.ok){
+              product.id = res.body.result.value.id;
             }else{
               toastr.error(res.body.message);
             }
           }).catch(res => {
             toastr.error(res.body.message);
         });
+        } 
         this.changed();
       },
       add_product(){
@@ -333,14 +336,29 @@ script.
         });
       },
       remove_product(idx){
+        let p = this.item.products[idx];
         this.$delete(this.item.products, idx)
         this.changed();
+        this.$execute('inq.inquiry', 'micro_update', [{
+            source: this.editing._id,
+            type: 'product:delete',
+            field: 'product',
+            value: p,
+            id: this.item.inquiry
+          }]).then(res => {
+            if (res.body.ok){
+            }else{
+              toastr.error(res.body.message);
+            }
+          }).catch(res => {
+            toastr.error(res.body.message);
+          })
       },
       oninput(){
         this.$emit('input', this.item);
       },
       on_product_change(e, product, field){
-        if (this.item.id){
+        if (this.item.id && product.product && product.id){
           let value = {id: product.id, line: this.item.id};
           value[field] = product[field];
           if (field == 'select_type'){

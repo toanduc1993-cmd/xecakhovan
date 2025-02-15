@@ -38,6 +38,53 @@ class InqInquiryLineProduct extends Model {
         }
     }
 
+    /**
+     * Lấy full chi tiết để update frontend.
+     * @param {*} id 
+     * @returns 
+     */
+    async _read(id){
+        let p = await this.findById(id, {
+            fields: ['*', 
+                'product.id',
+                'product.name', 
+                'product.code', 
+                'product.manufacturer_code',
+                'product.list_price',
+                'product.catalog_page',
+                'product.origin',
+                'product.vat',
+                'product.life_time',
+                'product.description',
+                'product.mro_size',
+                'product.weight',
+                'product.mro_warranty',
+                'product.item_per_pallet',
+                'product.items_per_box',
+                'product.life_time',
+                'supplier.name',
+                'price_id.docs',
+                'price_id.notes',
+                'price_id.has_invoice',
+                'price_id.lead_days',
+                'price_id.product_link',
+                'mfr.name', 'unit.display_name'],
+            joins: [
+                {to: 'product', by: 'product', as: 'product'},
+                {to: 'product.manufacturer', by: 'product.manufacturer_id', as: 'mfr'},
+                {to: 'product.supplier', by: 'supplier', as: 'supplier'},
+                {to: 'res.unit', by: 'unit', as: 'unit'},
+                {to: 'inq.product.price', by: 'price_id', as: 'price_id'},
+            ]
+        });
+        if (p.product_catalog_page == 'SP_TAM'){
+            p.product_display_name = `[SP Tạm] ${p.product_code}.${p.product_name}`;
+        }else{
+            p.product_display_name = `${p.product_code}.${p.product_name}`;
+        }
+        return p;
+    }
+
     async write(args, opts){
         if (args.margin > 99){
             throw new Error('Invalid margin');
