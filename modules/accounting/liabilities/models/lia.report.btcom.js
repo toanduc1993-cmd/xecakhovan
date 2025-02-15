@@ -84,7 +84,7 @@ class LiaReportBtcom extends Model {
                 r1.code as so_code,
                 t1.first_deliver_time,
                 ($2::date - t1.first_deliver_time::date) - 30 as overdue_days,
-                t1.amount - COALESCE(t2.amount, 0) - COALESCE(t2.prev_amount, 0) - COALESCE(t3.prev_amount, 0) as debt,
+                t1.amount - COALESCE(t2.amount + t2.prev_amount, 0) - COALESCE(t3.prev_amount + t3.amount, 0) as debt,
                 t1.owner
             FROM sale_liability t1
             JOIN sale_order r1 ON t1.sale_order = r1.id
