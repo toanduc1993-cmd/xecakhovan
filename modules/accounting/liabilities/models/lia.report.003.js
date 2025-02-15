@@ -61,6 +61,7 @@ class LiaReport003 extends Model {
                 t1.code,
                 t1.amount,
                 COALESCE(t2.amount, 0) as collected_amount,
+                t1.amount - COALESCE(t2.amount, 0) as debt,
                 t1.status,
                 t1.notes,
                 t1.effective_date,
