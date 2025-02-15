@@ -21,37 +21,37 @@ script(type="text/x-template", id="tpl-inquiry-line")
         td(:rowspan="rowspan", v-show="columns[11]", class="kt-shape-bg-color-2", :class="cell_class.description") {{item.description}}
         td(:rowspan="rowspan", v-show="columns[12]") {{$fn.format.date(item.updated_at)}}
         td(:rowspan="rowspan", v-show="columns[13]", :class="cell_class.pic_name") {{item.pic_name}}
-        td(:rowspan="rowspan", v-show="columns[14]") 
+        td(:rowspan="rowspan", v-show="columns[14]", :class="cell_class.status") 
           span.kt-badge.kt-badge--inline(:class="item._status.color") {{item._status.text}}
           br
           a(href="javascript:;", @click="open_dl_compare_specs(item)") So sánh thông số
       template(v-if="item.edit")
-        td(:rowspan="rowspan", v-show="columns[1]").editable 
-          input(v-model="item.customer_product_code", @change="changed", @input="oninput")
+        td(:rowspan="rowspan", v-show="columns[1]", :class="cell_class.customer_product_code").editable 
+          input(v-model="item.customer_product_code", @change="line_field_change($event, 'customer_product_code')", @input="oninput")
         td(:rowspan="rowspan", v-show="columns[2]", :class="cell_class.customer_product_name").editable
-          input(v-model="item.customer_product_name", @change="changed", @input="oninput")
-        td(:rowspan="rowspan", v-show="columns[3]").editable
-          input(v-model="item.customer_product_mfr", @change="changed", @input="oninput")
-        td(:rowspan="rowspan", v-show="columns[4]").editable
-          input(v-model="item.customer_product_org", @change="changed", @input="oninput")
-        td(:rowspan="rowspan", v-show="columns[5]").editable
-          input(v-model="item.product_mfr_code", @change="changed", @input="oninput")
-        td(:rowspan="rowspan", v-show="columns[6]").editable
-          cleave(v-model="item.customer_product_price", @change="changed", @input="oninput")
-        td(:rowspan="rowspan", v-show="columns[7]").editable
-          input(v-model="item.customer_product_unit", @change="changed", @input="oninput")
-        td(:rowspan="rowspan", v-show="columns[8]").editable
-          cleave(v-model="item.quantity", @change="changed", @input="oninput")
+          input(v-model="item.customer_product_name", @change="line_field_change($event, 'customer_product_name')", @input="oninput")
+        td(:rowspan="rowspan", v-show="columns[3]", :class="cell_class.customer_product_mfr").editable
+          input(v-model="item.customer_product_mfr", @change="line_field_change($event, 'customer_product_mfr')", @input="oninput")
+        td(:rowspan="rowspan", v-show="columns[4]", :class="cell_class.customer_product_code").editable
+          input(v-model="item.customer_product_org", @change="line_field_change($event, 'customer_product_org')", @input="oninput")
+        td(:rowspan="rowspan", v-show="columns[5]", :class="cell_class.customer_product_org").editable
+          input(v-model="item.product_mfr_code", @change="line_field_change($event, 'product_mfr_code')", @input="oninput")
+        td(:rowspan="rowspan", v-show="columns[6]", :class="cell_class.customer_product_price").editable
+          cleave(v-model="item.customer_product_price", @change="line_field_change($event, 'customer_product_price')", @input="oninput")
+        td(:rowspan="rowspan", v-show="columns[7]", :class="cell_class.customer_product_unit").editable
+          input(v-model="item.customer_product_unit", @change="line_field_change($event, 'customer_product_unit')", @input="oninput")
+        td(:rowspan="rowspan", v-show="columns[8]", :class="cell_class.quantity").editable
+          cleave(v-model="item.quantity", @change="changed", @input="line_field_change($event, 'quantity')")
         td(:rowspan="rowspan", v-show="columns[9]") {{$fn.format.money(item.quantity * item.customer_product_price)}}
-        td(:rowspan="rowspan", v-show="columns[10]").editable
-          textarea(v-model="item.specs", @change="changed", @input="oninput")
-        td(:rowspan="rowspan", v-show="columns[11]").editable
-          textarea(v-model="item.description", @change="changed", @input="oninput")
-        td(:rowspan="rowspan", v-show="columns[12]").editable {{$fn.format.date(item.updated_at)}}
-        td(:rowspan="rowspan", v-show="columns[13]").editable(width="150px")
-          model-search(model="user", method="suggest", v-model="item.pic", label="name", @change="changed", @input="oninput")
-        td(:rowspan="rowspan", v-show="columns[14]").editable
-          select(v-model="item.status", @change="onchange")
+        td(:rowspan="rowspan", v-show="columns[10]", :class="cell_class.specs").editable
+          textarea(v-model="item.specs", @change="line_field_change($event, 'specs')", @input="oninput")
+        td(:rowspan="rowspan", v-show="columns[11]", :class="cell_class.description").editable
+          textarea(v-model="item.description", @change="line_field_change($event, 'description')", @input="oninput")
+        td(:rowspan="rowspan", v-show="columns[12]", :class="cell_class.customer_product_code").editable {{$fn.format.date(item.updated_at)}}
+        td(:rowspan="rowspan", v-show="columns[13]", :class="cell_class.pic").editable(width="150px")
+          model-search(model="user", method="suggest", v-model="item.pic", label="name", @change="line_field_change($event, 'pic')", @input="oninput")
+        td(:rowspan="rowspan", v-show="columns[14]", :class="cell_class.status").editable
+          select(v-model="item.status", @change="line_field_change($event, 'status', true)")
             option(value="NEW") Mới
             option(value="SELECTED") Đã chọn hàng
             option(value="PRICE_CHECK") Cần check giá
@@ -319,6 +319,30 @@ script.
       },
       oninput(){
         this.$emit('input', this.item);
+      },
+      line_field_change(e, field, fireinput){
+        if (this.item.id && field){
+          let value = {id: this.item.id};
+          value[field] = this.item[field];
+          this.$execute('inq.inquiry', 'micro_update', [{
+            source: this.editing._id,
+            type: 'line:update',
+            field,
+            value,
+            id: this.item.inquiry
+          }]).then(res => {
+            if (res.body.ok){
+            }else{
+              toastr.error(res.body.message);
+            }
+          }).catch(res => {
+            toastr.error(res.body.message);
+          })
+        }
+        this.changed(e);
+        if (fireinput){
+          this.oninput();
+        }
       },
       changed(){
         this.$emit('change', this.item);

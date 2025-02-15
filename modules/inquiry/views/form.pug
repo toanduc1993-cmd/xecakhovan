@@ -221,8 +221,9 @@ block script
       el: '#vueapp',
       data: {
         dummy: {},
-        eventId: crypto.randomUUID(),
-        editing: {},
+        editing: {
+          _id: crypto.randomUUID(),
+        },
         busy: false,
         modelId: '#{modelId}',
         recordId: #{recordId  || 0},
@@ -371,14 +372,17 @@ block script
           function update_line(data){
             let line = that.model.lines.find(l => l.id == data.value.id);
             if (line){
-              line[data.field] = data.value[data.field];
-              line.updated_at = data.value.updated_at;
+              line = Object.assign(line, data.value);
               that.$set(that.editing, data.source, {type: 'line', id: data.value.id, field: data.field})
             }
           }
-
-          function insert_line(){}
-          function delete_line(){}
+          function insert_line(data){
+            that.model.lines.push(data.value);
+          }
+          function delete_line(data){
+            let idx = that.model.lines.findIndex(t => t.id == data.value.id);
+            that.$delete(that.model.lines, idx);
+          }
           function update_product(){}
           function insert_product(){}
           function delete_product(){}
@@ -386,7 +390,7 @@ block script
           this.eventSource.onmessage = function(e) {
             if (e.data != 'ping'){
               let js = JSON.parse(e.data);
-              if (js.source == that.eventId){
+              if (js.source == that.editing._id){
                 return;
               }
               switch(js.type){

@@ -83,6 +83,9 @@ class InqInquiry extends Model {
                 data.value.owner = inq.owner;
                 await this._event_line_update(data.value);
                 data.value.updated_at = new Date();
+                if (data.field == 'status'){
+                    data.value._status = INQUIRY_LINE_STATUS[data.value.status];
+                }
                 break;
             case "line:delete":
                 data.value.inquiry = inq.id;
