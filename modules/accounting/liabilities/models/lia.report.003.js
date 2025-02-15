@@ -33,7 +33,10 @@ class LiaReport003 extends Model {
     async sync() {
     }
 
-    async _search(domains, options) {
+    async _search(domains, options={}) {
+        if (options.order_by !== undefined) {
+            options.orderBy = options.order_by;
+        }
         let _domains = domains.filter(d => d[0] != 'effective_date' && d[0] != 'vw_acc_report_btcom.effective_date');
         let where;
         let end_date = domains.find(d => (d[0] == 'effective_date' || d[0] == 'vw_acc_report_btcom.effective_date') && d[1] == '<=');
@@ -84,7 +87,7 @@ class LiaReport003 extends Model {
             sql.values = values;
         }
         sql.text += ` WHERE ${where.text}`;
-
+        sql.text += this._create_order_by(options.orderBy);
         if (options.limit && options.limit > 0) {
             sql.text += ` LIMIT $${sql.values.length + 1}`;
             sql.values.push(options.limit);
