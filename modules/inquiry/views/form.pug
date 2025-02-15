@@ -388,19 +388,17 @@ block script
           function delete_product(){}
 
           this.eventSource.onmessage = function(e) {
-            if (e.data != 'ping'){
-              let js = JSON.parse(e.data);
-              if (js.source == that.editing._id){
-                return;
-              }
-              switch(js.type){
-                case 'line:insert': insert_line(js); break;
-                case 'line:update': update_line(js); break;
-                case 'line:delete': delete_line(js); break;
-                case 'product:insert': insert_product(js); break;
-                case 'product:update': update_product(js); break;
-                case 'product:delete': delete_product(js); break;
-              }
+            let js = JSON.parse(e.data);
+            if (js.source == that.editing._id){
+              return;
+            }
+            switch(js.type){
+              case 'line:insert': insert_line(js); break;
+              case 'line:update': update_line(js); break;
+              case 'line:delete': delete_line(js); break;
+              case 'product:insert': insert_product(js); break;
+              case 'product:update': update_product(js); break;
+              case 'product:delete': delete_product(js); break;
             }
           };
         },

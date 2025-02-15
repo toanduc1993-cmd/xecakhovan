@@ -516,10 +516,10 @@ ctrl.subscribe = async function(req, res, next){
             'Cache-Control': 'no-cache'
         };
         res.writeHead(200, headers);
-        res.write('data: ping\n\n');
+        res.write('event:ping\ndata:\n\n');
         //send message to keep alive.
         let to = setInterval(() => {
-            res.write('data: ping\n\n');
+            res.write('event:ping\ndata:\n\n');
         }, 15_000);
 
         let _channel = `${req.query.model}:${req.query.event}`;
@@ -532,7 +532,7 @@ ctrl.subscribe = async function(req, res, next){
         req.db.on(_channel, listener);
         req.on('close', () => {
             clearInterval(to);
-            req.db.off(_channel, listener);
+            req.db.off(_channel, listener); 
         });
     }catch(e){
         next(e);
