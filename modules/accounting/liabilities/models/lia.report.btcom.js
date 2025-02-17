@@ -72,6 +72,7 @@ class LiaReportBtcom extends Model {
                     SUM(CASE WHEN effective_date < $1 THEN subtract_amount ELSE 0 END) as prev_amount,
                     SUM(CASE WHEN effective_date >= $1 THEN subtract_amount ELSE 0 END) as amount
                 FROM sale_order_return
+                WHERE status <> 2
                 GROUP BY inventory
             ),
             ${this.tableName} AS

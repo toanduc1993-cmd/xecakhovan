@@ -63,6 +63,7 @@ class LiaReport003 extends Model {
                     inventory,
                     SUM(subtract_amount) as amount
                 FROM sale_order_return
+                WHERE status <> 2
                 GROUP BY inventory
             ),
             ${this.tableName} AS
