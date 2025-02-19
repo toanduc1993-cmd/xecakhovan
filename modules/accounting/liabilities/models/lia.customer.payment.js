@@ -196,7 +196,7 @@ class LiaFundTransfer extends Model {
                     reference: 'PTT #' + rs.id,
                     sale_liability: 0,
                     order_id: 0
-                });
+                }, {_client});
             }
             let used = 0;
             for(let order of args.orders){
