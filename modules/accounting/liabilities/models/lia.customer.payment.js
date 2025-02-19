@@ -209,10 +209,10 @@ class LiaFundTransfer extends Model {
                 if (sale_order.owner != args.owner){
                     throw new Error('Chủ hàng không hợp lệ');
                 }
-                if (order.amount != _order.amount){
-                    throw new Error('Đơn hàng đã thay đổi giá trị thanh toán');
-                }
                 if (_order.amount == 0){
+                    if (order.amount != _order.amount){
+                        throw new Error('Đơn hàng đã thay đổi giá trị thanh toán');
+                    }
                     _order.status = 20;//da thanh toan
                     await OrderLia._write(_order);
                     //khong can log gi vi day la pcn khong dong.
