@@ -112,7 +112,8 @@ class LiaReportBtcom extends Model {
             FROM ${this.tableName}
             JOIN wh_customer c ON ${this.tableName}.customer = c.id
             WHERE NOT (prev_debt = 0 AND amount = 0 AND payment = 0) AND ${where.text}
-            GROUP BY c.id`,
+            GROUP BY c.id
+            ORDER BY c.code`,
             values: where.values
         };
         if (options.limit && options.limit > 0) {
