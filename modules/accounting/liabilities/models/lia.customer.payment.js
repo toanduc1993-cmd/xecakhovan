@@ -190,6 +190,9 @@ class LiaFundTransfer extends Model {
                 let amount = utils.round(payment.value, 2);
                 if (amount <= 0) continue;
                 await this._increase_value(_client, payment.id, -amount);
+                //Thêm _client ngày 19.2.2025
+                //CÁC PHIẾU TRƯỚC ĐÓ CÓ THỂ BỊ MẤT DÒNG CHI TIẾT NÀY KHÔNG LƯU
+                //MẶC DÙ CÓ SỬ DỤNG TIỀN TÀI KHOẢN.
                 await Detail.write({
                     payment: payment.id,
                     amount,
