@@ -305,6 +305,8 @@ class LiaFundTransfer extends Model {
         const Order = this.db.getModel('sale.order', this.context);
         const History = this.db.getModel('sale.order.history');
         const Detail = this.db.getModel('lia.customer.payment_detail');
+        const OrderLia = this.db.getModel('sale.liability');
+
         args.amount = utils.round(args.amount, 2);
         if (args.amount <= 0){
             throw new Error('Đặt cọc phải lớn hơn 0');
@@ -321,6 +323,8 @@ class LiaFundTransfer extends Model {
         args.deleted = false;
         args.owner = sale_order.owner;
         args.customer = sale_order.customer;
+
+        const liabilities = await OrderLia.search([['sale_order', '=', sale_order.id], ['status', '=', 10]]);
         
         let _client = await this.pool.connect();
         await _client.query("BEGIN");
@@ -343,6 +347,22 @@ class LiaFundTransfer extends Model {
                 who: this.user.username,
                 info: {amount: args.amount, payment: rs.id, notes: args.notes}
             }, {_client});
+
+            //Thanh toan các phiếu công nợ nếu có.
+            for(let lia of liabilities){
+                let a = utils.round(lia.amount - lia.collected_amount, 3);
+                if (a > 0){
+                    await OrderLia._increase_payment(_client, sale_order.id, a);
+                    await Detail.write({
+                        payment: rs.id, 
+                        amount: a, 
+                        order_id: sale_order.id, 
+                        sale_liability: lia.id,
+                        reference: sale_order.code
+                    }, {_client});
+                    args.amount -= a;
+                }
+            }
             await Detail.write({
                 payment: rs.id, 
                 amount: args.amount, 

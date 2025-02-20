@@ -33,6 +33,8 @@ const status = {
         /**
          * Đã yêu cầu xk thì không được đặt cọc, vì khi tạo ycxk thì sẽ lấy tiền
          * đã đặt cọc để trừ công nợ.
+         * 
+         * 20.02.2025 Cho phép đặt cọc vì thêm chức năng thanh toán ở trạng thái bất kỳ.
          */
         32: { text: 'Đã yêu cầu XK', payment: true, prepaid: true},
         40: { text: 'Đã xuất một phần', payment: true, can_return: true, prepaid: true},
@@ -414,6 +416,11 @@ class SaleOrder extends Model {
                     id,
                     status: target
                 }, {_client}, {no_db_log: true});
+                if ((target == status.ISSUED) && order.received > order.total_receivable){
+                    //Cộng tiền thừa vào tài khoản nếu có.
+                    const Payment = this.db.getModel('lia.customer.payment');
+                    await Payment.pay_to_account(order);
+                }
                 const History = this.db.getModel('sale.order.history');
                 await History.write({
                     order_id: id,
@@ -478,7 +485,7 @@ class SaleOrder extends Model {
                     throw new Error('Đơn phải có ít nhất 1 sản phẩm');
                 }
             }
-            if (target == status.COMPLETED && order.received > order.total_receivable){
+            if ((target == status.COMPLETED || target == status.ISSUED) && order.received > order.total_receivable){
                 //Cộng tiền thừa vào tài khoản nếu có.
                 const Payment = this.db.getModel('lia.customer.payment');
                 await Payment.pay_to_account(order);
