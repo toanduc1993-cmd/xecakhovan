@@ -118,7 +118,7 @@ class NhanhVNProduct extends Model {
         }
     }
 
-    async _write(args, opts){
+    async _write(args, opts={}){
         //kiem tra bat buoc san pham phai co trong luong.
         if (args.product){
             const Product = this.db.getModel('product');
