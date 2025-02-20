@@ -510,13 +510,13 @@ class LiaFundTransfer extends Model {
             {field: 'customer', required: true, label: "ID Khách hàng"},
             {field: 'customer_code', required: true, label: "Mã khách hàng"},
             {field: 'amount', required: true, label: "Giá trị"},
+            {field: 'pcn', required: true, label: "Mã phiếu công nợ"},
             {field: 'payment_method', required: false, label: "Phương thức thanh toán: 1-Chuyển khoản, UNC, 2-Tiền mặt, 3-Séc"},
             {field: 'notes', required: false, label: "Ghi chú"},
             {field: 'effective_date', required: false, label: "Ngày chứng từ"},
             {field: 'owner', required: false, label: "Chủ hàng"},
             {field: 'bank_account', required: false, label: "ID Tài khoản Ngân Hàng."},
             {field: 'bank_ft', required: false, label: "Số FT"},
-            {field: 'pcn', required: false, label: "Mã phiếu công nợ"},
         ]
     }
     async _import(args){
