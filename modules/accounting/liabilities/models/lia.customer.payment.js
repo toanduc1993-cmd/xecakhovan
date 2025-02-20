@@ -211,6 +211,7 @@ class LiaFundTransfer extends Model {
                     payment: payment.id,
                     amount,
                     reference: 'PTT #' + rs.id,
+                    notes: 'Kết chuyển tài khoản',
                     sale_liability: 0,
                     order_id: 0
                 }, {_client});
@@ -297,7 +298,7 @@ class LiaFundTransfer extends Model {
 
 
     /**
-     * Thanh toán đặt cọc
+     * Thanh toán trước/đặt cọc
      * @param {*} args 
      */
     async pay_order(args){
@@ -312,6 +313,9 @@ class LiaFundTransfer extends Model {
         //cho phep dat coc nhieu hon don hang.
         if (sale_order._status.prepaid !== true){
             throw new Error('Không thể đặt cọc ở trạng thái ' + sale_order._status.text);
+        }
+        if (sale_order.payment_status == 80){
+            throw new Error('Đơn hàng đã thanh toán');
         }
         args.value = 0;
         args.deleted = false;
@@ -344,12 +348,71 @@ class LiaFundTransfer extends Model {
                 amount: args.amount, 
                 order_id: sale_order.id, 
                 sale_liability: 0,
+                notes: 'Trả trước',
                 reference: sale_order.code
             }, {_client});
             await _client.query("COMMIT");
             _client.emit('committed');
             await this.db.log(this.user.username, 'Lập phiếu thu đặt cọc', 'lia.customer.pay', args, rs.id);
             return rs;
+        } catch (e) {
+            await _client.query("ROLLBACK");
+            throw e;
+        } finally {
+            _client.release();
+        }
+    }
+
+    /**
+     * Chuyển phần trả trước/đặt cọc thừa vào tiền tài khoản.
+     * @param {number|object} args 
+     */
+    async pay_to_account(args){
+        const Order = this.db.getModel('sale.order', this.context);
+        const History = this.db.getModel('sale.order.history');
+        const Detail = this.db.getModel('lia.customer.payment_detail');
+        let sale_order = typeof args === 'number' ? await Order.findById(args) : args;
+        if (sale_order.received <= sale_order.total_receivable){
+            throw new Error("Không có phần thừa để chuyển");
+        }
+        
+        let amount = utils.round(sale_order.received - sale_order.total_receivable, 2);
+        let payment_lines = await Detail.search([['order_id', '=', sale_order.id], ['sale_liability', '=', 0]]);
+
+        let total = payment_lines.reduce((total, item) => { return total + item.amount}, 0);
+        //amount and total should be equal.
+        if (amount > total){
+            throw new Error('Không thể trả lại nhiều hơn ' + total);
+        }
+        let _client = await this.pool.connect();
+        await _client.query("BEGIN");
+        try {
+            await Order._increase_payment(_client, sale_order.id, -amount);
+            await History.write({
+                order_id: sale_order.id,
+                category: 'payment.add-to-account',
+                action: `Cộng tiền thừa vào tài khoản: ` + numeral(amount).format('0,0.00') + '₫',
+                who: this.user.username,
+                info: {amount: amount}
+            }, {_client});
+            //Chuyển phần tiền còn thừa lên tài khoản.
+            for(let line of payment_lines){
+                if (amount <= 0) break;
+                if (line.amount > amount){
+                    await this._increase_value(_client, line.payment, amount);
+                    line.amount -= amount;
+                    amount = 0;
+                }else{
+                    await this._increase_value(_client, line.payment, line.amount);
+                    line.amount = 0;
+                    amount -= line.amount;
+                }
+                await Detail.write(line, {_client});
+            }
+            await _client.query("COMMIT");
+            _client.emit('committed');
+            await this.db.log(this.user.username, 'Chuyền tiền thừa vào tài khoản', 'lia.customer.add-to-account', {}, sale_order.id);
+            return sale_order;
         } catch (e) {
             await _client.query("ROLLBACK");
             throw e;

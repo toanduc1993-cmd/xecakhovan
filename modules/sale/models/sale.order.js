@@ -25,7 +25,7 @@ const status = {
     COMPLETED: 80,
     CANCELED: 90,
     _properties: {
-        1:  { text: 'Mới', update: true, split: true},
+        1:  { text: 'Mới', update: true, split: true, prepaid: true},
         10: { text: 'Cần gom hàng', payment: true, prepaid: true},
         20: { text: 'Đã xác nhận', update: true, split: true, prepaid: true},
         30: { text: 'Đã duyệt', payment: true, prepaid: true},
@@ -35,7 +35,7 @@ const status = {
          * đã đặt cọc để trừ công nợ.
          */
         32: { text: 'Đã yêu cầu XK', payment: true, prepaid: false},
-        40: { text: 'Đã xuất một phần', payment: true, can_return: true},
+        40: { text: 'Đã xuất một phần', payment: true, can_return: true, prepaid: false},
         50: { text: 'Đã xuất kho', payment: true, can_return: true},
         60: { text: 'Đang giao', payment: true, can_return: true},
         61: { text: 'Đã giao', payment: true, can_return: true},
@@ -477,6 +477,11 @@ class SaleOrder extends Model {
                 if (line_count <= 0){
                     throw new Error('Đơn phải có ít nhất 1 sản phẩm');
                 }
+            }
+            if (target == status.COMPLETED && order.received > order.total_receivable){
+                //Cộng tiền thừa vào tài khoản nếu có.
+                const Payment = this.db.getModel('lia.customer.payment');
+                await Payment.pay_to_account(order);
             }
             let _client = await this.pool.connect();
             try{
