@@ -192,7 +192,7 @@ class LiaFundTransfer extends Model {
         await _client.query("BEGIN");
         try {
             if (args.effective_date){
-                if (moment(args.effective_date).diff(moment(), 'day') == 0){
+                if (moment(args.effective_date).diff(moment().endOf('date'), 'day') == 0){
                     args.effective_date = new Date();
                 }else{
                     args.effective_date = moment(args.effective_date).endOf('date').toDate();
