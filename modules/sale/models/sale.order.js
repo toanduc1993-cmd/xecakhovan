@@ -34,8 +34,8 @@ const status = {
          * Đã yêu cầu xk thì không được đặt cọc, vì khi tạo ycxk thì sẽ lấy tiền
          * đã đặt cọc để trừ công nợ.
          */
-        32: { text: 'Đã yêu cầu XK', payment: true, prepaid: false},
-        40: { text: 'Đã xuất một phần', payment: true, can_return: true, prepaid: false},
+        32: { text: 'Đã yêu cầu XK', payment: true, prepaid: true},
+        40: { text: 'Đã xuất một phần', payment: true, can_return: true, prepaid: true},
         50: { text: 'Đã xuất kho', payment: true, can_return: true},
         60: { text: 'Đang giao', payment: true, can_return: true},
         61: { text: 'Đã giao', payment: true, can_return: true},
