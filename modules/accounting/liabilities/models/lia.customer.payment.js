@@ -28,6 +28,7 @@ class LiaFundTransfer extends Model {
         return {
             read: auth.VIEW,
             write: false,
+            import: auth.PAYMENT,
             pay: auth.PAYMENT,
             pay_return: auth.PAYMENT,
             cancel: auth.PAYMENT_CANCEL,
@@ -501,6 +502,51 @@ class LiaFundTransfer extends Model {
         } finally {
             _client.release();
         }
+    }
+
+    importable_fields(){
+        return [
+            {field: 'id', required: false, label: "ID"},
+            {field: 'customer', required: true, label: "ID Khách hàng"},
+            {field: 'customer_code', required: true, label: "Mã khách hàng"},
+            {field: 'amount', required: true, label: "Giá trị"},
+            {field: 'payment_method', required: false, label: "Phương thức thanh toán: 1-Chuyển khoản, UNC, 2-Tiền mặt, 3-Séc"},
+            {field: 'notes', required: false, label: "Ghi chú"},
+            {field: 'effective_date', required: false, label: "Ngày chứng từ"},
+            {field: 'owner', required: false, label: "Chủ hàng"},
+            {field: 'bank_account', required: false, label: "Tài khoản Ngân Hàng"},
+            {field: 'bank_ft', required: false, label: "Số FT"},
+            {field: 'pcn', required: false, label: "Mã phiếu công nợ"},
+        ]
+    }
+    async _import(args){
+        const OrderLia = this.db.getModel('sale.liability');
+        const Customer = this.db.getModel('wh.customer');
+        const SaleOrder = this.db.getModel('sale.order');
+        let data = Object.assign({
+            payment_method: 1,
+        }, args, {deleted: false});
+
+        if (args.customer_code){
+            const cust = await Customer.findOne([['code', '=', args.customer_code.trim()]]);
+            data.customer = cust.id;
+        }
+        
+        if (args.pcn){
+            const lia = await OrderLia.findOne([['code', '=', args.pcn.trim()]]);
+            const order = await SaleOrder.findById(lia.sale_order);
+            if (data.customer != order.customer){
+                throw new Error('Thông tin khách hàng không khớp: ' + args.customer_code);
+            }
+            if (args.owner && lia.owner != args.owner){
+                throw new Error('Sai thông tin chủ hàng');
+            }
+            data.owner = lia.owner;
+            data.orders = [
+                {id: lia.id, amount: args.amount, remain: lia.amount - lia.collected_amount}
+            ]
+        }
+        return this.pay(data);
     }
 }
 
