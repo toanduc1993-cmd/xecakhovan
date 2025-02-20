@@ -51,6 +51,7 @@ class SaleOrderReturn extends Model {
             write: auth.CREATE_ORDER.id,
             create_request: auth.MANAGE.id,
             cancel: auth.MANAGE.id,
+            delete: auth.MANAGE.id,
         }
     }
 
