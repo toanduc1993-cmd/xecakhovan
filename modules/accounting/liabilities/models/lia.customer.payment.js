@@ -155,9 +155,21 @@ class LiaFundTransfer extends Model {
         let unused = await this.unused(args.customer, args.owner);
         let remain_balance = unused.reduce((prev, item) => { return prev + item.value}, 0);
         let total_used = args.orders.reduce((prev, item) => { return prev + item.amount}, 0);
+        //Tự động tính lượng thu từ khách dựa trên số tiền nhập của từng dòng
         if (args.amount + remain_balance < total_used){
             args.amount = total_used - remain_balance;
         }
+        //Điều chỉnh lại số tiền thanh toán cho từng đơn nếu vượt quá giá trị 
+        //còn phải thu. Sau đó, cần tính lại giá trị total_use.
+        //nếu có phát sinh thanh toán lớn hơn phải thu thì lượng còn lại sẽ được tự động
+        //cộng vào tài khoản do công thức ở phía dưới.
+        for(let o of args.orders){
+            if (o.amount > o.remain){
+                o.amount = o.remain;
+            }
+        }
+        total_used = args.orders.reduce((prev, item) => { return prev + item.amount}, 0);
+
         if (isNaN(remain_balance)){
             remain_balance = 0;
             this.db.log(this.user.username, 'Remain balance NaN', 'lia.customer.payment', unused);
