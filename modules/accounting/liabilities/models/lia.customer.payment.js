@@ -520,6 +520,9 @@ class LiaFundTransfer extends Model {
         ]
     }
     async _import(args){
+        if (args.amount <= 0){
+            return {};
+        }
         const OrderLia = this.db.getModel('sale.liability');
         const Customer = this.db.getModel('wh.customer');
         const SaleOrder = this.db.getModel('sale.order');
