@@ -514,7 +514,7 @@ class LiaFundTransfer extends Model {
             {field: 'notes', required: false, label: "Ghi chú"},
             {field: 'effective_date', required: false, label: "Ngày chứng từ"},
             {field: 'owner', required: false, label: "Chủ hàng"},
-            {field: 'bank_account', required: false, label: "Tài khoản Ngân Hàng"},
+            {field: 'bank_account', required: false, label: "ID Tài khoản Ngân Hàng."},
             {field: 'bank_ft', required: false, label: "Số FT"},
             {field: 'pcn', required: false, label: "Mã phiếu công nợ"},
         ]
