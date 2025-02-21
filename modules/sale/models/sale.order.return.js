@@ -365,12 +365,20 @@ class SaleOrderReturn extends Model {
                             paid: data.paid + can_be_use,
                             subtract_amount: can_be_use,
                         }, { _client });
+                    }else{
+                        await History.write({
+                            order_id: data.order_id,
+                            category: 'order.return',
+                            action: 'Trả hàng. Đã cập nhật công nợ: ' + numeral(remain).format('0,0.00') + '₫',
+                            who: this.user.username,
+                            info: {notes: data.code}
+                        }, {_client});
                     }
                 }else{
                     await History.write({
                         order_id: data.order_id,
                         category: 'order.return',
-                        action: 'Trả hàng giá trị ' + numeral(data.amount).format('0,0.00') + '₫',
+                        action: 'Trả hàng. Đã trả tiền: ' + numeral(data.amount).format('0,0.00') + '₫',
                         who: this.user.username,
                         info: {notes: data.code}
                     }, {_client});
