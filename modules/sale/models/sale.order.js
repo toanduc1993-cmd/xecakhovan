@@ -487,7 +487,10 @@ class SaleOrder extends Model {
                     throw new Error('Đơn phải có ít nhất 1 sản phẩm');
                 }
             }
-            if ((target == status.COMPLETED || target == status.ISSUED) && order.received > order.total_receivable){
+            if (
+                ((target == status.COMPLETED || target == status.ISSUED) && order.received > order.total_receivable)
+                || target == status.CANCELED
+            ){
                 //Cộng tiền thừa vào tài khoản nếu có.
                 const Payment = this.db.getModel('lia.customer.payment', this.context);
                 await Payment.pay_to_account(order);
