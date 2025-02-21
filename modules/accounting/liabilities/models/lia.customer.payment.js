@@ -134,8 +134,11 @@ class LiaFundTransfer extends Model {
                 if (lines.length > 0){
                     let remain = payment.amount;
                     for(let line of lines){
-                        if (line.amount <= 0) continue;
-                        if (line.order_id == 0 && line.sale_liability == 0){
+                        //Đúng ra chỉ lấy line.amount <  0 nhưng vì các phiếu thanh toán 
+                        //từ module công nợ lại có line.amount > 0 nên phải bỏ qua.
+                        //Đã sửa để line.amount < 0 nhưng các dữ liệu cũ vẫn sẽ còn.
+                        //Có thể bật điều kiện sau 01.02.2026
+                        if (line.order_id == 0 && line.sale_liability == 0 && line.amount != 0){
                             //có thể đây là thanh toán trả hàng.
                             let order_return = await OrderReturn.first([['code', '=', line.reference]]);
                             if (order_return){
@@ -147,7 +150,7 @@ class LiaFundTransfer extends Model {
                                     id: order_return.id,
                                     paid: order_return.paid - amount,
                                 }, {_client});
-                                remain = utils.round(remain - amount, 3);
+                                remain = utils.round(remain + amount, 3);
                             }
                         }
                     }
