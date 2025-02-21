@@ -350,6 +350,9 @@ class LiaFundTransfer extends Model {
 
             //Thanh toan các phiếu công nợ nếu có.
             for(let lia of liabilities){
+                if (args.amount <= 0){
+                    break;
+                }
                 let a = Math.min(utils.round(lia.amount - lia.collected_amount, 3), args.amount);
                 if (a > 0){
                     await OrderLia._increase_payment(_client, lia.id, a);
@@ -363,6 +366,7 @@ class LiaFundTransfer extends Model {
                     args.amount -= a;
                 }
             }
+            //Vẫn để dòng này ở đây để còn biết
             await Detail.write({
                 payment: rs.id, 
                 amount: args.amount, 
