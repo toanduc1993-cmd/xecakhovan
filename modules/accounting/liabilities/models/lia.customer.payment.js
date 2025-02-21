@@ -587,6 +587,8 @@ class LiaFundTransfer extends Model {
                         sale_liability: 0,
                         reference: _order.code
                     }, {_client});
+                }else{
+                    throw new Error("Không thể thanh toán lớn hơn " + (_order.amount - _order.paid));
                 }
             }
             //update value for this payment.
