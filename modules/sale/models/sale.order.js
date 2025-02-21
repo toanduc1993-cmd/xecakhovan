@@ -416,11 +416,6 @@ class SaleOrder extends Model {
                     id,
                     status: target
                 }, {_client}, {no_db_log: true});
-                if ((target == status.ISSUED) && order.received > order.total_receivable){
-                    //Cộng tiền thừa vào tài khoản nếu có.
-                    const Payment = this.db.getModel('lia.customer.payment');
-                    await Payment.pay_to_account(order);
-                }
                 const History = this.db.getModel('sale.order.history');
                 await History.write({
                     order_id: id,
@@ -432,6 +427,13 @@ class SaleOrder extends Model {
                 await _client.query("COMMIT");
                 _client.emit('committed');
                 await this.db.log('system', reason, 'sale.order.update', {id, from: order.status, to: target}, id);
+
+                if ((target == status.ISSUED) && order.received > order.total_receivable){
+                    //Cộng tiền thừa vào tài khoản nếu có.
+                    //Model sale.order yêu cần phần quyền để lấy đơn theo chủ hàng.
+                    const Payment = this.db.getModel('lia.customer.payment', {user: {admin: true, username: 'system'}});
+                    await Payment.pay_to_account(order);
+                }
                 return rs;
             }catch (e) {
                 await _client.query("ROLLBACK");
@@ -487,7 +489,7 @@ class SaleOrder extends Model {
             }
             if ((target == status.COMPLETED || target == status.ISSUED) && order.received > order.total_receivable){
                 //Cộng tiền thừa vào tài khoản nếu có.
-                const Payment = this.db.getModel('lia.customer.payment');
+                const Payment = this.db.getModel('lia.customer.payment', this.context);
                 await Payment.pay_to_account(order);
             }
             let _client = await this.pool.connect();
