@@ -139,14 +139,15 @@ class LiaFundTransfer extends Model {
                             //có thể đây là thanh toán trả hàng.
                             let order_return = await OrderReturn.first([['code', '=', line.reference]]);
                             if (order_return){
-                                if (order_return.paid < line.amount){
+                                let amount = Math.abs(line.amount);
+                                if (order_return.paid < amount){
                                     throw new Error('E143 Không thể hủy phiếu');
                                 }
                                 await OrderReturn._write({
                                     id: order_return.id,
-                                    paid: order_return.paid - line.amount,
+                                    paid: order_return.paid - amount,
                                 }, {_client});
-                                remain = utils.round(remain + line.amount, 3);
+                                remain = utils.round(remain - amount, 3);
                             }
                         }
                     }
@@ -558,7 +559,7 @@ class LiaFundTransfer extends Model {
         const OrderReturn = this.db.getModel('sale.order.return', this.context);
         args.amount = utils.round(args.amount, 2);
         if (args.amount < 0){
-            throw new Error('Không thể thu số nhỏ hơn 0');
+            throw new Error('Không thể thanh toán số nhỏ hơn 0');
         }
         let _client = await this.pool.connect();
         args.orders = args.orders.filter(o => o.amount > 0);
@@ -597,7 +598,7 @@ class LiaFundTransfer extends Model {
                     used += order.amount;
                     await Detail.write({
                         payment: rs.id, 
-                        amount: order.amount, 
+                        amount: -order.amount, 
                         order_id: 0, //day la phieu tra hang chu khong phai don hang.
                         sale_liability: 0,
                         reference: _order.code
