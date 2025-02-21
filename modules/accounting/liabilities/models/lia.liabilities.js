@@ -29,7 +29,7 @@ class LiaLiabilities extends Model {
         SELECT
             DISTINCT ON (p.id)
             -p.amount as amount,
-            p.value - p.amount as received,
+            p.value + d.amount - p.amount as received,
             p.customer,
             p.owner,
             0::float as returned_amount, 
