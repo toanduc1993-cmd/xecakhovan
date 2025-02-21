@@ -352,7 +352,7 @@ class LiaFundTransfer extends Model {
             for(let lia of liabilities){
                 let a = utils.round(lia.amount - lia.collected_amount, 3);
                 if (a > 0){
-                    await OrderLia._increase_payment(_client, sale_order.id, a);
+                    await OrderLia._increase_payment(_client, lia.id, a);
                     await Detail.write({
                         payment: rs.id, 
                         amount: a, 
@@ -377,6 +377,7 @@ class LiaFundTransfer extends Model {
             return rs;
         } catch (e) {
             await _client.query("ROLLBACK");
+            await this.db.log(this.user.username, 'Lỗi Lập phiếu thu đặt cọc', 'lia.customer.pay.error', {stack: e.stack, message: e.message}, args.order_id);
             throw e;
         } finally {
             _client.release();
