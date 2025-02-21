@@ -86,6 +86,7 @@ class LiaFundTransfer extends Model {
         let _client = await this.pool.connect();
         try {
             _client.query('BEGIN');
+            //Phiếu thu
             if (payment.amount >= 0){
                 let lines = await Paydetail.search([['payment', '=', id]], {_client});
                 if (lines.length > 0){
@@ -100,18 +101,6 @@ class LiaFundTransfer extends Model {
                         }
                         if (line.sale_liability > 0){
                             await OrderLia._increase_payment(_client, line.sale_liability, -line.amount);
-                        }
-
-                        if (line.order_id == 0 && line.sale_liability == 0){
-                            //có thể đây là thanh toán trả hàng.
-                            let order_return = await OrderReturn.first([['code', '=', line.reference]]);
-                            if (order_return){
-                                await OrderReturn._write({
-                                    id: order_return.id,
-                                    paid: order_return.paid - line.amount,
-                                }, {_client});
-                                remain = utils.round(remain - line.amount, 3);
-                            }
                         }
                     }
                     //cộng lại vào tk
@@ -139,7 +128,33 @@ class LiaFundTransfer extends Model {
                         }
                     }
                 }
-                
+            }else{
+                //Phiếu chi trả hàng.
+                let lines = await Paydetail.search([['payment', '=', id]], {_client});
+                if (lines.length > 0){
+                    let remain = payment.amount;
+                    for(let line of lines){
+                        if (line.amount <= 0) continue;
+                        if (line.order_id == 0 && line.sale_liability == 0){
+                            //có thể đây là thanh toán trả hàng.
+                            let order_return = await OrderReturn.first([['code', '=', line.reference]]);
+                            if (order_return){
+                                if (order_return.paid < line.amount){
+                                    throw new Error('E143 Không thể hủy phiếu');
+                                }
+                                await OrderReturn._write({
+                                    id: order_return.id,
+                                    paid: order_return.paid - line.amount,
+                                }, {_client});
+                                remain = utils.round(remain + line.amount, 3);
+                            }
+                        }
+                    }
+                    //remain should be 0.
+                    if (remain != 0){
+                        throw new Error('Không thể hủy phiếu thanh toán trả hàng này.');
+                    }
+                }
             }
             await super.write({id, deleted: true}, {_client});
             this.db.log(this.user.username, 'Hủy phiếu thanh toán ' + payment.code, 'lia.customer.payment.cancel', {code: payment.code}, payment.id)
