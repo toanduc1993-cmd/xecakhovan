@@ -131,7 +131,7 @@ script.
           }
         }
       },
-      pay(){
+      async pay(){
         this.model.orders = this.orders;
         this.model.customer = this.customer;
         this.model.owner = this.owner;
@@ -145,6 +145,29 @@ script.
           method = 'pay_order';
           this.model.order_id = this.order_id;
         }
+        
+        let overpay = this.model.orders.find(o => o.remain < o.amount);
+        if (overpay && method == 'pay'){
+          let result = await swal.fire({
+            title: "Chú ý",
+            text: "Bạn đang thanh toán nhiều hơn giá trị phải thu!",
+            type: "warning",
+            showCancelButton: true,
+            confirmButtonText: "Biết rồi!",
+            cancelButtonText: "Tôi nhầm",
+            reverseButtons: true
+          });
+          if (result.value == true) {
+            await swal.fire({
+              title: "Xác nhận",
+              text: "Bạn đã xác nhận thanh toán nhiều hơn giá trị phải thu.",
+              type: "success"
+            });
+          }else{
+            return '';
+          }
+        }
+
         this.$execute('lia.customer.payment', method, [this.model]).then(res => {
           if (res.body.ok){
             toastr.success("Thành công");
