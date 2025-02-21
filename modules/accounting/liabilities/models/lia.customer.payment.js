@@ -49,10 +49,13 @@ class LiaFundTransfer extends Model {
         }
         return this._search(domains, opts);
     }
-    async write(args, options){
+    async write(args, options={}){
         if (!args.id){
             const Sequence = this.db.getModel('res.sequence');
             args.code = await Sequence.gen('lia.customer.payment', args);
+            if (options._code_postfix){
+                args.code += options._code_postfix;
+            }
             args.created_by = this.user ? this.user.username : null;
         }
         return this._write(args, options);
@@ -326,7 +329,7 @@ class LiaFundTransfer extends Model {
             }else{
                 args.effective_date = new Date();
             }
-            let rs = await this.write(args, {_client});
+            let rs = await this.write(args, {_client, _code_postfix: "-TT"});
             await Order._increase_payment(_client, sale_order.id, args.amount);
             await History.write({
                 order_id: sale_order.id,
