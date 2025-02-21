@@ -82,6 +82,7 @@ class LiaFundTransfer extends Model {
         const Paydetail = this.db.getModel('lia.customer.payment_detail');
         const Order = this.db.getModel('sale.order', this.context);
         const OrderLia = this.db.getModel('sale.liability');
+        const OrderReturn = this.db.getModel('sale.order.return', this.context);
         let _client = await this.pool.connect();
         try {
             _client.query('BEGIN');
@@ -99,6 +100,18 @@ class LiaFundTransfer extends Model {
                         }
                         if (line.sale_liability > 0){
                             await OrderLia._increase_payment(_client, line.sale_liability, -line.amount);
+                        }
+
+                        if (line.order_id == 0 && line.sale_liability == 0){
+                            //có thể đây là thanh toán trả hàng.
+                            let order_return = await OrderReturn.first([['code', '=', line.reference]]);
+                            if (order_return){
+                                await OrderReturn._write({
+                                    id: order_return.id,
+                                    paid: order_return.paid - line.amount,
+                                }, {_client});
+                                remain = utils.round(remain - line.amount, 3);
+                            }
                         }
                     }
                     //cộng lại vào tk
