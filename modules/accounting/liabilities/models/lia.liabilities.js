@@ -40,6 +40,21 @@ class LiaLiabilities extends Model {
         FROM lia_customer_payment p
         WHERE p.deleted = false
         UNION
+        SELECT
+            -d.amount as amount,
+            0 as received,
+            p.customer,
+            p.owner,
+            0::float as returned_amount, 
+            'Thanh toán trước' as type, 
+            p.code as code, 
+            p.created_at,
+            p.effective_date,
+            'N/A' as sale_order
+        FROM lia_customer_payment_detail d
+        JOIN lia_customer_payment p
+        WHERE p.deleted = false AND d.order_id > 0 AND d.sale_liability 0 and d.amount > 0 AND p.value = 0
+        UNION
         SELECT -r.amount as amount, -r.paid as received, o.customer as customer,
         o.owner,
         amount as returned_amount,
