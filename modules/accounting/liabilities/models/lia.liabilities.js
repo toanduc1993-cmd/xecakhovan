@@ -41,7 +41,6 @@ class LiaLiabilities extends Model {
         FROM lia_customer_payment p
         LEFT JOIN lia_customer_payment_detail d ON p.id = d.payment AND d.order_id > 0 AND d.sale_liability = 0
         WHERE p.deleted = false
-        ORDER BY p.id
         UNION
         SELECT -r.amount as amount, -r.paid as received, o.customer as customer,
         o.owner,
