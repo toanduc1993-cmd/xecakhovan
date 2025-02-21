@@ -42,7 +42,7 @@ class LiaLiabilities extends Model {
         UNION
         SELECT
             -d.amount as amount,
-            0 as received,
+            0::float as received,
             p.customer,
             p.owner,
             0::float as returned_amount, 
@@ -53,7 +53,7 @@ class LiaLiabilities extends Model {
             'N/A' as sale_order
         FROM lia_customer_payment_detail d
         JOIN lia_customer_payment p ON d.payment = p.id
-        WHERE p.deleted = false AND d.order_id > 0 AND d.sale_liability 0 and d.amount > 0 AND p.value = 0
+        WHERE p.deleted = false AND d.order_id > 0 AND d.sale_liability = 0 and d.amount > 0 AND p.value = 0
         UNION
         SELECT -r.amount as amount, -r.paid as received, o.customer as customer,
         o.owner,
