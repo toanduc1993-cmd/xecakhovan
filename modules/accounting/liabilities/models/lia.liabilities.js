@@ -27,6 +27,7 @@ class LiaLiabilities extends Model {
         WHERE l.status <> 90 AND l.effective_date IS NOT NULL
         UNION
         SELECT
+            DISTINCT ON (p.id)
             -p.amount as amount,
             p.value - p.amount as received,
             p.customer,
@@ -38,22 +39,9 @@ class LiaLiabilities extends Model {
             p.effective_date,
             'N/A' as sale_order
         FROM lia_customer_payment p
+        LEFT JOIN lia_customer_payment_detail d ON p.id = d.payment AND d.order_id > 0 AND d.sale_liability = 0
         WHERE p.deleted = false
-        UNION
-        SELECT
-            -d.amount as amount,
-            0::float as received,
-            p.customer,
-            p.owner,
-            0::float as returned_amount, 
-            'Thanh toán trước' as type, 
-            p.code as code, 
-            p.created_at,
-            p.effective_date,
-            'N/A' as sale_order
-        FROM lia_customer_payment_detail d
-        JOIN lia_customer_payment p ON d.payment = p.id
-        WHERE p.deleted = false AND d.order_id > 0 AND d.sale_liability = 0 and d.amount > 0 AND p.value = 0
+        ORDER BY p.id
         UNION
         SELECT -r.amount as amount, -r.paid as received, o.customer as customer,
         o.owner,
