@@ -174,6 +174,76 @@ class LiaFundTransfer extends Model {
     async unused(customer, owner, opts){
         return this.search([['customer', '=', customer], ['owner', '=', owner], ['value', '>', 0], ['deleted', '=', false]], opts);
     }
+
+    /**
+     * Tạo phiếu chi từ tiền tài khoản của Khách.
+     * @param {*} args 
+     * @returns 
+     */
+    async pay_out(args) {
+        const Detail = this.db.getModel('lia.customer.payment_detail');
+        let unused = await this.unused(args.customer, args.owner);
+        let remain_balance = unused.reduce((prev, item) => { return prev + item.value}, 0);
+
+        let balance_after = args.amount + remain_balance;
+        if (balance_after < 0){
+            throw new Error("Không thể chi nhiều hơn tài còn tài khoản");
+        }
+        //move all unsed balance to this payment notes.
+        args.value = utils.round(balance_after, 3);
+        args.deleted = false;
+
+        if (isNaN(args.value) || args.value < 0){
+            throw new Error('Invalid data. Please contact admin');
+        }
+
+        let _client = await this.pool.connect();
+        await _client.query("BEGIN");
+        try {
+            if (args.effective_date){
+                if (moment(args.effective_date).diff(moment(), 'day') == 0){
+                    args.effective_date = new Date();
+                }else{
+                    args.effective_date = moment(args.effective_date).endOf('date').toDate();
+                }
+            }else{
+                args.effective_date = new Date();
+            }
+            let rs = await this.write(args, {_client, _code_postfix: "-PC"});
+            //all previous unused balance to 0
+            for(let payment of unused){
+                let amount = utils.round(payment.value, 3);
+                if (amount <= 0) continue;
+                await this._increase_value(_client, payment.id, -amount);
+                await Detail.write({
+                    payment: payment.id,
+                    amount,
+                    reference: 'PTT #' + rs.id,
+                    sale_liability: 0,
+                    order_id: 0,
+                    notes: 'Kết chuyển tài khoản',
+                }, {_client});
+            }
+            await Detail.write({
+                payment: rs.id, 
+                amount: args.amount, 
+                order_id: 0, 
+                sale_liability: 0,
+                reference: 'WITHDRAW',
+                notes: 'Chi từ tài khoản'
+            }, {_client});
+            await _client.query("COMMIT");
+            _client.emit('committed');
+            await this.db.log(this.user.username, 'Lập phiếu chi', 'lia.customer.pay', args, rs.id);
+            return rs;
+        } catch (e) {
+            await _client.query("ROLLBACK");
+            throw e;
+        } finally {
+            _client.release();
+        }
+    }
+
     async pay(args) {
         const Order = this.db.getModel('sale.order', this.context);
         const History = this.db.getModel('sale.order.history');
@@ -184,8 +254,12 @@ class LiaFundTransfer extends Model {
         if (args.orders.length > 0 && args.amount < 0){
             throw new Error('Không thể thu số nhỏ hơn 0');
         }
-        if (args.orders.length == 0 && args.amount <= 0){
-            throw new Error('Không thể thu số nhỏ hơn 0');
+        if (args.orders.length == 0){
+            if (args.amount < 0){
+                return this.pay_out(args);
+            }else if (args.amount == 0){
+                throw new Error('Không thể thu bằng 0');
+            }
         }
 
         let unused = await this.unused(args.customer, args.owner);
