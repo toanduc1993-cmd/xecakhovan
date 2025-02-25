@@ -254,12 +254,14 @@ class LiaFundTransfer extends Model {
         if (args.orders.length > 0 && args.amount < 0){
             throw new Error('Không thể thu số nhỏ hơn 0');
         }
+        let context = {};
         if (args.orders.length == 0){
             if (args.amount < 0){
                 return this.pay_out(args);
             }else if (args.amount == 0){
                 throw new Error('Không thể thu bằng 0');
             }
+            context._code_postfix = "-PT";
         }
 
         let unused = await this.unused(args.customer, args.owner);
@@ -306,7 +308,8 @@ class LiaFundTransfer extends Model {
             }else{
                 args.effective_date = new Date();
             }
-            let rs = await this.write(args, {_client});
+            context._client = _client;
+            let rs = await this.write(args, context);
             //all previous unused balance to 0
             for(let payment of unused){
                 let amount = utils.round(payment.value, 2);
