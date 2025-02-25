@@ -34,7 +34,7 @@ script(type="text/x-template", id="tpl-customer-payment")
         .col-md-4
           model-select(model="lia.bank.account", label="name", method="list", v-model="model.bank_account")
       .form-group.row
-        label.col-md-2.col-form-label Đặt cọc 
+        label.col-md-2.col-form-label Thanh toán trước/Đặt cọc 
         .col-md-4
           label.kt-checkbox.kt-checkbox--brand()
             input(type="checkbox", v-model="prepaid")
