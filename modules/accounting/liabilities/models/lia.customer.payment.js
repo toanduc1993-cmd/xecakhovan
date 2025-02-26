@@ -424,11 +424,19 @@ class LiaFundTransfer extends Model {
      * Chuyển phần trả trước/đặt cọc thừa vào tiền tài khoản.
      * @param {number|object} args 
      */
-    async pay_to_account(args){
+    async pay_to_account(args, ctx={}){
         const Order = this.db.getModel('sale.order', this.context);
         const History = this.db.getModel('sale.order.history');
         const Detail = this.db.getModel('lia.customer.payment_detail');
         let sale_order = typeof args === 'number' ? await Order.findById(args) : args;
+        if (sale_order.received <= 0){
+            return sale_order;
+        }
+        //Khi hủy đơn thì total_receivable = 0;
+        //Toàn bộ phần đã thu sẽ được trả lại.
+        if (ctx.total_receivable){
+            sale_order.total_receivable = ctx.total_receivable;
+        }
         if (sale_order.received <= sale_order.total_receivable){
             throw new Error("Không có phần thừa để chuyển");
         }

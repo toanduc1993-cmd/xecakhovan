@@ -493,7 +493,7 @@ class SaleOrder extends Model {
             ){
                 //Cộng tiền thừa vào tài khoản nếu có.
                 const Payment = this.db.getModel('lia.customer.payment', this.context);
-                await Payment.pay_to_account(order);
+                await Payment.pay_to_account(order, {total_receivable: 0});
             }
             let _client = await this.pool.connect();
             try{
