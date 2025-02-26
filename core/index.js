@@ -188,7 +188,7 @@ SagaApp.prototype.start = async function () {
             setTimeout(() => {
                 console.error('Could not close connections in time, forcefully shutting down');
                 process.exit(1);
-            }, 15000);
+            }, 10000);
         }
         process.on("SIGTERM", shutDown);
         process.on("SIGINT", shutDown);

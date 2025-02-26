@@ -15,9 +15,11 @@ const INQUIRY_STATUS = {
     COMPLETED: {
         id: 'COMPLETED', text: 'Hoàn thành',
         auth: auth.COMPLETE,
+        edit: false,
     },
     CANCELED: {
-        id: 'CANCELED', text: 'Đã hủy',
+        id: 'CANCELED', text: 'Đã hủy', 
+        edit: false,
     },
 }
 

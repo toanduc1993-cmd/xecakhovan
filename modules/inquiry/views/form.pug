@@ -141,7 +141,8 @@ block main
                     th(width="150px")
                       a(href="javascript:;", @click="open_dl_columns") Chọn cột
                 template(v-for="item,index in model.lines")
-                  inquiry-line(v-model="model.lines[index]", 
+                  inquiry-line(v-model="model.lines[index]",
+                    :inquiry="model", 
                     @price-history="open_dl_price",
                     v-show="is_show(item)",
                     :filters="optfilter",

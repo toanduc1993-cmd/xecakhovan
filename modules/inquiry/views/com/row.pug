@@ -80,7 +80,7 @@ script(type="text/x-template", id="tpl-inquiry-line")
       td().editable.buttons
         button(class="btn btn-sm btn-clean btn-icon btn-icon-md", :disabled="!editable", @click="edit(item)", title="Chỉnh sửa")
           i.la.la-edit
-        button(class="btn btn-sm btn-clean btn-icon btn-icon-md", :disabled="!editable", @click="add_product()", title="Thêm sản phẩm")
+        button(class="btn btn-sm btn-clean btn-icon btn-icon-md", :disabled="!editable_special", @click="add_product()", title="Thêm sản phẩm")
           i.la.la-plus
         button(class="btn btn-sm btn-clean btn-icon btn-icon-md", :disabled="!editable", @click="remove()", title="Xóa")
           i.la.la-trash
@@ -134,11 +134,11 @@ script(type="text/x-template", id="tpl-inquiry-line")
         @click="accept(product)", title="Chấp nhận", v-if="product.score == 0")
           i.la.la-check
         button(class="btn btn-sm btn-clean btn-icon btn-icon-md",
-        :disabled="!editable",
+        :disabled="!editable_special",
         @click="approve(product, true)", title="Đạt", v-if="product.score > 0 && product.approved !== true")
           i.la.la-check-square 
         button(class="btn btn-sm btn-clean btn-icon btn-icon-md", 
-        :disabled="!editable",
+        :disabled="!editable_special",
         @click="approve(product, false)", title="Không đạt", v-if="product.approved === true")
           i.la.la-times-circle
         button(class="btn btn-sm btn-clean btn-icon btn-icon-md", 
@@ -156,6 +156,7 @@ script.
       value: {type: Object},
       filters: {type: Object},
       editing: {type: Object},
+      inquiry: {type: Object},
       index: {type: Number},
       columns: {type: Array, default: []},
     },
@@ -176,7 +177,6 @@ script.
       value: {
         handler: function(val){
           this.item = Object.assign({edit: true, products: []}, this.value);
-          console.log('value change', val);
         },
         deep: true,
       },
@@ -187,6 +187,10 @@ script.
     computed: {
       editable(){
         return (!this.item._status || this.item._status.edit);
+      },
+      editable_special(){
+        //Được phép thêm sản phẩm và đổi trạng thái đạt khi chưa hoàn thành
+        return this.editable || (this.inquiry.status != 'COMPLETED' && this.inquiry.status != 'CANCELED')
       },
       product(){
         return this.item.products[0];
