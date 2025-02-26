@@ -168,7 +168,10 @@ class InqInquiry extends Model {
         //const inquiry = await this.read([['id', '=', args.id]]);
         let products = [];
         for(let line of args.lines){
-            if (line.status != INQUIRY_LINE_STATUS.COMPLETED.id){
+            //Thomlth Cho tạo báo giá nhiều lần.
+            if (line.status != INQUIRY_LINE_STATUS.COMPLETED.id
+                && line.status != INQUIRY_LINE_STATUS.QUOTED.id
+            ){
                 continue;
             }
             if (line.margin < 0){
