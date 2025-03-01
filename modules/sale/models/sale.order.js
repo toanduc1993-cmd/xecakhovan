@@ -25,7 +25,7 @@ const status = {
     COMPLETED: 80,
     CANCELED: 90,
     _properties: {
-        1:  { text: 'Mới', update: true, split: true},
+        1:  { text: 'Mới', update: true, split: true, prepaid: true},
         10: { text: 'Cần gom hàng', payment: true, prepaid: true},
         20: { text: 'Đã xác nhận', update: true, split: true, prepaid: true},
         30: { text: 'Đã duyệt', payment: true, prepaid: true},
@@ -33,9 +33,11 @@ const status = {
         /**
          * Đã yêu cầu xk thì không được đặt cọc, vì khi tạo ycxk thì sẽ lấy tiền
          * đã đặt cọc để trừ công nợ.
+         * 
+         * 20.02.2025 Cho phép đặt cọc vì thêm chức năng thanh toán ở trạng thái bất kỳ.
          */
-        32: { text: 'Đã yêu cầu XK', payment: true, prepaid: false},
-        40: { text: 'Đã xuất một phần', payment: true, can_return: true},
+        32: { text: 'Đã yêu cầu XK', payment: true, prepaid: true},
+        40: { text: 'Đã xuất một phần', payment: true, can_return: true, prepaid: true},
         50: { text: 'Đã xuất kho', payment: true, can_return: true},
         60: { text: 'Đang giao', payment: true, can_return: true},
         61: { text: 'Đã giao', payment: true, can_return: true},
@@ -425,6 +427,13 @@ class SaleOrder extends Model {
                 await _client.query("COMMIT");
                 _client.emit('committed');
                 await this.db.log('system', reason, 'sale.order.update', {id, from: order.status, to: target}, id);
+
+                if ((target == status.ISSUED) && order.received > order.total_receivable){
+                    //Cộng tiền thừa vào tài khoản nếu có.
+                    //Model sale.order yêu cần phần quyền để lấy đơn theo chủ hàng.
+                    const Payment = this.db.getModel('lia.customer.payment', {user: {admin: true, username: 'system'}});
+                    await Payment.pay_to_account(order);
+                }
                 return rs;
             }catch (e) {
                 await _client.query("ROLLBACK");
@@ -477,6 +486,14 @@ class SaleOrder extends Model {
                 if (line_count <= 0){
                     throw new Error('Đơn phải có ít nhất 1 sản phẩm');
                 }
+            }
+            if (
+                ((target == status.COMPLETED || target == status.ISSUED) && order.received > order.total_receivable)
+                || target == status.CANCELED
+            ){
+                //Cộng tiền thừa vào tài khoản nếu có.
+                const Payment = this.db.getModel('lia.customer.payment', this.context);
+                await Payment.pay_to_account(order, {total_receivable: 0});
             }
             let _client = await this.pool.connect();
             try{

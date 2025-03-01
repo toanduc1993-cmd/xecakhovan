@@ -47,7 +47,7 @@ block main
                         th(is="sorting-cell", title="Tên KH", field="customer_name", @sorting="data.sort")
                         th(is="sorting-cell", title="Mã KH", field="customer_code", @sorting="data.sort")
                         th(is="sorting-cell", title="Số tiền", field="amount", @sorting="data.sort").text-right
-                        th Tài khoản
+                        th Tài khoản nhận
                         th(is="sorting-cell", title="Ghi chú", field="notes", @sorting="data.sort")
                         th Ngày chứng từ
                         th Ngày tạo
@@ -81,10 +81,12 @@ block main
                     tr.heading(role='row')
                       th(is="sorting-cell", title="Tham chiếu", field="reference", @sorting="data.sort")
                       th(is="sorting-cell", title="Giá trị", field="amount", @sorting="data.sort").text-right
+                      th Ghi chú
                   tbody
                     tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
                       td {{item.reference}}
                       td.text-right {{$fn.format.number(item.amount)}}
+                      td {{item.notes}}
         .modal-footer
           button.btn.btn-danger(type='button', @click="cancel") Hủy phiếu
           button.btn.btn-default(type='button', data-dismiss='modal') Đóng
