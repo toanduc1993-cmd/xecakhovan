@@ -176,6 +176,11 @@ block main
                       | Đã xuất hóa đơn
                       span 
                   .form-group 
+                    label.kt-checkbox.kt-checkbox--brand()
+                      input(type="checkbox", v-model="model.invoice_required")
+                      | Cần xuất hóa đơn
+                      span 
+                  .form-group 
                     label Ghi chú 
                     textarea.form-control(type="text", v-model="model.billing_notes")
                 #kt_tabs_3.tab-pane(role='tabpanel')

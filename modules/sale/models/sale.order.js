@@ -119,6 +119,7 @@ class SaleOrder extends Model {
             billing_address: {datatype: DATATYPES.INTEGER, label: 'Địa chỉ hóa đơn', relationship: {model: 'res.address'}},
             billing_notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú hóa đơn'},
             invoice_issued: {datatype: DATATYPES.BOOLEAN, label: 'Đã xuất hóa đơn', required, default: false},
+            invoice_required: {datatype: DATATYPES.BOOLEAN, label: 'Cần hóa đơn', required, default: false},
             
             shipping_name: {datatype: DATATYPES.STRING, label: 'Tên người nhận'},
             shipping_address: {datatype: DATATYPES.INTEGER, label: 'Địa chỉ nhận', relationship: {model: 'res.address'}},
@@ -536,6 +537,7 @@ class SaleOrder extends Model {
             shipping_name: data.shipping_name,
             shipping_carrier: data.shipping_carrier,
             support: data.support, //nv kinh doanh
+            invoice_required: data.invoice_required,            
         }
         const Hashtag = this.db.getModel('sys.hashtag');
         Hashtag.process(data.notes, {
@@ -862,6 +864,8 @@ class SaleOrder extends Model {
         }
         let records = await this._search(domains, options);
         const SaleOrderReturn = this.db.getModel('sale.order.return');
+        const SaleLia = this.db.getModel('sale.liability', this.context);
+
         for(let record of records){
             if (record.status){
                 let _status = status._properties[record.status];
@@ -873,6 +877,14 @@ class SaleOrder extends Model {
             }
             if (record.payment_status){
                 record.payment_status_text = payment_status._properties[record.payment_status].text;
+            }
+            if (options.get_issue_date){
+                let lia = await SaleLia.first([['sale_order', '=', record.id], ['effective_date', '<>', 'NULL']], {
+                    orderBy: ['effective_date', 'desc']
+                });
+                if (lia){
+                    record.issue_date = lia.effective_date;
+                }
             }
             if (!record.discount){
                 record.discount = 0;
