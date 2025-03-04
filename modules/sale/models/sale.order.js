@@ -330,6 +330,8 @@ class SaleOrder extends Model {
             await this._write({id, payment_status: payment_status.COMPLETED}, {_client: client});
         }else if (r.received > 0){
             await this._write({id, payment_status: payment_status.PARTIALLY_PAID}, {_client: client});
+        }else{
+            await this._write({id, payment_status: payment_status.AWAIT}, {_client: client});
         }
         return rs.rows[0];
     }
