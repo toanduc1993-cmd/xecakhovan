@@ -1297,7 +1297,7 @@ class WhInventory extends Model {
                     receive_date: line.receive_date || effective_date,
                     status: this.line_status.RECEIVED.id,
                     //Số lô tự sinh, bằng chính id của dòng đó
-                    batch_id: line.batch_id || line.id,
+                    batch_id: line.batch_id || _line.batch_id || line.id,
                 });
             }else if (qty_receiving < _line.qty_base){
                 let planned_unit = line.unit == _line.unit ? receiving_unit : await Unit.findById(_line.unit);
