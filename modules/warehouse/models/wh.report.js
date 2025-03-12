@@ -345,7 +345,8 @@ class WhReport extends Model {
             OFFSET ${offset} LIMIT ${limit}`;
         }else{
             sql = `SELECT 
-            l.id, l.product, p.name, p.code, l.qty_instock, l.expired_date, w.code as location, w.warehouse FROM wh_inventory_line l
+            l.id, l.batch_id, l.product, p.name, p.code, l.qty_instock, l.expired_date, w.code as location, w.warehouse 
+        FROM wh_inventory_line l
         JOIN wh_location w ON l.location = w.id
         LEFT JOIN product p ON l.product=p.id
         ${category > 0 ? `LEFT JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id=$3`: ''}
