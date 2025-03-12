@@ -849,8 +849,7 @@ class WhInventory extends Model {
                             });
                             //giữ batch_id khi điều chuyển nội bộ.
                             let line_update = {
-                                id: _line.id,
-                                batch_id: _line.batch_id
+                                id: _line.id
                             }
                             let product = await Product.findById(_line.product);
                             //tinh gia. tinh gia trung binh nhap
@@ -869,12 +868,14 @@ class WhInventory extends Model {
                             let by_dates = {};
                             for(let i=0; i<sources.length; i++){
                                 let s = sources[i];
-                                let key = `${s.s_mfg_date ? moment(s.s_mfg_date).format('DD/MM/YYYY') : ''}-${s.s_expired_date ? moment(s.s_expired_date).format('DD/MM/YYYY') : ''}`;
+                                //Nếu lô khác nhau thì cũng tách để bảo toàn số lô.
+                                let key = `${s.batch_id}-${s.s_mfg_date ? moment(s.s_mfg_date).format('DD/MM/YYYY') : ''}-${s.s_expired_date ? moment(s.s_expired_date).format('DD/MM/YYYY') : ''}`;
                                 if (by_dates[key]){
                                     by_dates[key].quantity += s.quantity;
                                     by_dates[key].map.push(s.line_source);
                                 }else{
                                     by_dates[key] = {
+                                        batch_id: s.batch_id,
                                         quantity: s.quantity,
                                         mfg_date: s.s_mfg_date,
                                         exp_date: s.s_expired_date,
@@ -886,6 +887,7 @@ class WhInventory extends Model {
                             if (by_dates.length == 1){
                                 line_update.mfg_date = by_dates[0].mfg_date;
                                 line_update.expired_date = by_dates[0].exp_date;
+                                line_update.batch_id = by_dates[0].batch_id;
                             }else if (by_dates.length > 1){
                                 line_update.mfg_date = by_dates[0].mfg_date;
                                 line_update.expired_date = by_dates[0].exp_date;
@@ -906,7 +908,7 @@ class WhInventory extends Model {
                                     splitted.quantity = Unit.to_unit_quantity(planned_unit, splitted.qty_base);
                                     splitted.qty_box = round(splitted.qty_base / product.items_per_box, 2);
                                     splitted.ship_date = line.ship_date;
-                                    splitted.batch_id = _line.batch_id;
+                                    splitted.batch_id = by_dates[i].batch_id;
                                     let sline = await Line._write(splitted, {_client});
                                     //move source map to this new line
                                     for(let m of by_dates[i].map){
@@ -968,6 +970,7 @@ class WhInventory extends Model {
                         let unit = await Unit.findById(l.unit);
                         sl.unit = l.unit;
                         sl.quantity = Unit.to_unit_quantity(unit, src.quantity);
+                        sl.batch_id = sl.batch_id || sl.id;
                         delete sl.id;
                         delete sl.receive_date;
                         inv_receive.lines.push(sl);
