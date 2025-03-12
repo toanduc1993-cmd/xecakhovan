@@ -53,7 +53,7 @@ block main
                             input(type="checkbox", v-model="item.selected")
                             span
                         td(v-if="item.first", :rowspan="item.total") {{item.code}}.{{item.name}}
-                        td {{item.id}}
+                        td {{item.batch_id || item.id}}
                         td.text-right {{item.qty_instock | number}}
                         td {{product(item.product).base_unit.name}}
                         td {{item.expired_date | date}}
