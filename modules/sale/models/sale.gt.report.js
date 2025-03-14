@@ -27,6 +27,7 @@ class SaleGTReport extends Model {
             value_discounted: {datatype: DATATYPES.FLOAT, label: "Giá trị sau ck", sql: "price_discounted * quantity * (1 + vat/100)"},
             value_no_vat: {datatype: DATATYPES.FLOAT, label: "Giá trị không VAT", sql: "price * quantity"},
             value: {datatype: DATATYPES.FLOAT, label: "Giá trị có VAT", sql: "price * quantity * (1 + vat/100)"},
+            so_notes: {datatype: DATATYPES.STRING, label: "Ghi chú đơn hàng"},
         }, db);
         this.name = "sale.gt.report";
         this.update_issue_code();
@@ -70,7 +71,8 @@ class SaleGTReport extends Model {
             wh_inventory.code as ref_code,
             line.discount as discount,
             line.discount_rate as discount_rate,
-            p.default_uom as default_unit
+            p.default_uom as default_unit,
+            o.notes as so_notes
         FROM sale_liability_line line
         JOIN sale_liability lia ON line.liability = lia.id
         JOIN sale_order o ON lia.sale_order = o.id
@@ -103,7 +105,8 @@ class SaleGTReport extends Model {
             r.code as ref_code,
             line.discount as discount,
             line.discount_rate as discount_rate,
-            p.default_uom as default_unit
+            p.default_uom as default_unit,
+            o.notes as so_notes
         FROM sale_order_return_line line
         JOIN sale_order_return r ON line.order_return_id = r.id
         JOIN sale_order o ON r.order_id = o.id
@@ -136,7 +139,8 @@ class SaleGTReport extends Model {
             r.code as ref_code,
             0 as discount,
             0 as discount_rate,
-            0 as default_unit
+            0 as default_unit,
+            o.notes as so_notes
         FROM sale_order_return_fee line
         JOIN sale_order_return r ON line.order_return_id = r.id
         JOIN sale_order o ON r.order_id = o.id
@@ -165,7 +169,8 @@ class SaleGTReport extends Model {
             r.code as ref_code,
             0 as discount,
             0 as discount_rate,
-            0 as default_unit
+            0 as default_unit,
+            o.notes as so_notes
         FROM sale_order_return r
         JOIN sale_order o ON r.order_id = o.id
         WHERE r.status <> 2 AND r.discount > 0
