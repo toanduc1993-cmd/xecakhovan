@@ -808,6 +808,9 @@ class SaleOrder extends Model {
     }
 
     async write(data, options={}){
+        if (data.payment_method == payment_method.COD && (!data.cod_amount || data.cod_amount <= 0)){
+            throw new Error('Chưa nhâp số tiền thu COD');
+        }
         if (options._client){
             return this._do_write(data, options);
         }else{
