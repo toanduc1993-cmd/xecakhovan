@@ -847,7 +847,10 @@ class WhInventory extends Model {
                                 fields: ['*', 's.price', 's.mfg_date', 's.expired_date'],
                                 _client,
                             });
-                            let line_update = {id: _line.id}
+                            //giữ batch_id khi điều chuyển nội bộ.
+                            let line_update = {
+                                id: _line.id
+                            }
                             let product = await Product.findById(_line.product);
                             //tinh gia. tinh gia trung binh nhap
                             // if (!_line.price){
@@ -865,12 +868,14 @@ class WhInventory extends Model {
                             let by_dates = {};
                             for(let i=0; i<sources.length; i++){
                                 let s = sources[i];
-                                let key = `${s.s_mfg_date ? moment(s.s_mfg_date).format('DD/MM/YYYY') : ''}-${s.s_expired_date ? moment(s.s_expired_date).format('DD/MM/YYYY') : ''}`;
+                                //Nếu lô khác nhau thì cũng tách để bảo toàn số lô.
+                                let key = `${s.batch_id}-${s.s_mfg_date ? moment(s.s_mfg_date).format('DD/MM/YYYY') : ''}-${s.s_expired_date ? moment(s.s_expired_date).format('DD/MM/YYYY') : ''}`;
                                 if (by_dates[key]){
                                     by_dates[key].quantity += s.quantity;
                                     by_dates[key].map.push(s.line_source);
                                 }else{
                                     by_dates[key] = {
+                                        batch_id: s.batch_id,
                                         quantity: s.quantity,
                                         mfg_date: s.s_mfg_date,
                                         exp_date: s.s_expired_date,
@@ -882,6 +887,7 @@ class WhInventory extends Model {
                             if (by_dates.length == 1){
                                 line_update.mfg_date = by_dates[0].mfg_date;
                                 line_update.expired_date = by_dates[0].exp_date;
+                                line_update.batch_id = by_dates[0].batch_id;
                             }else if (by_dates.length > 1){
                                 line_update.mfg_date = by_dates[0].mfg_date;
                                 line_update.expired_date = by_dates[0].exp_date;
@@ -902,6 +908,7 @@ class WhInventory extends Model {
                                     splitted.quantity = Unit.to_unit_quantity(planned_unit, splitted.qty_base);
                                     splitted.qty_box = round(splitted.qty_base / product.items_per_box, 2);
                                     splitted.ship_date = line.ship_date;
+                                    splitted.batch_id = by_dates[i].batch_id;
                                     let sline = await Line._write(splitted, {_client});
                                     //move source map to this new line
                                     for(let m of by_dates[i].map){
@@ -963,6 +970,7 @@ class WhInventory extends Model {
                         let unit = await Unit.findById(l.unit);
                         sl.unit = l.unit;
                         sl.quantity = Unit.to_unit_quantity(unit, src.quantity);
+                        sl.batch_id = sl.batch_id || sl.id;
                         delete sl.id;
                         delete sl.receive_date;
                         inv_receive.lines.push(sl);
@@ -1126,7 +1134,10 @@ class WhInventory extends Model {
                     throw new Error('E1003 Invalid take number');
                 }
                 await this.lines_out().write({
-                    line: line.id, line_source: candidate.id, quantity: take
+                    line: line.id, 
+                    line_source: candidate.id, 
+                    quantity: take,
+                    batch_id: candidate.batch_id,
                 }, options);
                 
                 //javascript math is wierd. round to ignore faction error.
@@ -1169,7 +1180,10 @@ class WhInventory extends Model {
                 values: [sl.qty_select, sl.id]
             });
             await this.lines_out().write({
-                line: line.id, line_source: sl.id, quantity: sl.qty_select
+                line: line.id, 
+                line_source: sl.id, 
+                quantity: sl.qty_select,
+                batch_id: source.batch_id,
             }, options);
             result = result.rows[0];
             if (result.instock < 0){
@@ -1281,7 +1295,9 @@ class WhInventory extends Model {
                     expired_date: line.expired_date,
                     best_before_date: line.best_before_date,
                     receive_date: line.receive_date || effective_date,
-                    status: this.line_status.RECEIVED.id
+                    status: this.line_status.RECEIVED.id,
+                    //Số lô tự sinh, bằng chính id của dòng đó
+                    batch_id: line.batch_id || _line.batch_id || line.id,
                 });
             }else if (qty_receiving < _line.qty_base){
                 let planned_unit = line.unit == _line.unit ? receiving_unit : await Unit.findById(_line.unit);
@@ -1313,6 +1329,8 @@ class WhInventory extends Model {
                 _new.expired_date = line.expired_date;
                 _new.best_before_date = line.best_before_date;
                 _new.qty_box = qty_box_remain;
+                //vẫn dùng số lô của dòng gốc.
+                _new.batch_id = line.batch_id;
                 if (!_new.receive_date){
                     _new.receive_date = effective_date;
                 }
@@ -1321,6 +1339,7 @@ class WhInventory extends Model {
                 throw new Error('Số lượng duyệt vượt quá dự kiến');
             }
         }
+        const Lines = this.lines();
         let _client = await this.pool.connect();
         try{
             //update all or none

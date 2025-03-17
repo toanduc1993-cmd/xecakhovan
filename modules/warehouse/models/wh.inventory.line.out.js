@@ -6,10 +6,11 @@ const auth = require('../auth');
 class WhInventoryLineOut extends Model {
     constructor(db){
         super("wh_inventory_line_out", {
-            line_source: {pk: true, datatype: DATATYPES.INTEGER},
-            line: {pk: true, datatype: DATATYPES.INTEGER},
+            line_source: {pk: true, datatype: DATATYPES.INTEGER, label: "Nguồn"},
+            line: {pk: true, datatype: DATATYPES.INTEGER, label: "Dòng"},
             //số lượng theo đơn vi tính cơ bản
-            quantity: {datatype: DATATYPES.FLOAT, required: true, label: 'Số lượng cơ bản'} 
+            quantity: {datatype: DATATYPES.FLOAT, required: true, label: 'Số lượng cơ bản'} ,
+            batch_id: {pk: true, datatype: DATATYPES.INTEGER, label: "Số lô"},
         }, db);
     }
     async write(args, opts){
