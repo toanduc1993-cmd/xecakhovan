@@ -34,7 +34,8 @@ const user = {
                 let queue = await app.db.queue(argv.queue);
                 //await queue.empty();
                 //xóa job trên 5s
-                await queue.clean(5000);
+                console.log('forcefully clean queue');
+                await queue.obliterate({force: true});
             }
             if (argv.id){
                 let job = await app.db.queue(argv.queue).getJob(argv.id);
