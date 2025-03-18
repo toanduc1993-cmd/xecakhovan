@@ -105,6 +105,7 @@ const root = {
                     })).rows;
                 }
 
+                db.app.logger.info({count: products.length}, 'Sync dms products');
                 if (products.length > 0){
                     const ServiceProvider = db.getModel('sys.service.provider');
                     const Setting = db.getModel('res.setting');
@@ -112,7 +113,7 @@ const root = {
                     let client = await ServiceProvider.get_provider(client_id);
                     //what if unit had changed?
                     let res = await client.update_products(products);
-                    
+                    db.app.logger.info({res}, 'Update dms product completed');
                     if (!res.status){
                         //TODO: update error message.
                         if (products.length == 1){
