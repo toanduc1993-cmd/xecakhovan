@@ -50,7 +50,7 @@ const user = {
                     }
                 }
             }else{
-                let jobs = await app.db.queue(argv.queue).getJobs(argv.state);
+                let jobs = await app.db.queue(argv.queue).getJobs(argv.state ? argv.state.split(',') : undefined);
                 for(let job of jobs){
                     console.log("Job ID: "+job.id);
                     console.log(job.data, job.stacktrace, job.failedReason, job.returnvalue);
