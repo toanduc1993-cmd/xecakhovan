@@ -32,7 +32,9 @@ const user = {
         try{
             if (argv.drain){
                 let queue = await app.db.queue(argv.queue);
-                await queue.empty();
+                //await queue.empty();
+                //xóa job trên 5s
+                await queue.clean(5000);
             }
             if (argv.id){
                 let job = await app.db.queue(argv.queue).getJob(argv.id);
@@ -48,7 +50,7 @@ const user = {
                     }
                 }
             }else{
-                let jobs = await app.db.queue(argv.queue).getJobs();
+                let jobs = await app.db.queue(argv.queue).getJobs(argv.state);
                 for(let job of jobs){
                     console.log("Job ID: "+job.id);
                     console.log(job.data, job.stacktrace, job.failedReason, job.returnvalue);
