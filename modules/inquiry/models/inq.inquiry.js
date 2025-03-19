@@ -84,7 +84,6 @@ class InqInquiry extends Model {
             const ls = INQUIRY_LINE_STATUS[line.status];
             if (data.field != 'approved' && data.type != 'product:insert' && (!ls || !ls.edit)){
                 //vẫn được sửa trạng thái đặt nếu chưa hoàn thành.
-                console.log('lỗi đây');
                 throw new Error('Không cho phép sửa ở trạng thái hiện tại');
             }
             if (data.value.id){
@@ -376,6 +375,7 @@ class InqInquiry extends Model {
                 await Line.write(line, {_client});
             }
             await _client.query('COMMIT');
+            this.db.publish('inq.inquiry:micro_update', JSON.stringify({type: 'update', id: record.id, source: args._source_id}));
             return record;
         } catch (error) {
             await _client.query('ROLLBACK');

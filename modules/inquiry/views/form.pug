@@ -375,6 +375,8 @@ block script
             if (line){
               line = Object.assign(line, data.value);
               that.$set(that.editing, data.source, {type: 'line', id: data.value.id, field: data.field})
+            }else{
+              alert_reload();
             }
           }
           function insert_line(data){
@@ -385,18 +387,32 @@ block script
             let idx = that.model.lines.findIndex(t => t.id == data.value.id);
             that.$delete(that.model.lines, idx);
           }
+          async function alert_reload(){
+              await swal.fire({
+                title: "Update",
+                text: "Inquiry đã thay đổi, tải lại trang để cập nhật.",
+                type: "warning"
+              });
+              location.reload();
+          }
           function update_product(data){
             let line = that.model.lines.find(l => l.id == data.value.line);
             if (line){
               let product = line.products.find(p => p.id == data.value.id);
               product = Object.assign(product, data.value);
               that.$set(that.editing, data.source, {type: 'product', id: data.value.id, field: data.field, line: data.value.line});
+            }else{
+              alert_reload();
             }
           }
           function insert_product(data){
             let line = that.model.lines.find(l => l.id == data.value.line);
             data.value.edit = false;
-            line.products.push(data.value);
+            if (!line || !line.products){
+              alert_reload();
+            }else{
+              line.products.push(data.value);
+            }
           }
           function delete_product(data){
             let line = that.model.lines.find(l => l.id == data.value.line);
@@ -410,6 +426,7 @@ block script
               return;
             }
             switch(js.type){
+              case 'update': alert_reload(); break;
               case 'line:insert': insert_line(js); break;
               case 'line:update': update_line(js); break;
               case 'line:delete': delete_line(js); break;
@@ -628,6 +645,7 @@ block script
               return r;
             })
             $('#dl_upload').modal('hide');
+
           }).catch(res => {
             toastr.error('Error');
           });
@@ -859,7 +877,7 @@ block script
           if (this.busy) return;
           this.busy = true;
           var vm = this;
-
+          this.model._source_id = this.editing._id;
           var res = await $fn.model.write(this.modelId, this.model).catch(function(body, text, res){
             var r = body.responseJSON;
             toastr.error(r.message || "failed");
