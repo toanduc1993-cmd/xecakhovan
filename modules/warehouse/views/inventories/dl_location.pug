@@ -9,14 +9,14 @@ script(type="text/x-template", id="tpl-location-picker")
           thead.my-datatable__head
             tr.heading(role='row')
               th Vị trí 
-              th #
+              th Lô
               th Số lượng
               th DVT
               th Hạn sử dụng
           tbody
             tr(v-for="l in allocated")
               td {{l.location_name}}
-              td {{l.id}}
+              td {{l.batch_id || l.id}}
               td {{l.qty_select | number}}
               td {{baseUnit.name}}
               td {{l.expired_date | date}}
@@ -35,7 +35,7 @@ script(type="text/x-template", id="tpl-location-picker")
                 table.table.table-stripped(style="margin: 0")
                   thead
                     tr
-                      th #
+                      th Lô
                       th Chủ hàng
                       th Số lượng
                       th DVT
@@ -53,7 +53,7 @@ script(type="text/x-template", id="tpl-location-picker")
                         a(href="javascript:;", @click="selected(l)") Tự động
                       td
                     tr(v-for="d in l.details")
-                      td {{d.id}}
+                      td {{d.batch_id || d.id}}
                       td {{d.name}}
                       td {{d.qty_instock | number}}
                       td {{baseUnit.name}}

@@ -127,16 +127,23 @@ function pivot(data, report){
         }
         repeat = headers[i].length;
     }
-    for(let i=0; i<headers.length; i++){
-        let span_expand = keys.length / headers[i].length;
-        for(let j=0; j<headers[i].length; j++){
-            if (j==0){
-                headers[i][j].colspan += (span_expand - 1);
-            }else{
-                headers[i][j].colspan += span_expand;
+
+    //Khi có calculate thì số lượng các cột trong mỗi nhóm sẽ tăng
+    //Cần xem xét lại công thức tính số lượng tăng sao cho chuẩn.
+    //Cách hiện tại tạm thời vẫn đúng.
+    if (pivot.calculate){
+        for(let i=0; i<headers.length; i++){
+            let span_expand = keys.length / headers[i].length;
+            for(let j=0; j<headers[i].length; j++){
+                if (j==0){
+                    headers[i][j].colspan += (span_expand - 1);
+                }else{
+                    headers[i][j].colspan += span_expand;
+                }
             }
         }
     }
+
     let values = [];
     for(let i=0; i<keys.length; i++){
         let k = keys[i];

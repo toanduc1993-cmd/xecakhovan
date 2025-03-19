@@ -72,6 +72,8 @@ block main
                         th Còn phải thu
                         th(v-show="setting.columns.created_by !== false", is="sorting-cell", title="Người tạo", field="created_by", @sorting="data.sort")
                         th(v-show="setting.columns.expected_delivery !== false", is="sorting-cell", title="Giao hàng dự kiến", field="expected_delivery", @sorting="data.sort")
+                        th Ngày xuất kho gần nhất
+                        th YCXHĐ
                         th(v-show="setting.columns.support !== false", is="sorting-cell", title="Phụ trách", field="support", @sorting="data.sort")
                         th(is="sorting-cell", title="Ngày tạo", field="created_at", @sorting="data.sort")
                         th Mã trả hàng
@@ -96,6 +98,10 @@ block main
                         td.text-right {{( item.total_receivable - item.received) | number}}
                         td(v-show="setting.columns.pickup !== false", @click="edit(item)").cursor-pointer {{item.created_by}}
                         td(v-show="setting.columns.drop_point !== false", @click="edit(item)").cursor-pointer {{item.expected_delivery | date}}
+                        td {{item.issue_date | date}}
+                        td 
+                          span.kt-font-danger
+                            i(v-if="item.invoice_required").fa.fa-check
                         td(v-show="setting.columns.cod_collected !== false") {{item.support_name}}
                         td {{item.created_at | datetime}}
                         td 
@@ -152,6 +158,7 @@ block script
           fields: ['sale_order.*', 'owner.name', 'customer.name', 'support.name'],
           get_return_orders: true,
           get_columns: true,
+          get_issue_date: true,
         },
         domains: [],
         search_fields: ['sale_order.code', 'customer.name'],

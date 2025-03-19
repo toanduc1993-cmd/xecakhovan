@@ -682,7 +682,7 @@ ctrl.import = async function(req, res, next){
         req._usage_object.action = `[${req.body.model}]`;
         let permission = model.permissions();
         if (permission.write !== true){
-            req.required(permission.write);
+            req.required(permission.write, permission.import);
         }
         let file = path.join('/tmp/multer', req.body.file);
         let wb = new Cell.Workbook(file);

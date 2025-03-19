@@ -19,6 +19,10 @@ block subheader
                 a.kt-nav__link(href='#', @click="_export")
                   i.kt-nav__link-icon.flaticon2-download-symbol
                   span.kt-nav__link-text Export
+              li.kt-nav__item
+                a.kt-nav__link(href=url('lia-import', {model: 'lia.customer.payment'}))
+                  i.kt-nav__link-icon.flaticon2-layers-1
+                  span.kt-nav__link-text Import phiếu thu
               li.kt-nav__separator
 
 block main

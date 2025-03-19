@@ -41,19 +41,25 @@ block main
                   table.table.table-striped.table-hover
                     thead.my-datatable__head
                       tr.heading(role='row')
-                        th(is="sorting-cell", title="ID", field="id", @sorting="data.sort")
+                        th
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
+                            span
                         th(is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
                         th(is="sorting-cell", title="Chủ hàng", field="owner", @sorting="data.sort")
                         th(is="sorting-cell", title="Tên KH", field="customer_name", @sorting="data.sort")
                         th(is="sorting-cell", title="Mã KH", field="customer_code", @sorting="data.sort")
                         th(is="sorting-cell", title="Số tiền", field="amount", @sorting="data.sort").text-right
-                        th Tài khoản
+                        th Tài khoản nhận
                         th(is="sorting-cell", title="Ghi chú", field="notes", @sorting="data.sort")
                         th Ngày chứng từ
                         th Ngày tạo
                     tbody
                       tr(v-for="item in data.items", :class="{'table-primary': item.selected}", @click="dlview_show(item)").pointer
-                        td {{item.id}}
+                        td 
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="item.selected")
+                            span
                         td {{item.code}}
                         td {{item.owner_name}}
                         td {{item.customer_name}}
@@ -81,10 +87,12 @@ block main
                     tr.heading(role='row')
                       th(is="sorting-cell", title="Tham chiếu", field="reference", @sorting="data.sort")
                       th(is="sorting-cell", title="Giá trị", field="amount", @sorting="data.sort").text-right
+                      th Ghi chú
                   tbody
                     tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
                       td {{item.reference}}
                       td.text-right {{$fn.format.number(item.amount)}}
+                      td {{item.notes}}
         .modal-footer
           button.btn.btn-danger(type='button', @click="cancel") Hủy phiếu
           button.btn.btn-default(type='button', data-dismiss='modal') Đóng
@@ -92,12 +100,12 @@ block main
     .modal-dialog.modal-xl
       .modal-content
         .modal-header
-          h5.modal-title Tạo phiếu Thanh toán
+          h5.modal-title Tạo phiếu Thu/Chi tiền tài khoản
           button.close(type='button', data-dismiss='modal', aria-hidden='true')
         .modal-body
           customer-payment-direct(ref="dlpayment")          
         .modal-footer
-          button.btn.btn-success(type='button', @click="dlpay_pay") Thanh toán
+          button.btn.btn-success(type='button', @click="dlpay_pay") Tạo
           button.btn.btn-default(type='button', data-dismiss='modal') Đóng
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')

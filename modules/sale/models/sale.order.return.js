@@ -51,6 +51,7 @@ class SaleOrderReturn extends Model {
             write: auth.CREATE_ORDER.id,
             create_request: auth.MANAGE.id,
             cancel: auth.MANAGE.id,
+            delete: auth.MANAGE.id,
         }
     }
 
@@ -184,6 +185,7 @@ class SaleOrderReturn extends Model {
         const Line = this.db.getModel('sale.order.return.line', this.context);
         const Sequence = this.db.getModel('res.sequence', this.context);
         const SaleLia = this.db.getModel('sale.liability');
+        const SaleLiaLine = this.db.getModel('sale.liability.line');
         const Order = this.db.getModel('sale.order', this.context);
         const Payment = this.db.getModel('lia.customer.payment');
         const PaymentDetail = this.db.getModel('lia.customer.payment_detail');
@@ -343,12 +345,43 @@ class SaleOrderReturn extends Model {
                         }, {_client});
                         await Order._increase_receivable(_client, data.order_id, -can_be_use);
                         await SaleLia._increase_payment(_client, lia.id, can_be_use);
+                        //Giảm trừ số phải thu của công nợ.
+                        //await SaleLia._increase_amount(_client, lia.id, -can_be_use);
+                        //lưu thêm 1 dòng để ghi lại việc trả hàng.
+                        // await SaleLiaLine.write({
+                        //     liability: lia.id,
+                        //     code: data.code,
+                        //     name: 'Trả hàng',
+                        //     quantity: 1,
+                        //     price: -can_be_use,
+                        //     discount: 0,
+                        //     discount_rate: 0,
+                        //     vat: 0,
+                        //     owner: lia.owner,
+                        //     unit: 'Unit',
+                        // }, {_client});
                         await super.write({
                             id: order_return.id,
                             paid: data.paid + can_be_use,
                             subtract_amount: can_be_use,
                         }, { _client });
+                    }else{
+                        await History.write({
+                            order_id: data.order_id,
+                            category: 'order.return',
+                            action: 'Trả hàng. Đã cập nhật công nợ: ' + numeral(remain).format('0,0.00') + '₫',
+                            who: this.user.username,
+                            info: {notes: data.code}
+                        }, {_client});
                     }
+                }else{
+                    await History.write({
+                        order_id: data.order_id,
+                        category: 'order.return',
+                        action: 'Trả hàng. Đã trả tiền: ' + numeral(data.amount).format('0,0.00') + '₫',
+                        who: this.user.username,
+                        info: {notes: data.code}
+                    }, {_client});
                 }
                 await Notes.write({
                     oid: 'sale.order.return:' + order_return.id,

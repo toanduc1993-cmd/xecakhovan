@@ -25,7 +25,7 @@ const status = {
     COMPLETED: 80,
     CANCELED: 90,
     _properties: {
-        1:  { text: 'Mới', update: true, split: true},
+        1:  { text: 'Mới', update: true, split: true, prepaid: true},
         10: { text: 'Cần gom hàng', payment: true, prepaid: true},
         20: { text: 'Đã xác nhận', update: true, split: true, prepaid: true},
         30: { text: 'Đã duyệt', payment: true, prepaid: true},
@@ -33,9 +33,11 @@ const status = {
         /**
          * Đã yêu cầu xk thì không được đặt cọc, vì khi tạo ycxk thì sẽ lấy tiền
          * đã đặt cọc để trừ công nợ.
+         * 
+         * 20.02.2025 Cho phép đặt cọc vì thêm chức năng thanh toán ở trạng thái bất kỳ.
          */
-        32: { text: 'Đã yêu cầu XK', payment: true, prepaid: false},
-        40: { text: 'Đã xuất một phần', payment: true, can_return: true},
+        32: { text: 'Đã yêu cầu XK', payment: true, prepaid: true},
+        40: { text: 'Đã xuất một phần', payment: true, can_return: true, prepaid: true},
         50: { text: 'Đã xuất kho', payment: true, can_return: true},
         60: { text: 'Đang giao', payment: true, can_return: true},
         61: { text: 'Đã giao', payment: true, can_return: true},
@@ -117,6 +119,7 @@ class SaleOrder extends Model {
             billing_address: {datatype: DATATYPES.INTEGER, label: 'Địa chỉ hóa đơn', relationship: {model: 'res.address'}},
             billing_notes: {datatype: DATATYPES.STRING_LONG, label: 'Ghi chú hóa đơn'},
             invoice_issued: {datatype: DATATYPES.BOOLEAN, label: 'Đã xuất hóa đơn', required, default: false},
+            invoice_required: {datatype: DATATYPES.BOOLEAN, label: 'Cần hóa đơn', required, default: false},
             
             shipping_name: {datatype: DATATYPES.STRING, label: 'Tên người nhận'},
             shipping_address: {datatype: DATATYPES.INTEGER, label: 'Địa chỉ nhận', relationship: {model: 'res.address'}},
@@ -327,6 +330,8 @@ class SaleOrder extends Model {
             await this._write({id, payment_status: payment_status.COMPLETED}, {_client: client});
         }else if (r.received > 0){
             await this._write({id, payment_status: payment_status.PARTIALLY_PAID}, {_client: client});
+        }else{
+            await this._write({id, payment_status: payment_status.AWAIT}, {_client: client});
         }
         return rs.rows[0];
     }
@@ -425,6 +430,13 @@ class SaleOrder extends Model {
                 await _client.query("COMMIT");
                 _client.emit('committed');
                 await this.db.log('system', reason, 'sale.order.update', {id, from: order.status, to: target}, id);
+
+                if ((target == status.ISSUED) && order.received > order.total_receivable){
+                    //Cộng tiền thừa vào tài khoản nếu có.
+                    //Model sale.order yêu cần phần quyền để lấy đơn theo chủ hàng.
+                    const Payment = this.db.getModel('lia.customer.payment', {user: {admin: true, username: 'system'}});
+                    await Payment.pay_to_account(order);
+                }
                 return rs;
             }catch (e) {
                 await _client.query("ROLLBACK");
@@ -478,6 +490,14 @@ class SaleOrder extends Model {
                     throw new Error('Đơn phải có ít nhất 1 sản phẩm');
                 }
             }
+            if (
+                ((target == status.COMPLETED || target == status.ISSUED) && order.received > order.total_receivable)
+                || target == status.CANCELED
+            ){
+                //Cộng tiền thừa vào tài khoản nếu có.
+                const Payment = this.db.getModel('lia.customer.payment', this.context);
+                await Payment.pay_to_account(order, {total_receivable: 0});
+            }
             let _client = await this.pool.connect();
             try{
                 await _client.query("BEGIN");
@@ -519,6 +539,7 @@ class SaleOrder extends Model {
             shipping_name: data.shipping_name,
             shipping_carrier: data.shipping_carrier,
             support: data.support, //nv kinh doanh
+            invoice_required: data.invoice_required,            
         }
         const Hashtag = this.db.getModel('sys.hashtag');
         Hashtag.process(data.notes, {
@@ -787,6 +808,9 @@ class SaleOrder extends Model {
     }
 
     async write(data, options={}){
+        if (data.payment_method == payment_method.COD && (!data.cod_amount || data.cod_amount <= 0)){
+            throw new Error('Chưa nhâp số tiền thu COD');
+        }
         if (options._client){
             return this._do_write(data, options);
         }else{
@@ -845,6 +869,8 @@ class SaleOrder extends Model {
         }
         let records = await this._search(domains, options);
         const SaleOrderReturn = this.db.getModel('sale.order.return');
+        const SaleLia = this.db.getModel('sale.liability', this.context);
+
         for(let record of records){
             if (record.status){
                 let _status = status._properties[record.status];
@@ -856,6 +882,14 @@ class SaleOrder extends Model {
             }
             if (record.payment_status){
                 record.payment_status_text = payment_status._properties[record.payment_status].text;
+            }
+            if (options.get_issue_date){
+                let lia = await SaleLia.first([['sale_order', '=', record.id], ['effective_date', '<>', 'NULL']], {
+                    orderBy: ['effective_date', 'desc']
+                });
+                if (lia){
+                    record.issue_date = lia.effective_date;
+                }
             }
             if (!record.discount){
                 record.discount = 0;

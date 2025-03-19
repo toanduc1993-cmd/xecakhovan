@@ -338,11 +338,11 @@ class Model extends EventEmitter {
                     }
                     if (field.func && ALLOW_FUNCTIONS.includes(field.func.toLowerCase())) {
                         switch (field.func.toLowerCase()){
-                            case 'date_trunc_day': _f = `DATE_TRUNC('Day', ${_f})`; break;
-                            case 'date_trunc_week': _f = `DATE_TRUNC('Week', ${_f})`; break;
-                            case 'date_trunc_month': _f = `DATE_TRUNC('Month', ${_f})`; break;
-                            case 'date_trunc_year': _f = `DATE_TRUNC('Year', ${_f})`; break;
-                            case 'extract_week': _f = `EXTRACT(WEEK FROM ${_f})`; break;
+                            case 'date_trunc_day': _f = `DATE_TRUNC('Day', ${_f} at time zone 'Asia/Ho_Chi_Minh')`; break;
+                            case 'date_trunc_week': _f = `DATE_TRUNC('Week', ${_f} at time zone 'Asia/Ho_Chi_Minh')`; break;
+                            case 'date_trunc_month': _f = `DATE_TRUNC('Month', ${_f} at time zone 'Asia/Ho_Chi_Minh')`; break;
+                            case 'date_trunc_year': _f = `DATE_TRUNC('Year', ${_f} at time zone 'Asia/Ho_Chi_Minh')`; break;
+                            case 'extract_week': _f = `EXTRACT(WEEK FROM ${_f} at time zone 'Asia/Ho_Chi_Minh')`; break;
                             case 'age': _f = `NOW()::date - ${_f}::date`; break;
                             case 'sum': _f = `SUM(COALESCE(${_f}, 0))`; break;
                             default:

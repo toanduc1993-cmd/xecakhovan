@@ -27,8 +27,9 @@ class LiaLiabilities extends Model {
         WHERE l.status <> 90 AND l.effective_date IS NOT NULL
         UNION
         SELECT
+            DISTINCT ON (p.id)
             -p.amount as amount,
-            p.value - p.amount as received,
+            p.value + COALESCE(d.amount, 0) - p.amount as received,
             p.customer,
             p.owner,
             0::float as returned_amount, 
@@ -38,6 +39,7 @@ class LiaLiabilities extends Model {
             p.effective_date,
             'N/A' as sale_order
         FROM lia_customer_payment p
+        LEFT JOIN lia_customer_payment_detail d ON p.id = d.payment AND d.order_id > 0 AND d.sale_liability = 0
         WHERE p.deleted = false
         UNION
         SELECT -r.amount as amount, -r.paid as received, o.customer as customer,

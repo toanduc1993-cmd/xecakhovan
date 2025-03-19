@@ -439,6 +439,7 @@ block script
           },
           search_fields: ['product_code'],
           selected: {},
+          visible: false,
         },
         dllimit: {
           domains: {supplier: 0},
@@ -836,7 +837,8 @@ block script
           return item.orders.reduce((prev, order) => {return prev + (parseFloat(order.select_quantity) || 0)}, 0)
         },
         dlsale_show(){
-          $('#dl_sale').modal('show');
+          this.dlsale.visible = true;
+          //$('#dl_sale').modal('show');
         },
         dlsale_is_item_selected(item){
           return item.selected || this.dlsale.selected[item.id];

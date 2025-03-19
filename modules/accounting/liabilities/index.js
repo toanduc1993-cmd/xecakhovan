@@ -25,6 +25,7 @@ var root = {
         'lia.report.gt',
         'lia.report.002',
         'lia.report.btcom',
+        'lia.report.003',
     ]
 };
 root.install = async function(db){

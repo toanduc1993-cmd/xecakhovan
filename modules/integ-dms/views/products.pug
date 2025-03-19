@@ -62,6 +62,7 @@ block main
                         th Đơn vị tính chẵn
                         th Last sync
                         th Message
+                        th
                     tbody
                       tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
                         td 
@@ -75,6 +76,8 @@ block main
                         td {{item.dms_pack_unit_name}}
                         td {{item.last_sync | datetime}}
                         td {{item.message}}
+                        td
+                          a(href="javascript:;", @click="sync(item)") Sync now
 
     //- 
     #form_modal.modal(data-backdrop='static', aria-hidden='false')

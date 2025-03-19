@@ -23,6 +23,8 @@ class LiaReportBtcom extends Model {
             prev_debt: {datatype: DATATYPES.FLOAT, label: 'Nợ đầu kỳ'},
             overdue_days: {datatype: DATATYPES.INTEGER, label: 'Số ngày quá hạn'},
             order_codes_str: {datatype: DATATYPES.STRING, label: 'Diễn giải'},
+            overdue_codes_str: {datatype: DATATYPES.STRING, label: 'Diễn giải quá hạn'},
+            debt_codes_str: {datatype: DATATYPES.STRING, label: 'Diễn giải còn nợ'},
         }, db);
         this.name = "lia.report.btcom";
     }
@@ -61,27 +63,54 @@ class LiaReportBtcom extends Model {
                     SUM(CASE WHEN t12.effective_date >= $1 THEN t11.amount ELSE 0 END) as amount
                 FROM lia_customer_payment_detail t11
                 JOIN lia_customer_payment t12 ON t11.payment = t12.id
-                WHERE t12.deleted = false AND t12.effective_date <= $2
+                WHERE t11.order_id > 0 AND t12.deleted = false AND t12.effective_date <= $2
                 GROUP BY t11.sale_liability
+            ),
+            t3 AS (
+                SELECT 
+                    inventory,
+                    SUM(CASE WHEN effective_date < $1 THEN subtract_amount ELSE 0 END) as prev_amount,
+                    SUM(CASE WHEN effective_date >= $1 THEN subtract_amount ELSE 0 END) as amount
+                FROM sale_order_return
+                WHERE status <> 2
+                GROUP BY inventory
             ),
             ${this.tableName} AS
             (SELECT 
                 r1.customer,
-                (CASE WHEN t1.effective_date < $1 THEN t1.amount - COALESCE(t2.prev_amount, 0) ELSE 0 END) as prev_debt,
-                (CASE WHEN t1.effective_date >= $1 THEN t1.amount ELSE 0 END) as amount,
+                (CASE WHEN t1.effective_date < $1 THEN t1.amount ELSE 0 END) - COALESCE(t2.prev_amount, 0) - COALESCE(t3.prev_amount, 0) as prev_debt,
+                (CASE WHEN t1.effective_date >= $1 THEN t1.amount ELSE 0 END) - COALESCE(t3.amount, 0) as amount,
                 COALESCE(t2.amount, 0) as payment,
                 CASE WHEN t1.effective_date >= $1 THEN r1.code ELSE NULL END as sale_order_code,
+                r1.code as so_code,
                 t1.first_deliver_time,
                 ($2::date - t1.first_deliver_time::date) - 30 as overdue_days,
-                t1.amount - COALESCE(t2.amount, 0) - COALESCE(t2.prev_amount, 0) as debt,
+                t1.amount - COALESCE(t2.amount + t2.prev_amount, 0) - COALESCE(t3.prev_amount + t3.amount, 0) as debt,
                 t1.owner
             FROM sale_liability t1
             JOIN sale_order r1 ON t1.sale_order = r1.id
             LEFT JOIN t2 ON t1.id = t2.sale_liability
+            LEFT JOIN t3 ON t1.inventory = t3.inventory
             WHERE 
                 t1.status <> 90
                 AND t1.effective_date <= $2
                 AND NOT (t1.status = 20 AND t1.updated_at <= $1)
+            UNION ALL
+            SELECT 
+                t6.customer,
+                CASE WHEN t5.effective_date < $1 THEN -t4.amount ELSE 0 END as prev_debt,
+                0 as amount,
+                CASE WHEN t5.effective_date >= $1 THEN t4.amount ELSE 0 END as payment,
+                NULL as sale_order_code,
+                t6.code as so_code,
+                NULL as first_deliver_time,
+                0 as overdue_days,
+                0 as debt,
+                t5.owner as owner
+            FROM lia_customer_payment_detail t4
+            JOIN lia_customer_payment t5 ON t4.payment = t5.id
+            JOIN sale_order t6 ON t4.order_id = t6.id
+            WHERE t4.order_id > 0 AND t4.sale_liability = 0 AND t5.deleted = false AND t5.effective_date <= $2
             )
             SELECT 
                 c.code as customer_code, 
@@ -93,11 +122,14 @@ class LiaReportBtcom extends Model {
                 SUM(debt) FILTER (WHERE overdue_days > 0) as overdue,
                 MAX(overdue_days) FILTER (WHERE debt > 0 AND overdue_days > 0) as overdue_days,
                 MIN(first_deliver_time) FILTER (WHERE debt > 0 AND overdue_days > 0) as first_deliver_time,
-                ARRAY_AGG(sale_order_code) FILTER (WHERE sale_order_code IS NOT NULL ) as order_codes
+                ARRAY_AGG(sale_order_code) FILTER (WHERE sale_order_code IS NOT NULL ) as order_codes,
+                ARRAY_AGG(so_code) FILTER (WHERE debt > 0 AND overdue_days > 0 ) as overdue_order_codes,
+                ARRAY_AGG(so_code) FILTER (WHERE debt > 0 ) as debt_order_codes
             FROM ${this.tableName}
             JOIN wh_customer c ON ${this.tableName}.customer = c.id
             WHERE NOT (prev_debt = 0 AND amount = 0 AND payment = 0) AND ${where.text}
-            GROUP BY c.id`,
+            GROUP BY c.id
+            ORDER BY c.code`,
             values: where.values
         };
         if (options.limit && options.limit > 0) {
@@ -116,6 +148,8 @@ class LiaReportBtcom extends Model {
             }else{
                 r.order_codes_str = null;
             }
+            r.overdue_codes_str = r.overdue_order_codes ? r.overdue_order_codes.join(', ') : null;
+            r.debt_codes_str = r.debt_order_codes ? r.debt_order_codes.join(', ') : null;
             return r;
         })
         return items;
