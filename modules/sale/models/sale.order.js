@@ -678,6 +678,7 @@ class SaleOrder extends Model {
             data.payment_status = payment_status.AWAIT;
             data.support = data.support || this.user.party_id;
             data.invoice_issued = false;
+            data.invoice_required = !!data.invoice_required;
         }
         //kiem tra bang gia
         if (options._allow_expired_sale_price !== true){
