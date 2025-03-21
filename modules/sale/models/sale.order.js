@@ -1332,7 +1332,7 @@ class SaleOrder extends Model {
                     });
                 }
             }
-            //kiem tra xem đơn này còn đặt cọc không.
+            
             let lia = await Liability.write({
                 owner: order.owner,
                 notes: '',
@@ -1340,30 +1340,32 @@ class SaleOrder extends Model {
                 inventory: inv.id,
                 lines,
             }, {_client});
-            let lia_amount = Liability._calc_cost(lines);
 
-            let prepaid = await Payment.get_prepaid(order.id);
-            for(let p of prepaid){
-                if (lia_amount < p.amount){
-                    await Liability._increase_payment(_client, lia.id, lia_amount);
-                    await Payment.write({id: p.id, amount: p.amount - lia_amount}, {_client});
-                    await Payment.write({
-                        order_id: order.id,
-                        sale_liability: lia.id,
-                        amount: lia_amount,
-                        reference: order.code,
-                        payment: p.payment,
-                    }, {_client});
-                    break;
-                }else{
-                    await Liability._increase_payment(_client, lia.id, p.amount);
-                    await Payment.write({id: p.id, sale_liability: lia.id}, {_client});
-                    lia_amount -= p.amount;
-                    if (lia_amount <= 0){
-                        break;
-                    }
-                }
-            }
+            //Mới yêu cầu xuất kho, chưa xuất kho nên không thể thanh toán.
+            
+            //let lia_amount = Liability._calc_cost(lines);
+            // let prepaid = await Payment.get_prepaid(order.id);
+            // for(let p of prepaid){
+            //     if (lia_amount < p.amount){
+            //         await Liability._increase_payment(_client, lia.id, lia_amount);
+            //         await Payment.write({id: p.id, amount: p.amount - lia_amount}, {_client});
+            //         await Payment.write({
+            //             order_id: order.id,
+            //             sale_liability: lia.id,
+            //             amount: lia_amount,
+            //             reference: order.code,
+            //             payment: p.payment,
+            //         }, {_client});
+            //         break;
+            //     }else{
+            //         await Liability._increase_payment(_client, lia.id, p.amount);
+            //         await Payment.write({id: p.id, sale_liability: lia.id}, {_client});
+            //         lia_amount -= p.amount;
+            //         if (lia_amount <= 0){
+            //             break;
+            //         }
+            //     }
+            // }
             //để chuyển phần cọc thừa vào tài khoản thì cần tăng value nên
             //và xóa giá trị thừa của phần cọc.
 
