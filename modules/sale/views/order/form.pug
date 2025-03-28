@@ -625,7 +625,7 @@ block script
         model-select(model="product", v-model="item.unit", :domains="item.product", 
           @change="unit_change",
           :readonly="item.meta.lock_product === true",
-          method="get_units", label="name")
+          method="get_units", label="display_name")
       td.editable
         cleave(v-model.number="item.price", numeral="true", vnstyle="true").text-right
       td.editable
