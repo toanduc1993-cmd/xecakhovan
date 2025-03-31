@@ -433,7 +433,7 @@ class LiaFundTransfer extends Model {
         args.owner = sale_order.owner;
         args.customer = sale_order.customer;
 
-        const liabilities = await OrderLia.search([['sale_order', '=', sale_order.id], ['status', '=', 10]]);
+        const liabilities = await OrderLia.search([['sale_order', '=', sale_order.id], ['status', '=', 10], ['effective_date', '<>', 'NULL']]);
         
         let _client = await this.pool.connect();
         await _client.query("BEGIN");
