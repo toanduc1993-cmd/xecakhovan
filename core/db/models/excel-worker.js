@@ -131,10 +131,14 @@ async function print(model, data, prepare) {
                                 col_val = moment(col_val).format('DD/MM/YYYY');
                             }
                             if (col_val !== undefined && col_val != null) {
+                                let convert = !isNaN(col_val);
+                                if (convert){
+                                    col_val = col_val.toString();
+                                }
                                 if (typeof col[0] === 'number') {
-                                    cells.get(row + offset + index, col[0]).putValue(col_val);
+                                    cells.get(row + offset + index, col[0]).putValue(col_val, convert);
                                 } else {
-                                    cells.get(`${col[0]}${row + offset + index + 1}`).putValue(col_val);
+                                    cells.get(`${col[0]}${row + offset + index + 1}`).putValue(col_val, convert);
                                 }
                             }
                         }
@@ -148,7 +152,11 @@ async function print(model, data, prepare) {
                                 col_val = moment(col_val).format('DD/MM/YYYY');
                             }
                             if (col_val !== undefined && col_val != null) {
-                                cells.get(row + offset + index, col + i).putValue(col_val);
+                                let convert = !isNaN(col_val);
+                                if (convert){
+                                    col_val = col_val.toString();
+                                }
+                                cells.get(row + offset + index, col + i).putValue(col_val, convert);
                             }
                         }
                     }
@@ -184,7 +192,11 @@ async function print(model, data, prepare) {
                         cell.putValue(def.format.replace(/\{\}/g, value));
                     }
                 } else {
-                    cell.putValue(value);
+                    if (isNaN(value)){
+                        cell.putValue(value);
+                    }else if (value != null && value != undefined){
+                        cell.putValue(value.toString(), true);
+                    }
                 }
             }
         }
