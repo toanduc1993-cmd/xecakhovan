@@ -1238,8 +1238,21 @@ class WhInventory extends Model {
             if (!line.location){
                 throw new Error('Chưa chọn vị trí trong kho');
             }
+            let receiving_unit = await Unit.findById(line.unit);
+            let qty_receiving = 0;
+            let _line = await this.lines().findById(line.id, {
+                includes: ['product'],
+                fields: ['*', 'product.name', 'product.code', 'product.inv_receivable'],
+                _get_oem_price: true,
+            });
             if (line._approved === undefined || line._approved == '' || line._approved == null){
                 line._approved = line.quantity;
+                qty_receiving = _line.qty_base;
+            } else {
+                qty_receiving = Unit.to_base_quantity(receiving_unit, line._approved);
+                if (qty_receiving > _line.qty_base){
+                    throw new Error('Không thể nhập quá số lượng dự kiến');
+                }
             }
             if (line._approved <= 0 || isNaN(line._approved)){
                 throw new Error('Không thể chọn số lượng nhỏ hơn hoặc bằng 0');
@@ -1248,11 +1261,6 @@ class WhInventory extends Model {
             if (location.warehouse != inv.destination){
                 throw new Error('Vị trí không hợp lệ');
             }
-            let _line = await this.lines().findById(line.id, {
-                includes: ['product'],
-                fields: ['*', 'product.name', 'product.code', 'product.inv_receivable'],
-                _get_oem_price: true,
-            });
             history.info.lines.push({id: line.id, product: _line.product_name,  quantity: line._approved});
             if (_line.inventory != id){
                 throw new Error('Invalid operation data');
@@ -1267,11 +1275,6 @@ class WhInventory extends Model {
             }
             if(!_line.product_inv_receivable && inv.operation !== this.operations.INTERNAL.id){
                 throw new Error(`Sản phẩm ${_line.product_code}.${_line.product_name} không được phép nhập kho`);
-            }
-            let receiving_unit = await Unit.findById(line.unit);
-            let qty_receiving = Unit.to_base_quantity(receiving_unit, line._approved);
-            if (qty_receiving > _line.qty_base){
-                throw new Error('Không thể nhập quá số lượng dự kiến');
             }
             //truong hop la phieu xuat kho, khong the nhan truoc khi ship;
             if (inv.operation == this.operations.SHIP.id || inv.operation == this.operations.INTERNAL.id){
@@ -1345,12 +1348,12 @@ class WhInventory extends Model {
             //update all or none
             await _client.query("BEGIN");
             for(let line of lines_new){
-                let r = await this.lines().write(line, {_client});
+                let r = await Lines.write(line, {_client});
                 line.id = r.id;
             }
             //new_lines status are new, do not need to save in history.
             for(let line of lines_update){
-                await this.lines().write(line, {_client});
+                await Lines.write(line, {_client});
             }
             await this._update_status(inv, {_client});
             await History.write(history, {_client});
