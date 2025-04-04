@@ -175,6 +175,10 @@ tsvector_update_trigger(tsv, 'public.vn', name);
         if (args.units){
             const Unit = await this.units();
             args.units = args.units.filter(u => !!u);
+            //bắt buộc cho đơn vị mặc định vào danh sách unit đóng gói.
+            if (args.default_uom && !args.units.includes(args.default_uom)){
+                args.units.push(args.default_uom);
+            }
             let current_units = await Unit.search([['product', '=', rs.id]]);
             for(let unit of current_units){
                 if (!args.units.find(u => u == unit.unit)){
