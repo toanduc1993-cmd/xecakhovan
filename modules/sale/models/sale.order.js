@@ -644,6 +644,10 @@ class SaleOrder extends Model {
             if(!product.salable){
                 throw new Error(`Sản phẩm ${product.code}.${product.name} không được phép bán`);
             }
+            let unit = await Product.check_unit(line.product, line.unit);
+            if (!unit){
+                throw new Error(`Sản phẩm ${product.code}.${product.name} chọn sai đơn vị tính`);
+            }
         }
         let current_lines = [];
         

@@ -213,6 +213,12 @@ tsvector_update_trigger(tsv, 'public.vn', name);
             };
         })
     }
+    async check_unit(product, unit){
+        if (!product || !unit){
+            return false;
+        }
+        return this.units().first([['product', '=', product], ['unit', '=', unit]]);
+    }
 
     async get_base_unit(product){
         
