@@ -371,6 +371,10 @@ class PurchaseOrder extends Model {
             if (!product.purchasable){
                 throw new Error(`Sản phẩm ${product.code}.${product.name} không được phép mua`);
             }
+            let unit = await Product.check_unit(line.product, line.unit);
+            if (!unit){
+                throw new Error(`Sản phẩm ${product.code}.${product.name} chọn sai đơn vị tính`);
+            }
         }
         let current_lines = [];
 
