@@ -77,6 +77,7 @@ class SaleLiability extends Model {
                         amount: lia_amount,
                         reference: order.code,
                         payment: p.payment,
+                        notes: 'Thanh toán từ còn tài khoản',
                     }, {_client});
                     break;
                 }else{
