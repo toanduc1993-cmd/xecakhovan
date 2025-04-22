@@ -2317,7 +2317,7 @@ class WhInventory extends Model {
                 for(let line of items){
                     if (line.shipped_from && line.shipped_from.length > 0){
                         for(let loc of line.shipped_from){
-                            let key = `${line.product}-${line.unit_id}-${line.issue_code}-${loc.expired_date}`;
+                            let key = `${line.product}-${line.unit_id}-${line.issue_code}-${loc.expired_date}-${line.price}`;
                             if (!map[key]){
                                 map[key] = Object.assign({}, line, {     
                                     source_expired_date: loc.expired_date,
@@ -2332,7 +2332,7 @@ class WhInventory extends Model {
                             }
                         }
                     }else{
-                        let key = `${line.product}-${line.unit_id}-${line.issue_code}`;
+                        let key = `${line.product}-${line.unit_id}-${line.issue_code}-${line.price}`;
                         if (!map[key]){
                             map[key] = Object.assign({}, line, {     
                                 source_expired_date: '',
