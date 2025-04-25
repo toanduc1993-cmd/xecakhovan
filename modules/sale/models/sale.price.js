@@ -132,7 +132,6 @@ class SalePrice extends Model {
         }
         if (opts.q){
             domains.push('|');
-            domains.push('|');
             domains.push(['product.code', 'ILIKE', opts.q]);
             domains.push(['product.tsv', 'tsplain', opts.q]);
         }
