@@ -2076,7 +2076,28 @@ class WhInventory extends Model {
         for(let s of Object.values(this.statuses)){
             map[s.id] = s;
         }
+        const OrderInv = this.db.getModel("sale.order.return.inventory", this.context);
+        const OrderReturn = this.db.getModel("sale.order.return", this.context);
         for(let row of rows){
+            if (!row.meta){
+                row.meta = {};
+            }
+            //nhập trả lại
+            if (row.type == 12 && (!row.meta || !row.meta.sale_order_return)){
+                let map = await OrderInv.first([['inventory', '=', row.id]]);
+                if (map){
+                    let order = await OrderReturn.findById(map.id);
+                    
+                    row.meta.sale_order_return = {
+                        id: order.id,
+                        code: order.code
+                    }
+                    this._write({
+                        id: row.id,
+                        meta: row.meta
+                    }).catch(e => {});
+                }
+            }
             row.status_text = map[row.status] ? map[row.status].text : '-';
         }
         return rows;
