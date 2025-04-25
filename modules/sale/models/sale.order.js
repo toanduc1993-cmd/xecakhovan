@@ -253,15 +253,9 @@ class SaleOrder extends Model {
     async check_availability(order_id, owner, product_ids){
         let rs = {};
         const sql = `SELECT 
-        l.product, SUM(l.qty_base) AS qty_base, SUM(COALESCE(invl.qty_base, 0)) as issued
+        l.product, SUM(l.qty_base) AS qty_base, ARRAY_AGG(l.id) as ids
         FROM sale_order_line AS l
         LEFT JOIN sale_order AS o ON l.order_id = o.id
-        LEFT JOIN (
-           SELECT SUM(qty_base) as qty_base, order_line_id FROM wh_inventory_line t0
-           JOIN wh_inventory t1 ON t0.inventory = t1.id AND t1.operation = 2
-           WHERE t0.status IN (2,3) AND t0.product = ANY($2)
-           GROUP BY order_line_id
-        ) invl ON invl.order_line_id = l.id 
         WHERE l.order_id <> $1 AND l.product = ANY($2) AND o.status > 1 AND o.status <> 31 AND o.status <= $3
         AND o.owner = $4
         GROUP BY l.product`;
@@ -269,6 +263,17 @@ class SaleOrder extends Model {
         let pendings = await this.pool.query({
             text: sql,
             values: [order_id, product_ids, status.ISSUED_PARTLY, owner]
+        });
+        let line_ids = [];
+        for(let row of pendings.rows){
+            line_ids = line_ids.concat(row.ids);
+        }
+        let issued = await this.pool.query({
+            text: `SELECT t0.product, SUM(qty_base) as qty_base FROM wh_inventory_line t0
+           JOIN wh_inventory t1 ON t0.inventory = t1.id AND t1.operation = 2
+           WHERE t1.owner = $1 AND t0.status IN (2,3) AND t0.product = ANY($2) and t0.order_line_id = ANY($3)
+           GROUP BY t0.product`,
+           values: [owner, product_ids, line_ids]
         });
         const sql_instock = `SELECT i.product, SUM(i.qty_instock) as quantity 
         FROM wh_inventory_line i
@@ -278,9 +283,11 @@ class SaleOrder extends Model {
             text: sql_instock,
             values: [product_ids, owner]
         });
+        
         for(let p of pendings.rows){
+            let issue = issued.rows.find(i => i.product == p.product);
             rs[p.product] = {
-                pending: p.qty_base - p.issued,
+                pending: p.qty_base - (issue ? issue.qty_base : 0),
                 instock: 0,
                 pending_detail: null,
                 instock_data: null,
