@@ -64,6 +64,7 @@ class Product extends Model {
     async init(){
         await super.init();
         await this.pool.query('CREATE INDEX product_tsidx ON product USING GIN (tsv)');
+        await this.pool.query('create index product_code_trgm on product using gin (code gin_trgm_ops);');
         await this.pool.query(`CREATE TRIGGER product_tsv_update BEFORE INSERT OR UPDATE
         ON product FOR EACH ROW EXECUTE PROCEDURE
         tsvector_update_trigger(tsv, 'pg_catalog.simple', name);`);

@@ -135,7 +135,6 @@ class SalePrice extends Model {
             domains.push('|');
             domains.push(['product.code', 'ILIKE', opts.q]);
             domains.push(['product.tsv', 'tsplain', opts.q]);
-            domains.push(['product.name', 'ILIKE', opts.q]);
         }
         let values = [sale_price];
         let _where = this.db.utils.evalPrefix(domains, values);
