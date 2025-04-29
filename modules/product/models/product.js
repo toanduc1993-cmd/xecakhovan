@@ -109,7 +109,8 @@ tsvector_update_trigger(tsv, 'public.vn', name);
             from_codes: true,
             delete: auth.DELETE.id,
             get_units: true,
-            write: auth.MANAGE.id
+            write: auth.MANAGE.id,
+            find_by_barcode: true,
         }
     }
 
@@ -383,6 +384,25 @@ tsvector_update_trigger(tsv, 'public.vn', name);
         return result;
     }
     
+    async find_by_barcode(code){
+        const Units = this.db.getModel('product.units');
+        const unit = await Units.first([['barcode', '=', code]]);
+        let product;
+        if (unit){
+            product = await this.findById(unit.product);
+            product.unit = unit.unit;
+        }else{
+            let codes = code.split('.');
+            if (codes.length > 1 && !isNaN(codes[1])){
+                product = await this.first([['barcode', '=', codes[0]]]);
+                product.unit = parseInt(codes[1]);
+            }else{
+                product = await this.first([['barcode', '=', codes[0]]]);
+                product.unit = product.default_uom;
+            }
+        }
+        return product;
+    }
 
     importable_fields(){
         let fields = super.importable_fields();

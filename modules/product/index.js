@@ -71,6 +71,7 @@ rt.get('product-supplier', '/suppliers', controller.suppliers);
 rt.get('product-supplier-user', '/suppliers/users', controller.supplier_users);
 rt.get('product-supplier-product', '/supplier/:supplier/products', controller.supplier_products);
 rt.get('product-price-history', '/price/history', controller.price_history);
+rt.get('product-units', '/product/units', controller.product_units);
 rt.get('product-import', '/import', controller.import);
 //rt.get('product-integration', '/integration', controller.mro);
 
@@ -89,6 +90,7 @@ root.nav.register([
     {parent: 'product-other', id: 'product-price-history', url: 'product-price-history', text: 'Lịch sử giá', p: p.VIEW_PRICE_HISTORY},
     {parent: 'root',id: 'product-setting',url: '#', text: 'Cài đặt', p: p.VIEW},
     {parent: 'product-setting', id: 'product-unit', url: 'resource-unit', text: 'Đơn vị tính', p: p.VIEW_UNIT},
+    {parent: 'product-setting', id: 'product-units', url: 'product-units', text: 'Đơn vị tính của sản phẩm', p: p.VIEW},
     {parent: 'product-setting', id: 'product-unit-category', url: 'resource-unit-category', text: 'Danh mục đơn vị tính', p: p.VIEW_UNIT},
     {parent: 'product-setting', id: 'product-manufacturer', url: 'product-manufacturer', text: 'Hãng sản xuất', p: p.VIEW_MANUFACTURER},
     {parent: 'product-setting', id: 'product-category', url: 'product-category', text: 'Danh mục sản phẩm', p: p.VIEW_CATEGORY},
