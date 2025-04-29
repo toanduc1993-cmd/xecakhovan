@@ -70,15 +70,24 @@ script.
     },
     methods: {
       onscan(code, qty){
-        let line = this.lines.find(l => l.product_barcode == code);
-        if (line){
-          line.qty_approved += qty;
-          if (line.qty_approved > line.quantity){
-            toastr.error('Số lượng vượt quá số lượng trong phiếu');
+        this.execute('product', 'find_by_barcode', [code]).then(res => {
+          if (res.body.ok && res.body.result[0]){
+            var product = res.body.result[0];
+            let line = this.lines.find(l => l.product == product.id && l.unit == product.unit);
+            if (line){
+              line.qty_approved += qty;
+              if (line.qty_approved > line.quantity){
+                toastr.error('Số lượng vượt quá số lượng trong phiếu');
+              }
+            }else{
+              toastr.error('Không tìm thấy sản phẩm trong danh sách');
+            }
+          }else{
+            toastr.error('Không tìm thấy sản phẩm');
           }
-        }else{
-          toastr.error('Không tìm thấy sản phẩm trong danh sách');
-        }
+        }).catch(res => {
+          toastr.error('Không tìm thấy sản phẩm');
+        })
       },
       show(){
         this.$emit('update:visible', true)
