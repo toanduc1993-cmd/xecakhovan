@@ -590,8 +590,8 @@ block script
         async _might_add_product(code, qty){
           var vm = this;
           this.execute('product', 'find_by_barcode', [code]).then(res => {
-            if (res.body.ok && res.body.result[0]){
-              var product = res.body.result[0];
+            if (res.body.ok && res.body.result){
+              var product = res.body.result;
               var added = false;
               if (!product.unit){
                 product.unit = product.default_uom;

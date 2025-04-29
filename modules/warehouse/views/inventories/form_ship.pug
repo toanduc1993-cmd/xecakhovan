@@ -717,8 +717,8 @@ block script
           //- }
           
           this.execute('product', 'find_by_barcode', [code]).then(res => {
-            if (res.body.ok && res.body.result[0]){
-              var product = res.body.result[0];
+            if (res.body.ok && res.body.result){
+              var product = res.body.result;
               var added = false;
               for(var i=0; i<vm.model.lines.length; i++){
                 var line = vm.model.lines[i];
