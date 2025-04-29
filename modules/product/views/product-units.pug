@@ -57,7 +57,7 @@ block main
                             span
                         td(@click="edit(item)").cursor-pointer {{item.product_code}}.{{item.product_name}}
                         td(@click="edit(item)").cursor-pointer {{item.unit_display_name}}
-                        td(@click="edit(item)").cursor-pointer.text-right {{item.barcode}}
+                        td(@click="edit(item)").cursor-pointer {{item.barcode}}
   
   el-dialog(:visible.sync="fdialog.visible", :title="fdialog.title")
     .kt-form
@@ -122,7 +122,7 @@ block script
         edit: function(item){
           this.fdialog.title = "Cập nhật thông tin";
           this.fdialog.edit = true;
-          this.fdialog.form = {product: item.product, unit: item.unit, barcode: item.barcode};
+          this.fdialog.form = {product: item.product, unit: item.unit, barcode: item.barcode, id: true};
           this.fdialog.visible = true;
         },
         _export: function(){
