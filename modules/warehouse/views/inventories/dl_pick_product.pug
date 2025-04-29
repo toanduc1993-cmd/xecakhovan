@@ -70,10 +70,11 @@ script.
     },
     methods: {
       onscan(code, qty){
-        this.execute('product', 'find_by_barcode', [code]).then(res => {
-          if (res.body.ok && res.body.result){
-            var product = res.body.result;
-            let line = this.lines.find(l => l.product == product.id && l.unit == product.unit);
+        let t = this;
+        $fn.model.execute('product', 'find_by_barcode', [code]).then(res => {
+          if (res.ok && res.result){
+            var product = res.result;
+            let line = t.lines.find(l => l.product == product.id && l.unit == product.unit);
             if (line){
               line.qty_approved += qty;
               if (line.qty_approved > line.quantity){

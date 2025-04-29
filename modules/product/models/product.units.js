@@ -21,12 +21,12 @@ class ProductUnit extends Model {
 
     async init(){
         await super.init();
-        await this.pool.query('CREATE INDEX product_units_barcode ON product_units(barcode);');
+        await this.pool.query('CREATE UNIQUE INDEX product_units_barcode ON product_units(barcode);');
     }
 
     async sync(){
         await super.sync();
-        await this.pool.query('CREATE INDEX IF NOT EXISTS product_units_barcode ON product_units(barcode);');
+        await this.pool.query('CREATE UNIQUE INDEX IF NOT EXISTS product_units_barcode ON product_units(barcode);');
     }
 
     async _publish_change(result, args){
