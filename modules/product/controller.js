@@ -100,7 +100,7 @@ ctrl.product_units = async function(req, res, next){
     try{
         if (req.query.import){
             let model = req.db.getModel('product.units');
-            return res.render('system/import', {
+            return res.render('system:import', {
                 model: 'product.units',
                 columns: model.importable_fields()
             });

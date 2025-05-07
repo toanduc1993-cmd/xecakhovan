@@ -29,6 +29,18 @@ class ProductUnit extends Model {
         await this.pool.query('CREATE UNIQUE INDEX IF NOT EXISTS product_units_barcode ON product_units(barcode);');
     }
 
+    async search(domains, opts={}){
+        let items = await this._search(domains, opts, {});
+        if (opts.fields && opts.fields.includes('product.barcode')){
+            for(let item of items){
+                if (!item.barcode && item.product_barcode){
+                    item.barcode = item.product_barcode + '.' + item.unit;
+                }
+            }
+        }
+        return items;
+    }
+
     async _publish_change(result, args){
         if (result.meta && result.meta.row_count > 0) {
             result.model = this.name;
