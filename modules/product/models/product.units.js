@@ -34,7 +34,7 @@ class ProductUnit extends Model {
         if (opts.fields && opts.fields.includes('product.barcode')){
             for(let item of items){
                 if (!item.barcode && item.product_barcode){
-                    item.barcode = item.product_barcode + '.' + item.unit;
+                    item.barcode = item.product_barcode + '-' + item.unit;
                 }
             }
         }

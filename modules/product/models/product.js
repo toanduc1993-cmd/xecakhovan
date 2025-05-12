@@ -392,7 +392,7 @@ tsvector_update_trigger(tsv, 'public.vn', name);
             product = await this.findById(unit.product);
             product.unit = unit.unit;
         }else{
-            let codes = code.split('.');
+            let codes = code.split('-');
             if (codes.length > 1 && !isNaN(codes[1])){
                 product = await this.first([['barcode', '=', codes[0]]]);
                 product.unit = parseInt(codes[1]);
