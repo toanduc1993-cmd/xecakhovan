@@ -91,7 +91,9 @@ class NhanhVNSaleOrder extends Model {
                 page,
             });
             for(let order of Object.values(orders.orders)){
-                await that.create(order, client);
+                await that.create(order, client).catch(e => {
+                    that.log.error({order, category: 'integ-nhanhvn.error', stack: e.stack}, e.message);
+                });
             }
             if (orders.totalPages > orders.page){
                 await do_pull_orders(page + 1);
