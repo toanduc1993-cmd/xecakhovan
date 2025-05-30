@@ -1,0 +1,164 @@
+extends /layout 
+block vars
+  - var title  = "Thành phần combo"
+  - var modelId = "product.combo"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      button.btn.btn-label-success.btn-bold(@click="create")
+        | Thêm
+      search-box(model=modelId, v-model="domains", :search-fields="search_fields")
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="_export")
+                  i.kt-nav__link-icon.flaticon2-download-symbol
+                  span.kt-nav__link-text Export
+              li.kt-nav__item
+                a.kt-nav__link(href=url("pu-import", {model: modelId}))
+                  i.kt-nav__link-icon.flaticon2-layers-1
+                  span.kt-nav__link-text Import
+              li.kt-nav__separator
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="remove")
+                  i.kt-nav__link-icon.flaticon2-trash
+                  span.kt-nav__link-text Delete
+
+block main
+  .row
+    .col-md-12
+      .kt-portlet#table_main
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title #{title}
+          
+        .kt-portlet__body.kt-portlet__body--fit
+          .kt-section
+            .kt-section__content.my-datatable
+              datasource(model=modelId, ref="datasource", :domains="domains", :options="options")
+                template(v-slot:default="data")
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th(width="50px")
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
+                            span
+                        th(is="sorting-cell", title="Mã combo", field="product.code", @sorting="data.sort")
+                        th(is="sorting-cell", title="Tên combo", field="product.name", @sorting="data.sort")
+                        th(is="sorting-cell", title="Mã thành phần", field="item.code", @sorting="data.sort")
+                        th(is="sorting-cell", title="Tên thành phần", field="item.name", @sorting="data.sort")
+                        th.text-right(is="sorting-cell", title="Số lượng", field="quantity", @sorting="data.sort")
+                    tbody
+                      tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                        td 
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="item.selected")
+                            span
+                        td(@click="edit(item)").cursor-pointer {{item.product_code}}
+                        td(@click="edit(item)").cursor-pointer {{item.product_name}}
+                        td(@click="edit(item)").cursor-pointer {{item.item_code}}
+                        td(@click="edit(item)").cursor-pointer {{item.item_name}}
+                        td(@click="edit(item)").cursor-pointer.text-right {{item.quantity | number}}
+  
+  el-dialog(:visible.sync="fdialog.visible", :title="fdialog.title")
+    .kt-form
+      .form-group.row
+        label.col-2.col-form-label Combo
+        .col-10
+          model-search(model='product', label="display_name", v-model="fdialog.form.product")
+      .form-group.row
+        label.col-2.col-form-label Thành phần
+        .col-10
+          model-search(model='product', label="display_name", v-model="fdialog.form.item")
+      .form-group.row
+        label.col-2.col-form-label Số lượng
+        .col-10
+          cleave.form-control(numeral="true", vnstyle='true', v-model="fdialog.form.quantity")
+    span(slot="footer")
+      button.btn.btn-secondary(@click="fdialog.visible=false") Đóng
+      |  
+      button.btn.btn-primary(@click="save") Ok
+      |  
+      button.btn.btn-success(@click="save(true)") Lưu và thêm thành phần khác
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  include /components/searchBox
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        fdialog: {visible: false, title:"Thêm cấu hình", form: {}},
+        options: {
+          includes: ['product', 'item'],
+          fields: ['*', 'product.id', 'product.code', 'product.name', 
+                  'item.id', 'item.code', 'item.name']
+        },
+        domains: [],
+        search_fields: ['product.code', 'product.name', 'item.code', 'item.name'],
+        modelId: 'product.combo',
+        filters: {q: ""},
+        product: 0,
+      },
+      mounted: function(){
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.get('product')){
+          this.product = parseInt(urlParams.get('product'));
+          this.domains.push(['product', '=', urlParams.get('product')]);
+        }
+      },
+      methods: {
+        create: function(){
+          this.fdialog.title = "Thêm sản phẩm";
+          this.fdialog.form = { product: this.product, item: 0, quantity: 1 };
+          this.fdialog.visible = true;
+        },
+        save: function(more){
+          if (this.busy) return;
+          this.busy = true;
+          var vm = this;
+          this.$refs.datasource.save(this.fdialog.form, (err, result) => {
+            this.busy = false;
+            if (!err){
+              if (more === true){
+                vm.fdialog.form.item = 0;
+                vm.fdialog.form.quantity = 1;
+              }else{
+                vm.fdialog.visible = false;
+              }
+              vm.search();
+            }
+          })
+        },
+        edit: function(item){
+          this.fdialog.title = "Cập nhật thông tin";
+          this.fdialog.form = {
+            id: item.id, 
+            product: item.product, 
+            item: item.item,
+            quantity: item.quantity,
+          };
+          this.fdialog.visible = true;
+        },
+        _export: function(){
+          this.$refs.datasource.export();
+        },
+        remove: function(){
+          this.$refs.datasource.remove();
+        },
+        search: function(){
+          this.$refs.datasource.read();
+        },
+      }
+    });

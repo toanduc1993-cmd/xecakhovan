@@ -88,6 +88,8 @@ block main
                         .dropdown-menu.dropdown-menu-right
                           a.dropdown-item(:href='product_limit_url(item.id)', target="_blank")
                             | Hạn mức tồn kho
+                          a.dropdown-item(:href='product_combo_url(item.id)', target="_blank", v-if="item.is_combo")
+                            | Thành phần combo
                           //-.dropdown-divider
                                      
               el-pagination(background, 
@@ -335,6 +337,9 @@ block script
         },
         product_limit_url(id){
           return `#{url("pu-get", {folder: "settings", file: "limit"})}?product=${id}`;
+        },
+        product_combo_url(id){
+          return `#{url("product-combo", {})}?product=${id}`;
         },
         dlinstock_show(data){
           let that = this;
