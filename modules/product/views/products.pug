@@ -179,7 +179,12 @@ block main
             .form-group
               label Trọng lượng (kg)
               input.form-control(type='text', v-model.number="modal.form.weight")
-
+            .form-group
+              .kt-checkbox-inline
+                label.kt-checkbox.kt-checkbox--brand()
+                  input(type="checkbox", v-model="modal.form.is_combo")
+                  | Combo?
+                  span
             .form-group
               .kt-checkbox-inline
                 label.kt-checkbox.kt-checkbox--brand()
