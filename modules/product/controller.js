@@ -96,7 +96,20 @@ ctrl.attributes = async function (req, res, next){
         next(e)
     }
 }
-
+ctrl.product_units = async function(req, res, next){
+    try{
+        if (req.query.import){
+            let model = req.db.getModel('product.units');
+            return res.render('system:import', {
+                model: 'product.units',
+                columns: model.importable_fields()
+            });
+        }
+        res.render('product:product-units');
+    }catch(e){
+        next(e);
+    }
+}
 ctrl.suppliers = async function(req, res, next){
     try{
         if (req.query.import){
