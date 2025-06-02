@@ -1,0 +1,1 @@
+Prebuilt binary of `aspose.cells.node` for Node.js v18 and above on Linux x64
