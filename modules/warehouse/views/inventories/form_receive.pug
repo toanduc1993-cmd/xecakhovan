@@ -60,9 +60,15 @@ block subheader
                   i.kt-nav__link-icon.flaticon2-copy
                   span.kt-nav__link-text Nhân bản ngày nhận thực tế
               li.kt-nav__item
+                a.kt-nav__link(href='#', @click="create_combo_note")
+                  i.kt-nav__link-icon.fa.fa-box
+                  span.kt-nav__link-text Tạo phiếu xuất nguyên liệu
+              li.kt-nav__separator
+              li.kt-nav__item
                 a.kt-nav__link(href='#', @click="push_btcom_v3")
                   i.kt-nav__link-icon.flaticon-refresh
                   span.kt-nav__link-text Đẩy sang v3
+              li.kt-nav__separator
               li.kt-nav__item
                 a.kt-nav__link(href='#', @click="line_cancel")
                   i.kt-nav__link-icon.fa.fa-ban
@@ -708,9 +714,21 @@ block script
             toastr.error(res.body.message || 'Error');
           });
         },
+        create_combo_note(){
+          this.$execute('wh.inventory', 'create_combo_note', [this.model.id]).then(res => {
+            if (res.body.ok){
+              toastr.success('Thành công');
+              window.open(this.inv_url({id: res.body.result.id}), '_blank');
+              //refresh
+              this._read(this.model.id);
+            }else{
+              toastr.error(res.body.message || 'Error');
+            }
+          }).catch(res => {
+            toastr.error(res.body.message || 'Error');
+          });
+        },
         push_btcom_v3(){
-          //can only work with line that has base_unit
-          var lines = this.model.lines.filter(l => l.status == 1 && !!l.base_unit && !l.location);
           this.$execute('wh.inventory', 'push_btcom_v3', [this.model.id]).then(res => {
             if (res.body.ok){
               toastr.success('Đã tạo job');

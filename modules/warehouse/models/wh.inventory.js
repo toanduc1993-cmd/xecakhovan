@@ -40,11 +40,12 @@ class WhInventory extends Model {
         
         const warehouse = db.getModel('wh.warehouse');
         this.statuses = {
-            DRAFT: {id: 1, text: "Mới"},
+            DRAFT: {id: 1, text: "Mới", edit: true},
             PROPOSAL: {id: 10, text: "_Proposal"},
-            SHIPPABLE: {id: 11, text: 'Chờ xuất kho'},
-            IN_RECEIVING: {id: 20, text: "Nhập một phần"},
-            PARTLY_SHIPPED: {id: 21, text: "Xuất một phần"},
+            SHIPPABLE: {id: 11, text: 'Chờ xuất kho', edit: true},
+            AWAIT_RECEIVE: {id: 12, text: 'Chờ nhập kho', edit: false}, //cho nhap kho combo, khong cho sua so luong.
+            IN_RECEIVING: {id: 20, text: "Nhập một phần", edit: true},
+            PARTLY_SHIPPED: {id: 21, text: "Xuất một phần", edit: true},
             SHIPPED: {id: 22, text: "Đã xuất kho"},
             COMPLETED: {id: 30, text: "Hoàn thành"},
             CANCELLED: {id: 99, text: "Hủy"},
@@ -141,6 +142,7 @@ class WhInventory extends Model {
             write_itf: auth.INV_CREATE_ITF.id,
             get_materials: true,
             push_btcom_v3: auth.INV_CREATE.id,
+            create_combo_note: auth.INV_CREATE_COMBO.id,
         }
     }
     lines(){
@@ -1817,11 +1819,8 @@ class WhInventory extends Model {
                     delete data.meta.kt_invoice_date;
                 }
             }
-            if (inv.status != this.statuses.DRAFT.id && 
-                inv.status != this.statuses.SHIPPABLE.id && 
-                inv.status != this.statuses.IN_RECEIVING.id &&
-                inv.status != this.statuses.PARTLY_SHIPPED.id){
-                
+            const status = Object.values(this.statuses).find(s => s.id == inv.status);
+            if (!status.edit){
                 if (inv.status == this.statuses.CANCELLED.id){
                     throw new Error('Không thể cập nhật ở trạng thái này');
                 }else{
@@ -1906,7 +1905,9 @@ class WhInventory extends Model {
         //check permission
         if (operation_id == this.operations.RECEIVE.id){
             //bo trong ncc trong truong hop la nhap tra lai.
-            if (data.type != 12 && !data.supplier){
+            if (options._no_supplier){
+                //khong can check nha cung cap.
+            }else if (data.type != 12 && !data.supplier){
                 throw new Error('Chưa chọn nhà cung cấp');
             }
             if (! await this._check_permission(destination, auth.INV_CREATE)){
@@ -2084,6 +2085,81 @@ class WhInventory extends Model {
                 _client.release();
             }
         }
+    }
+
+    /**
+     * Tạo phiếu xuất hoặc nhập vật tư để tách hoặc gộp combo.
+     * @param {*} id 
+     */
+    async create_combo_note(id){
+        const inv = await this.findById(id);
+        //TODO: check trạng thái để tránh làm nhiều lần?
+
+        //xuất nguyên liệu hoặc nhập tồn kho.
+        let type;
+        let operation;
+        let line_status;
+        let opts = {};
+        if (inv.operation == this.operations.RECEIVE.id){
+            type = 26;
+            operation = this.operations.SHIP.id;
+            line_status = 2;
+            opts._shippable = true;
+        }else{
+            line_status = 1;
+            operation = this.operations.RECEIVE.id;
+            type = 10;
+            opts._no_supplier = true;
+        }
+        let lines = [];
+        const ProductCombo = this.db.getModel('product.combo');
+        const Product = this.db.getModel('product');
+        const Line = this.db.getModel('wh.inventory.line');
+        const inv_lines = await Line.search([['inventory', '=', inv.id]]);
+        for(let line of inv_lines){
+            let product_items = await ProductCombo.search([['product', '=', line.product]]);
+            for(let item of product_items){
+                let item_product = await Product.findById(item.item);
+                let unit = await Product.get_base_unit(item_product.id);
+                lines.push({
+                    status: line_status, 
+                    product: item.item, 
+                    quantity: line.qty_base * item.quantity, 
+                    unit: unit.id,
+                    price: item_product.list_price,
+                    issue_code: 9,
+                    meta: {
+                        combo_line_id: line.id
+                    }
+                })
+            }
+        }
+        const new_inv = await this.write({
+            owner: inv.owner,
+            reference: inv.code,
+            notes: '',
+            destination: inv.source,
+            source: inv.destination,
+            meta: {
+                source_inv_id: inv.id
+            },
+            lines,
+            type,
+            carrier:{"driver":"","phone":""},
+            buyer:{
+                "party":"",
+                "shipto": "",
+                "phone": "", 
+            },
+            operation,
+        }, opts);
+        if (inv.operation == this.operations.RECEIVE.id){
+            await this._write({id: inv.id, status: this.statuses.AWAIT_RECEIVE.id});
+        }else{
+            await this._write({id: new_inv.id, status: this.statuses.AWAIT_RECEIVE.id});
+            await this.shippable(inv.id, inv_lines);
+        }
+        return new_inv;
     }
 
     async search(domains, options){
