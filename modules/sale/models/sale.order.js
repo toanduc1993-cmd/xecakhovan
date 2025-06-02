@@ -1203,6 +1203,9 @@ class SaleOrder extends Model {
         let records = await this.read(domains, options);
         const Address = this.db.getModel('res.address');
         const Bank = this.db.getModel('sale.storer.bankaccount');
+        const ProductCombo = this.db.getModel('product.combo');
+        const Product = this.db.getModel('product');
+        
         for(let record of records){
             //setting vietqr code for payment.
             //tim ma ngan hang va so tai khoan cua chu hang nay.
@@ -1220,6 +1223,34 @@ class SaleOrder extends Model {
                 record.shipping_address = address1.display_text;
             }
             record.total_receivable_text = moneyToText(record.total_receivable);
+
+            //tạo thêm các dòng phụ nếu sản phẩm là combo.
+            if (options.expand_combo){
+                let lines = [];
+                let i = 1;
+                for(let line of record.lines){
+                    line.$$index = i++;
+                    lines.push(line);
+                    let items = await ProductCombo.search([
+                        ['product', '=', line.product]
+                    ], {
+                        includes: ['item'],
+                        fields: ['*', 'item.code', 'item.name']
+                    });
+                    if (items.length > 0){
+                        for(let item of items){
+                            const u = await Product.get_base_unit(item.item);
+                            lines.push({
+                                product_code: item.item_code,
+                                product_name: item.item_name,
+                                unit_display_name: u.name,
+                                quantity: line.qty_base * item.quantity,
+                            })
+                        }
+                    }
+                }
+                record.lines = lines;
+            }
         }
         return records;
     }
