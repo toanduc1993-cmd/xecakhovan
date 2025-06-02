@@ -1,5 +1,5 @@
 const {Model, DATATYPES} = require('./base');
-const Cell = require('aspose.cells');
+const Cell = require('aspose.cells.node');
 const moment = require('moment');
 const cp = require('child_process');
 const fs = require('fs');
@@ -298,14 +298,14 @@ class Printable extends Model {
         let format;
         switch(opts.format){
             case "pdf":
-                format = Cell.SaveFormat.PDF;
+                format = Cell.SaveFormat.Pdf;
                 stream.writeHead(200, {
                     'Content-Type': 'application/pdf',
                     'Content-disposition': 'attachment;filename=' + opts.filename + '.pdf'
                 });
                 break;
             default:
-                format = Cell.SaveFormat.XLSX;
+                format = Cell.SaveFormat.Xlsx;
                 stream.writeHead(200, {
                     'Content-Type': 'application/vnd.ms-excel',
                     'Content-disposition': 'attachment;filename=' + opts.filename + '.xlsx',
