@@ -235,10 +235,12 @@ const commands = {
                 return {
                     update: {
                         props: {
-                            attachments: {
-                                text: 'Cập nhật vận đơn: ' + code,
-                                actions
-                            }
+                            attachments: [
+                                {
+                                    text: 'Cập nhật vận đơn: ' + code,
+                                    actions
+                                }
+                            ]
                         }
                     }
                 }
@@ -252,8 +254,10 @@ const commands = {
             }
         } catch (error) {
             console.log(error);
-            db.log('system', error.message, `telegram.api.error`, {stack: error.stack, data: data, query});
-            answer_callback(token, {callback_query_id: query.id, text: error.message});
+            db.log('system', error.message, `mattermost.webhook.error`, {stack: error.stack, data: data});
+            return {
+                ephemeral_text: error.message
+            }
         }
     },
 }
