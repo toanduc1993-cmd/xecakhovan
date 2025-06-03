@@ -116,31 +116,35 @@ ${line.order.notes || ''}`,
         }
 
         async function handle_trip_change(msg){
-            let locker = await db.lock('mm-tp-event:' + msg.event_id, 60000);
             try {
-                let trip = await Trip.read([['id', '=', msg.id]]);
-                if (trip && trip.length == 1){
-                    trip = trip[0];
-                    if (msg.meta.is_update){
-                        if (msg.meta.changed.includes("driver") || msg.meta.changed.includes("lines")){
-                            notify(trip, trip.driver, msg.meta.changed.includes("lines"))
-                        }
-                        if ((msg.meta.changed.includes("assistant")  || msg.meta.changed.includes("lines")) && 
-                            trip.driver != trip.assistant){
-                            notify(trip, trip.assistant, msg.meta.changed.includes("lines"))
-                        }
-                    }else{
-                        notify(trip, trip.driver)
-                        if (trip.driver != trip.assistant){
-                            notify(trip, trip.assistant)
+                let locker = await db.lock('mm-tp-event:' + msg.event_id, 60000);
+                try {
+                    let trip = await Trip.read([['id', '=', msg.id]]);
+                    if (trip && trip.length == 1){
+                        trip = trip[0];
+                        if (msg.meta.is_update){
+                            if (msg.meta.changed.includes("driver") || msg.meta.changed.includes("lines")){
+                                notify(trip, trip.driver, msg.meta.changed.includes("lines"))
+                            }
+                            if ((msg.meta.changed.includes("assistant")  || msg.meta.changed.includes("lines")) && 
+                                trip.driver != trip.assistant){
+                                notify(trip, trip.assistant, msg.meta.changed.includes("lines"))
+                            }
+                        }else{
+                            notify(trip, trip.driver)
+                            if (trip.driver != trip.assistant){
+                                notify(trip, trip.assistant)
+                            }
                         }
                     }
+                } catch (error) {
+                    this.log.error({ error_msg: error.message }, 'mattermost handle trip change error');
+                    //throw error;
+                } finally {
+                    //locker.unlock();
                 }
             } catch (error) {
-                this.log.error({ error_msg: error.message }, 'mattermost handle trip change error');
-                throw error;
-            } finally {
-                //locker.unlock();
+                
             }
         }
         db.on('tp.trip:change', handle_trip_change);
@@ -234,7 +238,10 @@ const commands = {
 
             if (actions.length > 0){
                 let order = rs.order;
-                let product_desc = rs.line.product_desc.split('\n').map(l => '- ' + l).join('\n');
+                const TPOrdeLine = db.getModel('tp.order.line');
+                const items = await TPOrdeLine.search([['tporder', '=', order.id]]);
+                let product_desc = items.map(l => `- ${l.product} SL: ${l.quantity}`).join('\n');
+
                 return {
                     update: {
                         message: `
