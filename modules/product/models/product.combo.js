@@ -23,6 +23,16 @@ class ProductCombo extends Model {
         }
     }
 
+    async sync(){
+        await super.sync();
+        const view_sql = `DROP VIEW IF EXISTS vw_product_combo_item;
+        CREATE VIEW vw_product_combo_item AS
+        SELECT
+            DISTINCT item
+        FROM product_combo`;
+        await this.pool.query(view_sql);
+    }
+
     validate(data, insert){
         if (data.product == data.material){
             throw new Error("Sản phẩm thành phần trùng combo");

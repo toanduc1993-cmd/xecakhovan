@@ -24,7 +24,7 @@ class WhReport extends Model {
     /**
      * Ton kho tinh den thoi diem
      */
-    async instock_to_date(warehouse, date, owner, category){
+    async instock_to_date(warehouse, date, owner, category, combo){
         //status = 9: Proposal
         let domains = [
             ['l.warehouse', '=', warehouse],
@@ -41,10 +41,22 @@ class WhReport extends Model {
             domains.push(['p.category_id', '=', category]);
             domains.push(['c.ancestor_id', '=', category]);
         }
+
+        let combo_join = '';
+        if (combo == 1){
+            //loc san pham combo
+            domains.push(['p.is_combo', '=', true])
+        }else if (combo == 2){
+            //loc san pham la thanh phan cua combo
+            combo_join = `LEFT JOIN vw_product_combo_item pc ON p.id = pc.item`
+            domains.push(['pc.item', '<>', null])
+        }
+
         let _where = this.db.utils.evalPrefix(domains, []);
         let sql = `SELECT v.product, SUM(quantity) as quantity, SUM(quantity * p.list_price) as value
         FROM vw_inventory_instock v JOIN wh_location l ON v.location = l.id
         JOIN product p ON v.product = p.id
+        ${combo_join}
         ${ category > 0 ? `LEFT JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id=$1` : '' }
         WHERE ${_where.text}
         GROUP BY v.product`;
@@ -52,7 +64,7 @@ class WhReport extends Model {
         return rs.rows;
     }
 
-    async inventory_between(warehouse, from, to, owner, category){
+    async inventory_between(warehouse, from, to, owner, category, combo){
         let domains = [];
         if (Array.isArray(owner) && owner.length > 0){
             domains.push(['i.owner', 'IN', owner.map(o => o.id)]);
@@ -64,6 +76,15 @@ class WhReport extends Model {
             domains.push(['p.category_id', '=', category]);
             domains.push(['c.ancestor_id', '=', category]);
         }
+        let combo_join = '';
+        if (combo == 1){
+            //loc san pham combo
+            domains.push(['p.is_combo', '=', true])
+        }else if (combo == 2){
+            //loc san pham la thanh phan cua combo
+            combo_join = `LEFT JOIN vw_product_combo_item pc ON p.id = pc.item`
+            domains.push(['pc.item', '<>', null])
+        }
         let params = [warehouse, from, to]
         let _where = this.db.utils.evalPrefix(domains, params);
 
@@ -72,6 +93,7 @@ class WhReport extends Model {
             FROM wh_inventory_line i 
             JOIN wh_location l ON i.location = l.id
             JOIN product p ON i.product = p.id
+            ${combo_join}
             ${ category > 0 ? `LEFT JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id=$4` : ''}
             WHERE l.warehouse=$1 AND i.receive_date >= $2 AND i.receive_date <= $3 AND status=3 AND ${_where.text}
             GROUP BY i.product, i.issue_code
@@ -80,6 +102,7 @@ class WhReport extends Model {
             FROM wh_inventory_line i 
             JOIN wh_location l ON i.loc_from = l.id
             JOIN product p ON i.product = p.id
+            ${combo_join}
             ${ category > 0 ? `LEFT JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id=$4` : ''}
             WHERE l.warehouse=$1 AND i.ship_date >= $2 AND i.ship_date <= $3 AND (status=3 OR status=2) AND ${_where.text}
             GROUP BY i.product, i.issue_code
@@ -93,7 +116,7 @@ class WhReport extends Model {
     /**
      * Đếm hàng chờ xuất kho
      */
-     async count_pending(warehouse, date, owner, category){
+     async count_pending(warehouse, date, owner, category, combo){
         //status = 9: Proposal
         let domains = [
             ['l.source', '=', warehouse],
@@ -112,6 +135,15 @@ class WhReport extends Model {
             domains.push(['p.category_id', '=', category]);
             domains.push(['c.ancestor_id', '=', category]);
         }
+        let combo_join = '';
+        if (combo == 1){
+            //loc san pham combo
+            domains.push(['p.is_combo', '=', true])
+        }else if (combo == 2){
+            //loc san pham la thanh phan cua combo
+            combo_join = `LEFT JOIN vw_product_combo_item pc ON p.id = pc.item`
+            domains.push(['pc.item', '<>', null])
+        }
         //do chua xuat kho nen khong co location de ma join. phai join theo inv de lay kho xuat
         let _where = this.db.utils.evalPrefix(domains, []);
         let sql = `SELECT i.product, SUM(qty_base) as quantity
@@ -119,6 +151,7 @@ class WhReport extends Model {
         wh_inventory_line i 
         JOIN wh_inventory l ON i.inventory = l.id
         JOIN product p ON i.product = p.id
+        ${combo_join}
         ${ category > 0 ? `LEFT JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id=$1` : '' }
         WHERE ${_where.text}
         GROUP BY i.product`;
@@ -299,7 +332,14 @@ class WhReport extends Model {
         }];
     }
     async by_expires(args, opts){
-        const {warehouse, product, location, storer, category} = args;
+        const {
+            warehouse, 
+            product, 
+            location, 
+            storer, 
+            category,
+            combo,
+        } = args;
         let limit = opts.perpage || 20;
         let page = opts.page || 1;
         let offset = (page - 1) * limit;
@@ -324,6 +364,17 @@ class WhReport extends Model {
             _domains.push(['p.category_id', '=', category]);
             _domains.push(['c.ancestor_id', '=', category]);
         }
+
+        let combo_join = '';
+        if (combo == 1){
+            //loc san pham combo
+            _domains.push(['p.is_combo', '=', true])
+        }else if (combo == 2){
+            //loc san pham la thanh phan cua combo
+            combo_join = `LEFT JOIN vw_product_combo_item pc ON p.id = pc.item`
+            _domains.push(['pc.item', '<>', null])
+        }
+
         let _where = this.db.utils.evalPrefix(_domains, params);
         if (args.by_location == true){
             sql = `
@@ -338,6 +389,7 @@ class WhReport extends Model {
             FROM l
             JOIN wh_location w ON l.location = w.id
             LEFT JOIN product p ON l.product=p.id
+            ${combo_join}
             ${category > 0 ? `LEFT JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id=$3`: ''}
             LEFT JOIN wh_storer s ON s.id = l.owner
             WHERE ${_where.text}
@@ -349,6 +401,7 @@ class WhReport extends Model {
         FROM wh_inventory_line l
         JOIN wh_location w ON l.location = w.id
         LEFT JOIN product p ON l.product=p.id
+        ${combo_join}
         ${category > 0 ? `LEFT JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id=$3`: ''}
         WHERE l.status=$1 AND l.qty_instock>0 AND ${_where.text} ${product > 0 ? ' AND l.product = $2': ''}
         ORDER BY l.product, l.expired_date
@@ -377,6 +430,7 @@ class WhReport extends Model {
                 FROM l
                 JOIN wh_location w ON l.location = w.id
                 LEFT JOIN product p ON l.product=p.id
+                ${combo_join}
                 ${category > 0 ? `LEFT JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id=$3` : ''}
                 WHERE ${_where.text}
                 `
@@ -384,6 +438,7 @@ class WhReport extends Model {
                 sql_count = `SELECT COUNT(*) as total FROM wh_inventory_line l
             JOIN wh_location w ON l.location = w.id
             LEFT JOIN product p ON l.product=p.id
+            ${combo_join}
             ${category > 0 ? `LEFT JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id=$3` : ''}
             WHERE l.status=$1 AND l.qty_instock>0 AND ${_where.text} ${product > 0 ? ' AND l.product = $2': ''}`
             }
@@ -525,16 +580,16 @@ class WhReport extends Model {
      * Bao cao xuat nhap ton theo kho
      */
     async xnt(args){
-        let {warehouse, start, end, owner, category} = args;
+        let {warehouse, start, end, owner, category, combo} = args;
         if (!warehouse || !start || !end){
             return {
                 items: [], meta: {total: 0}
             }
         }
 
-        let pre = await this.instock_to_date(warehouse, start, owner, category);
-        let bet = await this.inventory_between(warehouse, start, end, owner, category);
-        let pending = await this.count_pending(warehouse, end, owner, category);
+        let pre = await this.instock_to_date(warehouse, start, owner, category, combo);
+        let bet = await this.inventory_between(warehouse, start, end, owner, category, combo);
+        let pending = await this.count_pending(warehouse, end, owner, category, combo);
 
         let result = {};
         for(let line of pre){

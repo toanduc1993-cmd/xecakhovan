@@ -11,6 +11,10 @@ block subheader
       |  &nbsp;
       model-select(v-model="domains.category", model="product.category", method="list", label="fullpath", placeholder="Chọn danh mục")
       |  &nbsp;
+      .col
+        el-select(v-model="domains.combo", placeholder="Phân loại combo", clearable="true")
+          el-option(value="1", label="Combo")
+          el-option(value="2", label="Thành phần Combo")
       .col 
         model-select(model="wh.storer", label="name", v-model="domains.storer", placeholder="Chủ hàng")
       .col
@@ -90,7 +94,7 @@ block script
         options: {
         },
         products: {},
-        domains: { warehouse: '', product: '', location: '', by_location: true},
+        domains: { warehouse: '', product: '', location: '', by_location: true, combo: ''},
         modelId: '#{modelId}',
       },
       mounted: function(){
