@@ -231,9 +231,27 @@ const commands = {
             }else{
                 throw new Error('Bad request')
             }
+
             if (actions.length > 0){
+                let order = rs.order;
+                let product_desc = rs.line.product_desc.split('\n').map(l => '- ' + l).join('\n');
                 return {
                     update: {
+                        message: `
+---
+
+${order.reference} - ${order.code}\nHàng: 
+${product_desc}
+
+**${order.receiver_phone} - ${order.receiver_name}**
+
+Địa chỉ lấy: ${order.pickup_address}
+
+Địa chỉ giao: ${order.drop_point_address}
+
+COD: ${order.cod_amount}
+
+${order.notes || ''}`,
                         props: {
                             attachments: [
                                 {
@@ -246,10 +264,7 @@ const commands = {
                 }
             }else{
                 return {
-                   update: {
-                        message: ephemeral_text,
-                        props: {}
-                    }
+                   ephemeral_text
                 }
             }
         } catch (error) {
