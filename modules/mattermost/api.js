@@ -241,10 +241,7 @@ const commands = {
                 const TPOrdeLine = db.getModel('tp.order.line');
                 const items = await TPOrdeLine.search([['tporder', '=', order.id]]);
                 let product_desc = items.map(l => `- ${l.product} SL: ${l.quantity}`).join('\n');
-
-                return {
-                    update: {
-                        message: `
+                let update_message = `
 ---
 
 ${order.reference} - ${order.code}\nHàng: 
@@ -252,13 +249,12 @@ ${product_desc}
 
 **${order.receiver_phone} - ${order.receiver_name}**
 
-Địa chỉ lấy: ${order.pickup_address}
-
-Địa chỉ giao: ${order.drop_point_address}
-
 COD: ${order.cod_amount}
 
-${order.notes || ''}`,
+${order.notes || ''}`
+                return {
+                    update: {
+                        message: update_message,
                         props: {
                             attachments: [
                                 {
@@ -267,10 +263,15 @@ ${order.notes || ''}`,
                                 }
                             ]
                         }
-                    }
+                    },
+                    ephemeral_text: 'Cập nhật thành công',
                 }
             }else{
                 return {
+                    update: {
+                        message: update_message,
+                        props: {}
+                    },
                    ephemeral_text
                 }
             }
