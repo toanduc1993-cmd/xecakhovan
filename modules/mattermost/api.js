@@ -235,13 +235,11 @@ const commands = {
             }else{
                 throw new Error('Bad request')
             }
-
-            if (actions.length > 0){
-                let order = rs.order;
-                const TPOrdeLine = db.getModel('tp.order.line');
-                const items = await TPOrdeLine.search([['tporder', '=', order.id]]);
-                let product_desc = items.map(l => `- ${l.product} SL: ${l.quantity}`).join('\n');
-                let update_message = `
+            let order = rs.order;
+                            const TPOrdeLine = db.getModel('tp.order.line');
+                            const items = await TPOrdeLine.search([['tporder', '=', order.id]]);
+                            let product_desc = items.map(l => `- ${l.product} SL: ${l.quantity}`).join('\n');
+                            let update_message = `
 ---
 
 ${order.reference} - ${order.code}\nHàng: 
@@ -251,14 +249,16 @@ ${product_desc}
 
 COD: ${order.cod_amount}
 
-${order.notes || ''}`
+${order.notes || ''}`;
+
+            if (actions.length > 0){
                 return {
                     update: {
                         message: update_message,
                         props: {
                             attachments: [
                                 {
-                                    text: 'Cập nhật vận đơn: ' + code,
+                                    text: `Cập nhật vận đơn: ${order.code}/${order.reference}`,
                                     actions
                                 }
                             ]
