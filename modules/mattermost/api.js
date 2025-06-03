@@ -18,10 +18,7 @@ async function listen(db){
                 if (driver && driver.mattermost_user_id){
                     const provider = await ServiceProvider.get_provider(provider_id || 'mattermost');
                     let msg = {
-                        message: `
-----
-
-Bạn đã được thêm vào chuyến #${trip.id}
+                        message: `Bạn đã được thêm vào chuyến #${trip.id}
 
 Thời gian đi: ${moment(trip.planned_date).format('DD/MM/YYYY')} - ${trip.planned_time || ''}
 
