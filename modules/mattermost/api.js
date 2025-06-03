@@ -23,7 +23,7 @@ async function listen(db){
 
 Bạn đã được thêm vào chuyến #${trip.id}
 
-Thời gian đi: ${moment(trip.planned_date).format('DD/MM/YYYY')} - ${trip.planned_time}
+Thời gian đi: ${moment(trip.planned_date).format('DD/MM/YYYY')} - ${trip.planned_time || ''}
 
 ${trip.notes}`,
                     }
@@ -37,8 +37,6 @@ ${trip.notes}`
                     const thread = await provider.send_direct(driver.mattermost_user_id, msg);
                     //for each line, send a message
                     for(let line of trip.lines){
-                        let text = "";
-                        let data = "";
                         let buttons = [];
                         if (line.status == TripLine.statuses.DRAFT.id){
                             buttons.push({
@@ -94,7 +92,7 @@ ${trip.notes}`
 ${line.order.reference} - ${line.order.code}\nHàng: 
 ${product_desc}
 
-***${line.order.receiver_phone} - ${line.order.receiver_name}***
+**${line.order.receiver_phone} - ${line.order.receiver_name}**
 
 Địa chỉ lấy: ${line.order.pickup_address}
 
@@ -118,7 +116,7 @@ ${line.order.notes || ''}`,
         }
 
         async function handle_trip_change(msg){
-            let locker = await db.lock('mm-tp-event:' + msg.event_id, 600000);
+            let locker = await db.lock('mm-tp-event:' + msg.event_id, 60000);
             try {
                 let trip = await Trip.read([['id', '=', msg.id]]);
                 if (trip && trip.length == 1){
@@ -142,7 +140,7 @@ ${line.order.notes || ''}`,
                 this.log.error({ error_msg: error.message }, 'mattermost handle trip change error');
                 throw error;
             } finally {
-                locker.unlock();
+                //locker.unlock();
             }
         }
         db.on('tp.trip:change', handle_trip_change);
@@ -191,10 +189,11 @@ const commands = {
             let rs;
             let actions = [];
             let ephemeral_text;
-            let code = rs.order.reference || rs.order.code;
+            let code;
 
             if (parseInt(status) == TripLine.statuses.PICKED.id){
                 rs = await Trip.pick(parseInt(id));
+                code = rs.order.reference || rs.order.code;
                 actions = [
                     {
                         "id": "delivered",
@@ -223,9 +222,11 @@ const commands = {
                 ]
             }else if (parseInt(status) == TripLine.statuses.DELIVERED.id){
                 rs = await Trip.deliver(parseInt(id));
+                code = rs.order.reference || rs.order.code;
                 ephemeral_text = code + ": Đã giao";  
             }else if (parseInt(status) == TripLine.statuses.DELIVERY_FAILED.id){
                 rs = await Trip.delivery_failed(parseInt(id));
+                code = rs.order.reference || rs.order.code;
                 ephemeral_text = code + ": Giao không thành công";
             }else{
                 throw new Error('Bad request')
@@ -271,13 +272,11 @@ var ctrl = {
                     return res.json(rs);
                 }
             } catch (error) {
-                //some error.                
+                return res.json({
+                    ephemeral_text: error.message
+                })              
             }
             res.json({
-                update: {
-                    "message": "Updated!",
-                    "props": {}
-                },
                 ephemeral_text: "ACK"
             })
         } catch (error) {
