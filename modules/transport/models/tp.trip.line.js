@@ -3,6 +3,12 @@ const DATATYPES = require('template-core').models.DATATYPES;
 const auth = require('../auth');
 const moment = require('moment');
 
+const FLOWS = [
+    {from: 1, to: 20},
+    {from: 20, to: 80},
+    {from: 20, to: 30},
+    {from: 20, to: 81},
+]
 class TpTripLine extends Model {
     constructor(db, trip) {
         super("tp_trip_line", {
@@ -22,6 +28,10 @@ class TpTripLine extends Model {
             DELIVERED: { id: 80, text: 'Đã giao' },
             DELIVERY_FAILED: { id: 81, text: 'Giao không thành công' },
         }
+    }
+
+    check_flow(from, to){
+        return FLOWS.find(f => f.from == from && f.to == to);
     }
 }
 
