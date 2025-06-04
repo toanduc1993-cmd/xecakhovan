@@ -246,19 +246,19 @@ const commands = {
                 line.status = status;
                 if (status == TripLine.statuses.PICKED.id) {
                     rs = await Trip.pick(parseInt(id));
-                    ephemeral_text = 'Cập nhật thành công: Đã lấy';
+                    ephemeral_text = `Cập nhật thành công ${rs.order.coed}: Đã lấy`;
                 } else if (status == TripLine.statuses.DELIVERED.id) {
                     rs = await Trip.deliver(parseInt(id));
-                    ephemeral_text = 'Cập nhật thành công: Đã giao';
+                    ephemeral_text = `Cập nhật thành công ${rs.order.coed}: Đã giao`;
                 } else if (status == TripLine.statuses.DELIVERY_FAILED.id) {
                     rs = await Trip.delivery_failed(parseInt(id));
-                    ephemeral_text = 'Cập nhật thành công: Giao không thành công';
+                    ephemeral_text = `Cập nhật thành công ${rs.order.coed}: Giao không thành công`;
                 } else {
                     throw new Error('Bad request')
                 }
                 text = `Cập nhật ${rs.order.code} - ${rs.order.reference}`;
             } else {
-                const TpOrder = db.getModel('tp.order');
+                const TpOrder = db.getModel('tp.order', { user: {admin: true, username: 'sys'} });
                 const order = await TpOrder.findById(line.tporder);
                 text = `Cập nhật ${order.code} - ${order.reference}`;
             }
