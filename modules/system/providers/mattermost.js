@@ -24,8 +24,13 @@ class Mattermost extends BaseProvider {
                 bot_id: '',
                 token: '',
                 integration_url: '',
+                webhook_token: '',
             }
         }
+    }
+
+    webhook_token(){
+        return this.opts.webhook_token;
     }
 
     integration_url(){

@@ -329,12 +329,24 @@ var ctrl = {
         const log = req.db.app.logger;
         try {
             //validate token for security
-            log.info({ body: req.body });
+            log.debug({ body: req.body }, 'mattermost webhook');
+            //validate token
+            const ServiceProvider = req.db.getModel('sys.service.provider');
+            const Settings = req.db.getModel('res.setting');
+            let provider_id = await Settings.readStr('sys.mattermost.provider');
+            const provider = await ServiceProvider.get_provider(provider_id || 'mattermost');
+            if (req.params.token != provider.webhook_token()){
+                return res.json({
+                    ephemeral_text: "Invalid token"
+                })
+            }
             try {
-                const cmd = req.body.context.cmd;
-                if (commands[cmd]) {
-                    let rs = await commands[cmd](req.db, req.body);
-                    return res.json(rs);
+                if (req.body.context){
+                    const cmd = req.body.context.cmd;
+                        if (commands[cmd]) {
+                        let rs = await commands[cmd](req.db, req.body);
+                        return res.json(rs);
+                    }
                 }
             } catch (error) {
                 return res.json({
