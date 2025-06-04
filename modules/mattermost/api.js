@@ -246,13 +246,13 @@ const commands = {
                 line.status = status;
                 if (status == TripLine.statuses.PICKED.id) {
                     rs = await Trip.pick(parseInt(id));
-                    ephemeral_text = `Cập nhật thành công ${rs.order.coed}: Đã lấy`;
+                    ephemeral_text = `Cập nhật thành công ${rs.order.code}: Đã lấy`;
                 } else if (status == TripLine.statuses.DELIVERED.id) {
                     rs = await Trip.deliver(parseInt(id));
-                    ephemeral_text = `Cập nhật thành công ${rs.order.coed}: Đã giao`;
+                    ephemeral_text = `Cập nhật thành công ${rs.order.code}: Đã giao`;
                 } else if (status == TripLine.statuses.DELIVERY_FAILED.id) {
                     rs = await Trip.delivery_failed(parseInt(id));
-                    ephemeral_text = `Cập nhật thành công ${rs.order.coed}: Giao không thành công`;
+                    ephemeral_text = `Cập nhật thành công ${rs.order.code}: Giao không thành công`;
                 } else {
                     throw new Error('Bad request')
                 }
