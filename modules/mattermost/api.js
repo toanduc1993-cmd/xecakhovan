@@ -64,7 +64,7 @@ ${trip.notes}`
                                 }
                             });
                             buttons.push({
-                                "id": "delivery_failed",
+                                "id": "deliveryfailed",
                                 "name": "Giao không thành công",
                                 "integration": {
                                     "url": provider.integration_url(),
@@ -232,7 +232,7 @@ const commands = {
                         }
                     },
                     {
-                        "id": "delivery_failed",
+                        "id": "deliveryfailed",
                         "name": "Giao không thành công",
                         "integration": {
                             "url": provider.integration_url(),
