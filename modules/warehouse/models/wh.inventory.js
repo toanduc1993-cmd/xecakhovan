@@ -1288,7 +1288,20 @@ class WhInventory extends Model {
             }
             //let unit = await Unit.findById(line.unit);
             //line.qty_approved = Unit.to_base_quantity(unit, line._approved);
+
+            //nếu user chọn số lô, thì phải kiểm tra và điều chỉnh thông tin theo
+            //số lô.
+            if (line.batch_id && line.batch_id != line.id){
+                let batch_line = await this.lines().first([['id', '=', line.batch_id]]);
+                if (!batch_line){
+                    throw new Error('Không tìm thấy số lô: ' + batch_id);
+                }
+                line.expired_date = batch_line.expired_date;
+                line.mfg_date = batch_line.mfg_date;
+                line.best_before_date = batch_line.best_before_date;
+            }
             if (qty_receiving == _line.qty_base){
+                line.batch_id = line.batch_id || _line.batch_id || line.id;
                 lines_new.push({
                     id: line.id, 
                     qty_approved: _line.qty_base,
@@ -1296,11 +1309,12 @@ class WhInventory extends Model {
                     product: _line.product,
                     location: line.location,
                     expired_date: line.expired_date,
+                    mfg_date: line.mfg_date,
                     best_before_date: line.best_before_date,
                     receive_date: line.receive_date || effective_date,
                     status: this.line_status.RECEIVED.id,
                     //Số lô tự sinh, bằng chính id của dòng đó
-                    batch_id: line.batch_id || _line.batch_id || line.id,
+                    batch_id: line.batch_id,
                 });
             }else if (qty_receiving < _line.qty_base){
                 let planned_unit = line.unit == _line.unit ? receiving_unit : await Unit.findById(_line.unit);
@@ -1329,6 +1343,7 @@ class WhInventory extends Model {
                 _new.status = this.line_status.RECEIVED.id;
                 _new.unit = line.unit;
                 _new.location = line.location;
+                _new.mfg_date = line.mfg_date;
                 _new.expired_date = line.expired_date;
                 _new.best_before_date = line.best_before_date;
                 _new.qty_box = qty_box_remain;
@@ -1350,6 +1365,12 @@ class WhInventory extends Model {
             for(let line of lines_new){
                 let r = await Lines.write(line, {_client});
                 line.id = r.id;
+                if (!line.batch_id){
+                    await Lines._write({
+                        id: r.id,
+                        batch_id: r.id
+                    }, {_client});
+                }
             }
             //new_lines status are new, do not need to save in history.
             for(let line of lines_update){
