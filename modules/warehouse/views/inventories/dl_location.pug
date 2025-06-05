@@ -139,7 +139,6 @@ script.
           }
         }
         qty = $fn.round(qty, 2);
-        console.log(allocated, this.quantity, qty)
         if (qty > this.quantity){
           return toastr.error('Vượt quá số lượng dự kiến');
         }
