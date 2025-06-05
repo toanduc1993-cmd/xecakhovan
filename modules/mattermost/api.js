@@ -51,8 +51,6 @@ ${trip.notes}`
                                 }
                             })
                         } else if (line.status == TripLine.statuses.PICKED.id) {
-                            text = "Đã giao";
-                            data = `set_tpline_status|${line.id}|${TripLine.statuses.DELIVERED.id}`;
                             buttons.push({
                                 "id": "delivered",
                                 "name": "Đã giao",
@@ -156,49 +154,6 @@ ${line.order.notes || ''}`);
 }
 async function init(app) {
     listen(app.db);
-}
-
-async function generate_actions(TripLine, status, order) {
-    let s = parseInt(status);
-    if (s == TripLine.statuses.PICKED.id) {
-        rs = await Trip.pick(parseInt(id));
-        code = rs.order.reference || rs.order.code;
-        actions = [
-            {
-                "id": "delivered",
-                "name": "Đã giao",
-                "integration": {
-                    "url": provider.integration_url(),
-                    "context": {
-                        cmd: 'set_tpline_status',
-                        id,
-                        status: TripLine.statuses.DELIVERED.id
-                    }
-                }
-            },
-            {
-                "id": "delivery_failed",
-                "name": "Giao không thành công",
-                "integration": {
-                    "url": provider.integration_url(),
-                    "context": {
-                        cmd: 'set_tpline_status',
-                        id,
-                        status: TripLine.statuses.DELIVERY_FAILED.id
-                    }
-                }
-            },
-        ]
-    } else if (parseInt(status) == TripLine.statuses.DELIVERED.id) {
-        rs = await Trip.deliver(parseInt(id));
-        code = rs.order.reference || rs.order.code;
-        ephemeral_text = code + ": Đã giao";
-    } else if (parseInt(status) == TripLine.statuses.DELIVERY_FAILED.id) {
-        rs = await Trip.delivery_failed(parseInt(id));
-        code = rs.order.reference || rs.order.code;
-        ephemeral_text = code + ": Giao không thành công";
-    }
-
 }
 
 const commands = {
