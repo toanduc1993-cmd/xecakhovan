@@ -33,6 +33,7 @@ const arr = {
     CUST_WRITE: {text: "Thêm khách hàng", id: "wh_customer"},
     CUST_VIEW: {text: "Xem khách hàng", id: "wh_customer_view"},
     VIEW_PRICE: {text: "Xem đơn giá nhập OEM", id: "wh_view_price_oem"},
+    COMBO_CREATE: {text: "Tạo combo", id: "wh_combo_create"},
 };
 
 module.exports = arr;

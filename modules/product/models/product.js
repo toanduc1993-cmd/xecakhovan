@@ -314,7 +314,7 @@ tsvector_update_trigger(tsv, 'public.vn', name);
         const Inventory = this.db.getModel('wh.inventory');
         const Unit = this.db.getModel('res.unit');
         for(let r of records){
-            if (options.include_base_unit){
+            if (options.include_base_unit || options.dropdown){
                 let unit = await this.units().search([['product', '=', r.id], ['unit.factor', '=', 1]], {includes: ['unit'], fields: ['unit.id', 'unit.display_name']});
                 if (unit.length){
                     r.base_unit = {

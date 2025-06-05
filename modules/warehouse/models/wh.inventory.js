@@ -16,6 +16,12 @@ class WhInventoryReturn extends Model{
     }
 }
 
+const {
+    INV_STATUSES,
+    INV_LINE_STATUSES,
+    INV_OPERATIONS
+} = require('./const');
+
 class WhInventory extends Model {
     constructor(db){
         super("wh_inventory", {
@@ -38,77 +44,9 @@ class WhInventory extends Model {
             meta: {datatype: DATATYPES.JSON, label: 'Meta'},
         }, db)
         
-        const warehouse = db.getModel('wh.warehouse');
-        this.statuses = {
-            DRAFT: {id: 1, text: "Mới", edit: true},
-            PROPOSAL: {id: 10, text: "_Proposal"},
-            SHIPPABLE: {id: 11, text: 'Chờ xuất kho', edit: true},
-            AWAIT_RECEIVE: {id: 12, text: 'Chờ nhập kho', edit: false}, //cho nhap kho combo, khong cho sua so luong.
-            IN_RECEIVING: {id: 20, text: "Nhập một phần", edit: true},
-            PARTLY_SHIPPED: {id: 21, text: "Xuất một phần", edit: true},
-            SHIPPED: {id: 22, text: "Đã xuất kho"},
-            COMPLETED: {id: 30, text: "Hoàn thành"},
-            CANCELLED: {id: 99, text: "Hủy"},
-        }
-        this.line_status = {
-            NEW: {id: 1, text: 'Mới'},
-            SHIPPABLE: {id: 11, text: 'Chờ xuất kho'},
-            SHIPPED: {id: 2, text: 'Đã xuất kho'},
-            RECEIVED: {id: 3, text: 'Đã nhận'},
-            PROPOSAL: {id: 9, text: 'Tạm giữ'},
-            CANCELED: {id: 8, text: 'Hủy'},
-        }
-        this.operations = {
-            RECEIVE: {
-                id: 1, text: "Nhập kho", key: 'receive', permission: auth.INV_INBOUND.id,
-                sequence: "wh.inventory.in",
-                states: [
-                    {source: [], action: "complete_in", action_text: "Hoàn thành"},
-                    {destination: [["type", "=", warehouse.Types.WAREHOUSE.id]]},
-                ],
-                types: [
-                    {id: 10, text: 'Nhập tồn kho'},
-                    {id: 11, text: 'Nhập điều chỉnh'},
-                    {id: 12, text: 'Nhập trả lại'},
-                    {id: 14, text: 'Nhập từ chủ hàng khác'},
-                    {id: 15, text: 'Nhập thành phẩm'},
-                    {id: 16, text: 'Nhập lại từ xuất mẫu/mượn'},
-                    {id: 17, text: 'Nhập hàng đổi'},
-                ]
-            },
-            SHIP: {
-                id: 2, text: "Xuất kho", key: 'ship', permission: auth.INV_OUTBOUND.id,
-                sequence: "wh.inventory.out",
-                states: [
-                    {source: [["type", "=", warehouse.Types.WAREHOUSE.id]], action: "complete_in_return", action_text: "Hoàn thành"},
-                    {destination: []},
-                ],
-                types: [
-                    {id: 20, text: 'Xuất bán'},
-                    {id: 21, text: 'Xuất điều chỉnh'},
-                    {id: 22, text: 'Xuất hủy'},
-                    {id: 23, text: 'Xuất trả lại'},
-                    {id: 24, text: 'Xuất đổi chủ hàng'},
-                    {id: 25, text: 'Xuất mẫu/mượn'},
-                    {id: 26, text: 'Xuất nguyên liệu'},
-                    {id: 27, text: 'Xuất đổi hàng'},
-                ]
-            },
-            INTERNAL: {
-                id: 5, key: 'internal', permission: auth.INV_INTERNAL_SHIP,
-                text: "Chuyển kho nội bộ",
-                sequence: "wh.inventory.seq",
-                states: [
-                    {source: [["type", "=", warehouse.Types.WAREHOUSE.id]], action: "to_transfer", action_text: "Xuất kho"},
-                    {destination: [["type", "=", warehouse.Types.WAREHOUSE.id]],}
-                ],
-                types: [
-                    {id: 50, text: 'Xuất điều chuyển nội bộ'},
-                    {id: 51, text: 'Sắp xếp kho'},
-                    {id: 52, text: 'Xuất đổi hàng'},
-                ]
-            },
-        }
+        this.statuses = INV_STATUSES;
+        this.line_status = INV_LINE_STATUSES;
+        this.operations = INV_OPERATIONS;
         this.fields.status.options = Object.values(this.statuses).filter(t => t.id != 10);
         this.fields.type.options = [].concat(this.operations.RECEIVE.types)
                                         .concat(this.operations.SHIP.types)
@@ -2073,6 +2011,7 @@ class WhInventory extends Model {
             if (inventories.meta.row_count > 0 || should_log){
                 this.db.log(this.user.username, inventories.meta.is_update ? 'cập nhật' : 'tạo mới', 'wh.inventory', data, inventories.id);
             }
+            inventories.code = data.code;
             return inventories;
         }catch(e){
             if (should_commit){
