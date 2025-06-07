@@ -196,6 +196,12 @@ const commands = {
             let ephemeral_text;
             let text;
             const line = await TripLine.findById(id);
+            //check them driver có ở trong chuyến không.
+            const trip = await Trip.findById(line.trip);
+            if (trip.driver != driver.id && trip.assistant != driver.id){
+                throw new Error('Bạn không phải là lái xe hoặc ship');
+            }
+
             const flow = TripLine.check_flow(line.status, status);
             if (flow) {
                 line.status = status;
