@@ -1,6 +1,7 @@
 const utils = require('../utils');
 const moment = require('moment');
 const EventEmitter = require('events');
+const crypto = require('crypto');
 
 const DATATYPES = {
     SERIAL: "serial",
@@ -890,6 +891,7 @@ class Model extends EventEmitter {
     _publish_change(result, args) {
         if (result.meta && result.meta.row_count > 0) {
             result.model = this.name;
+            result.event_id = crypto.randomUUID();
             this.db.publish('model:change', JSON.stringify(result))
         }
     }
