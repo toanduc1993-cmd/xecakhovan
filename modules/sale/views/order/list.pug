@@ -74,6 +74,7 @@ block main
                         th(v-show="setting.columns.expected_delivery !== false", is="sorting-cell", title="Giao hàng dự kiến", field="expected_delivery", @sorting="data.sort")
                         th Ngày xuất kho gần nhất
                         th YCXHĐ
+                        th Số hóa đơn
                         th(v-show="setting.columns.support !== false", is="sorting-cell", title="Phụ trách", field="support", @sorting="data.sort")
                         th(is="sorting-cell", title="Ngày tạo", field="created_at", @sorting="data.sort")
                         th Mã trả hàng
@@ -102,6 +103,7 @@ block main
                         td 
                           span.kt-font-danger
                             i(v-if="item.invoice_required").fa.fa-check
+                        td {{item.billing_notes}}
                         td(v-show="setting.columns.cod_collected !== false") {{item.support_name}}
                         td {{item.created_at | datetime}}
                         td 
