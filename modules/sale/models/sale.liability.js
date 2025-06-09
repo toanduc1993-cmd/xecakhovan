@@ -51,6 +51,51 @@ class SaleLiability extends Model {
             }
         })
     }
+
+    /**
+     * Dùng tiền đã đặt cọc để thanh toán cho 1 phiếu công nợ
+     * @param {*} lia 
+     * @returns 
+     */
+    async pay_from_prepaid(lia){
+        this.log.info({id: lia.id, code: lia.code}, 'pay_from_prepaid');
+        const Payment = this.db.getModel('lia.customer.payment_detail', this.context); 
+        const Order = this.db.getModel('sale.order', this.context);
+        let lia_amount = lia.amount - lia.collected_amount;
+        const order = await Order.findById(lia.sale_order);
+        let prepaid = await Payment.get_prepaid(order.id);
+        let _client = await this.pool.connect();
+        try {
+            await _client.query("BEGIN");
+            for(let p of prepaid){
+                if (lia_amount < p.amount){
+                    await this._increase_payment(_client, lia.id, lia_amount);
+                    await Payment.write({id: p.id, amount: p.amount - lia_amount}, {_client});
+                    await Payment.write({
+                        order_id: order.id,
+                        sale_liability: lia.id,
+                        amount: lia_amount,
+                        reference: order.code,
+                        payment: p.payment,
+                        notes: 'Thanh toán từ còn tài khoản',
+                    }, {_client});
+                    break;
+                }else{
+                    await this._increase_payment(_client, lia.id, p.amount);
+                    await Payment.write({id: p.id, sale_liability: lia.id}, {_client});
+                    lia_amount -= p.amount;
+                    if (lia_amount <= 0){
+                        break;
+                    }
+                }
+            }
+            await _client.query("COMMIT");  
+        } catch (error) {
+            await _client.query("ROLLBACK");  
+        }
+        _client.release();
+        return lia;
+    }
     
     async count_created(order){
         let sql = `SELECT line.id, COALESCE(SUM(lia.quantity), 0) as quantity, line.quantity as qty_max

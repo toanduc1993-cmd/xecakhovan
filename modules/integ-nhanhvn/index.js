@@ -86,8 +86,8 @@ root.router.post("/:id/webhook", async function(req, res, next){
         }
         res.send("OK")
     } catch (error) {
-        req.core.logger.error({stack: error.stack}, error.message);
-        res.status(400).send('ERR');
+        req.core.logger.error({stack: error.stack, category: 'integ-nhanhvn.error'}, error.message);
+        res.status(400).send('ERR: ' + error.message);
     }
 })
 root.router.use(core.auth.authenticated);

@@ -52,6 +52,7 @@ block main
                         th ID
                         th(is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
                         th(is="sorting-cell", title="Tên", field="name", @sorting="data.sort")
+                        th Số điện thoại
                         th(is="sorting-cell", title="Email", field="email", @sorting="data.sort")
                         th(is="sorting-cell", title="Địa chỉ", field="address", @sorting="data.sort")
                         th(is="sorting-cell", title="Ghi chú", field="notes", @sorting="data.sort")
@@ -65,6 +66,7 @@ block main
                         td(@click="edit(item)").cursor-pointer {{item.id}}
                         td(@click="edit(item)").cursor-pointer {{item.code}}
                         td(@click="edit(item)").cursor-pointer {{item.name}}
+                        td(@click="edit(item)").cursor-pointer {{item.contact_number}}
                         td(@click="edit(item)").cursor-pointer {{item.email}}
                         td(@click="edit(item)").cursor-pointer 
                           span(v-if="item.address") {{[item.address_line1, item.address_ward, item.address_district,item.address_province].join(', ')}}

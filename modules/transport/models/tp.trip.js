@@ -104,7 +104,8 @@ class TpTrip extends Model {
         if (check_inventory){
             //2 = da xuat kho
             //khong kiem tra doi voi don nhap kho.
-            let unissued = await TpOrderLine.count([['tporder', '=', line.tporder], ['inv.operation', '<>', 1], ['l.status', '<>', 2]], {
+            let unissued = await TpOrderLine.count([
+                    ['tporder', '=', line.tporder], ['inv.operation', '<>', 1], ['l.status', 'IN', [1,9,11]]], {
                 joins: [
                     {to: 'tp.order.wh', by: 'id', column: 'torder_line', as: 'wh'},
                     {to: 'wh.inventory.line', by: 'wh.inventory_line', column: 'id', as: 'l'},

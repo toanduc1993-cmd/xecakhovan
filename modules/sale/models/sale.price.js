@@ -132,10 +132,8 @@ class SalePrice extends Model {
         }
         if (opts.q){
             domains.push('|');
-            domains.push('|');
             domains.push(['product.code', 'ILIKE', opts.q]);
             domains.push(['product.tsv', 'tsplain', opts.q]);
-            domains.push(['product.name', 'ILIKE', opts.q]);
         }
         let values = [sale_price];
         let _where = this.db.utils.evalPrefix(domains, values);
@@ -147,8 +145,7 @@ class SalePrice extends Model {
         LEFT JOIN sale_price_item AS p ON product.id = p.product AND p.sale_price = $1
         WHERE ${_where.text}
         ${sp.opt_exclusive == OptExclusive.DISALLOW ? 'AND p.sale_price IS NOT NULL' : ''}
-        AND salable = true
-        ORDER BY product.id DESC`
+        AND salable = true`
         if (opts.limit > 0) {
             _where.values.push(opts.limit || 20);
             sql += ' LIMIT $' + _where.values.length

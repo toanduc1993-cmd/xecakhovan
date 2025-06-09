@@ -125,6 +125,11 @@ class TpOrder extends Model {
     }
     async _update_status(id, pre, target, info){
         let order = await this.findById(id);
+        //Jira LILOG-125
+        if (target == this.statuses.READY.id && !order.carrier){
+            this.log.info({id, pre, target}, "Chuyen trang thai ma chua chon don vi van chuyen");
+            throw new Error('Chưa chọn đơn vị vận chuyển');
+        }
         //this status checking is not 100% guaranted
         if ((Array.isArray(pre) && pre.includes(order.status)) ||
             order.status == pre) {

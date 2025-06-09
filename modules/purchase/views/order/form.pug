@@ -376,7 +376,7 @@ block script
         cleave(v-model.number="item.quantity", vnstyle="true", numeral="true").text-right
       td.editable
         model-select(model="product", v-model="item.unit", :domains="item.product", 
-        @change="unit_change", method="get_units", label="name")
+        @change="unit_change", method="get_units", label="display_name")
       td.text-right {{$fn.format.money(item.product_cogs)}}
       td.editable
         cleave(v-model.number="item.price", vnstyle="true", numeral="true").text-right

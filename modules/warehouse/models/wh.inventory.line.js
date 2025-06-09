@@ -22,6 +22,13 @@ const status_map = {
 }
 var issue_codes = {};
 
+/**
+ *   CREATE INDEX idx_wh_inventory_line_inventory ON public.wh_inventory_line USING btree (inventory)
+     CREATE INDEX idx_wh_inventory_line_search_1 ON public.wh_inventory_line USING btree (location, receive_date, product, status)
+     CREATE INDEX idx_wh_inventory_line_search_3 ON public.wh_inventory_line USING btree (loc_from, ship_date, product, status)
+ *   create index wh_inventory_line_oid on wh_inventory_line(order_line_id);
+ */
+
 class WhInventoryLine extends Model {
     constructor(db){
         super("wh_inventory_line", {

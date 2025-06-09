@@ -23,6 +23,13 @@ const root = {
                                 id: liabilities.id,
                                 effective_date: ef.ship_date
                             });
+                            Liability.log.info({
+                                id: liabilities.id,
+                                effective_date: ef.ship_date
+                            }, 'Effective date set');
+                            //Nếu còn tiền cọc thì thanh toán luôn.
+                            await Liability.pay_from_prepaid(liabilities);
+
                             //set issued quantity
                             let created = await Liability.count_created(liabilities.sale_order);
                             let pending = created.find(l => l.qty_max > l.quantity);

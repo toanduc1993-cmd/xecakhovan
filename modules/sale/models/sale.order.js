@@ -253,15 +253,9 @@ class SaleOrder extends Model {
     async check_availability(order_id, owner, product_ids){
         let rs = {};
         const sql = `SELECT 
-        l.product, SUM(l.qty_base) AS qty_base, SUM(COALESCE(invl.qty_base, 0)) as issued
+        l.product, SUM(l.qty_base) AS qty_base, ARRAY_AGG(l.id) as ids
         FROM sale_order_line AS l
         LEFT JOIN sale_order AS o ON l.order_id = o.id
-        LEFT JOIN (
-           SELECT SUM(qty_base) as qty_base, order_line_id FROM wh_inventory_line t0
-           JOIN wh_inventory t1 ON t0.inventory = t1.id AND t1.operation = 2
-           WHERE t0.status IN (2,3)
-           GROUP BY order_line_id
-        ) invl ON invl.order_line_id = l.id 
         WHERE l.order_id <> $1 AND l.product = ANY($2) AND o.status > 1 AND o.status <> 31 AND o.status <= $3
         AND o.owner = $4
         GROUP BY l.product`;
@@ -269,6 +263,17 @@ class SaleOrder extends Model {
         let pendings = await this.pool.query({
             text: sql,
             values: [order_id, product_ids, status.ISSUED_PARTLY, owner]
+        });
+        let line_ids = [];
+        for(let row of pendings.rows){
+            line_ids = line_ids.concat(row.ids);
+        }
+        let issued = await this.pool.query({
+            text: `SELECT t0.product, SUM(qty_base) as qty_base FROM wh_inventory_line t0
+           JOIN wh_inventory t1 ON t0.inventory = t1.id AND t1.operation = 2
+           WHERE t1.owner = $1 AND t0.status IN (2,3) AND t0.product = ANY($2) and t0.order_line_id = ANY($3)
+           GROUP BY t0.product`,
+           values: [owner, product_ids, line_ids]
         });
         const sql_instock = `SELECT i.product, SUM(i.qty_instock) as quantity 
         FROM wh_inventory_line i
@@ -278,9 +283,11 @@ class SaleOrder extends Model {
             text: sql_instock,
             values: [product_ids, owner]
         });
+        
         for(let p of pendings.rows){
+            let issue = issued.rows.find(i => i.product == p.product);
             rs[p.product] = {
-                pending: p.qty_base - p.issued,
+                pending: p.qty_base - (issue ? issue.qty_base : 0),
                 instock: 0,
                 pending_detail: null,
                 instock_data: null,
@@ -644,6 +651,10 @@ class SaleOrder extends Model {
             if(!product.salable){
                 throw new Error(`Sản phẩm ${product.code}.${product.name} không được phép bán`);
             }
+            let unit = await Product.check_unit(line.product, line.unit);
+            if (!unit){
+                throw new Error(`Sản phẩm ${product.code}.${product.name} chọn sai đơn vị tính`);
+            }
         }
         let current_lines = [];
         
@@ -678,6 +689,7 @@ class SaleOrder extends Model {
             data.payment_status = payment_status.AWAIT;
             data.support = data.support || this.user.party_id;
             data.invoice_issued = false;
+            data.invoice_required = !!data.invoice_required;
         }
         //kiem tra bang gia
         if (options._allow_expired_sale_price !== true){
@@ -1331,7 +1343,7 @@ class SaleOrder extends Model {
                     });
                 }
             }
-            //kiem tra xem đơn này còn đặt cọc không.
+            
             let lia = await Liability.write({
                 owner: order.owner,
                 notes: '',
@@ -1339,30 +1351,32 @@ class SaleOrder extends Model {
                 inventory: inv.id,
                 lines,
             }, {_client});
-            let lia_amount = Liability._calc_cost(lines);
 
-            let prepaid = await Payment.get_prepaid(order.id);
-            for(let p of prepaid){
-                if (lia_amount < p.amount){
-                    await Liability._increase_payment(_client, lia.id, lia_amount);
-                    await Payment.write({id: p.id, amount: p.amount - lia_amount}, {_client});
-                    await Payment.write({
-                        order_id: order.id,
-                        sale_liability: lia.id,
-                        amount: lia_amount,
-                        reference: order.code,
-                        payment: p.payment,
-                    }, {_client});
-                    break;
-                }else{
-                    await Liability._increase_payment(_client, lia.id, p.amount);
-                    await Payment.write({id: p.id, sale_liability: lia.id}, {_client});
-                    lia_amount -= p.amount;
-                    if (lia_amount <= 0){
-                        break;
-                    }
-                }
-            }
+            //Mới yêu cầu xuất kho, chưa xuất kho nên không thể thanh toán.
+            
+            //let lia_amount = Liability._calc_cost(lines);
+            // let prepaid = await Payment.get_prepaid(order.id);
+            // for(let p of prepaid){
+            //     if (lia_amount < p.amount){
+            //         await Liability._increase_payment(_client, lia.id, lia_amount);
+            //         await Payment.write({id: p.id, amount: p.amount - lia_amount}, {_client});
+            //         await Payment.write({
+            //             order_id: order.id,
+            //             sale_liability: lia.id,
+            //             amount: lia_amount,
+            //             reference: order.code,
+            //             payment: p.payment,
+            //         }, {_client});
+            //         break;
+            //     }else{
+            //         await Liability._increase_payment(_client, lia.id, p.amount);
+            //         await Payment.write({id: p.id, sale_liability: lia.id}, {_client});
+            //         lia_amount -= p.amount;
+            //         if (lia_amount <= 0){
+            //             break;
+            //         }
+            //     }
+            // }
             //để chuyển phần cọc thừa vào tài khoản thì cần tăng value nên
             //và xóa giá trị thừa của phần cọc.
 

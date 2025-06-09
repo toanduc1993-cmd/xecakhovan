@@ -519,7 +519,7 @@ block script
             return prev + item.product_weight * quantity;
           }, 0);
           return this.model.lines_readonly.reduce((prev, item) => {
-            return prev + item.product_weight * item.quantity;
+            return prev + item.product_weight * item.qty_base;
           }, c)
         }
       },
@@ -645,13 +645,13 @@ block script
             return toastr.error('Đơn hàng không chỉnh sửa. Không thể thêm sản phẩm');
           }
           var vm = this;
-          this.execute('product', 'search', [[['barcode', '=', code]], {limit: 1}]).then(res => {
-            if (res.body.ok && res.body.result[0]){
-              var product = res.body.result[0];
+          this.execute('product', 'find_by_barcode', [code]).then(res => {
+            if (res.body.ok && res.body.result){
+              var product = res.body.result;
               var added = false;
               for(var i=0; i<vm.model.lines.length; i++){
                 var line = vm.model.lines[i];
-                if (line.product == product.id && line.status == 1){
+                if (line.product == product.id && line.unit == product.unit && line.status == 1){
                   line.quantity += qty;
                   added = true;
                   break;
@@ -663,7 +663,7 @@ block script
                   product_name: product.name, 
                   product_code: product.code, 
                   price: product.list_price, 
-                  unit: product.default_uom,
+                  unit: product.unit,
                   quantity: qty,
                   selected: false, 
                   status: 1

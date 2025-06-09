@@ -1,14 +1,13 @@
 - var asideEnabled = false;
 - 
   var subheaderEnabled = true;
-  var page_title = moduleName + ' - ' + app.name;
 block vars
 doctype html
 html(lang='en')
   // begin::Head
   head
     meta(charset='utf-8')
-    title #{title || moduleName} | #{page_title}
+    title #{[title, moduleName].filter(i => !!i).join(" - ")} - #{app.name}
     meta(name='description', content='Page with empty content')
     meta(name='viewport', content='width=device-width, initial-scale=1, shrink-to-fit=no')
     // begin::Fonts

@@ -1,0 +1,154 @@
+extends /layout 
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      button.btn.btn-label-success.btn-bold(@click="create")
+        | Thêm
+      search-box(model="product.units", v-model="domains", :search-fields="search_fields", ref="searchbox")
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="_export")
+                  i.kt-nav__link-icon.flaticon2-download-symbol
+                  span.kt-nav__link-text Export
+              li.kt-nav__item
+                a.kt-nav__link(href='?import=true')
+                  i.kt-nav__link-icon.flaticon2-layers-1
+                  span.kt-nav__link-text Import
+              li.kt-nav__separator
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="remove")
+                  i.kt-nav__link-icon.flaticon2-trash
+                  span.kt-nav__link-text Delete
+
+block main
+  .row
+    .col-md-12
+      .kt-portlet#table_main
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title #{title}
+          
+        .kt-portlet__body.kt-portlet__body--fit
+          .kt-section
+            .kt-section__content.my-datatable
+              datasource(:model="modelId", ref="vehicles", :domains="domains", :options="options")
+                template(v-slot:default="data")
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th(width="50px")
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
+                            span
+                        th Sản phẩm
+                        th Đơn vị tính
+                        th Mã vạch
+                    tbody
+                      tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                        td 
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="item.selected")
+                            span
+                        td(@click="edit(item)").cursor-pointer {{item.product_code}}.{{item.product_name}}
+                        td(@click="edit(item)").cursor-pointer {{item.unit_display_name}}
+                        td(@click="edit(item)").cursor-pointer {{item.barcode}}
+  
+  el-dialog(:visible.sync="fdialog.visible", :title="fdialog.title")
+    .kt-form
+      .form-group.row
+        label.col-2.col-form-label Sản phẩm
+        .col-10
+          model-search(model='product', label="display_name", v-model="fdialog.form.product", :disabled="fdialog.edit")
+      .form-group.row
+        label.col-2.col-form-label Đơn vị tính
+        .col-10
+          model-select(v-model="fdialog.form.unit", model="res.unit", label="display_name", :readonly="fdialog.edit")
+      .form-group.row
+        label.col-2.col-form-label Barcode
+        .col-10
+          input.form-control(type="text", v-model="fdialog.form.barcode")
+    span(slot="footer")
+      button.btn.btn-secondary(@click="fdialog.visible=false") Đóng
+      |  
+      button.btn.btn-primary(@click="save") Ok
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  include /components/searchBox
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        fdialog: {visible: false, title:"Thêm đơn vị tính cho sản phẩm", form: {}},
+        options: {
+          includes: ['product', 'unit'],
+          fields: ['*', 'product.code', 'product.name', 'unit.display_name', 'product.barcode']
+        },
+        domains: [],
+        search_fields: ['product.code', 'product.name'],
+        modelId: 'product.units',
+        filters: {q: ""},
+      },
+      methods: {
+        create: function(){
+          this.fdialog.edit = false;
+          this.fdialog.title = "Thêm đơn vị tính cho sản phẩm";
+          this.fdialog.form = { product: 0, unit: 0, barcode: '' };
+          this.fdialog.visible = true;
+        },
+        save: function(){
+          if (this.busy) return;
+          this.busy = true;
+          var vm = this;
+          this.$refs.vehicles.save(this.fdialog.form, (err, result) => {
+            this.busy = false;
+            if (!err){
+              vm.fdialog.visible = false;
+              vm.search();
+            }
+          })
+        },
+        edit: function(item){
+          this.fdialog.title = "Cập nhật thông tin";
+          this.fdialog.edit = true;
+          this.fdialog.form = {product: item.product, unit: item.unit, barcode: item.barcode, id: true};
+          this.fdialog.visible = true;
+        },
+        _export: function(){
+          this.$refs.vehicles.export();
+        },
+        remove: function(){
+          let selected = this.$refs.vehicles.selected().map(i => {
+            return {product: i.product, unit: i.unit}
+          });
+          this.$execute(this.modelId, 'delete_list', [selected], {confirm: {}}).then(res => {
+            if (res == undefined){
+              return;
+            }
+            if (res.body.ok){
+              toastr.success('Đã xóa: ' + res.body.result.count);
+              this.search();
+            }else{
+              toastr.error('Thất bại');
+            }
+          }).catch(e => {
+            console.log(e);
+            toastr.error('Thất bại');
+          })
+        },
+        search: function(){
+          this.$refs.vehicles.read();
+        },
+      }
+    });

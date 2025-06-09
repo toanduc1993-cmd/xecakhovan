@@ -1238,8 +1238,21 @@ class WhInventory extends Model {
             if (!line.location){
                 throw new Error('Chưa chọn vị trí trong kho');
             }
+            let receiving_unit = await Unit.findById(line.unit);
+            let qty_receiving = 0;
+            let _line = await this.lines().findById(line.id, {
+                includes: ['product'],
+                fields: ['*', 'product.name', 'product.code', 'product.inv_receivable'],
+                _get_oem_price: true,
+            });
             if (line._approved === undefined || line._approved == '' || line._approved == null){
                 line._approved = line.quantity;
+                qty_receiving = _line.qty_base;
+            } else {
+                qty_receiving = Unit.to_base_quantity(receiving_unit, line._approved);
+                if (qty_receiving > _line.qty_base){
+                    throw new Error('Không thể nhập quá số lượng dự kiến');
+                }
             }
             if (line._approved <= 0 || isNaN(line._approved)){
                 throw new Error('Không thể chọn số lượng nhỏ hơn hoặc bằng 0');
@@ -1248,11 +1261,6 @@ class WhInventory extends Model {
             if (location.warehouse != inv.destination){
                 throw new Error('Vị trí không hợp lệ');
             }
-            let _line = await this.lines().findById(line.id, {
-                includes: ['product'],
-                fields: ['*', 'product.name', 'product.code', 'product.inv_receivable'],
-                _get_oem_price: true,
-            });
             history.info.lines.push({id: line.id, product: _line.product_name,  quantity: line._approved});
             if (_line.inventory != id){
                 throw new Error('Invalid operation data');
@@ -1268,11 +1276,6 @@ class WhInventory extends Model {
             if(!_line.product_inv_receivable && inv.operation !== this.operations.INTERNAL.id){
                 throw new Error(`Sản phẩm ${_line.product_code}.${_line.product_name} không được phép nhập kho`);
             }
-            let receiving_unit = await Unit.findById(line.unit);
-            let qty_receiving = Unit.to_base_quantity(receiving_unit, line._approved);
-            if (qty_receiving > _line.qty_base){
-                throw new Error('Không thể nhập quá số lượng dự kiến');
-            }
             //truong hop la phieu xuat kho, khong the nhan truoc khi ship;
             if (inv.operation == this.operations.SHIP.id || inv.operation == this.operations.INTERNAL.id){
                 if (_line.status != this.line_status.SHIPPED.id){
@@ -1285,7 +1288,20 @@ class WhInventory extends Model {
             }
             //let unit = await Unit.findById(line.unit);
             //line.qty_approved = Unit.to_base_quantity(unit, line._approved);
+
+            //nếu user chọn số lô, thì phải kiểm tra và điều chỉnh thông tin theo
+            //số lô.
+            if (line.batch_id && line.batch_id != line.id){
+                let batch_line = await this.lines().first([['id', '=', line.batch_id]]);
+                if (!batch_line){
+                    throw new Error('Không tìm thấy số lô: ' + batch_id);
+                }
+                line.expired_date = batch_line.expired_date;
+                line.mfg_date = batch_line.mfg_date;
+                line.best_before_date = batch_line.best_before_date;
+            }
             if (qty_receiving == _line.qty_base){
+                line.batch_id = line.batch_id || _line.batch_id || line.id;
                 lines_new.push({
                     id: line.id, 
                     qty_approved: _line.qty_base,
@@ -1293,11 +1309,12 @@ class WhInventory extends Model {
                     product: _line.product,
                     location: line.location,
                     expired_date: line.expired_date,
+                    mfg_date: line.mfg_date,
                     best_before_date: line.best_before_date,
                     receive_date: line.receive_date || effective_date,
                     status: this.line_status.RECEIVED.id,
                     //Số lô tự sinh, bằng chính id của dòng đó
-                    batch_id: line.batch_id || _line.batch_id || line.id,
+                    batch_id: line.batch_id,
                 });
             }else if (qty_receiving < _line.qty_base){
                 let planned_unit = line.unit == _line.unit ? receiving_unit : await Unit.findById(_line.unit);
@@ -1326,6 +1343,7 @@ class WhInventory extends Model {
                 _new.status = this.line_status.RECEIVED.id;
                 _new.unit = line.unit;
                 _new.location = line.location;
+                _new.mfg_date = line.mfg_date;
                 _new.expired_date = line.expired_date;
                 _new.best_before_date = line.best_before_date;
                 _new.qty_box = qty_box_remain;
@@ -1345,12 +1363,18 @@ class WhInventory extends Model {
             //update all or none
             await _client.query("BEGIN");
             for(let line of lines_new){
-                let r = await this.lines().write(line, {_client});
+                let r = await Lines.write(line, {_client});
                 line.id = r.id;
+                if (!line.batch_id){
+                    await Lines._write({
+                        id: r.id,
+                        batch_id: r.id
+                    }, {_client});
+                }
             }
             //new_lines status are new, do not need to save in history.
             for(let line of lines_update){
-                await this.lines().write(line, {_client});
+                await Lines.write(line, {_client});
             }
             await this._update_status(inv, {_client});
             await History.write(history, {_client});
@@ -2073,7 +2097,28 @@ class WhInventory extends Model {
         for(let s of Object.values(this.statuses)){
             map[s.id] = s;
         }
+        const OrderInv = this.db.getModel("sale.order.return.inventory", this.context);
+        const OrderReturn = this.db.getModel("sale.order.return", this.context);
         for(let row of rows){
+            if (!row.meta){
+                row.meta = {};
+            }
+            //nhập trả lại
+            if (row.type == 12 && (!row.meta || !row.meta.sale_order_return)){
+                let map = await OrderInv.first([['inventory', '=', row.id]]);
+                if (map){
+                    let order = await OrderReturn.findById(map.id);
+                    
+                    row.meta.sale_order_return = {
+                        id: order.id,
+                        code: order.code
+                    }
+                    this._write({
+                        id: row.id,
+                        meta: row.meta
+                    }).catch(e => {});
+                }
+            }
             row.status_text = map[row.status] ? map[row.status].text : '-';
         }
         return rows;
@@ -2314,7 +2359,7 @@ class WhInventory extends Model {
                 for(let line of items){
                     if (line.shipped_from && line.shipped_from.length > 0){
                         for(let loc of line.shipped_from){
-                            let key = `${line.product}-${line.unit_id}-${line.issue_code}-${loc.expired_date}`;
+                            let key = `${line.product}-${line.unit_id}-${line.issue_code}-${loc.expired_date}-${line.price}`;
                             if (!map[key]){
                                 map[key] = Object.assign({}, line, {     
                                     source_expired_date: loc.expired_date,
@@ -2329,7 +2374,7 @@ class WhInventory extends Model {
                             }
                         }
                     }else{
-                        let key = `${line.product}-${line.unit_id}-${line.issue_code}`;
+                        let key = `${line.product}-${line.unit_id}-${line.issue_code}-${line.price}`;
                         if (!map[key]){
                             map[key] = Object.assign({}, line, {     
                                 source_expired_date: '',

@@ -64,6 +64,7 @@ class Product extends Model {
     async init(){
         await super.init();
         await this.pool.query('CREATE INDEX product_tsidx ON product USING GIN (tsv)');
+        await this.pool.query('create index product_code_trgm on product using gin (code gin_trgm_ops);');
         await this.pool.query(`CREATE TRIGGER product_tsv_update BEFORE INSERT OR UPDATE
         ON product FOR EACH ROW EXECUTE PROCEDURE
         tsvector_update_trigger(tsv, 'pg_catalog.simple', name);`);
@@ -108,7 +109,8 @@ tsvector_update_trigger(tsv, 'public.vn', name);
             from_codes: true,
             delete: auth.DELETE.id,
             get_units: true,
-            write: auth.MANAGE.id
+            write: auth.MANAGE.id,
+            find_by_barcode: true,
         }
     }
 
@@ -175,6 +177,10 @@ tsvector_update_trigger(tsv, 'public.vn', name);
         if (args.units){
             const Unit = await this.units();
             args.units = args.units.filter(u => !!u);
+            //bắt buộc cho đơn vị mặc định vào danh sách unit đóng gói.
+            if (args.default_uom && !args.units.includes(args.default_uom)){
+                args.units.push(args.default_uom);
+            }
             let current_units = await Unit.search([['product', '=', rs.id]]);
             for(let unit of current_units){
                 if (!args.units.find(u => u == unit.unit)){
@@ -208,6 +214,12 @@ tsvector_update_trigger(tsv, 'public.vn', name);
                 precision: u.unit_precision,
             };
         })
+    }
+    async check_unit(product, unit){
+        if (!product || !unit){
+            return false;
+        }
+        return this.units().first([['product', '=', product], ['unit', '=', unit]]);
     }
 
     async get_base_unit(product){
@@ -372,6 +384,25 @@ tsvector_update_trigger(tsv, 'public.vn', name);
         return result;
     }
     
+    async find_by_barcode(code){
+        const Units = this.db.getModel('product.units');
+        const unit = await Units.first([['barcode', '=', code]]);
+        let product;
+        if (unit){
+            product = await this.findById(unit.product);
+            product.unit = unit.unit;
+        }else{
+            let codes = code.split('-');
+            if (codes.length > 1 && !isNaN(codes[1])){
+                product = await this.first([['barcode', '=', codes[0]]]);
+                product.unit = parseInt(codes[1]);
+            }else{
+                product = await this.first([['barcode', '=', codes[0]]]);
+                product.unit = product.default_uom;
+            }
+        }
+        return product;
+    }
 
     importable_fields(){
         let fields = super.importable_fields();

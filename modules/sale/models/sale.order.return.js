@@ -499,6 +499,12 @@ class SaleOrderReturn extends Model {
                 },
                 operation: Inventory.operations.RECEIVE.id,
                 planned_date: real_order.expected_delivery,
+                meta: {
+                    sale_order_return: {
+                        id,
+                        code: order.code
+                    }
+                }
             }, { _client });
 
             await OrderInv.write({ id, inventory: inv.id }, { _client });
