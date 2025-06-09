@@ -162,7 +162,7 @@ script.
     },
     data: function(){
       return {
-        item: Object.assign({edit: true, products: []}, this.value),
+        item: Object.assign({edit: true, products: [], _status: {}}, this.value),
         index: this.index,
         filter: Object.assign({
           product_display_name: '',
