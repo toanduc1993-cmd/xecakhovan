@@ -921,8 +921,11 @@ class SaleOrder extends Model {
         const Parent = this.db.getModel('sale.order.parent');
         const Receivable = this.db.getModel('sale.receivable');
         const PaymentDetail = this.db.getModel('lia.customer.payment_detail');
+        const Customer = this.db.getModel('wh.customer');
         for(let i=0; i<records.length; i++){
             let record = records[i];
+            const customer = await Customer.findById(record.customer);
+            record.customer_tax_code = customer.tax_code;
             record._editable = status._properties[record.status].update;
             record._skip_promotion = record.promotion_status == SaleOrder.PROMOTION_MANUAL;
            
