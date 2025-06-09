@@ -714,13 +714,17 @@ block script
               id: this.model.id,
             }]).then(res => {
               if (res.body.ok){
-                that.model.lines.push(res.body.result.value);
+                let new_line = res.body.result.value;
+                new_line.edit = true;
+                that.model.lines.push(new_line);
               }else{
                 toastr.error(res.body.message);
               }
             }).catch(res => {
               toastr.error(res.body.message);
             })
+          }else{
+            that.model.lines.push(line);
           }
         },
         line_delete(){

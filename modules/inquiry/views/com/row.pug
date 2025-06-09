@@ -82,7 +82,7 @@ script(type="text/x-template", id="tpl-inquiry-line")
           i.la.la-edit
         button(class="btn btn-sm btn-clean btn-icon btn-icon-md", :disabled="!editable_special", @click="add_product()", title="Thêm sản phẩm")
           i.la.la-plus
-        button(class="btn btn-sm btn-clean btn-icon btn-icon-md", :disabled="!editable", @click="remove()", title="Xóa")
+        button(class="btn btn-sm btn-clean btn-icon btn-icon-md", :disabled="!editable", @click="remove()", title="Xóa dòng")
           i.la.la-trash
     tr(v-for="(product, idx) in item.products", v-show="is_show(product)", :class="product_color(product)")
       td()
@@ -162,7 +162,7 @@ script.
     },
     data: function(){
       return {
-        item: Object.assign({edit: true, products: [], _status: {}}, this.value),
+        item: Object.assign({edit: true, products: [], _status: {edit: true}}, this.value),
         index: this.index,
         filter: Object.assign({
           product_display_name: '',
@@ -343,7 +343,8 @@ script.
         let p = this.item.products[idx];
         this.$delete(this.item.products, idx)
         this.changed();
-        this.$execute('inq.inquiry', 'micro_update', [{
+        if (this.item.inquiry){
+          this.$execute('inq.inquiry', 'micro_update', [{
             source: this.editing._id,
             type: 'product:delete',
             field: 'product',
@@ -357,6 +358,7 @@ script.
           }).catch(res => {
             toastr.error(res.body.message);
           })
+        }
       },
       oninput(){
         this.$emit('input', this.item);
@@ -416,7 +418,8 @@ script.
         this.$emit('change', this.item);
       },
       remove(){
-        this.$execute('inq.inquiry', 'micro_update', [{
+        if (this.item.id){
+          this.$execute('inq.inquiry', 'micro_update', [{
             source: this.editing._id,
             type: 'line:delete',
             field: '',
@@ -429,7 +432,8 @@ script.
             }
           }).catch(res => {
             toastr.error(res.body.message);
-        })
+          })
+        }
         this.$emit('remove', this.item);
       },
       edit(item){
