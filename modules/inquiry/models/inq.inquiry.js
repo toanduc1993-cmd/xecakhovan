@@ -339,6 +339,9 @@ class InqInquiry extends Model {
             delete args.created_by;
             let current = await this.findById(args.id);
             current_status = INQUIRY_STATUS[current.status] || {id: current.status};
+            if (!current_status.edit){
+                throw new Error('Không thể sửa ở trạng thái này');
+            }
         }
         args.product_count = args.lines.length;
 
