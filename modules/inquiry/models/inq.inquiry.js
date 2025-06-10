@@ -70,10 +70,11 @@ class InqInquiry extends Model {
             throw new Error("Không cho phép sửa ở trạng thái hiện tại");
         }
         //vẫn cho phép thêm sp nếu chưa hoàn thành.
-        if (status.edit !== true && data.field != 'approved' && data.type != 'product:insert'){
-            throw new Error("Không cho phép sửa ở trạng thái hiện tại");
+        if (data.type != 'product:insert' && data.type != 'line:update'){
+            if (status.edit !== true && data.field != 'approved'){
+                throw new Error("Không cho phép sửa ở trạng thái hiện tại");
+            }
         }
-
         const Product = this.db.getModel('inq.inquiry.line.product');
         if (data.value.line){
             const Line = this.db.getModel('inq.inquiry.line');
@@ -82,7 +83,10 @@ class InqInquiry extends Model {
                 throw new Error('Invalid request data');
             }
             const ls = INQUIRY_LINE_STATUS[line.status];
-            if (data.field != 'approved' && data.type != 'product:insert' && (!ls || !ls.edit)){
+            if (!ls){
+                throw new Error('Invalid line status');
+            }
+            if (data.field != 'approved' && data.type != 'product:insert' && !ls.edit){
                 //vẫn được sửa trạng thái đặt nếu chưa hoàn thành.
                 throw new Error('Không cho phép sửa ở trạng thái hiện tại');
             }
