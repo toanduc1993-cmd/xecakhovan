@@ -635,6 +635,12 @@ block script
               'Content-Type': 'multipart/form-data'
           }}).then(res => {
             let rows = res.body.rows;
+            let invalid = rows.find(r => !r.customer_product_name || !r.quantity);
+            if (invalid){
+              toastr.error('Hãy điền đủ thông tin bắt buộc!');
+              return;
+            }
+
             vm.model.lines = rows.map(r => {
               r.edit = false;
               r.products = [];
@@ -647,6 +653,7 @@ block script
             $('#dl_upload').modal('hide');
 
           }).catch(res => {
+            console.log(res);
             toastr.error('Error');
           });
         },
