@@ -10,7 +10,7 @@ const INQUIRY_STATUS = {
         color: 'kt-badge--info',
     },
     QUOTED: {
-        id: 'QUOTED', text: 'Đã tạo báo giá', 
+        id: 'QUOTED', text: 'Đã tạo báo giá', edit: true,
     },
     COMPLETED: {
         id: 'COMPLETED', text: 'Hoàn thành',
