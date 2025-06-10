@@ -341,9 +341,8 @@ script.
       },
       remove_product(idx){
         let p = this.item.products[idx];
-        this.$delete(this.item.products, idx)
-        this.changed();
         if (this.item.inquiry){
+          let self = this;
           this.$execute('inq.inquiry', 'micro_update', [{
             source: this.editing._id,
             type: 'product:delete',
@@ -352,12 +351,17 @@ script.
             id: this.item.inquiry
           }]).then(res => {
             if (res.body.ok){
+              self.$delete(this.item.products, idx)
+              self.changed();
             }else{
               toastr.error(res.body.message);
             }
           }).catch(res => {
             toastr.error(res.body.message);
           })
+        }else{
+          this.$delete(this.item.products, idx)
+          this.changed();
         }
       },
       oninput(){
@@ -390,6 +394,7 @@ script.
         if (this.item.id && field){
           let value = {id: this.item.id};
           value[field] = this.item[field];
+          let self = this;
           this.$execute('inq.inquiry', 'micro_update', [{
             source: this.editing._id,
             type: 'line:update',
@@ -398,14 +403,16 @@ script.
             id: this.item.inquiry
           }]).then(res => {
             if (res.body.ok){
+              self.changed(e);
             }else{
               toastr.error(res.body.message);
             }
           }).catch(res => {
             toastr.error(res.body.message);
           })
+        }else{
+          this.changed(e);
         }
-        this.changed(e);
         if (fireinput){
           this.oninput();
         }
@@ -419,6 +426,7 @@ script.
       },
       remove(){
         if (this.item.id){
+          let self = this;
           this.$execute('inq.inquiry', 'micro_update', [{
             source: this.editing._id,
             type: 'line:delete',
@@ -427,14 +435,16 @@ script.
             id: this.item.inquiry
           }]).then(res => {
             if (res.body.ok){
+              self.$emit('remove', self.item);
             }else{
               toastr.error(res.body.message);
             }
           }).catch(res => {
             toastr.error(res.body.message);
           })
+        }else{
+          this.$emit('remove', this.item);
         }
-        this.$emit('remove', this.item);
       },
       edit(item){
         item.edit = true;
