@@ -46,6 +46,8 @@ const INV_OPERATIONS = {
             { id: 15, text: 'Nhập thành phẩm' },
             { id: 16, text: 'Nhập lại từ xuất mẫu/mượn' },
             { id: 17, text: 'Nhập hàng đổi' },
+            { id: 18, text: 'Nhập combo' },
+            { id: 19, text: 'Nhập thành phần combo' },
         ]
     },
     SHIP: {
@@ -64,6 +66,8 @@ const INV_OPERATIONS = {
             { id: 25, text: 'Xuất mẫu/mượn' },
             { id: 26, text: 'Xuất nguyên liệu' },
             { id: 27, text: 'Xuất đổi hàng' },
+            { id: 28, text: 'Xuất combo' },
+            { id: 29, text: 'Xuất thành phần combo' },
         ]
     },
     INTERNAL: {

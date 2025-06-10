@@ -425,7 +425,9 @@ class ComboOrder extends Model {
         try{
             await _client.query("BEGIN"); 
             let lines = [];
+            let inv_type = 28;
             if (order.operation == OPERATIONS.PACK){
+                inv_type = 29;
                 //TODO: Gộp các dòng cùng sản phẩm
                 for(let line of order.lines){
                     let product_items = await ProductCombo.search([['product', '=', line.product]]);
@@ -446,6 +448,7 @@ class ComboOrder extends Model {
                     }
                 }
             }else{
+                inv_type = 28;
                 for(let line of order.lines){
                     let item_product = await Product.findById(line.product);
                     lines.push({
@@ -471,7 +474,7 @@ class ComboOrder extends Model {
                     combo_order_id: order.id
                 },
                 lines,
-                type: 26, //xuất nguyên liệu
+                type: inv_type, //xuất nguyên liệu
                 carrier:{"driver":"","phone":""},
                 buyer:{
                     "party":"",
@@ -554,8 +557,9 @@ GROUP BY t1.batch_id, t0.product`;
             });
             const batches = rs.rows;
             batches.sort((a, b) => b.quantity - a.quantity);
-
+            let inv_type;
             if (order.operation == OPERATIONS.PACK){
+                inv_type = 18;
                 //make sure that line_out match lines quantity?
                 function find_batches(product, quantity){
                     let source = batches.find(b => b.product == product && b.quantity > 0);
@@ -610,6 +614,7 @@ GROUP BY t1.batch_id, t0.product`;
                     }
                 }
             }else{
+                inv_type = 19;
                 for(let line of order.lines){
                     let bom = await ProductCombo.search([['product', '=', line.product]]);
                     let combo = {};
@@ -690,7 +695,7 @@ GROUP BY t1.batch_id, t0.product`;
                     combo_order_id: order.id
                 },
                 lines,
-                type: 10, //Nhập tồn kho
+                type: inv_type,
                 carrier:{"driver":"","phone":""},
                 buyer:{
                     "party":"",
