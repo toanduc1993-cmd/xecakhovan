@@ -1,5 +1,15 @@
 const moment = require('moment');
 
+function makePhoneLink(text) {
+    // Regular expression for common phone number formats
+    // Matches: (123) 456-7890, 123-456-7890, 123.456.7890, 1234567890, +1 123-456-7890, etc.
+    const phoneRegex = /\+?1?\s*\(?-?\s*(\d{3})\)?[-. ]?(\d{3})[-. ]?(\d{4})/g;
+    const matches = text.match(phoneRegex);
+    if (matches){
+        return `[${text}](tel:${matches[0].trim()})`
+    }
+    return text;
+}
 async function listen(db) {
     try {
         const Driver = db.getModel('tp.driver');
@@ -83,7 +93,7 @@ ${trip.notes}`
                         orders_info.push(`${line.order.reference} - ${line.order.code}\nHàng: 
 ${product_desc}
 
-**[${line.order.receiver_phone}](tel:${line.order.receiver_phone}) - ${line.order.receiver_name}**
+**${makePhoneLink(line.order.receiver_phone)} - ${line.order.receiver_name}**
 
 Địa chỉ lấy: ${line.order.pickup_address}
 
