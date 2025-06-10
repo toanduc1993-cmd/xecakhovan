@@ -83,7 +83,7 @@ ${trip.notes}`
                         orders_info.push(`${line.order.reference} - ${line.order.code}\nHàng: 
 ${product_desc}
 
-**${line.order.receiver_phone} - ${line.order.receiver_name}**
+**[${line.order.receiver_phone}](tel:${line.order.receiver_phone}) - ${line.order.receiver_name}**
 
 Địa chỉ lấy: ${line.order.pickup_address}
 
