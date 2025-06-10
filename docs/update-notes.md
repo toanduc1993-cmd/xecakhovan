@@ -88,3 +88,9 @@ update product set ecommerce_name = name;
 ```
 ALTER TABLE product ADD CONSTRAINT product_barcode_uniq UNIQUE (barcode);
 ```
+
+# V1.6.0
+
+update models:
+
+node scripts/setup.js db --sync product product.combo combo.order combo.order.line
