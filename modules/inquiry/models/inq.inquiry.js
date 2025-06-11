@@ -7,7 +7,9 @@ const auth = require('../auth');
 const required = true;
 const {
     INQUIRY_STATUS,
-    INQUIRY_LINE_STATUS
+    INQUIRY_LINE_STATUS,
+    LINE_STATUS_METRIC,
+    INQUIRY_STATUS_METRIC
 } = require('./const');
 
 function removeHtml(html){
@@ -69,6 +71,10 @@ class InqInquiry extends Model {
         if (!status || status.edit === false){
             throw new Error("Không cho phép sửa ở trạng thái hiện tại");
         }
+        let icheck = INQUIRY_STATUS_METRIC.find(l => l.status == inq.status && l.action == data.type);
+        if (icheck && icheck.allow === false){
+            throw new Error('Không được phép thực hiện');
+        }
         //vẫn cho phép thêm sp nếu chưa hoàn thành.
         if (data.type != 'product:insert' && data.type != 'line:update'){
             if (status.edit !== true && data.field != 'approved'){
@@ -81,6 +87,10 @@ class InqInquiry extends Model {
             const line = await Line.findById(data.value.line);
             if (line.inquiry != data.id){
                 throw new Error('Invalid request data');
+            }
+            let check = LINE_STATUS_METRIC.find(l => l.status == line.status && l.action == data.type);
+            if (check && check.allow === false){
+                throw new Error('Không được phép thực thiện');
             }
             const ls = INQUIRY_LINE_STATUS[line.status];
             if (!ls){
@@ -379,7 +389,7 @@ class InqInquiry extends Model {
                 }
                 line.owner = args.owner;
                 line.inquiry = record.id;
-                await Line.write(line, {_client});
+                await Line.write(line, {_client, inq_status: current_status.id});
             }
             await _client.query('COMMIT');
             this.db.publish('inq.inquiry:micro_update', JSON.stringify({type: 'update', id: record.id, source: args._source_id}));

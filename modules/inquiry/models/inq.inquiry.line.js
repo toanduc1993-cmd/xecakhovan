@@ -122,9 +122,18 @@ class InqInquiryLine extends Model {
         const record = await this._write(data, opts);
         const Product = this.db.getModel('inq.inquiry.line.product');
         const current_lines = await Product.search([['line', '=', record.id]]);
-        for(let line of current_lines){
-            if (!data.products.find(p => p.id == line.id)){
-                await Product.remove([['id', '=', line.id]]);
+        let allow_remove = true;
+        if (opts.inq_status && opts.inq_status == INQUIRY_STATUS.QUOTED.id){
+            allow_remove = false;
+            if (data.products.find(p => !p.id)){
+                throw new Error('Không được thêm mới sản phẩm')
+            }
+        }
+        if (allow_remove){
+            for(let line of current_lines){
+                if (!data.products.find(p => p.id == line.id)){
+                    await Product.remove([['id', '=', line.id]]);
+                }
             }
         }
         for(let product of data.products){

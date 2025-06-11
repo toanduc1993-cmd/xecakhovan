@@ -56,7 +56,17 @@ const INQUIRY_LINE_STATUS = {
     },
 }
 
+const LINE_STATUS_METRIC = [
+    {status: INQUIRY_LINE_STATUS.SELECTED.id, action: 'line:delete', allow: false}
+]
+const INQUIRY_STATUS_METRIC = [
+    {status: INQUIRY_STATUS.QUOTED.id, action: 'product:insert', allow: false},
+    {status: INQUIRY_STATUS.QUOTED.id, action: 'product:delete', allow: false},
+]
+
 module.exports = {
     INQUIRY_STATUS,
     INQUIRY_LINE_STATUS,
+    LINE_STATUS_METRIC,
+    INQUIRY_STATUS_METRIC,
 }
