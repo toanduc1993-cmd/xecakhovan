@@ -71,14 +71,12 @@ class InqInquiry extends Model {
         if (!status || status.edit === false){
             throw new Error("Không cho phép sửa ở trạng thái hiện tại");
         }
-        let icheck = INQUIRY_STATUS_METRIC.find(l => l.status == inq.status && l.action == data.type);
-        if (icheck && icheck.allow === false){
-            throw new Error('Không được phép thực hiện');
-        }
         //vẫn cho phép thêm sp nếu chưa hoàn thành.
-        if (data.type != 'product:insert' && data.type != 'line:update'){
-            if (status.edit !== true && data.field != 'approved'){
-                throw new Error("Không cho phép sửa ở trạng thái hiện tại");
+        if (data.field == 'approved'){
+
+        }else{
+            if (!status.edit || !status.allows.includes(data.type)){
+                throw new Error('Không được phép thực thiện');
             }
         }
         const Product = this.db.getModel('inq.inquiry.line.product');
@@ -88,17 +86,14 @@ class InqInquiry extends Model {
             if (line.inquiry != data.id){
                 throw new Error('Invalid request data');
             }
-            let check = LINE_STATUS_METRIC.find(l => l.status == line.status && l.action == data.type);
-            if (check && check.allow === false){
-                throw new Error('Không được phép thực thiện');
-            }
             const ls = INQUIRY_LINE_STATUS[line.status];
             if (!ls){
                 throw new Error('Invalid line status');
             }
-            if (data.field != 'approved' && data.type != 'product:insert' && !ls.edit){
-                //vẫn được sửa trạng thái đặt nếu chưa hoàn thành.
-                throw new Error('Không cho phép sửa ở trạng thái hiện tại');
+            if (data.field == 'approved'){
+
+            }else if (!ls.edit || !ls.allows.includes(data.type)){
+                throw new Error('Không được phép thực thiện');
             }
             if (data.value.id){
                 const product = await Product.findById(data.value.id);
