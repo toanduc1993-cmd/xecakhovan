@@ -109,7 +109,7 @@ class InqInquiryLine extends Model {
         return records;
     }
 
-    async write(data, opts){
+    async write(data, opts={}){
         if (!data.id){
             data.status = INQUIRY_LINE_STATUS.NEW.id;
         }else{
