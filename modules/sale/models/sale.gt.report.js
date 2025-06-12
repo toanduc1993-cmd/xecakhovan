@@ -72,7 +72,8 @@ class SaleGTReport extends Model {
             line.discount as discount,
             line.discount_rate as discount_rate,
             p.default_uom as default_unit,
-            o.notes as so_notes
+            o.notes as so_notes,
+            o.id as sale_order_id
         FROM sale_liability_line line
         JOIN sale_liability lia ON line.liability = lia.id
         JOIN sale_order o ON lia.sale_order = o.id
@@ -106,7 +107,8 @@ class SaleGTReport extends Model {
             line.discount as discount,
             line.discount_rate as discount_rate,
             p.default_uom as default_unit,
-            o.notes as so_notes
+            o.notes as so_notes,
+            o.id as sale_order_id
         FROM sale_order_return_line line
         JOIN sale_order_return r ON line.order_return_id = r.id
         JOIN sale_order o ON r.order_id = o.id
@@ -140,7 +142,8 @@ class SaleGTReport extends Model {
             0 as discount,
             0 as discount_rate,
             0 as default_unit,
-            o.notes as so_notes
+            o.notes as so_notes,
+            o.id as sale_order_id
         FROM sale_order_return_fee line
         JOIN sale_order_return r ON line.order_return_id = r.id
         JOIN sale_order o ON r.order_id = o.id
@@ -170,7 +173,8 @@ class SaleGTReport extends Model {
             0 as discount,
             0 as discount_rate,
             0 as default_unit,
-            o.notes as so_notes
+            o.notes as so_notes,
+            o.id as sale_order_id
         FROM sale_order_return r
         JOIN sale_order o ON r.order_id = o.id
         WHERE r.status <> 2 AND r.discount > 0
