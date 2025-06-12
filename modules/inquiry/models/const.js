@@ -13,7 +13,7 @@ const INQUIRY_STATUS = {
     },
     QUOTED: {
         id: 'QUOTED', text: 'Đã tạo báo giá', edit: true,
-        allows: ['line:update', 'product:insert', 'product:update'],
+        allows: ['line:update', 'product:insert', 'product:update', 'product:delete'],
     },
     COMPLETED: {
         id: 'COMPLETED', text: 'Hoàn thành',
