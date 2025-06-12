@@ -556,6 +556,17 @@ class InqInquiry extends Model {
         ].concat(domains);
         return super.remove(d, options);
     }
+
+    async _import(data, opts){
+        if (data.status && !INQUIRY_STATUS[data.status]){
+            throw new Error('Invalid status');
+        }
+        delete data.created_by;
+        if (!data.id){
+            data.created_by = this.user ? this.user.username : 'nobody';
+        }
+        return this._write(data, opts);
+    }
 }
 
 module.exports = InqInquiry;
