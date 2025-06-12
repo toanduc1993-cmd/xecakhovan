@@ -170,6 +170,10 @@ class InqInquiry extends Model {
     async _event_line_delete(data){
         const Line = this.db.getModel('inq.inquiry.line');
         const l = await Line.findById(data.id);
+        const status = INQUIRY_LINE_STATUS[l.status];
+        if (!status || !status.allows.includes('line:delete')){
+            throw new Error('Không được phép xóa');
+        }
         if (l.inquiry != data.inquiry){
             throw new Error("Invalid data");
         }
