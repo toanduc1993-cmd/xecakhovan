@@ -561,9 +561,11 @@ class InqInquiry extends Model {
         if (data.status && !INQUIRY_STATUS[data.status]){
             throw new Error('Invalid status');
         }
-        delete data.created_by;
-        if (!data.id){
-            data.created_by = this.user ? this.user.username : 'nobody';
+        if (!this._user_can('sys_manage')){
+            delete data.created_by;
+            if (!data.id){
+                data.created_by = this.user ? this.user.username : 'nobody';
+            }
         }
         return this._write(data, opts);
     }
