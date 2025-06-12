@@ -28,6 +28,7 @@ class SaleGTReport extends Model {
             value_no_vat: {datatype: DATATYPES.FLOAT, label: "Giá trị không VAT", sql: "price * quantity"},
             value: {datatype: DATATYPES.FLOAT, label: "Giá trị có VAT", sql: "price * quantity * (1 + vat/100)"},
             so_notes: {datatype: DATATYPES.STRING, label: "Ghi chú đơn hàng"},
+            sale_order_id: {datatype: DATATYPES.INTEGER, label: "ID đơn bán"},
         }, db);
         this.name = "sale.gt.report";
         this.update_issue_code();
