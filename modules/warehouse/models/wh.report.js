@@ -602,10 +602,11 @@ OFFSET ${offset} LIMIT ${limit}`;
                 params.push(product);
             }
             _where = this.db.utils.evalPrefix(_domains, params);
-            let sql_count = `SELECT COUNT(*) as total FROM wh_inventory_line l
+            let sql_count = `SELECT COUNT(*) OVER() as total FROM wh_inventory_line l
             ${JOINS.join('\n')}
             WHERE l.status=$1 AND l.qty_instock>0 AND ${_where.text} ${product > 0 ? ' AND l.product = $2': ''}
-            GROUP BY ${GROUP_BY.join(',')}`
+            GROUP BY ${GROUP_BY.join(',')}
+            LIMIT 1`
             let rscount = await this._query(sql_count, params);
             count = parseInt(rscount[0].total);
         }
@@ -743,10 +744,11 @@ OFFSET ${offset} LIMIT ${limit}`;
                 params.push(product);
             }
             _where = this.db.utils.evalPrefix(_domains, params);
-            let sql_count = `SELECT COUNT(*) as total FROM wh_inventory_line l
+            let sql_count = `SELECT COUNT(*) OVER() as total FROM wh_inventory_line l
             ${JOINS.join('\n')}
             WHERE l.status=$1 AND l.qty_instock>0 AND ${_where.text} ${product > 0 ? ' AND l.product = $2': ''}
-            GROUP BY ${GROUP_BY.join(',')}`
+            GROUP BY ${GROUP_BY.join(',')}
+            LIMIT 1`
             let rscount = await this._query(sql_count, params);
             count = parseInt(rscount[0].total);
         }
