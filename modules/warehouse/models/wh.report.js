@@ -499,9 +499,6 @@ class WhReport extends Model {
 
         let sql = ''
         let params = [3];
-        if (product > 0){
-            params.push(product);
-        }
         let _domains = [];
         if (location){
             _domains.push(['w.code', 'STARTS', location])
@@ -512,15 +509,9 @@ class WhReport extends Model {
         if (warehouse){
             _domains.push(['w.warehouse', '=', warehouse]);
         }
-        if (category > 0){
-            _domains.push('|');
-            _domains.push(['p.category_id', '=', category]);
-            _domains.push(['c.ancestor_id', '=', category]);
-        }
 
         let JOINS = [
             'JOIN wh_location w ON l.location = w.id',
-            'JOIN product p ON l.product=p.id'
         ];
         let SELECT = [
             'bl.id AS batch_id',
@@ -534,40 +525,44 @@ class WhReport extends Model {
         if (combo == 1){
             //loc san pham combo
             _domains.push(['p.is_combo', '=', true])
+            JOINS.push('JOIN product p ON l.product=p.id');
             JOINS.push('LEFT JOIN wh_inventory_line bl ON l.batch_id = bl.id');
         }else if (combo == 2){
             //loc san pham la thanh phan cua combo
+            JOINS.push('JOIN product p ON l.product=p.id');
             JOINS.push('LEFT JOIN vw_product_combo_item pc ON p.id = pc.item');
             JOINS.push('LEFT JOIN wh_inventory_line bl ON l.batch_id = bl.id');
             _domains.push(['pc.item', '<>', null])
         }else if (combo == 3){
+            JOINS.push('JOIN product co ON l.product=co.id');
             JOINS.push('LEFT JOIN combo_inventory_line cil on l.batch_id = cil.inv_line');
             JOINS.push('LEFT JOIN wh_inventory_line bl ON cil.source_batch = bl.id');
             JOINS.push('LEFT JOIN product_combo pc on l.product = pc.product and cil.id is null');
-            JOINS.push('LEFT JOIN product ip ON bl.product = ip.id OR pc.item = ip.id')
-            _domains.push(['p.is_combo', '=', true]);
+            JOINS.push('LEFT JOIN product p ON bl.product = p.id OR pc.item = p.id')
+            _domains.push(['co.is_combo', '=', true]);
             SELECT = [
                 'bl.id as batch_id',
-                'p.id as combo',
-                'p.name as combo_name',
-                'ip.id as product',
-                'ip.name as name',
-                'ip.code as code',
+                'co.id as combo',
+                'co.name as combo_name',
+                'p.id as product',
+                'p.name as name',
+                'p.code as code',
                 'SUM(l.qty_instock * COALESCE(cil.quantity, pc.quantity)) as qty_instock',
                 'bl.expired_date'
             ]
-            GROUP_BY = ['bl.id', 'p.id', 'ip.id'];
+            GROUP_BY = ['bl.id', 'co.id', 'p.id'];
         }else if (combo == 4){
+            JOINS.push('JOIN product co ON l.product=co.id');
             JOINS.push('LEFT JOIN combo_inventory_line cil on l.batch_id = cil.inv_line');
-            JOINS.push('LEFT JOIN wh_inventory_line bl ON (p.is_combo = TRUE AND cil.source_batch = bl.id) OR ((p.is_combo IS NULL OR p.is_combo = FALSE) AND l.batch_id = bl.id)');
+            JOINS.push('LEFT JOIN wh_inventory_line bl ON (co.is_combo = TRUE AND cil.source_batch = bl.id) OR ((co.is_combo IS NULL OR co.is_combo = FALSE) AND l.batch_id = bl.id)');
             JOINS.push('LEFT JOIN product_combo pc on l.product = pc.product and cil.id is null');
-            JOINS.push('LEFT JOIN product ip ON bl.product = ip.id OR pc.item = ip.id')
+            JOINS.push('LEFT JOIN product p ON bl.product = p.id OR pc.item = p.id')
             SELECT = [
                 'bl.id AS batch_id',
                 '0 as combo',
-                'ip.id AS product',
-                'ip.name AS name',
-                'ip.code AS code',
+                'p.id AS product',
+                'p.name AS name',
+                'p.code AS code',
                 `SUM(
                 CASE 
                     WHEN cil.quantity > 0 THEN cil.quantity * l.qty_instock
@@ -577,34 +572,36 @@ class WhReport extends Model {
                 ) as qty_instock`,
                 'bl.expired_date'
             ]
-            GROUP_BY = ['bl.id', 'ip.id'];
+            GROUP_BY = ['bl.id', 'p.id'];
         }
 
+        if (product > 0){
+            _domains.push(['p.id', '=', product])
+        }
         if (category > 0){
-            JOINS.push('LEFT JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id=$3');
+            JOINS.push('LEFT JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id=$2');
+            _domains.push('|');
+            _domains.push(['p.category_id', '=', category]);
+            _domains.push(['c.ancestor_id', '=', category]);
         }
 
         let _where = this.db.utils.evalPrefix(_domains, params);
             sql = `SELECT ${SELECT.join(',')}
 FROM wh_inventory_line l
 ${JOINS.join('\n')}
-WHERE l.status=$1 AND l.qty_instock>0 AND ${_where.text} ${product > 0 ? ' AND l.product = $2': ''}
+WHERE l.status=$1 AND l.qty_instock>0 AND ${_where.text}
 GROUP BY ${GROUP_BY.join(',')}
 ORDER BY product, expired_date
 OFFSET ${offset} LIMIT ${limit}`;
-
         let rows = await this._query(sql, params);
         let count = offset + rows.length;
         if (rows.length >= limit){
             //reset params to make it correct after evaluate domains.
             params = [3];
-            if (product > 0){
-                params.push(product);
-            }
             _where = this.db.utils.evalPrefix(_domains, params);
             let sql_count = `SELECT COUNT(*) OVER() as total FROM wh_inventory_line l
             ${JOINS.join('\n')}
-            WHERE l.status=$1 AND l.qty_instock>0 AND ${_where.text} ${product > 0 ? ' AND l.product = $2': ''}
+            WHERE l.status=$1 AND l.qty_instock>0 AND ${_where.text}
             GROUP BY ${GROUP_BY.join(',')}
             LIMIT 1`
             let rscount = await this._query(sql_count, params);
@@ -652,9 +649,6 @@ OFFSET ${offset} LIMIT ${limit}`;
 
         let sql = ''
         let params = [3];
-        if (product > 0){
-            params.push(product);
-        }
         let _domains = [];
         if (location){
             _domains.push(['w.code', 'STARTS', location])
@@ -665,15 +659,9 @@ OFFSET ${offset} LIMIT ${limit}`;
         if (warehouse){
             _domains.push(['w.warehouse', '=', warehouse]);
         }
-        if (category > 0){
-            _domains.push('|');
-            _domains.push(['p.category_id', '=', category]);
-            _domains.push(['c.ancestor_id', '=', category]);
-        }
 
         let JOINS = [
             'JOIN wh_location w ON l.location = w.id',
-            'JOIN product p ON l.product=p.id'
         ];
         let SELECT = [
             'p.id AS product',
@@ -684,35 +672,39 @@ OFFSET ${offset} LIMIT ${limit}`;
         let GROUP_BY = ['p.id'];
         if (combo == 1){
             //loc san pham combo
-            _domains.push(['p.is_combo', '=', true])
+            _domains.push(['p.is_combo', '=', true]);
+            JOINS.push('JOIN product p ON l.product=p.id');
             JOINS.push('LEFT JOIN wh_inventory_line bl ON l.batch_id = bl.id');
         }else if (combo == 2){
             //loc san pham la thanh phan cua combo
+            JOINS.push('JOIN product p ON l.product=p.id');
             JOINS.push('LEFT JOIN vw_product_combo_item pc ON p.id = pc.item');
             JOINS.push('LEFT JOIN wh_inventory_line bl ON l.batch_id = bl.id');
             _domains.push(['pc.item', '<>', null])
         }else if (combo == 3){
+            //JOINS.push('JOIN product co ON l.product=co.id');
             JOINS.push('LEFT JOIN combo_inventory_line cil on l.batch_id = cil.inv_line');
             JOINS.push('LEFT JOIN wh_inventory_line bl ON cil.source_batch = bl.id');
             JOINS.push('LEFT JOIN product_combo pc on l.product = pc.product and cil.id is null');
-            JOINS.push('LEFT JOIN product ip ON bl.product = ip.id OR pc.item = ip.id')
+            JOINS.push('LEFT JOIN product p ON bl.product = p.id OR pc.item = p.id')
             _domains.push(['p.is_combo', '=', true]);
             SELECT = [
-                'ip.id as product',
-                'ip.name as name',
-                'ip.code as code',
+                'p.id as product',
+                'p.name as name',
+                'p.code as code',
                 'SUM(l.qty_instock * COALESCE(cil.quantity, pc.quantity)) as qty_instock',
             ]
-            GROUP_BY = ['ip.id'];
+            GROUP_BY = ['p.id'];
         }else if (combo == 4){
+            JOINS.push('JOIN product co ON l.product=co.id');
             JOINS.push('LEFT JOIN combo_inventory_line cil on l.batch_id = cil.inv_line');
-            JOINS.push('LEFT JOIN wh_inventory_line bl ON (p.is_combo = TRUE AND cil.source_batch = bl.id) OR ((p.is_combo IS NULL OR p.is_combo = FALSE) AND l.batch_id = bl.id)');
+            JOINS.push('LEFT JOIN wh_inventory_line bl ON (co.is_combo = TRUE AND cil.source_batch = bl.id) OR ((co.is_combo IS NULL OR co.is_combo = FALSE) AND l.batch_id = bl.id)');
             JOINS.push('LEFT JOIN product_combo pc on l.product = pc.product and cil.id is null');
-            JOINS.push('LEFT JOIN product ip ON bl.product = ip.id OR pc.item = ip.id')
+            JOINS.push('LEFT JOIN product p ON bl.product = p.id OR pc.item = p.id')
             SELECT = [
-                'ip.id AS product',
-                'ip.name AS name',
-                'ip.code AS code',
+                'p.id AS product',
+                'p.name AS name',
+                'p.code AS code',
                 `SUM(
                 CASE 
                     WHEN cil.quantity > 0 THEN cil.quantity * l.qty_instock
@@ -721,17 +713,23 @@ OFFSET ${offset} LIMIT ${limit}`;
                     END
                 ) as qty_instock`,
             ]
-            GROUP_BY = ['ip.id'];
+            GROUP_BY = ['p.id'];
+        }
+        if (product > 0){
+            _domains.push(['p.id', '=', product])
         }
         if (category > 0){
-            JOINS.push('LEFT JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id=$3');
+            JOINS.push('LEFT JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id=$2');
+            _domains.push('|');
+            _domains.push(['p.category_id', '=', category]);
+            _domains.push(['c.ancestor_id', '=', category]);
         }
 
         let _where = this.db.utils.evalPrefix(_domains, params);
             sql = `SELECT ${SELECT.join(',')}
 FROM wh_inventory_line l
 ${JOINS.join('\n')}
-WHERE l.status=$1 AND l.qty_instock>0 AND ${_where.text} ${product > 0 ? ' AND l.product = $2': ''}
+WHERE l.status=$1 AND l.qty_instock>0 AND ${_where.text}
 GROUP BY ${GROUP_BY.join(',')}
 ORDER BY product
 OFFSET ${offset} LIMIT ${limit}`;
@@ -746,7 +744,7 @@ OFFSET ${offset} LIMIT ${limit}`;
             _where = this.db.utils.evalPrefix(_domains, params);
             let sql_count = `SELECT COUNT(*) OVER() as total FROM wh_inventory_line l
             ${JOINS.join('\n')}
-            WHERE l.status=$1 AND l.qty_instock>0 AND ${_where.text} ${product > 0 ? ' AND l.product = $2': ''}
+            WHERE l.status=$1 AND l.qty_instock>0 AND ${_where.text}
             GROUP BY ${GROUP_BY.join(',')}
             LIMIT 1`
             let rscount = await this._query(sql_count, params);
