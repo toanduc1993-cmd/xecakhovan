@@ -682,12 +682,12 @@ OFFSET ${offset} LIMIT ${limit}`;
             JOINS.push('LEFT JOIN wh_inventory_line bl ON l.batch_id = bl.id');
             _domains.push(['pc.item', '<>', null])
         }else if (combo == 3){
-            //JOINS.push('JOIN product co ON l.product=co.id');
+            JOINS.push('JOIN product co ON l.product=co.id');
             JOINS.push('LEFT JOIN combo_inventory_line cil on l.batch_id = cil.inv_line');
             JOINS.push('LEFT JOIN wh_inventory_line bl ON cil.source_batch = bl.id');
             JOINS.push('LEFT JOIN product_combo pc on l.product = pc.product and cil.id is null');
             JOINS.push('LEFT JOIN product p ON bl.product = p.id OR pc.item = p.id')
-            _domains.push(['p.is_combo', '=', true]);
+            _domains.push(['co.is_combo', '=', true]);
             SELECT = [
                 'p.id as product',
                 'p.name as name',
