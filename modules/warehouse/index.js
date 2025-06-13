@@ -29,6 +29,7 @@ var root = {
         'wh.report.003',
         'combo.order',
         'combo.order.line',
+        'combo.inventory.line',
     ]
 };
 root.install = async function(db){
@@ -115,6 +116,8 @@ function get(opts) {
 rt.get('wh-inventory-check', '/inventory-check', get({folder:"inventories", file: 'inventory_check', auth: [p.VIEW]}));
 rt.get('combo-orders', '/combo-orders', get({folder: 'combo', file: 'list', auth: [p.COMBO_CREATE]}));
 rt.get('combo-order-form', '/combo-order', get({folder: 'combo', file: 'form', auth: [p.COMBO_CREATE]}));
+rt.get('wh-report-combo-batch', '/report/combo-batch', get({folder: 'report', file: 'combo_batches', auth: [p.REPORT_CARD]}));
+rt.get('wh-report-combo', '/report/combo', get({folder: 'report', file: 'combo_instock', auth: [p.REPORT_CARD]}));
 
 rt.build(root.router);
 nav.register([
@@ -130,6 +133,8 @@ nav.register([
         {text: 'Thẻ kho', id: 'wh-report-card', url: 'wh-report-card', p: p.REPORT_CARD},
         {text: 'Lô date', id: 'wh-report-expires', url: 'wh-report-expires', p: p.REPORT_CARD},
         {text: 'Vị trí', id: 'wh-report-location', url: 'wh-report-location', p: p.REPORT_CARD},
+        {text: 'Combo - Lô date', id: 'wh-report-combo-batch', url: 'wh-report-combo-batch', p: p.REPORT_CARD},
+        {text: 'Combo - Tồn kho', id: 'wh-report-combo', url: 'wh-report-combo', p: p.REPORT_CARD},
         {text: 'Hàng cận date', id: 'wh-report-expiring', url: 'wh-report-expiring', p: p.REPORT_CARD},
     ]},
     {parent: 'root', id: 'wh-combo', url: 'combo-orders', text: 'Combo', p: p.COMBO_CREATE},

@@ -516,7 +516,7 @@ class ComboOrder extends Model {
         opts = opts || {};
         const Inventory = this.db.getModel('wh.inventory', this.context);
         const InvLine = this.db.getModel('wh.inventory.line');
-        const InvLineOut = this.db.getModel('wh.inventory.line.out');
+        const ComboInvLine = this.db.getModel('combo.inventory.line');
 
         const Warehouse = this.db.getModel("wh.warehouse");
         const StorerUser = this.db.getModel('wh.storer.user', this.context);
@@ -535,7 +535,7 @@ class ComboOrder extends Model {
             throw new Error('E001: Bạn không có quyền thực hiện với chủ hàng này');
         }
         if (order.meta.inv_in){
-            throw new Error('Đã tạo yêu cầu xuất kho');
+            throw new Error('Đã tạo yêu cầu nhập kho');
         }
         let _client = opts._client || (await this.pool.connect());
         try{
@@ -704,6 +704,20 @@ GROUP BY t1.batch_id, t0.product`;
                 },
                 operation: INV_OPERATIONS.RECEIVE.id,
             }, {_client, _no_supplier: true});
+            //write map.
+            let db_lines = await InvLine.search([['inventory', '=', inv.id]], {_client});
+            for(let line of db_lines){
+                if (line.meta.combo_batches){
+                    for(let batch of line.meta.combo_batches){
+                        await ComboInvLine.write({
+                            inv_line: line.id,
+                            source_batch: batch.id,
+                            quantity: batch.quantity
+                        }, {_client});
+                    }
+                }
+            }
+
             order.meta.inv_in = {id: inv.id, code: inv.code}
             await this._write({
                 id: order.id,
