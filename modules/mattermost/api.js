@@ -73,18 +73,19 @@ ${trip.notes}`
                                     }
                                 }
                             });
-                            buttons.push({
-                                "id": "deliveryfailed",
-                                "name": "Giao không thành công",
-                                "integration": {
-                                    "url": provider.integration_url(),
-                                    "context": {
-                                        cmd: 'set_tpline_status',
-                                        id: line.id,
-                                        status: TripLine.statuses.DELIVERY_FAILED.id
-                                    }
-                                }
-                            });
+                            // LILOG-147
+                            // buttons.push({
+                            //     "id": "deliveryfailed",
+                            //     "name": "Giao không thành công",
+                            //     "integration": {
+                            //         "url": provider.integration_url(),
+                            //         "context": {
+                            //             cmd: 'set_tpline_status',
+                            //             id: line.id,
+                            //             status: TripLine.statuses.DELIVERY_FAILED.id
+                            //         }
+                            //     }
+                            // });
                         } else {
                             continue;
                         }

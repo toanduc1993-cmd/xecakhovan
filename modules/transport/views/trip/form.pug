@@ -120,8 +120,8 @@ block main
                             i.fa.fa-check
                           button.btn.btn-warning.btn-sm.btn-icon(v-if="item.status==20", title="Hẹn giao lại", @click="dl_reappoint(item)")
                             i.flaticon2-time
-                          button.btn.btn-success.btn-sm.btn-icon(v-if="item.status==20", title="Giao không thành công", @click="deliver_failed(item)")
-                            i.fa.fa-frown
+                          //- button.btn.btn-success.btn-sm.btn-icon(v-if="item.status==20", title="Giao không thành công", @click="deliver_failed(item)")
+                          //-   i.fa.fa-frown
                     tr
                       td(colspan="11")
                         pre {{item.order.product_desc}}
