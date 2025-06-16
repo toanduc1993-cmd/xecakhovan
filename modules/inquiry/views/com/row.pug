@@ -41,7 +41,7 @@ script(type="text/x-template", id="tpl-inquiry-line")
         td(:rowspan="rowspan", v-show="columns[7]", :class="cell_class.customer_product_unit").editable
           input(v-model="item.customer_product_unit", @change="line_field_change($event, 'customer_product_unit')", @input="oninput")
         td(:rowspan="rowspan", v-show="columns[8]", :class="cell_class.quantity").editable
-          cleave(v-model="item.quantity", @change="changed", @input="line_field_change($event, 'quantity')")
+          cleave(v-model="item.quantity", @input="line_field_change($event, 'quantity')")
         td(:rowspan="rowspan", v-show="columns[9]") {{$fn.format.money(item.quantity * item.customer_product_price)}}
         td(:rowspan="rowspan", v-show="columns[10]", :class="cell_class.specs").editable
           textarea(v-model="item.specs", @change="line_field_change($event, 'specs')", @input="oninput")
@@ -419,6 +419,7 @@ script.
       },
       changed(){
         this.$emit('change', this.item);
+        this.$emit('input', this.item);
       },
       onchange(){
         this.$emit('input', this.item);
