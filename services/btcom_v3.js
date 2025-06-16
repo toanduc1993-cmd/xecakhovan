@@ -20,8 +20,10 @@ class BtcomV3 {
             this.logger.info({data: res.data, message: res.message}, "v3 response");
             return res.data;
         } catch (error) {
+            this.logger.error({stack: error.stack}, error.message);
             return {
                 ok: false,
+                data: error.response ? error.response.data : null,
                 message: error.response ? error.response.data.message : error.message
             }
         }

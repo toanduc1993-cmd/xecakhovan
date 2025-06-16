@@ -29,7 +29,18 @@ const root = {
                             }
                         })
                         if (!res.ok){
-                            await db.log('system', 'Push v3.btcom Error', 'v3.btcom.error', {res}, inv.id);
+                            await db.log('system', 'Push v3.btcom Error', 'v3.btcom.error', {
+                                res,
+                                action: 'confirm_issue',
+                                payload: {
+                                    code: inv.meta.btcom_v3_code,
+                                    notes: inv.notes,
+                                    issue_date: line.ship_date,
+                                    meta: {
+                                        user: data.meta.user
+                                    }
+                                }
+                            }, inv.id);
                             throw new Error(res.message);
                         }
                         await db.log('system', 'Push v3.btcom Ok', 'v3.btcom', {res}, inv.id);
@@ -78,7 +89,10 @@ const root = {
                                             meta: Object.assign(inv.meta, {btcom_v3_code: res.code})
                                         })
                                     }else{
-                                        await db.log('system', 'Push v3.btcom Error', 'v3.btcom.error', {res}, inv.id);
+                                        await db.log('system', 'Push v3.btcom Error', 'v3.btcom.error', {
+                                            res,
+                                            action: 'modify_receive'
+                                        }, inv.id);
                                         throw new Error(res.message);
                                     }
                                 }
@@ -135,7 +149,10 @@ const root = {
                                         meta: Object.assign(inv.meta, {btcom_v3_code: res.code})
                                     })
                                 }else{
-                                    await db.log('system', 'Push v3.btcom Error', 'v3.btcom.error', {res}, inv.id);
+                                    await db.log('system', 'Push v3.btcom Error', 'v3.btcom.error', {
+                                        res,
+                                        action: 'create_issue'
+                                    }, inv.id);
                                     throw new Error(res.message);
                                 }
                             }
@@ -158,7 +175,10 @@ const root = {
                             }
                         })
                         if (!res.ok){
-                            await db.log('system', 'Push v3.btcom Error', 'v3.btcom.error', {res}, inv.id);
+                            await db.log('system', 'Push v3.btcom Error', 'v3.btcom.error', {
+                                res,
+                                action: 'confirm_receive'
+                            }, inv.id);
                             throw new Error(res.message);
                         }
                         await db.log('system', 'Push v3.btcom Ok', 'v3.btcom', {res}, inv.id);
@@ -207,7 +227,10 @@ const root = {
                                         meta: Object.assign(inv.meta, {btcom_v3_receive_code: res.code})
                                     })
                                 }else{
-                                    await db.log('system', 'Push v3.btcom Error', 'v3.btcom.error', {res}, inv.id);
+                                    await db.log('system', 'Push v3.btcom Error', 'v3.btcom.error', {
+                                        res,
+                                        action: 'create_receive'
+                                    }, inv.id);
                                     throw new Error(res.message);
                                 }
                             }
