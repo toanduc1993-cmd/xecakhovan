@@ -631,7 +631,7 @@ GROUP BY t1.batch_id, t0.product`;
                             key = inv_line_combo.meta.combo_batches;
                         }else{
                             key = [
-                                {id: 'no-soucrce', quantity: 0}
+                                {id: 'no-source', quantity: 0}
                             ]
                         }
                         let key_str = key.map(k => k.id).join("-");
