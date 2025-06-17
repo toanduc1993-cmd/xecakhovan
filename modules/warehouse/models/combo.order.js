@@ -627,7 +627,7 @@ GROUP BY t1.batch_id, t0.product`;
                         //TODO: cache
                         let inv_line_combo = await InvLine.findById(batch.batch_id);
                         let key;
-                        if (inv_line_combo.meta.combo_batches){
+                        if (inv_line_combo.meta && inv_line_combo.meta.combo_batches){
                             key = inv_line_combo.meta.combo_batches;
                         }else{
                             key = [
