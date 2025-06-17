@@ -34,15 +34,15 @@ class ProductCombo extends Model {
     }
 
     validate(data, insert){
-        if (data.product == data.material){
+        if (data.product == data.item){
             throw new Error("Sản phẩm thành phần trùng combo");
         }
         return super.validate(data, insert);
     }
 
     async beforeUpdate(data, db){
-        if (!data.product && (data.material == db.product) ||
-        !data.material && (data.product == db.material)
+        if (!data.product && (data.item == db.product) ||
+        !data.item && (data.product == db.item)
         ){
             throw new Error("Sản phẩm thành phần trùng combo");
         }
