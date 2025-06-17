@@ -196,15 +196,22 @@ block script
           product_opts: {include_base_unit: true},
           unit,
           change_product: !this.item.product,
-          availability: {},
+          avail: Object.assign({max: 0, bom: []}, this.availability)
+        }
+      },
+      watch: {
+        availability: function(e){
+          if (e){
+            this.avail = e;
+          }else{
+            this.avail.max = 0;
+            this.avail.bom = [];
+          }
         }
       },
       computed: {
         max_quantity(){
-          if (!this.availability || !this.availability.max){
-            return '-';
-          }
-          return to_unit_quantity(this.unit, this.availability.max || 0);
+          return to_unit_quantity(this.unit, this.avail.max || 0);
         },
         cls(){
           let q = this.item.quantity || 0;
@@ -220,7 +227,7 @@ block script
       },
       methods: {
         instock_click(ev){
-          this.$emit('instock_click', this.availability);
+          this.$emit('instock_click', this.avail);
         },
         check_availability(product){
           let vm = this;
@@ -229,7 +236,7 @@ block script
           }
           this.$execute('combo.order', this.operation == 'UNPACK' ? 'check_instock' : 'check_availability', [this.owner, this.warehouse, [product]]).then(res => {
             if (res.body.ok){
-              vm.availability = res.body.result[product];
+              vm.avail = res.body.result[product];
             }
           });
         },
@@ -238,7 +245,11 @@ block script
           this.item.product_name = p.name;
           this.item.quantity = 1;
           this.change_product = false;
-          this.item.unit = p.base_unit.id;
+          if (p.base_unit){
+            this.item.unit = p.base_unit.id;
+          }else{
+            this.item.unit = 1;
+          }
           this.unit = { factor: 1, rate: 1 };
           this.check_availability(p.id);
           if (this.onProductChanged){
