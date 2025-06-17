@@ -530,6 +530,9 @@ ctrl.subscribe = async function(req, res, next){
             res.write(`data: ${JSON.stringify(message)}\n\n`);
         }
         req.db.on(_channel, listener);
+        req.db.on('effects:close', function(){
+            res.write('event:restart\ndata:\n\n');
+        })
         req.on('close', () => {
             clearInterval(to);
             req.db.off(_channel, listener); 

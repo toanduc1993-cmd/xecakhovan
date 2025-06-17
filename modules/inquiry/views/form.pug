@@ -419,7 +419,10 @@ block script
             let idx = line.products.findIndex(p => p.id == data.value.id);
             that.$delete(line.products, idx);
           }
-
+          this.eventSource.addEventListener('restart', e => {
+            that.eventSource.close();
+            that.listen();
+          })
           this.eventSource.onmessage = function(e) {
             let js = JSON.parse(e.data);
             if (js.source == that.editing._id){
