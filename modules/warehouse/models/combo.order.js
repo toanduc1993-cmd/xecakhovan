@@ -704,16 +704,18 @@ GROUP BY t1.batch_id, t0.product`;
                 },
                 operation: INV_OPERATIONS.RECEIVE.id,
             }, {_client, _no_supplier: true});
-            //write map.
-            let db_lines = await InvLine.search([['inventory', '=', inv.id]], {_client});
-            for(let line of db_lines){
-                if (line.meta.combo_batches){
-                    for(let batch of line.meta.combo_batches){
-                        await ComboInvLine.write({
-                            inv_line: line.id,
-                            source_batch: batch.id,
-                            quantity: batch.quantity
-                        }, {_client});
+            //write map. chỉ áp dụng cho phiếu gộp combo.
+            if (order.operation == OPERATIONS.PACK){
+                let db_lines = await InvLine.search([['inventory', '=', inv.id]], {_client});
+                for(let line of db_lines){
+                    if (line.meta && line.meta.combo_batches){
+                        for(let batch of line.meta.combo_batches){
+                            await ComboInvLine.write({
+                                inv_line: line.id,
+                                source_batch: batch.id,
+                                quantity: batch.quantity
+                            }, {_client});
+                        }
                     }
                 }
             }
