@@ -649,11 +649,12 @@ GROUP BY t1.batch_id, t0.product`;
                         if (key == 'no-source'){
                             for(let item of bom){
                                 let product = await Product.findById(item.item);
+                                let u = await Product.get_base_unit(product.id);
                                 lines.push({
                                     status: 1, 
                                     product: product.id, 
                                     quantity: k.quantity * item.quantity, 
-                                    unit: line.unit,
+                                    unit: u.id,
                                     price: product.list_price,
                                     issue_code: 9,
                                     meta: {
@@ -665,6 +666,7 @@ GROUP BY t1.batch_id, t0.product`;
                             for(let item of k.batches){
                                 let batch_line = await InvLine.findById(item.id);
                                 let product = await Product.findById(batch_line.product);
+                                let u = await Product.get_base_unit(product.id);
                                 lines.push({
                                     status: 1, 
                                     product: batch_line.product, 
@@ -672,7 +674,7 @@ GROUP BY t1.batch_id, t0.product`;
                                     expired_date: batch_line.expired_date,
                                     mfg_date: batch_line.mfg_date,
                                     best_before_date: batch_line.best_before_date,
-                                    unit: line.unit,
+                                    unit: u.id,
                                     price: product.list_price,
                                     issue_code: 9,
                                     batch_id: item.id,
