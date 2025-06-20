@@ -8,14 +8,14 @@ script(type="text/x-template", id="tpl-location-viewer")
         table.table.table-striped.table-hover.table-bordered
           thead.my-datatable__head
             tr.heading(role='row')
-              th #
+              th #Lô
               th Số lượng
               th DVT
               th Hạn sử dụng
               th Ngày nhập kho
           tbody
             tr(v-for="l in allocated")
-              td {{l.id}}
+              td {{l.batch_id}}
               td {{l.qty_select | number}}
               td {{baseUnit.name}}
               td {{l.expired_date | date}}

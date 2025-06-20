@@ -2122,6 +2122,7 @@ class WhInventory extends Model {
                     item.shipped_from = shipped_info.map(line => {
                         return {
                             location: line.location,
+                            batch_id: line.batch_id,
                             id: line.id,
                             receive_date: line.receive_date,
                             expired_date: line.expired_date,
