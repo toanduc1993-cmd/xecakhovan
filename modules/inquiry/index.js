@@ -14,9 +14,9 @@ var root = {
     models: [
         'inq.inquiry',
         'inq.inquiry.line',
+        'inq.product.price',
         'inq.inquiry.line.product',
         'inq.inquiry.quote',
-        'inq.product.price',
         'inq.supplier',
     ]
 };
