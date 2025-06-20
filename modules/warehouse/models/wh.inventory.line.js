@@ -61,6 +61,8 @@ class WhInventoryLine extends Model {
             meta: {datatype: DATATYPES.JSONB, label: "Meta"},
             packing_list: {datatype: DATATYPES.BIGINT, label: "ID Nhập hàng"},
             batch_id: {datatype: DATATYPES.INTEGER, label: "Số lô"},
+            //nếu nhập kho nhiều lần thì đây là số lô của dòng ban đầu.
+            org_line_id: {datatype: DATATYPES.INTEGER, label: "Dòng gốc mà dòng này được tách ra"},
         }, db);
         this.statuses = statuses;
         this.ISSUE_PROMOTION = 1;

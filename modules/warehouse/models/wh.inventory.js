@@ -720,6 +720,7 @@ class WhInventory extends Model {
                                 qty_approved: line.qty_approved,
                                 loc_from: line.loc_from,
                                 ship_date: line.ship_date,
+                                org_line_id: line.id,
                             }, {_client});
                             _line = _current;
                             _line.loc_from = line.loc_from;
@@ -752,6 +753,7 @@ class WhInventory extends Model {
                             _new_line.loc_from = line.loc_from;
                             _new_line.ship_date = line.ship_date;
                             _new_line.qty_box = qty_box;
+                            _new_line.org_line_id = line.id;
                             let rs = await this.lines().write(_new_line, {_client});
                             _line = _new_line;
                             _line.id = rs.id;
@@ -849,6 +851,7 @@ class WhInventory extends Model {
                                     splitted.qty_box = round(splitted.qty_base / product.items_per_box, 2);
                                     splitted.ship_date = line.ship_date;
                                     splitted.batch_id = by_dates[i].batch_id;
+                                    splitted.org_line_id = splitted.id;
                                     let sline = await Line._write(splitted, {_client});
                                     //move source map to this new line
                                     for(let m of by_dates[i].map){
@@ -1255,6 +1258,7 @@ class WhInventory extends Model {
                     status: this.line_status.RECEIVED.id,
                     //Số lô tự sinh, bằng chính id của dòng đó
                     batch_id: line.batch_id,
+                    org_line_id: line.id,
                 });
             }else if (qty_receiving < _line.qty_base){
                 let planned_unit = line.unit == _line.unit ? receiving_unit : await Unit.findById(_line.unit);
@@ -1289,6 +1293,7 @@ class WhInventory extends Model {
                 _new.qty_box = qty_box_remain;
                 //vẫn dùng số lô của dòng gốc.
                 _new.batch_id = line.batch_id;
+                _new.org_line_id = line.id;
                 if (!_new.receive_date){
                     _new.receive_date = effective_date;
                 }
