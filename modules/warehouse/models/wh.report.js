@@ -535,7 +535,7 @@ class WhReport extends Model {
             _domains.push(['pc.item', '<>', null])
         }else if (combo == 3){
             JOINS.push('JOIN product co ON l.product=co.id');
-            JOINS.push('LEFT JOIN combo_inventory_line cil on l.org_line_id = cil.inv_line');
+            JOINS.push('LEFT JOIN combo_inventory_line cil on l.org_line_id = cil.inv_line OR l.batch_id = cil.inv_line');
             JOINS.push('LEFT JOIN wh_inventory_line bl ON cil.source_batch = bl.id');
             JOINS.push('LEFT JOIN product_combo pc on l.product = pc.product and cil.id is null');
             JOINS.push('LEFT JOIN product p ON bl.product = p.id OR pc.item = p.id')
@@ -553,7 +553,7 @@ class WhReport extends Model {
             GROUP_BY = ['bl.id', 'co.id', 'p.id'];
         }else if (combo == 4){
             JOINS.push('JOIN product co ON l.product=co.id');
-            JOINS.push('LEFT JOIN combo_inventory_line cil on l.org_line_id = cil.inv_line');
+            JOINS.push('LEFT JOIN combo_inventory_line cil on l.org_line_id = cil.inv_line OR l.batch_id = cil.inv_line');
             JOINS.push('LEFT JOIN wh_inventory_line bl ON (co.is_combo = TRUE AND cil.source_batch = bl.id) OR ((co.is_combo IS NULL OR co.is_combo = FALSE) AND l.batch_id = bl.id)');
             JOINS.push('LEFT JOIN product_combo pc on l.product = pc.product and cil.id is null');
             JOINS.push('LEFT JOIN product p ON bl.product = p.id OR pc.item = p.id')
@@ -683,7 +683,7 @@ OFFSET ${offset} LIMIT ${limit}`;
             _domains.push(['pc.item', '<>', null])
         }else if (combo == 3){
             JOINS.push('JOIN product co ON l.product=co.id');
-            JOINS.push('LEFT JOIN combo_inventory_line cil on l.org_line_id = cil.inv_line');
+            JOINS.push('LEFT JOIN combo_inventory_line cil on l.org_line_id = cil.inv_line OR l.batch_id = cil.inv_line');
             JOINS.push('LEFT JOIN wh_inventory_line bl ON cil.source_batch = bl.id');
             JOINS.push('LEFT JOIN product_combo pc on l.product = pc.product and cil.id is null');
             JOINS.push('LEFT JOIN product p ON bl.product = p.id OR pc.item = p.id')
@@ -697,7 +697,8 @@ OFFSET ${offset} LIMIT ${limit}`;
             GROUP_BY = ['p.id'];
         }else if (combo == 4){
             JOINS.push('JOIN product co ON l.product=co.id');
-            JOINS.push('LEFT JOIN combo_inventory_line cil on l.org_line_id = cil.inv_line');
+            //Map theo org_line_id nhung neu dieu chuyen thi bay gio no se la so lo.
+            JOINS.push('LEFT JOIN combo_inventory_line cil on l.org_line_id = cil.inv_line OR l.batch_id = cil.inv_line');
             JOINS.push('LEFT JOIN wh_inventory_line bl ON (co.is_combo = TRUE AND cil.source_batch = bl.id) OR ((co.is_combo IS NULL OR co.is_combo = FALSE) AND l.batch_id = bl.id)');
             JOINS.push('LEFT JOIN product_combo pc on l.product = pc.product and cil.id is null');
             JOINS.push('LEFT JOIN product p ON bl.product = p.id OR pc.item = p.id')
