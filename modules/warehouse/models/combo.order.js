@@ -570,9 +570,12 @@ GROUP BY t1.batch_id, t0.product`;
                                 {id: source.batch_id, quantity: quantity}
                             ]
                         }else{
+                            let take = source.quantity;
+                            source.quantity = 0;
+                            used += source.quantity;
                             return [
-                                {id: source.batch_id, quantity: source.quantity}
-                            ].concat(find_batches(product, quantity - source.quantity));
+                                {id: source.batch_id, quantity: take}
+                            ].concat(find_batches(product, quantity - take));
                         }    
                     }else{
                         throw new Error('Không còn lô để tạo combo');
