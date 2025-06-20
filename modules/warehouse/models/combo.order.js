@@ -572,7 +572,6 @@ GROUP BY t1.batch_id, t0.product`;
                         }else{
                             let take = source.quantity;
                             source.quantity = 0;
-                            used += source.quantity;
                             return [
                                 {id: source.batch_id, quantity: take}
                             ].concat(find_batches(product, quantity - take));
