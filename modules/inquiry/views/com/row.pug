@@ -7,51 +7,51 @@ script(type="text/x-template", id="tpl-inquiry-line")
             span
       td(:rowspan="rowspan", v-show="columns[0]", class="kt-shape-bg-color-2") {{index+1}}
       template(v-if="!item.edit")
-        td(:rowspan="rowspan", v-show="columns[1]", class="kt-shape-bg-color-2") {{item.customer_product_code}}
-        td(:rowspan="rowspan", v-show="columns[2]", class="kt-shape-bg-color-2") {{item.customer_product_name}}
-        td(:rowspan="rowspan", v-show="columns[3]", class="kt-shape-bg-color-2") {{item.customer_product_mfr}}
-        td(:rowspan="rowspan", v-show="columns[4]", class="kt-shape-bg-color-2") {{item.customer_product_org}}
-        td(:rowspan="rowspan", v-show="columns[5]", class="kt-shape-bg-color-2") {{item.product_mfr_code}}
-        td(:rowspan="rowspan", v-show="columns[6]", class="kt-shape-bg-color-2").text-right {{$fn.format.money(item.customer_product_price)}}
-        td(:rowspan="rowspan", v-show="columns[7]", class="kt-shape-bg-color-2") {{item.customer_product_unit}}
-        td(:rowspan="rowspan", v-show="columns[8]", class="kt-shape-bg-color-2").text-right {{item.quantity}}
+        td(:rowspan="rowspan", v-show="columns[1]", class="kt-shape-bg-color-2", :class="cell_class.customer_product_code") {{item.customer_product_code}}
+        td(:rowspan="rowspan", v-show="columns[2]", class="kt-shape-bg-color-2", :class="cell_class.customer_product_name") {{item.customer_product_name}}
+        td(:rowspan="rowspan", v-show="columns[3]", class="kt-shape-bg-color-2", :class="cell_class.customer_product_mfr") {{item.customer_product_mfr}}
+        td(:rowspan="rowspan", v-show="columns[4]", class="kt-shape-bg-color-2", :class="cell_class.customer_product_org") {{item.customer_product_org}}
+        td(:rowspan="rowspan", v-show="columns[5]", class="kt-shape-bg-color-2", :class="cell_class.product_mfr_code") {{item.product_mfr_code}}
+        td(:rowspan="rowspan", v-show="columns[6]", class="kt-shape-bg-color-2", :class="cell_class.customer_product_price").text-right {{$fn.format.money(item.customer_product_price)}}
+        td(:rowspan="rowspan", v-show="columns[7]", class="kt-shape-bg-color-2", :class="cell_class.customer_product_unit") {{item.customer_product_unit}}
+        td(:rowspan="rowspan", v-show="columns[8]", class="kt-shape-bg-color-2", :class="cell_class.quantity").text-right {{item.quantity}}
         td(:rowspan="rowspan", v-show="columns[9]", class="kt-shape-bg-color-2").text-right {{$fn.format.money(item.quantity * item.customer_product_price)}}
-        td(:rowspan="rowspan", v-show="columns[10]", class="kt-shape-bg-color-2").scroll
+        td(:rowspan="rowspan", v-show="columns[10]", class="kt-shape-bg-color-2", :class="cell_class.specs").scroll
           div {{item.specs}}
-        td(:rowspan="rowspan", v-show="columns[11]", class="kt-shape-bg-color-2") {{item.description}}
+        td(:rowspan="rowspan", v-show="columns[11]", class="kt-shape-bg-color-2", :class="cell_class.description") {{item.description}}
         td(:rowspan="rowspan", v-show="columns[12]") {{$fn.format.date(item.updated_at)}}
-        td(:rowspan="rowspan", v-show="columns[13]") {{item.pic_name}}
-        td(:rowspan="rowspan", v-show="columns[14]") 
+        td(:rowspan="rowspan", v-show="columns[13]", :class="cell_class.pic_name") {{item.pic_name}}
+        td(:rowspan="rowspan", v-show="columns[14]", :class="cell_class.status") 
           span.kt-badge.kt-badge--inline(:class="item._status.color") {{item._status.text}}
           br
           a(href="javascript:;", @click="open_dl_compare_specs(item)") So sánh thông số
       template(v-if="item.edit")
-        td(:rowspan="rowspan", v-show="columns[1]").editable 
-          input(v-model="item.customer_product_code", @change="changed", @input="oninput")
-        td(:rowspan="rowspan", v-show="columns[2]").editable
-          input(v-model="item.customer_product_name", @change="changed", @input="oninput")
-        td(:rowspan="rowspan", v-show="columns[3]").editable
-          input(v-model="item.customer_product_mfr", @change="changed", @input="oninput")
-        td(:rowspan="rowspan", v-show="columns[4]").editable
-          input(v-model="item.customer_product_org", @change="changed", @input="oninput")
-        td(:rowspan="rowspan", v-show="columns[5]").editable
-          input(v-model="item.product_mfr_code", @change="changed", @input="oninput")
-        td(:rowspan="rowspan", v-show="columns[6]").editable
-          cleave(v-model="item.customer_product_price", @change="changed", @input="oninput")
-        td(:rowspan="rowspan", v-show="columns[7]").editable
-          input(v-model="item.customer_product_unit", @change="changed", @input="oninput")
-        td(:rowspan="rowspan", v-show="columns[8]").editable
-          cleave(v-model="item.quantity", @change="changed", @input="oninput")
+        td(:rowspan="rowspan", v-show="columns[1]", :class="cell_class.customer_product_code").editable 
+          input(v-model="item.customer_product_code", @change="line_field_change($event, 'customer_product_code')", @input="oninput")
+        td(:rowspan="rowspan", v-show="columns[2]", :class="cell_class.customer_product_name").editable
+          input(v-model="item.customer_product_name", @change="line_field_change($event, 'customer_product_name')", @input="oninput")
+        td(:rowspan="rowspan", v-show="columns[3]", :class="cell_class.customer_product_mfr").editable
+          input(v-model="item.customer_product_mfr", @change="line_field_change($event, 'customer_product_mfr')", @input="oninput")
+        td(:rowspan="rowspan", v-show="columns[4]", :class="cell_class.customer_product_code").editable
+          input(v-model="item.customer_product_org", @change="line_field_change($event, 'customer_product_org')", @input="oninput")
+        td(:rowspan="rowspan", v-show="columns[5]", :class="cell_class.customer_product_org").editable
+          input(v-model="item.product_mfr_code", @change="line_field_change($event, 'product_mfr_code')", @input="oninput")
+        td(:rowspan="rowspan", v-show="columns[6]", :class="cell_class.customer_product_price").editable
+          cleave(v-model="item.customer_product_price", @change="line_field_change($event, 'customer_product_price')", @input="oninput")
+        td(:rowspan="rowspan", v-show="columns[7]", :class="cell_class.customer_product_unit").editable
+          input(v-model="item.customer_product_unit", @change="line_field_change($event, 'customer_product_unit')", @input="oninput")
+        td(:rowspan="rowspan", v-show="columns[8]", :class="cell_class.quantity").editable
+          cleave(v-model="item.quantity", @input="line_field_change($event, 'quantity')")
         td(:rowspan="rowspan", v-show="columns[9]") {{$fn.format.money(item.quantity * item.customer_product_price)}}
-        td(:rowspan="rowspan", v-show="columns[10]").editable
-          textarea(v-model="item.specs", @change="changed", @input="oninput")
-        td(:rowspan="rowspan", v-show="columns[11]").editable
-          textarea(v-model="item.description", @change="changed", @input="oninput")
-        td(:rowspan="rowspan", v-show="columns[12]").editable {{$fn.format.date(item.updated_at)}}
-        td(:rowspan="rowspan", v-show="columns[13]").editable(width="150px")
-          model-search(model="user", method="suggest", v-model="item.pic", label="name", @change="changed", @input="oninput")
-        td(:rowspan="rowspan", v-show="columns[14]").editable
-          select(v-model="item.status", @change="onchange")
+        td(:rowspan="rowspan", v-show="columns[10]", :class="cell_class.specs").editable
+          textarea(v-model="item.specs", @change="line_field_change($event, 'specs')", @input="oninput")
+        td(:rowspan="rowspan", v-show="columns[11]", :class="cell_class.description").editable
+          textarea(v-model="item.description", @change="line_field_change($event, 'description')", @input="oninput")
+        td(:rowspan="rowspan", v-show="columns[12]", :class="cell_class.customer_product_code").editable {{$fn.format.date(item.updated_at)}}
+        td(:rowspan="rowspan", v-show="columns[13]", :class="cell_class.pic").editable(width="150px")
+          model-search(model="user", method="suggest", v-model="item.pic", label="name", @change="line_field_change($event, 'pic')", @input="oninput")
+        td(:rowspan="rowspan", v-show="columns[14]", :class="cell_class.status").editable
+          select(v-model="item.status", @change="line_field_change($event, 'status', true)")
             option(value="NEW") Mới
             option(value="SELECTED") Đã chọn hàng
             option(value="PRICE_CHECK") Cần check giá
@@ -80,9 +80,9 @@ script(type="text/x-template", id="tpl-inquiry-line")
       td().editable.buttons
         button(class="btn btn-sm btn-clean btn-icon btn-icon-md", :disabled="!editable", @click="edit(item)", title="Chỉnh sửa")
           i.la.la-edit
-        button(class="btn btn-sm btn-clean btn-icon btn-icon-md", :disabled="!editable", @click="add_product()", title="Thêm sản phẩm")
+        button(class="btn btn-sm btn-clean btn-icon btn-icon-md", :disabled="!editable_special", @click="add_product()", title="Thêm sản phẩm")
           i.la.la-plus
-        button(class="btn btn-sm btn-clean btn-icon btn-icon-md", :disabled="!editable", @click="remove()", title="Xóa")
+        button(class="btn btn-sm btn-clean btn-icon btn-icon-md", :disabled="!editable", @click="remove()", title="Xóa dòng")
           i.la.la-trash
     tr(v-for="(product, idx) in item.products", v-show="is_show(product)", :class="product_color(product)")
       td()
@@ -90,55 +90,55 @@ script(type="text/x-template", id="tpl-inquiry-line")
           input(type="checkbox", v-model="product.selected", :disabled="!selectable(item, product)")
           span
       template(v-if="!product.edit")
-        td(v-show="columns[15]") 
+        td(v-show="columns[15]", :class="cell_class[product.id + 'product']") 
           a(:href="product_url(product)", target="_blank") {{product.product_display_name}}
           span(title="Giá niêm yết tham khảo") &nbsp; ({{$fn.format.number(product.product_list_price)}}đ)
-        td(v-show="columns[16]") {{product.unit_display_name}}
+        td(v-show="columns[16]", :class="cell_class[product.id + 'unit']") {{product.unit_display_name}}
         td(v-show="columns[17]", @click="open_dl_price(product)").text-right.pointer {{$fn.format.money(product.purchase_price)}}
         td.text-right {{$fn.format.money(product.purchase_price * item.quantity)}}
-        td(v-show="columns[18]").text-right {{$fn.format.number(product.margin)}}%
+        td(v-show="columns[18]", :class="cell_class[product.id + 'margin']").text-right {{$fn.format.number(product.margin)}}%
         td(v-show="columns[19]").text-right {{$fn.format.money(list_price(product))}}
         td(v-show="columns[20]") {{product.mfr_name}}
         td {{product.product_manufacturer_code}}
         td(v-show="columns[21]") {{product.supplier_name}}
-        td(v-show="columns[22]") {{product.select_type}}
-        td(v-show="columns[23]") {{approved_text(product.approved)}}
-        td(v-show="columns[24]") {{product.notes}}
+        td(v-show="columns[22]", :class="cell_class[product.id + 'select_type']") {{product.select_type}}
+        td(v-show="columns[23]", :class="cell_class[product.id + 'approved']") {{approved_text(product.approved)}}
+        td(v-show="columns[24]", :class="cell_class[product.id + 'notes']") {{product.notes}}
       template(v-if="product.edit")
-        td(v-show="columns[15]").editable 
+        td(v-show="columns[15]", :class="cell_class[product.id + 'product']").editable 
           model-search(model="inq.inquiry", 
             method="search_product", 
             @change="product_selected(product, $event)",
             v-model="product.product", label="display_name")
-        td(v-show="columns[16]").editable(width="150px")  
+        td(v-show="columns[16]", width="150px", :class="cell_class[product.id + 'unit']").editable
           model-select(model="product", v-model="product.unit", :domains="product.product", 
-            method="get_units", label="name")
+            method="get_units", label="name", @change="on_product_change($event, product, 'unit')")
         td(v-show="columns[17]").text-right(title="Giá mua", @click="open_dl_price(product)").pointer {{$fn.format.money(product.purchase_price)}}
         td.text-right {{$fn.format.money(product.purchase_price * item.quantity)}}
-        td(v-show="columns[18]").text-right(title="Lợi nhuân").editable
-          cleave(v-model="product.margin")
+        td(v-show="columns[18]", :class="cell_class[product.id + 'margin']").text-right(title="Lợi nhuân").editable
+          cleave(v-model="product.margin", @change="on_product_change($event, product, 'margin')")
         td(v-show="columns[19]").text-right(title="Giá bán") {{$fn.format.money(list_price(product))}}
         td(v-show="columns[20]") {{product.mfr_name}}
         td {{product.product_manufacturer_code}}
         td(v-show="columns[21]") {{product.supplier_name}}
-        td(width="150px", v-show="columns[22]").editable.buttons 
+        td(width="150px", v-show="columns[22]", :class="cell_class[product.id + 'select_type']").editable.buttons 
           select(v-model="product.select_type", @change="on_type_change(product, $event)")
             option(value="Đáp ứng") Đáp ứng
             option(value="Tương đương") Tương đương
-        td(v-show="columns[23]") {{approved_text(product.approved)}}
-        td(v-show="columns[24]").editable
-          input(type="text", v-model="product.notes", placeholder="Ghi chú")
+        td(v-show="columns[23]", :class="cell_class[product.id + 'approved']") {{approved_text(product.approved)}}
+        td(v-show="columns[24]", :class="cell_class[product.id + 'notes']").editable
+          input(type="text", v-model="product.notes", placeholder="Ghi chú", @change="on_product_change($event, product, 'notes')")
       td().editable.buttons
         button(class="btn btn-sm btn-clean btn-icon btn-icon-md", 
         :disabled="!editable",
         @click="accept(product)", title="Chấp nhận", v-if="product.score == 0")
           i.la.la-check
         button(class="btn btn-sm btn-clean btn-icon btn-icon-md",
-        :disabled="!editable",
+        :disabled="!editable_special",
         @click="approve(product, true)", title="Đạt", v-if="product.score > 0 && product.approved !== true")
           i.la.la-check-square 
         button(class="btn btn-sm btn-clean btn-icon btn-icon-md", 
-        :disabled="!editable",
+        :disabled="!editable_special",
         @click="approve(product, false)", title="Không đạt", v-if="product.approved === true")
           i.la.la-times-circle
         button(class="btn btn-sm btn-clean btn-icon btn-icon-md", 
@@ -155,12 +155,14 @@ script.
     props: {
       value: {type: Object},
       filters: {type: Object},
+      editing: {type: Object},
+      inquiry: {type: Object},
       index: {type: Number},
       columns: {type: Array, default: []},
     },
     data: function(){
       return {
-        item: Object.assign({edit: true, products: []}, this.value),
+        item: Object.assign({edit: true, products: [], _status: {edit: true}}, this.value),
         index: this.index,
         filter: Object.assign({
           product_display_name: '',
@@ -186,6 +188,10 @@ script.
       editable(){
         return (!this.item._status || this.item._status.edit);
       },
+      editable_special(){
+        //Được phép thêm sản phẩm và đổi trạng thái đạt khi chưa hoàn thành
+        return this.editable || (this.inquiry.status != 'COMPLETED' && this.inquiry.status != 'CANCELED')
+      },
       product(){
         return this.item.products[0];
       },
@@ -197,11 +203,22 @@ script.
       },
       rowspan(){
         return this.item.products.length + 1;
+      },
+      cell_class(){
+        let cls = {};
+        let editings = Object.values(this.editing);
+        for(let e of editings){
+          if (e.type == 'line' && e.id == this.item.id){
+            cls[e.field] = {'other-editing': true}
+          }else if (e.type == 'product' && e.line == this.item.id){
+            cls[e.id+e.field] = {'other-editing': true}
+          }
+        }
+        return cls;
       }
     },
     methods: {
       open_dl_compare_specs(item){
-        console.log("fire")
         this.$emit('open-compare', this.item);
       },
       is_show(item){
@@ -259,6 +276,7 @@ script.
           product.score = 0.9;
         }
         this.onchange();
+        this.on_product_change(ev, product, 'select_type');
       },
       product_color(product){
         if (product.edit){
@@ -288,11 +306,29 @@ script.
         product.supplier = e.supplier;
         product.supplier_name = e.supplier_name;
         product.product_manufacturer_code = e.manufacturer_code;
+        if (product.product){
+          this.$execute('inq.inquiry', 'micro_update', [{
+            source: this.editing._id,
+            type: product.id ? 'product:update' : 'product:insert',
+            field: 'product',
+            value: product,
+            id: this.item.inquiry
+          }]).then(res => {
+            if (res.body.ok){
+              product.id = res.body.result.value.id;
+            }else{
+              toastr.error(res.body.message);
+            }
+          }).catch(res => {
+            toastr.error(res.body.message);
+        });
+        } 
         this.changed();
       },
       add_product(){
         this.item.products.push({
           edit: true,
+          line: this.item.id,
           select_type: 'Đáp ứng',
           purchase_price: 0,
           list_price: 0,
@@ -304,21 +340,112 @@ script.
         });
       },
       remove_product(idx){
-        this.$delete(this.item.products, idx)
-        this.changed();
+        let p = this.item.products[idx];
+        if (this.item.inquiry){
+          let self = this;
+          this.$execute('inq.inquiry', 'micro_update', [{
+            source: this.editing._id,
+            type: 'product:delete',
+            field: 'product',
+            value: p,
+            id: this.item.inquiry
+          }]).then(res => {
+            if (res.body.ok){
+              self.$delete(this.item.products, idx)
+              self.changed();
+            }else{
+              toastr.error(res.body.message);
+            }
+          }).catch(res => {
+            toastr.error(res.body.message);
+          })
+        }else{
+          this.$delete(this.item.products, idx)
+          this.changed();
+        }
       },
       oninput(){
         this.$emit('input', this.item);
       },
+      on_product_change(e, product, field){
+        if (this.item.id && product.product && product.id){
+          let value = {id: product.id, line: this.item.id};
+          value[field] = product[field];
+          if (field == 'select_type'){
+            value.score = product.score;
+          }
+          this.$execute('inq.inquiry', 'micro_update', [{
+            source: this.editing._id,
+            type: 'product:update',
+            field,
+            value,
+            id: this.item.inquiry
+          }]).then(res => {
+            if (res.body.ok){
+            }else{
+              toastr.error(res.body.message);
+            }
+          }).catch(res => {
+            toastr.error(res.body.message);
+          })
+        }
+      },
+      line_field_change(e, field, fireinput){
+        if (this.item.id && field){
+          let value = {id: this.item.id};
+          value[field] = this.item[field];
+          let self = this;
+          this.$execute('inq.inquiry', 'micro_update', [{
+            source: this.editing._id,
+            type: 'line:update',
+            field,
+            value,
+            id: this.item.inquiry
+          }]).then(res => {
+            if (res.body.ok){
+              self.changed(e);
+            }else{
+              toastr.error(res.body.message);
+            }
+          }).catch(res => {
+            toastr.error(res.body.message);
+          })
+        }else{
+          this.changed(e);
+        }
+        if (fireinput){
+          this.oninput();
+        }
+      },
       changed(){
         this.$emit('change', this.item);
+        this.$emit('input', this.item);
       },
       onchange(){
         this.$emit('input', this.item);
         this.$emit('change', this.item);
       },
       remove(){
-        this.$emit('remove', this.item);
+        if (this.item.id){
+          let self = this;
+          this.$execute('inq.inquiry', 'micro_update', [{
+            source: this.editing._id,
+            type: 'line:delete',
+            field: '',
+            value: {id: this.item.id},
+            id: this.item.inquiry
+          }]).then(res => {
+            if (res.body.ok){
+              self.$emit('remove', self.item);
+            }else{
+              toastr.error(res.body.message);
+            }
+          }).catch(res => {
+            toastr.error(res.body.message);
+          })
+        }else{
+          this.$emit('remove', this.item);
+        }
       },
       edit(item){
         item.edit = true;
@@ -327,10 +454,12 @@ script.
         item.edit = true;
         item.score = 0.8;
         item.select_type = 'Tương đương';
+        this.on_product_change(null, item, 'select_type');
       },
       approve(item, status){
         item.approved = status;
         this.onchange();
+        this.on_product_change(null, item, 'approved');
       },
     }
   });

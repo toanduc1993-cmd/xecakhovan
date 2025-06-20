@@ -596,9 +596,16 @@ class Model extends EventEmitter {
             if (typeof raw == 'string') {
                 data[column] = raw = raw.trim();
             }
-            if (insert && field.required && !field.computed && (raw === undefined || raw === "" || raw === null)) {
-                throw new Error(`Trường "${label}" là bắt buộc`);
+            if (insert) {
+                if (field.required && !field.computed && (raw === undefined || raw === "" || raw === null)){
+                    throw new Error(`Trường "${label}" là bắt buộc`);
+                }
+            }else{
+                if (field.required && raw === ""){
+                    throw new Error(`Trường "${label}" là bắt buộc`);
+                }
             }
+            
             if (raw === undefined || raw === null) {
                 delete data[column];
                 continue;

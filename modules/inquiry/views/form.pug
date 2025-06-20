@@ -141,12 +141,14 @@ block main
                     th(width="150px")
                       a(href="javascript:;", @click="open_dl_columns") Chọn cột
                 template(v-for="item,index in model.lines")
-                  inquiry-line(v-model="model.lines[index]", 
+                  inquiry-line(v-model="model.lines[index]",
+                    :inquiry="model", 
                     @price-history="open_dl_price",
                     v-show="is_show(item)",
                     :filters="optfilter",
                     :columns="display_columns",
                     :index="index", 
+                    :editing="editing",
                     @open-compare="open_dl_compare_specs"
                     @remove="line_removed(index)")
             .row
@@ -202,6 +204,7 @@ block css
     .scroll {overflow-y: auto;}
     .scroll > div {max-height: 100px;}
     .kt-badge {white-space: nowrap; overflow: hidden; max-width: 80px; text-overflow: ellipsis; justify-content: left;}
+    .other-editing {border: solid 2px #00b8ff !important;}
 block script
   include /components/addressInput
   include /components/customerQuickCreate
@@ -219,6 +222,9 @@ block script
       el: '#vueapp',
       data: {
         dummy: {},
+        editing: {
+          _id: crypto.randomUUID(),
+        },
         busy: false,
         modelId: '#{modelId}',
         recordId: #{recordId  || 0},
@@ -343,8 +349,96 @@ block script
         }else{
           this._read();
         }
+        this.listen();
+      },
+      unmounted: function(){
+        if (this.eventSource){
+          this.eventSource.close();
+        }
       },
       methods: {
+        listen(){
+          if (!window.EventSource || !this.recordId) {
+            return;
+          }
+          this.eventSource = new EventSource(Route.url('common-event-subscribe', {id: this.recordId, model: this.modelId, event: 'micro_update'}));
+          this.eventSource.onerror = function(e) {
+            if (this.readyState == EventSource.CONNECTING) {
+            } else {
+              console.log(e);
+            }
+          };
+
+          let that = this;
+          function update_line(data){
+            let line = that.model.lines.find(l => l.id == data.value.id);
+            if (line){
+              line = Object.assign(line, data.value);
+              that.$set(that.editing, data.source, {type: 'line', id: data.value.id, field: data.field})
+            }else{
+              alert_reload();
+            }
+          }
+          function insert_line(data){
+            data.value.edit = false;
+            that.model.lines.push(data.value);
+          }
+          function delete_line(data){
+            let idx = that.model.lines.findIndex(t => t.id == data.value.id);
+            that.$delete(that.model.lines, idx);
+          }
+          async function alert_reload(){
+              await swal.fire({
+                title: "Update",
+                text: "Inquiry đã thay đổi, tải lại trang để cập nhật.",
+                type: "warning"
+              });
+              location.reload();
+          }
+          function update_product(data){
+            let line = that.model.lines.find(l => l.id == data.value.line);
+            if (line){
+              let product = line.products.find(p => p.id == data.value.id);
+              product = Object.assign(product, data.value);
+              that.$set(that.editing, data.source, {type: 'product', id: data.value.id, field: data.field, line: data.value.line});
+            }else{
+              alert_reload();
+            }
+          }
+          function insert_product(data){
+            let line = that.model.lines.find(l => l.id == data.value.line);
+            data.value.edit = false;
+            if (!line || !line.products){
+              alert_reload();
+            }else{
+              line.products.push(data.value);
+            }
+          }
+          function delete_product(data){
+            let line = that.model.lines.find(l => l.id == data.value.line);
+            let idx = line.products.findIndex(p => p.id == data.value.id);
+            that.$delete(line.products, idx);
+          }
+          this.eventSource.addEventListener('restart', e => {
+            that.eventSource.close();
+            that.listen();
+          })
+          this.eventSource.onmessage = function(e) {
+            let js = JSON.parse(e.data);
+            if (js.source == that.editing._id){
+              return;
+            }
+            switch(js.type){
+              case 'update': alert_reload(); break;
+              case 'line:insert': insert_line(js); break;
+              case 'line:update': update_line(js); break;
+              case 'line:delete': delete_line(js); break;
+              case 'product:insert': insert_product(js); break;
+              case 'product:update': update_product(js); break;
+              case 'product:delete': delete_product(js); break;
+            }
+          };
+        },
         select_all(select){
           for(let line of this.model.lines){
             //select first product in each line
@@ -474,7 +568,6 @@ block script
           $('#dl_columns').modal('show');
         },
         open_dl_compare_specs(item){
-          console.log("HIHIHI");
           this.dl_compare_specs = item;
           $('#dl_compare_specs').modal('show');
         },
@@ -522,11 +615,7 @@ block script
           /**
           * Xuất excel từ html table.
           */
-          var uri = 'data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,'
-            , template = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40"><head><!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>{worksheet}</x:Name><x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]--><meta http-equiv="content-type" content="text/plain; charset=UTF-8"/></head><body><table>{table}</table></body></html>'
-            , base64 = function(s) { return window.btoa(unescape(encodeURIComponent(s))) }
-            , format = function(s, c) { return s.replace(/{(\w+)}/g, function(m, p) { return c[p]; }) }
-          var header = document.getElementsByClassName('my-datatable__head')[0].innerHTML;
+          var uri = 'data:text/csv;charset=utf-8,'
           var headers = [
             'customer_product_code',
             'customer_product_name',
@@ -540,10 +629,7 @@ block script
             'description',
             'pic'
           ]
-          var table = '<thead>' + headers.map(h => '<th>' + h + '</th>').join('') + '</thead><tbody>';
-          table += '</tbody>';
-          var ctx = {worksheet: 'Worksheet', table}
-          window.location.href = uri + base64(format(template, ctx));
+          window.location.href = uri + headers.join(',');
         },
         dl_upload_submit(){
           var vm = this;
@@ -552,6 +638,12 @@ block script
               'Content-Type': 'multipart/form-data'
           }}).then(res => {
             let rows = res.body.rows;
+            let invalid = rows.find(r => !r.customer_product_name || !r.quantity);
+            if (invalid){
+              toastr.error('Hãy điền đủ thông tin bắt buộc!');
+              return;
+            }
+
             vm.model.lines = rows.map(r => {
               r.edit = false;
               r.products = [];
@@ -562,7 +654,9 @@ block script
               return r;
             })
             $('#dl_upload').modal('hide');
+
           }).catch(res => {
+            console.log(res);
             toastr.error('Error');
           });
         },
@@ -604,7 +698,7 @@ block script
           }
         },
         add_blank(){
-          this.model.lines.push({
+          let line = {
             customer_product_code: '',
             customer_product_name: '',
             customer_product_mfr: '',
@@ -619,7 +713,29 @@ block script
             status: 'NEW',
             edit: true,
             products: new Array(),
-          });
+          }
+          let that = this;
+          if (this.model.id){
+            this.$execute('inq.inquiry', 'micro_update', [{
+              source: this.editing._id,
+              type: 'line:insert',
+              field: '',
+              value: line,
+              id: this.model.id,
+            }]).then(res => {
+              if (res.body.ok){
+                let new_line = res.body.result.value;
+                new_line.edit = true;
+                that.model.lines.push(new_line);
+              }else{
+                toastr.error(res.body.message);
+              }
+            }).catch(res => {
+              toastr.error(res.body.message);
+            })
+          }else{
+            that.model.lines.push(line);
+          }
         },
         line_delete(){
           this.model.lines = this.model.lines.filter(l => !l.selected);
@@ -775,7 +891,7 @@ block script
           if (this.busy) return;
           this.busy = true;
           var vm = this;
-
+          this.model._source_id = this.editing._id;
           var res = await $fn.model.write(this.modelId, this.model).catch(function(body, text, res){
             var r = body.responseJSON;
             toastr.error(r.message || "failed");

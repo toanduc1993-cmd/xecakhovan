@@ -7,7 +7,9 @@ const auth = require('../auth');
 const required = true;
 const {
     INQUIRY_STATUS,
-    INQUIRY_LINE_STATUS
+    INQUIRY_LINE_STATUS,
+    LINE_STATUS_METRIC,
+    INQUIRY_STATUS_METRIC
 } = require('./const');
 
 function removeHtml(html){
@@ -45,11 +47,137 @@ class InqInquiry extends Model {
     permissions(){
         return {
             write: auth.MANAGE.id,
+            micro_update: auth.MANAGE.id,
+            evt_micro_update: auth.MANAGE.id,
             set_status: auth.MANAGE.id,
             read: auth.VIEW.id,
             search_product: auth.VIEW.id,
             create_quotation: auth.QUOTE.id,
         }
+    }
+
+    /**
+     * Cập nhật từng phần của inq và bắn event cho các user khác
+     */
+    async micro_update(data){
+        // let data = {
+        //     type: "line:update", //line:insert, product:update, product:insert, product:delete, line:delete
+        //     field: "product",
+        //     value: "ABC",
+        //     id: 1,
+        // }
+        const inq = await this.findById(data.id);
+        const status = INQUIRY_STATUS[inq.status];
+        if (!status || status.edit === false){
+            throw new Error("Không cho phép sửa ở trạng thái hiện tại");
+        }
+        //vẫn cho phép thêm sp nếu chưa hoàn thành.
+        if (data.field == 'approved'){
+
+        }else{
+            if (!status.edit || !status.allows.includes(data.type)){
+                throw new Error('Không được phép thực thiện');
+            }
+        }
+        const Product = this.db.getModel('inq.inquiry.line.product');
+        if (data.value.line){
+            const Line = this.db.getModel('inq.inquiry.line');
+            const line = await Line.findById(data.value.line);
+            if (line.inquiry != data.id){
+                throw new Error('Invalid request data');
+            }
+            const ls = INQUIRY_LINE_STATUS[line.status];
+            if (!ls){
+                throw new Error('Invalid line status');
+            }
+            if (data.field == 'approved'){
+
+            }else if (!ls.edit || !ls.allows.includes(data.type)){
+                throw new Error('Không được phép thực thiện');
+            }
+            if (data.value.id){
+                const product = await Product.findById(data.value.id);
+                if (product.line != line.id){
+                    throw new Error('Invalid request data');
+                }
+            }
+        }
+        //update database and return record id
+        switch(data.type){
+            case "line:insert": 
+                data.value.inquiry = inq.id;
+                data.value.owner = inq.owner;
+                let rs = await this._event_line_insert(data.value); 
+                data.value.id = rs.id;
+                data.value.updated_at = new Date();
+                data.value.edit = false;
+                break;
+            case "line:update":
+                data.value.inquiry = inq.id;
+                data.value.owner = inq.owner;
+                await this._event_line_update(data.value);
+                data.value.updated_at = new Date();
+                if (data.field == 'status'){
+                    data.value._status = INQUIRY_LINE_STATUS[data.value.status];
+                }
+                delete data.value.edit;
+                break;
+            case "line:delete":
+                data.value.inquiry = inq.id;
+                data.value.owner = inq.owner;
+                await this._event_line_delete(data.value);
+                break;
+            case "product:insert":
+                data.value.owner = inq.owner;
+                delete data.value.id;
+                let r = await Product.write(data.value);
+                let p = await Product._read(r.id);
+                p.edit = false;
+                data.value = p;
+                break;
+            case "product:update":
+                delete data.value.edit;
+                await Product.write(data.value);
+                let p1 = await Product._read(data.value.id);
+                p1.edit = false;
+                data.value = p1;
+                break;
+            case "product:delete":
+                await Product.remove([['id', '=', data.value.id]]);
+                break;
+        }
+        this.db.publish('inq.inquiry:micro_update', JSON.stringify(data));
+        return data;
+    }
+
+    async _event_line_insert(data){
+        const Line = this.db.getModel('inq.inquiry.line');
+        delete data.id;
+        return Line.write(data);
+    }
+    async _event_line_update(data){
+        const Line = this.db.getModel('inq.inquiry.line');
+        const l = await Line.findById(data.id);
+        if (l.inquiry != data.inquiry){
+            throw new Error("Invalid data");
+        }
+        const status = INQUIRY_LINE_STATUS[l.status];
+        if (!status || status.edit !== true){
+            throw new Error("Invalid request");
+        }
+        return Line._write(data);
+    }
+    async _event_line_delete(data){
+        const Line = this.db.getModel('inq.inquiry.line');
+        const l = await Line.findById(data.id);
+        const status = INQUIRY_LINE_STATUS[l.status];
+        if (!status || !status.allows.includes('line:delete')){
+            throw new Error('Không được phép xóa');
+        }
+        if (l.inquiry != data.inquiry){
+            throw new Error("Invalid data");
+        }
+        return Line.remove([['id', '=', data.id], ['status', '=', INQUIRY_LINE_STATUS.NEW.id]]);
     }
 
     async create_quotation(args){
@@ -59,7 +187,10 @@ class InqInquiry extends Model {
         //const inquiry = await this.read([['id', '=', args.id]]);
         let products = [];
         for(let line of args.lines){
-            if (line.status != INQUIRY_LINE_STATUS.COMPLETED.id){
+            //Thomlth Cho tạo báo giá nhiều lần.
+            if (line.status != INQUIRY_LINE_STATUS.COMPLETED.id
+                && line.status != INQUIRY_LINE_STATUS.QUOTED.id
+            ){
                 continue;
             }
             if (line.margin < 0){
@@ -217,6 +348,9 @@ class InqInquiry extends Model {
             delete args.created_by;
             let current = await this.findById(args.id);
             current_status = INQUIRY_STATUS[current.status] || {id: current.status};
+            if (!current_status.edit){
+                throw new Error('Không thể sửa ở trạng thái này');
+            }
         }
         args.product_count = args.lines.length;
 
@@ -254,9 +388,10 @@ class InqInquiry extends Model {
                 }
                 line.owner = args.owner;
                 line.inquiry = record.id;
-                await Line.write(line, {_client});
+                await Line.write(line, {_client, inq_status: current_status.id});
             }
             await _client.query('COMMIT');
+            this.db.publish('inq.inquiry:micro_update', JSON.stringify({type: 'update', id: record.id, source: args._source_id}));
             return record;
         } catch (error) {
             await _client.query('ROLLBACK');
@@ -420,6 +555,19 @@ class InqInquiry extends Model {
             ['status', '=', INQUIRY_STATUS.NEW.id]
         ].concat(domains);
         return super.remove(d, options);
+    }
+
+    async _import(data, opts){
+        if (data.status && !INQUIRY_STATUS[data.status]){
+            throw new Error('Invalid status');
+        }
+        if (!this._user_can('sys_manage')){
+            delete data.created_by;
+            if (!data.id){
+                data.created_by = this.user ? this.user.username : 'nobody';
+            }
+        }
+        return this._write(data, opts);
     }
 }
 

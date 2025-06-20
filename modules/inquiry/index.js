@@ -38,6 +38,7 @@ root.install = async function(db){
 }
 root.init = function(app){
     root.install(app.db);
+    app.db.subscribe('inq.inquiry:micro_update');
 }
 /**
  * TODO: navigation are currently shared among all instances

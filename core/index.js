@@ -169,7 +169,11 @@ SagaApp.prototype.start = async function () {
         let server = this.startExpress(db, _modules.router)
         server.listen(this.config.port);
         function shutDown() {
-            db.emit('effects:close', {});//fire signal to end all server sent event so we can restart
+            /**
+             * Đóng connection rồi send request cho client yêu cầu restart
+             * Khi đó có thể giải phóng connection để server restart mà không cần
+             * phải timeout.
+             */
             server.close(e => {
                 console.log("http server closed");
                 if (e){
@@ -181,7 +185,14 @@ SagaApp.prototype.start = async function () {
                         process.exit(0);
                     });
                 }
-            })
+            });
+            //fire signal to end all server sent event so we can restart
+            db.emit('effects:close', {});
+            //Chờ 20s rồi force shutdown.
+            setTimeout(() => {
+                console.error('Could not close connections in time, forcefully shutting down');
+                process.exit(1);
+            }, 20000);
         }
         process.on("SIGTERM", shutDown);
         process.on("SIGINT", shutDown);
