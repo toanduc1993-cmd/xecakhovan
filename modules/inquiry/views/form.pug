@@ -138,6 +138,7 @@ block main
                     th(v-show="display_columns[23]") Trạng thái kiểm tra
                       column-filter(v-model="optfilter.approved", :options="filter_approves")
                     th(v-show="display_columns[24]") Ghi chú
+                    th(v-show="display_columns[25]") Thời gian có hàng tại kho
                     th(width="150px")
                       a(href="javascript:;", @click="open_dl_columns") Chọn cột
                 template(v-for="item,index in model.lines")
@@ -296,6 +297,7 @@ block script
           "Phân Loại", 
           "Trạng thái kiểm tra", 
           "Ghi chú",
+          "Thời gian có hàng tại kho",
         ],
       },
       computed: {
@@ -603,6 +605,19 @@ block script
           this.dlprice.current.supplier_name = price.supplier_name;
           this.dlprice.current.price_id = price.id;
           $('#dl_price').modal('hide');
+          if (this.dlprice.current.id){
+            this.$execute('inq.inquiry', 'micro_update', [{
+              source: this.editing._id,
+              type: 'product:update',
+              field: 'price_id',
+              value: this.dlprice.current,
+              id: this.model.id
+            }]).then(res => {
+              //do nothing
+            }).catch(res => {
+              toastr.error(res.body.message);
+            });
+          }
         },
         line_removed(idx){
           this.$delete(this.model.lines, idx);
