@@ -753,7 +753,7 @@ class WhInventory extends Model {
                             _new_line.loc_from = line.loc_from;
                             _new_line.ship_date = line.ship_date;
                             _new_line.qty_box = qty_box;
-                            _new_line.org_line_id = line.id;
+                            _new_line.org_line_id = _current.id;
                             let rs = await this.lines().write(_new_line, {_client});
                             _line = _new_line;
                             _line.id = rs.id;
@@ -838,9 +838,11 @@ class WhInventory extends Model {
                                 line_update.qty_approved = line_update.qty_base;
                                 line_update.qty_box = round(line_update.qty_base / product.items_per_box, 2);
                                 line_update.quantity = Unit.to_unit_quantity(planned_unit, line_update.qty_base);
+                                line_update.batch_id = by_dates[0].batch_id;
 
                                 for(let i=1; i<by_dates.length; i++){
                                     let splitted = Object.assign({}, _line);
+                                    splitted.org_line_id = splitted.id;
                                     delete splitted.id;
                                     splitted.status = this.line_status.SHIPPED.id;
                                     splitted.mfg_date = by_dates[i].mfg_date;
@@ -851,7 +853,6 @@ class WhInventory extends Model {
                                     splitted.qty_box = round(splitted.qty_base / product.items_per_box, 2);
                                     splitted.ship_date = line.ship_date;
                                     splitted.batch_id = by_dates[i].batch_id;
-                                    splitted.org_line_id = splitted.id;
                                     let sline = await Line._write(splitted, {_client});
                                     //move source map to this new line
                                     for(let m of by_dates[i].map){
@@ -1041,7 +1042,7 @@ class WhInventory extends Model {
                     throw new Error('E1003 Invalid take number');
                 }
                 let result = await options._client.query({
-                    text: `UPDATE ${this.lines().tableName} SET qty_instock=qty_instock::NUMERIC - $1 WHERE id=$2 RETURNING qty_instock as instock`,
+                    text: `UPDATE ${this.lines().tableName} SET qty_instock=qty_instock::NUMERIC - $1, updated_at=NOW() WHERE id=$2 RETURNING qty_instock as instock`,
                     values: [take, candidate.id]
                 });
                 result = result.rows[0];
@@ -1050,7 +1051,7 @@ class WhInventory extends Model {
                 }
                 if (Math.abs(result.instock) <= 0.00001){
                     await options._client.query({
-                        text: `UPDATE ${this.lines().tableName} SET qty_instock=0 WHERE id=$1`,
+                        text: `UPDATE ${this.lines().tableName} SET qty_instock=0, updated_at=NOW() WHERE id=$1`,
                         values: [candidate.id]
                     });
                     result.instock = 0;
@@ -1060,7 +1061,7 @@ class WhInventory extends Model {
                     let change = round(result.instock, 4);
                     for(let i=0; i<3; i++){
                         let retry_rs = await options._client.query({
-                            text: `UPDATE ${this.lines().tableName} SET qty_instock=qty_instock::NUMERIC - $1 WHERE id=$2 RETURNING qty_instock as instock`,
+                            text: `UPDATE ${this.lines().tableName} SET qty_instock=qty_instock::NUMERIC - $1, updated_at=NOW() WHERE id=$2 RETURNING qty_instock as instock`,
                             values: [change, candidate.id]
                         });
                         take += change;
@@ -1119,7 +1120,7 @@ class WhInventory extends Model {
                 throw new Error('Không thể xuất hàng của chủ hàng khác');
             }
             let result = await options._client.query({
-                text: `UPDATE ${this.lines().tableName} SET qty_instock=qty_instock::NUMERIC - $1 WHERE id=$2 RETURNING qty_instock as instock`,
+                text: `UPDATE ${this.lines().tableName} SET qty_instock=qty_instock::NUMERIC - $1, updated_at=NOW() WHERE id=$2 RETURNING qty_instock as instock`,
                 values: [sl.qty_select, sl.id]
             });
             await this.lines_out().write({
