@@ -514,7 +514,7 @@ class WhInventory extends Model {
                     let sources = await LineOut.search([['line', '=', _line.id]], {_client});
                     for(let s of sources){
                         let r = await _client.query({
-                            text: `UPDATE ${Line.tableName} SET qty_instock=qty_instock::NUMERIC + $1 WHERE id=$2 RETURNING qty_instock as instock, qty_base`,
+                            text: `UPDATE ${Line.tableName} SET qty_instock=qty_instock::NUMERIC + $1, updated_at=NOW() WHERE id=$2 RETURNING qty_instock as instock, qty_base`,
                             values: [s.quantity, s.line_source]
                         });
                         if (r.instock > r.qty_base){
