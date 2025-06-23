@@ -1,6 +1,5 @@
 const moment = require('moment');
 const config = require('../config'),
-request = require('request'),
 logger = require('template-core/services/logger'),
 DB = require('template-core/db');
 

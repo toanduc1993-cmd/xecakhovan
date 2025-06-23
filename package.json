@@ -70,7 +70,6 @@
     "@node-minify/core": "^8.0.5",
     "@node-minify/google-closure-compiler": "^5.2.1",
     "@node-minify/no-compress": "^5.2.0",
-    "request": "^2.88.2",
     "supervisor": "^0.12.0",
     "yargs": "^13.2.4"
   }

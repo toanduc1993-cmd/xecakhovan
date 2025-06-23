@@ -1,19 +1,18 @@
-const request = require('request');
-
 function fetch(code){
     return new Promise((resolve, reject)=>{
-        request({
-            url: 'https://super-mro.com/api/v1/a/products/getbycode',
-            method: 'POST',
-            json: true,
-            qs: {code}
-        }, (err, response, body) => {
-            if (err){
-                reject(err);
-            }else{
-                resolve(body);
-            }
-        })
+        reject(new Error("Deprecated"));
+        // request({
+        //     url: 'https://super-mro.com/api/v1/a/products/getbycode',
+        //     method: 'POST',
+        //     json: true,
+        //     qs: {code}
+        // }, (err, response, body) => {
+        //     if (err){
+        //         reject(err);
+        //     }else{
+        //         resolve(body);
+        //     }
+        // })
     })
 }
 
