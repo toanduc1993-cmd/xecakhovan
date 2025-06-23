@@ -173,6 +173,7 @@ root.nav.register([
             // {text: 'Lái Xe', id: 'tp-setting-driver', url: 'tp-get', params: {folder: 'settings', file: 'drivers'}},
         ]
     },
+    {parent: 'root', id: 'sale-helps', url: "common-docs", params: {folder: 'sale', file: 'readme'}, text: 'Help', p: p.VIEW},
 ])
 
 module.exports = root;

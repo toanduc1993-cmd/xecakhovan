@@ -69,6 +69,7 @@ block subheader
                 a.kt-nav__link(href='#', @click="copy_ship_date")
                   i.kt-nav__link-icon.flaticon2-copy
                   span.kt-nav__link-text Nhân bản ngày xuất/nhận
+              li.kt-nav__separator
               li.kt-nav__item
                 a.kt-nav__link(href='#', @click="remove")
                   i.kt-nav__link-icon.flaticon2-trash
@@ -622,6 +623,20 @@ block script
         //this.check();
       },
       methods: {
+        create_combo_note(){
+          this.$execute('wh.inventory', 'create_combo_note', [this.model.id]).then(res => {
+            if (res.body.ok){
+              toastr.success('Thành công');
+              window.open(this.inv_url({id: res.body.result.id}), '_blank');
+              //refresh
+              this._read(this.model.id);
+            }else{
+              toastr.error(res.body.message || 'Error');
+            }
+          }).catch(res => {
+            toastr.error(res.body.message || 'Error');
+          });
+        },
         dl_product_checker_show(){
           this.$refs.productchecker.show();
         },
@@ -1386,6 +1401,9 @@ block script
         },
         url_product: function(id) {
           return "#{url('product-view')}?id=" + id;
+        },
+        inv_url(item){
+          return `#{url("wh-inv-form", {operation: "auto"})}?id=${item.id}`;
         },
         //end methods
       }

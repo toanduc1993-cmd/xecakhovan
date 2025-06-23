@@ -1,5 +1,6 @@
 const {Model, DATATYPES} = require('template-core').models;
 const auth = require('../auth');
+const { WAREHOUSE_TYPES } = require('./const');
 
 class WhWarehouse extends Model {
     constructor(db){
@@ -12,15 +13,7 @@ class WhWarehouse extends Model {
             active: {datatype: DATATYPES.BOOLEAN, required: true, label: 'Hoạt động'},
         }, db);
         this.name = 'wh.warehouse';
-        this.Types = {
-            SUPPLIER: {id: "supplier", text: "Supplier"},
-            CUSTOMER: {id: "customer", text: "Customer"},
-            WAREHOUSE: {id: "warehouse", text: "Warehouse"},
-            DISTRIBUTION: {id: "distribution", text: "Distribution"},
-            TRANSFER: {id: "transfer", text: "Trung chuyển"},
-            BLACKHOLE: {id: "blackhole", text: "BLACK HOLE"},
-            DROP: {id: "drop", text: "Drop"}
-        }
+        this.Types = WAREHOUSE_TYPES;
         this._query_search_fields = ['code', 'name'];
     }
 

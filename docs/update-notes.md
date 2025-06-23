@@ -88,3 +88,17 @@ update product set ecommerce_name = name;
 ```
 ALTER TABLE product ADD CONSTRAINT product_barcode_uniq UNIQUE (barcode);
 ```
+
+# V1.6.0
+
+update models:
+
+node scripts/setup.js db --sync product product.combo combo.order combo.order.line
+
+# Update thoi gian update cua cac dong co ton kho.
+
+```sql
+UPDATE wh_inventory_line set updated_at = sub.updated_at 
+FROM (select max(updated_at) as updated_at, line_source as id from wh_inventory_line_out group by line_source) as sub 
+WHERE sub.id = wh_inventory_line.id and wh_inventory_line.location is not null;
+```

@@ -1,6 +1,6 @@
 extends /layout 
 block vars
-  - var title = "Báo cáo xuất nhập tồn"
+  - var title = "Báo cáo nhập xuất tồn"
   - var modelId = "wh.report"
 block subheader
   #kt_subheader.kt-subheader.kt-grid__item
@@ -12,6 +12,10 @@ block subheader
         model-select(model="wh.storer", label="name",method="list", v-model="domains.owner", placeholder="Chủ hàng", multiple=true)
       .col
         model-select(v-model="domains.category", model="product.category", method="list", label="fullpath", placeholder="Chọn danh mục")
+      .col
+        el-select(v-model="domains.combo", placeholder="Phân loại combo", clearable="true")
+          el-option(value="1", label="Combo")
+          el-option(value="2", label="Thành phần Combo")
       button.btn.btn-primary(@click="search") Xem
       //-search-box(:model='modelId')
     .kt-subheader__toolbar

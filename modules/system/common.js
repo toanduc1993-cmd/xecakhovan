@@ -542,7 +542,7 @@ ctrl.subscribe = async function(req, res, next){
     }
 }
 
-const Cell = require('aspose.cells');
+const Cell = require('aspose.cells.node');
 ctrl.read_file = async function(req, res, next){
     try{
         if (req.file){
@@ -569,7 +569,7 @@ ctrl.read_file = async function(req, res, next){
                 let row = {};
                 for(header of headers){
                     let cell = cells.checkCell(i, header.col);
-                    if (cell != null){
+                    if (!cell.isNull()){
                         row[header.field] = cell.getValue();
                     }
                 }
@@ -620,7 +620,7 @@ ctrl.import_preview = async function(req, res, next){
                 let row = {};
                 for(header of headers){
                     let cell = cells.checkCell(i, header.col);
-                    if (cell != null){
+                    if (!cell.isNull()){
                         row[header.field] = cell.getValue();
                     }
                 }
@@ -708,7 +708,7 @@ ctrl.import = async function(req, res, next){
                 let row = {};
                 for(header of headers){
                     let cell = cells.checkCell(i, header.col);
-                    if (cell != null){
+                    if (!cell.isNull()){
                         travel(row, header.field, cell.getValue());
                     }
                 }

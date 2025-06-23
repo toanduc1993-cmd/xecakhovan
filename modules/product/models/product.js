@@ -50,6 +50,7 @@ class Product extends Model {
             description: {datatype: DATATYPES.TEXT, label: "Mô tả"},
             tsv: {datatype: DATATYPES.TSVECTOR, label: "Text search", computed: true, importable: false},
             vat: {datatype: DATATYPES.PERCENT, label: 'VAT', default: 10},
+            is_combo: {datatype: DATATYPES.BOOLEAN, label: "Combo?", default: false},
             //phuc vu rieng btcom
             items_per_box: {datatype: DATATYPES.INTEGER, label: "Quy cách", default: 0},
             //phuc vu MRO
@@ -313,7 +314,7 @@ tsvector_update_trigger(tsv, 'public.vn', name);
         const Inventory = this.db.getModel('wh.inventory');
         const Unit = this.db.getModel('res.unit');
         for(let r of records){
-            if (options.include_base_unit){
+            if (options.include_base_unit || options.dropdown){
                 let unit = await this.units().search([['product', '=', r.id], ['unit.factor', '=', 1]], {includes: ['unit'], fields: ['unit.id', 'unit.display_name']});
                 if (unit.length){
                     r.base_unit = {

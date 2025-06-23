@@ -23,6 +23,7 @@ var root = {
         'product.category.tree',
         'product.crawlmap',
         'product.mro',
+        'product.combo',
         'supplier.user',
 ]
 };
@@ -74,6 +75,25 @@ rt.get('product-price-history', '/price/history', controller.price_history);
 rt.get('product-units', '/product/units', controller.product_units);
 rt.get('product-import', '/import', controller.import);
 //rt.get('product-integration', '/integration', controller.mro);
+function get(opts) {
+    return async function (req, res, next) {
+        try {
+            req.required(...opts.auth);
+            let view;
+            if (opts.folder == '.'){
+                view = opts.file;
+            }else{
+                view = `${opts.folder}/${opts.file}`;
+            }
+            let data = {
+            };
+            res.render(`${root.id}:${view}`, Object.assign({}, req.params, data));
+        } catch (error) {
+            next(error);
+        }
+    }
+}
+rt.get('product-combo', '/combo', get({folder: '.', file: 'product-combo', auth: [p.MANAGE]}));
 
 rt.build(root.router);
 root.nav.register([
@@ -85,6 +105,7 @@ root.nav.register([
         p: p.VIEW
     },
     {parent: 'root', id: 'product-supplier', url: 'product-supplier', text: 'Nhà cung cấp', p: p.MANAGE},
+    {parent: 'root', id: 'product-combo', url: 'product-combo', text: 'Combo', p: p.MANAGE},
     {parent: 'root', id: 'product-integ', url: "#", text: 'Tích hợp', p: p.VIEW, children: []},
     {parent: 'root',id: 'product-other',url: '#', text: 'Khác', p: p.VIEW},
     {parent: 'product-other', id: 'product-price-history', url: 'product-price-history', text: 'Lịch sử giá', p: p.VIEW_PRICE_HISTORY},

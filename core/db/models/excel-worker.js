@@ -1,4 +1,4 @@
-const Cell = require('aspose.cells');
+const Cell = require('aspose.cells.node');
 const moment = require('moment');
 const path = require('path');
 
@@ -33,16 +33,12 @@ async function addQR(ws, cell, text, opts={}) {
     var pictures = ws.getPictures();
     let qrstream;
     if (!opts.vietqr){
-        qrstream = qr.image(text, Object.assign({
+        qrstream = qr.imageSync(text, Object.assign({
             ec_level: 'M',
             margin: 1
         }, opts));
     } else {
         const jimp = require('jimp');
-        const {Readable} = require('stream');
-        qrstream = new Readable();
-        qrstream._read = function(){};
-
         let base = qr.imageSync(text, Object.assign({ ec_level: 'M', margin: 1 }, opts));
         let QR = await jimp.read(base);
         let Logo = await jimp.read(path.resolve(__dirname, '../../lib/vietqr.png'));
@@ -52,25 +48,10 @@ async function addQR(ws, cell, text, opts={}) {
         let offset = Math.floor((size - lz) / 2);
         QR.composite(Logo, offset, offset);
         QR.getBuffer(jimp.MIME_PNG, (err, buf) => {
-            if (err){
-                return qrstream.push(null);
-            }
-            qrstream.push(buf);
-            qrstream.push(null);
+            qrstream = buf;
         })
     }
-
-    return new Promise((resolve, reject) => {
-        Cell.PictureCollection.addPictureFromStream(pictures, cell.getRow(), cell.getColumn(), qrstream,
-            function (index, err) {
-                if (err){
-                    return resolve(false);
-                }else{
-                    resolve(true);
-                }
-            }
-        );
-    });
+    return pictures.add(cell.getRow(), cell.getColumn(), qrstream);
 }
 async function print(model, data, prepare) {
     let definitions = model.definition;
@@ -205,7 +186,7 @@ async function print(model, data, prepare) {
     //try to autofit.
     if (model.read_options._auto_fit !== false) {
         let options = new Cell.AutoFitterOptions();
-        options.setAutoFitMergedCells(true);
+        options.setAutoFitMergedCellsType(Cell.AutoFitMergedCellsType.EachLine);
         options.setOnlyAuto(true);
         ws.autoFitRows(options);
     }
@@ -267,10 +248,10 @@ process.on('message', async (msg) => {
         switch (opts.format) {
             case "pdf":
             case "print":
-                format = Cell.SaveFormat.PDF;
+                format = Cell.SaveFormat.Pdf;
                 break;
             default:
-                format = Cell.SaveFormat.XLSX;
+                format = Cell.SaveFormat.Xlsx;
                 break;
         }
 

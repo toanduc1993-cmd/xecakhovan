@@ -16,6 +16,12 @@ class WhInventoryReturn extends Model{
     }
 }
 
+const {
+    INV_STATUSES,
+    INV_LINE_STATUSES,
+    INV_OPERATIONS
+} = require('./const');
+
 class WhInventory extends Model {
     constructor(db){
         super("wh_inventory", {
@@ -38,76 +44,9 @@ class WhInventory extends Model {
             meta: {datatype: DATATYPES.JSON, label: 'Meta'},
         }, db)
         
-        const warehouse = db.getModel('wh.warehouse');
-        this.statuses = {
-            DRAFT: {id: 1, text: "Mới"},
-            PROPOSAL: {id: 10, text: "_Proposal"},
-            SHIPPABLE: {id: 11, text: 'Chờ xuất kho'},
-            IN_RECEIVING: {id: 20, text: "Nhập một phần"},
-            PARTLY_SHIPPED: {id: 21, text: "Xuất một phần"},
-            SHIPPED: {id: 22, text: "Đã xuất kho"},
-            COMPLETED: {id: 30, text: "Hoàn thành"},
-            CANCELLED: {id: 99, text: "Hủy"},
-        }
-        this.line_status = {
-            NEW: {id: 1, text: 'Mới'},
-            SHIPPABLE: {id: 11, text: 'Chờ xuất kho'},
-            SHIPPED: {id: 2, text: 'Đã xuất kho'},
-            RECEIVED: {id: 3, text: 'Đã nhận'},
-            PROPOSAL: {id: 9, text: 'Tạm giữ'},
-            CANCELED: {id: 8, text: 'Hủy'},
-        }
-        this.operations = {
-            RECEIVE: {
-                id: 1, text: "Nhập kho", key: 'receive', permission: auth.INV_INBOUND.id,
-                sequence: "wh.inventory.in",
-                states: [
-                    {source: [], action: "complete_in", action_text: "Hoàn thành"},
-                    {destination: [["type", "=", warehouse.Types.WAREHOUSE.id]]},
-                ],
-                types: [
-                    {id: 10, text: 'Nhập tồn kho'},
-                    {id: 11, text: 'Nhập điều chỉnh'},
-                    {id: 12, text: 'Nhập trả lại'},
-                    {id: 14, text: 'Nhập từ chủ hàng khác'},
-                    {id: 15, text: 'Nhập thành phẩm'},
-                    {id: 16, text: 'Nhập lại từ xuất mẫu/mượn'},
-                    {id: 17, text: 'Nhập hàng đổi'},
-                ]
-            },
-            SHIP: {
-                id: 2, text: "Xuất kho", key: 'ship', permission: auth.INV_OUTBOUND.id,
-                sequence: "wh.inventory.out",
-                states: [
-                    {source: [["type", "=", warehouse.Types.WAREHOUSE.id]], action: "complete_in_return", action_text: "Hoàn thành"},
-                    {destination: []},
-                ],
-                types: [
-                    {id: 20, text: 'Xuất bán'},
-                    {id: 21, text: 'Xuất điều chỉnh'},
-                    {id: 22, text: 'Xuất hủy'},
-                    {id: 23, text: 'Xuất trả lại'},
-                    {id: 24, text: 'Xuất đổi chủ hàng'},
-                    {id: 25, text: 'Xuất mẫu/mượn'},
-                    {id: 26, text: 'Xuất nguyên liệu'},
-                    {id: 27, text: 'Xuất đổi hàng'},
-                ]
-            },
-            INTERNAL: {
-                id: 5, key: 'internal', permission: auth.INV_INTERNAL_SHIP,
-                text: "Chuyển kho nội bộ",
-                sequence: "wh.inventory.seq",
-                states: [
-                    {source: [["type", "=", warehouse.Types.WAREHOUSE.id]], action: "to_transfer", action_text: "Xuất kho"},
-                    {destination: [["type", "=", warehouse.Types.WAREHOUSE.id]],}
-                ],
-                types: [
-                    {id: 50, text: 'Xuất điều chuyển nội bộ'},
-                    {id: 51, text: 'Sắp xếp kho'},
-                    {id: 52, text: 'Xuất đổi hàng'},
-                ]
-            },
-        }
+        this.statuses = INV_STATUSES;
+        this.line_status = INV_LINE_STATUSES;
+        this.operations = INV_OPERATIONS;
         this.fields.status.options = Object.values(this.statuses).filter(t => t.id != 10);
         this.fields.type.options = [].concat(this.operations.RECEIVE.types)
                                         .concat(this.operations.SHIP.types)
@@ -141,6 +80,7 @@ class WhInventory extends Model {
             write_itf: auth.INV_CREATE_ITF.id,
             get_materials: true,
             push_btcom_v3: auth.INV_CREATE.id,
+            create_combo_note: auth.INV_CREATE_COMBO.id,
         }
     }
     lines(){
@@ -574,7 +514,7 @@ class WhInventory extends Model {
                     let sources = await LineOut.search([['line', '=', _line.id]], {_client});
                     for(let s of sources){
                         let r = await _client.query({
-                            text: `UPDATE ${Line.tableName} SET qty_instock=qty_instock::NUMERIC + $1 WHERE id=$2 RETURNING qty_instock as instock, qty_base`,
+                            text: `UPDATE ${Line.tableName} SET qty_instock=qty_instock::NUMERIC + $1, updated_at=NOW() WHERE id=$2 RETURNING qty_instock as instock, qty_base`,
                             values: [s.quantity, s.line_source]
                         });
                         if (r.instock > r.qty_base){
@@ -780,6 +720,7 @@ class WhInventory extends Model {
                                 qty_approved: line.qty_approved,
                                 loc_from: line.loc_from,
                                 ship_date: line.ship_date,
+                                org_line_id: line.id,
                             }, {_client});
                             _line = _current;
                             _line.loc_from = line.loc_from;
@@ -812,6 +753,7 @@ class WhInventory extends Model {
                             _new_line.loc_from = line.loc_from;
                             _new_line.ship_date = line.ship_date;
                             _new_line.qty_box = qty_box;
+                            _new_line.org_line_id = _current.id;
                             let rs = await this.lines().write(_new_line, {_client});
                             _line = _new_line;
                             _line.id = rs.id;
@@ -896,9 +838,11 @@ class WhInventory extends Model {
                                 line_update.qty_approved = line_update.qty_base;
                                 line_update.qty_box = round(line_update.qty_base / product.items_per_box, 2);
                                 line_update.quantity = Unit.to_unit_quantity(planned_unit, line_update.qty_base);
+                                line_update.batch_id = by_dates[0].batch_id;
 
                                 for(let i=1; i<by_dates.length; i++){
                                     let splitted = Object.assign({}, _line);
+                                    splitted.org_line_id = splitted.id;
                                     delete splitted.id;
                                     splitted.status = this.line_status.SHIPPED.id;
                                     splitted.mfg_date = by_dates[i].mfg_date;
@@ -1098,7 +1042,7 @@ class WhInventory extends Model {
                     throw new Error('E1003 Invalid take number');
                 }
                 let result = await options._client.query({
-                    text: `UPDATE ${this.lines().tableName} SET qty_instock=qty_instock::NUMERIC - $1 WHERE id=$2 RETURNING qty_instock as instock`,
+                    text: `UPDATE ${this.lines().tableName} SET qty_instock=qty_instock::NUMERIC - $1, updated_at=NOW() WHERE id=$2 RETURNING qty_instock as instock`,
                     values: [take, candidate.id]
                 });
                 result = result.rows[0];
@@ -1107,7 +1051,7 @@ class WhInventory extends Model {
                 }
                 if (Math.abs(result.instock) <= 0.00001){
                     await options._client.query({
-                        text: `UPDATE ${this.lines().tableName} SET qty_instock=0 WHERE id=$1`,
+                        text: `UPDATE ${this.lines().tableName} SET qty_instock=0, updated_at=NOW() WHERE id=$1`,
                         values: [candidate.id]
                     });
                     result.instock = 0;
@@ -1117,7 +1061,7 @@ class WhInventory extends Model {
                     let change = round(result.instock, 4);
                     for(let i=0; i<3; i++){
                         let retry_rs = await options._client.query({
-                            text: `UPDATE ${this.lines().tableName} SET qty_instock=qty_instock::NUMERIC - $1 WHERE id=$2 RETURNING qty_instock as instock`,
+                            text: `UPDATE ${this.lines().tableName} SET qty_instock=qty_instock::NUMERIC - $1, updated_at=NOW() WHERE id=$2 RETURNING qty_instock as instock`,
                             values: [change, candidate.id]
                         });
                         take += change;
@@ -1176,7 +1120,7 @@ class WhInventory extends Model {
                 throw new Error('Không thể xuất hàng của chủ hàng khác');
             }
             let result = await options._client.query({
-                text: `UPDATE ${this.lines().tableName} SET qty_instock=qty_instock::NUMERIC - $1 WHERE id=$2 RETURNING qty_instock as instock`,
+                text: `UPDATE ${this.lines().tableName} SET qty_instock=qty_instock::NUMERIC - $1, updated_at=NOW() WHERE id=$2 RETURNING qty_instock as instock`,
                 values: [sl.qty_select, sl.id]
             });
             await this.lines_out().write({
@@ -1315,6 +1259,7 @@ class WhInventory extends Model {
                     status: this.line_status.RECEIVED.id,
                     //Số lô tự sinh, bằng chính id của dòng đó
                     batch_id: line.batch_id,
+                    org_line_id: line.id,
                 });
             }else if (qty_receiving < _line.qty_base){
                 let planned_unit = line.unit == _line.unit ? receiving_unit : await Unit.findById(_line.unit);
@@ -1349,6 +1294,7 @@ class WhInventory extends Model {
                 _new.qty_box = qty_box_remain;
                 //vẫn dùng số lô của dòng gốc.
                 _new.batch_id = line.batch_id;
+                _new.org_line_id = line.id;
                 if (!_new.receive_date){
                     _new.receive_date = effective_date;
                 }
@@ -1817,11 +1763,8 @@ class WhInventory extends Model {
                     delete data.meta.kt_invoice_date;
                 }
             }
-            if (inv.status != this.statuses.DRAFT.id && 
-                inv.status != this.statuses.SHIPPABLE.id && 
-                inv.status != this.statuses.IN_RECEIVING.id &&
-                inv.status != this.statuses.PARTLY_SHIPPED.id){
-                
+            const status = Object.values(this.statuses).find(s => s.id == inv.status);
+            if (!status.edit){
                 if (inv.status == this.statuses.CANCELLED.id){
                     throw new Error('Không thể cập nhật ở trạng thái này');
                 }else{
@@ -1906,7 +1849,9 @@ class WhInventory extends Model {
         //check permission
         if (operation_id == this.operations.RECEIVE.id){
             //bo trong ncc trong truong hop la nhap tra lai.
-            if (data.type != 12 && !data.supplier){
+            if (options._no_supplier){
+                //khong can check nha cung cap.
+            }else if (data.type != 12 && !data.supplier){
                 throw new Error('Chưa chọn nhà cung cấp');
             }
             if (! await this._check_permission(destination, auth.INV_CREATE)){
@@ -2072,6 +2017,7 @@ class WhInventory extends Model {
             if (inventories.meta.row_count > 0 || should_log){
                 this.db.log(this.user.username, inventories.meta.is_update ? 'cập nhật' : 'tạo mới', 'wh.inventory', data, inventories.id);
             }
+            inventories.code = data.code;
             return inventories;
         }catch(e){
             if (should_commit){
@@ -2177,6 +2123,7 @@ class WhInventory extends Model {
                     item.shipped_from = shipped_info.map(line => {
                         return {
                             location: line.location,
+                            batch_id: line.batch_id,
                             id: line.id,
                             receive_date: line.receive_date,
                             expired_date: line.expired_date,

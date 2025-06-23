@@ -1,8 +1,10 @@
 const BtcomV3 = require("../../services/btcom_v3");
+const { INV_STATUSES, INV_OPERATIONS, COMBO_ORDER_STATUSES } = require("./models/const");
 
 var btcomv3;
 const V3_DA_XUAT_KHO = 14;
 const V3_DA_NHAN_HANG = 18;
+
 const root = {
     listen: async function(db){
         btcomv3 = new BtcomV3(db.app.config.btcom_v3);
@@ -244,6 +246,27 @@ const root = {
             }
         })
 
+        async function handle_combo_order(inv){
+            try {
+                const ComboOrder = db.getModel('combo.order', {user: {admin: true, username: 'sys'}});
+                if (inv.status == INV_STATUSES.SHIPPED.id){
+                    //đã xuất kho xong
+                    await ComboOrder._write({
+                        id: inv.meta.combo_order_id,
+                        status: COMBO_ORDER_STATUSES.ISSUED,
+                    })
+                }else if (inv.status == INV_STATUSES.COMPLETED.id && inv.operation == INV_OPERATIONS.RECEIVE.id){
+                    //đã nhập kho xong
+                    await ComboOrder._write({
+                        id: inv.meta.combo_order_id,
+                        status: COMBO_ORDER_STATUSES.RECEIVED
+                    })
+                }
+            } catch (error) {
+                console.log(error);
+            }
+        }
+
         async function on_inventory_status_changed(data){
             if (data.meta.changed.includes('status')){
                 db.addJob(SyncQueue, data, {
@@ -252,6 +275,11 @@ const root = {
                     removeOnFail: true,
                     removeOnComplete: true,
                 });
+                const Inv = db.getModel('wh.inventory', {user: {admin: true, username: 'sys'}});
+                const inv = await Inv.findById(data.id);
+                if (inv.meta.combo_order_id){
+                    handle_combo_order(inv);
+                }
             }
         }
         db.on('wh.inventory:update', on_inventory_status_changed);

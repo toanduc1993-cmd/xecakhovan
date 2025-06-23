@@ -11,8 +11,10 @@ block subheader
       |  &nbsp;
       model-select(v-model="domains.category", model="product.category", method="list", label="fullpath", placeholder="Chọn danh mục")
       |  &nbsp;
+      .col
+        el-select(v-model="domains.combo", placeholder="Phân loại combo", clearable="true")
+          el-option(value="1", label="Combo")
       button.btn.btn-primary(@click="search") Xem
-      //-search-box(:model='modelId')
     .kt-subheader__toolbar
       .kt-subheader__wrapper
         .dropdown.dropdown-inline()
