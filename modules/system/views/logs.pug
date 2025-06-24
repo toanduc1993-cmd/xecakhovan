@@ -86,7 +86,9 @@ block script
       el: '#vueapp',
       data: {
         busy: false,
-        options: {},
+        options: {
+          orderBy: ['created_at', 'desc']
+        },
         domains: [],
         modelId: '#{modelId}',
         showDetail: false,
