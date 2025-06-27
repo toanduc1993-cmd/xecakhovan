@@ -11,7 +11,10 @@ class ProductCombo extends Model {
             id: {pk: true, datatype: DATATYPES.SERIAL, label: "ID"},
             product: {datatype: DATATYPES.INTEGER, required, label: 'Sản phẩm combo', relationship: {model: 'product', ondelete: 'CASCADE'}},
             item: {datatype: DATATYPES.INTEGER, required, label: 'Sản phẩm thành phần', relationship: {model: 'product', ondelete: 'CASCADE'}},
-            quantity: {datatype: DATATYPES.DECIMAL, required, label: 'Số lượng thành phần'},
+            //số lượng theo ĐVCB
+            quantity: {datatype: DATATYPES.DECIMAL, required, label: 'Số lượng thành phần DVCB'},
+            qty_unit: {datatype: DATATYPES.DECIMAL, label: 'Số lượng theo ĐVT'},
+            unit: {datatype: DATATYPES.INTEGER, label: "Đơn vị tính", relationship: {model: 'res.unit', ondelete: 'CASCADE'}},
         }, db);
         this._unique = ['product', 'item'];
     }
@@ -19,7 +22,7 @@ class ProductCombo extends Model {
     permissions(){
         return {
             write: auth.MANAGE.id,
-            read: auth.MANAGE.id,
+            read: auth.VIEW.id,
         }
     }
 
@@ -46,6 +49,52 @@ class ProductCombo extends Model {
         ){
             throw new Error("Sản phẩm thành phần trùng combo");
         }
+    }
+    
+    async has_orders(product){
+        if (this._user_can(auth.MANAGE_COMBO.id)){
+            return false;
+        }
+        const Combo = this.db.getModel('combo.order.line');
+        if (await Combo.first([['product', '=', product]])){
+            return true;
+        }
+        const Inv = this.db.getModel('wh.inventory.line');
+        if (await Inv.first([['product', '=', product]])){
+            return true;
+        }
+        const Order = this.db.getModel('sale.order.line');
+        if (await Order.first([['product', '=', product]])){
+            return true;
+        }
+        return false;
+    }
+    async write(data, opts){
+        /**
+         * J150: khong cho phep sua, xoa neu combo nay da phat sinh giao dich.
+         */
+        if (data.product){
+            if (await this.has_orders(data.product)){
+                throw new Error('Không được chỉnh sửa combo này');
+            }
+        }
+
+        if (data.qty_unit || data.unit){
+            const Unit = this.db.getModel('res.unit');
+            let unit = await Unit.findById(data.unit);
+            data.quantity = Unit.to_base_quantity(unit, data.qty_unit);
+        }
+        
+        return this._write(data, opts);
+    }
+    async remove(domains, opts){
+        const items = await this.search(domains, opts);
+        for(let item of items){
+            if (await this.has_orders(item.product)){
+                throw new Error('Không được chỉnh sửa combo này');
+            }
+        }
+        return super.remove(domains, opts);
     }
 }
 

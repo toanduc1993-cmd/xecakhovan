@@ -114,8 +114,8 @@ function get(opts) {
     }
 }
 rt.get('wh-inventory-check', '/inventory-check', get({folder:"inventories", file: 'inventory_check', auth: [p.VIEW]}));
-rt.get('combo-orders', '/combo-orders', get({folder: 'combo', file: 'list', auth: [p.COMBO_CREATE]}));
-rt.get('combo-order-form', '/combo-order', get({folder: 'combo', file: 'form', auth: [p.COMBO_CREATE]}));
+rt.get('combo-orders', '/combo-orders', get({folder: 'combo', file: 'list', auth: [p.COMBO_VIEW]}));
+rt.get('combo-order-form', '/combo-order', get({folder: 'combo', file: 'form', auth: [p.COMBO_VIEW]}));
 rt.get('wh-report-combo-batch', '/report/combo-batch', get({folder: 'report', file: 'combo_batches', auth: [p.REPORT_CARD]}));
 rt.get('wh-report-combo', '/report/combo', get({folder: 'report', file: 'combo_instock', auth: [p.REPORT_CARD]}));
 
@@ -137,7 +137,7 @@ nav.register([
         {text: 'Combo - Tồn kho', id: 'wh-report-combo', url: 'wh-report-combo', p: p.REPORT_CARD},
         {text: 'Hàng cận date', id: 'wh-report-expiring', url: 'wh-report-expiring', p: p.REPORT_CARD},
     ]},
-    {parent: 'root', id: 'wh-combo', url: 'combo-orders', text: 'Combo', p: p.COMBO_CREATE},
+    {parent: 'root', id: 'wh-combo', url: 'combo-orders', text: 'Combo', p: p.COMBO_VIEW},
     {parent: 'root', id: 'wh-customers', url: 'wh-customers', text: 'Khách hàng', p: p.MANAGE},
     {parent: 'root', id: 'wh-inventory-check', url: 'wh-inventory-check', text: 'Kiểm kho', p: p.VIEW},
     {parent: 'root', id: 'wh-settings', url: '#', text: 'Cấu hình', p: p.MANAGE, children: [

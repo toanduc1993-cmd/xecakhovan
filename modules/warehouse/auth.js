@@ -23,7 +23,6 @@ const arr = {
     INV_SELECT_DATE: {text: "Chọn ngày xuất/nhập", id: 'wh_inv_select_date'},
     INV_CANCEL: {text: "Hủy phiếu (cho chủ hàng)", id: 'wh_inv_cancel'},
     INV_CANCEL_LINE: {text: "Hủy dòng chưa xuất", id: 'wh_inv_cancel_line'},
-    INV_CREATE_COMBO: {text: "Tạo phiếu tách/gộp combo", id: 'wh_inv_combo'},
     ALL_WAREHOUSE: {text: "Gắn tất cả các kho", id: 'wh_all_warehouse'},
     INV_INSTOCK: {text: "Xem tồn kho", id: 'wh_view_instock'},
     REPORT_XNT: {text: "Báo cáo xuất nhập tồn", id: 'wh_report_xnt'},
@@ -33,7 +32,8 @@ const arr = {
     CUST_WRITE: {text: "Thêm khách hàng", id: "wh_customer"},
     CUST_VIEW: {text: "Xem khách hàng", id: "wh_customer_view"},
     VIEW_PRICE: {text: "Xem đơn giá nhập OEM", id: "wh_view_price_oem"},
-    COMBO_CREATE: {text: "Tạo combo", id: "wh_combo_create"},
+    COMBO_CREATE: {text: "Tạo đơn tách/gộp combo", id: "wh_combo_create"},
+    COMBO_VIEW: {text: "Xem đơn tách/gộp combo", id: "wh_combo_view"},
 };
 
 module.exports = arr;

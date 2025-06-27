@@ -39,7 +39,7 @@ class ComboOrder extends Model {
 
     permissions(){
         return {
-            read: auth.VIEW.id,
+            read: auth.COMBO_VIEW.id,
             write: auth.COMBO_CREATE.id,
             check_availability: auth.COMBO_CREATE.id,
             check_instock: auth.COMBO_CREATE.id,

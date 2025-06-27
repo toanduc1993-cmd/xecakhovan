@@ -19,9 +19,9 @@ class ComboOrderLine extends Model {
 
     permissions(){
         return {
-            read: auth.VIEW_ORDER.id,
-            write: auth.CREATE_ORDER.id,
-            delete: auth.DELETE_ORDER.id,
+            read: auth.COMBO_VIEW.id,
+            write: auth.COMBO_CREATE.id,
+            delete: auth.MANAGE.id,
         }
     }
 

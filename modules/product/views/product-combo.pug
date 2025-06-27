@@ -54,6 +54,7 @@ block main
                         th(is="sorting-cell", title="Mã thành phần", field="item.code", @sorting="data.sort")
                         th(is="sorting-cell", title="Tên thành phần", field="item.name", @sorting="data.sort")
                         th.text-right(is="sorting-cell", title="Số lượng", field="quantity", @sorting="data.sort")
+                        th Đơn vị tính
                     tbody
                       tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
                         td 
@@ -64,7 +65,8 @@ block main
                         td(@click="edit(item)").cursor-pointer {{item.product_name}}
                         td(@click="edit(item)").cursor-pointer {{item.item_code}}
                         td(@click="edit(item)").cursor-pointer {{item.item_name}}
-                        td(@click="edit(item)").cursor-pointer.text-right {{item.quantity | number}}
+                        td(@click="edit(item)").cursor-pointer.text-right {{item.qty_unit | number}}
+                        td(@click="edit(item)").cursor-pointer {{item.unit_display_name}}
   
   el-dialog(:visible.sync="fdialog.visible", :title="fdialog.title")
     .kt-form
@@ -79,7 +81,12 @@ block main
       .form-group.row
         label.col-2.col-form-label Số lượng
         .col-10
-          cleave.form-control(numeral="true", vnstyle='true', v-model="fdialog.form.quantity")
+          cleave.form-control(numeral="true", vnstyle='true', v-model="fdialog.form.qty_unit")
+      .form-group.row
+        label.col-2.col-form-label Đơn vị tính
+        .col-10
+          model-select(model="product", v-model="fdialog.form.unit", :domains="fdialog.form.item", method="get_units", label="display_name")
+      
     span(slot="footer")
       button.btn.btn-secondary(@click="fdialog.visible=false") Đóng
       |  
@@ -101,9 +108,11 @@ block script
         busy: false,
         fdialog: {visible: false, title:"Thêm cấu hình", form: {}},
         options: {
-          includes: ['product', 'item'],
+          includes: ['product', 'item', 'unit'],
           fields: ['*', 'product.id', 'product.code', 'product.name', 
-                  'item.id', 'item.code', 'item.name']
+                  'item.id', 'item.code', 
+                  'unit.display_name',
+                  'item.name']
         },
         domains: [],
         search_fields: ['product.code', 'product.name', 'item.code', 'item.name'],
@@ -148,6 +157,8 @@ block script
             product: item.product, 
             item: item.item,
             quantity: item.quantity,
+            unit: item.unit,
+            qty_unit: item.qty_unit,
           };
           this.fdialog.visible = true;
         },

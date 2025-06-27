@@ -1237,17 +1237,16 @@ class SaleOrder extends Model {
                     let items = await ProductCombo.search([
                         ['product', '=', line.product]
                     ], {
-                        includes: ['item'],
-                        fields: ['*', 'item.code', 'item.name']
+                        includes: ['item', 'unit'],
+                        fields: ['*', 'item.code', 'item.name', 'unit.display_name']
                     });
                     if (items.length > 0){
                         for(let item of items){
-                            const u = await Product.get_base_unit(item.item);
                             lines.push({
                                 product_code: item.item_code,
                                 product_name: item.item_name,
-                                unit_display_name: u.name,
-                                quantity: line.qty_base * item.quantity,
+                                unit_display_name: item.unit_display_name,
+                                quantity: line.qty_base * item.qty_unit,
                             })
                         }
                     }

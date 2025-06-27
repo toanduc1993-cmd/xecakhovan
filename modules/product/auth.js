@@ -25,6 +25,7 @@ const arr = {
 
     VIEW_ALL_SUPPLIER: {text: "Xem tất cả nhà cung cấp", id: "product_supplier_all"},
     VIEW_ALL_STORER: {text: "Xem tất cả chủ hàng", id: "wh_all_storer"}, //same value with module warehouse
+    MANAGE_COMBO: {text: "Cập nhật combo đã có đơn", id: "product_combo_manage"},
 };
 
 module.exports = arr;

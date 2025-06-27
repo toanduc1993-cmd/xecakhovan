@@ -184,7 +184,10 @@ Auth.prototype.middleware = function(){
             const Usage = self.app.db.getModel('sys.usage');
             let usage = req._usage_object;
             usage.duration = moment().valueOf() - usage._created;
-            Usage.write(usage);
+            Usage.write(usage).catch(e => {
+                console.log('Error writing usage data', usage);
+                console.log(e);
+            });
         }
         res.on('finish', afterResponse);
         res.on('close', afterResponse);

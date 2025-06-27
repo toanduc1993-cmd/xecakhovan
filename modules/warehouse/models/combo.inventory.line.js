@@ -15,7 +15,7 @@ class ComboInventoryLine extends Model {
 
     permissions(){
         return {
-            read: auth.VIEW_ORDER.id,
+            read: auth.COMBO_VIEW.id,
         }
     }
 }

@@ -93,7 +93,7 @@ function get(opts) {
         }
     }
 }
-rt.get('product-combo', '/combo', get({folder: '.', file: 'product-combo', auth: [p.MANAGE]}));
+rt.get('product-combo', '/combo', get({folder: '.', file: 'product-combo', auth: [p.VIEW]}));
 
 rt.build(root.router);
 root.nav.register([
@@ -105,7 +105,7 @@ root.nav.register([
         p: p.VIEW
     },
     {parent: 'root', id: 'product-supplier', url: 'product-supplier', text: 'Nhà cung cấp', p: p.MANAGE},
-    {parent: 'root', id: 'product-combo', url: 'product-combo', text: 'Combo', p: p.MANAGE},
+    {parent: 'root', id: 'product-combo', url: 'product-combo', text: 'Combo', p: p.VIEW},
     {parent: 'root', id: 'product-integ', url: "#", text: 'Tích hợp', p: p.VIEW, children: []},
     {parent: 'root',id: 'product-other',url: '#', text: 'Khác', p: p.VIEW},
     {parent: 'product-other', id: 'product-price-history', url: 'product-price-history', text: 'Lịch sử giá', p: p.VIEW_PRICE_HISTORY},

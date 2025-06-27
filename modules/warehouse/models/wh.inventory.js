@@ -80,7 +80,6 @@ class WhInventory extends Model {
             write_itf: auth.INV_CREATE_ITF.id,
             get_materials: true,
             push_btcom_v3: auth.INV_CREATE.id,
-            create_combo_note: auth.INV_CREATE_COMBO.id,
         }
     }
     lines(){
