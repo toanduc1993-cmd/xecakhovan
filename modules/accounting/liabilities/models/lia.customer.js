@@ -38,7 +38,52 @@ class LiaLiabilities extends Model {
         }
     }
     async liabilities(customer, owner){
-        let a = await this.first([['customer', '=', customer], ['owner', '=', owner]]);
+        //Tinh truc tiep cong no tu phieu cong no va tra hang.
+        //Se toi uu hon dung view
+        let debt = await this.pool.query({
+            text: `WITH sale_liability_agg AS (
+  SELECT 
+    sale_order AS order_id,
+    SUM(amount - collected_amount) AS sum1
+  FROM sale_liability
+  WHERE status = 10 AND effective_date IS NOT NULL
+  GROUP BY sale_order
+),
+payment_agg AS (
+  SELECT 
+    lcd.order_id,
+    SUM(lcd.amount) AS sum2
+  FROM lia_customer_payment_detail lcd
+  JOIN lia_customer_payment lcp ON lcp.id = lcd.payment
+  WHERE lcp.deleted = FALSE AND lcd.sale_liability = 0
+  GROUP BY lcd.order_id
+),
+return_agg AS (
+  SELECT 
+    order_id,
+    SUM(amount - paid) AS sum3
+  FROM sale_order_return
+  WHERE status <> 2
+  GROUP BY order_id
+)
+SELECT 
+  SUM(
+    COALESCE(sl.sum1, 0) - 
+    COALESCE(p.sum2, 0) - 
+    COALESCE(r.sum3, 0)
+  ) AS amount
+FROM sale_order o
+LEFT JOIN sale_liability_agg sl ON sl.order_id = o.id
+LEFT JOIN payment_agg p ON p.order_id = o.id
+LEFT JOIN return_agg r ON r.order_id = o.id
+WHERE o.customer = $2 AND o.owner = $1;`,
+            values: [owner, customer]
+        });
+        //let a = await this.first([['customer', '=', customer], ['owner', '=', owner]]);
+        let liabilities = 0;
+        if (debt.rows[0]){
+            liabilities = debt.rows[0].amount;
+        }
         const Payment = this.db.getModel('lia.customer.payment');
         let unused_payment = await Payment._search([
             ['customer', '=', customer], 
@@ -50,8 +95,11 @@ class LiaLiabilities extends Model {
             orderBy: '',
         }, {select: 'SUM(value) as balance'});
         let balance = unused_payment[0].balance || 0;
+        //tru con tai khoan.
+        liabilities = liabilities - balance;
+
         return {
-            liabilities: a ? a.liabilities : 0,
+            liabilities,
             balance,
         }
     }

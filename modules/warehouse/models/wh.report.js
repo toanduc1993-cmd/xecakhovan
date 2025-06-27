@@ -24,6 +24,30 @@ class WhReport extends Model {
     }
 
     /**
+     * Có thể tối ưu hàm này bằng query bên dưới.
+     * Index trong các bảng đã sẵn sàng. Chưa implement vì sẽ cần test lại khá nhiều.
+     * Vì các phiếu xuất có thể được chọn ngày, nên cần lọc điều kiện
+     * theo ship_date. Vì receive_date luôn nhỏ hơn updated_at nên phần tồn thì vẫn đúng. Có thẻ thừa 1 chút?
+     * 
+     * 
+     SELECT 
+        l.product, 
+        SUM(l.qty_base - COALESCE((
+            SELECT SUM(o.quantity)
+            FROM wh_inventory_line_out o
+            JOIN wh_inventory_line t1 ON t1.id = o.line
+            WHERE o.line_source = l.id
+            AND t1.ship_date < '2025-06-01'::DATE
+        ), 0)) AS quantity_diff
+    FROM wh_inventory_line l
+    JOIN wh_location lo ON l.location = lo.id
+    WHERE l.owner = 73
+    AND lo.warehouse = 2
+    AND (l.qty_instock > 0 OR l.updated_at >= '2025-06-01'::DATE)
+    GROUP BY l.product;
+
+     */
+    /**
      * Ton kho tinh den thoi diem
      */
     async instock_to_date(warehouse, date, owner, category, combo){
