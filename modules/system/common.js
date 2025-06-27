@@ -17,7 +17,8 @@ ctrl.check_permision = async function (req, res, next) {
 ctrl.search = async function (req, res, next) {
     try {
         let data = req.body;
-        req._usage_object.action = `[${data.model}]`;
+        req._usage_object.action = `[${data.model}].search`;
+        req._usage_object.info.body = data;
         //restrict access to model by user/roles
         let model = req.db.getModel(req.body.model, {user: req.user});
         let permission = model.permissions();

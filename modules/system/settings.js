@@ -17,7 +17,7 @@ const sys_setting = {
         note_mod_limit: { type: "integer", minimum: 0 }
     }
 }
-schemas.add("sys_setting", sys_setting);
+//schemas.add("sys_setting", sys_setting);
 
 var ctrl = {};
 ctrl.home = function (req, res, next) {

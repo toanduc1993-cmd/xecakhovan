@@ -71,7 +71,7 @@ SagaApp.prototype.startExpress = function(db, router){
     let sessionOpts = Object.assign({}, config.session.options);
     switch (config.session.store){
         case "redis":
-            const RedisStore = require('connect-redis')(session);
+            const { RedisStore } = require('connect-redis');
             sessionOpts.client = db.redis;
             store = new RedisStore(sessionOpts);
             this.sessionStore = store;
@@ -209,7 +209,7 @@ saga.NavigationBuilder = NavigationBuilder;
 saga.Router = express.Router;
 //TODO: for changes
 saga.auth = new Auth();
-saga.schemas = require('./db/schemas');
+//saga.schemas = require('./db/schemas');
 
 /**
  * Auto load new code if the file changed
