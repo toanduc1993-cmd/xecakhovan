@@ -1352,7 +1352,10 @@ Vue.component("datasource", {
             vm.items = res.body.result.items.map(i => {
               i.selected = false;
               return i;
-            })
+            });
+            if (vm.onread){
+              vm.onread(vm.items);
+            }
             vm.paging.total = res.body.result.meta.total;
           }
           vm._unblock();
