@@ -126,12 +126,6 @@ block main
             :options="dl_address.provinceOpts", 
             :domains="dl_address.provinceDomains", @change="onProvinceChanged")
       .form-group.row
-        label.col-2 Quận/Huyện
-        .col-10
-          model-select(v-model="dl_address.form.district_id", model="res.address.entity", label="name", 
-            :options="dl_address.provinceOpts", 
-            :domains="dl_address.districtDomains", @change="onDistrictChanged")
-      .form-group.row
         label.col-2 Xã/Phường
         .col-10
           model-select(v-model="dl_address.form.ward_id", model="res.address.entity", label="name", 
@@ -269,12 +263,11 @@ block script
           })
         },
         onProvinceChanged: function(province){
-          this.dl_address.districtDomains = [['parent', '=', province.id]];
+           this.dl_address.wardDomains = [['country', '=', province.country],['parent', '=', province.id]];
           this.dl_address.form.province = province.name;
           this.dl_address.form.country = province.country;
         },
         onDistrictChanged: function(district){
-          this.dl_address.wardDomains = [['parent', '=', district.id]];
           this.dl_address.form.district = district.name;
         },
         onWardChanged: function(e){
