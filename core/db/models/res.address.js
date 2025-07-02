@@ -46,18 +46,33 @@ class Address extends Model {
         //create new address
         const Entity = this.db.getModel('res.address.entity');
         const ward = await Entity.findById(addr.ward_id);
-        const district = ward.parent ? await Entity.findById(ward.parent) : 1;
-        const province = district.parent ? await Entity.findById(district.parent) : 1;
-
-        let address = {
-            country: 'vnm',
-            province: province.name,
-            province_id: province.id,
-            district: district.name,
-            district_id: district.id,
-            ward: ward.name,
-            ward_id: ward.id,
-            line1: addr.line1
+        const ward_parent = ward.parent ? await Entity.findById(ward.parent) : 1;
+        let address = {};
+        if (ward_parent.parent){
+            //đây là huyện cũ.
+            const province = await Entity.findById(ward_parent.parent);
+            address = {
+                country: 'vnm',
+                province: province.name,
+                province_id: province.id,
+                district: ward_parent.name,
+                district_id: ward_parent.id,
+                ward: ward.name,
+                ward_id: ward.id,
+                line1: addr.line1
+            }
+        }else{
+            //ward_parent là tỉnh.
+            address = {
+                country: 'vnm',
+                province: ward_parent.name,
+                province_id: ward_parent.id,
+                district: '',
+                district_id: 1,
+                ward: ward.name,
+                ward_id: ward.id,
+                line1: addr.line1
+            }
         }
         let a = await this.write(address);
         address.id = a.id;
@@ -70,11 +85,7 @@ class Address extends Model {
     }
 
     async my_address(){
-        let results = await super.search([['party', '=', this.user.party_id]], {});
-        for(let record of results){
-            record.display_text = [record.line1, record.ward, record.district, record.province].filter(i => !!i).join(", ");
-        }
-        return results;
+        return this.search([['party', '=', this.user.party_id]], {});
     }
 
     async search(domains, options){
@@ -89,13 +100,21 @@ class Address extends Model {
         }
         let results = await super.search(domains, options);
         for(let record of results){
-            record.display_text = [record.line1, record.ward, record.district, record.province].filter(i => !!i).join(", ");
+            if (record.district_id == 1){
+            }else{
+                record.ward = `${record.ward} (${record.district})`
+            }
+            record.display_text = [record.line1, record.ward, record.province].filter(i => !!i).join(", ");
         }
         return results;
     }
 
     async write(data, options={}){
         const Entity = this.db.getModel('res.address.entity');
+        //từ ngày 1.7.2025, Việt Nam không còn huyện nữa.
+        if (!data.district_id){
+            data.district_id = 1;
+        }
         if (data.ward_id){
             const ward = await Entity.findById(data.ward_id);
             data.ward = ward.name;

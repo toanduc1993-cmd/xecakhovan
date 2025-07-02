@@ -610,7 +610,8 @@ Vue.component("address-input", {
     methods: {
       validate: function(){ return true; },
       onProvinceChanged: function(province){
-        this.districtDomains = [['parent', '=', province.id]];
+        //this.districtDomains = [['parent', '=', province.id]];
+        this.wardDomains = [['country', '=', province.country], ['parent', '=', province.id]];
         this.modal.form.province = province.name;
         this.modal.form.country = province.country;
       },
@@ -642,7 +643,7 @@ Vue.component("address-input", {
       create: function(){
         this.modal.title = "Tạo mới";
         this.modal.is_new = true;
-        //this.modal.form = Object.assign({}, templateModel);
+        this.modal.form.district_id = 1;
         this.modal.visible = true;
       },
       select: function(item){

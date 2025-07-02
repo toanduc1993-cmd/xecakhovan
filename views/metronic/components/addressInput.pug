@@ -23,7 +23,6 @@ script(type="text/x-template", id="tplAddressInput")
               th(width="50px")
               th(is="sorting-cell", title="Địa chỉ", field="line1", @sorting="_sort")
               th(is="sorting-cell", title="Phường/Xã", field="ward", @sorting="_sort")
-              th(is="sorting-cell", title="Quận/Huyện", field="district", @sorting="_sort")
               th(is="sorting-cell", title="Tỉnh/Thành phố", field="province", @sorting="_sort")
               
           tbody
@@ -34,7 +33,6 @@ script(type="text/x-template", id="tplAddressInput")
                   span
               td(@click="select(item)", @dblclick="ok(item)").cursor-pointer {{item.line1}}
               td(@click="select(item)", @dblclick="ok(item)").cursor-pointer {{item.ward}}
-              td(@click="select(item)", @dblclick="ok(item)").cursor-pointer {{item.district}}
               td(@click="select(item)", @dblclick="ok(item)").cursor-pointer {{item.province}}
       
       el-dialog(width="60%", title="Thêm địa chỉ mới", :visible.sync="modal.visible", append-to-body)
@@ -42,10 +40,10 @@ script(type="text/x-template", id="tplAddressInput")
           label.col-2 Tỉnh/Thành phố
           .col-10
             model-select(v-model="modal.form.province_id", model="res.address.entity", label="name", :domains="provinceDomains", @change="onProvinceChanged")
-        .form-group.row
-          label.col-2 Quận/Huyện
-          .col-10
-            model-select(v-model="modal.form.district_id", model="res.address.entity", label="name", :domains="districtDomains", @change="onDistrictChanged")
+        //- .form-group.row
+        //-   label.col-2 Quận/Huyện
+        //-   .col-10
+        //-     model-select(v-model="modal.form.district_id", model="res.address.entity", label="name", :domains="districtDomains", @change="onDistrictChanged")
         .form-group.row
           label.col-2 Xã/Phường
           .col-10
