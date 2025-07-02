@@ -30,7 +30,7 @@ class ResNotes extends Model {
         let results = await super.search(domains, opts);
         for(let result of results){
             if (result.content){
-                result.html = marked(result.content);
+                result.html = marked.parse(result.content);
             }else{
                 result.html = '';
             }
