@@ -220,9 +220,12 @@ class WhInventory extends Model {
                 rows: rs.rows
             }
         }
+        //Chuyen sang lấy tồn kho bằng giá trị qty_instock để tối ưu.
         let query = {
-            text: `SELECT SUM(i.quantity) as quantity, l.name, i.location FROM vw_inventory_instock i JOIN wh_location l ON i.location = l.id
-            WHERE l.warehouse=$1 AND i.product=$2
+            text: `SELECT SUM(i.qty_instock) as quantity, l.name, i.location 
+            FROM wh_inventory_line i 
+            JOIN wh_location l ON i.location = l.id
+            WHERE i.qty_instock > 0 AND l.warehouse=$1 AND i.product=$2
             GROUP BY i.location, l.name`,
             values: [warehouse, product]
         }
