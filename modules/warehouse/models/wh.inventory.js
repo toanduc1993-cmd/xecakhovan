@@ -225,7 +225,7 @@ class WhInventory extends Model {
             text: `SELECT SUM(i.qty_instock) as quantity, l.name, i.location 
             FROM wh_inventory_line i 
             JOIN wh_location l ON i.location = l.id
-            WHERE i.qty_instock > 0 AND l.warehouse=$1 AND i.product=$2
+            WHERE i.qty_instock > 0 AND i.status = 3 AND l.warehouse=$1 AND i.product=$2
             GROUP BY i.location, l.name`,
             values: [warehouse, product]
         }
