@@ -1,0 +1,445 @@
+extends /layout 
+block vars
+  - var title = 'Báo cáo'
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item(v-cloak)
+    .kt-subheader__main
+      daterange-subheader(v-model="dates", v-show="model.timestamp")
+      filter-box(:fields="model.fields", v-model="filters", :default-open="model.read_options._open_filter", v-if="model.id")
+      h3.kt-subheader__title #{title}: {{model.name}}
+      
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        button.btn.btn-secondary(@click="drill = false", title="Bỏ lọc", v-show="drill") {{drill.label}}
+          | &nbsp;
+          i.flaticon-circle
+        button.btn.btn-icon.btn-success(@click="export_excel()", title="Export excel", v-show="!model.print_category")
+          i.fa.fa-print
+        print-dialog(:category="model.print_category", :onprint="export_excel", title="Print", v-show="model.print_category")
+        button.btn.btn-success(@click="read")
+          | Làm mới
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="export_excel(null, 'csv')")
+                  i.kt-nav__link-icon.fa.fa-download
+                  span.kt-nav__link-text Download data
+
+block main
+  .kt-portlet.kt-portlet--height-fluid(v-cloak)
+    .kt-portlet__body
+      .kt-form
+        .row
+          .col
+            .my-datatable#lines
+              datasource(:model="model.model", 
+                url-read=url('rp-data'),
+                url-export=url('rp-export'),
+                ref="datasource", :domains="domains", :options="ds_options")
+                template(v-slot:default="data")
+                  table.table.table-striped.table-hover(v-if="!model.meta.pivot")
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th(width="50px")
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
+                            span
+                        th(v-for="f in display_fields", :class="col_class(data.items[0], f)") {{f.label}} 
+                    tbody
+                      tr(v-for="item,i in data.items", :class="row_class(item)")
+                        td 
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="item.selected")
+                            span
+                        td(v-for="f in display_fields", :class="col_class(item, f)", :style="cell_style(item, f)") 
+                          a(v-if="f.drill", href="javascript:;", @click="do_drill(f, item)") {{print_field(item, f, i)}}
+                          span(v-if="!f.drill") {{print_field(item, f, i)}}
+                      tr(v-if="data.meta.summary").table-warning.kt-font-bold
+                        td Sum
+                        td(v-for="f in display_fields").text-right {{print_summary(data.meta.summary, f)}}
+                  table.table.table-striped.table-hover.table-pivot(v-if="model.meta.pivot")
+                    thead.my-datatable__head
+                      tr.heading(role='row', v-for="headers, idx in data.meta.headers")
+                        th(v-for="c in headers", :class="col_class(data.items[0], c)", :rowspan="c.rowspan", :colspan="c.colspan") {{c.label}}
+                          span.subhead(v-if="c.notes") {{c.notes}}
+                    tbody
+                      tr(v-for="item,i in data.items", :class="row_class(item)")
+                        td(v-for="f in data.meta.columns", :class="col_class(item, f)", :style="cell_style(item, f)") {{print_field(item, f, i)}}
+                      tr(v-if="data.meta.summary").table-warning.kt-font-bold
+                        td(v-for="f in data.meta.columns").text-right {{print_field(data.meta.summary, f)}}
+                      
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  link(rel='stylesheet', href='/vendors/perfect-scrollbar/perfect-scrollbar.css')
+  link(rel='stylesheet', href='/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.css')
+  link(rel='stylesheet', data-name="vs/editor/editor.main", href='/vendors/monaco/vs/editor/editor.main.css')
+  style.
+    .sidebar { max-height: 660px; position: relative; padding-right: 10px;}
+    .form-group {margin-bottom: 0.5rem;}
+    #lines .heading th {vertical-align: top;}
+    .table.table-pivot thead th{ border: 2px solid #ebedf2; text-align: center;}
+    .table.table-pivot td{ border: 1px solid #ebedf2;}
+    tr.heading .subhead {font-weight: 300; display: block;}
+block script
+  include /components/searchBox
+  include /components/filterInput
+  include /components/dl_filter
+  //- include ./dl-inventory
+  script(src="/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.js")
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/vendors/perfect-scrollbar/perfect-scrollbar.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script.
+    var cols = {
+    }
+    var units = {};
+    function blockTable(text){
+      text = text || "Please wait..."
+      KTApp.block("#table_main", {
+          overlayColor: "#000000",
+          type: "v2",
+          state: "success",
+          message: text
+      })
+    }
+    function unblock(){
+      KTApp.unblock("#table_main");
+    }
+    function get_val(obj, path){
+      const attrs = path.split('.');
+      let a = obj;
+      for(let attr of attrs){
+        if (a && a[attr]){
+          a = a[attr];
+        }else{
+          return '';
+        }
+      }
+      return a;
+    }
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        dummy: {},
+        busy: false,
+        options: {},
+        modelId: 'rp.basic',
+        recordId: #{record  || 0},
+        copyId: #{copy || 0},
+        edit: true,
+        model: {
+          name: '',
+          fields: [],
+          joins: [],
+          model: '',
+          domains: [],
+          orderby: '',
+          groupby: '',
+          timestamp: 'created_at',
+          read_options: {},
+          meta: {},
+          script: '',
+        },
+        model_json: "{}",
+        dlfield: {
+          label: '', col: '', options: [],
+        },
+        dljoin: {
+          to: '', by: '', as: '', column: 'id',
+        },
+        dates: {start: moment().startOf('month').toDate(), end: new Date()},
+        fields: {},
+        filters: [],
+        roles: [],
+        drill: false,
+      },
+      computed: {
+        domains(){
+          let domains = [];
+          if (this.dates && this.model.timestamp){
+            domains = [
+              [this.model.timestamp, '>=', this.dates.start],
+              [this.model.timestamp, '<=', this.dates.end],
+            ];
+            if (this.model.meta.prev_period){
+              let range = moment(this.dates.start).diff(this.dates.end, 'days');
+              let real_start = moment(this.dates.start).add(range, 'days').toDate();
+              domains = [
+                [this.model.timestamp, '>=', real_start],
+                [this.model.timestamp, '<=', this.dates.end],
+              ];
+            }
+          }
+          let d = this.model.domains.filter(d => d[0] != '').map(d => {
+            if (d[1] == 'IN' && typeof d[2] == 'string'){
+              d[2] = d[2].split(',').map(v => v.trim()).filter(v => v != '')
+            }
+            return d;
+          });
+          let d2 = this.filters.filter(f => f.value != '' && f.value != null && f.value != undefined).map(f => {
+            return [f.key, f.operator, f.value]
+          });
+          if (this.drill){
+            domains.push([this.drill.key, '=', this.drill.value]);
+          }
+          return domains.concat(d).concat(d2);
+        },
+        display_fields(){
+          let fields = this.model.fields.map(f => {
+            if (isNaN(f.order)){
+              f.order = 10000;
+            }
+            return f;
+          });
+          if (this.drill && this.drill.columns){
+            fields = this.model.fields.filter(f => this.drill.columns.includes(f.col));
+          }else{
+            fields = fields.filter(f => f.order > 0);
+          }
+          fields.sort((a, b) => {return Math.abs(a.order) - Math.abs(b.order)})
+          return fields;
+        },
+        editable(){
+          return this.model._editable === true;
+        },
+        ds_options(){
+          let spacereg = new RegExp(/[,]/);
+          let t = {
+            fields: this.model.fields.filter(f => f.col && f.computed !== true),
+            joins: this.model.joins,
+            orderBy: this.model.orderby.split(spacereg).map(f => f.trim()).filter(f => f),
+            groupby: this.model.groupby.split(spacereg).map(f => f.trim()).filter(f => f),
+            post_join_process: true,
+            report_id: this.model.id,
+            script: this.model.script,
+            client_paging: !!this.model.meta.pivot,
+            meta: {
+              dates: this.dates,
+            },
+          }
+          if (this.drill){
+            if (this.drill.groupby){
+              t.groupby = this.drill.groupby;
+              t.orderBy = this.drill.orderby;
+              t.fields = this.model.fields.filter(f => this.drill.columns.includes(f.col));
+            }
+          }
+          if (t.orderBy.length < 2){
+            delete t.orderBy;
+          }
+          if (t.groupby.length < 1){
+            delete t.groupby;
+          }
+          return Object.assign({}, this.model.read_options, t);
+        },
+      },
+      created: function(){
+      },
+      mounted: function(){
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.get('id')){
+          this.edit = false;
+          this.recordId = urlParams.get('id');
+          this.refresh(true);
+        }
+      },
+      methods: {
+        to_excel(){
+          /**
+          * Xuất excel từ html table.
+          * Dùng cho trường hợp có pivot. Khi có pivot thì đã sử dụng client_paging. Toàn bộ data đã tải về 
+          * Ngoài ra, do các cột không biết trước, sinh file excel quá khó.
+          vnd.openxmlformats-officedocument.spreadsheetml.sheet => loại này thì excel k nhận.
+          */
+          var uri = 'data:application/vnd.ms-excel;base64,'
+            , template = '<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40"><head><!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>{worksheet}</x:Name><x:WorksheetOptions><x:DisplayGridlines/></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]--><meta http-equiv="content-type" content="text/plain; charset=UTF-8"/></head><body><table>{table}</table></body></html>'
+            , base64 = function(s) { return window.btoa(unescape(encodeURIComponent(s))) }
+            , format = function(s, c) { return s.replace(/{(\w+)}/g, function(m, p) { return c[p]; }) }
+          var header = document.getElementsByClassName('my-datatable__head')[0].innerHTML;
+          var table = '<thead>' + header + '</thead><tbody>';
+          const value = function(item, field){
+            const val = item[field.as];
+            if (val === null || val === undefined){
+              return '';
+            }
+            return val;
+          }
+          for(let item of this.$refs.datasource.items){
+            table += '<tr>';
+            for(let td of this.$refs.datasource.meta.columns){
+              table += '<td>' + value(item, td) + '</td>'
+            }
+            table += '</tr>\n';
+          }
+          if (this.$refs.datasource.meta.summary){
+            table += '<tr>';
+            for(let td of this.$refs.datasource.meta.columns){
+              table += '<td>' + value(this.$refs.datasource.meta.summary, td) + '</td>'
+            }
+            table += '</tr>\n';
+          }
+          table += '</tbody>';
+          var ctx = {worksheet: 'Worksheet', table}
+          window.location.href = uri + base64(format(template, ctx));
+        },
+        do_drill(field, row){
+          this.drill = Object.assign({
+            key: field.col,
+            value: row[field.as],
+            label: field.label,
+          }, field.drill);
+        },
+        print_field(item, field, index){
+          let val = item[field.as];
+          if (!val && field.as.includes('.')){
+            val = get_val(item, field.as);
+          }
+          if (field.as == '$index' && index >= 0){
+            let p = this.$refs.datasource.paging;
+            val = 1 + index + ((p.page - 1) * p.perpage);
+          }
+          if (val === null || val === undefined || val === ''){
+            return field.format ? '-' : '';
+          }
+          let ff = field.format;
+          if (!field.format && (
+            typeof val == 'number' ||
+            (field.func && ['count', 'sum'].includes(field.func.toLowerCase()))
+          )){
+            ff = "number";
+          }
+          if (ff){
+            let [type, format] = ff.split(':').map(r => r.trim());
+            switch(type){
+              case "number":
+                if (val == 0){
+                  return '-';
+                }
+                return numeral(val).format(format || '0,0[.]00');
+              case "date":
+                let t = moment(val, moment.ISO_8601, true);
+                return t.format(format || "DD/MM/YYYY HH:mm:ss");
+              default: 
+                return val;
+            }
+          }
+          return val;
+        },
+        print_summary(item, field){
+          let val = item[field.as];
+          if (val !== undefined && val !== null){
+            if (field.format){
+              let [type, format] = field.format.split(':').map(r => r.trim());
+              return numeral(val).format(format || '0,0[.]00');
+            }
+            return numeral(val).format('0,0');
+          }
+          return "";
+        },
+        cell_style(item, field){
+          if (item._style && item._style[field.as]){
+            return item._style[field.as];
+          }
+          return {};
+        },
+        col_class(item, field){
+          let cls = {};
+          let val = item ? (item[field.as] || '') : '';
+          let [type, format] = (field.format || '').split(':').map(r => r.trim());
+          if (type == 'number' ||
+              typeof val == "number" ||
+              field.func && ['count', 'sum'].includes(field.func.toLowerCase())
+            ){
+            cls['text-right'] = true;
+          }
+          return cls;
+        },
+        row_class(item){
+          let cls = {'table-primary': item.selected}
+          if (item.subtotal){
+            cls['table-primary'] = true;
+            cls['kt-font-bold'] = true;
+          }
+          if (item._class){
+            cls = Object.assign(cls, item._class);
+          }
+          return cls;
+        },
+        refresh(update_dates=false){
+          this.$execute('rp.basic', 'get', [[['id', '=',this.recordId]]]).then(res => {
+            if (res.body.ok){
+              this.model = res.body.result[0];
+              if (!this.model.script){
+                this.model.script = '';
+              }
+              if (!this.model.meta){
+                this.model.meta = {};
+              }
+              if (this.model.read_options == null){
+                this.model.read_options = {};
+              }
+              if (update_dates){
+                if (this.model.read_options.default_date_start && !isNaN(this.model.read_options.default_date_start)){
+                  this.dates = {
+                    start: moment().add(0-this.model.read_options.default_date_start, 'days').startOf('day').toDate(), 
+                    end: new Date()
+                  };
+                }
+              }
+              this.sort_fields();
+            }
+          })
+        },
+        sort_fields(){
+          this.model.fields.sort((a, b) => a.order - b.order);
+        },
+        export_excel(template, format='excel'){
+          if (!template && this.model.meta.pivot){
+            return this.to_excel();
+          }
+          let vm = this;
+          if (vm.busy) return;
+          if (!template){
+            toastr.info('Đang xử lý...', '', {timeOut: 0, extendedTimeOut: 0})
+            template = undefined;
+          }else{
+
+          }
+          vm.busy = true;
+          this.$http.post(Route.url('rp-export'), {
+              model: this.model.model,
+              template,
+              columns: this.model.fields.filter(f => f.order > 0).map(f => {return {label: f.label, col: f.as}}),
+              options: this.ds_options,
+              domains: this.domains,
+              format, 
+              filename: this.model.name,
+            }, {responseType: 'blob'}).then(function(res){
+              vm.busy = false;
+              res.blob().then((blob, e) => {
+                if (format == 'print'){
+                  printJS(window.URL.createObjectURL(blob))
+                }else{
+                  var link = document.createElement('a');
+                  link.href = window.URL.createObjectURL(blob);
+                  link.download = this.model.name + (format == 'pdf' ? '.pdf' : '.xlsx');
+                  link.click();
+                }
+              })
+              toastr.clear();
+          }).catch(function(res){
+              toastr.error("failed");
+              vm.busy = false;
+              toastr.clear();
+          });
+        },
+        read: function(id){
+          this.$refs.datasource.read();
+        },
+        //end methods
+      }
+    });

@@ -1,0 +1,400 @@
+extends /layout 
+block vars
+  - var title = 'Đơn hàng'
+  - var modelId = "btc.order"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      a.btn.btn-secondary(href=url("btc-list"))
+        i.flaticon2-back
+        | Quay lại
+      h3.kt-subheader__title #{title}: {{model.code}}
+
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        button.btn.btn-icon.btn-success(@click="_save", title="Lưu", v-show="!model.id")
+          i.fa.fa-save
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='?copy=' + record)
+                  i.kt-nav__link-icon.fa.fa-copy
+                  span.kt-nav__link-text Nhân đôi
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="cancel")
+                  i.kt-nav__link-icon.fa.fa-ban
+                  span.kt-nav__link-text Hủy
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="remove")
+                  i.kt-nav__link-icon.flaticon2-trash
+                  span.kt-nav__link-text Delete
+
+block main
+  .row(v-cloak)
+    .col-md-4.col-sm-12
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Thông tin đơn hàng
+        .kt-portlet__body
+          .kt-form
+            .form-group
+              label Tên khách hàng
+                span.kt-font-danger *
+              input.form-control(model="btc.region", v-model="model.customer_name", label="name")
+            .form-group
+              label Tỉnh/Thành phố
+                span.kt-font-danger *
+              model-select(v-model="model.address_province", model="res.address.entity", label="name", 
+                :options="provinceOpts", 
+                :domains="provinceDomains", 
+                @change="onProvinceChanged")
+            .form-group
+              label Xã/Phường
+                span.kt-font-danger *
+              model-select(v-model="model.address_ward", model="res.address.entity", label="name", 
+                :options="provinceOpts", 
+                :domains="wardDomains")
+            .form-group
+              label Địa chỉ 
+                span.kt-font-danger *
+              input.form-control(v-model="model.address_line")
+            .form-group
+              label Số điện thoại
+                span.kt-font-danger *
+              input.form-control(type="tel", v-model="model.mobile")
+            .form-group
+              label Số thành viên trong gia đình
+              cleave.form-control(type="number", v-model="model.no_family_members")
+            .form-group(v-if="model.id")
+              label Trạng thái
+              input.form-control(v-model="model._status.text", readonly)
+    .col
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Sản phẩm
+        .kt-portlet__body
+          div.mb-4
+            .kt-widget4
+              .kt-widget4__item(v-for="item in model.lines", v-show="!item.removed")
+                .kt-widget4__pic.kt-widget4__pic--pic
+                .kt-widget4__info
+                  a.kt-widget4__username()
+                    | {{item.product_code}}.{{item.product_name}}
+                  p.kt-widget4__text
+                    | {{item.quantity}} x {{item.price|number}} = {{(item.quantity * item.price)|number}}₫
+                div(v-show="!model.id")
+                  a.btn.btn-sm.btn-label-success.btn-bold(href='javascript:;', @click="increase(item, 1)") +
+                  cleave.form-control(type="number", style="width: 50px", v-model="item.quantity")
+                  a.btn.btn-sm.btn-label-success.btn-bold(href='javascript:;', @click="increase(item, -1)") -
+          .mb-4 
+            span Số lượng sản phẩm: 
+            span(class="kt-font-success kt-font-bold") {{total_products}}
+            br
+            span Thành tiền: 
+            span(class="kt-font-success kt-font-bold") {{total_cost | number}}₫
+          .mb-4(v-show="!model.id")
+            //- button.btn.btn-primary.btn-wide(@click="add_product").mr-2 Thêm
+            button.btn.btn-success.btn-wide(@click="_save") Lưu
+          .kt-form
+            .form-group
+              h3 Ghi chú 
+              textarea.form-control(type='text', v-model="model.notes", rows="5")
+  
+  #dl_products.modal(data-backdrop='static', aria-hidden='false')
+    .modal-dialog.modal-lg
+      .modal-content
+        .modal-header
+          h5.modal-title Chọn sản phẩm
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+          .kt-widget4
+            .kt-widget4__item(v-for="item in products.filter(p => !p.added)")
+              .kt-widget4__pic.kt-widget4__pic--pic
+              .kt-widget4__info
+                a.kt-widget4__username(href='javascript:;', @click="select_product(item)")
+                  | {{item.display_name}}
+                p.kt-widget4__text
+                  | {{item.list_price | number}}₫
+
+        .modal-footer
+          button.btn.btn-default(type='button', data-dismiss='modal') Đóng                   
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  link(rel='stylesheet', href='/vendors/perfect-scrollbar/perfect-scrollbar.css')
+  style.
+    .sidebar { max-height: 660px; position: relative; padding-right: 10px;}
+    .form-group {margin-bottom: 0.5rem;}
+    #lines .heading th {vertical-align: top;}
+block script
+  include /components/productInput
+  include /components/partyInput
+  include /components/addressInput
+  include /components/searchBox
+  include /components/notes
+  //- include ./dl-inventory
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/vendors/perfect-scrollbar/perfect-scrollbar.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script.
+    var cols = {
+    }
+    var units = {};
+    function blockTable(text){
+      text = text || "Please wait..."
+      KTApp.block("#table_main", {
+          overlayColor: "#000000",
+          type: "v2",
+          state: "success",
+          message: text
+      })
+    }
+    function unblock(){
+      KTApp.unblock("#table_main");
+    }
+    function calc_discount(item){
+      return $fn.round(item.price * item.discount_rate / 100, 3);
+    }     
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        dummy: {},
+        busy: false,
+        options: {},
+        domains: [],
+        products: [],
+        modelId: '#{modelId}',
+        id: 0,
+        provinceOpts: {},
+        provinceDomains: [['country', '=', 'vnm'], ['parent', '=', 'NULL']],
+        wardDomains: [['country', '=', 'vnm'], ['parent', '=', 0]],
+        model: {
+          status: 1,
+          code: 'Mới',
+          lines: [],
+          next_status: [],
+        },
+      },
+      computed: {
+        total_products: function(){
+          return this.model.lines.reduce((p, item) => p + item.quantity, 0);
+        },
+        total_cost: function(){
+          return this.model.lines.reduce((p, item) => p + item.quantity * item.price, 0);
+        },
+      },
+      created: function(){
+      },
+      mounted: function(){
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.has('id')){
+          this.id = parseInt(urlParams.get('id'));
+        }else{
+          this.load_products();
+        }
+        if (this.copyId){
+          this._copy(this.copyId)
+        }else{
+          this._read();
+        }
+
+      },
+      methods: {
+        onProvinceChanged(province){
+          this.wardDomains = [['country', '=', province.country], ['parent', '=', province.id]];
+        },
+        increase(item, delta){
+          item.quantity = parseInt(item.quantity) + delta;
+          if (item.quantity <= 0){
+            //remove this line
+            item.quantity = 0;
+            //- let product = this.products.find(p => p.id == item.product);
+            //- if (product){
+            //-   product.added = false;
+            //- }
+          }
+        },
+        add_product(){
+          $('#dl_products').modal('show');
+        },
+        load_products(){
+          let vm = this;
+          if (this.id) return;
+
+          this.$http.post(resources.EXECUTE, {model: 'btc.product', method: 'search', args: [
+            [], 
+            {
+              includes: ['id'],
+              fields: ['*', 'id.code', 'id.name']}
+          ]}).then(res => {
+            vm.products = res.body.result.map(p => {
+              return {
+                id: p.id,
+                code: p.id_code,
+                name: p.id_name,
+                price: p.price
+              }
+            });
+            //short list mode.
+            vm.model.lines = vm.products.map(p => {
+              return {
+                product: p.id,
+                product_code: p.code,
+                product_name: p.name,
+                price: p.price,
+                quantity: 0
+              }
+            })
+          });
+        },
+        select_product(product){
+          this.model.lines.push({
+            product: product.id,
+            product_code: product.code,
+            product_name: product.name,
+            quantity: 1,
+            price: product.list_price,
+          });
+          product.added = true;
+          $('#dl_products').modal('hide');
+        },
+
+        cost(item){
+          return $fn.round(item.quantity * (item.price -item.discount) * ( 1 + item.vat / 100), 2);
+        },
+        execute(model, method, args){
+          return this.$http.post(resources.EXECUTE, {model, method, args});
+        },
+        add_blank(){
+          this.model.lines.push({quantity: 1, price: 0, product: 0});
+        },
+        line_delete(){
+          this.model.lines = this.model.lines.filter(l => !l.selected);
+        },
+        //common methods
+        remove: function(){
+          //remove selected
+          var vm = this;
+          Swal.fire({
+            title: 'Bạn có chắc chắn muốn xóa?',
+            text: 'Hành động sẽ này không thể bị đảo ngược.',
+            type: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Xóa!',
+            cancelButtonText: 'Hủy'
+          }).then((result) => {
+            if (result.value) {
+              if (vm.busy) return;
+              vm.busy = true;
+              vm.$http.post('#{url("common-model-delete")}', {model: vm.modelId, ids: [vm.id]}).then(function(res){
+                toastr.success("Đã xóa");
+                vm.busy = false;
+                location.href="?";
+              }, function(res){
+                vm.busy = false;
+                toastr.error("Cannot delete selected records!");
+              });
+            }
+          })
+        },
+        _method: function(method, action, args){
+          //remove selected
+          var vm = this;
+          Swal.fire({
+            title: 'Bạn có chắc chắn muốn ' + action + '?',
+            type: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Đồng ý!',
+            cancelButtonText: 'Hủy'
+          }).then((result) => {
+            if (result.value) {
+              if (vm.busy) return;
+              vm.busy = true;
+              vm.$http.post(resources.EXECUTE, {
+                model: vm.modelId, method, args
+                }).then(function(res){
+                  if (res.body.ok){
+                    toastr.success("Thành công!");
+                  }else{
+                    toastr.error(res.body.message);
+                  }
+                vm.busy = false;
+                vm._read();
+              }, function(res){
+                vm.busy = false;
+                toastr.error("Lỗi khi thực hiện");
+              });
+            }
+          })
+        },
+        cancel: function(){
+          this._method('set_status', 'hủy', [this.id, 'CANCELED']);
+        },
+        _read: function(id){
+          var self = this;
+          if (this.id){
+            this.execute(this.modelId, 'read', [[['id', '=', this.id]], 
+              {}]).then(res => {
+              if (res.body.ok){
+                let record = res.body.result[0];
+                if (record){
+                  self.wardDomains = [['country', '=', 'vnm'], ['parent', '=', record.address_province]];
+                  self.model = record;
+                }
+              }else{
+              }
+            }, res => {
+              toastr.error('Lỗi khi thực hiện');
+            })
+          }else{
+          }
+        },
+        _copy: function(id){
+          var self = this;
+          $fn.model.read(this.modelId, id).then(res => {
+            res.data.lines = res.data.lines.map(l => {
+              l.selected = false;
+              l.edit = false;
+              delete l.id;
+              return l;
+            })
+            res.data.lines = res.data.lines;
+            res.data.id = 0;
+            res.data._editable = true;
+            res.data.code = 'Mới';
+            res.data.status = 1;
+            res.data.payment_status = 1;
+            self.model = res.data;
+            self.id = 0;
+          }).catch(res => {
+            
+          })
+        },
+        _save: async function(){
+          //remove empty line
+          this.model.lines = this.model.lines.filter(l => l.product && l.quantity > 0);
+          if (this.busy) return;
+          this.busy = true;
+          var vm = this;
+          var res = await $fn.model.write(this.modelId, this.model).catch(function(body, text, res){
+            var r = body.responseJSON;
+            toastr.error(r.message || "failed");
+          });
+          vm.busy = false;
+          if (res && res.ok){
+            toastr.success(res.message);
+            if (this.id){
+              this._read();
+            }else{
+              location.href = "?id=" + res.result.id; 
+            }
+          }
+        },
+        //end methods
+      }
+    });

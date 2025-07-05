@@ -1,0 +1,172 @@
+extends /layout 
+block vars
+  - var title  = "Tỉnh / Thành viên"
+  - var modelId = "btc.region.user"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      a.btn.btn-label-success.btn-bold(@click="create") Thêm
+      search-box(model=modelId, v-model="domains", daterange='created_at', ref="searchbox", :search-fields="search_fields")
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="_export")
+                  i.kt-nav__link-icon.flaticon2-download-symbol
+                  span.kt-nav__link-text Export
+              li.kt-nav__item
+                a.kt-nav__link(href=url('btc-import', {model: modelId}))
+                  i.kt-nav__link-icon.flaticon2-layers-1
+                  span.kt-nav__link-text Import
+              li.kt-nav__separator
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="remove")
+                  i.kt-nav__link-icon.flaticon2-trash
+                  span.kt-nav__link-text Delete
+
+block main
+  .row
+    .col-md-12
+      datasource(model=modelId, ref="datasource", :domains="domains", :options="options")
+        template(v-slot:default="data")
+          .kt-portlet#table_main
+            .kt-portlet__head
+              .kt-portlet__head-label
+                h3.kt-portlet__head-title #{title}
+                  small Hiện thị {{data.meta.display_from}}-{{data.meta.display_to}} trong tổng số {{data.meta.total}} phiếu
+              .kt-portlet__head-toolbar 
+                .kt-portlet__head-actions
+            .kt-portlet__body.kt-portlet__body--fit
+              .kt-section
+                .kt-section__content.my-datatable.table-responsive
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th(width="50px")
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
+                            span
+                        th ID
+                        th Tỉnh
+                        th User/Điểm bán
+                        th Vai trò
+                    tbody
+                      tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                        td 
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="item.selected")
+                            span
+                        td(@click="edit(item)").pointer {{item.id}}
+                        td(@click="edit(item)").pointer {{item.region_name}}
+                        td(@click="edit(item)").pointer {{item.user_id_name}}
+                        td(@click="edit(item)").pointer {{item._role ? item._role.text : item.role}}
+  
+  #dlform.modal(data-backdrop='static', aria-hidden='false')
+    .modal-dialog.modal-lg
+      .modal-content
+        .modal-header
+          h5.modal-title {{modal.title}}
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+          .form-group
+            label Tỉnh
+            model-search(model="btc.region", v-model="modal.form.region", label="name")
+          .form-group
+            label User
+            model-search(model="user", method="suggest", v-model="modal.form.user_id", label="name")
+          .form-group
+            label Vai trò
+            model-select(model="btc.region.user", method="roles", v-model="modal.form.role", label="text")
+
+        .modal-footer
+          button.btn.btn-primary(type='button', @click="save") Lưu
+          button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  link(rel='stylesheet', href='/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.css')
+block script
+  include /components/searchBox
+  script(src="/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.js")
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script.
+    var templateModel = { };
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        region: 0,
+        options: {
+          includes: ['region', 'user_id'],
+          fields: ['*', 'region.name', 'user_id.name']
+        },
+        search_fields: ['region.name', 'user_id.name'],
+        domains: [],
+        modal: {
+          title: '',
+          form: {},
+        },
+        modelId: '#{modelId}',
+      },
+      computed: {
+      },
+      created: function(){
+        
+      },
+      mounted: function(){
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.has('region')){
+          this.region = parseInt(urlParams.get('region'));
+          this.domains.push(['region', '=', this.region])
+        }
+        if (urlParams.has('user')){
+          this.domains.push(['user_id', '=', urlParams.get('user')])
+        }
+      },
+      methods: {
+        create: function(){
+          this.modal.title = 'Thêm mới';
+          this.modal.form = {
+            region: this.region, user_id: 0, role: 1
+          }
+          $('#dlform').modal('show');
+        },
+        search: function(){
+          this.$refs.datasource.read();
+        },
+        _export: function(){
+          this.$refs.datasource.export();
+        },
+        remove: function(){
+          this.$refs.datasource.remove();
+        },
+        edit: function(item){
+          this.$http.post('#{url("common-model-read")}', {model: this.modelId, id: item.id}).then(function(res){
+            this.modal.form = res.body.data;
+            this.modal.title = "Cập nhật: #" + this.modal.form.id;
+            $('#dlform').modal('show');
+          });
+        },
+        save: async function(){
+          if (this.busy) return;
+          this.busy = true;
+          var vm = this;
+
+          var res = await $fn.model.write(this.modelId, this.modal.form).catch(function(body, text, res){
+            var r = body.responseJSON;
+            toastr.error(r.message || "failed");
+          });
+          vm.busy = false;
+          if (res && res.ok){
+            toastr.success(res.message);
+            this.search();
+            $('#dlform').modal('hide');
+          }
+        },
+      }
+    });
