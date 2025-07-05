@@ -82,6 +82,9 @@ rt.register('user-update-profile', '/profile', rt.POST, user.updateProfile);
 rt.register('user-update-my-password', '/profile/password', rt.POST, user.updateMyPassword);
 
 const settings = require('./settings');
+root.add_dashboard_app = function(app){
+    settings.dashboard_apps.push(app);
+}
 rt.register('admin-dashboard', '/', rt.GET, settings.home);
 rt.register('admin-about', '/about', rt.GET, settings.info);
 rt.register('admin-settings', '/settings', rt.GET | rt.POST, settings.settings);

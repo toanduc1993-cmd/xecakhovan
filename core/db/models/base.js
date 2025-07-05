@@ -38,6 +38,7 @@ function escapeIdentifier(str) {
 }
 
 const ALLOW_FUNCTIONS = ['max', 'min', 'sum', 'avg', 'count', 'date',
+    'count_distinct',
     'date_trunc_day', 
     'date_trunc_month',
     'date_trunc_week',
@@ -346,6 +347,7 @@ class Model extends EventEmitter {
                             case 'extract_week': _f = `EXTRACT(WEEK FROM ${_f} at time zone 'Asia/Ho_Chi_Minh')`; break;
                             case 'age': _f = `NOW()::date - ${_f}::date`; break;
                             case 'sum': _f = `SUM(COALESCE(${_f}, 0))`; break;
+                            case 'count_distinct': _f = `COUNT (DISTINCT ${_f})`; break;
                             default:
                                 _f = `${field.func}(${_f})`;
                             break;

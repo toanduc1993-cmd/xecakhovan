@@ -20,6 +20,7 @@ const arr = {
     MANAGE_SEQUENCE: {text: "Quản lý sequence", id: "sys_sequence"},
     MANAGE_PRINT_TEMPLATE: {text: "Quản lý mẫu in", id: "sys_printable"},
     MANAGE_ADDRESS: {text: "Xem/quản lý địa chỉ", id: "res_address"},
+    READ_REPORT_DATA: {text: "Báo cáo", id: "rp_read_data"},
 };
 
 module.exports = arr;

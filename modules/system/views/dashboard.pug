@@ -26,6 +26,23 @@ block main
                       .kt-app__name
                         | #{nav.text}
                       //-.kt-badge.kt-badge--brand 2
+    .col-md-12
+      .kt-portlet#table_main
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Quick links
+        .kt-portlet__body
+          .kt-section
+            .kt-section__content
+              .row
+                each nav in apps
+                  .col
+                    a.kt-app-grid(href=url(nav.url))
+                      .kt-app__icon
+                        i(class=nav.icon ? nav.icon : 'fab fa-app-store')
+                      .kt-app__name
+                        | #{nav.text}
+                      //-.kt-badge.kt-badge--brand 2
               
 block css 
   style.

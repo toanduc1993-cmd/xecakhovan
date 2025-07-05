@@ -279,7 +279,7 @@ function pivot(data, report){
 
 ctrl.getData = async function(req, res, next){
     try {
-        req.required(_actions.VIEW);
+        req.required(_actions.VIEW, 'rp_read_data');
         let data = req.body;
         const client_options = data.options || {};
         const Report = req.db.getModel('rp.basic', {user: req.user});
@@ -363,6 +363,13 @@ ctrl.getData = async function(req, res, next){
         //nếu không có quyền quản lí báo cáo thì sẽ bị chặn ở bước trên
         const Model = req.db.getModel(data.model, {user: {admin: true}});
         let count = 0;
+
+        for(let d of data.domains){
+            if (d[2] == '$user'){
+                d[2] = req.user.id;
+            }
+        }
+
         let items = await Model.search(data.domains, data.options);
         if (data.fetchall) {
             count = items.length;

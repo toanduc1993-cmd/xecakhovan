@@ -19,9 +19,13 @@ const sys_setting = {
 }
 //schemas.add("sys_setting", sys_setting);
 
-var ctrl = {};
+var ctrl = {
+    dashboard_apps: [],
+};
 ctrl.home = function (req, res, next) {
+    apps = ctrl.dashboard_apps.filter(a => req.allowTo(a.auth));
     res.render('system:dashboard', {
+        apps,
         show_dashboard: req.allowTo(ACTIONS.DASHBOARD),
         can_create_announcement: req.allowTo(ACTIONS.MANAGER),
     });

@@ -32,7 +32,13 @@ class PurchaseTpOrder extends Model {
             models: true,
             read: auth.VIEW.id,
             write: auth.MANAGE,
+            get: true,
         }
+    }
+
+    async get(domains){
+        domains = [['roles', '&&', this.user.roles]].concat(domains);
+        return this._search(domains, {});
     }
     
     async search(domains, options){
