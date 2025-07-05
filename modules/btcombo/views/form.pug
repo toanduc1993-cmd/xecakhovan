@@ -89,7 +89,7 @@ block main
                     | {{item.quantity}} x {{item.price|number}} = {{(item.quantity * item.price)|number}}₫
                 div(v-show="!model.id")
                   a.btn.btn-sm.btn-label-success.btn-bold(href='javascript:;', @click="increase(item, 1)") +
-                  cleave.form-control(type="number", style="width: 50px", v-model="item.quantity")
+                  cleave.form-control(type="number", style="width: 70px", v-model="item.quantity")
                   a.btn.btn-sm.btn-label-success.btn-bold(href='javascript:;', @click="increase(item, -1)") -
           .mb-4 
             span Số lượng sản phẩm: 
