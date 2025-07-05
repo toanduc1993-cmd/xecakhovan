@@ -35,6 +35,7 @@ class BtcOrder extends Model {
     permissions(){
         return {
             write: auth.CREATE_ORDER,
+            delete: auth.MANAGE,
             read: auth.VIEW,
             set_status: auth.CREATE_ORDER,
         }
