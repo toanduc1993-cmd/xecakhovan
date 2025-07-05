@@ -61,7 +61,10 @@ function load(app, modules){
         }
         if (_module.startpage){
             app.navigation.register({
-                parent: 'root', id: _module.id, text: _module.name, any: _.values(_module.permissions), url: _module.startpage,
+                parent: 'root', id: _module.id, 
+                text: _module.name, 
+                any: _.values(_module.permissions).filter(p => p.exclude_navigation !== true), 
+                url: _module.startpage,
                 icon: _module.icon,
             });
         }
