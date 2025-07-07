@@ -19,8 +19,8 @@ block subheader
             | Actions
           .dropdown-menu.dropdown-menu-right
             ul.kt-nav
-              li.kt-nav__item
-                a.kt-nav__link(href='?copy=' + record)
+              li.kt-nav__item(v-if="id")
+                a.kt-nav__link(:href='"?copy="+id')
                   i.kt-nav__link-icon.fa.fa-copy
                   span.kt-nav__link-text Nhân đôi
               li.kt-nav__item
@@ -142,24 +142,6 @@ block script
   script(src="/themes/metronic/app/components.js")
   script(src="/themes/metronic/vendors/custom/vue/common.js")
   script.
-    var cols = {
-    }
-    var units = {};
-    function blockTable(text){
-      text = text || "Please wait..."
-      KTApp.block("#table_main", {
-          overlayColor: "#000000",
-          type: "v2",
-          state: "success",
-          message: text
-      })
-    }
-    function unblock(){
-      KTApp.unblock("#table_main");
-    }
-    function calc_discount(item){
-      return $fn.round(item.price * item.discount_rate / 100, 3);
-    }     
     var app = new Vue({
       el: '#vueapp',
       data: {
@@ -196,6 +178,9 @@ block script
           this.id = parseInt(urlParams.get('id'));
         }else{
           this.load_products();
+        }
+        if (urlParams.has('copy')){
+          this.copyId = urlParams.get('copy');
         }
         if (this.copyId){
           this._copy(this.copyId)
@@ -358,21 +343,17 @@ block script
           var self = this;
           $fn.model.read(this.modelId, id).then(res => {
             res.data.lines = res.data.lines.map(l => {
-              l.selected = false;
-              l.edit = false;
               delete l.id;
               return l;
             })
             res.data.lines = res.data.lines;
             res.data.id = 0;
-            res.data._editable = true;
             res.data.code = 'Mới';
-            res.data.status = 1;
-            res.data.payment_status = 1;
+            self.model.address_provice = res.data.address_province;
+            self.wardDomains = [['country', '=', 'vnm'], ['parent', '=', self.model.address_provice]];
             self.model = res.data;
             self.id = 0;
           }).catch(res => {
-            
           })
         },
         _save: async function(){
