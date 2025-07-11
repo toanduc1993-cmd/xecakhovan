@@ -958,6 +958,9 @@ class SaleOrder extends Model {
         const provider_id = await Setting.readStr(`sale.order.invoice.${order.owner}`);
         const ServiceProvider = this.db.getModel('sys.service.provider');
         const provider = await ServiceProvider.get_provider(provider_id);
+        if (!provider){
+            throw new Error("Chưa cấu hình đơn vị cung cấp hóa đơn");
+        }
         
         order.invoice_ref = crypto.randomUUID();
         
