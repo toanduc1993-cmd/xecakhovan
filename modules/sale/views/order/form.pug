@@ -1258,7 +1258,7 @@ block script
         })
         },
         customer_change(customer){
-          this.model.billing_name = customer.name;
+          this.model.billing_name = customer.billing_name || customer.name;
           this.model.billing_address = customer.address;
           this.model.shipping_name = customer.name;
           this.model.shipping_address = customer.address;

@@ -5,7 +5,8 @@ class WhCustomer extends Model {
     constructor(db){
         super("wh_customer", {
             id: {pk: true, datatype: "serial", label: 'ID'},
-            name: {datatype: "VARCHAR(100)", required: true, label: 'Tên'},
+            name: {datatype: DATATYPES.TEXT, required: true, label: 'Tên'},
+            billing_name: {datatype: DATATYPES.TEXT, label: 'Tên Hóa Đơn'},
             code: {datatype: DATATYPES.SHORT_STRING, unique: true, required: true, label: 'Mã'},
             email: {datatype: DATATYPES.STRING, label: 'Email'},
             contact_number: {datatype: DATATYPES.SHORT_STRING, label: 'Số ĐT liên lạc'},
