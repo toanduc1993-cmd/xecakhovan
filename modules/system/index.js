@@ -144,6 +144,7 @@ rt.build(root.router);
 const providers = require('template-core/services/providers');
 providers.register_file(path.resolve(__dirname, './providers/fpt-sms'));
 providers.register_file(path.resolve(__dirname, './providers/mattermost'));
+providers.register_file(path.resolve(__dirname, './providers/meinvoice'));
 
 root.init = function(app){
     schedule.run(app);

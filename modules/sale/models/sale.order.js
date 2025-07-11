@@ -6,6 +6,7 @@ const utils = core.utils;
 const {gen_vietqr} = require('../utils');
 
 const auth = require('../auth');
+const { INVOICE_STATUS } = require('./sale.common');
 const required = true;
 const DISCOUNT_PRECISION = 3;
 const status = {
@@ -169,6 +170,7 @@ class SaleOrder extends Model {
             statuses: true,
             mark_invoice_issued: auth.ORDER_ISSUE_INVOICE.id,
             issue_types: true,
+            issue_invoice: auth.ORDER_ISSUE_INVOICE,
         }
     }
     static STATUS = status;
@@ -915,6 +917,74 @@ class SaleOrder extends Model {
         }
         return records;
     }
+
+    async issue_invoice(id, opts){
+        //lay thong tin.
+        const Customer = this.db.getModel('wh.customer');
+        const Line = this.db.getModel('sale.order.line');
+        const order = await this.findById(id);
+        if (order.invoice_issued){
+            throw new Error('Đã xuất hóa đơn');
+        }
+        const SaleInvoice = this.db.getModel('sale.order.invoice');
+        const exist_invoice = await SaleInvoice.first([['id', '=', order.id]]);
+        if (exist_invoice && exist_invoice.status != INVOICE_STATUS.FAILED){
+            throw new Error('Đã tạo hóa đơn');
+        }
+        const customer = await Customer.findById(order.customer);
+        order.customer_code = customer.code;
+        order.customer_tax_code = customer.tax_code;
+        if (customer.address){
+            const Address = this.db.getModel('res.address');
+            const addr = await Address.findById(customer.address);
+            order.customer_address = addr.display_text;
+        }else{
+            order.customer_address = customer.address_raw;
+        }
+        const lines = await Line.search([['order_id', '=', order.id]], {
+            joins: [
+                {to: 'product', by: 'product', as: 'product'},
+                {to: 'res.unit', by: 'product.default_uom', as: 'unit'}],
+            fields: ['sale_order_line.*', 
+                'product.vat',
+                'product.code', 
+                'product.name', 
+                'unit.display_name'
+            ]
+        });
+        order.lines = lines;
+        //lay thong tin provider
+        const Setting = this.db.getModel('res.setting');
+        const provider_id = await Setting.readStr(`sale.order.invoice.${order.owner}`);
+        const ServiceProvider = this.db.getModel('sys.service.provider');
+        const provider = await ServiceProvider.get_provider(provider_id);
+        
+        order.invoice_ref = crypto.randomUUID();
+        
+        await SaleInvoice.write({
+            id: order.id,
+            invoice_ref: order.invoice_ref,
+            status: INVOICE_STATUS.PENDING,
+            meta: {}
+        });
+        let result = await provider.createInvoice(order, opts);
+        result = result[order.invoice_ref];
+        //update result
+        if (result.Success){
+            await SaleInvoice.write({
+                id: order.id,
+                status: INVOICE_STATUS.CREATED
+            });
+        }else{
+            await SaleInvoice.write({
+                id: order.id,
+                status: INVOICE_STATUS.FAILED
+            });
+            throw new Error(result.Message);
+        }
+        return order;
+    }
+
     async read(domains, options){
         let records = await this.search(domains, options);
         const Line = this.db.getModel('sale.order.line');
@@ -963,7 +1033,9 @@ class SaleOrder extends Model {
             }else{
                 let items = await Line.search([['order_id', '=', record.id]], {
                     includes: ['product', 'unit'],
-                    fields: ['sale_order_line.*', 'product.code', 'product.name', 'product.salable',
+                    fields: ['sale_order_line.*', 
+                        'product.vat',
+                        'product.code', 'product.name', 'product.salable',
                         'unit.display_name', 
                         'unit.precision', 
                         'unit.rate', 'unit.factor']

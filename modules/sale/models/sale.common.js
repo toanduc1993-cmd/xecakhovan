@@ -16,7 +16,14 @@ const ISSUES_TYPES = {
     },
 }
 
+const INVOICE_STATUS = {
+    PENDING: 1,
+    CREATED: 2,
+    FAILED: 9
+}
+
 module.exports = {
+    INVOICE_STATUS,
     ISSUES_TYPES,
     getIssueTypeText: function(type){
         if (ISSUES_TYPES._properties[type]){

@@ -186,6 +186,9 @@ block main
                   .form-group 
                     label Ghi chú 
                     textarea.form-control(type="text", v-model="model.billing_notes")
+                  .kt-form__actions(v-if="!model.invoice_issued") 
+                    button.btn.btn-success.mr-3(@click="issue_invoice") Tạo hóa đơn GTTT
+                    button.btn.btn-primary(@click="issue_invoice_mtt") Tạo hóa đơn MTT
                 #kt_tabs_3.tab-pane(role='tabpanel')
                   .form-group 
                     label Tên 
@@ -1427,6 +1430,28 @@ block script
               });
             }
           })
+        },
+        issue_invoice(){
+          this.$execute(this.modelId, 'issue_invoice', [this.recordId, {type: 'gttt', include_account_object: true}]).then(res => {
+            if (res.body.ok){
+              toastr.success('Thành công')
+            }else{
+              toastr.error(res.body.message)
+            }
+          }).catch(e => {
+            toastr.error('Error')
+          });
+        },
+        issue_invoice_mtt(){
+          this.$execute(this.modelId, 'issue_invoice', [this.recordId, {type: 'mtt'}]).then(res => {
+            if (res.body.ok){
+              toastr.success('Thành công')
+            }else{
+              toastr.error(res.body.message)
+            }
+          }).catch(e => {
+            toastr.error('Error')
+          });
         },
         confirm_invoice(){
           this.$execute(this.modelId, 'mark_invoice_issued', [this.recordId]).then(res => {
