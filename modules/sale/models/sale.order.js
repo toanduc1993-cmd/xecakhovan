@@ -934,9 +934,11 @@ class SaleOrder extends Model {
         const customer = await Customer.findById(order.customer);
         order.customer_code = customer.code;
         order.customer_tax_code = customer.tax_code;
-        if (customer.address){
+
+        const billing_address = order.billing_address || customer.address;
+        if (billing_address){
             const Address = this.db.getModel('res.address');
-            const addr = await Address.findById(customer.address);
+            const addr = await Address.findById(billing_address);
             order.customer_address = addr.display_text;
         }else{
             order.customer_address = customer.address_raw;
