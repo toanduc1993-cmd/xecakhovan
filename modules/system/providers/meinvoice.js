@@ -189,8 +189,7 @@ class MeInvoice extends BaseProvider {
         if (this.opts.invoiceVATCode || opts.type == 'mtt') {
             url += '/Code';
         }
-        //Loại chiết khấu: 0: Không có chiết khấu 1: Chiết khấu theo dòng hàng 2: Chiết khấu theo tổng giá trị hóa đơn
-        let TypeDiscount = 0;
+        
         const refId = order.invoice_ref;
         //InventoryItemType: Loại hàng hóa Product = 1 Promotion = 2 Description = 3 Discount = 4 
         //SortOrderView 	số thứ tự hiển thị(lưu ý: đối với hàng hóa InventoryItemType:3,4 thì SortOrderView:null 	int 	Yes
@@ -229,7 +228,33 @@ class MeInvoice extends BaseProvider {
                 "InventoryItemType": 0,
                 "SortOrderView": idx+1
             }
-        })
+        });
+        
+        //Neu co chiet khau tong don thi them 1 dong vao trong details.
+        if (order.discount){
+            let vorder = details.length + 1;
+            details.push({
+                "RefDetailID": crypto.randomUUID(),
+                "RefID": refId,
+                "Description": "Chiết khấu",
+                "UnitName": "", //phai lay don vi tinh co ban
+                "Quantity": 1,
+                "UnitPrice": order.discount,
+                "AmountOC": order.discount,
+                "Amount": order.discount,
+                "DiscountRate": 0,
+                "DiscountAmountOC": 0,
+                "DiscountAmount": 0,
+                "VATRate": 0,
+                "VATAmountOC": 0,
+                "VATAmount": 0,
+                "SortOrder": vorder,
+                "IsPromotion": true,
+                "InventoryItemType": 3, //Theo UI của meinvoice thì 3 là chiết khấu, còn 4 là ghi chú.
+                "SortOrderView": null
+            })
+        }
+
         let sum0 =  details.filter(d => d.InventoryItemType == 0).reduce((prev, item) => prev + item.AmountOC, 0);
         let sum4 =  details.filter(d => d.InventoryItemType == 4).reduce((prev, item) => prev + item.AmountOC, 0);
         let sumvat0 =  details.filter(d => d.InventoryItemType == 0).reduce((prev, item) => prev + item.VATAmountOC, 0);
@@ -238,6 +263,9 @@ class MeInvoice extends BaseProvider {
 
         let TotalSaleAmountOC = sum0 - sum4;
         let totalVatOC = sumvat0 - sumvat4;
+
+        //Loại chiết khấu: 0: Không có chiết khấu 1: Chiết khấu theo dòng hàng 2: Chiết khấu theo tổng giá trị hóa đơn
+        let TypeDiscount = totaldiscount > 0 ? 1 : 0;
 
         let payload = [{
             "RefID": refId,
