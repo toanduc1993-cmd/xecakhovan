@@ -12,6 +12,7 @@ class MeInvoice extends BaseProvider {
         this.opts = Object.assign({
             baseURL: '',
             apiURL: '',
+            priceAfterDiscount: false,
             timeout: 3 * 60 * 1000, //3 minutes
         }, opts);
         this._logger = opts.logger;
@@ -38,6 +39,7 @@ class MeInvoice extends BaseProvider {
             id: 'meinvoice',
             name: 'Misa Meinvoice',
             config_template: {
+                priceAfterDiscount: false,
                 baseURL: "https://app.meinvoice.vn/api/v2/",
                 invoiceVATCode: false,
                 username: "",
@@ -198,9 +200,13 @@ class MeInvoice extends BaseProvider {
         let template = this.opts.templates[opts.type || 'gttt'];
 
         let details = order.lines.map((l, idx) => {
+            if (this.opts.priceAfterDiscount){
+                l.price = l.price - l.discount;
+                l.discount = 0;
+            }
             let price = core.utils.round((l.price * l.quantity / l.qty_base) / (1 + l.product_vat/100), 3); //tinh gia chua VAT
             //dùng l.price đế dùng tỉ lệ ck gốc. để cho tỉ lệ ck ở misa và đơn hàng bằng nhau.
-            let discount_rate = l.price > 0 ? (l.discount) / l.price : 0;
+            let discount_rate = l.price > 0 ? (l.discount / l.price) : 0;
             let amount = l.qty_base * price;
             if (!vat){
                 vat = l.product_vat;
