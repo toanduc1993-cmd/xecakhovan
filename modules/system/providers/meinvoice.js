@@ -209,6 +209,7 @@ class MeInvoice extends BaseProvider {
                     multipleVAT = true;
                 }
             }
+            let discount_amount = core.utils.round(amount * discount_rate, 3);
             return {
                 "RefDetailID": crypto.randomUUID(),
                 "RefID": refId,
@@ -219,11 +220,11 @@ class MeInvoice extends BaseProvider {
                 "AmountOC": amount,
                 "Amount": amount,
                 "DiscountRate": core.utils.round(discount_rate * 100, 3),
-                "DiscountAmountOC": core.utils.round(amount * discount_rate, 3),
-                "DiscountAmount": core.utils.round(amount * discount_rate, 3),
+                "DiscountAmountOC": discount_amount,
+                "DiscountAmount": discount_amount,
                 "VATRate": l.product_vat,
-                "VATAmountOC": core.utils.round(amount * l.product_vat / 100, 3),
-                "VATAmount": core.utils.round(amount * l.product_vat / 100, 3),
+                "VATAmountOC": core.utils.round((amount - discount_amount) * l.product_vat / 100, 3),
+                "VATAmount": core.utils.round((amount - discount_amount) * l.product_vat / 100, 3),
                 "SortOrder": idx+1,
                 "IsPromotion": price <= 0,
                 "InventoryItemType": 0,
