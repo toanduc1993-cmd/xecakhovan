@@ -199,7 +199,7 @@ class MeInvoice extends BaseProvider {
 
         let details = order.lines.map((l, idx) => {
             let price = core.utils.round((l.price * l.quantity / l.qty_base) / (1 + l.product_vat/100), 3); //tinh gia chua VAT
-            let discount_rate = l.price > 0 ? (l.discount) / l.price : 0;
+            let discount_rate = price > 0 ? (l.discount) / price : 0;
             let amount = l.qty_base * price;
             if (!vat){
                 vat = l.product_vat;
@@ -217,12 +217,12 @@ class MeInvoice extends BaseProvider {
                 "UnitPrice": price,
                 "AmountOC": amount,
                 "Amount": amount,
-                "DiscountRate": core.utils.round(discount_rate * 100, 2),
-                "DiscountAmountOC": core.utils.round(amount * discount_rate, 2),
-                "DiscountAmount": core.utils.round(amount * discount_rate, 2),
+                "DiscountRate": core.utils.round(discount_rate * 100, 3),
+                "DiscountAmountOC": core.utils.round(amount * discount_rate, 3),
+                "DiscountAmount": core.utils.round(amount * discount_rate, 3),
                 "VATRate": l.product_vat,
-                "VATAmountOC": core.utils.round(amount * l.product_vat / 100, 2),
-                "VATAmount": core.utils.round(amount * l.product_vat / 100, 2),
+                "VATAmountOC": core.utils.round(amount * l.product_vat / 100, 3),
+                "VATAmount": core.utils.round(amount * l.product_vat / 100, 3),
                 "SortOrder": idx+1,
                 "IsPromotion": price <= 0,
                 "InventoryItemType": 0,
