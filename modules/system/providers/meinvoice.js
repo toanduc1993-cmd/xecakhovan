@@ -199,7 +199,8 @@ class MeInvoice extends BaseProvider {
 
         let details = order.lines.map((l, idx) => {
             let price = core.utils.round((l.price * l.quantity / l.qty_base) / (1 + l.product_vat/100), 3); //tinh gia chua VAT
-            let discount_rate = price > 0 ? (l.discount) / price : 0;
+            //dùng l.price đế dùng tỉ lệ ck gốc. để cho tỉ lệ ck ở misa và đơn hàng bằng nhau.
+            let discount_rate = l.price > 0 ? (l.discount) / l.price : 0;
             let amount = l.qty_base * price;
             if (!vat){
                 vat = l.product_vat;
