@@ -319,12 +319,12 @@ class MeInvoice extends BaseProvider {
             "EditVersion": 0,
             "InvoiceDetails": details
         }];
+        payload[0].AccountObjectCode = order.customer_code;
+        payload[0].AccountObjectName = order.billing_name;
+        payload[0].AccountObjectAddress = order.customer_address;
+        
         if (opts.include_account_object){
             payload[0].AccountObjectTaxCode = order.customer_tax_code;
-            payload[0].AccountObjectCode = order.customer_code;
-            payload[0].AccountObjectName = order.billing_name;
-            payload[0].AccountObjectAddress = order.customer_address;
-            
         }
         let result = await this._post(url, payload);
         return JSON.parse(result.data);
