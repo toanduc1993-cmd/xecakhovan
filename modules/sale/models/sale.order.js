@@ -985,7 +985,7 @@ class SaleOrder extends Model {
                 id: order.id,
                 status: INVOICE_STATUS.FAILED
             });
-            throw new Error(result.Message);
+            throw new Error(result.ErrorMessage || result.Message);
         }
         return order;
     }
