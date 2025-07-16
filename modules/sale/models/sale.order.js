@@ -931,6 +931,7 @@ class SaleOrder extends Model {
         if (exist_invoice && exist_invoice.status != INVOICE_STATUS.FAILED){
             throw new Error('Đã tạo hóa đơn');
         }
+        const History = this.db.getModel('sale.order.history');
         const customer = await Customer.findById(order.customer);
         order.customer_code = customer.code;
         order.customer_tax_code = customer.tax_code;
@@ -972,6 +973,15 @@ class SaleOrder extends Model {
             status: INVOICE_STATUS.PENDING,
             meta: {
                 type: opts.type,
+            }
+        });
+        await History.write({
+            order_id: order.id,
+            category: 'create-invoice',
+            action: 'Tạo hóa đơn ' + opts.type,
+            who: this.user.username,
+            info: {
+                opts
             }
         });
         let result = await provider.createInvoice(order, opts);
