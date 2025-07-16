@@ -146,6 +146,7 @@ nav.register([
         {text: 'Sản phẩm', url:'product-list', id: 'wh-setting-product'},
         {text: 'Cài đặt', url:'wh-setting', id: 'wh-setting-general'},
     ]},
+    {parent: 'root', id: 'inv-helps', url: "common-docs", params: {folder: 'warehouse', file: 'readme'}, text: 'Help', p: p.VIEW},
 ])
 
 module.exports = root;
