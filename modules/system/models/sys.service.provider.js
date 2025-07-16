@@ -84,10 +84,21 @@ class SysServiceProvider extends Model {
         }
         return rs;
     }
+
+    async _get(id){
+        let rs = await super._search([['id', '=', id]]);
+        if (rs && rs[0]){
+            rs = rs[0];
+            rs.config = JSON.parse(this.decipher(rs.config));
+            return rs;
+        }
+        throw new Error("Not found");
+    }
+
     async get_provider(id, force){
         try {
             if (!_provider_instances[id] || force){
-                let provider = await this.findById(id);
+                let provider = await this._get(id);
                 let config = typeof provider.config == 'string' ? JSON.parse(provider.config) : provider.config;
                 config.logger = this.log;
                 config.db = this.db;
