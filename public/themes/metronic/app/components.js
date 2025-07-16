@@ -1402,14 +1402,24 @@ Vue.component("datasource", {
 })
 
 Vue.component("print-dialog", {
-  template: `<span v-if="hastemplate"><button class="btn btn-icon btn-secondary" :title="title" @click="dialog=true"><i class="fa fa-print"></i></button>
+  template: `<span v-if="hastemplate"><button class="btn" :class="buttonClass" :title="title" @click="dialog=true"><i :class="icon" v-if="icon"></i>{{text}}</button>
   <el-dialog append-to-body :title="title" :visible.sync="dialog" width="30%"><div class="form-group"><select class="form-control" v-model="template">
   <option v-for="t in templates" :value="t.id">{{t.name}}</option></select></div><span class="dialog-footer" slot="footer">
   <button class="btn btn-secondary" @click="cancel">Cancel</button><button class="btn btn-primary kt-margin-l-10" @click="_print('excel')">Excel</button>
   <button class="btn btn-primary kt-margin-l-10" @click="_print('pdf')">PDF</button>
   <button class="btn btn-primary kt-margin-l-10" @click="_print('print')">Print</button></span></el-dialog>
   </span>`,
-  props: ['model', 'title', 'category', 'recordid', 'onprint', 'args'],
+  props: {
+    model: {},
+    text: {type: String},
+    icon: {default: {fa: true, 'fa-print': true}},
+    buttonClass: {default: {'btn-icon': true, 'btn-secondary': true}},
+    title: {type: String},
+    category: {type: String},
+    recordid: {},
+    onprint: {},
+    args: {type: Object},
+  },
   data: function(){
     return {
       busy: false,

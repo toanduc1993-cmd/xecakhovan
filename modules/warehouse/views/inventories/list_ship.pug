@@ -11,6 +11,12 @@ block subheader
     .kt-subheader__toolbar
       .kt-subheader__wrapper
         print-dialog(category="misa.ship", :onprint="onprint")
+        print-dialog(
+          category="inv.print", 
+          :onprint="onprint_line", 
+          :icon="false", 
+          text="In gộp đơn", 
+          :button-class='{"btn-bold": true, "btn-icon": false, "btn-secondary": true, btn: true}')
         .dropdown.dropdown-inline()
           a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
             | Actions
@@ -132,7 +138,13 @@ block script
       mounted: function(){
       },
       methods: {
+        onprint_line(template, format){
+          return this.onprint_(template, format, 'print_lines');
+        },
         onprint(template, format){
+          return this.onprint_(template, format, 'prepare_misa');
+        },
+        onprint_(template, format, method){
           if (this.busy) {
             return;
           }
@@ -148,7 +160,7 @@ block script
           }
           this.busy = true;
           this.$http.post(resources.PRINT, {
-              model: 'wh.inventory', method: 'prepare_misa', args: [domains], template, format
+              model: 'wh.inventory', method, args: [domains], template, format
             }, {responseType: 'blob'}).then(function(res){
               vm.busy = false;
               res.blob().then((blob, e) => {
