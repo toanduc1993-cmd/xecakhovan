@@ -181,7 +181,7 @@ class NhanhVNSaleOrder extends Model {
             discount: 0,
             discount_rate: 0,
 
-            billing_name: order.customerName,
+            billing_name: customer.billing_name || order.customerName,
             billing_address: lilog_address.id,
             billing_notes: order.description,
 
