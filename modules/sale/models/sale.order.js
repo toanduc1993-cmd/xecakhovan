@@ -927,10 +927,12 @@ class SaleOrder extends Model {
             throw new Error('Đã xuất hóa đơn');
         }
         const SaleInvoice = this.db.getModel('sale.order.invoice');
-        const exist_invoice = await SaleInvoice.first([['id', '=', order.id]]);
-        if (exist_invoice && exist_invoice.status != INVOICE_STATUS.FAILED){
-            throw new Error('Đã tạo hóa đơn');
-        }
+        
+        // const exist_invoice = await SaleInvoice.first([['id', '=', order.id]]);
+        // if (exist_invoice && exist_invoice.status != INVOICE_STATUS.FAILED){
+        //     throw new Error('Đã tạo hóa đơn');
+        // }
+
         const History = this.db.getModel('sale.order.history');
         const customer = await Customer.findById(order.customer);
         order.customer_code = customer.code;
@@ -981,6 +983,7 @@ class SaleOrder extends Model {
             action: 'Tạo hóa đơn ' + opts.type,
             who: this.user.username,
             info: {
+                ref: order.invoice_ref,
                 opts
             }
         });

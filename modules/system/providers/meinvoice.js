@@ -181,6 +181,20 @@ class MeInvoice extends BaseProvider {
         return result;
     }
 
+    async getInvoice(ref, code=false){
+        let url = "/v3sainvoice/v3sainvoice";
+        if (code){
+            url += "/code";
+        }
+        let result = await this._get(url, {
+          refID: ref
+        })
+        if (result.data){
+            return JSON.parse(result.data);
+        }
+        return result;
+    }
+
     /**
      * 
      * @param {*} order 
