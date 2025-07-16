@@ -918,7 +918,7 @@ class SaleOrder extends Model {
         return records;
     }
 
-    async issue_invoice(id, opts){
+    async issue_invoice(id, opts={}){
         //lay thong tin.
         const Customer = this.db.getModel('wh.customer');
         const Line = this.db.getModel('sale.order.line');
@@ -970,7 +970,9 @@ class SaleOrder extends Model {
             id: order.id,
             invoice_ref: order.invoice_ref,
             status: INVOICE_STATUS.PENDING,
-            meta: {}
+            meta: {
+                type: opts.type,
+            }
         });
         let result = await provider.createInvoice(order, opts);
         result = result[order.invoice_ref];
