@@ -59,6 +59,7 @@ class WhReport extends Model {
         //status = 9: Proposal
         let domains = [
             ['lo.warehouse', '=', warehouse],
+            ['l.received_date', '<', start],
             '|',
             ['l.qty_instock', '>', 0],
             ['l.updated_at', '>=', start, 'date'],
