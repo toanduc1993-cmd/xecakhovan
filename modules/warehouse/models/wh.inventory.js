@@ -2443,7 +2443,8 @@ class WhInventory extends Model {
                 if (items.length > 0){
                     for(let item of items){
                         rows.push(Object.assign({}, line, {
-                            id: `${line.id}-${item.id}`,
+                            id: `${line.id}-${item.item}`,
+                            product: item.item,
                             product_code: item.item_code,
                             product_name: item.item_name,
                             unit_display_name: item.unit_display_name,
