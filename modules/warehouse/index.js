@@ -113,6 +113,7 @@ function get(opts) {
         }
     }
 }
+rt.get('wh-report-xnt-1', '/report/xnt-1', get({folder: 'report', file: 'nxt_1', auth: [p.REPORT_XNT]}));
 rt.get('wh-inventory-check', '/inventory-check', get({folder:"inventories", file: 'inventory_check', auth: [p.VIEW]}));
 rt.get('combo-orders', '/combo-orders', get({folder: 'combo', file: 'list', auth: [p.COMBO_VIEW]}));
 rt.get('combo-order-form', '/combo-order', get({folder: 'combo', file: 'form', auth: [p.COMBO_VIEW]}));
@@ -129,13 +130,14 @@ nav.register([
         {text: 'Điều chuyển nội bộ', id: 'wh-inv-internal', url: 'wh-inv', params: {operation: 'internal'}, p: p.INV_INTERNAL_SHIP},
     ]},
     {parent: 'root', id: 'wh-report', url: "#", text: 'Báo cáo', children: [
-        {text: 'Xuất nhập tồn', id: 'wh-report-xnt', url: 'wh-report-xnt', p: p.REPORT_XNT},
+        {text: 'Nhập xuất tồn', id: 'wh-report-xnt', url: 'wh-report-xnt', p: p.REPORT_XNT},
         {text: 'Thẻ kho', id: 'wh-report-card', url: 'wh-report-card', p: p.REPORT_CARD},
         {text: 'Lô date', id: 'wh-report-expires', url: 'wh-report-expires', p: p.REPORT_CARD},
         {text: 'Vị trí', id: 'wh-report-location', url: 'wh-report-location', p: p.REPORT_CARD},
         {text: 'Combo - Lô date', id: 'wh-report-combo-batch', url: 'wh-report-combo-batch', p: p.REPORT_CARD},
         {text: 'Combo - Tồn kho', id: 'wh-report-combo', url: 'wh-report-combo', p: p.REPORT_CARD},
         {text: 'Hàng cận date', id: 'wh-report-expiring', url: 'wh-report-expiring', p: p.REPORT_CARD},
+        {text: 'Nhập xuất tồn (không đổi chủ hàng)', id: 'wh-report-xnt-1', url: 'wh-report-xnt-1', p: p.REPORT_XNT},
     ]},
     {parent: 'root', id: 'wh-combo', url: 'combo-orders', text: 'Combo', p: p.COMBO_VIEW},
     {parent: 'root', id: 'wh-customers', url: 'wh-customers', text: 'Khách hàng', p: p.MANAGE},
