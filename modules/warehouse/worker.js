@@ -269,14 +269,14 @@ const root = {
 
         async function on_inventory_status_changed(data){
             if (data.meta.changed.includes('status')){
+                const Inv = db.getModel('wh.inventory', {user: {admin: true, username: 'sys'}});
+                const inv = await Inv.findById(data.id);
                 db.addJob(SyncQueue, data, {
                     attempts: 5,
-                    jobId: `sync-btcom-inventory-${data.id}`,
+                    jobId: `sync-btcom-inventory-${data.id}-${inv.status}`,
                     removeOnFail: true,
                     removeOnComplete: true,
                 });
-                const Inv = db.getModel('wh.inventory', {user: {admin: true, username: 'sys'}});
-                const inv = await Inv.findById(data.id);
                 if (inv.meta.combo_order_id){
                     handle_combo_order(inv);
                 }
