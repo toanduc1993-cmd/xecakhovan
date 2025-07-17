@@ -107,7 +107,8 @@ class WhReport extends Model {
         FROM wh_inventory_line l
         ${joins.join('\n')} 
         WHERE ${_where.text}
-        GROUP BY p.id;`
+        GROUP BY p.id;`;
+        this.log.debug({sql, values: _where.values}, "sql ton dau");
         let rs = await this.pool.query({text: sql, values: _where.values});
         return rs.rows;
     }
