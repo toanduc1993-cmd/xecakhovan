@@ -2449,7 +2449,7 @@ class WhInventory extends Model {
                             product_name: item.item_name,
                             unit_display_name: item.unit_display_name,
                             qty_base: line.qty_base * item.quantity,
-                            quantity: line.quantity * item.qty_unit,
+                            quantity: line.qty_base * item.qty_unit,
                             unit: item.unit,
                         }));
                     }
