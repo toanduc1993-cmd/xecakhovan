@@ -130,7 +130,7 @@ nav.register([
         {text: 'Điều chuyển nội bộ', id: 'wh-inv-internal', url: 'wh-inv', params: {operation: 'internal'}, p: p.INV_INTERNAL_SHIP},
     ]},
     {parent: 'root', id: 'wh-report', url: "#", text: 'Báo cáo', children: [
-        {text: 'Nhập xuất tồn', id: 'wh-report-xnt', url: 'wh-report-xnt', p: p.REPORT_XNT},
+        {text: 'Nhập xuất tồn (Chuẩn)', id: 'wh-report-xnt', url: 'wh-report-xnt', p: p.REPORT_XNT},
         {text: 'Thẻ kho', id: 'wh-report-card', url: 'wh-report-card', p: p.REPORT_CARD},
         {text: 'Lô date', id: 'wh-report-expires', url: 'wh-report-expires', p: p.REPORT_CARD},
         {text: 'Vị trí', id: 'wh-report-location', url: 'wh-report-location', p: p.REPORT_CARD},
