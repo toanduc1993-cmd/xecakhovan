@@ -674,7 +674,7 @@ class SalePromo extends Model {
         }
         const date = new Date();
         date.setHours(0, 0, 0, 0);
-        let promos = await this.search([
+        let promos = await this._search([
             ['owner', '=', order.owner],
             ['active', '=', true],
             ['effective_date', '<=', date],
@@ -790,6 +790,17 @@ class SalePromo extends Model {
         } finally {
             _client.release();
         }
+    }
+
+    async search(domains, opts){
+        if (!this._user_can(auth.ALL_STORER)){
+            const SU = this.db.getModel('wh.storer.user');
+            let my_storers = await SU.search([['party', '=', this.user.party_id]]);
+            if (Array.isArray(domains)){
+                domains.unshift(['owner', 'IN', my_storers.map(s => s.storer)]);
+            }
+        }
+        return this._search(domains, opts, {});
     }
 
     async read(domains, opts){
