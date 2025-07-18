@@ -825,7 +825,8 @@ ctrl.docs = async function(req, res, next){
 
     var renderer = new marked.Renderer();
     var toc = [];
-    renderer.heading = function(text, level, raw) {
+    renderer.heading = function(args) {
+        const {text, level, raw} = args;
         var anchor = this.options.headerPrefix + raw.toLowerCase().replace(/[^\w]+/g, '-');
         toc.push({
             anchor: anchor,

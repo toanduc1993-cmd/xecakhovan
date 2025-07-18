@@ -51,6 +51,7 @@ root.install = async function(db){
         {id: 'misa.inventory',name: 'MISA',module: 'warehouse',category: Enum.categories.PRINTABLE,evalue: 'misa.inventory',description: ""},
         {id: 'misa.ship',name: 'MISA - Xuất kho',module: 'warehouse',category: Enum.categories.PRINTABLE,evalue: 'misa.ship',description: ""},
         {id: 'misa.receive',name: 'MISA - Nhập kho',module: 'warehouse',category: Enum.categories.PRINTABLE,evalue: 'misa.receive',description: ""},
+        {id: 'inv.print',name: 'Mẫu in kho',module: 'warehouse',category: Enum.categories.PRINTABLE,evalue: 'inv.print',description: ""},
     ]
     for(let e of enums){
         await Enum.write(e, {write_only: true});
@@ -59,9 +60,7 @@ root.install = async function(db){
 const worker = require('./worker');
 root.init = function(app){
     worker.listen(app.db);
-    if (process.env.NODE_APP_INSTANCE === undefined || process.env.NODE_APP_INSTANCE == '0'){
-        
-    }
+    root.install(app.db);
 }
 /**
  * TODO: navigation are currently shared among all instances
@@ -147,6 +146,7 @@ nav.register([
         {text: 'Sản phẩm', url:'product-list', id: 'wh-setting-product'},
         {text: 'Cài đặt', url:'wh-setting', id: 'wh-setting-general'},
     ]},
+    {parent: 'root', id: 'inv-helps', url: "common-docs", params: {folder: 'warehouse', file: 'readme'}, text: 'Help', p: p.VIEW},
 ])
 
 module.exports = root;

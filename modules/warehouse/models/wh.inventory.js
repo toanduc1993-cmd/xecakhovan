@@ -80,6 +80,7 @@ class WhInventory extends Model {
             write_itf: auth.INV_CREATE_ITF.id,
             get_materials: true,
             push_btcom_v3: auth.INV_CREATE.id,
+            print_lines: auth.VIEW.id,
         }
     }
     lines(){
@@ -2402,6 +2403,75 @@ class WhInventory extends Model {
             }
         }
         return records;
+    }
+
+    async print_lines(domains, opts={}){
+        const Line = this.db.getModel('wh.inventory.line');
+        let inventories = await this.search(domains, {});
+        let rows = [];
+        const all_lines = await Line.search([['inventory', 'IN', inventories.map(i => i.id)]], {
+            includes: ['product', 'unit'],
+            fields: ['wh_inventory_line.*', 'product.code', 'product.name', 'unit.display_name'],
+        });
+        function add(obj, line){
+            let key = `${line.product}-${line.unit}`;
+            if (obj[key]){
+                obj[key].quantity += line.quantity;
+                obj[key].qty_base += line.qty_base;
+            }else{
+                obj[key] = line;
+            }
+            return obj;
+        }
+        if (opts.expand_combo){
+            rows = [];
+            let _cache = {};
+            for(let line of all_lines){
+                const ProductCombo = this.db.getModel('product.combo');
+                let items; 
+                if (_cache[line.product]){
+                    items = _cache[line.product];
+                }else{
+                    items = await ProductCombo.search([
+                        ['product', '=', line.product]
+                    ], {
+                        includes: ['item', 'unit'],
+                        fields: ['*', 'item.code', 'item.name', 'unit.display_name']
+                    });
+                    _cache[line.product] = items;
+                }
+                if (items.length > 0){
+                    for(let item of items){
+                        rows.push(Object.assign({}, line, {
+                            id: `${line.id}-${item.item}`,
+                            product: item.item,
+                            product_code: item.item_code,
+                            product_name: item.item_name,
+                            unit_display_name: item.unit_display_name,
+                            qty_base: line.qty_base * item.quantity,
+                            quantity: line.qty_base * item.qty_unit,
+                            unit: item.unit,
+                        }));
+                    }
+                }else{
+                    rows.push(line);
+                }
+            }
+        }else{
+            rows = all_lines;
+        }
+
+        if (opts.combine_line){
+            let lines = {};
+            for(let line of rows){
+                delete line.id;
+                add(lines, line);
+            }
+            rows = Object.values(lines);
+        }
+        return {
+            rows
+        }
     }
 
     async prepare_misa(domains){
