@@ -47,6 +47,39 @@ class SalePrice extends Model {
         return Object.values(OptExclusive._properties);
     }
 
+    async search(domains, opts={}){
+        if (!this._user_can(auth.ALL_STORER)){
+            const SU = this.db.getModel('wh.storer.user');
+            let my_storers = await SU.search([['party', '=', this.user.party_id]]);
+            if (!Array.isArray(opts.joins)){
+                opts.joins = [];
+            }
+            opts.joins.push({to: 'sale.price.storer', as: '_t1', by: 'id', column: 'sale_price'});
+            if (Array.isArray(domains)){
+                domains = [
+                    '|',
+                    ['_t1.storer', '=', 'NULL'],
+                    ['_t1.storer', 'IN', my_storers.map(s => s.storer)]
+                ].concat(domains);
+            }
+        }
+        return this._search(domains, opts);
+    }
+
+    async beforeUpdate(args, record, opts){
+        await super.beforeUpdate(args, record, opts);
+        const SPS = this.db.getModel('sale.price.storer');
+        let storers = await SPS.search([['sale_price', '=', record.id]]);
+        if (storers.length > 0){
+            const SU = this.db.getModel('wh.storer.user');
+            let my_storers = await SU.search([['party', '=', this.user.party_id]]);
+            my_storers = my_storers.map(s => s.storer);
+            if (!storers.find(s => my_storers.includes(s.storer))){
+                throw new Error('Bạn không được quyền thực hiện');
+            }
+        }
+    }
+
     async read(domains, opts) {
         let rs = await super.read(domains, opts);
         const Storer = this.db.getModel('sale.price.storer');
