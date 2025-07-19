@@ -25,6 +25,7 @@ function evalPrefix(domains, values){
         'FLAT_ARRAY_CONTAINS',
     ];
     values = values || [];
+    let named = {};
     for(let i=domains.length-1; i >= 0; i--){
         if (isOperand(domains[i])){
             let domain = domains[i];
@@ -104,6 +105,9 @@ function evalPrefix(domains, values){
                             }
                             break;
                     }
+                    if (domain[3]){
+                        named[domain[3]] = values.length;
+                    }
                 }
             }
         }else{
@@ -122,7 +126,8 @@ function evalPrefix(domains, values){
     }
     return {
         text: stack.pop(),
-        values
+        values,
+        named
     }
 }
 

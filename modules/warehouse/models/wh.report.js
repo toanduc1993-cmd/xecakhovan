@@ -50,47 +50,76 @@ class WhReport extends Model {
     /**
      * Ton kho tinh den thoi diem
      */
-    async instock_to_date(warehouse, date, owner, category, combo){
+    async instock_to_date(args){
+        //warehouse, start, owner, category, combo
+        const {
+            warehouse, start, owner, category, combo,
+            exclude_types
+        } = args; 
         //status = 9: Proposal
         let domains = [
-            ['l.warehouse', '=', warehouse],
-            ['v.effective_date', '<', date],
-            ['status', '<>', 9],
+            ['lo.warehouse', '=', warehouse],
+            ['l.receive_date', '<', start],
+            '|',
+            ['l.qty_instock', '>', 0],
+            ['l.updated_at', '>=', start, 'date'],
+            ['l.status', '<>', 9],
         ]
         if (Array.isArray(owner) && owner.length > 0){
-            domains.push(['v.owner', 'IN', owner.map(o => o.id)]);
+            domains.push(['l.owner', 'IN', owner.map(o => o.id)]);
         }else if (owner > 0){
-            domains.push(['v.owner', '=', owner]);
+            domains.push(['l.owner', '=', owner]);
         }
+        let joins = [
+            'JOIN wh_location lo ON l.location = lo.id',
+            'JOIN product p ON l.product = p.id',
+        ];
         if (category > 0){
             domains.push('|')
             domains.push(['p.category_id', '=', category]);
             domains.push(['c.ancestor_id', '=', category]);
+            joins.push(`LEFT JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id = ${parseInt(category)}`);
         }
-
-        let combo_join = '';
         if (combo == 1){
             //loc san pham combo
             domains.push(['p.is_combo', '=', true])
         }else if (combo == 2){
             //loc san pham la thanh phan cua combo
-            combo_join = `LEFT JOIN vw_product_combo_item pc ON p.id = pc.item`
-            domains.push(['pc.item', '<>', null])
+            joins.push(`LEFT JOIN vw_product_combo_item pc ON p.id = pc.item`);
+            domains.push(['pc.item', '<>', null]);
         }
-
-        let _where = this.db.utils.evalPrefix(domains, []);
-        let sql = `SELECT v.product, SUM(quantity) as quantity, SUM(quantity * p.list_price) as value
-        FROM vw_inventory_instock v JOIN wh_location l ON v.location = l.id
-        JOIN product p ON v.product = p.id
-        ${combo_join}
-        ${ category > 0 ? `LEFT JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id=$1` : '' }
+        if (Array.isArray(exclude_types) && exclude_types.length > 0){
+            joins.push('JOIN wh_inventory inv ON l.inventory = inv.id');
+            for(let t of exclude_types){
+                domains.push(['inv.type', '<>', t]);
+            }
+        }
+        let _where = this.db.utils.evalPrefix(domains);
+        let sql = `SELECT 
+            p.id as product, 
+            p.list_price as price,
+            SUM(l.qty_base - COALESCE((
+                SELECT SUM(o.quantity)
+                FROM wh_inventory_line_out o
+                JOIN wh_inventory_line t1 ON t1.id = o.line
+                WHERE o.line_source = l.id
+                AND t1.ship_date < $${_where.named.date}
+            ), 0)) AS quantity
+        FROM wh_inventory_line l
+        ${joins.join('\n')} 
         WHERE ${_where.text}
-        GROUP BY v.product`;
+        GROUP BY p.id;`;
+        this.log.debug({sql, values: _where.values}, "sql ton dau");
         let rs = await this.pool.query({text: sql, values: _where.values});
         return rs.rows;
     }
 
-    async inventory_between(warehouse, from, to, owner, category, combo){
+    async inventory_between(args){
+        //warehouse, start, end, owner, category, combo
+        const {
+            warehouse, start: from, end: to, owner, category, combo,
+            exclude_types
+        } = args;
         let domains = [];
         if (Array.isArray(owner) && owner.length > 0){
             domains.push(['i.owner', 'IN', owner.map(o => o.id)]);
@@ -111,6 +140,14 @@ class WhReport extends Model {
             combo_join = `LEFT JOIN vw_product_combo_item pc ON p.id = pc.item`
             domains.push(['pc.item', '<>', null])
         }
+
+        if (Array.isArray(exclude_types) && exclude_types.length > 0){
+            combo_join += 'JOIN wh_inventory inv ON i.inventory = inv.id';
+            for(let t of exclude_types){
+                domains.push(['inv.type', '<>', t]);
+            }
+        } 
+
         let params = [warehouse, from, to]
         let _where = this.db.utils.evalPrefix(domains, params);
 
@@ -121,7 +158,7 @@ class WhReport extends Model {
             JOIN product p ON i.product = p.id
             ${combo_join}
             ${ category > 0 ? `LEFT JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id=$4` : ''}
-            WHERE l.warehouse=$1 AND i.receive_date >= $2 AND i.receive_date <= $3 AND status=3 AND ${_where.text}
+            WHERE l.warehouse=$1 AND i.receive_date >= $2 AND i.receive_date <= $3 AND i.status=3 AND ${_where.text}
             GROUP BY i.product, i.issue_code
             UNION
             SELECT i.product, i.issue_code, SUM(-i.qty_approved) as quantity, MAX(p.list_price) as list_price
@@ -130,7 +167,7 @@ class WhReport extends Model {
             JOIN product p ON i.product = p.id
             ${combo_join}
             ${ category > 0 ? `LEFT JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id=$4` : ''}
-            WHERE l.warehouse=$1 AND i.ship_date >= $2 AND i.ship_date <= $3 AND (status=3 OR status=2) AND ${_where.text}
+            WHERE l.warehouse=$1 AND i.ship_date >= $2 AND i.ship_date <= $3 AND (i.status=3 OR i.status=2) AND ${_where.text}
             GROUP BY i.product, i.issue_code
             `,
             values: params
@@ -142,12 +179,16 @@ class WhReport extends Model {
     /**
      * Đếm hàng chờ xuất kho
      */
-     async count_pending(warehouse, date, owner, category, combo){
+    async count_pending(args){
+        //warehouse, end, owner, category, combo
+        const {
+            warehouse, end: date, owner, category, combo,
+            exclude_types
+        } = args;
         //status = 9: Proposal
         let domains = [
             ['l.source', '=', warehouse],
             ['l.status', '<', 22], //trang thai truoc "Da xuat kho"
-            //['operation', '=', 2], //chi lay phieu xuat
             '|', ['i.status', '=', 1],
             '|', ['i.status', '=', 11], ['i.status', '=', 9] //moi hoac cho xuat kho hoac tam giu
         ]
@@ -170,6 +211,13 @@ class WhReport extends Model {
             combo_join = `LEFT JOIN vw_product_combo_item pc ON p.id = pc.item`
             domains.push(['pc.item', '<>', null])
         }
+
+        if (Array.isArray(exclude_types) && exclude_types.length > 0){
+            for(let t of exclude_types){
+                domains.push(['l.type', '<>', t]);
+            }
+        } 
+
         //do chua xuat kho nen khong co location de ma join. phai join theo inv de lay kho xuat
         let _where = this.db.utils.evalPrefix(domains, []);
         let sql = `SELECT i.product, SUM(qty_base) as quantity
@@ -232,7 +280,11 @@ class WhReport extends Model {
         }
 
         if (opts.xnt){
-            let {warehouse, start, end, category} = req.query;
+            let args = req.query;
+            if (req.query.exclude_types){
+                args.exclude_types = args.exclude_types.split('-').map(t => parseInt(t));
+            }
+            let {warehouse, start, end} = args;
             if (!warehouse || !start || !end){
                 return [{
                     items: []
@@ -242,9 +294,9 @@ class WhReport extends Model {
             
             //phai goi endOf day vi thời gian tính đến milliseconds.
             end = moment.unix(end).endOf('day').toDate();
-            let pre = await this.instock_to_date(warehouse, start, owner, category);
-            let bet = await this.inventory_between(warehouse, start, end, owner, category);
-            let pending = await this.count_pending(warehouse, end, owner, category);
+            let pre = await this.instock_to_date(args);
+            let bet = await this.inventory_between(args);
+            let pending = await this.count_pending(args);
 
             let result = {};
             for(let line of pre){
@@ -891,17 +943,17 @@ OFFSET ${offset} LIMIT ${limit}`;
             }
         }
 
-        let pre = await this.instock_to_date(warehouse, start, owner, category, combo);
-        let bet = await this.inventory_between(warehouse, start, end, owner, category, combo);
-        let pending = await this.count_pending(warehouse, end, owner, category, combo);
+        let pre = await this.instock_to_date(args);
+        let bet = await this.inventory_between(args);
+        let pending = await this.count_pending(args);
 
         let result = {};
         for(let line of pre){
             result[line.product] = { 
                 product: line.product, 
                 before: line.quantity, 
-                before_value: line.value,
-                list_price: line.value / line.quantity,
+                before_value: line.price * line.quantity,
+                list_price: line.price,
                 pending: 0,
                 inbound: 0, outbound: 0, 
                 outbound_promotion: 0,
