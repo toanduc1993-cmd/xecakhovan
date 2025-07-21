@@ -291,9 +291,10 @@ class WhReport extends Model {
                 }]
             }
             start = moment.unix(start).toDate();
-            
+            args.start = start;
             //phai goi endOf day vi thời gian tính đến milliseconds.
             end = moment.unix(end).endOf('day').toDate();
+            args.end = end;
             let pre = await this.instock_to_date(args);
             let bet = await this.inventory_between(args);
             let pending = await this.count_pending(args);
