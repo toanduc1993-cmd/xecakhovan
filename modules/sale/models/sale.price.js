@@ -55,6 +55,10 @@ class SalePrice extends Model {
                 opts.joins = [];
             }
             opts.joins.push({to: 'sale.price.storer', as: '_t1', by: 'id', column: 'sale_price'});
+            //do đặc sale_price storer là quan hệ 1-nhiều, nên sẽ bị lặp nếu
+            //bảng giá có nhiều chủ hàng mà user cũng được phân nhiều chủ hàng trong số đó.
+            //đặt distinct để loại bớt.
+            opts.distinct_on = "sale_price.id";
             if (Array.isArray(domains)){
                 domains = [
                     '|',
@@ -154,8 +158,10 @@ class SalePrice extends Model {
         const {sale_price, owner} = opts;
         let sp = {};
         try {
+            console.log("Find sale price by id");
             sp = await this.findById(sale_price);
         } catch (error) {
+            console.log(error);
             return [];            
         }
         for(let d of domains){
