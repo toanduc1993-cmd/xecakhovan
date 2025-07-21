@@ -158,10 +158,8 @@ class SalePrice extends Model {
         const {sale_price, owner} = opts;
         let sp = {};
         try {
-            console.log("Find sale price by id");
             sp = await this.findById(sale_price);
         } catch (error) {
-            console.log(error);
             return [];            
         }
         for(let d of domains){
