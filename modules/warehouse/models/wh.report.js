@@ -281,6 +281,7 @@ class WhReport extends Model {
 
         if (opts.xnt){
             let args = req.query;
+            args.owner = owner;
             if (req.query.exclude_types){
                 args.exclude_types = args.exclude_types.split('-').map(t => parseInt(t));
             }
