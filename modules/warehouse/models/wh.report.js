@@ -350,7 +350,7 @@ class WhReport extends Model {
                 end,
                 items,
                 warehouse_name: wh.name,
-                owner_name: own ? own.name : ''
+                name: names.join("-"),
             }]
         }
         
