@@ -683,7 +683,7 @@ block script
                 }else{
                   var link = document.createElement('a');
                   link.href = window.URL.createObjectURL(blob);
-                  link.download = this.model.name + (format == 'pdf' ? '.pdf' : '.xlsx');
+                  link.download = this.model.name + (format == 'excel' ? '.xlsx' : ('.' + format));
                   link.click();
                 }
               })
