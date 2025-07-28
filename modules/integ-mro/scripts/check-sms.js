@@ -28,7 +28,13 @@ Thất bại:  ${failed ? failed.qty : 0}`;
         const ServiceProvider = context.db.getModel('sys.service.provider');
         const provider = await ServiceProvider.get_provider(args.notifier || 'mattermost');
         if (provider){
-            await provider.send_text(args.chat, text)
+            if (failed && failed.qty > 0){
+                let last_failed = await Logs.first([['category', '=', 'tp.send-sms.error']], {limit: 1});
+                if (last_failed){
+                    text += `\nLast Failed: ${last_failed.action}`;
+                }
+            }   
+            await provider.send_text(args.chat, text); 
         }else{
             context.db.emit('sys.notify-telegram', {
                 chat_id: args.chat,
