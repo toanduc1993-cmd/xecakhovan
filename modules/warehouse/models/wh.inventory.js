@@ -582,7 +582,6 @@ class WhInventory extends Model {
                             loc_from: line.loc_from,
                         }, {_client});
                         _line = _current;
-                        _line.ship_date = line.ship_date;
                         _line.loc_from = line.loc_from;
                         _line.qty_approved = line.qty_approved;
                     }else if (line.qty_approved < _current.qty_base){
@@ -1044,13 +1043,13 @@ class WhInventory extends Model {
         let candidates = [];
         try{
             /**
-             * 29/07/2025: Chỉ lấy tồn kho trước ngày xuất.
+             * 29/07/2025: Chỉ lấy tồn kho trước ngày xuất. Khi tạm giữ thì không có ship_date, nên cần lấy ngày hiện tại
              */
             candidates = await this.lines().search([['owner', '=', line.owner],
                                                     ['product', '=', line.product], 
                                                     ['qty_instock', '>=', 0.00001], 
                                                     ['location', '=', line.loc_from],
-                                                    ['receive_date', '<=', line.ship_date]
+                                                    ['receive_date', '<=', line.ship_date || new Date()]
                                                 ], 
                 {
                     orderBy: ['expired_date', 'receive_date', 'asc']
@@ -1144,7 +1143,7 @@ class WhInventory extends Model {
             if (source.owner != line.owner){
                 throw new Error('Không thể xuất hàng của chủ hàng khác');
             }
-            if (source.receive_date > line.ship_date){
+            if (line.ship_date && source.receive_date > line.ship_date){
                 throw new Error('Không thể xuất trước khi nhập kho');
             }
             let result = await options._client.query({
