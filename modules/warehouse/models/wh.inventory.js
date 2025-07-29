@@ -728,6 +728,7 @@ class WhInventory extends Model {
                                 org_line_id: line.id,
                             }, {_client});
                             _line = _current;
+                            _line.ship_date = line.ship_date;
                             _line.loc_from = line.loc_from;
                             _line.qty_approved = line.qty_approved;
                         }else if (line.qty_approved < _current.qty_base){
@@ -1041,10 +1042,15 @@ class WhInventory extends Model {
     async _fifo(inv, line, options){
         let candidates = [];
         try{
+            /**
+             * 29/07/2025: Chỉ lấy tồn kho trước ngày xuất.
+             */
             candidates = await this.lines().search([['owner', '=', line.owner],
                                                     ['product', '=', line.product], 
                                                     ['qty_instock', '>=', 0.00001], 
-                                                    ['location', '=', line.loc_from]], 
+                                                    ['location', '=', line.loc_from],
+                                                    ['receive_date', '>=', line.ship_date]
+                                                ], 
                 {
                     orderBy: ['expired_date', 'receive_date', 'asc']
                 }
@@ -1136,6 +1142,9 @@ class WhInventory extends Model {
             let source = await this.lines().findById(sl.id, options);
             if (source.owner != line.owner){
                 throw new Error('Không thể xuất hàng của chủ hàng khác');
+            }
+            if (source.receive_date > line.ship_date){
+                throw new Error('Không thể xuất trước khi nhập kho');
             }
             let result = await options._client.query({
                 text: `UPDATE ${this.lines().tableName} SET qty_instock=qty_instock::NUMERIC - $1, updated_at=NOW() WHERE id=$2 RETURNING qty_instock as instock`,
