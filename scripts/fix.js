@@ -116,6 +116,56 @@ const database = {
     }
 }
 
+
+const instock_date = {
+    command: 'instockdate',
+    desc: 'Ngày tồn kho cuối cùng',
+    builder: yargs => {
+        yargs.option('de-duplicate', { type: 'boolean', desc: 'Gộp khách hàng trùng' })
+            .option('generate-code', { type: 'boolean', desc: 'Sinh mã khách hàng mới' })
+            .option('csv', { type: 'string', desc: 'Input csv file' })
+    },
+    handler: async (argv) => {
+        argv._handled = true;
+        try {
+            //load model in modules.
+            const path = require('path');
+            let modules = app.config.modules;
+            for (let module of modules) {
+                let _path = path.join("../modules", module);
+                let _module = require(_path)
+                if (_module.models) {
+                    for (let file of _module.models) {
+                        let _model = require(path.join(_path, 'models', file));
+                        app.db.register(file, _model);
+                    }
+                }
+            }
+            const Line = app.db.getModel('wh.inventory.line');
+            const lines = await app.db.pool.query(`SELECT t2.line_source as id, MAX(t3.ship_date) as ship_date
+    FROM wh_inventory_line_out t2
+    JOIN wh_inventory_line t3 ON t3.id = t2.line
+    GROUP BY t2.line_source`);
+            let c = 0;
+            for(let line of lines.rows){
+                let l = await Line.findById(line.id);
+                if (l.updated_at < line.ship_date){
+                    await app.db.pool.query({
+                        text: 'update wh_inventory_line SET updated_at = $1 WHERE id = $2',
+                        values: [line.ship_date, l.id]
+                    });
+                    c++;
+                }
+            }
+            console.log("update ", c);
+            process.exit(0);
+        } catch (e) {
+            console.error(e);
+            argv._error = true;
+        }
+    }
+}
+
 async function init() {
     try {
         app.auth = new Auth(app, app.config.security);
@@ -132,6 +182,7 @@ async function init() {
 
         const argv = await require('yargs')
             .command(database)
+            .command(instock_date)
             .help()
             .wrap(null)
             .argv
