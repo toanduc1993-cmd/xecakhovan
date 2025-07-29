@@ -582,6 +582,7 @@ class WhInventory extends Model {
                             loc_from: line.loc_from,
                         }, {_client});
                         _line = _current;
+                        _line.ship_date = line.ship_date;
                         _line.loc_from = line.loc_from;
                         _line.qty_approved = line.qty_approved;
                     }else if (line.qty_approved < _current.qty_base){
