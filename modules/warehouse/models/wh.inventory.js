@@ -705,12 +705,14 @@ class WhInventory extends Model {
                     let planned_unit = await Unit.findById(_current.unit);
 
                     if (_current.status == this.line_status.PROPOSAL.id){
-                        //just update the line status and we are good.
+                        //Cần phải cập nhật updated_at của các dòng nhập vào
+                        //để đảm bảo tính tồn đầu chuẩn.
                         await this.lines().write({
                             id: line.id, 
                             status: this.line_status.SHIPPED.id,
                             ship_date: line.ship_date,
                         }, {_client});
+                        await this._update_source_instock_date(line.id, _client);
                     }else{
                         if (_current.status != this.line_status.SHIPPABLE.id &&
                             !(ALLOW_STATUS_NEW && _current.status == this.line_status.NEW.id)){
@@ -1022,6 +1024,19 @@ class WhInventory extends Model {
     _fifo_key(line, location){
         return `whfifo:${line.owner}:${line.product}:${location}`;
     }
+
+    //Cập nhật ngày tồn kho cuối cùng. Hiện tại đang dùng trường updated_at
+    //tương lai có thể dùng 1 trường riêng cho mục đích này.
+    //Có thể dùng ship_date để thay cho NOW(). Nhưng như vậy sẽ phải so sánh ship_date với updated_at. 
+    //Và chỉ update nếu ship_date > updated_at. Việc này sẽ làm phức tạp hơn.
+    //Do ship_date và updated_at luôn < NOW(), nên sẽ dùng NOW().
+    async _update_source_instock_date(id, _client){
+        return _client.query({
+            text: `UPDATE ${this.lines().tableName} SET updated_at=NOW() WHERE id IN (SELECT line_source FROM wh_inventory_line_out WHERE line = $1)`,
+            values: [id]
+        });
+    }
+
     /** Auto assigned product by FIFO */
     async _fifo(inv, line, options){
         let candidates = [];
