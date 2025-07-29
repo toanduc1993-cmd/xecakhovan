@@ -1049,7 +1049,7 @@ class WhInventory extends Model {
                                                     ['product', '=', line.product], 
                                                     ['qty_instock', '>=', 0.00001], 
                                                     ['location', '=', line.loc_from],
-                                                    ['receive_date', '>=', line.ship_date]
+                                                    ['receive_date', '<=', line.ship_date]
                                                 ], 
                 {
                     orderBy: ['expired_date', 'receive_date', 'asc']
