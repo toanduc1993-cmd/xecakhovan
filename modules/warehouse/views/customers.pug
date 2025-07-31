@@ -40,7 +40,7 @@ block main
         .kt-portlet__body.kt-portlet__body--fit
           .kt-section
             .kt-section__content.my-datatable
-              datasource(model=modelId, :domains="domains", ref="datasource", :options="options")
+              datasource(model=modelId, :domains="domains", ref="datasource", :options="options", :onread="onread")
                 template(v-slot:default="data")
                   table.table.table-striped.table-hover
                     thead.my-datatable__head
@@ -69,7 +69,7 @@ block main
                         td(@click="edit(item)").cursor-pointer {{item.contact_number}}
                         td(@click="edit(item)").cursor-pointer {{item.email}}
                         td(@click="edit(item)").cursor-pointer 
-                          span(v-if="item.address") {{[item.address_line1, item.address_ward, item.address_district,item.address_province].join(', ')}}
+                          span(v-if="item.address") {{[item.address_line1, item.address_ward, item.address_province].filter(a => !!a).join(', ')}}
                           span(v-if="!item.address") [{{item.address_raw}}]
                         td {{item.notes}}
                         td {{item.created_at | datetime}}
@@ -129,12 +129,6 @@ block main
             :options="dl_address.provinceOpts", 
             :domains="dl_address.provinceDomains", @change="onProvinceChanged")
       .form-group.row
-        label.col-2 Quận/Huyện
-        .col-10
-          model-select(v-model="dl_address.form.district_id", model="res.address.entity", label="name", 
-            :options="dl_address.provinceOpts", 
-            :domains="dl_address.districtDomains", @change="onDistrictChanged")
-      .form-group.row
         label.col-2 Xã/Phường
         .col-10
           model-select(v-model="dl_address.form.ward_id", model="res.address.entity", label="name", 
@@ -166,7 +160,7 @@ block script
         busy: false,
         options: {
           includes: ['address'],
-          fields: ['wh_customer.*', 'address.line1', 'address.ward', 'address.district', 'address.province']
+          fields: ['wh_customer.*', 'address.line1', 'address.ward', 'address.district', 'address.district_id', 'address.province']
         },
         domains: [],
         modelId: '#{modelId}',
@@ -201,6 +195,14 @@ block script
       methods: {
         search: function(){
           this.$refs.datasource.read();
+        },
+        onread: function(items){
+          for(let item of items){
+            if (item.address_district_id > 1 && item.address_district){
+              item.address_ward += ` (${item.address_district})`;
+            }
+          }
+          return items;
         },
         _export: function(){
           this.$refs.datasource.export();
@@ -272,12 +274,11 @@ block script
           })
         },
         onProvinceChanged: function(province){
-          this.dl_address.districtDomains = [['parent', '=', province.id]];
+           this.dl_address.wardDomains = [['country', '=', province.country],['parent', '=', province.id]];
           this.dl_address.form.province = province.name;
           this.dl_address.form.country = province.country;
         },
         onDistrictChanged: function(district){
-          this.dl_address.wardDomains = [['parent', '=', district.id]];
           this.dl_address.form.district = district.name;
         },
         onWardChanged: function(e){

@@ -26,7 +26,7 @@ class AddressEntity extends Model {
         return entities.map(e => {
             return {
                 id: e.id,
-                name: e.name || "(EMPTY)"
+                name: e.name || '(EMPTY)'
             }
         });
     }
