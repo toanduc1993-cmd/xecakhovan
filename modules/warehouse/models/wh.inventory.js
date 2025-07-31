@@ -1713,25 +1713,35 @@ class WhInventory extends Model {
                 inv.status != this.statuses.SHIPPABLE.id){
                 throw new Error('Không thể hủy phiếu xuất kho');
             }
-
-            const Line = this.db.getModel('wh.inventory.line');
-            const History = this.db.getModel('wh.invt.history');
-            let history = {
-                who: this.user.username, 
-                category: 'inventory.ship.cancel', 
-                action: 'Hủy yêu cầu xuất kho', 
-                inventory: inv.id,
-                info: {notes: data.notes}
-            };
-            await this._write({id: inv.id, status: this.statuses.CANCELLED.id});
-            await History.write(history);
-            let lines = await Line.search([['inventory', '=', inv.id]]);
-            for(let line of lines){
-                if (line.status != this.line_status.NEW.id &&
-                    line.status != this.line_status.SHIPPABLE.id){
-                    throw new Error('Không thể hủy dòng ở trạng thái hiện tại');
+            let _client = await this.pool.connect();
+            try {
+                await _client.query("BEGIN");
+                let lines = await Line.search([['inventory', '=', inv.id]]);
+                for(let line of lines){
+                    if (line.status != this.line_status.NEW.id &&
+                        line.status != this.line_status.SHIPPABLE.id){
+                        throw new Error('Không thể hủy dòng ở trạng thái hiện tại');
+                    }
+                    await Line._write({id: line.id, status: this.line_status.CANCELED.id}, {_client});
                 }
-                await Line._write({id: line.id, status: this.line_status.CANCELED.id});
+
+                const Line = this.db.getModel('wh.inventory.line');
+                const History = this.db.getModel('wh.invt.history');
+                let history = {
+                    who: this.user.username, 
+                    category: 'inventory.ship.cancel', 
+                    action: 'Hủy yêu cầu xuất kho', 
+                    inventory: inv.id,
+                    info: {notes: data.notes}
+                };
+                await this._write({id: inv.id, status: this.statuses.CANCELLED.id}, {_client});
+                await History.write(history, {_client});
+                await _client.query("COMMIT");
+            } catch (error) {
+                await _client.query("ROLLBACK");
+                throw error;
+            } finally {
+                _client.release();
             }
             return {
                 ok: true,
