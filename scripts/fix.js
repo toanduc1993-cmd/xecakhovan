@@ -151,6 +151,7 @@ const instock_date = {
             WHERE t1.location IS NOT NULL and t1.qty_instock<= 0 
             GROUP BY t1.id;`);
             let c = 0;
+            let progress = 0;
             for(let line of lines.rows){
                 let date = moment().add(2400, 'year').toDate();
                 if (line.qty_base == line.sum){
@@ -161,6 +162,11 @@ const instock_date = {
                     values: [date, line.id]
                 });
                 c++;
+                let percent = Math.floor(c * 1000 / lines.rows.length) / 10;
+                if (percent > progress){
+                    progress = percent;
+                    console.log(`${percent}%`);
+                }
             }
             console.log("updated ", c);
             process.exit(0);

@@ -37,7 +37,7 @@ class WhReport extends Model {
             ['lo.warehouse', '=', warehouse],
             ['l.receive_date', '<', start],
             ['l.last_instock_date', '>=', start, 'date'],
-            ['l.status', '<>', 9],
+            ['l.status', '=', 3],
         ]
         if (Array.isArray(owner) && owner.length > 0){
             domains.push(['l.owner', 'IN', owner.map(o => o.id)]);
@@ -77,7 +77,7 @@ class WhReport extends Model {
                 FROM wh_inventory_line_out o
                 JOIN wh_inventory_line t1 ON t1.id = o.line
                 WHERE o.line_source = l.id
-                AND t1.ship_date < $${_where.named.date}
+                AND t1.ship_date < $${_where.named.date} AND t1.status <> 9
             ), 0)) AS quantity
         FROM wh_inventory_line l
         ${joins.join('\n')} 
