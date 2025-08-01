@@ -143,7 +143,7 @@ const instock_date = {
             const lines = await app.db.pool.query(`SELECT 
                 t1.id, 
                 t1.qty_base, 
-                sum(case when t3.ship_date is not null then t2.quantity else 0 end), 
+                sum(case when t3.ship_date is not null and t3.status <> 9 then t2.quantity else 0 end), 
                 max(t3.ship_date) 
             FROM wh_inventory_line t1 
             JOIN wh_inventory_line_out t2 ON t1.id = t2.line_source
