@@ -2,6 +2,7 @@ const config = require('../config'),
     DB = require('../core/db');
 
 const Auth = require('../core/auth');
+const moment = require('moment');
 
 let app = {
     config: config,
@@ -121,9 +122,6 @@ const instock_date = {
     command: 'instockdate',
     desc: 'Ngày tồn kho cuối cùng',
     builder: yargs => {
-        yargs.option('de-duplicate', { type: 'boolean', desc: 'Gộp khách hàng trùng' })
-            .option('generate-code', { type: 'boolean', desc: 'Sinh mã khách hàng mới' })
-            .option('csv', { type: 'string', desc: 'Input csv file' })
     },
     handler: async (argv) => {
         argv._handled = true;
@@ -141,21 +139,74 @@ const instock_date = {
                     }
                 }
             }
-            const Line = app.db.getModel('wh.inventory.line');
-            const lines = await app.db.pool.query(`SELECT t2.line_source as id, MAX(t3.ship_date) as ship_date
-    FROM wh_inventory_line_out t2
-    JOIN wh_inventory_line t3 ON t3.id = t2.line
-    GROUP BY t2.line_source`);
+            //lấy các dòng đã hết tồn kho.
+            const lines = await app.db.pool.query(`SELECT 
+                t1.id, 
+                t1.qty_base, 
+                sum(case when t3.ship_date is not null then t2.quantity else 0 end), 
+                max(t3.ship_date) 
+            FROM wh_inventory_line t1 
+            JOIN wh_inventory_line_out t2 ON t1.id = t2.line_source
+            JOIN wh_inventory_line t3 ON t3.id = t2.line 
+            WHERE t1.location IS NOT NULL and t1.qty_instock<= 0 
+            GROUP BY t1.id;`);
             let c = 0;
             for(let line of lines.rows){
-                let l = await Line.findById(line.id);
-                if (l.updated_at < line.ship_date){
-                    await app.db.pool.query({
-                        text: 'update wh_inventory_line SET updated_at = $1 WHERE id = $2',
-                        values: [line.ship_date, l.id]
-                    });
-                    c++;
+                let date = moment().add(2400, 'year').toDate();
+                if (line.qty_base == line.sum){
+                    date = line.max;
                 }
+                await app.db.pool.query({
+                    text: 'update wh_inventory_line SET last_instock_date = $1 WHERE id = $2',
+                    values: [date, line.id]
+                });
+                c++;
+            }
+            console.log("updated ", c);
+            process.exit(0);
+        } catch (e) {
+            console.error(e);
+            argv._error = true;
+        }
+    }
+}
+
+const update_hold = {
+    command: 'update_hold',
+    desc: 'Cập nhật ngày tồn kho của các sản phẩm bị tạm giữ',
+    builder: yargs => {
+        
+    },
+    handler: async (argv) => {
+        argv._handled = true;
+        try {
+            //load model in modules.
+            const path = require('path');
+            let modules = app.config.modules;
+            for (let module of modules) {
+                let _path = path.join("../modules", module);
+                let _module = require(_path)
+                if (_module.models) {
+                    for (let file of _module.models) {
+                        let _model = require(path.join(_path, 'models', file));
+                        app.db.register(file, _model);
+                    }
+                }
+            }
+            const lines = await app.db.pool.query(`SELECT t3.line_source
+                FROM wh_inventory_line t1 
+                JOIN wh_inventory t2 ON t1.inventory = t2.id
+                JOIN wh_inventory_line_out t3 ON t3.line = t1.id
+                WHERE t1.status = 9 AND t2.status <> 99`);
+            let c = 0;
+            let date = moment().add(2400, 'year').toDate();
+            for(let line of lines.rows){
+                console.log(line);
+                await app.db.pool.query({
+                    text: 'update wh_inventory_line SET last_instock_date = $1 WHERE id = $2',
+                    values: [date, line.line_source]
+                });
+                c++;
             }
             console.log("update ", c);
             process.exit(0);
@@ -183,6 +234,7 @@ async function init() {
         const argv = await require('yargs')
             .command(database)
             .command(instock_date)
+            .command(update_hold)
             .help()
             .wrap(null)
             .argv
