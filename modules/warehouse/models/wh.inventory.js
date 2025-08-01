@@ -516,6 +516,7 @@ class WhInventory extends Model {
                     history.info.lines.push({id: _line.id, quantity: _line.qty_base})
                     let sources = await LineOut.search([['line', '=', _line.id]], {_client});
                     for(let s of sources){
+                        //Nhả hàng tạm giữ, số lượng sẽ tăng, không cần update last_instock_date
                         let r = await _client.query({
                             text: `UPDATE ${Line.tableName} SET qty_instock=qty_instock::NUMERIC + $1, updated_at=NOW() WHERE id=$2 RETURNING qty_instock as instock, qty_base`,
                             values: [s.quantity, s.line_source]
@@ -622,10 +623,10 @@ class WhInventory extends Model {
                     //neu được chỉ định trước.
                     if (line._allocated && line._allocated.length){
                         _line._allocated = line._allocated;
-                        await this._allocated(inv, _line, {_client});
+                        await this._allocated(inv, _line, {_client, hold: true});
                     }else{
                         //tu động lấy theo FIFO
-                        await this._fifo(inv, _line, {_client});
+                        await this._fifo(inv, _line, {_client, hold: true});
                     }
                     history.info.lines.push({id: _line.id, product: line.product_name,  quantity: _line.qty_approved});
                     await _client.query("COMMIT");
@@ -1033,7 +1034,13 @@ class WhInventory extends Model {
     //Do ship_date và updated_at luôn < NOW(), nên sẽ dùng NOW().
     async _update_source_instock_date(id, _client){
         return _client.query({
-            text: `UPDATE ${this.lines().tableName} SET updated_at=NOW() WHERE id IN (SELECT line_source FROM wh_inventory_line_out WHERE line = $1)`,
+            text: `UPDATE ${this.lines().tableName} SET 
+            updated_at=NOW(),
+            last_instock_date= CASE 
+                WHEN qty_instock <= 0 THEN NOW() 
+                ELSE last_instock_date 
+            END
+            WHERE id IN (SELECT line_source FROM wh_inventory_line_out WHERE line = $1)`,
             values: [id]
         });
     }
@@ -1055,6 +1062,25 @@ class WhInventory extends Model {
                     orderBy: ['expired_date', 'receive_date', 'asc']
                 }
             );
+
+            let update_sql = `UPDATE ${this.lines().tableName} SET 
+            qty_instock=qty_instock::NUMERIC - $1, 
+            updated_at=NOW(),
+            last_instock_date= CASE 
+                WHEN qty_instock::NUMERIC - $1 <= 0 THEN NOW() 
+                ELSE last_instock_date 
+            END
+            WHERE id=$2 RETURNING qty_instock as instock`;
+            let sql_round = `UPDATE ${this.lines().tableName} SET qty_instock=0, last_instock_date=NOW(), updated_at=NOW() WHERE id=$1`;
+            //không cập nhật last_instock_date đối với tạm giữ
+            if (options.hold){
+                update_sql = `UPDATE ${this.lines().tableName} SET 
+                qty_instock=qty_instock::NUMERIC - $1, 
+                updated_at=NOW()
+                WHERE id=$2 RETURNING qty_instock as instock`;
+                sql_round = `UPDATE ${this.lines().tableName} SET qty_instock=0, updated_at=NOW() WHERE id=$1`;
+            }
+
             let total_instock = candidates.reduce((t, l) => { return t + l.qty_instock;}, 0);
             if (total_instock < line.qty_approved){
                 throw new Error('Số lượng tồn kho không đủ');
@@ -1066,16 +1092,18 @@ class WhInventory extends Model {
                     throw new Error('E1003 Invalid take number');
                 }
                 let result = await options._client.query({
-                    text: `UPDATE ${this.lines().tableName} SET qty_instock=qty_instock::NUMERIC - $1, updated_at=NOW() WHERE id=$2 RETURNING qty_instock as instock`,
+                    text: update_sql,
                     values: [take, candidate.id]
                 });
                 result = result.rows[0];
                 if (!result){
                     throw new Error('E101: Có lỗi xảy ra, vui lòng thử lại sau.');
                 }
-                if (Math.abs(result.instock) <= 0.00001){
+                //trường hợp còn thừa quá nhỏ thì làm tròn xuống 0.
+                //đây là do sai số tính toán chứ không phải là tồn thật.
+                if (result.instock != 0 && Math.abs(result.instock) <= 0.00001 ){
                     await options._client.query({
-                        text: `UPDATE ${this.lines().tableName} SET qty_instock=0, updated_at=NOW() WHERE id=$1`,
+                        text: sql_round,
                         values: [candidate.id]
                     });
                     result.instock = 0;
@@ -1085,7 +1113,7 @@ class WhInventory extends Model {
                     let change = round(result.instock, 4);
                     for(let i=0; i<3; i++){
                         let retry_rs = await options._client.query({
-                            text: `UPDATE ${this.lines().tableName} SET qty_instock=qty_instock::NUMERIC - $1, updated_at=NOW() WHERE id=$2 RETURNING qty_instock as instock`,
+                            text: update_sql,
                             values: [change, candidate.id]
                         });
                         take += change;
@@ -1138,6 +1166,20 @@ class WhInventory extends Model {
         if (total != line.qty_approved){
             throw new Error('E101: Bad data');
         }
+        let sql = `UPDATE ${this.lines().tableName} SET 
+        qty_instock=qty_instock::NUMERIC - $1, 
+        updated_at=NOW(),
+        last_instock_date= CASE 
+            WHEN qty_instock::NUMERIC - $1 <= 0 THEN NOW() 
+            ELSE last_instock_date 
+        END
+        WHERE id=$2 RETURNING qty_instock as instock`;
+        if (options.hold){
+            sql = `UPDATE ${this.lines().tableName} SET 
+            qty_instock=qty_instock::NUMERIC - $1, 
+            updated_at=NOW()
+            WHERE id=$2 RETURNING qty_instock as instock`;
+        }
         for(let sl of allocated){
             let source = await this.lines().findById(sl.id, options);
             if (source.owner != line.owner){
@@ -1147,7 +1189,7 @@ class WhInventory extends Model {
                 throw new Error('Không thể xuất trước khi nhập kho');
             }
             let result = await options._client.query({
-                text: `UPDATE ${this.lines().tableName} SET qty_instock=qty_instock::NUMERIC - $1, updated_at=NOW() WHERE id=$2 RETURNING qty_instock as instock`,
+                text: sql,
                 values: [sl.qty_select, sl.id]
             });
             await this.lines_out().write({
@@ -1336,6 +1378,12 @@ class WhInventory extends Model {
             //update all or none
             await _client.query("BEGIN");
             for(let line of lines_new){
+                //Đánh dấu ngày mà tồn kho chưa dùng hết.
+                //Sử dụng để tính tồn đầu của một ngày.
+                //Hệ thống sẽ hoạt động đúng nếu tồn kho được xuất hết sau 2400 năm.
+                //trường hợp xấu nhất thì sẽ sai báo cáo nhập xuất tồn. Nó chỉ xảy ra sau ít nhất
+                //2400 năm.
+                line.last_instock_date = moment().add(2400, 'year');
                 let r = await Lines.write(line, {_client});
                 line.id = r.id;
                 if (!line.batch_id){

@@ -63,6 +63,7 @@ class WhInventoryLine extends Model {
             batch_id: {datatype: DATATYPES.INTEGER, label: "Số lô"},
             //nếu nhập kho nhiều lần thì đây là số lô của dòng ban đầu.
             org_line_id: {datatype: DATATYPES.INTEGER, label: "Dòng gốc mà dòng này được tách ra"},
+            last_instock_date: {datatype: DATATYPES.TIMESTAMPTZ, label: "Ngày tồn kho cuối"},
         }, db);
         this.statuses = statuses;
         this.ISSUE_PROMOTION = 1;
