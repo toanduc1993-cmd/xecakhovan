@@ -39,6 +39,9 @@ class WhReport extends Model {
             ['l.last_instock_date', '>=', start, 'date'],
             ['l.status', '=', 3],
         ]
+        if (args.product > 0){
+            domains.push(['l.product', '=', args.product]);
+        }
         if (Array.isArray(owner) && owner.length > 0){
             domains.push(['l.owner', 'IN', owner.map(o => o.id)]);
         }else if (owner > 0){
@@ -95,6 +98,9 @@ class WhReport extends Model {
             exclude_types
         } = args;
         let domains = [];
+        if (args.product > 0){
+            domains.push(['i.product', '=', args.product]);
+        }
         if (Array.isArray(owner) && owner.length > 0){
             domains.push(['i.owner', 'IN', owner.map(o => o.id)]);
         }else if (owner > 0){
@@ -102,7 +108,7 @@ class WhReport extends Model {
         }
         if (category > 0){
             domains.push('|')
-            domains.push(['p.category_id', '=', category]);
+            domains.push(['p.category_id', '=', category, 'category']);
             domains.push(['c.ancestor_id', '=', category]);
         }
         let combo_join = '';
@@ -131,7 +137,7 @@ class WhReport extends Model {
             JOIN wh_location l ON i.location = l.id
             JOIN product p ON i.product = p.id
             ${combo_join}
-            ${ category > 0 ? `LEFT JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id=$4` : ''}
+            ${ category > 0 ? `LEFT JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id=$${_where.named.category}` : ''}
             WHERE l.warehouse=$1 AND i.receive_date >= $2 AND i.receive_date <= $3 AND i.status=3 AND ${_where.text}
             GROUP BY i.product, i.issue_code
             UNION
@@ -140,12 +146,13 @@ class WhReport extends Model {
             JOIN wh_location l ON i.loc_from = l.id
             JOIN product p ON i.product = p.id
             ${combo_join}
-            ${ category > 0 ? `LEFT JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id=$4` : ''}
+            ${ category > 0 ? `LEFT JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id=$${_where.named.category}` : ''}
             WHERE l.warehouse=$1 AND i.ship_date >= $2 AND i.ship_date <= $3 AND (i.status=3 OR i.status=2) AND ${_where.text}
             GROUP BY i.product, i.issue_code
             `,
             values: params
         }
+        this.log.debug({query_in}, "sql trong ky");
         let rs = await this.pool.query(query_in);
         return rs.rows;
     }
@@ -166,6 +173,9 @@ class WhReport extends Model {
             '|', ['i.status', '=', 1],
             '|', ['i.status', '=', 11], ['i.status', '=', 9] //moi hoac cho xuat kho hoac tam giu
         ]
+        if (args.product > 0){
+            domains.push(['i.product', '=', args.product]);
+        }
         if (Array.isArray(owner) && owner.length > 0){
             domains.push(['i.owner', 'IN', owner.map(o => o.id)]);
         }else if (owner > 0){
@@ -173,7 +183,7 @@ class WhReport extends Model {
         }
         if (category > 0){
             domains.push('|')
-            domains.push(['p.category_id', '=', category]);
+            domains.push(['p.category_id', '=', category, 'category']);
             domains.push(['c.ancestor_id', '=', category]);
         }
         let combo_join = '';
@@ -200,9 +210,10 @@ class WhReport extends Model {
         JOIN wh_inventory l ON i.inventory = l.id
         JOIN product p ON i.product = p.id
         ${combo_join}
-        ${ category > 0 ? `LEFT JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id=$1` : '' }
+        ${ category > 0 ? `LEFT JOIN product_category_tree c ON p.category_id = c.category_id AND c.ancestor_id=$${_where.named.category}` : '' }
         WHERE ${_where.text}
         GROUP BY i.product`;
+        this.log.debug({text: sql, values: _where.values}, "sql pending");
         let rs = await this.pool.query({text: sql, values: _where.values});
         return rs.rows;
     }

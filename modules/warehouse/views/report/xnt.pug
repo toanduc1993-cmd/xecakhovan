@@ -114,7 +114,10 @@ block script
         modelId: '#{modelId}',
       },
       mounted: function(){
-        //this.search();
+        const urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.get("product")){
+          this.domains.product = parseInt(urlParams.get("product"));
+        }
       },
       computed: {
         printargs: function(){
@@ -164,7 +167,8 @@ block script
           this.domains.category = this.filters.category;
           this.domains.combo = this.filters.combo;
           this.filters.warehouse_label = this.filters._warehouse_label;
-          //this.$refs.datasource.read();
+          //phai goi ham read de refresh
+          this.$refs.datasource.read();
         },
         _export: function(){
           this.$refs.datasource.export();
