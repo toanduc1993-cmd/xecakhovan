@@ -6,21 +6,21 @@ block subheader
   #kt_subheader.kt-subheader.kt-grid__item
     .kt-subheader__main
       daterange-subheader(v-model="dates")
-      model-select(model="wh.warehouse.user", method="mine", label="name", v-model="domains.warehouse")
+      model-select(model="wh.warehouse.user", method="mine", label="label", v-model="filters.warehouse", @change="warehouse_change")
       |  &nbsp;
       .col 
-        model-select(model="wh.storer", label="name",method="list", v-model="domains.owner", placeholder="Chủ hàng", multiple=true)
+        model-select(model="wh.storer", label="name",method="list", v-model="filters.owner", placeholder="Chủ hàng", multiple=true)
       .col
-        model-select(v-model="domains.category", model="product.category", method="list", label="fullpath", placeholder="Chọn danh mục")
+        model-select(v-model="filters.category", model="product.category", method="list", label="fullpath", placeholder="Chọn danh mục")
       .col
-        el-select(v-model="domains.combo", placeholder="Phân loại combo", clearable="true")
+        el-select(v-model="filters.combo", placeholder="Phân loại combo", clearable="true")
           el-option(value="1", label="Combo")
           el-option(value="2", label="Thành phần Combo")
       button.btn.btn-primary(@click="search") Xem
       //-search-box(:model='modelId')
     .kt-subheader__toolbar
       .kt-subheader__wrapper
-        print-dialog(title="In báo cáo", model="wh.report", :args='printargs', :recordid='domains.warehouse', category="wh.printable.stockcheck")
+        print-dialog(title="In báo cáo", model="wh.report", :args='printargs', :recordid='filters.warehouse', category="wh.printable.stockcheck")
         .dropdown.dropdown-inline()
           a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
             | Actions
@@ -33,7 +33,7 @@ block main
       .kt-portlet#table_main
         .kt-portlet__head
           .kt-portlet__head-label
-            h3.kt-portlet__head-title #{title}
+            h3.kt-portlet__head-title #{title} Kho: {{filters.warehouse_label}}
           
         .kt-portlet__body.kt-portlet__body--fit
           .kt-section
@@ -103,6 +103,13 @@ block script
           client_paging: true
         },
         products: {},
+        filters: {
+          warehouse: 0,
+          owner: 0,
+          category: 0,
+          combo: '',
+          warehouse_label: '',
+        },
         domains: { warehouse: '', owner: 0, category: 0, start: moment().startOf('month').toDate(), end: new Date()},
         modelId: '#{modelId}',
       },
@@ -112,7 +119,7 @@ block script
       computed: {
         printargs: function(){
           return {
-            warehouse: this.domains.warehouse,
+            warehouse: this.filters.warehouse,
             start: moment(this.dates.start).unix(),
             end: moment(this.dates.end).unix(),
             owner: this.domains.owner ? this.domains.owner.map(o => o.id) : 0,
@@ -121,6 +128,9 @@ block script
         }
       },
       methods: {
+        warehouse_change(w){
+          this.filters._warehouse_label = w.label;
+        },
         _request_product(id){
           clearTimeout(timeout);
           pending.add(id);
@@ -149,7 +159,12 @@ block script
         search: function(){
           this.domains.start = this.dates.start;
           this.domains.end = this.dates.end;
-          this.$refs.datasource.read();
+          this.domains.warehouse = this.filters.warehouse;
+          this.domains.owner = this.filters.owner;
+          this.domains.category = this.filters.category;
+          this.domains.combo = this.filters.combo;
+          this.filters.warehouse_label = this.filters._warehouse_label;
+          //this.$refs.datasource.read();
         },
         _export: function(){
           this.$refs.datasource.export();
