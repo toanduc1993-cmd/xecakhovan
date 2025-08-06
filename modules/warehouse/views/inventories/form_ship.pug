@@ -1151,6 +1151,9 @@ block script
           }
         },
         dlowner_ship(){
+          if (!this.ship_opts.owner){
+            return toastr.error('Hãy chọn chủ hàng');
+          }
           var lines = this.model.lines.filter(l => l.selected && (l.status == 11  || l.status == 9));
           if (this.model.operation == 5){
             lines = this.model.lines.filter(l => l.selected && (l.status == 1  || l.status == 9));
