@@ -74,7 +74,8 @@ class WhWarehouseUser extends Model {
             return {
                 id: w.warehouse_id,
                 name: w.warehouse_name,
-                code: w.warehouse_code
+                code: w.warehouse_code,
+                label: `${w.warehouse_code}.${w.warehouse_name}`
             }
         });
     }
