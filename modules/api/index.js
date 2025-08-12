@@ -24,6 +24,8 @@ var root = {
                 let p = await app.auth.get_permission_dict(jwt_payload.sub);
                 let user = await User.findById(jwt_payload.sub);
                 user.permissions = p;
+                let roles = await User.roles.search([['user_id', '=', user.id]]);
+                user.roles = roles.map(r => r.role_id);
                 return done(null, user);
             }catch(e){
                 return done(null, false);
@@ -36,6 +38,8 @@ var root = {
                 let user = await User.findOne([['username', '=', username], ["password", '=', password], ['active', '=', true]]);
                 let p = await app.auth.get_permission_dict(user.id);
                 user.permissions = p;
+                let roles = await User.roles.search([['user_id', '=', user.id]]);
+                user.roles = roles.map(r => r.role_id);
                 return done(null, user);
             }catch(e){
                 done(null, false);
@@ -49,6 +53,8 @@ var root = {
                 let user = await User.findOne([['username', '=', tokens[0]], ["password", '=', password], ['active', '=', true]]);
                 let p = await app.auth.get_permission_dict(user.id);
                 user.permissions = p;
+                let roles = await User.roles.search([['user_id', '=', user.id]]);
+                user.roles = roles.map(r => r.role_id);
                 return done(null, user);
             }catch(e){
                 done(null, false);
