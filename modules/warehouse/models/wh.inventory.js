@@ -2575,7 +2575,7 @@ class WhInventory extends Model {
         }else{
             rows = all_lines;
         }
-
+        //đã tách combo thành các thành phần.
         if (opts.combine_line){
             let lines = {};
             for(let line of rows){
@@ -2584,8 +2584,18 @@ class WhInventory extends Model {
             }
             rows = Object.values(lines);
         }
+
+        //gộp các dòng chưa tách combo.
+        let _lines = {};
+        for(let line of all_lines){
+            delete line.id;
+            add(_lines, line);
+        }
+        let org_lines = Object.values(_lines);
+
         return {
             rows,
+            org_lines,
             total_weight,
             inventories
         }
