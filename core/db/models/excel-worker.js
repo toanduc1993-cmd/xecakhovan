@@ -267,6 +267,7 @@ process.on('message', async (msg) => {
         process.exit(0);
     } catch (error) {
         console.log(error);
+        process.send({message: error.message, stack: error.stack});
         process.exit(1);
     }
 })

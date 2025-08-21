@@ -217,6 +217,9 @@ class Printable extends Model {
             opts
         }, (err, file) => {
         })
+        printer.on('message', message => {
+            this.log.error(message, message.message);
+        })
         printer.on('exit', (code, signal) => {
             if (code == 0){
                 switch(opts.format){
@@ -262,6 +265,9 @@ class Printable extends Model {
             filepath,
             opts
         }, (err, file) => {
+        })
+        printer.on('message', message => {
+            this.log.error(message, message.message);
         })
         printer.on('exit', (code, signal) => {
             if (code == 0){
