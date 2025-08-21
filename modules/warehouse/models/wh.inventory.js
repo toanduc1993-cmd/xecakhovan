@@ -2117,7 +2117,7 @@ class WhInventory extends Model {
         }
     }
 
-    async search(domains, options){
+    async search(domains, options={}){
         if (!this._user_can(auth.ALL_STORER)){
             const StorerUser = this.db.getModel('wh.storer.user', this.context);
             let my_storer = await StorerUser.search([['party', '=', this.user.party_id]]);
@@ -2130,6 +2130,7 @@ class WhInventory extends Model {
         }
         const OrderInv = this.db.getModel("sale.order.return.inventory", this.context);
         const OrderReturn = this.db.getModel("sale.order.return", this.context);
+        const Address = this.db.getModel('res.address');
         for(let row of rows){
             if (!row.meta){
                 row.meta = {};
@@ -2151,6 +2152,14 @@ class WhInventory extends Model {
                 }
             }
             row.status_text = map[row.status] ? map[row.status].text : '-';
+            if (options.get_ship_address){
+                let buyer = await this.buyers().search([['wh_inventory_buyer.id', '=', row.id]]);
+                if (buyer.length > 0 && buyer[0].shipto){
+                    let shipto = await Address.findById(buyer[0].shipto);
+                    row.ship_address = shipto.display_text;
+                }else{
+                }
+            }
         }
         return rows;
     }
