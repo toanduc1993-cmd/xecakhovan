@@ -2569,7 +2569,7 @@ class WhInventory extends Model {
                         }));
                     }
                 }else{
-                    rows.push(line);
+                    rows.push(Object.assign({}, line));
                 }
             }
         }else{
@@ -2585,13 +2585,15 @@ class WhInventory extends Model {
             rows = Object.values(lines);
         }
 
-        //gộp các dòng chưa tách combo.
-        let _lines = {};
-        for(let line of all_lines){
-            delete line.id;
-            add(_lines, line);
+        let org_lines = rows;
+        if (opts.expand_combo && opts.combine_line){
+            let _lines = {};
+            for(let line of all_lines){
+                delete line.id;
+                add(_lines, line);
+            }
+            org_lines = Object.values(_lines);
         }
-        let org_lines = Object.values(_lines);
 
         return {
             rows,
