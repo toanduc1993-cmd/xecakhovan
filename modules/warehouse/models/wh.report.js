@@ -232,7 +232,7 @@ class WhReport extends Model {
         let wh = {};
         if (warehouse){
             wh = await Warehouse.findById(warehouse);
-            names.push(wh.name);
+            names.push(wh.code);
         }
         if (req.query.storer){
             req.query.owner = req.query.storer;
@@ -251,7 +251,7 @@ class WhReport extends Model {
             owner = parseInt(req.query.owner);
             const Storer = this.db.getModel('wh.storer', this.context);
             own = await Storer.findById(owner);
-            names.push(own.name);
+            names.push(owner);
         }
         names.push(moment().unix());
 
