@@ -109,6 +109,14 @@ class Address extends Model {
         return results;
     }
 
+    format_display_text(record){
+        if (record.district_id == 1){
+        }else{
+            record.ward = `${record.ward} (${record.district})`
+        }
+        return [record.line1, record.ward, record.province].filter(i => !!i).join(", ");
+    }
+
     async write(data, options={}){
         const Entity = this.db.getModel('res.address.entity');
         //từ ngày 1.7.2025, Việt Nam không còn huyện nữa.

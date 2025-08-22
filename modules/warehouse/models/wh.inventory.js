@@ -2496,14 +2496,47 @@ class WhInventory extends Model {
         return records;
     }
 
+    //gộp đơn của nhiều phiếu xuất.
     async print_lines(domains, opts={}){
         const Line = this.db.getModel('wh.inventory.line');
-        let inventories = await this.search(domains, {});
+        let inventories = await this.search(domains, {
+            joins: [
+                {to: 'wh.inventory.buyer', as: 'buyer', by: 'id'},
+                {to: 'sale.liability', as: 'lia', by: 'id', column: 'inventory'},
+                {to: 'wh.customer', as: 'customer', by: 'buyer.customer'},
+                {to: 'res.address', as: 'addr', by: 'buyer.shipto'},
+            ],
+            fields: [
+                '*', 'customer.name', 'buyer.shipto', 'lia.amount',
+                'addr.district_id',
+                'addr.province',
+                'addr.district',
+                'addr.line1',
+                'addr.ward',
+            ]
+        });
+        const Address = this.db.getModel('res.address');
+        for(let inv of inventories){
+            if (inv.buyer_shipto){
+                inv.shipto_address = Address.format_display_text({
+                    district_id: inv.addr_district_id,
+                    province: inv.addr_province,
+                    district: inv.addr_district,
+                    ward: inv.addr_ward,
+                    line1: inv.addr_line1,
+                })
+            }
+        }
+
         let rows = [];
         const all_lines = await Line.search([['inventory', 'IN', inventories.map(i => i.id)]], {
             includes: ['product', 'unit'],
-            fields: ['wh_inventory_line.*', 'product.code', 'product.name', 'unit.display_name'],
+            fields: [
+                'wh_inventory_line.*', 
+                'product.weight',
+                'product.code', 'product.name', 'unit.display_name'],
         });
+        const total_weight = all_lines.reduce((w, line) => w + (line.product_weight > 0 ? line.qty_base * line.product_weight : 0), 0)
         function add(obj, line){
             let key = `${line.product}-${line.unit}`;
             if (obj[key]){
@@ -2545,13 +2578,13 @@ class WhInventory extends Model {
                         }));
                     }
                 }else{
-                    rows.push(line);
+                    rows.push(Object.assign({}, line));
                 }
             }
         }else{
             rows = all_lines;
         }
-
+        //đã tách combo thành các thành phần.
         if (opts.combine_line){
             let lines = {};
             for(let line of rows){
@@ -2560,8 +2593,22 @@ class WhInventory extends Model {
             }
             rows = Object.values(lines);
         }
+
+        let org_lines = rows;
+        if (opts.expand_combo && opts.combine_line){
+            let _lines = {};
+            for(let line of all_lines){
+                delete line.id;
+                add(_lines, line);
+            }
+            org_lines = Object.values(_lines);
+        }
+
         return {
-            rows
+            rows,
+            org_lines,
+            total_weight,
+            inventories
         }
     }
 

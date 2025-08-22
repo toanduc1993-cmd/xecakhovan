@@ -55,11 +55,17 @@ async function addQR(ws, cell, text, opts={}) {
 }
 async function print(model, data, prepare) {
     let definitions = model.definition;
-    definitions.sort((a, b) => {
-        if (a.cols && !b.cols) return 1;
-        if (b.cols && !a.cols) return -1;
-        return 0;
-    })
+    //sắp xếp để in các mục không phải là mảng trước.
+    //tuy nhiên, trong 1 số trường hợp thì lại phải in theo đúng thứ tự.
+    if (model.read_options && model.read_options.no_sort){
+
+    }else{
+        definitions.sort((a, b) => {
+            if (a.cols && !b.cols) return 1;
+            if (b.cols && !a.cols) return -1;
+            return 0;
+        })
+    }
     let wb = model.workbook ? model.workbook : new Cell.Workbook(model.template);
     let ws = wb.getWorksheets().get(model.sheet);
     let cells = ws.getCells();
