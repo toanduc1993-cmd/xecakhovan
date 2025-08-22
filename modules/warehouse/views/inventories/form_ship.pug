@@ -578,7 +578,7 @@ block script
             return prev + item.product_weight * quantity;
           }, 0);
           return this.model.lines_readonly.reduce((prev, item) => {
-            return prev + item.product_weight * item.quantity;
+            return prev + item.product_weight * item.qty_base;
           }, c)
         }
       },
