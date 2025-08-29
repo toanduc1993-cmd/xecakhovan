@@ -45,6 +45,15 @@ class SaleOrderReturn extends Model {
         this.fields.status.options = this.statuses();
     }
 
+    /**
+     * Cập nhật customer sau khi thêm trường.
+     * update sale_order_return set customer = o.customer from (select customer, id from sale_order) as o where o.id = sale_order_return.order_id;
+     */
+
+    /**
+     * 
+     * @returns 
+     */
     permissions() {
         return {
             read: auth.VIEW_ORDER.id,
