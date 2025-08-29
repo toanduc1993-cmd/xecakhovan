@@ -38,6 +38,7 @@ class SaleOrderReturn extends Model {
             to_inv: { datatype: DATATYPES.INTEGER, label: 'Yêu cầu nhập kho', default: 0 },
             inventory: { datatype: DATATYPES.INTEGER, label: 'Phiếu xuất kho', required },
             discount: { datatype: DATATYPES.FLOAT, label: 'Giá trị KM', default: 0},
+            customer: {datatype: DATATYPES.INTEGER, label: "Khách hàng", relationship: {model: 'wh.customer'}},
             effective_date: {datatype: DATATYPES.TIMESTAMPTZ, label: "Ngày trả hàng", required, default: "'1970-01-01'"},
         }, db);
         this.status = status;
@@ -197,18 +198,6 @@ class SaleOrderReturn extends Model {
         data.amount = core.utils.round(data.amount, 2);
         data.paid = core.utils.round(data.paid, 2);
 
-        let temps = await Line.search([['order_id', '=', data.order_id], ['inventory', '=', data.inventory], ['o.status', '<>', 2]],
-        {
-            fields: ['sale_order_return_line.*', 'o.status'],
-            joins: [
-              {to: 'sale.order.return', by: 'order_return_id', as: 'o'},
-            ],
-        });
-
-        //lấy dòng đã xuất kho hoặc đã nhận
-        //dùng để tính tổng số lượng sản phẩm có thể trả.
-        const inv_lines = await InvLine.search([['inventory', '=', data.inventory], ['status', 'IN', [2,3]]]);
-
         //TODO
         //hiện đã thêm trường inventory_line_id vào trong dòng trả hàng để
         //biết chính xác trả cho dòng nào trong phiếu xuất.
@@ -229,6 +218,17 @@ class SaleOrderReturn extends Model {
                 //dot not allow to edit
                 throw new Error("cannot edit");
             }
+            let temps = await Line.search([['order_id', '=', data.order_id], ['inventory', '=', data.inventory], ['o.status', '<>', 2]],
+            {
+                fields: ['sale_order_return_line.*', 'o.status'],
+                joins: [
+                {to: 'sale.order.return', by: 'order_return_id', as: 'o'},
+                ],
+            });
+
+            //lấy dòng đã xuất kho hoặc đã nhận
+            //dùng để tính tổng số lượng sản phẩm có thể trả.
+            const inv_lines = await InvLine.search([['inventory', '=', data.inventory], ['status', 'IN', [2,3]]]);
             let returned = {}, returning = {};
             for(let row of temps){
                 let key = `${row.product}-${row.price}`;
@@ -277,6 +277,7 @@ class SaleOrderReturn extends Model {
 
             let _client = await this.pool.connect();
             const sale_order = await Order.findById(data.order_id);
+            data.customer = sale_order.customer;
             try {
                 //start transaction
                 await _client.query("BEGIN");
