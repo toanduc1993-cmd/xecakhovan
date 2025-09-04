@@ -1819,6 +1819,10 @@ class WhInventory extends Model {
 
         for (let line of lines) {
             const product = await Product.findById(line.product);
+            let unit = await Product.check_unit(line.product, line.unit);
+            if (!unit){
+                throw new Error(`Sản phẩm ${product.code}.${product.name} chọn sai đơn vị tính`);
+            }
             if(data.operation == this.operations.SHIP.id){
                 if(!product.inv_issuable){
                     throw new Error(`Sản phẩm ${product.code}.${product.name} không được phép xuất kho`);

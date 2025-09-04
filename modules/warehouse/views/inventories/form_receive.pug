@@ -196,7 +196,7 @@ block main
                           span#basic-addon2.input-group-text
                             i.la.la-search
                     td.editable(v-if="editable")
-                      model-search(model="product", v-model="item.product", label="display_name", @change="product_change")
+                      model-search(model="product", v-model="item.product", label="display_name", @change="product_change($event, item)")
                     td.editable(v-if="editable")
                       cleave(numeral="true", v-model.number="item.quantity", :readonly="!editable")
                     td(v-if="!editable") 
@@ -912,18 +912,10 @@ block script
           copy.selected = false;
           this.model.lines.push(copy);
         },
-        product_change(product){
-          //dont know what line changed :(
-          for(var l of this.model.lines){
-            if (l.product == product.id && !l.unit){
-              l.unit = product.default_uom;
-            }
-            if (l.product == product.id){
-              l.product_code = product.code;
-              l.price = product.default_uom_price || product.list_price;
-              //l.base_unit = product.base_unit;
-            }
-          }
+        product_change(product, l){
+          l.unit = product.default_uom;
+          l.product_code = product.code;
+          l.price = product.default_uom_price || product.list_price;
         },
         _line_status(l){
           if (this.line_status[l.status]){

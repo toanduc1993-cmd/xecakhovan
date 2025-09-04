@@ -209,7 +209,7 @@ block main
                             i.la.la-search
                     td(v-if ="model.meta.has_packing_code") {{item.meta.packing_code}}                                               
                     td.editable(v-if="editable")
-                      model-search(model="product", v-model="item.product", label="display_name", @change="product_change")
+                      model-search(model="product", v-model="item.product", label="display_name", @change="product_change($event, item)")
                     td.editable(v-if="editable")
                       cleave(numeral="true", v-model.number="item.quantity", :readonly="!editable")
                     td(v-if="!editable")
@@ -1014,20 +1014,11 @@ block script
             line.receive_date = selected.receive_date;
           }
         },
-        product_change(product){
-          //dont know what line changed :(
-          for(var l of this.model.lines){
-            if (l.product == product.id){
-              l.product_code = product.code;
-              if (!l.unit){
-                l.unit = product.default_uom;
-              }
-              l.product_weight = product.weight;
-              if (!l.price){
-                l.price = product.default_uom_price || product.list_price;
-              }
-            }
-          }
+        product_change(product, l){
+          l.product_code = product.code;
+          l.unit = product.default_uom;
+          l.product_weight = product.weight;
+          l.price = product.default_uom_price || product.list_price;
           this._check_availability([product.id]);
         },
         _line_status(l){
