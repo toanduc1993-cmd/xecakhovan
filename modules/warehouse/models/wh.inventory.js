@@ -708,6 +708,9 @@ class WhInventory extends Model {
                     if (_current.status == this.line_status.PROPOSAL.id){
                         //Cần phải cập nhật updated_at của các dòng nhập vào
                         //để đảm bảo tính tồn đầu chuẩn.
+                        //TODO: Hiện tại, nếu tạm giữ mà không chọn ngày xuất và đến đây chọn lại ngày
+                        //xuất thì do ở đây không kiểm tra ngày nhập nên có thể xuất trước khi nhập.
+                        //cân nhắc việc check thêm ở đây.
                         await this.lines().write({
                             id: line.id, 
                             status: this.line_status.SHIPPED.id,
