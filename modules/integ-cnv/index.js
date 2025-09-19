@@ -78,6 +78,7 @@ root.router.get("/:id/oauth", async function(req, res, next){
 });
 root.router.get("/:id/webhook", async function(req, res, next){
     try {
+        req.core.logger.info({body: req.body, query: req.query}, 'cnv webhook');
         res.send(req.query['hub.challenge']);
     } catch (error) {
         req.core.logger.error({stack: error.stack, category: 'integ-cnv.error'}, error.message);
@@ -86,6 +87,7 @@ root.router.get("/:id/webhook", async function(req, res, next){
 })
 root.router.post("/:id/webhook", async function(req, res, next){
     try {
+        req.core.logger.info({body: req.body}, 'cnv webhook');
         const ServiceProvider = req.db.getModel('sys.service.provider');
         const client = await ServiceProvider.get_provider(req.params.id);
         if (client.check_webhook(req.body)){
