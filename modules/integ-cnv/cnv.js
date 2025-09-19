@@ -36,6 +36,7 @@ class CnvClient extends BaseProvider {
             config.headers['Authorization'] = 'TOKEN ' + self._access_token;
             return config;
         });
+        this.refresh_token();
         setInterval(this.refresh_token, 24*3600*1000);
     }
     static get_config() {
