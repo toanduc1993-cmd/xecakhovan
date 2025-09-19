@@ -333,15 +333,4 @@ class CnvClient extends BaseProvider {
     }
 }
 
-let test = new CnvClient({
-    logger: {},
-    baseURL: "https://apis.cnvloyalty.com",
-    appId: "309d64bbeee745359751d93b01b4ca16",
-    appSecret: "fadb9f654a0e40449473180d8ca959ee",
-    redirectUrl: "http://localhost",
-    refreshToken: "68cccb07a30b9ad1e1c8b951"
-});
-
-console.log(test.get_login_url())
-
 module.exports = CnvClient;
