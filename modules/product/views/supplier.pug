@@ -101,9 +101,18 @@ block main
           .col-10
             input.form-control(type='text', v-model="fdialog.form.email")
         .form-group.row
-          label.col-2.col-form-label Mã số thuể
+          label.col-2.col-form-label Mã số thuế
           .col-10
             input.form-control(type='text', v-model="fdialog.form.tax_id")
+        .form-group.row
+          label.col-2.col-form-label Người đại diện
+          .col-10
+            input.form-control(type='text', v-model="fdialog.form.representative_name")
+        .form-group.row
+          label.col-2.col-form-label Chức vụ người đại diện
+          .col-10
+            input.form-control(type='text', v-model="fdialog.form.representative_title")
+        
         .form-group.row
           label.col-2.col-form-label Số điện thoại 
           .col-10
@@ -112,6 +121,10 @@ block main
           label.col-2.col-form-label Địa chỉ 
           .col-10
             address-input(v-model="fdialog.form.address")
+        .form-group.row
+          label.col-2.col-form-label Điều kiện thanh toán
+          .col-10
+            textarea.form-control(type='text', v-model="fdialog.form.payment_terms")
         .form-group.row
           label.col-2.col-form-label Tên ngân hàng 
           .col-10

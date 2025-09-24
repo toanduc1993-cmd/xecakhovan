@@ -19,6 +19,9 @@ class Supplier extends Model {
             bank_account_name: {datatype: DATATYPES.STRING, label: 'Tên tài khoản'},
             bank_account_bank: {datatype: DATATYPES.STRING, label: 'Ngân hàng'},
             bank_account_branch: {datatype: DATATYPES.STRING, label: 'Chi nhánh'},
+            representative_name: {datatype: DATATYPES.STRING, label: 'Người đại diện'},
+            representative_title: {datatype: DATATYPES.STRING, label: 'Chức vụ người đại diện'},
+            payment_terms: {datatype: DATATYPES.TEXT, label: 'Điều kiện thanh toán'},
         }, db);
         this._query_search_fields = ['name', 'code', 'fullname'];
     }
