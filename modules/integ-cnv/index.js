@@ -90,7 +90,7 @@ root.router.post("/:id/webhook", async function(req, res, next){
         req.core.logger.info({body: req.body}, 'cnv webhook');
         const ServiceProvider = req.db.getModel('sys.service.provider');
         const client = await ServiceProvider.get_provider(req.params.id);
-        if (client.check_webhook(req.body)){
+        if (client.check_webhook(req.body, req)){
             const Order = req.db.getModel('cnv.sale.order');
             await Order.handle_webhook(req.body, client);
         }

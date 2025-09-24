@@ -65,15 +65,10 @@ class CNVSaleOrder extends Model {
     }
     async handle_webhook(data, provider){
         if (data.event == 'orderUpdate'){
-            if (data.data.status == 'Confirmed'){
-                const orders = await provider.get_orders({id: data.data.orderId});
+            if (data.data.status == 'PROCESSING'){
+                const orders = await provider.get_orders({id: data.id});
                 const order = orders.orders[data.data.orderId];
                 return this.create(order, provider);
-            }else if (data.data.status == 'Canceled'){
-                const norder = await this.findById(data.data.orderId);
-                const Order = this.db.getModel('sale.order');
-                await Order._might_set_status(norder.lilog_id, Order.STATUS.CANCELED, 'Hủy từ cnv');
-                return true;
             }
         }
     }

@@ -292,8 +292,8 @@ class CnvClient extends BaseProvider {
         return res.data;
     }
 
-    check_webhook(data){
-        return data.webhooksVerifyToken == this.opts.webhookToken;
+    check_webhook(data, req){
+        return req.headers && req.headers['authorization'] == this.opts.webhookToken;
     }
 
     to_nhanh_status(status) {
