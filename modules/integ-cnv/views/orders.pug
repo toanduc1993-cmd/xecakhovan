@@ -9,7 +9,6 @@ block subheader
       search-box(model=modelId, v-model="domains", daterange="created_at")
     .kt-subheader__toolbar
       .kt-subheader__wrapper
-        button.btn.btn-success(@click="pull_orders") Pull Đơn hàng
         .dropdown.dropdown-inline()
           a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
             | Actions
@@ -40,7 +39,7 @@ block main
                           label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                             input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
                             span
-                        th(is="sorting-cell", title="Mã NhanhVN", field="id", @sorting="data.sort")
+                        th(is="sorting-cell", title="Mã CNV", field="id", @sorting="data.sort")
                         th Mã lilog
                         th(is="sorting-cell", title="Ngày tạo", field="created_at", @sorting="data.sort")
                         th
