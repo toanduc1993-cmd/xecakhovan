@@ -92,7 +92,8 @@ root.router.post("/:id/webhook", async function(req, res, next){
         const client = await ServiceProvider.get_provider(req.params.id);
         if (client.check_webhook(req.body, req)){
             const Order = req.db.getModel('cnv.sale.order');
-            await Order.handle_webhook(req.body, client);
+            let rs = await Order.handle_webhook(req.body, client);
+            return res.json(rs);
         }
         res.send("OK")
     } catch (error) {
