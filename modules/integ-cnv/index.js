@@ -23,16 +23,16 @@ root.install = async function(db){
         //{id: 'product.supplier.seq',name: 'Nhà cung cấp',module: 'product',category: Enum.categories.SEQUENCE,evalue: 'product.supplier.seq',description: "ID sequence NCC"},
     ]
     const settings = [
-        {id: 'integ.cnv.default_category', name: 'CNV Danh mục mặc định', description: '', category: 'integ.cnv', module: 'integ-nhanhvn',datatype:'number', _value: '1'},
-        {id: 'integ.cnv.default_manufacturer', name: 'CNV NSX mặc định', description: '', category: 'integ.cnv', module: 'integ-nhanhvn',datatype:'number', _value: '1'},
-        {id: 'integ.cnv.default_sale_price', name: 'CNV Bảng giá mặc định', description: '', category: 'integ.cnv', module: 'integ-nhanhvn',datatype:'number', _value: '1'},
-        {id: 'integ.cnv.default_owner', name: 'CNV Chủ hàng mặc định', description: '', category: 'integ.cnv', module: 'integ-nhanhvn',datatype:'number', _value: '1'},
-        {id: 'integ.cnv.default_customer', name: 'CNV Khách hàng mặc định', description: '', category: 'integ.cnv', module: 'integ-nhanhvn',datatype:'number', _value: '1'},
-        {id: 'integ.cnv.default_address', name: 'CNV Địa chỉ mặc định', description: '', category: 'integ.cnv', module: 'integ-nhanhvn',datatype:'number', _value: '1'},
-        {id: 'integ.cnv.default_warehouse', name: 'CNV kho xuất mặc định', description: '', category: 'integ.cnv', module: 'integ-nhanhvn',datatype:'number', _value: '1'},
-        {id: 'integ.cnv.disable_promotion', name: 'Không dùng CTKM của Lilog', description: '', category: 'integ.cnv', module: 'integ-nhanhvn',datatype:'string', _value: 'false'},
-        {id: 'integ.cnv.client', name: 'CNV Client', description: '', category: 'integ.cnv', module: 'integ-nhanhvn',datatype:'string', _value: 'nhanhvn'},
-        {id: 'integ.cnv.inventory_warehouse', name: 'CNV Warehouses', description: 'Danh sách kho lấy số tồn', category: 'integ.cnv', module: 'integ-nhanhvn',datatype:'array_int', _value: '1'},
+        {id: 'integ.cnv.default_category', name: 'CNV Danh mục mặc định', description: '', category: 'integ.cnv', module: root.id,datatype:'number', _value: '1'},
+        {id: 'integ.cnv.default_manufacturer', name: 'CNV NSX mặc định', description: '', category: 'integ.cnv', module: root.id,datatype:'number', _value: '1'},
+        {id: 'integ.cnv.default_sale_price', name: 'CNV Bảng giá mặc định', description: '', category: 'integ.cnv', module: root.id,datatype:'number', _value: '1'},
+        {id: 'integ.cnv.default_owner', name: 'CNV Chủ hàng mặc định', description: '', category: 'integ.cnv', module: root.id,datatype:'number', _value: '1'},
+        {id: 'integ.cnv.default_customer', name: 'CNV Khách hàng mặc định', description: '', category: 'integ.cnv', module: root.id,datatype:'number', _value: '1'},
+        {id: 'integ.cnv.default_address', name: 'CNV Địa chỉ mặc định', description: '', category: 'integ.cnv', module: root.id,datatype:'number', _value: '1'},
+        {id: 'integ.cnv.default_warehouse', name: 'CNV kho xuất mặc định', description: '', category: 'integ.cnv', module: root.id,datatype:'number', _value: '1'},
+        {id: 'integ.cnv.disable_promotion', name: 'Không dùng CTKM của Lilog', description: '', category: 'integ.cnv', module: root.id,datatype:'string', _value: 'false'},
+        {id: 'integ.cnv.client', name: 'CNV Client', description: '', category: 'integ.cnv', module: root.id,datatype:'string', _value: 'cnv'},
+        {id: 'integ.cnv.inventory_warehouse', name: 'CNV Warehouses', description: 'Danh sách kho lấy số tồn', category: 'integ.cnv', module: root.id,datatype:'array_int', _value: '1'},
     ]
     for(let setting of settings){
         await Setting.write(setting, {write_only: true});
