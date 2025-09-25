@@ -105,7 +105,6 @@ const root = {
                 throw error;
             } finally{
             }
-            db.app.logger.info(job.data, 'CNV order updated');
             return true;
         });
         ProductQueue.process(2, async (job) => {
@@ -138,10 +137,9 @@ const root = {
                 //không thể tìm theo mã sản phẩm được.
                 let res = await client.update_product(nproduct);
                 if (!nproduct.cnv_id){
-                    console.log(res);
-                    // nproduct.cnv_id = res.ids[nproduct.sku];
-                    // nproduct.cnv_variant_id = 0;
-                    // await NProduct.write(nproduct);
+                    nproduct.cnv_id = res.product.id;
+                    nproduct.cnv_variant_id = res.product.variants[0].id;
+                    await NProduct.write(nproduct);
                 }
                 return true;
             } catch (error) {

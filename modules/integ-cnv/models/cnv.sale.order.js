@@ -26,49 +26,28 @@ class CNVSaleOrder extends Model {
 
     async get_customer(order, provider){
         const Customer = this.db.getModel('wh.customer');
-        let customer = await Customer.first([['contact_number', '=', order.customerMobile]]);
+        let customer = await Customer.first([['contact_number', '=', order.customer.phone]]);
         if (!customer){
+            let addr = order.customer.addresses.find(a => a.default) || order.customer.addresses[0] || {};
             customer = {
-                contact_number: order.customerMobile,
-                name: order.customerName,
-                email: order.customerEmail,
-                address_raw: `${order.customerAddress}, ${order.customerWard}, ${order.customerDistrict}, ${order.customerCity}`,
-                notes: `CNV#${order.customerId}`
+                contact_number: order.customer.phone,
+                name: `${order.customer.last_name} ${order.customer.first_name}`,
+                email: '',
+                address_raw: `${addr.address1}, ${addr.ward_name}, ${addr.district_name}, ${addr.province_name}`,
+                notes: `CNV#${order.customer.id}`
             }
             let c = await Customer.write(customer)
             customer.id = c.id;
-        }
-        if (provider){
-            //lấy full thông tin khách hàng để gắn nhóm.
-            let res = await provider.get_customers({id: order.customerId});
-            let cnv_customer = res.customers[order.customerId];
-            if (cnv_customer){
-                customer.group = cnv_customer.group;
-                const CustomerGroup = this.db.getModel('sale.customer.group');
-                const group  = await CustomerGroup.first([['name', '=', cnv_customer.group]]);
-                if (group){
-                    const GroupMember = this.db.getModel('sale.customer.group.member');
-                    const exist = GroupMember.first([
-                        ['customer', '=', customer.id],
-                        ['customer_group', '=', group.id]
-                    ]);
-                    if (!exist){
-                        await GroupMember.write({
-                            customer: customer.id,
-                            customer_group: group.id,
-                        }).catch(e => {});
-                    }
-                }
-            }
         }
         return customer;
     }
     async handle_webhook(data, provider){
         if (data.event == 'orderUpdate'){
-            if (data.data.status == 'PROCESSING'){
-                const orders = await provider.get_orders({id: data.id});
-                const order = orders.orders[data.data.orderId];
-                return this.create(order, provider);
+            if (data.status == 'PROCESSING'){
+                console.log(data);
+                const order = await provider.get_order(data.id);
+                console.log(order);
+                return this.create(order.order, provider);
             }
         }
     }
@@ -103,7 +82,10 @@ class CNVSaleOrder extends Model {
      * hàm này sẽ tạo đơn bán.
      */
     async create(order, provider) {
-        if (order.statusCode != 'Confirmed'){
+        if (order.confirmed_status != 'confirmed'){
+            return false;
+        }
+        if (order.cancelled_status != 'uncancelled'){
             return false;
         }
 
@@ -115,7 +97,6 @@ class CNVSaleOrder extends Model {
         let config = await Setting.read_to_object('integ.cnv');
         const default_owner = config['integ.cnv.default_owner'];
         const sale_price_id = config['integ.cnv.default_sale_price'];
-        const default_customer = config['integ.cnv.default_customer'];
 
         this.log.debug({
             order
@@ -129,18 +110,18 @@ class CNVSaleOrder extends Model {
             }
         }
         let lines = [];
-        for (let line of order.products) {
-            let nproduct = await NProduct.first([['sku', '=', line.productCode]]);
+        for (let line of order.line_items) {
+            let nproduct = await NProduct.first([['sku', '=', line.sku]]);
             if (!nproduct) {
-                throw new ApiError("Product not found: " + line.productCode);
+                throw new ApiError("Product not found: " + line.sku);
             }
             lines.push({
                 product: nproduct.product,
                 quantity: parseFloat(line.quantity),
                 price: parseFloat(line.price),
-                discount: line.discount,
+                discount: line.total_discount,
                 discount_rate: 0,
-                vat: line.vat,
+                vat: 0,
                 issued: 0,
                 unit: nproduct.unit,
                 promotion_status: 0,
@@ -152,15 +133,16 @@ class CNVSaleOrder extends Model {
         //tim dia chi.
         //map dia chi cua cnv sang dia chi cua lilog.
         const MapAddress = this.db.getModel('cnv.location');
-        const map = await MapAddress.findById(order.shipToWardLocationId);
-        const lilog_address = await Address.find_or_create({ ward_id: map.lilog_entity_id, line1: order.customerAddress });
+        //const map = await MapAddress.findById(order.shipToWardLocationId);
+        //const lilog_address = await Address.find_or_create({ ward_id: map.lilog_entity_id, line1: order.customerAddress });
+        const lilog_address = {id: 1};
 
         const receivables = [];
-        if (order.customerShipFee > 0) {
+        if (order.shipment_fee > 0) {
             receivables.push({
                 "category": "THK00001",
                 "reason": "Phí vận chuyển",
-                "amount": order.customerShipFee
+                "amount": order.shipment_fee
             })
         }
 
@@ -176,25 +158,25 @@ class CNVSaleOrder extends Model {
             discount: 0,
             discount_rate: 0,
 
-            billing_name: customer.billing_name || order.customerName,
+            billing_name: customer.billing_name || `${order.customer.first_name} ${order.customer.last_name}`,
             billing_address: lilog_address.id,
-            billing_notes: order.description,
+            billing_notes: '',
 
-            shipping_name: order.customerName,
+            shipping_name: `${order.shipping_address.first_name || order.customer.first_name} ${order.shipping_address.last_name || order.customer.last_name}`,
             shipping_address: lilog_address.id,
-            shipping_notes: order.description,
-            shipping_mobile: order.customerMobile,
+            shipping_notes: `${order.shipping_address.address1} ${order.shipping_address.ward_name} ${order.shipping_address.district_name} ${order.shipping_address.province_name}`,
+            shipping_mobile: order.shipping_address.phone || order.customer.phone,
 
             sale_price: sale_price_id,
             created_by: 'cnv',
             owner: default_owner,
-            notes: `CNV#${order.id} ${customer.group || ''}`,
+            notes: `CNV#${order.id}\n${order.note}`,
             received: 0,
             cod_amount: 0,
             promotion_status: 0,
             meta: {
                 cnv_order_code: order.id,
-                customer_group: customer.group,
+                //customer_group: customer.group,
             },
             receivables,
             lines

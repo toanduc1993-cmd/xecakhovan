@@ -20,7 +20,7 @@ class CnvClient extends BaseProvider {
         }, opts);
         this._logger = opts.logger;
         this._login_req = null;
-        this._access_token = null;
+        this._access_token = this.opts.accessToken;
         this._expires = 0;
         let self = this;
         this._api = axios.create({
@@ -29,7 +29,7 @@ class CnvClient extends BaseProvider {
             validateStatus: function (status) {
                 //status 4xx là lỗi, không thành công
                 //2xx là thành công, theo tài liệu thì chỉ có 200.
-                return (status >= 200 && status < 300) || (status >= 400 && status < 500);
+                return (status >= 200 && status < 300);
             },
         });
         this._api.interceptors.request.use(function(config){
@@ -127,11 +127,38 @@ class CnvClient extends BaseProvider {
 
     async _put(url, params, context = {}) {
         try {
-            this._logger.info(Object.assign({}, context.logs, params), "request " + this.id, url);
+            this._logger.info(Object.assign({}, context.logs, params), "request " + this.id);
             let res = await this._api.put(url, params, {});
             this._logger.info(Object.assign({params}, context.logs, res.data), this.id + " response");
             return res.data;
         } catch (res) {
+            if (!res.response || !res.response.data) {
+                let error = new Error(this.id + ' does not response');
+                error.request_body = params;
+                error.response = {
+                    message: res.message,
+                    url,
+                }
+                throw error;
+            }
+            this._logger.error(res.response.data, this.id + " error");
+            let message = res.message;
+            let err = new Error(message);
+            err.response = res.response.data;
+            err.request_body = params;
+            throw err;
+        }
+    }
+
+    async _get(url, params, context = {}) {
+        try {
+            this._logger.info(Object.assign({url}, context.logs, params), "request " + this.id);
+            let res = await this._api.get(url, {params});
+            this._logger.info(Object.assign({params}, context.logs, res.data), this.id + " response");
+            return res.data;
+        } catch (res) {
+            console.log(this._access_token);
+            console.log(res);
             if (!res.response || !res.response.data) {
                 let error = new Error(this.id + ' does not response');
                 error.request_body = params;
@@ -157,88 +184,74 @@ class CnvClient extends BaseProvider {
                     "id": product.cnv_id,
                     "title": product.name,
                     "body_html": "",
-                    "handle": "",
-                    "product_type": "",
-                    "vendor": "",
-                    "published_scope": "",
-                    "template_suffix": "",
+                    "published_at": "2025-09-25T04:00:15.122Z",
                     "tags": "",
-                    "options": [],
-                    "variants": [
-                    {
-                        "id": product.cnv_variant_id,
-                        "product_id": product.cnv_id,
-                        "image_id": 0,
-                        "title": product.name,
-                        "option1": "",
-                        "option2": "",
-                        "option3": "",
-                        "sku": product.sku,
-                        "barcode": "",
-                        "price": product.price,
-                        "compare_at_price": 0,
-                        "position": 0,
-                        "inventory_management": "",
-                        "inventory_policy": "",
-                        "inventory_quantity": 0,
-                        "old_inventory_quantity": 0,
-                        "fulfillment_service": "",
-                        "requires_shipping": true,
-                        "weight": product.ship_weight / 1000,
-                        "weight_unit": "kg",
-                        "grams": product.ship_weight,
-                    }
+                    "options": [
+                        {
+                            "name": "string",
+                            "position": 0,
+                            "product_id": product.cnv_id
+                        }
                     ],
-                    "images": [],
-                    "metafields": []
+                    "variants": [
+                        {
+                            "id": product.cnv_variant_id,
+                            "product_id": product.cnv_id,
+                            "title": product.name,
+                            "option1": product.name,
+                            "sku": product.sku,
+                            "barcode": "",
+                            "price": product.price,
+                            "compare_at_price": 0.0,
+                            "cost_per_item": 0.0,
+                            "inventory_quantity": 0.0,
+                            "requires_shipping": false,
+                            "weight": product.ship_weight / 1000,
+                        }
+                    ],
+                    "images": []
                 }
             }
             const res = await this._put(`products/${product.cnv_id}.json`, payload);
-            return res.data;
+            return res;
         }else{
             let payload = {
                 "product": {
-                    "id": 0,
+                    "id": product.cnv_id,
                     "title": product.name,
                     "body_html": "",
-                    "handle": "",
-                    "product_type": "",
-                    "vendor": "",
-                    "published_scope": "",
-                    "template_suffix": "",
+                    "published_at": "2025-09-25T04:00:15.122Z",
                     "tags": "",
-                    "options": [],
-                    "variants": [
-                    {
-                        "id": 0,
-                        "product_id": 0,
-                        "image_id": 0,
-                        "title": product.name,
-                        "option1": "",
-                        "option2": "",
-                        "option3": "",
-                        "sku": product.sku,
-                        "barcode": "",
-                        "price": product.price,
-                        "compare_at_price": 0,
-                        "position": 0,
-                        "inventory_management": "",
-                        "inventory_policy": "",
-                        "inventory_quantity": 0,
-                        "old_inventory_quantity": 0,
-                        "fulfillment_service": "",
-                        "requires_shipping": true,
-                        "weight": product.ship_weight / 1000,
-                        "weight_unit": "kg",
-                        "grams": product.ship_weight,
-                    }
+                    "options": [
+                        {
+                            "name": "string",
+                            "position": 0,
+                            "product_id": product.cnv_id
+                        }
                     ],
-                    "images": [],
-                    "metafields": []
+                    "variants": [
+                        {
+                            "id": product.cnv_variant_id,
+                            "product_id": product.cnv_id,
+                            "title": product.name,
+                            "option1": product.name,
+                            "sku": product.sku,
+                            "barcode": "",
+                            "price": product.price,
+                            "compare_at_price": 0.0,
+                            "cost_per_item": 0.0,
+                            "inventory_quantity": 0.0,
+                            "requires_shipping": false,
+                            "weight":  product.ship_weight / 1000,
+                            "weight_unit": "kg",
+                            "grams": product.ship_weight
+                        }
+                    ],
+                    "images": []
                 }
             }
             const res = await this._post("products.json", payload);
-            return res.data;
+            return res;
         }
     }
 
@@ -277,55 +290,41 @@ class CnvClient extends BaseProvider {
         return res;
     }
 
-    async get_orders(filter){
-        const res = await this._post("order/index", filter);
-        return res.data;
-    }
-
-    async get_customers(filter){
-        const res = await this._post("customer/search", filter);
-        return res.data;
-    }
-
-    async get_location(params){
-        const res = await this._post('shipping/location', params);
-        return res.data;
+    async get_order(id){
+        return this._get(`orders/${id}.json`);
     }
 
     check_webhook(data, req){
         return req.headers && req.headers['authorization'] == this.opts.webhookToken;
     }
 
-    to_nhanh_status(status) {
+    to_cnv_status(status) {
         //convert status
         const status_map = {
             //50: 'Packed', //sẵn sàng bàn giao
             //60: 'Shipping', //đang giao hàng
-            64: 'Failed', //giao không thành công
-            61: 'Success', //đã giao
-            90: 'Aborted', //Hủy đơn
-            100: 100, //Đã hoàn kho (khi trạng thái đơn trả là đã nhập kho). Đây không phải trạng thái thật của đơn.
+            //64: 'Failed', //giao không thành công
+            61: {"fulfillment_status": "fulfilled"}, //đã giao
+            90: {"cancelled_status": "cancelled"}, //Hủy đơn
+            100: {"fulfillment_status": "restocked"}, //Đã hoàn kho (khi trạng thái đơn trả là đã nhập kho). Đây không phải trạng thái thật của đơn.
         }
         return status_map[status];
     }
     should_update(order) {
-        return !!this.to_nhanh_status(order.status);
+        return !!this.to_cnv_status(order.status);
     }
 
     async update_order_status(order){
-        if (!order.meta || !order.meta.nhanhvn_order_code){
+        if (!order.meta || !order.meta.cnv_order_code){
             return;
         }
-        let status = this.to_nhanh_status(order.status);
+        let status = this.to_cnv_status(order.status);
         if (!status){
             return;
         }
-        let payload = {
-            orderId: order.meta.nhanhvn_order_code,
-            status,
-        }
-        let res = await this._post('order/update', payload);
-        return res;
+        let cnv_order = await this.get_order(order.meta.cnv_order_code);
+        cnv_order.order = Object.assign(cnv_order.order, status);
+        return this._put(`orders/${order.meta.cnv_order_code}.json`, cnv_order);
     }
 
     async test(data) {

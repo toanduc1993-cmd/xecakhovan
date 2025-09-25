@@ -58,7 +58,7 @@ block main
                         th SKU
                         th Trọng số tồn kho
                         th Giá bán
-                        th Published?
+                        th Published? / CNV ID
                         th Cập nhật
                     tbody
                       tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
@@ -72,7 +72,7 @@ block main
                         td(@click="edit(item)").cursor-pointer {{item.sku}}
                         td(@click="edit(item)").cursor-pointer {{item.inventory_weight | number}}
                         td(@click="edit(item)").cursor-pointer {{item.price | number}}
-                        td(@click="edit(item)").cursor-pointer {{item.is_published}}
+                        td(@click="edit(item)").cursor-pointer {{item.is_published}} / {{item.cnv_id}}
                         td(@click="edit(item)").cursor-pointer {{item.updated_at | datetime}}
 
     //- 
