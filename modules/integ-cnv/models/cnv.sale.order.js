@@ -152,8 +152,7 @@ class CNVSaleOrder extends Model {
         if (order.shipping_address.address1){
             ship_address_text = `${order.shipping_address.address1} ${order.shipping_address.ward_name} ${order.shipping_address.district_name} ${order.shipping_address.province_name}`;
         }else{
-            let addr = order.customer.addresses[0];
-            ship_address_text = `${addr.address1} ${addr.ward_name} ${addr.district_name} ${addr.province_name}`;
+            ship_address_text = customer.address_raw;
         }
 
         let lilog_order = await Order.write({
