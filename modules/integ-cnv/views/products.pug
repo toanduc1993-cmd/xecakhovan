@@ -55,7 +55,6 @@ block main
                         th Tên sản phẩm
                         th Đơn vị tính
                         th SKU
-                        th Trọng số tồn kho
                         th Giá bán
                         th Published? / CNV ID
                         th Cập nhật
@@ -69,7 +68,6 @@ block main
                         td(@click="edit(item)").cursor-pointer {{item.product_name}} / {{item.name}}
                         td(@click="edit(item)").cursor-pointer {{item.unit_display_name}}
                         td(@click="edit(item)").cursor-pointer {{item.sku}}
-                        td(@click="edit(item)").cursor-pointer {{item.inventory_weight | number}}
                         td(@click="edit(item)").cursor-pointer {{item.price | number}}
                         td(@click="edit(item)").cursor-pointer {{item.is_published}} / {{item.cnv_id}}
                         td(@click="edit(item)").cursor-pointer {{item.updated_at | datetime}}
@@ -98,9 +96,6 @@ block main
             .form-group
               label Giá bán
               cleave.form-control(numeral="true", vnstyle="true", v-model.number="modal.form.price").text-right
-            .form-group
-              label Trọng số tồn kho
-              cleave.form-control(numeral="true", vnstyle="true", v-model.number="modal.form.inventory_weight").text-right
             .form-group
               div
                 label.kt-checkbox.kt-checkbox--brand
