@@ -42,13 +42,9 @@ class CNVSaleOrder extends Model {
         return customer;
     }
     async handle_webhook(data, provider){
-        if (data.event == 'orderUpdate'){
-            if (data.status == 'PROCESSING'){
-                console.log(data);
-                const order = await provider.get_order(data.id);
-                console.log(order);
-                return this.create(order.order, provider);
-            }
+        if (data.status == 'PROCESSING' && (data.event == 'orderUpdate' || data.event == 'orderCreate')){
+            const order = await provider.get_order(data.id);
+            return this.create(order.order, provider);
         }
     }
 
@@ -176,7 +172,7 @@ class CNVSaleOrder extends Model {
             sale_price: sale_price_id,
             created_by: 'cnv',
             owner: default_owner,
-            notes: `CNV#${order.id}\n${order.note}`,
+            notes: `CNV#${order.name}\n${order.note}`,
             received: 0,
             cod_amount: 0,
             promotion_status: 0,
