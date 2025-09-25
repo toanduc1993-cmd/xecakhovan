@@ -131,7 +131,7 @@ class CNVSaleOrder extends Model {
             })
         }
         //tim dia chi.
-        //map dia chi cua cnv sang dia chi cua lilog.
+        //CNV đang dùng địa chỉ 3 cấp. Không thể map vào địa chỉ lilog được.
         const MapAddress = this.db.getModel('cnv.location');
         //const map = await MapAddress.findById(order.shipToWardLocationId);
         //const lilog_address = await Address.find_or_create({ ward_id: map.lilog_entity_id, line1: order.customerAddress });
@@ -148,6 +148,12 @@ class CNVSaleOrder extends Model {
 
         //Tim khach hang bằng sdt
         const customer = await this.get_customer(order, provider);
+        let ship_address_text = '';
+        if (order.shipping_address.address1){
+            ship_address_text = `${order.shipping_address.address1} ${order.shipping_address.ward_name} ${order.shipping_address.district_name} ${order.shipping_address.province_name}`;
+        }else{
+            ship_address_text = `${order.customer.address1} ${order.customer.ward_name} ${order.customer.district_name} ${order.customer.province_name}`;
+        }
 
         let lilog_order = await Order.write({
             _skip_promotion: config['integ.cnv.disable_promotion'] == 'true',
@@ -159,12 +165,12 @@ class CNVSaleOrder extends Model {
             discount_rate: 0,
 
             billing_name: customer.billing_name || `${order.customer.first_name} ${order.customer.last_name}`,
-            billing_address: lilog_address.id,
+            //billing_address: lilog_address.id,
             billing_notes: '',
 
             shipping_name: `${order.shipping_address.first_name || order.customer.first_name} ${order.shipping_address.last_name || order.customer.last_name}`,
-            shipping_address: lilog_address.id,
-            shipping_notes: `${order.shipping_address.address1} ${order.shipping_address.ward_name} ${order.shipping_address.district_name} ${order.shipping_address.province_name}`,
+            //shipping_address: lilog_address.id,
+            shipping_notes: ship_address_text,
             shipping_mobile: order.shipping_address.phone || order.customer.phone,
 
             sale_price: sale_price_id,
