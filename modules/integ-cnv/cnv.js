@@ -253,41 +253,6 @@ class CnvClient extends BaseProvider {
         }
     }
 
-    async create_order(order){
-        //Có thể sẽ cần phải mapping lại tên tỉnh, huyện cho khớp với api của NhanhVN.
-        let delivery_date = moment(order.expected_delivery);
-        let payload = {
-            "id": `${this.opts.orderIdPrefix || ''}${order.id}`,
-            "customerName": order.shipping_name,
-            "customerMobile": order.shipping_mobile,
-            "customerAddress": order.address.line1,
-            "customerCityName": order.address.province,
-            "customerDistrictName": order.address.district,
-            moneyDiscount: order.discount,
-            //saleId
-            //customerEmail
-            //customerWardLocationName
-            //paymentMethod Các giá trị có thể là: COD //Thanh toán tại nhà Store // Thanh toán tại cửa hàng Gateway // Thanh toán qua cổng thanh toán Online // thanh toán Online
-            deliveryDate: delivery_date.isValid() ? delivery_date.format('YYYY-MM-DD') : undefined, //Ngày giao hàng của đơn hàng này, định dạng yyyy-mm-dd
-            status: 'Confirmed',
-            description: order.notes,
-            trafficSource: order.source || 'utm_lilog',
-            productList: order.lines.map(line => {
-                return {
-                    id: line.product,
-                    idNhanh: line.nId,
-                    quantity: line.nQuantity,
-                    name: line.product_name,
-                    code: line.product_code,
-                    type: 'Product',
-                    price: line.price,
-                }
-            }),
-        }
-        const res = await this._post("order/add", payload);
-        return res;
-    }
-
     async get_order(id){
         let rs = await this._get(`orders/${id}.json`);
         if (this.opts.ownerMaps && this.opts.ownerMaps[rs.order.location_id]){
