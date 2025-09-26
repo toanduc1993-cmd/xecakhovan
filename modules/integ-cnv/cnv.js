@@ -14,8 +14,6 @@ class CnvClient extends BaseProvider {
             appSecret: "",
             redirectUrl: "",
             accessToken: "",
-            businessId: "",
-            syncVAT: false,
             timeout: 3 * 60 * 1000, //3 minutes
         }, opts);
         this._logger = opts.logger;
@@ -27,8 +25,6 @@ class CnvClient extends BaseProvider {
             baseURL: this.opts.baseURL,
             timeout: this.opts.timeout,
             validateStatus: function (status) {
-                //status 4xx là lỗi, không thành công
-                //2xx là thành công, theo tài liệu thì chỉ có 200.
                 return (status >= 200 && status < 300);
             },
         });
@@ -47,9 +43,11 @@ class CnvClient extends BaseProvider {
                 baseURL: "https://apis.cnvloyalty.com",
                 appId: "",
                 appSecret: "",
-                redirectUrl: "",
-                syncVAT: false,
-                version: "2.0"
+                redirectUrl: "/integration/cnv/cnv/oauth",
+                refreshToken: "",
+                accessToken: "",
+                webhookToken: "",
+                ownerMaps: {}
             }
         }
     }
@@ -291,7 +289,11 @@ class CnvClient extends BaseProvider {
     }
 
     async get_order(id){
-        return this._get(`orders/${id}.json`);
+        let rs = await this._get(`orders/${id}.json`);
+        if (this.opts.ownerMaps && this.opts.ownerMaps[rs.order.location_id]){
+            rs.order.owner = this.opts.ownerMaps[rs.order.location_id];
+        }
+        return rs;
     }
 
     check_webhook(data, req){
