@@ -277,8 +277,16 @@ class CnvClient extends BaseProvider {
         }
         return status_map[status];
     }
+
+    to_cnv_payment_status(status){
+        const map = {
+            80: {"financial_status": "paid"}
+        };
+        return map[status];
+    }
+
     should_update(order) {
-        return !!this.to_cnv_status(order.status);
+        return !!this.to_cnv_status(order.status) || !!this.to_cnv_payment_status(order.payment_status);
     }
 
     async update_order_status(order){
@@ -286,11 +294,12 @@ class CnvClient extends BaseProvider {
             return;
         }
         let status = this.to_cnv_status(order.status);
-        if (!status){
+        let payment_status = this.to_cnv_payment_status(order.payment_status);
+        if (!status && !payment_status){
             return;
         }
         let cnv_order = await this.get_order(order.meta.cnv_order_code);
-        cnv_order.order = Object.assign(cnv_order.order, status);
+        cnv_order.order = Object.assign(cnv_order.order, status, payment_status);
         return this._put(`orders/${order.meta.cnv_order_code}.json`, cnv_order);
     }
 
