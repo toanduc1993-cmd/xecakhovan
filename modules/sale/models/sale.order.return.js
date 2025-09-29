@@ -7,17 +7,28 @@ const moment = require('moment');
 const required = true;
 
 const status = {
-    COMPLETED: 1,
+    RETURNED: 1,
     RECEIVED: 10,
     REQUESTED: 20,
+    ACCEPTED: 30,
     CANCELED: 2,
     _properties: {
         1: { text: 'Đã trả' },
         10: { text: 'Đã nhập hàng' },
         20: { text: 'Đã gửi Y/C nhập kho' },
+        30: { text: 'Đã duyệt' },
         2: { text: 'Hủy' },
     }
 }
+
+const STATUS_FLOW = [
+    {from: status.RETURNED, to: status.ACCEPTED, perm: auth.RETURN_APPROVE},
+    {from: status.ACCEPTED, to: status.REQUESTED, perm: auth.MANAGE},
+    {from: status.REQUESTED, to: status.RECEIVED, perm: auth.MANAGE},
+    {from: status.ACCEPTED, to: status.CANCELED, perm: auth.MANAGE},
+    {from: status.REQUESTED, to: status.CANCELED, perm: auth.MANAGE},
+    {from: status.RETURNED, to: status.CANCELED, perm: auth.MANAGE},
+]
 
 class SaleOrderReturn extends Model {
     constructor(db) {
@@ -62,6 +73,7 @@ class SaleOrderReturn extends Model {
             create_request: auth.MANAGE.id,
             cancel: auth.MANAGE.id,
             delete: auth.MANAGE.id,
+            update_status: true,
         }
     }
 
@@ -395,7 +407,7 @@ class SaleOrderReturn extends Model {
                 }
                 await Notes.write({
                     oid: 'sale.order.return:' + order_return.id,
-                    content: 'Cập nhật trạng thái:  ' + status._properties[status.COMPLETED].text
+                    content: 'Cập nhật trạng thái:  ' + status._properties[status.RETURNED].text
                 }, {_client});
                 
                 await _client.query("COMMIT");
@@ -419,6 +431,11 @@ class SaleOrderReturn extends Model {
         const Notes = this.db.getModel("res.notes", this.context);
 
         let order_return = await this.findById(id);
+        const flow = STATUS_FLOW.find(s => s.to == status.CANCELED && s.from == order_return.status);
+        if (!flow){
+            throw new Error("Không được phép hủy");
+        }
+
         let _client = await this.pool.connect();
         try {
             //start transaction
@@ -454,6 +471,18 @@ class SaleOrderReturn extends Model {
         }
     }
 
+    async update_status(id, status) {
+        const order = await this.findById(id);
+        const flow = STATUS_FLOW.find(s => s.to == status && s.from == order.status);
+        if (!flow || !this._user_can(flow.perm)){
+            throw new Error("Không được phép chuyển trạng thái");
+        }
+        return this._write({
+            id,
+            status: status
+        });
+    }
+
     async create_request(id, opts, to_inv) {
         opts = opts || {};
         const Inventory = this.db.getModel('wh.inventory', this.context);
@@ -472,8 +501,9 @@ class SaleOrderReturn extends Model {
         }
         const order = await this.findById(id);
 
-        if (order.status == status.CANCELED){
-            throw new Error('Đơn đã hủy');
+        const flow = STATUS_FLOW.find(s => s.to == status.REQUESTED && s.from == order.status);
+        if (!flow){
+            throw new Error("Không được phép yêu cầu nhập kho");
         }
 
         if (order.to_inv) {
