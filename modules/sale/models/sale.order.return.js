@@ -22,12 +22,12 @@ const status = {
 }
 
 const STATUS_FLOW = [
-    {from: status.RETURNED, to: status.ACCEPTED, perm: auth.RETURN_APPROVE},
-    {from: status.ACCEPTED, to: status.REQUESTED, perm: auth.MANAGE},
-    {from: status.REQUESTED, to: status.RECEIVED, perm: auth.MANAGE},
-    {from: status.ACCEPTED, to: status.CANCELED, perm: auth.MANAGE},
-    {from: status.REQUESTED, to: status.CANCELED, perm: auth.MANAGE},
-    {from: status.RETURNED, to: status.CANCELED, perm: auth.MANAGE},
+    {from: status.RETURNED, to: status.ACCEPTED, perm: auth.RETURN_APPROVE, name: 'Duyệt đơn'},
+    {from: status.ACCEPTED, to: status.REQUESTED, perm: auth.MANAGE, name: "Yêu cầu nhập kho"},
+    {from: status.REQUESTED, to: status.RECEIVED, perm: auth.MANAGE, name: "Nhập kho"},
+    {from: status.ACCEPTED, to: status.CANCELED, perm: auth.MANAGE, name: "Hủy"},
+    {from: status.REQUESTED, to: status.CANCELED, perm: auth.MANAGE, name: "Hủy"},
+    {from: status.RETURNED, to: status.CANCELED, perm: auth.MANAGE, name: "Hủy"},
 ]
 
 class SaleOrderReturn extends Model {
@@ -475,8 +475,13 @@ class SaleOrderReturn extends Model {
         const order = await this.findById(id);
         const flow = STATUS_FLOW.find(s => s.to == status && s.from == order.status);
         if (!flow || !this._user_can(flow.perm)){
-            throw new Error("Không được phép chuyển trạng thái");
+            throw new Error("Không được phép " + (flow ? flow.name : "chuyển trạng thái"));
         }
+        const Notes = this.db.getModel("res.notes", this.context);
+        await Notes.write({
+            oid: 'sale.order.return:' + order.id,
+            content: 'Cập nhật: ' + flow.name
+        });
         return this._write({
             id,
             status: status
