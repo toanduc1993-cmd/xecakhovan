@@ -4,10 +4,10 @@ const auth = require('../auth');
 const required = true;
 const utils =  require('template-core').utils;
 
-class NhanhVNLocation extends Model {
+class CNVocation extends Model {
     constructor(db){
-        super("nhanhvn_location", {
-            id: {pk: true,  datatype: DATATYPES.INTEGER, label: "Nhanh ID"},
+        super("cnv_location", {
+            id: {pk: true,  datatype: DATATYPES.STRING, label: "CNV Ward ID"},
             lilog_entity_id: {datatype: DATATYPES.INTEGER, label: "Lilog ID"},
         }, db);
     }
@@ -20,4 +20,4 @@ class NhanhVNLocation extends Model {
 
 }
 
-module.exports = NhanhVNLocation;
+module.exports = CNVocation;
