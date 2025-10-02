@@ -36,6 +36,16 @@ class CNVSaleOrder extends Model {
                 address_raw: `${addr.address1}, ${addr.ward_name}, ${addr.district_name}, ${addr.province_name}`,
                 notes: `CNV#${order.customer.id}`
             }
+            const MapAddress = this.db.getModel('cnv.location');
+            const Address = this.db.getModel('res.address');
+            if (addr && addr.ward_code){
+                const map = await MapAddress.findById(addr.ward_code);
+                if (map){
+                    const a = await Address.find_or_create({ ward_id: map.lilog_entity_id, line1: addr.address1 });
+                    customer.address = a.id;
+                }
+            }
+            
             let c = await Customer.write(customer)
             customer.id = c.id;
         }
@@ -129,9 +139,6 @@ class CNVSaleOrder extends Model {
         //tim dia chi.
         //CNV đang dùng địa chỉ 3 cấp. Không thể map vào địa chỉ lilog được.
         const MapAddress = this.db.getModel('cnv.location');
-        //const map = await MapAddress.findById(order.shipToWardLocationId);
-        //const lilog_address = await Address.find_or_create({ ward_id: map.lilog_entity_id, line1: order.customerAddress });
-        const lilog_address = {id: 1};
 
         const receivables = [];
         if (order.shipment_fee > 0) {
@@ -151,6 +158,16 @@ class CNVSaleOrder extends Model {
             ship_address_text = customer.address_raw;
         }
 
+        let address_id;
+        if (order.shipping_address && order.shipping_address.ward_code){
+            const map = await MapAddress.findById(order.shipping_address.ward_code);
+            if (map){
+                const addr = await Address.find_or_create({ ward_id: map.lilog_entity_id, line1: order.shipping_address.address1 });
+                address_id = addr.id;
+                ship_address_text = '';
+            }
+        }
+
         let lilog_order = await Order.write({
             _skip_promotion: config['integ.cnv.disable_promotion'] == 'true',
             customer: customer.id,
@@ -161,11 +178,11 @@ class CNVSaleOrder extends Model {
             discount_rate: 0,
 
             billing_name: customer.billing_name || `${order.customer.first_name} ${order.customer.last_name}`,
-            //billing_address: lilog_address.id,
+            billing_address: customer.address,
             billing_notes: '',
 
             shipping_name: `${order.shipping_address.first_name || order.customer.first_name} ${order.shipping_address.last_name || order.customer.last_name}`,
-            //shipping_address: lilog_address.id,
+            shipping_address: address_id,
             shipping_notes: ship_address_text,
             shipping_mobile: order.shipping_address.phone || order.customer.phone,
 
