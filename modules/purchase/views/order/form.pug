@@ -553,13 +553,12 @@ block script
           return start;
         },
         order_discount(){
-          if (this.model.discount_rate >= 0){
+          if (this.model.discount_rate > 0){
             this.model.discount = $fn.round(this.model.discount_rate * this.total_cost / 100, 2);
           }
           return this.model.discount || 0;
         },
         total_discount(){
-          console.log(this.model.lines)
           return this.model.lines.reduce((prev, curr) => { 
             if (curr.discount_rate > 0){
               curr.discount = $fn.round(curr.discount_rate * curr.price / 100, 2);
