@@ -207,10 +207,12 @@ class CnvClient extends BaseProvider {
                             "weight": product.ship_weight / 1000,
                         }
                     ],
-                    "images": []
                 }
             }
-            const res = await this._put(`products/${product.cnv_id}.json`, payload);
+            //get images first to keep images.
+            const pr = await this._get(`products/${product.cnv_id}.json`);
+            pr.product = Object.assign(pr.product, payload.product);
+            const res = await this._put(`products/${product.cnv_id}.json`, pr);
             return res;
         }else{
             let payload = {
