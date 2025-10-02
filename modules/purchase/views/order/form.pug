@@ -100,6 +100,13 @@ block main
                   .form-group
                     label Kho nhập
                     model-select(model="wh.warehouse", label="name", v-model="model.destination", :domains="dl_req.source_domains", default="only")
+                  .form-group 
+                    label Chiết khấu
+                    .input-group
+                      cleave.form-control(numeral="true", vnstyle="true", v-model="model.discount", v-if='!use_discount_percent')
+                      cleave.form-control(numeral="true", vnstyle="true", v-model="model.discount_rate", v-if='use_discount_percent')
+                      .input-group-append.pointer(@click="toggle_discount_mode()") 
+                        span.input-group-text {{use_discount_percent ? '%': '₫'}}
                   .form-group
                     label Trạng thái
                     select.form-control(type='text', v-model="model.status", disabled)
@@ -497,6 +504,8 @@ block script
           next_status: [],
           spendables: [],
           _editable: true,
+          discount: 0,
+          discount_rate: 0,
         },
         spendable: [],
         availability: {},
@@ -529,7 +538,8 @@ block script
         dlspendable: {
           form: {category: '', amount: 0, reason: ''},
           categories: !{JSON.stringify(spendable_categories)}
-        }
+        },
+        use_discount_percent: true,
       },
       computed: {
         editable(){
@@ -549,18 +559,21 @@ block script
           return this.model.discount || 0;
         },
         total_discount(){
+          console.log(this.model.lines)
           return this.model.lines.reduce((prev, curr) => { 
             if (curr.discount_rate > 0){
               curr.discount = $fn.round(curr.discount_rate * curr.price / 100, 2);
             }
-            return prev + curr.discount
+            return prev + (curr.discount || 0)
             }, 0);
         },       
         total_cost(){
-          return this.model.lines.reduce((prev, item) => { return prev + $fn.round(item.quantity * (item.price -item.discount) * ( 1 + item.vat / 100), 2) }, 0);
+          return this.model.lines.reduce((prev, item) => { 
+            return prev + $fn.round(item.quantity * (item.price - (item.discount || 0)) * ( 1 + item.vat / 100), 2) }, 0);
         },
         req_total_cost(){
-          return this.dl_req.form.lines.reduce((prev, item) => { return prev + $fn.round(item.quantity * (item.price -item.discount) * ( 1 + item.vat / 100), 2) }, 0);
+          return this.dl_req.form.lines.reduce((prev, item) => { 
+            return prev + $fn.round(item.quantity * (item.price - (item.discount || 0)) * ( 1 + item.vat / 100), 2) }, 0);
         },
         sum_spendables(){
           return this.model.spendables.reduce((prev, item) => { return prev + item.amount }, 0);
@@ -582,6 +595,15 @@ block script
         //this.check();
       },
       methods: {
+        toggle_discount_mode(){
+          this.use_discount_percent = !this.use_discount_percent;
+          if (this.use_discount_percent){
+            this.model.discount_rate = $fn.round(this.model.discount * 100 / this.total_cost, 2);
+            this.model.discount = 0;
+          }else{
+            this.model.discount_rate = 0;
+          }
+        },
         dl_cancel_request_show(){
           if (this.model.status != 30 && this.model.status != 40){
             toastr.error('Không thể thu hổi ở trạng thái hiện tại');
