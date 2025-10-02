@@ -181,9 +181,6 @@ class CnvClient extends BaseProvider {
                 "product": {
                     "id": product.cnv_id,
                     "title": product.name,
-                    "body_html": "",
-                    "published_at": "2025-09-25T04:00:15.122Z",
-                    "tags": "",
                     "options": [
                         {
                             "name": "string",
@@ -211,6 +208,13 @@ class CnvClient extends BaseProvider {
             }
             //get images first to keep images.
             const pr = await this._get(`products/${product.cnv_id}.json`);
+            if (product.is_published){
+                if (!pr.product.published_at){
+                    payload.product.published_at = moment().toISOString();
+                }
+            }else{
+                payload.product.published_at = "";
+            }
             pr.product = Object.assign(pr.product, payload.product);
             const res = await this._put(`products/${product.cnv_id}.json`, pr);
             return res;
@@ -220,7 +224,7 @@ class CnvClient extends BaseProvider {
                     "id": product.cnv_id,
                     "title": product.name,
                     "body_html": "",
-                    "published_at": "2025-09-25T04:00:15.122Z",
+                    "published_at": product.is_published ? moment().toISOString() : null,
                     "tags": "",
                     "options": [
                         {
