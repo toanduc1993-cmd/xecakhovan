@@ -121,11 +121,12 @@ class CNVSaleOrder extends Model {
             if (!nproduct) {
                 throw new ApiError("Product not found: " + line.sku);
             }
+            const qty = parseFloat(line.quantity);
             lines.push({
                 product: nproduct.product,
-                quantity: parseFloat(line.quantity),
+                quantity: qty,
                 price: parseFloat(line.price),
-                discount: line.total_discount,
+                discount: utils.round(line.total_discount / qty, 3),
                 discount_rate: 0,
                 vat: 0,
                 issued: 0,
