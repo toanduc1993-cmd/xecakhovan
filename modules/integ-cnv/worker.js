@@ -140,7 +140,9 @@ const root = {
                     //Trường hợp thêm mới sản phẩm đồng bộ, kiểm tra xem đã có sản phẩm chỉnh chưa.
                     //Nếu có rồi thì đây chỉ là thêm 1 biến thể mới.
                     let main_product = await NProduct.first([['product', '=', nproduct.product], ["cnv_id", "<>", "NULL"]]);
-                    nproduct.cnv_id = main_product.cnv_id;
+                    if (main_product){
+                        nproduct.cnv_id = main_product.cnv_id;
+                    }
                 }
                 const product = await Product.findById(nproduct.product);    
                 const ServiceProvider = db.getModel('sys.service.provider');
