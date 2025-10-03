@@ -188,22 +188,7 @@ class CnvClient extends BaseProvider {
                             "product_id": product.cnv_id
                         }
                     ],
-                    "variants": [
-                        {
-                            "id": product.cnv_variant_id,
-                            "product_id": product.cnv_id,
-                            "title": product.name,
-                            "option1": product.name,
-                            "sku": product.sku,
-                            "barcode": "",
-                            "price": product.price,
-                            "compare_at_price": 0.0,
-                            "cost_per_item": 0.0,
-                            "inventory_quantity": 0.0,
-                            "requires_shipping": false,
-                            "weight": product.ship_weight / 1000,
-                        }
-                    ],
+                    "variants": product.variants,
                 }
             }
             //get images first to keep images.
@@ -233,24 +218,7 @@ class CnvClient extends BaseProvider {
                             "product_id": product.cnv_id
                         }
                     ],
-                    "variants": [
-                        {
-                            "id": product.cnv_variant_id,
-                            "product_id": product.cnv_id,
-                            "title": product.name,
-                            "option1": product.name,
-                            "sku": product.sku,
-                            "barcode": "",
-                            "price": product.price,
-                            "compare_at_price": 0.0,
-                            "cost_per_item": 0.0,
-                            "inventory_quantity": 0.0,
-                            "requires_shipping": false,
-                            "weight":  product.ship_weight / 1000,
-                            "weight_unit": "kg",
-                            "grams": product.ship_weight
-                        }
-                    ],
+                    "variants": product.variants,
                     "images": []
                 }
             }

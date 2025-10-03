@@ -116,10 +116,31 @@ const root = {
                     cnv_product_id
                 } = job.data;
                 let nproduct;
+                let variants;
                 if (cnv_product_id){
-                    nproduct = await NProduct.findById(cnv_product_id);
+                    nproduct = await NProduct.findById(cnv_product_id, {
+                        includes: ["unit"],
+                        fields: ["*", "unit.name", "unit.factor"]
+                    });
+                    variants = [nproduct];
                 }else{
-                    nproduct = await NProduct.findOne([['product', '=', id]]);
+                    //sẽ phải update nhiều sản phẩm
+                    variants = await NProduct.search([['product', '=', id]],{
+                        includes: ["unit"],
+                        fields: ["*", "unit.name", "unit.factor"]
+                    });
+                    if (nproducts.length > 0){
+                        nproduct = variants[0];
+                    }else{
+                        return true;
+                    }
+                    
+                }
+                if (!nproduct.cnv_id){
+                    //Trường hợp thêm mới sản phẩm đồng bộ, kiểm tra xem đã có sản phẩm chỉnh chưa.
+                    //Nếu có rồi thì đây chỉ là thêm 1 biến thể mới.
+                    let main_product = await NProduct.first([['product', '=', nproduct.product], ["cnv_id", "<>", "NULL"]]);
+                    nproduct.cnv_id = main_product.cnv_id;
                 }
                 const product = await Product.findById(nproduct.product);    
                 const ServiceProvider = db.getModel('sys.service.provider');
@@ -129,17 +150,32 @@ const root = {
                 if (!client){
                     return true;
                 }
-                nproduct.vat = product.vat;
-                if (product.weight){
-                    nproduct.ship_weight = product.weight * 1000;
-                }
                 nproduct.name = nproduct.name || product.name;
-                //không thể tìm theo mã sản phẩm được.
+                
+                nproduct.variants = variants.map(p => {
+                    return {
+                        "id": p.cnv_variant_id || "",
+                        "product_id": parseInt(nproduct.cnv_id) || "",
+                        "title": p.name || product.name,
+                        "option1": p.unit_name,
+                        "sku": p.sku,
+                        "barcode": "",
+                        "price": p.price,
+                        "compare_at_price": 0.0,
+                        "cost_per_item": 0.0,
+                        "inventory_quantity": 0.0,
+                        "requires_shipping": false,
+                        "weight": product.weight ? (product.weight * p.unit_factor) : 0,
+                    }
+                });
                 let res = await client.update_product(nproduct);
-                if (!nproduct.cnv_id){
-                    nproduct.cnv_id = res.product.id;
-                    nproduct.cnv_variant_id = res.product.variants[0].id;
-                    await NProduct.write(nproduct);
+                for(let v of variants){
+                    if (!v.cnv_variant_id){
+                        v.cnv_id = res.product.id;
+                        let va = res.product.variants.find(vv => vv.sku == v.sku);
+                        v.cnv_variant_id = va.id;
+                        await NProduct.write(v);
+                    }
                 }
                 return true;
             } catch (error) {

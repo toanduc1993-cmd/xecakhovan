@@ -69,7 +69,7 @@ block main
                         td(@click="edit(item)").cursor-pointer {{item.unit_display_name}}
                         td(@click="edit(item)").cursor-pointer {{item.sku}}
                         td(@click="edit(item)").cursor-pointer {{item.price | number}}
-                        td(@click="edit(item)").cursor-pointer {{item.is_published}} / {{item.cnv_id}}
+                        td(@click="edit(item)").cursor-pointer {{item.is_published}} / {{item.cnv_id}} / {{item.cnv_variant_id}}
                         td(@click="edit(item)").cursor-pointer {{item.updated_at | datetime}}
 
     //- 
