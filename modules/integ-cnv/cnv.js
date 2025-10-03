@@ -176,6 +176,7 @@ class CnvClient extends BaseProvider {
     }
 
     async update_product(product){
+        const options_name = "Pack";
         if (product.cnv_id){
             let payload = {
                 "product": {
@@ -183,7 +184,7 @@ class CnvClient extends BaseProvider {
                     "title": product.name,
                     "options": [
                         {
-                            "name": "Đóng gói",
+                            "name": options_name,
                             "position": 0,
                             "product_id": product.cnv_id
                         }
@@ -213,7 +214,7 @@ class CnvClient extends BaseProvider {
                     "tags": "",
                     "options": [
                         {
-                            "name": "string",
+                            "name": options_name,
                             "position": 0,
                             "product_id": product.cnv_id
                         }
