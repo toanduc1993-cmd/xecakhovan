@@ -183,7 +183,7 @@ class CnvClient extends BaseProvider {
                     "title": product.name,
                     "options": [
                         {
-                            "name": "string",
+                            "name": "Đóng gói",
                             "position": 0,
                             "product_id": product.cnv_id
                         }

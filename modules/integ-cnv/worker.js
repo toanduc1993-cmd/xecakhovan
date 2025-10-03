@@ -152,7 +152,7 @@ const root = {
                 if (!client){
                     return true;
                 }
-                nproduct.name = nproduct.name || product.name;
+                nproduct.name = product.name;
                 
                 nproduct.variants = variants.map(p => {
                     return {
