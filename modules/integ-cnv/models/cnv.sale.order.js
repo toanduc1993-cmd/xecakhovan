@@ -122,6 +122,7 @@ class CNVSaleOrder extends Model {
                 throw new ApiError("Product not found: " + line.sku);
             }
             const qty = parseFloat(line.quantity);
+            const final_price = parseFloat(line.price) - utils.round(line.total_discount / qty, 3);
             lines.push({
                 product: nproduct.product,
                 quantity: qty,
@@ -132,7 +133,7 @@ class CNVSaleOrder extends Model {
                 issued: 0,
                 unit: nproduct.unit,
                 promotion_status: 0,
-                issue_code: parseFloat(line.price) > 0 ? 0 : 1, 
+                issue_code: final_price > 0 ? 0 : 1, 
                 meta: {
                 }
             })
