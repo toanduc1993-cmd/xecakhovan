@@ -65,7 +65,7 @@ block main
                             input(type="checkbox", v-model="item.selected")
                             span
                         td(@click="edit(item)").cursor-pointer {{item.product_code}}
-                        td(@click="edit(item)").cursor-pointer {{item.product_name}} / {{item.name}}
+                        td(@click="edit(item)").cursor-pointer {{item.product_ecommerce_name}} / {{item.name}}
                         td(@click="edit(item)").cursor-pointer {{item.unit_display_name}}
                         td(@click="edit(item)").cursor-pointer {{item.sku}}
                         td(@click="edit(item)").cursor-pointer {{item.price | number}}
@@ -122,7 +122,7 @@ block script
         options: {
           path: false,
           includes: ['product', 'unit'],
-          fields: ['*', 'product.code', 'product.name', 'unit.display_name']
+          fields: ['*', 'product.code', 'product.name', 'unit.display_name', 'product.ecommerce_name']
         },
         domains: [],
         modelId: '#{modelId}',

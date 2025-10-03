@@ -125,7 +125,7 @@ const root = {
                     variants = [nproduct];
                 }else{
                     //sẽ phải update nhiều sản phẩm
-                    variants = await NProduct.search([['product', '=', id]],{
+                    variants = await NProduct.search([['product', '=', id], ['is_published', '=', true]],{
                         includes: ["unit"],
                         fields: ["*", "unit.name", "unit.factor"]
                     });
@@ -152,7 +152,7 @@ const root = {
                 if (!client){
                     return true;
                 }
-                nproduct.name = product.name;
+                nproduct.name = (product.ecommerce_name && product.ecommerce_name != 'nil') ? product.ecommerce_name : product.name;
                 
                 nproduct.variants = variants.map(p => {
                     return {
@@ -176,7 +176,11 @@ const root = {
                         v.cnv_id = res.product.id;
                         let va = res.product.variants.find(vv => vv.sku == v.sku);
                         v.cnv_variant_id = va.id;
-                        await NProduct.write(v);
+                        await NProduct.write({
+                            id: v.id,
+                            cnv_id: v.cnv_id,
+                            cnv_variant_id: v.cnv_variant_id
+                        });
                     }
                 }
                 return true;
