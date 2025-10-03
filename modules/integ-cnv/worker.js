@@ -129,7 +129,7 @@ const root = {
                         includes: ["unit"],
                         fields: ["*", "unit.name", "unit.factor"]
                     });
-                    if (nproducts.length > 0){
+                    if (variants.length > 0){
                         nproduct = variants[0];
                     }else{
                         return true;
