@@ -132,7 +132,7 @@ class CNVSaleOrder extends Model {
                 issued: 0,
                 unit: nproduct.unit,
                 promotion_status: 0,
-                issue_code: 0,
+                issue_code: parseFloat(line.price) > 0 ? 0 : 1, 
                 meta: {
                 }
             })
