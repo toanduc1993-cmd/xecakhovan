@@ -522,7 +522,7 @@ class WhInventory extends Model {
                         let r = await _client.query({
                             text: `UPDATE ${Line.tableName} SET 
                                 qty_instock=qty_instock::NUMERIC + $1,
-                                last_instock_date=NOW() + INTERVAL '2000 year' 
+                                last_instock_date=NOW() + INTERVAL '2000 year', 
                                 updated_at=NOW() WHERE id=$2 RETURNING qty_instock as instock, qty_base`,
                             values: [s.quantity, s.line_source]
                         });
