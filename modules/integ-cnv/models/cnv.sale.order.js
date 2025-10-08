@@ -123,12 +123,16 @@ class CNVSaleOrder extends Model {
             }
             const qty = parseFloat(line.quantity);
             const final_price = parseFloat(line.price) - utils.round(line.total_discount / qty, 3);
+            let line_discount_rate = 0;
+            if (line.buyXgetY && line.buyXgetY.value_discounted){
+                line_discount_rate = line.buyXgetY.value_discounted;
+            }
             lines.push({
                 product: nproduct.product,
                 quantity: qty,
                 price: parseFloat(line.price),
                 discount: utils.round(line.total_discount / qty, 3),
-                discount_rate: 0,
+                discount_rate: line_discount_rate,
                 vat: 0,
                 issued: 0,
                 unit: nproduct.unit,
