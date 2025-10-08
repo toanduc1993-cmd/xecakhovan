@@ -176,7 +176,7 @@ class CNVSaleOrder extends Model {
             status: 1,
             payment_method: 5, //Khac
             payment_status: 1,
-            discount: 0,
+            discount: order.total_discounts || 0,
             discount_rate: 0,
 
             billing_name: customer.billing_name || `${order.customer.first_name} ${order.customer.last_name}`,
