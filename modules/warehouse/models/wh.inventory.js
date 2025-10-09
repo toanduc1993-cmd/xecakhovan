@@ -516,9 +516,14 @@ class WhInventory extends Model {
                     history.info.lines.push({id: _line.id, quantity: _line.qty_base})
                     let sources = await LineOut.search([['line', '=', _line.id]], {_client});
                     for(let s of sources){
-                        //Nhả hàng tạm giữ, số lượng sẽ tăng, không cần update last_instock_date
+                        //Nhả hàng tạm giữ, số lượng sẽ tăng, 
+                        //nhưng vẫn phải update last_instock_date vì last_instock_date có thể đã bị đặt về 1 ngày nào đó
+                        //do có xuất kho hết tồn sau khi đã tạm giữ.
                         let r = await _client.query({
-                            text: `UPDATE ${Line.tableName} SET qty_instock=qty_instock::NUMERIC + $1, updated_at=NOW() WHERE id=$2 RETURNING qty_instock as instock, qty_base`,
+                            text: `UPDATE ${Line.tableName} SET 
+                                qty_instock=qty_instock::NUMERIC + $1,
+                                last_instock_date=NOW() + INTERVAL '2000 year', 
+                                updated_at=NOW() WHERE id=$2 RETURNING qty_instock as instock, qty_base`,
                             values: [s.quantity, s.line_source]
                         });
                         if (r.instock > r.qty_base){
@@ -1041,7 +1046,7 @@ class WhInventory extends Model {
             updated_at=NOW(),
             last_instock_date= CASE 
                 WHEN qty_instock <= 0 THEN NOW() 
-                ELSE last_instock_date 
+                ELSE NOW() + INTERVAL '2000 year' 
             END
             WHERE id IN (SELECT line_source FROM wh_inventory_line_out WHERE line = $1)`,
             values: [id]
@@ -1076,6 +1081,10 @@ class WhInventory extends Model {
             WHERE id=$2 RETURNING qty_instock as instock`;
             let sql_round = `UPDATE ${this.lines().tableName} SET qty_instock=0, last_instock_date=NOW(), updated_at=NOW() WHERE id=$1`;
             //không cập nhật last_instock_date đối với tạm giữ
+            //TODO: trong trường hợp thao tác là xuất kho, nhưng tồn đang bị tạm giữ 1 phần thì sẽ bị cập nhật
+            //sai thông tin ngày tồn cuối. Để xử lý việc này thì cần check xem candidate có đang bị tạm giữ hay không.
+            //sẽ khá nặng.
+            //Hiện tại thì thông tin sẽ được cập nhật lại sau khi xuất kho hoặc nhả hàng.
             if (options.hold){
                 update_sql = `UPDATE ${this.lines().tableName} SET 
                 qty_instock=qty_instock::NUMERIC - $1, 
