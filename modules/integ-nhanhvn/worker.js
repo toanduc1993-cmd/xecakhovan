@@ -106,7 +106,6 @@ const root = {
                 throw error;
             } finally{
             }
-            db.app.logger.info(job.data, 'NhanhVN order updated');
             return true;
         });
         ProductQueue.process(2, async (job) => {

@@ -186,7 +186,6 @@ const root = {
                 throw error;
             } finally{
             }
-            db.app.logger.info(job.data, 'DMS order updated');
             return true;
         });
 
