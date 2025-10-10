@@ -196,7 +196,7 @@ class CnvClient extends BaseProvider {
             const pr = await this._get(`products/${product.cnv_id}.json`);
             if (product.is_published){
                 if (!pr.product.published_at){
-                    payload.product.published_at = moment().toISOString();
+                    payload.product.published_at = moment().add(-1, 'day').toISOString();
                 }
             }else{
                 payload.product.published_at = "";
@@ -210,7 +210,7 @@ class CnvClient extends BaseProvider {
                     "id": product.cnv_id,
                     "title": product.name,
                     "body_html": "",
-                    "published_at": product.is_published ? moment().toISOString() : null,
+                    "published_at": product.is_published ? moment().add(-1, 'day').toISOString() : null,
                     "tags": "",
                     "options": [
                         {
