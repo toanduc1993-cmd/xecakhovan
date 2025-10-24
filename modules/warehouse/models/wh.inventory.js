@@ -889,15 +889,17 @@ class WhInventory extends Model {
                     }
                     throw e;
                 }
-            }    
+            }  
+            //update status to shipped or partly shipped
+            await this._update_status(inv);
+            await History.write(history);  
         } catch (error) {
+            this.log.error({stack: error.stack, category: 'inv.error'}, error.message);
             throw error;
         } finally {
             _client.release();
         }
-        //update status to shipped or partly shipped
-        await this._update_status(inv);
-        await History.write(history);
+        
         //trong truong hop xuat doi chu hang
         if (inv.type == 24){
             this.log.info(inv, "tạo phiếu nhập đổi chủ hàng");
