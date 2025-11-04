@@ -15,7 +15,7 @@ class WhReport extends Model {
         this.name = 'wh.report.001';
     }
     async init(){
-        const view_sql = `DROP VIEW IF EXISTS vw_inventory_sale;
+        const view_sql = `
         CREATE VIEW vw_inventory_sale AS
         SELECT
             t1.owner,
@@ -41,7 +41,6 @@ class WhReport extends Model {
         await this.pool.query(view_sql);
 
         const sql_view_instock = `
-        DROP VIEW IF EXISTS vw_inventory_current_stock;
         CREATE VIEW vw_inventory_current_stock
         AS
         SELECT 
@@ -52,7 +51,6 @@ class WhReport extends Model {
         await this.pool.query(sql_view_instock);
 
         const sql_view_report = `
-        DROP VIEW IF EXISTS wh_report_001;
         CREATE VIEW wh_report_001
         AS
         WITH t2 AS
@@ -70,7 +68,14 @@ class WhReport extends Model {
         FULL JOIN t2 ON t1.owner = t2.owner AND t1.warehouse = t2.warehouse AND t1.product = t2.product`;
         await this.pool.query(sql_view_report);
     }
-    async _drop(){};
+    async _drop(){
+        const sql = `
+        DROP VIEW IF EXISTS wh_report_001;
+        DROP VIEW IF EXISTS vw_inventory_sale;
+        DROP VIEW IF EXISTS vw_inventory_current_stock;
+        `
+        await this.pool.query(sql);
+    };
     async sync(){
     }
     async write(args, options){}
