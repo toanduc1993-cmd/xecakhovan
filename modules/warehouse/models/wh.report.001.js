@@ -70,6 +70,7 @@ class WhReport extends Model {
         FULL JOIN t2 ON t1.owner = t2.owner AND t1.warehouse = t2.warehouse AND t1.product = t2.product`;
         await this.pool.query(sql_view_report);
     }
+    async _drop(){};
     async sync(){
     }
     async write(args, options){}
