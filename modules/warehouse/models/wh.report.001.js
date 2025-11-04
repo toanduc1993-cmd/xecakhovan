@@ -61,13 +61,13 @@ class WhReport extends Model {
         WHERE effective_date >= (NOW() - INTERVAL '3 MONTH')
         GROUP BY owner, warehouse, product)
         SELECT 
-            t1.owner,
-            t1.warehouse,
-            t1.product,
-            t1.quantity as instock,
+            COALESCE(t1.owner, t2.owner) as owner,
+            COALESCE(t1.warehouse, t2.warehouse) as warehouse,
+            COALESCE(t1.product, t2.product) as product,
+            COALESCE(t1.quantity, 0) as instock,
             COALESCE(t2.quantity, 0) as sale
         FROM vw_inventory_current_stock t1
-        LEFT JOIN t2 ON t1.owner = t2.owner AND t1.warehouse = t2.warehouse AND t1.product = t2.product`;
+        FULL JOIN t2 ON t1.owner = t2.owner AND t1.warehouse = t2.warehouse AND t1.product = t2.product`;
         await this.pool.query(sql_view_report);
     }
     async sync(){
