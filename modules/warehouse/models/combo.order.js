@@ -522,6 +522,7 @@ class ComboOrder extends Model {
         const StorerUser = this.db.getModel('wh.storer.user', this.context);
         const Product = this.db.getModel('product');
         const ProductCombo = this.db.getModel('product.combo');
+        const debug = {};
 
         let blackhole = await Warehouse.search([['type', '=', 'blackhole']]);
         if (blackhole.length){
@@ -710,10 +711,13 @@ GROUP BY t1.batch_id, t0.product`;
             }, {_client, _no_supplier: true});
             //write map. chỉ áp dụng cho phiếu gộp combo.
             if (order.operation == OPERATIONS.PACK){
+                debug.order = order;
                 let db_lines = await InvLine.search([['inventory', '=', inv.id]], {_client});
                 for(let line of db_lines){
+                    debug.line = line;
                     if (line.meta && line.meta.combo_batches){
                         for(let batch of line.meta.combo_batches){
+                            debug.batch = batch;
                             await ComboInvLine.write({
                                 inv_line: line.id,
                                 source_batch: batch.id,
@@ -738,6 +742,7 @@ GROUP BY t1.batch_id, t0.product`;
             return order;
         }catch(e){
             this.log.error({stack: e.stack}, e.message);
+            this.log.error(debug);
             await _client.query("ROLLBACK");
             throw e;
         } finally {
