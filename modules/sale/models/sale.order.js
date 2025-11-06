@@ -1031,6 +1031,8 @@ class SaleOrder extends Model {
                         includes: ['product', 'unit'],
                         fields: ['sale_order_line.*', 
                             'product.code', 'product.name', 
+                            'product.weight',
+                            'product.salable',
                             'unit.display_name', 
                             'unit.rate', 
                             'unit.precision',
@@ -1045,9 +1047,11 @@ class SaleOrder extends Model {
                         discount: child.o_discount,
                         _status: status._properties[child.o_status],
                         lines: child_lines.map(l => {
-                        l.unit_obj = {rate: l.unit_rate, factor: l.unit_factor, precision: l.unit_precision}
-                        return l;
-                    })});
+                            l.weight = l.product_weight > 0 ? (l.product_weight * l.qty_base) : 0;
+                            l.unit_obj = {rate: l.unit_rate, factor: l.unit_factor, precision: l.unit_precision}
+                            return l;
+                        })
+                    });
                     record.lines = record.lines.concat(child_lines);
                 }
             }else{
@@ -1055,16 +1059,20 @@ class SaleOrder extends Model {
                     includes: ['product', 'unit'],
                     fields: ['sale_order_line.*', 
                         'product.vat',
-                        'product.code', 'product.name', 'product.salable',
+                        'product.code', 
+                        'product.weight',
+                        'product.name', 'product.salable',
                         'unit.display_name', 
                         'unit.precision', 
                         'unit.rate', 'unit.factor']
                 });
                 record.lines = items.map(l => {
+                    l.weight = l.product_weight > 0 ? (l.product_weight * l.qty_base) : 0;
                     l.unit_obj = {rate: l.unit_rate, factor: l.unit_factor, precision: l.unit_precision}
                     return l;
                 });
             }
+            record.weight = record.lines.reduce((prev, l) => (l.weight || 0) + prev, 0);
             record.receivables = await Receivable.search([['order_id', '=', record.id]]);
             record.next_status = status_flow.filter(s => s.from == record.status 
                 && s.to != status.DRAFT
