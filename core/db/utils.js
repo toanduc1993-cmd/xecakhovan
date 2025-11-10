@@ -12,13 +12,13 @@ function evalPrefix(domains, values){
         text: "1=1",
         values: values || []
     };
-    let operatorCount = domains.filter(e => e === '&' || e === '|').length;
-    let operandCount = domains.length - operatorCount;
-    if (operatorCount < operandCount - 1){
-        for(let i=0; i<operandCount - operatorCount - 1; i++){
-            domains.unshift('&')
-        }
-    }
+    // let operatorCount = domains.filter(e => e === '&' || e === '|').length;
+    // let operandCount = domains.filter(e => e != '!').length - operatorCount;
+    // if (operatorCount < operandCount - 1){
+    //     for(let i=0; i<operandCount - operatorCount - 1; i++){
+    //         domains.unshift('&')
+    //     }
+    // }
     let stack = [];
     const validOperators = ['>', '<', '=', '>=', '<=', '<>', 'IN', 'LIKE', 'ILIKE', 'STARTS', 'ENDS', 'TSPLAIN', 'IEQ',
         '&&',
@@ -115,17 +115,21 @@ function evalPrefix(domains, values){
             // the current implementation will produce (((a AND b) AND c) AND d) while 
             // (a AND b AND c AND d) is more elegant
             let operand1 = stack.pop();
-            let operand2 = stack.pop();
+            let operand2;
             switch(domains[i]){
+                case '!':
+                    stack.push(`(NOT ${operand1})`); break;
                 case '&':
+                    operand2 = stack.pop();
                     stack.push(`(${operand1} AND ${operand2})`); break;
                 case '|':
+                    operand2 = stack.pop();
                     stack.push(`(${operand1} OR ${operand2})`); break;
             }
         }
     }
     return {
-        text: stack.pop(),
+        text: stack.join(' AND '),
         values,
         named
     }
