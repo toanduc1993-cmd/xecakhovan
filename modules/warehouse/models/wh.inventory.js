@@ -1199,6 +1199,10 @@ class WhInventory extends Model {
             if (source.owner != line.owner){
                 throw new Error('Không thể xuất hàng của chủ hàng khác');
             }
+            if (source.product != line.product){
+                this.log.error('Sản phẩm nguồn khác sản phẩm xuất');
+                throw new Error('Dữ liệu không hợp lệ');
+            }
             if (line.ship_date && source.receive_date > line.ship_date){
                 throw new Error('Không thể xuất trước khi nhập kho');
             }
