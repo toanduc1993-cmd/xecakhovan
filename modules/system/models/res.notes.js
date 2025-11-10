@@ -2,6 +2,7 @@ const { Model, DATATYPES } = require('template-core').models;
 const marked = require('marked');
 const fs = require('fs-extra'), path = require('path');
 const sanitizeHtml = require('sanitize-html');
+const auth = require('../auth');
 
 class ResNotes extends Model {
     constructor(db) {
@@ -27,6 +28,12 @@ class ResNotes extends Model {
     }
 
     async search(domains, opts){
+        if (!this._user_can(auth.MANAGER)){
+            domains = [
+                '!',
+                ['content', 'STARTS', '*system*']
+            ].concat(domains);
+        }
         let results = await super.search(domains, opts);
         for(let result of results){
             if (result.content){
