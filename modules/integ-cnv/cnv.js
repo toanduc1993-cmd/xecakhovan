@@ -155,8 +155,6 @@ class CnvClient extends BaseProvider {
             this._logger.info(Object.assign({params}, context.logs, res.data), this.id + " response");
             return res.data;
         } catch (res) {
-            console.log(this._access_token);
-            console.log(res);
             if (!res.response || !res.response.data) {
                 let error = new Error(this.id + ' does not response');
                 error.request_body = params;

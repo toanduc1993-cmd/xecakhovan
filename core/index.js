@@ -58,6 +58,9 @@ SagaApp.prototype.startExpress = function(db, router){
 
     // view engine setup
     app.set("env", config.env);
+    if (config.proxy_mode){
+        app.set('trust proxy', config.proxy_mode);
+    }
     app.set('view', View);
     app.set('views', [path.join(__dirname, '../views', config.views), path.join(__dirname, '../modules/:module/views')]);
     app.set('view engine', 'pug');

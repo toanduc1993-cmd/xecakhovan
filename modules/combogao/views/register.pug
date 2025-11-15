@@ -1,0 +1,312 @@
+extends ./register_layout 
+block vars
+  - title = "Đăng ký tham gia dự thưởng"
+
+block main
+  .row(v-cloak).justify-content-md-center
+    .col-md-6(v-if="!register_success")
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Phiếu Đăng Ký Tham Gia Dự Thưởng
+        .kt-portlet__body
+          .kt-form
+            .form-group
+              label Họ và Tên
+                span.kt-font-danger *
+              input.form-control(model="btc.region", v-model="model.name", label="name")
+            .form-group
+              label Tỉnh/Thành phố
+                span.kt-font-danger *
+              model-select(v-model="model.province", model="cbg.pos", method="provinces", label="name", 
+                @change="onProvinceChanged")
+            .form-group
+              label Xã/Phường
+                span.kt-font-danger *
+              model-select(v-model="model.ward", model="res.address.entity", label="name", 
+                :options="provinceOpts", 
+                :domains="wardDomains")
+            .form-group
+              label Số điện thoại
+                span.kt-font-danger *
+              input.form-control(type="tel", v-model="model.mobile")
+            .form-group
+              label Số lượng mua combo
+                span.kt-font-danger *
+              cleave.form-control(type="number", v-model="model.order_quantity")
+            .form-group
+              label Tên điểm bán
+              model-select(v-model="model.pos", model="cbg.pos", label="name", :domains="posDomains")
+            .form-group
+              label Mã dự thưởng
+                span.kt-font-danger *
+              input.form-control(type="text", v-model="model.voucher_code")  
+            .form-group
+              label Bạn có muốn đăng ký combo 3 tháng không?
+                span.kt-font-danger *
+              .kt-radio-inline
+                label.kt-radio
+                  input(type="radio", name="combo", value="", v-model="model.combo") 
+                  | Không
+                  span
+                label.kt-radio
+                  input(type="radio", name="combo", value="3THANG", v-model="model.combo") 
+                  | 3 Tháng
+                  span
+                label.kt-radio
+                  input(type="radio", name="combo", value="6THANG", v-model="model.combo")
+                  | 6 Tháng
+                  span
+                label.kt-radio
+                  input(type="radio", name="combo", value="9THANG", v-model="model.combo")
+                  | 9 Tháng
+                  span
+            .text-center
+              .cf-turnstile(data-sitekey=turnstileKey, data-callback="turnstileCb", data-expired-callback="turnstileEx")
+        .kt-portlet__foot
+          .kt-form__actions.text-center
+            button.btn.btn-primary(@click="sendRegister", :disabled="send_disabled") Gửi phiếu
+  .success-wrapper(v-if="register_success")
+    .success-container
+      h1 Chúc mừng!
+      p Bạn đã đăng ký thành công.<br>Hãy theo dõi BTCOM tại đây
+      a(href=oaurl).btn-home BTCOM Zalo OA
+
+  #dlform.modal(data-backdrop='static', aria-hidden='false')
+    .modal-dialog.modal-lg
+      .modal-content
+        .modal-header
+          h5.modal-title Nhập OTP
+          button.close(type='button', data-dismiss='modal', aria-hidden='true')
+        .modal-body
+          .alert.alert-danger(role="alert", v-if="modal.invalid_otp")
+            .alert-text OTP không hợp lệ
+          .form-group
+            input.form-control(v-model="modal.otp")
+        .modal-footer
+          button.btn.btn-primary(type='button', @click="submitOtp") Tiếp tục
+          button.btn.btn-default(type='button', @click='resendOtp', :disabled="resend_otp_time > 0") Gửi lại OTP
+            span(v-if="resend_otp_time > 0")  ({{resend_otp_time}}s)
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  style.
+    body.a {background: linear-gradient(135deg, #FFA000 0%, #FF6D00 100%);}
+    .success-wrapper {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #0D47A1;
+    }
+    .success-container {
+        background: white;
+        width: 90%;
+        max-width: 680px;
+        border-radius: 24px;
+        box-shadow: 0 20px 40px rgba(0,0,0,0.15);
+        text-align: center;
+        padding: 60px 40px;
+        animation: fadeIn 0.8s ease-out;
+    }
+
+    .success-wrapper h1 {
+        font-size: 32px;
+        font-weight: 700;
+        margin-bottom: 16px;
+        color: #0D47A1;
+    }
+
+    .success-wrapper p {
+        font-size: 18px;
+        line-height: 1.6;
+        color: #555;
+        margin-bottom: 40px;
+    }
+
+    .btn-home {
+        display: inline-block;
+        background: #0D47A1;
+        color: white;
+        font-size: 18px;
+        font-weight: 600;
+        padding: 14px 40px;
+        border-radius: 50px;
+        text-decoration: none;
+        transition: all 0.3s;
+    }
+
+    .btn-home:hover {
+        background: #1565C0;
+        transform: translateY(-3px);
+        box-shadow: 0 10px 20px rgba(13,71,161,0.3);
+    }
+block script
+  script(src="https://challenges.cloudflare.com/turnstile/v0/api.js", async, defer)
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/vendors/perfect-scrollbar/perfect-scrollbar.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        dummy: {},
+        register_success: false,
+        turnstileToken: null,
+        now: moment().unix(),
+        busy: false,
+        options: {},
+        domains: [],
+        products: [],
+        id: 0,
+        provinceOpts: {},
+        provinceDomains: [['country', '=', 'vnm'], ['parent', '=', 'NULL']],
+        wardDomains: [['country', '=', 'vnm'], ['parent', '=', 0]],
+        posDomains: [],
+        modal: {
+          resend_otp_ts: 0,
+          invalid_otp: false,
+          id: 3,
+          otp: ''
+        },
+        model: {
+          name: '',
+          province: 0,
+          ward: 0,
+          mobile: '',
+          order_quantity: 1,
+          pos: 0,
+          voucher_code: '',
+          combo: '',
+        },
+      },
+      computed: {
+        send_disabled: function(){
+          return this.busy || !this.turnstileToken;
+        },
+        resend_otp_time: function(){
+          let seconds = this.modal.resend_otp_ts - this.now;
+          if (seconds <= 0) return 0;
+          return seconds;
+        }
+      },
+      created: function(){
+        let vm = this;
+        window.turnstileCb = function(token){
+          vm.turnstileToken = token;
+        }
+        window.turnstileEx = function(){
+          vm.turnstileToken = null;
+        }
+        setInterval(()=>{
+          vm.now = moment().unix();
+        }, 1000);
+      },
+      mounted: function(){
+        //$('#dlform').modal('show');
+      },
+      methods: {
+        onProvinceChanged(province){
+          this.wardDomains = [['country', '=', province.country], ['parent', '=', province.id]];
+          this.posDomains = [['province', '=', province.id]];
+        },
+        submitOtp(){
+          if (this.busy){
+            return;
+          }
+          this.busy = true;
+          let vm = this;
+          this.$http.post(resources.EXECUTE, {
+            model: 'cbg.register', 
+            method: 'submit_otp', 
+            args: [vm.modal]
+          }).then(function(res){
+            if (res.body.ok){
+              if (res.body.result === true){
+                $('#dlform').modal('hide');
+                vm.register_success = true;
+              }else{
+                vm.modal.invalid_otp = true;
+              }
+            }else{
+              toastr.error(res.body.message);
+            }
+            vm.busy = false;
+          }, function(res){
+            vm.busy = false;
+            toastr.error("Lỗi khi thực hiện");
+          });
+        },
+        resendOtp(){
+          if (this.busy){
+            return;
+          }
+          this.busy = true;
+          let vm = this;
+          this.$http.post(resources.EXECUTE, {
+            model: 'cbg.register', 
+            method: 'resend_otp', 
+            args: [vm.modal]
+          }).then(function(res){
+            if (res.body.ok){
+              if (res.body.result !== false){
+                toastr.success("Đã gửi OTP");
+                vm.modal.resend_otp_ts = res.body.result.resend_otp_ts;
+              }else{
+                toastr.error("Không thể gửi OTP");
+              }
+            }else{
+              toastr.error(res.body.message);
+            }
+            vm.busy = false;
+          }, function(res){
+            vm.busy = false;
+            toastr.error("Lỗi khi thực hiện");
+          });
+        },
+        sendRegister(){
+          if (!this.turnstileToken){
+            toastr.error('Vui lòng tick vào ô kiểm tra bot');
+            return;
+          }
+          if (!(this.model.name && 
+            this.model.voucher_code &&
+            this.model.province && 
+            this.model.ward && 
+            this.model.mobile && 
+            this.model.order_quantity)){
+            toastr.error('Vui lòng nhập đủ thông tin');
+            return;
+          }
+          //TODO: validate so dien thoai
+          if (this.busy){
+            return;
+          }
+          this.busy = true;
+          this.model.token = this.turnstileToken;
+          let vm = this;
+          this.$http.post(resources.EXECUTE, {
+            model: 'cbg.register', 
+            method: 'register', 
+            args: [vm.model]
+          }).then(function(res){
+            if (res.body.ok){
+              vm.modal.id = res.body.result.id;
+              vm.modal.resend_otp_ts = res.body.result.resend_otp_ts;
+              $('#dlform').modal('show');
+            }else{
+              vm.turnstileToken = null;
+              turnstile.reset();
+              toastr.error(res.body.message);
+            }
+            vm.busy = false;
+          }, function(res){
+            vm.busy = false;
+            vm.turnstileToken = null;
+            turnstile.reset();
+            toastr.error("Lỗi khi thực hiện");
+          });
+        },
+        //end methods
+      }
+    });
