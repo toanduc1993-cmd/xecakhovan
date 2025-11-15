@@ -217,7 +217,10 @@ class CbgRegister extends Model {
                 this.log.info("Chưa đến thời gian gửi lại OTP");
                 return false;
             }
-            await this._send_otp(params.id, reg, reg.otp_send_count + 1);
+            let otp_sent = await this._send_otp(params.id, reg, reg.otp_send_count + 1);
+            if (!otp_sent){
+                return false;
+            }
             return {
                 resend_otp_ts: moment().add(60 * (reg.otp_send_count + 1), 'seconds').unix()
             };
@@ -336,7 +339,7 @@ class CbgRegister extends Model {
                 }, {_client});
                 await _client.query('COMMIT');
                 data.id = reg.id;
-                await this._send_otp(reg.id, data, 1);
+                reg.otp_sent = await this._send_otp(reg.id, data, 1);
                 reg.resend_otp_ts = moment().add(60, 'seconds').unix();
                 return reg;
             } catch (error) {
