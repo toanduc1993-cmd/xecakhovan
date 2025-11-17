@@ -65,7 +65,7 @@ block main
               .cf-turnstile(data-sitekey=turnstileKey, data-callback="turnstileCb", data-expired-callback="turnstileEx")
         .kt-portlet__foot
           .kt-form__actions.text-center
-            button.btn.btn-primary(@click="sendRegister", :disabled="send_disabled") Gửi phiếu
+            button.btn.btn-primary(@click="sendRegister", :disabled="send_disabled") Lấy mã xác nhận
   .success-wrapper(v-if="register_success")
     .success-container
       h1 Chúc mừng!
@@ -84,7 +84,7 @@ block main
           .form-group
             input.form-control(v-model="modal.otp")
         .modal-footer
-          button.btn.btn-primary(type='button', @click="submitOtp") Tiếp tục
+          button.btn.btn-primary(type='button', @click="submitOtp") Xác nhận
           button.btn.btn-default(type='button', @click='resendOtp', :disabled="resend_otp_time > 0") Gửi lại OTP
             span(v-if="resend_otp_time > 0")  ({{resend_otp_time}}s)
 
