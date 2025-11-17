@@ -142,7 +142,7 @@ block css
     }
 block script
   if cfBeacon && cfBeacon != '0'
-    script(defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon=cfBeacon)
+    script(defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "'+cfBeacon+'"}')
   script(src="https://challenges.cloudflare.com/turnstile/v0/api.js", async, defer)
   script(src="/vendors/vue-element/element.min.js")
   script(src="/vendors/perfect-scrollbar/perfect-scrollbar.min.js")
