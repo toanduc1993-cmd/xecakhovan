@@ -141,6 +141,8 @@ block css
         box-shadow: 0 10px 20px rgba(13,71,161,0.3);
     }
 block script
+  if cfBeacon && cfBeacon != '0'
+    script(defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon=cfBeacon)
   script(src="https://challenges.cloudflare.com/turnstile/v0/api.js", async, defer)
   script(src="/vendors/vue-element/element.min.js")
   script(src="/vendors/perfect-scrollbar/perfect-scrollbar.min.js")

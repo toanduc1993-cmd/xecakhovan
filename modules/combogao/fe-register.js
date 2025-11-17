@@ -52,9 +52,11 @@ rt.get('cbg-register', '/', async function (req, res, next) {
         const Setting = req.db.getModel('res.setting');
         const ttsitekey = await Setting.readStr('cbg.turnstile.sitekey', '');
         const oaurl = await Setting.readStr('cbg.zalo-oa.url', '#');
+        const cfBeacon = await Setting.readStr('cbg.cf-beacon', '');
         res.render(`combogao:register`, {
             turnstileKey: ttsitekey,
             oaurl,
+            cfBeacon,
         });
     } catch (error) {
         next(error);

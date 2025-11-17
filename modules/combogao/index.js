@@ -26,6 +26,7 @@ root.install = async function(db){
     const settings = [
         {id: 'cbg.turnstile.sitekey', name: 'Combo gao: Turnstile site key', description: '', category: 'cbg', module: 'cbg', datatype:'string', _value: '0'},
         {id: 'cbg.turnstile.secretkey', name: 'Combo gao: Turnstile secret key', description: '', category: 'cbg', module: 'cbg', datatype:'string', _value: '0'},
+        {id: 'cbg.cf-beacon', name: 'Combo gao: CF beacon', description: 'Cloudflare web analytics', category: 'cbg', module: 'cbg', datatype:'string', _value: '0'},
         {id: 'cbg.zalo-oa.url', name: 'Combo gao: Zalo OA Url', description: '', category: 'cbg', module: 'cbg', datatype:'string', _value: '#'},
         {id: 'cbg.sms.provider', name: 'Combo gao: SMS provider', description: '', category: 'cbg', module: 'cbg', datatype:'string', _value: '0'},
         {id: 'cbg.sms.template', name: 'Combo gao: SMS template', description: '', category: 'cbg', module: 'cbg', datatype:'string', _value: '<%=otp%>'},
