@@ -1378,6 +1378,9 @@ class SaleOrder extends Model {
         }
 
         const order = (await this.read([['id', '=', id]]))[0];
+        if (order.status < status.APPROVED){
+            throw new Error('Chưa được phép yêu cầu xuất kho');
+        }
 
         if (!order.shipping_mobile || !order.shipping_name || !order.shipping_address){
             throw new Error('Chưa đủ thông tin người nhận hàng');
