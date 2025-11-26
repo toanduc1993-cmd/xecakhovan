@@ -537,7 +537,7 @@ class SaleOrder extends Model {
         }
     }
 
-    async _write_after_draft(data, options){
+    async _write_after_draft(data, order, options){
         let allow_changes = {
             id: data.id,
             notes: data.notes,
@@ -549,6 +549,11 @@ class SaleOrder extends Model {
             shipping_carrier: data.shipping_carrier,
             support: data.support, //nv kinh doanh
             invoice_required: data.invoice_required,            
+        }
+        if (data.meta && order.meta){
+            if (data.meta.btcom_po != order.meta.btcom_po){
+                allow_changes.meta = Object.assign(order.meta, {btcom_po: data.meta.btcom_po});
+            }
         }
         const Hashtag = this.db.getModel('sys.hashtag');
         Hashtag.process(data.notes, {
@@ -672,7 +677,7 @@ class SaleOrder extends Model {
                     }
                 }
 
-                return this._write_after_draft(data, options);
+                return this._write_after_draft(data, order, options);
             }
             current_lines = await Line.search([['order_id', '=', data.id]], {});
             delete data.code;

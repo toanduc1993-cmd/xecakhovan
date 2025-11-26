@@ -219,6 +219,9 @@ block main
                       input(ref="pack_code_checkbox" type="checkbox" @change="toggle_pack_code"  v-model="model.meta.has_packing_code")
                       | Thêm mã đóng gói
                       span 
+                  .form-group 
+                    label PO (VÂN BTCOM)
+                    input.form-control(v-model="model.meta.btcom_po")
           .col-md-9
             .my-datatable#lines
               table.table.table-striped.table-hover.table-bordered
@@ -873,7 +876,7 @@ block script
           invoice_required: false,
           _editable: true,
           _skip_promotion: false,
-          meta: {has_packing_code: false}
+          meta: {has_packing_code: false, btcom_po: ''}
         },
         availability: {},
         show_discount_percent: true,
