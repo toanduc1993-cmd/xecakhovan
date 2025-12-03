@@ -424,9 +424,14 @@ class SaleOrder extends Model {
             let _client = await this.pool.connect();
             try{
                 await _client.query("BEGIN");
+                if (!order.meta){
+                    order.meta = {};
+                }
+                order.meta['status_date_' + target] = new Date();
                 let rs = await super._write({
                     id,
-                    status: target
+                    status: target,
+                    meta: order.meta,
                 }, {_client}, {no_db_log: true});
                 const History = this.db.getModel('sale.order.history');
                 await History.write({
@@ -434,7 +439,7 @@ class SaleOrder extends Model {
                     category: 'update-status',
                     action: '[Tự động] ' + status._properties[target].text,
                     who: 'system',
-                    info: {from: order.status}
+                    info: {from: order.status, to: target}
                 }, {_client});
                 await _client.query("COMMIT");
                 _client.emit('committed');
@@ -510,9 +515,14 @@ class SaleOrder extends Model {
             let _client = await this.pool.connect();
             try{
                 await _client.query("BEGIN");
+                if (!order.meta){
+                    order.meta = {};
+                }
+                order.meta['status_date_' + target] = new Date();
                 let rs = await super._write({
                     id,
-                    status: target
+                    status: target,
+                    meta: order.meta
                 }, {_client}, {no_db_log: true});
                 const History = this.db.getModel('sale.order.history');
                 await History.write({
@@ -520,7 +530,7 @@ class SaleOrder extends Model {
                     category: 'update-status',
                     action: 'Chuyển trạng thái: ' + status._properties[target].text,
                     who: this.user.username,
-                    info: {from: order.status}
+                    info: {from: order.status, to: target}
                 }, {_client});
                 await _client.query("COMMIT");
                 _client.emit('committed');
