@@ -14,6 +14,7 @@ class CnvClient extends BaseProvider {
             appSecret: "",
             redirectUrl: "",
             accessToken: "",
+            saleSupport: {},
             timeout: 3 * 60 * 1000, //3 minutes
         }, opts);
         this._logger = opts.logger;
@@ -230,6 +231,12 @@ class CnvClient extends BaseProvider {
         let rs = await this._get(`orders/${id}.json`);
         if (this.opts.ownerMaps && this.opts.ownerMaps[rs.order.location_id]){
             rs.order.owner = this.opts.ownerMaps[rs.order.location_id];
+        }
+        if (rs.order.note){
+            let note = rs.order.note.trim();
+            if (this.opts.saleSupport && this.opts.saleSupport[note]){
+                rs.order.sale_support = this.opts.saleSupport[note].id;
+            }
         }
         return rs;
     }

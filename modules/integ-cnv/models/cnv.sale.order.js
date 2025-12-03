@@ -196,6 +196,7 @@ class CNVSaleOrder extends Model {
             created_by: 'cnv',
             owner: order.owner ? order.owner : default_owner,
             notes: `CNV#${order.name}\n${order.note}`,
+            support: order.sale_support,
             received: 0,
             cod_amount: 0,
             promotion_status: 0,
