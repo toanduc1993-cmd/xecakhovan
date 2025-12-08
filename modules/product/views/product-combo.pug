@@ -55,6 +55,7 @@ block main
                         th(is="sorting-cell", title="Tên thành phần", field="item.name", @sorting="data.sort")
                         th.text-right(is="sorting-cell", title="Số lượng", field="quantity", @sorting="data.sort")
                         th Đơn vị tính
+                        th.text-right Giá
                     tbody
                       tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
                         td 
@@ -67,6 +68,7 @@ block main
                         td(@click="edit(item)").cursor-pointer {{item.item_name}}
                         td(@click="edit(item)").cursor-pointer.text-right {{item.qty_unit | number}}
                         td(@click="edit(item)").cursor-pointer {{item.unit_display_name}}
+                        td(@click="edit(item)").cursor-pointer.text-right {{item.price | number}}
   
   el-dialog(:visible.sync="fdialog.visible", :title="fdialog.title")
     .kt-form
@@ -86,6 +88,10 @@ block main
         label.col-2.col-form-label Đơn vị tính
         .col-10
           model-select(model="product", v-model="fdialog.form.unit", :domains="fdialog.form.item", method="get_units", label="display_name")
+      .form-group.row
+        label.col-2.col-form-label Giá
+        .col-10
+          cleave.form-control(numeral="true", vnstyle='true', v-model="fdialog.form.price")
       
     span(slot="footer")
       button.btn.btn-secondary(@click="fdialog.visible=false") Đóng
@@ -159,6 +165,7 @@ block script
             quantity: item.quantity,
             unit: item.unit,
             qty_unit: item.qty_unit,
+            price: item.price,
           };
           this.fdialog.visible = true;
         },

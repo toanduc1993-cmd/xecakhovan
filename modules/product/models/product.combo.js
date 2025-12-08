@@ -15,6 +15,9 @@ class ProductCombo extends Model {
             quantity: {datatype: DATATYPES.DECIMAL, required, label: 'Số lượng thành phần DVCB'},
             qty_unit: {datatype: DATATYPES.DECIMAL, label: 'Số lượng theo ĐVT'},
             unit: {datatype: DATATYPES.INTEGER, label: "Đơn vị tính", relationship: {model: 'res.unit', ondelete: 'CASCADE'}},
+            //giá theo 1 đơn vị
+            //đây là giá lẻ, số thường không quá lớn. Nếu số lớn thì update lên MONEY_VND
+            price: {datatype: DATATYPES.DECIMAL, label: "Giá 1 đơn vị"},
         }, db);
         this._unique = ['product', 'item'];
     }
