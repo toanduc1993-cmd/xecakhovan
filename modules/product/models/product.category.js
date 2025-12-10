@@ -5,8 +5,8 @@ class ProductCategory extends Model {
     constructor(db){
         super("product_category", {
             id: {pk: true, datatype: "serial"},
-            name: {datatype: "VARCHAR(100)", required: true, label: "Tên"},
-            code: {datatype: "VARCHAR(50)", unique: true, required: true, label: "Mã"},
+            name: {datatype: DATATYPES.TEXT, required: true, label: "Tên"},
+            code: {datatype: DATATYPES.STRING, unique: true, required: true, label: "Mã"},
             parent_id: {datatype: "integer", relationship: {to: 'product_category'}, label: "Danh mục cha"},
             ordering: {datatype: DATATYPES.INTEGER, label: "Thứ tự"}
         }, db)
