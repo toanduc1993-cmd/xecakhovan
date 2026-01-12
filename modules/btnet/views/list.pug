@@ -60,7 +60,7 @@ block main
                           label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                             input(type="checkbox", v-model="item.selected")
                             span
-                        td(@click="edit(item)").cursor-pointer {{item.id_code}}.{{item.id_name}}
+                        td(@click="edit(item)").cursor-pointer {{item.product_code}}.{{item.product_name}}
                         td(@click="edit(item)").cursor-pointer {{item.category_level1}}
                         td(@click="edit(item)").cursor-pointer {{item.category_level2}}
                         td(@click="edit(item)").cursor-pointer {{item.category_level3}}
@@ -97,8 +97,11 @@ block script
       data: {
         busy: false,
         options: {
-          includes:['id', 'category'],
-          fields: ['id.code', 'id.name', 'category.level1', 'category.level2', 'category.level3']
+          includes:['category'],
+          joins: [
+            { to: 'product', as: 'product', by: 'id'}
+          ],
+          fields: ['*', 'product.code', 'product.name', 'category.level1', 'category.level2', 'category.level3']
         },
         domains: [],
         modelId: '#{modelId}',
