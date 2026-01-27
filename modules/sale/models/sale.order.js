@@ -652,11 +652,12 @@ class SaleOrder extends Model {
         const StorerUser = this.db.getModel('wh.storer.user', this.context);
         const Hashtag = this.db.getModel('sys.hashtag');
         const Product = this.db.getModel('product');
+        const Unit = this.db.getModel('res.unit');
 
         let lines = data.lines.filter(l => l.quantity > 0).map(l => {
             return l;
         });
-
+        let weight = 0;
         for (let line of lines) {
             if (line.issue_code == 3){
                 line.issue_code = 1;
@@ -672,6 +673,8 @@ class SaleOrder extends Model {
             if (!unit){
                 throw new Error(`Sản phẩm ${product.code}.${product.name} chọn sai đơn vị tính`);
             }
+            const qty_base = Unit.to_base_quantity({rate: unit.unit_rate, factor: unit.unit_factor}, line.quantity);
+            weight += utils.round(product.weight * qty_base, 2);
         }
         let current_lines = [];
         
@@ -724,6 +727,11 @@ class SaleOrder extends Model {
         //before discount
         //phai tính total cost lần 1 ở đây để các ctkm sử dụng
         data.total_cost = this._calc_cost(lines);
+
+        if (!data.meta){
+            data.meta = {};
+        }
+        data.meta.weight = weight;
         
         //loai bo cac dong nay de tinh toan lai.
         lines = lines.filter(l => l.promotion_status != 1);

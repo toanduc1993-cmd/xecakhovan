@@ -220,7 +220,10 @@ tsvector_update_trigger(tsv, 'public.vn', name);
         if (!product || !unit){
             return false;
         }
-        return this.units().first([['product', '=', product], ['unit', '=', unit]]);
+        return this.units().first([['product', '=', product], ['unit', '=', unit]], {
+            includes: ['unit'],
+            fields: ['*', 'unit.factor', 'unit.rate']
+        });
     }
 
     async get_base_unit(product){
