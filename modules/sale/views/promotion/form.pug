@@ -64,6 +64,7 @@ block main
                         el-option(value="giam_gia_sp", label="Giảm giá sản phẩm")
                         el-option(value="chinh_sach_gia", label="Chính sách giá")
                         el-option(value="chinh_sach_ck", label="Chính sách chiết khấu")
+                        el-option(value="buoc_gia", label="Bước giá BTNET")
                       el-option-group(label="Khuyến mại trên đơn hàng", key="02")
                         el-option(value="tang_sp", label="Tặng SP")
                         el-option(value="giam_tong_don", label="Giảm toàn đơn")
@@ -133,6 +134,7 @@ block script
   include ./provider_sp4
   include ./provider_sp5
   include ./provider_sp1
+  include ./provider_sp6
   
   script.
     function blockTable(text){

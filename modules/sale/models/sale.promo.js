@@ -12,12 +12,6 @@ class PromoProvider{
     }
     async apply(order, db){ return false; }
     static create(name, opts){
-        /**
-         *  el-option(value="mua_sp_tang_sp", label="Mua SP tặng SP")
-            el-option(value="giam_gia_sp", label="Giảm giá sản phẩm")
-            el-option(value="tang_sp", label="Tặng SP")
-            el-option(value="giam_tong_don", label="Giảm toàn đơn")
-         */
         switch(name){
             case 'mua_sp_tang_sp': return new BuyOneGetOne(opts);
             case 'mua_sp_tang_sp_02': return new BuyXGetY(opts);
@@ -27,6 +21,7 @@ class PromoProvider{
             case 'tang_sp_02': return new FreeProductTable(opts);
             case 'chinh_sach_gia': return new ProductPrice(opts);
             case 'chinh_sach_ck': return new ProductDiscount(opts);
+            case 'buoc_gia': return new ProductPrice1(opts);
             default:
                 throw new Error("invalid class name");
         }
@@ -615,6 +610,43 @@ class FreeProductTable extends PromoProvider{
                 return true;
             }
         }
+    }
+}
+
+/**
+ * Bước giá sản phẩm (BTNET)
+ */
+class ProductPrice1 extends PromoProvider{
+    constructor(opts){
+        super(opts)
+        this.opts = opts;
+        if (!this.opts.steps){
+            this.opts.steps = [];
+        }
+        this.provider = 'buoc_gia';
+    }
+    /**
+     * @param {*} order 
+     */
+    async apply(order, lines, db){
+        let val = 0;
+        val = await this.calc_value(db, this.opts.domain, lines);
+        if (val <= 0){
+            return false;
+        }
+        this.opts.steps.sort((a, b) => b.step - a.step);
+        let applied = false;
+        for(let step of this.opts.steps){
+            if (val >= step.step){
+                for (let line of this.applicable_lines(lines)){
+                    if (line.product == this.opts.product){
+                        line.price = step.value;
+                    }
+                }
+                return true;
+            }
+        }
+        return applied;
     }
 }
 
