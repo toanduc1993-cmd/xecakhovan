@@ -1544,7 +1544,9 @@ class SaleOrder extends Model {
                 const inv_lines = await InvLine.search([['inventory', '=', inv.id]],
                 {
                   includes: ['product', 'unit'],
-                  fields: ['wh_inventory_line.*', 'product.name', 'product.code', 'id.quantity', 'unit.display_name'],
+                  fields: ['wh_inventory_line.*', 
+                    'product.weight',
+                    'product.name', 'product.code', 'id.quantity', 'unit.display_name'],
                   joins: [
                     {to: 'tp.order.wh', by: 'id', column: 'inventory_line'}
                   ],
@@ -1563,7 +1565,7 @@ class SaleOrder extends Model {
                         product: l.product_name + ` (${l.unit_display_name})`,
                         product_code: l.product_code,
                         wh_sources: [{id: l.id, quantity: l.quantity}],
-                        weight: 0,
+                        weight: l.product_weight > 0 ? utils.round(l.product_weight * l.qty_base, 2) : 0,
                         size_h: 0,
                         size_w: 0,
                         size_d: 0,
