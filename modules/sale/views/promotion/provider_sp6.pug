@@ -1,0 +1,128 @@
+script(type="text/x-tempalte", id="buoc_gia")
+  .row 
+    .col 
+      h4 Sản phẩm điều kiện
+      table.table.table-striped.table-hover
+        thead.my-datatable__head
+          tr.heading(role='row')
+            th Mã Sản phẩm 
+            th Tên      
+            th       
+        tbody
+          tr 
+            td(colspan="3")
+              .input-group 
+                model-search.form-control(model="product", label="display_name", @change="product_select", v-model="b_product")
+                .input-group-append
+                  button.btn.btn-primary(@click="product_add") Thêm
+          tr(v-for="item in config.products")
+            td {{item.code}}
+            td {{item.name}}
+            td 
+              a(href="javascript:;", @click="product_del(item)") Xóa
+    .col
+      .form-group
+        label Sản phẩm áp dụng
+        model-search(model="product", label="display_name", v-model="config.product", @change="onchange")
+      .form-group 
+        label Điều kiện hưởng khuyến mãi
+        div(class="kt-radio-inline")
+          label.kt-radio
+            input(type="radio", name="domain", v-model="config.domain", value="value", @change="onchange")
+            | Mua đủ giá trị 
+            span
+          label.kt-radio
+            input(type="radio", name="domain", v-model="config.domain", value="quantity", @change="onchange")
+            | Mua đủ số lượng 
+            span
+      .form-group
+        table.table.table-striped.table-hover
+          thead.my-datatable__head
+            tr.heading(role='row')
+              th Mua &gt;= 
+              th Giá (vnđ)
+              th       
+          tbody
+            tr(v-for="item,i in config.steps")
+              td.editable 
+                cleave.form-control(numeral="true", v-model="item.step", @change="onchange")
+              td.editable 
+                cleave.form-control(numeral="true", v-model="item.value", @change="onchange")
+              td 
+                a(href="javascript:;", @click="step_del(i)") Xóa
+        button.btn.btn-primary(@click="step_add") Thêm
+
+script.
+  Vue.component('buoc_gia', {
+    template: '#buoc_gia',
+    props: {
+      value: {type: Object},
+    },
+    data: function(){
+      return {
+        b_product: 0,
+        _product_obj: null,
+        unit_name: 'Cái',
+        config: Object.assign({
+          products: [],
+          product: 0,
+          domain: 'value',
+          unit: 0,
+          steps: [{step: 0, quantity: 1}],
+        }, this.value),
+      }
+    },
+    watch: {
+      value: function(val){
+        this.config = Object.assign({
+          products: [],
+          product: 0,
+          domain: 'value',
+          unit: 0,
+          steps: [{step: 0, quantity: 1}],
+        }, val);
+      }
+    },
+    computed: {
+    },
+    mounted(){
+    },
+    methods: {
+      product_select(p, b){
+        this._product_obj = p;
+      },
+      product_add(){
+        if (!this._product_obj) return;
+        if (!this.config.products){
+          this.config.products = [];
+        }
+        if (this.config.products.find(p => p.code == this._product_obj.code)) return;
+        this.config.products.push({code: this._product_obj.code, name: this._product_obj.name, id: this._product_obj.id});
+        this.b_product = null;
+        this._product_obj = null;
+        this.onchange();
+      },
+      product_del(item){
+        this.config.products = this.config.products.filter(p => p.code != item.code);
+        this.onchange();
+      },
+      unit_change(unit){
+        this.unit_name = unit.name;
+        this.onchange();
+      },
+      step_add(){
+        if (!this.config.steps){
+          this.config.steps = [];
+        }
+        this.config.steps.push({step: 0, value: 1});
+        this.onchange();
+      },
+      step_del(i){
+        this.config.steps.splice(i, 1);
+        this.onchange();
+      },
+      onchange(){
+        this.$emit('input', this.config);
+      },
+    }
+  })
