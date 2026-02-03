@@ -59,7 +59,7 @@ script.
       },
       avail(item, what){
         let d = this.availability || {pending: '', instock: ''};
-        return d[what];
+        return to_unit_quantity(this.item.unit_obj, d[what]);
       },
       issue_text(code){
         let i = issue_codes.find(item => item.id == code);

@@ -309,13 +309,13 @@ block main
                       :index="index",
                       :owner="model.owner",
                       :sale_price="model.sale_price",
-                      :availability="availability[item.product]", 
+                      :availability="get_availability(item)", 
                       :onshowdetail="show_pending_detail",
                       :onproductchange="product_change")
                     tr(is="row", v-if="item.edit !== true"
                       :item="item",
                       :editable="editable",
-                      :availability="availability[item.product]", 
+                      :availability="get_availability(item)", 
                       :on-show-instock="show_instock_data",
                       :on-show-pending="show_pending_detail",
                     )
@@ -323,7 +323,7 @@ block main
                       v-for="combo_item in item.combo_items"
                       :item="combo_item",
                       editable="false",
-                      :availability="availability[combo_item.product]", 
+                      :availability="get_availability(combo_item)", 
                       :on-show-instock="show_instock_data",
                       :on-show-pending="show_pending_detail",
                     ).table-grey
@@ -1095,6 +1095,28 @@ block script
           let d = this.availability[item.product] || {pending: '', instock: ''};
           return d[what];
         },
+        get_availability(item){
+          let t = this.availability[item.product];
+          let a = {
+            pending: t ? t.pending : 0, 
+            instock: t ? t.instock : '',
+          };
+          for(let l of this.model.lines){
+            if (l.id != item.id){
+              if (l.product == item.product){
+                a.pending += l.qty_base;
+              }
+              if (l.combo_items){
+                for(let i of l.combo_items){
+                  if (i.product == item.product){
+                    a.pending += i.qty_base;
+                  }
+                }
+              }
+            }
+          }
+          return a;
+        },
         dl_history_show(){
           this.$refs.history.read();
           $('#dl_history').modal('show');
@@ -1277,7 +1299,16 @@ block script
         },
         check_availability(product){
           let vm = this;
-          let products = product || this.model.lines.map(p => p.product);
+          let products = product;
+          if (!product){
+            products = [];
+            for(let l of this.model.lines){
+              products.push(l.product);
+              if (l.combo_items){
+                products = products.concat(l.combo_items.map(i => i.product));
+              }
+            }
+          }
           vm.execute(vm.modelId, 'check_availability', [vm.recordId, vm.model.owner, products]).then(res => {
             if (res.body.ok){
               //convert avai quantity to display unit

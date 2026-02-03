@@ -106,13 +106,17 @@ script.
       },
       quantity_change(val){
         this.item.qty_base = $fn.to_base_quantity(this.unit, this.item.quantity);
-        for(let sub of this.item.combo_items){
-          sub.quantity = this.item.qty_base * sub._corelation;
+        if (Array.isArray(this.item.combo_items)){
+          for(let sub of this.item.combo_items){
+            sub.quantity = this.item.qty_base * sub._corelation;
+          }
         }
       },
       vat_change(val){
-        for(let sub of this.item.combo_items){
-          sub.vat = this.item.vat;
+        if (Array.isArray(this.item.combo_items)){
+          for(let sub of this.item.combo_items){
+            sub.vat = this.item.vat;
+          }  
         }
       },
       product_change(p){

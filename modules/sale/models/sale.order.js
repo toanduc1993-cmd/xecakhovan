@@ -320,6 +320,7 @@ class SaleOrder extends Model {
                 }
             }
         }
+        rs = await applyFilters('sale.order_check_avaiability', rs, this, order_id, owner, product_ids);
         return rs;
     }
 
@@ -1135,9 +1136,10 @@ class SaleOrder extends Model {
                         line.combo_items = [];
                         let i = 0;
                         for(let p of sub){
-                            let qty_base = line.qty_base * p.qty_unit;
+                            let qty_base = line.qty_base * p.quantity;
                             let quantity = qty_base * line.quantity / line.qty_base;
                             line.combo_items.push({
+                                id: line.id,
                                 locked: true,
                                 is_combo_item: true,
                                 _combo_index: ++i,
@@ -1169,7 +1171,7 @@ class SaleOrder extends Model {
                 }
                 record.lines = lines;
             }
-            record = applyFilters('record_read', 'sale.order', record, this);
+            record = await applyFilters('sale.order_record_read', record, this);
         }
         return records;
     }
