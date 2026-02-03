@@ -45,12 +45,21 @@
               .input-group-append 
                 span.input-group-text %
         .form-group.row
-          label.form-label-col.col-md-3 Nâng cao
+          label.form-label-col.col-md-3 Chọn sản phẩm
           .col
             .kt-radio-list
               each opt in opt_exclusive
                 label.kt-radio.kt-radio--brand
                   input(type="radio", name="opt_exclusive", value=opt.id, v-model="modal.form.opt_exclusive")         
+                  | #{opt.text}
+                  span
+        .form-group.row
+          label.form-label-col.col-md-3 Sửa giá
+          .col
+            .kt-radio-list
+              each opt in opt_change_price
+                label.kt-radio.kt-radio--brand
+                  input(type="radio", name="opt_change_price", value=opt.id, v-model="modal.form.opt_change_price")         
                   | #{opt.text}
                   span
       .modal-footer

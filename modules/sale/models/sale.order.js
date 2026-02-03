@@ -10,6 +10,7 @@ const {
 
 const auth = require('../auth');
 const { INVOICE_STATUS } = require('./sale.common');
+const { SALE_PRICE_UPDATE_PRICE, SALE_PRICE_OPT_EXCLUSIVE } = require('./const');
 const required = true;
 const DISCOUNT_PRECISION = 3;
 const status = {
@@ -657,10 +658,15 @@ class SaleOrder extends Model {
         const Hashtag = this.db.getModel('sys.hashtag');
         const Product = this.db.getModel('product');
         const Unit = this.db.getModel('res.unit');
+        const SalePrice = this.db.getModel('sale.price');
+        const SalePriceItem = this.db.getModel('sale.price.item');
+
+        const saleprice = await SalePrice.findById(data.sale_price);
 
         let lines = data.lines.filter(l => l.quantity > 0 && l.is_combo_item !== true).map(l => {
             return l;
         });
+
         let weight = 0;
         for (let line of lines) {
             if (line.issue_code == 3){
@@ -678,6 +684,23 @@ class SaleOrder extends Model {
                 throw new Error(`Sản phẩm ${product.code}.${product.name} chọn sai đơn vị tính`);
             }
             const qty_base = Unit.to_base_quantity({rate: unit.unit_rate, factor: unit.unit_factor}, line.quantity);
+            //check bảng giá
+            const sale_price_item = await SalePriceItem.first([['sale_price', '=', saleprice.id], ['product', '=', line.product]]);
+            //cần lấy giá theo đơn vị cơ bản
+            if (saleprice.opt_exclusive == SALE_PRICE_OPT_EXCLUSIVE.DISALLOW && !sale_price_item){
+                throw new Error('Không được chọn sản phẩm ngoài bảng giá');
+            }
+            if (sale_price_item){
+                if (saleprice.opt_change_price != SALE_PRICE_UPDATE_PRICE.ALLOW){
+                    const base_price = line.price * qty_base / line.quantity;
+                    if (saleprice.opt_change_price == SALE_PRICE_UPDATE_PRICE.DISALLOW && sale_price_item.price != base_price){
+                        throw new Error('Không được phép sửa giá');
+                    }
+                    if (saleprice.opt_change_price == SALE_PRICE_UPDATE_PRICE.ALLOW_HIGHER && base_price < sale_price_item.price){
+                        throw new Error('Không được bán giá thấp hơn bảng giá');
+                    }
+                }
+            }
             weight += utils.round(product.weight * qty_base, 2);
         }
         let current_lines = [];
