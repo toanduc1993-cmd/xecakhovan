@@ -19,6 +19,7 @@ var root = {
         'bt.report.001',
         'bt.report.002',
         'bt.report.003',
+        'bt.report.004',
     ]
 };
 root.install = async function(db){
