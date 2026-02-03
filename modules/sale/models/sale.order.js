@@ -4,6 +4,9 @@ const { moneyToText } = require('template-core/lib/utils');
 const {DATATYPES, Model} = core.models;
 const utils = core.utils;
 const {gen_vietqr} = require('../utils');
+const {
+    applyFilters
+} = core.hooks;
 
 const auth = require('../auth');
 const { INVOICE_STATUS } = require('./sale.common');
@@ -654,7 +657,7 @@ class SaleOrder extends Model {
         const Product = this.db.getModel('product');
         const Unit = this.db.getModel('res.unit');
 
-        let lines = data.lines.filter(l => l.quantity > 0).map(l => {
+        let lines = data.lines.filter(l => l.quantity > 0 && l.is_combo_item !== true).map(l => {
             return l;
         });
         let weight = 0;
@@ -1035,6 +1038,8 @@ class SaleOrder extends Model {
         const Receivable = this.db.getModel('sale.receivable');
         const PaymentDetail = this.db.getModel('lia.customer.payment_detail');
         const Customer = this.db.getModel('wh.customer');
+        const Combo = this.db.getModel('product.combo');
+
         for(let i=0; i<records.length; i++){
             let record = records[i];
             const customer = await Customer.findById(record.customer);
@@ -1089,7 +1094,8 @@ class SaleOrder extends Model {
                         'unit.precision', 
                         'unit.rate', 'unit.factor']
                 });
-                record.lines = items.map(l => {
+                record.lines = items.map((l, i) => {
+                    l._index = i + 1;
                     l.weight = l.product_weight > 0 ? (l.product_weight * l.qty_base) : 0;
                     l.unit_obj = {rate: l.unit_rate, factor: l.unit_factor, precision: l.unit_precision}
                     return l;
@@ -1109,6 +1115,61 @@ class SaleOrder extends Model {
             record.tporders = await this._get_transportation(record.id);
             record.payments = await PaymentDetail.get_order_payment(record.id);
             record.payment_total = record.payments.reduce((prev, p) => { return prev + p.amount}, 0);
+            //tách sản phẩm combo thành các sản phẩm thành phần (view only)
+            //có thể sẽ cần bật tắt theo chủ hàng.
+            const combo = await Combo.search(
+                [['product', 'IN', record.lines.map(l => l.product)]], 
+                {
+                    includes: ['item', 'unit'],
+                    fields: [
+                        "*", 
+                        'unit.display_name', 'unit.rate', 'unit.factor', 'unit.precision',
+                        'item.vat', 'item.code', 'item.name', 'item.weight'
+                    ]
+                });
+            if (combo.length > 0){
+                let lines = [];// = record.lines;
+                for(let line of record.lines){
+                    let sub = combo.filter(c => c.product == line.product);
+                    if (sub.length > 0){
+                        line.combo_items = [];
+                        let i = 0;
+                        for(let p of sub){
+                            let qty_base = line.qty_base * p.qty_unit;
+                            let quantity = qty_base * line.quantity / line.qty_base;
+                            line.combo_items.push({
+                                locked: true,
+                                is_combo_item: true,
+                                _combo_index: ++i,
+                                _corelation: p.qty_unit,
+                                product: p.item,
+                                product_vat: p.item_vat,
+                                product_code: p.item_code,
+                                product_name: p.item_name,
+                                product_weight: p.item_weight,
+                                unit: p.unit,
+                                unit_display_name: p.unit_display_name,
+                                unit_precision: p.unit_precision,
+                                unit_rate: p.unit_rate,
+                                unit_factor: p.unit_factor,
+                                weight: qty_base * p.item_weight,
+                                unit_obj: {rate: p.unit_rate, factor: p.unit_factor, precision: p.unit_precision},
+                                quantity,
+                                qty_base,
+                                price: p.price,
+                                meta: line.meta,
+                                product_salable: true,
+                                vat: line.vat,
+                                discount: 0,
+                                discount_rate: line.discount_rate,
+                            });
+                        }
+                    }
+                    lines.push(line);
+                }
+                record.lines = lines;
+            }
+            record = applyFilters('record_read', 'sale.order', record, this);
         }
         return records;
     }
