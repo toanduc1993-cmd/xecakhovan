@@ -572,7 +572,7 @@ class LiaFundTransfer extends Model {
         const History = this.db.getModel('sale.order.history');
         const Detail = this.db.getModel('lia.customer.payment_detail');
         args.amount = utils.round(args.amount, 2);
-        if (args.amount <= 0){
+        if (isNaN(args.amount) || args.amount <= 0){
             throw new Error('Giá trị phải lớn hơn 0');
         }
         let sale_order = await Order.findById(args.order_id);

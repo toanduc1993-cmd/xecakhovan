@@ -30,7 +30,7 @@ class SalePriceItem extends Model {
                 let my_storers = await SU.search([['party', '=', this.user.party_id]]);
                 my_storers = my_storers.map(s => s.storer);
                 if (!storers.find(s => my_storers.includes(s.storer))){
-                    throw new Error('Bạn không được quyền thực hiện');
+                    throw new Error('Bạn không được quyền thực hiện với chủ hàng hiện tại.');
                 }
             }
         }
