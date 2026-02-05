@@ -640,6 +640,7 @@ class ProductPrice1 extends PromoProvider{
             if (val >= step.step){
                 for (let line of this.applicable_lines(lines)){
                     if (line.product == this.opts.product){
+                        line.promotion_status = PromoProvider.DISCOUNT;
                         line.price = step.value;
                     }
                 }
