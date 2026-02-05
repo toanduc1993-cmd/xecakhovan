@@ -694,10 +694,10 @@ class SaleOrder extends Model {
                 if (saleprice.opt_change_price != SALE_PRICE_UPDATE_PRICE.ALLOW){
                     const base_price = line.price * qty_base / line.quantity;
                     if (saleprice.opt_change_price == SALE_PRICE_UPDATE_PRICE.DISALLOW && sale_price_item.price != base_price){
-                        throw new Error('Không được phép sửa giá');
+                        throw new Error(`Không được phép sửa giá ${product.code} ${product.name}`);
                     }
                     if (saleprice.opt_change_price == SALE_PRICE_UPDATE_PRICE.ALLOW_HIGHER && base_price < sale_price_item.price){
-                        throw new Error('Không được bán giá thấp hơn bảng giá');
+                        throw new Error(`Không được bán giá thấp hơn bảng giá:  ${product.code} ${product.name}`);
                     }
                 }
             }
