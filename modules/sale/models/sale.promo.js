@@ -3,6 +3,7 @@ const core = require('template-core');
 const { DATATYPES, Model } = core.models;
 
 const auth = require('../auth');
+const { PROMO_STATUS } = require('./const');
 const required = true;
 
 class PromoProvider{
@@ -31,9 +32,9 @@ class PromoProvider{
                 throw new Error("invalid class name");
         }
     }
-    static FREE_PRODUCT = 1;
-    static DISCOUNT = 2;
-    static MANUAL_PROMO = 3; //sản phẩm KM tự thêm bằng tay
+    static FREE_PRODUCT = PROMO_STATUS.FREE_PRODUCT;
+    static DISCOUNT = PROMO_STATUS.DISCOUNT;
+    static MANUAL_PROMO = PROMO_STATUS.MANUAL_PROMO; //sản phẩm KM tự thêm bằng tay
 
     static to_issue_code(val){
         if (val >= 4) return val;

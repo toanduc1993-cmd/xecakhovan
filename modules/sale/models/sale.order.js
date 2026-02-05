@@ -10,7 +10,7 @@ const {
 
 const auth = require('../auth');
 const { INVOICE_STATUS } = require('./sale.common');
-const { SALE_PRICE_UPDATE_PRICE, SALE_PRICE_OPT_EXCLUSIVE } = require('./const');
+const { SALE_PRICE_UPDATE_PRICE, SALE_PRICE_OPT_EXCLUSIVE, PROMO_STATUS } = require('./const');
 const required = true;
 const DISCOUNT_PRECISION = 3;
 const status = {
@@ -692,12 +692,20 @@ class SaleOrder extends Model {
             }
             if (sale_price_item){
                 if (saleprice.opt_change_price != SALE_PRICE_UPDATE_PRICE.ALLOW){
-                    const base_price = line.price * qty_base / line.quantity;
-                    if (saleprice.opt_change_price == SALE_PRICE_UPDATE_PRICE.DISALLOW && sale_price_item.price != base_price){
-                        throw new Error(`Không được phép sửa giá ${product.code} ${product.name}`);
-                    }
-                    if (saleprice.opt_change_price == SALE_PRICE_UPDATE_PRICE.ALLOW_HIGHER && base_price < sale_price_item.price){
-                        throw new Error(`Không được bán giá thấp hơn bảng giá:  ${product.code} ${product.name}`);
+                    //Nếu dòng này đang được áp dụng chương trình khuyến mãi
+                    //có thể nó không còn thỏa mãn điều kiện được khuyến mãi nữa.
+                    //cần phải reset giá lại.
+                    //Giá trong bảng giá là giá cơ bản, phải tính toán lại.
+                    if (line.promotion_status == PROMO_STATUS.SET_PRICE){
+                        line.price = sale_price_item.price * line.quantity / qty_base;
+                    }else{
+                        const base_price = line.price * qty_base / line.quantity;
+                        if (saleprice.opt_change_price == SALE_PRICE_UPDATE_PRICE.DISALLOW && sale_price_item.price != base_price){
+                            throw new Error(`Không được phép sửa giá ${product.code} ${product.name}`);
+                        }
+                        if (saleprice.opt_change_price == SALE_PRICE_UPDATE_PRICE.ALLOW_HIGHER && base_price < sale_price_item.price){
+                            throw new Error(`Không được bán giá thấp hơn bảng giá:  ${product.code} ${product.name}`);
+                        }
                     }
                 }
             }

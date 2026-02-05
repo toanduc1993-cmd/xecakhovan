@@ -19,7 +19,15 @@ const SALE_PRICE_OPT_EXCLUSIVE = {
     }
 }
 
+const PROMO_STATUS = {
+    FREE_PRODUCT: 1,
+    DISCOUNT: 2,
+    MANUAL_PROMO: 3, //sản phẩm KM tự thêm bằng tay
+    SET_PRICE: 4,
+}
+
 module.exports = {
     SALE_PRICE_UPDATE_PRICE,
-    SALE_PRICE_OPT_EXCLUSIVE
+    SALE_PRICE_OPT_EXCLUSIVE,
+    PROMO_STATUS,
 }
