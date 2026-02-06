@@ -693,12 +693,10 @@ class SaleOrder extends Model {
             if (sale_price_item){
                 if (saleprice.opt_change_price != SALE_PRICE_UPDATE_PRICE.ALLOW){
                     //Nếu dòng này đang được áp dụng chương trình khuyến mãi
-                    //có thể nó không còn thỏa mãn điều kiện được khuyến mãi nữa.
-                    //cần phải reset giá lại.
-                    //Giá trong bảng giá là giá cơ bản, phải tính toán lại.
+                    //Không check với bảng giá.
                     if (line.promotion_status == PROMO_STATUS.SET_PRICE){
-                        line.price = sale_price_item.price * line.quantity / qty_base;
-                        line.promotion_status = 0;
+                        // line.price = sale_price_item.price * line.quantity / qty_base;
+                        // line.promotion_status = 0;
                     }else{
                         const base_price = line.price * qty_base / line.quantity;
                         if (saleprice.opt_change_price == SALE_PRICE_UPDATE_PRICE.DISALLOW && sale_price_item.price != base_price){
