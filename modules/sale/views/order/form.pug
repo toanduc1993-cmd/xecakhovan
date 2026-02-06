@@ -845,6 +845,12 @@ block script
         });
       },
       methods: {
+        product_price(p){
+          if (p.price > 0 || p.price === 0){
+            return p.price;
+          }
+          return p.list_price;
+        },
         on_barcode_scan(code, qty){
           let vm = this;
           this.execute('sale.price', 'products', [[['barcode', '=', code]], {
@@ -864,7 +870,7 @@ block script
                 }
               }
               if (!added){
-                let base_price = product.price || product.list_price;
+                let base_price = vm.product_price(product);
                 vm.model.lines.push({
                   product: product.id,
                   quantity: qty, 
@@ -1167,15 +1173,6 @@ block script
           if (!product.price && (product._alert == true || this.sale_price.opt_exclusive == 2)){
             toastr.error('Bạn đang thêm sản phẩm không có trong bảng giá');
           }
-          //co nen de doan code nay nua hay khong?
-          //- for(var l of this.model.lines){
-          //-   if (l.product == product.id){
-          //-     if (!l.unit){
-          //-       l.unit = product.default_uom;
-          //-     }
-          //-     l.price = product.price || product.list_price;
-          //-   }
-          //- }
           let empty = this.model.lines.filter(l => !l.product);
           if (empty.length == 0){
             this.add_blank();
@@ -1502,7 +1499,7 @@ block script
                     discount: row.discount || 0,
                     discount_rate: row.discount_rate || 0,
                     product: product.id, 
-                    price: row.price || product.price || product.list_price, 
+                    price: row.price || vm.product_price(product),
                     quantity: row.quantity, 
                     vat: row.vat, 
                     unit: product.default_uom, 

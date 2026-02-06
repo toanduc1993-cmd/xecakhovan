@@ -24,6 +24,7 @@ const PROMO_STATUS = {
     DISCOUNT: 2,
     MANUAL_PROMO: 3, //sản phẩm KM tự thêm bằng tay
     SET_PRICE: 4,
+    MANUAL_PRICE: 5, //User tự set giá
 }
 
 module.exports = {

@@ -644,10 +644,14 @@ class ProductPrice1 extends PromoProvider{
                         line.unit == this.opts.unit){
                         //Vẫn cho phép bán giá cao hơn với chính sách.
                         //Có lẽ có thể convert giá về theo đơn vị tính.
-                        if (line.price < step.value){
-                            line.price = step.value;
-                            line.promotion_status = PROMO_STATUS.SET_PRICE;
+                        if (line.price > step.value){
+                            if (line._user_price || line.promotion_status == PROMO_STATUS.MANUAL_PRICE){
+                                line.promotion_status = PROMO_STATUS.MANUAL_PRICE;
+                                continue;
+                            }
                         }
+                        line.price = step.value;
+                        line.promotion_status = PROMO_STATUS.SET_PRICE;
                     }
                 }
                 return true;

@@ -22,7 +22,7 @@ script(type="text/x-template", id="tpl-row-edit")
         :readonly="item.meta.lock_product === true",
         method="get_units", label="display_name")
     td.editable
-      cleave(v-model.number="item.price", numeral="true", vnstyle="true").text-right
+      cleave(v-model.number="item.price", numeral="true", vnstyle="true", @keyup="price_keyup").text-right
     td.editable
       cleave(v-model.number="item.discount", numeral="true", vnstyle="true", :disabled="item.combo_items && item.combo_items.length > 0").text-right
     td.editable
@@ -119,13 +119,22 @@ script.
           }  
         }
       },
+      product_price(p){
+        if (p.price > 0 || p.price === 0){
+          return p.price;
+        }
+        return p.list_price;
+      },
+      price_keyup(){
+        this.$set(this.item, "_user_price", true);
+      },
       product_change(p){
         this.item.product_code = p.code;
         this.item.product_name = p.name;
         this.item.vat = p.vat;
         this.item.quantity = 1;
         this.change_product = false;
-        this.item.base_price = p.price || p.list_price;
+        this.item.base_price = this.product_price(p);
         this.item.price = $fn.round(this.item.base_price * p.unit_factor, 4);
         this.item.unit = p.default_uom;
         this.unit = { factor: p.unit_factor, rate: p.unit_rate };
@@ -164,7 +173,7 @@ script.
         }).then(res => {
           if (res.body.ok){
             let product = res.body.result[0];
-            item.base_price = product.price || product.list_price;
+            item.base_price = this.product_price(product);
             item.price = $fn.round(item.base_price * product.unit_factor, 4);
           }
         })
