@@ -25,6 +25,11 @@ script(type="text/x-tempalte", id="buoc_gia")
         label Sản phẩm áp dụng
         model-search(model="product", label="display_name", v-model="config.product", @change="onchange")
       .form-group 
+        label Đơn vị tính
+        model-select(model="product", v-model="config.unit", :domains="config.product", 
+          @change="unit_change",
+          method="get_units", label="name")
+      .form-group 
         label Điều kiện hưởng khuyến mãi
         div(class="kt-radio-inline")
           label.kt-radio
@@ -33,7 +38,7 @@ script(type="text/x-tempalte", id="buoc_gia")
             span
           label.kt-radio
             input(type="radio", name="domain", v-model="config.domain", value="quantity", @change="onchange")
-            | Mua đủ số lượng 
+            | Mua đủ số lượng (Đơn vị cơ bản)
             span
       .form-group
         table.table.table-striped.table-hover

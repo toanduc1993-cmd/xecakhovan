@@ -640,8 +640,10 @@ class ProductPrice1 extends PromoProvider{
         for(let step of this.opts.steps){
             if (val >= step.step){
                 for (let line of this.applicable_lines(lines)){
-                    if (line.product == this.opts.product){
+                    if (line.product == this.opts.product && 
+                        line.unit == this.opts.unit){
                         //Vẫn cho phép bán giá cao hơn với chính sách.
+                        //Có lẽ có thể convert giá về theo đơn vị tính.
                         if (line.price < step.value){
                             line.price = step.value;
                             line.promotion_status = PROMO_STATUS.SET_PRICE;
