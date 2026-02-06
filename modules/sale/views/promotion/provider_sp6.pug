@@ -45,9 +45,9 @@ script(type="text/x-tempalte", id="buoc_gia")
           tbody
             tr(v-for="item,i in config.steps")
               td.editable 
-                cleave.form-control(numeral="true", v-model="item.step", @change="onchange")
+                cleave.form-control(numeral="true", v-model="item.step", :options="positiveOnly", @change="onchange")
               td.editable 
-                cleave.form-control(numeral="true", v-model="item.value", @change="onchange")
+                cleave.form-control(numeral="true", v-model="item.value", :options="positiveOnly",  @change="onchange")
               td 
                 a(href="javascript:;", @click="step_del(i)") Xóa
         button.btn.btn-primary(@click="step_add") Thêm
@@ -70,6 +70,9 @@ script.
           unit: 0,
           steps: [{step: 0, quantity: 1}],
         }, this.value),
+        positiveOnly: {
+          numeralPositiveOnly: true
+        }
       }
     },
     watch: {
