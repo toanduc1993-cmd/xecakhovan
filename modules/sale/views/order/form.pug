@@ -1170,7 +1170,7 @@ block script
         product_change(product){
           //dont know what line changed :(
           this.check_availability([product.id]);
-          if (!product.price && (product._alert == true || this.sale_price.opt_exclusive == 2)){
+          if (!(product.price >= 0) && (product._alert == true || this.sale_price.opt_exclusive == 2)){
             toastr.error('Bạn đang thêm sản phẩm không có trong bảng giá');
           }
           let empty = this.model.lines.filter(l => !l.product);
