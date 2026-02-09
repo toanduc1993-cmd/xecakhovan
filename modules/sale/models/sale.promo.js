@@ -651,7 +651,10 @@ class ProductPrice1 extends PromoProvider{
                             }
                         }
                         line.price = step.value;
-                        line.promotion_status = PROMO_STATUS.SET_PRICE;
+                        //Dòng này có ctkm khác.
+                        if (!line.promotion_status){
+                            line.promotion_status = PROMO_STATUS.SET_PRICE;
+                        }
                     }
                 }
                 return true;
@@ -700,7 +703,11 @@ class SalePromo extends Model {
         //reset
         for(let line of lines){
             //với sp bán hoặc các mã có trạng thái được tính ctkm thì reset để tính lại
-            if (line.promotion_status == PromoProvider.DISCOUNT){
+            //gặp vấn đề với trường hợp được hưởng 2 ctkm, 1 giảm giá, 1 cài giá.
+            //reset thế này thì sẽ không cho user nhập giảm giá nếu có ctkm bậc giá.
+            if (line.promotion_status == PROMO_STATUS.DISCOUNT ||
+                line.promotion_status == PROMO_STATUS.SET_PRICE
+            ){
                 line.discount = 0;
                 line.discount_rate = 0;
                 line.promotion_status = 0;
