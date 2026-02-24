@@ -1,61 +1,90 @@
 script(type="text/x-template", id="dlorder")
-  .modal(data-backdrop='static', aria-hidden='false', ref="modal")
-    .modal-dialog.modal-xl
-      .modal-content
-        .modal-header
-          h5.modal-title Chọn vận đơn
-          button.close(type='button', @click="close()")
-        .modal-body
-          search-box(model="tp.order", v-model="domains", 
-            :custom-fields="customFields",
-            :search-fields="['tp_order.code', 'tp_order.reference']", :favourite="false")
-          .my-datatable
-            datasource(model='tp.order', ref="datasource", :domains="domains", :options="options", :onread="onread")
-              template(v-slot:default="data")
-                table.table.table-striped.table-hover
-                  thead.my-datatable__head
-                    tr.heading(role='row')
-                      th(width="50px")
-                        
-                      th(is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
-                      th(is="sorting-cell", title="Tham chiếu", field="reference", @sorting="data.sort")
-                      th(is="sorting-cell", title="Người nhận", field="receiver_name", @sorting="data.sort")
-                      th(is="sorting-cell", title="Ngày dự kiến", field="planned_date", @sorting="data.sort")
-                      th Thời gian
-                      th.text-right(title="Trọng lượng") TL (kg)
-                      th(is="sorting-cell", title="Từ", field="pickup", @sorting="data.sort")
-                      th(is="sorting-cell", title="Đến", :field="['drop_point.district', 'id ASC']", @sorting="data.sort")
-                      th Ghi chú
-                      th ĐVVC
-                      th Trạng thái
-                      th Chuyến 
-                      th(is="sorting-cell", title="Ngày cập nhật", field="updated_at", @sorting="data.sort")
-                  tbody
-                    tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
-                      td 
-                        label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
-                          input(type="checkbox", v-model="item.selected", @change="select(item)")
-                          span
-                      td {{item.code}}
-                      td {{item.reference}}
-                        a(v-if="item.sale_name", href="javascript:;", @click="filter_sale(item.sale_id)") &nbsp; - {{item.sale_name}}
-                      td {{item.receiver_name}}
-                      td {{item.planned_date | date}}
-                      td {{item.planned_time}}
-                      td.text-right {{item.weight | number}}
-                      td 
-                        | {{item.pickup_line1}}, {{item.pickup_ward}}, {{item.pickup_district}}, {{item.pickup_province}}
-                      td 
-                        | {{item.drop_point_line1}}, {{item.drop_point_ward}}, {{item.drop_point_district}}, {{item.drop_point_province}}
-                      td {{item.notes}}
-                      td {{item.carrier_name}}
-                      td {{item.status_text}}
-                      td 
-                        a(v-for="trip in item.trips", :href="trip_url(trip)", style="margin-left: 5px;") \#{{trip.trip}} 
-                      td {{item.updated_at | datetime}}
-        .modal-footer
-          button.btn.btn-default(type='button', @click="close()") Đóng
-          button.btn.btn-primary(type='button', @click="finish()") Chọn 
+  el-dialog(:visible.sync="visible", title="Chọn vận đơn", width="85%")
+    search-box(model="tp.order", v-model="domains", 
+      :custom-fields="customFields",
+      :search-fields="['tp_order.code', 'tp_order.reference']", :favourite="false")
+    .my-datatable
+      datasource(model='tp.order', ref="datasource", :domains="domains", :options="options", :onread="onread")
+        template(v-slot:default="data")
+          table.table.table-striped.table-hover
+            thead.my-datatable__head
+              tr.heading(role='row')
+                th(width="50px")
+                  
+                th(is="sorting-cell", title="Mã", field="code", @sorting="data.sort")
+                th(is="sorting-cell", title="Tham chiếu/Sale", field="reference", @sorting="data.sort")
+                th(is="sorting-cell", title="Người nhận", field="receiver_name", @sorting="data.sort")
+                th(is="sorting-cell", title="Ngày dự kiến", field="planned_date", @sorting="data.sort")
+                th Thời gian
+                th.text-right(title="Trọng lượng") TL (kg)
+                th(is="sorting-cell", title="Từ", field="pickup", @sorting="data.sort", width="150px")
+                th(is="sorting-cell", title="Đến", :field="['drop_point.district', 'id ASC']", width="150px", @sorting="data.sort")
+                th Ghi chú
+                th ĐVVC
+                th Trạng thái
+                th Chuyến 
+                th(is="sorting-cell", title="Ngày cập nhật", field="updated_at", @sorting="data.sort")
+            tbody
+              tr
+                td 
+                td 
+                td 
+                td
+                td 
+                td
+                td.text-right 
+                  span.kt-font-bold {{total_weight | number}}
+                td 
+                td 
+                td 
+                td 
+                td 
+                td 
+                td
+            tbody
+              tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                td 
+                  label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                    input(type="checkbox", v-model="item.selected", @change="select(item)")
+                    span
+                td {{item.code}}
+                td {{item.reference}}
+                  a(v-if="item.sale_name", href="javascript:;", @click="filter_sale(item.sale_id)") &nbsp; - {{item.sale_name}}
+                td {{item.receiver_name}}
+                td {{item.planned_date | date}}
+                td {{item.planned_time}}
+                td.text-right {{item.weight | number}}
+                td 
+                  | {{item.pickup_line1}}, {{item.pickup_ward}}, {{item.pickup_district}}, {{item.pickup_province}}
+                td 
+                  | {{item.drop_point_line1}}, {{item.drop_point_ward}}, {{item.drop_point_district}}, {{item.drop_point_province}}
+                td {{item.notes}}
+                td {{item.carrier_name}}
+                td {{item.status_text}}
+                td 
+                  a(v-for="trip in item.trips", :href="trip_url(trip)", style="margin-left: 5px;") \#{{trip.trip}} 
+                td {{item.updated_at | datetime}}
+            tfoot
+              tr
+                td 
+                td 
+                td 
+                td
+                td 
+                td
+                td.text-right 
+                  span.kt-font-bold {{total_weight | number}}
+                td 
+                td 
+                td 
+                td 
+                td 
+                td 
+                td
+    span(slot="footer")
+      button.btn.btn-default(type='button', @click="close()") Đóng
+      | &nbsp;
+      button.btn.btn-primary(type='button', @click="finish()") Chọn 
 script.
   Vue.component('dl-order', {
     template: '#dlorder',
@@ -64,10 +93,12 @@ script.
     },
     watch: {
       visible: function(val){
-        $(this.$refs.modal).modal(val == true ? 'show' : 'hide');
+        this.$emit('update:visible', this.visible);
       }
     },
     mounted: function(){
+    },
+    computed: {
     },
     methods: {
       select(item){
@@ -76,6 +107,11 @@ script.
         }else{
           delete this.selected[item.id];
         }
+        let weight = 0;
+        for(let key of Object.keys(this.selected)){
+          weight += this.selected[key].weight;
+        }
+        this.total_weight = weight;
       },
       onread(items){
         for(let item of items){
@@ -108,8 +144,9 @@ script.
     },
     data: function(){
       return {
-        domains: [['status', '=', 20]],
+        domains: [['status', '=', 20], '|', ['tl.id', '=', 'NULL'], ['tl.status', '=', 1]],
         selected: {},
+        total_weight: 0,
         customFields: [
           {
             label: 'Quận/Huyện', ops: ['=', '<>'], operator: '=', value: '', ops_type: 'model-search', relationship: 'res.address.entity', display_field: 'name',
@@ -127,10 +164,11 @@ script.
             {to: "sale.tp.order", by: "id", column: "tp_order", as: "stmap"},
             {to: "sale.order", by: "stmap.sale_order", as: "so"},
             {to: "res.party", by: "so.support", as: "sale"},
+            {to: "tp.trip.line", by: "id", column: "tporder", as: 'tl'},
           ],
           read: true,
           includes: ['pickup', 'drop_point', 'carrier'],
-          orderBy: ["drop_point.district", "DESC", "id", "ASC"],
+          orderBy: ["tl.id", "ASC NULLS FIRST", "drop_point.district", "DESC", "tp_order.id", "ASC"],
           fields: [
             'tp_order.*', 'pickup.line1', 'pickup.province', 'pickup.district', 'pickup.ward',
             'drop_point.line1', 'drop_point.province', 'drop_point.district', 'drop_point.ward',
