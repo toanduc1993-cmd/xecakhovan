@@ -3,18 +3,8 @@ const core = require('template-core');
 const { DATATYPES, Model } = core.models;
 
 const auth = require('../auth');
+const { SALE_PRICE_UPDATE_PRICE, SALE_PRICE_OPT_EXCLUSIVE } = require('./const');
 const required = true;
-
-const OptExclusive = {
-    DISALLOW: 0,
-    ALLOW: 1,
-    ALLOW_WARNING: 2,
-    _properties: {
-        0: { text: 'Không cho phép chọn sản phẩm ngoài bảng giá', id: 0 },
-        1: { text: 'Có thể chọn sản phẩm ngoài bảng giá', id: 1 },
-        2: { text: 'Có thể chọn sản phẩm ngoài bảng giá, kèm cảnh báo', id: 2 },
-    }
-}
 
 class SalePrice extends Model {
     constructor(db) {
@@ -27,6 +17,7 @@ class SalePrice extends Model {
             vat_included: {datatype: DATATYPES.BOOLEAN, required, default: false, label: 'Giá đã có VAT'},
             vat_default: {datatype: DATATYPES.PERCENT, required, default: 0, label: 'VAT'},
             opt_exclusive: { datatype: DATATYPES.SMALLINT, required, label: 'SP Ngoài', default: 0 },
+            opt_change_price: { datatype: DATATYPES.SMALLINT, required, label: 'Cho phép sửa giá', default: 0 },
         }, db);
     }
 
@@ -42,9 +33,15 @@ class SalePrice extends Model {
 
     opt_exclusive(id) {
         if (id) {
-            return OptExclusive[id];
+            return SALE_PRICE_OPT_EXCLUSIVE[id];
         }
-        return Object.values(OptExclusive._properties);
+        return Object.values(SALE_PRICE_OPT_EXCLUSIVE._properties);
+    }
+    opt_change_price(id){
+        if (id){
+            return SALE_PRICE_UPDATE_PRICE[id];
+        }
+        return Object.values(SALE_PRICE_UPDATE_PRICE._properties);
     }
 
     async search(domains, opts={}){
@@ -181,7 +178,7 @@ class SalePrice extends Model {
         LEFT JOIN res_unit u ON product.default_uom = u.id
         LEFT JOIN sale_price_item AS p ON product.id = p.product AND p.sale_price = $1
         WHERE ${_where.text}
-        ${sp.opt_exclusive == OptExclusive.DISALLOW ? 'AND p.sale_price IS NOT NULL' : ''}
+        ${sp.opt_exclusive == SALE_PRICE_OPT_EXCLUSIVE.DISALLOW ? 'AND p.sale_price IS NOT NULL' : ''}
         AND salable = true`
         if (opts.limit > 0) {
             _where.values.push(opts.limit || 20);
@@ -199,7 +196,7 @@ class SalePrice extends Model {
             row.pending = avai[row.id].pending;
             row.instock = avai[row.id].instock;
             row.vat = sp.vat_included ? 0 : row.vat || sp.vat_default;
-            row._alert = sp.opt_exclusive != OptExclusive.ALLOW;
+            row._alert = sp.opt_exclusive != SALE_PRICE_OPT_EXCLUSIVE.ALLOW;
             return row;
         });
     }

@@ -3,6 +3,7 @@ const core = require('template-core');
 const { DATATYPES, Model } = core.models;
 
 const auth = require('../auth');
+const { PROMO_STATUS } = require('./const');
 const required = true;
 
 class PromoProvider{
@@ -12,12 +13,6 @@ class PromoProvider{
     }
     async apply(order, db){ return false; }
     static create(name, opts){
-        /**
-         *  el-option(value="mua_sp_tang_sp", label="Mua SP tặng SP")
-            el-option(value="giam_gia_sp", label="Giảm giá sản phẩm")
-            el-option(value="tang_sp", label="Tặng SP")
-            el-option(value="giam_tong_don", label="Giảm toàn đơn")
-         */
         switch(name){
             case 'mua_sp_tang_sp': return new BuyOneGetOne(opts);
             case 'mua_sp_tang_sp_02': return new BuyXGetY(opts);
@@ -27,13 +22,14 @@ class PromoProvider{
             case 'tang_sp_02': return new FreeProductTable(opts);
             case 'chinh_sach_gia': return new ProductPrice(opts);
             case 'chinh_sach_ck': return new ProductDiscount(opts);
+            case 'buoc_gia': return new ProductPrice1(opts);
             default:
                 throw new Error("invalid class name");
         }
     }
-    static FREE_PRODUCT = 1;
-    static DISCOUNT = 2;
-    static MANUAL_PROMO = 3; //sản phẩm KM tự thêm bằng tay
+    static FREE_PRODUCT = PROMO_STATUS.FREE_PRODUCT;
+    static DISCOUNT = PROMO_STATUS.DISCOUNT;
+    static MANUAL_PROMO = PROMO_STATUS.MANUAL_PROMO; //sản phẩm KM tự thêm bằng tay
 
     static to_issue_code(val){
         if (val >= 4) return val;
@@ -618,6 +614,56 @@ class FreeProductTable extends PromoProvider{
     }
 }
 
+/**
+ * Bước giá sản phẩm (BTNET)
+ */
+class ProductPrice1 extends PromoProvider{
+    constructor(opts){
+        super(opts)
+        this.opts = opts;
+        if (!this.opts.steps){
+            this.opts.steps = [];
+        }
+        this.provider = 'buoc_gia';
+    }
+    /**
+     * @param {*} order 
+     */
+    async apply(order, lines, db){
+        let val = 0;
+        val = await this.calc_value(db, this.opts.domain, lines);
+        if (val <= 0){
+            return false;
+        }
+        this.opts.steps.sort((a, b) => b.step - a.step);
+        let applied = false;
+        for(let step of this.opts.steps){
+            if (val >= step.step){
+                for (let line of this.applicable_lines(lines)){
+                    if (line.product == this.opts.product && 
+                        line.unit == this.opts.unit){
+                        //Vẫn cho phép bán giá cao hơn với chính sách.
+                        //Có lẽ có thể convert giá về theo đơn vị tính.
+                        if (line.price > step.value){
+                            if (line._user_price || line.promotion_status == PROMO_STATUS.MANUAL_PRICE){
+                                line.promotion_status = PROMO_STATUS.MANUAL_PRICE;
+                                continue;
+                            }
+                        }
+                        line.price = step.value;
+                        //Dòng này có ctkm khác.
+                        if (!line.promotion_status){
+                            line.promotion_status = PROMO_STATUS.SET_PRICE;
+                        }
+                    }
+                }
+                return true;
+            }
+        }
+        return applied;
+    }
+}
+
 class SalePromo extends Model {
     constructor(db) {
         super("sale_promo", {
@@ -657,7 +703,11 @@ class SalePromo extends Model {
         //reset
         for(let line of lines){
             //với sp bán hoặc các mã có trạng thái được tính ctkm thì reset để tính lại
-            if (line.promotion_status == PromoProvider.DISCOUNT){
+            //gặp vấn đề với trường hợp được hưởng 2 ctkm, 1 giảm giá, 1 cài giá.
+            //reset thế này thì sẽ không cho user nhập giảm giá nếu có ctkm bậc giá.
+            if (line.promotion_status == PROMO_STATUS.DISCOUNT ||
+                line.promotion_status == PROMO_STATUS.SET_PRICE
+            ){
                 line.discount = 0;
                 line.discount_rate = 0;
                 line.promotion_status = 0;

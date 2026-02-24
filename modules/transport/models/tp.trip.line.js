@@ -29,6 +29,11 @@ class TpTripLine extends Model {
             DELIVERY_FAILED: { id: 81, text: 'Giao không thành công' },
         }
     }
+    permissions() {
+        return {
+            read: auth.VIEW.id,
+        }
+    }
 
     check_flow(from, to){
         return FLOWS.find(f => f.from == from && f.to == to);

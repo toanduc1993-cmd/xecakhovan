@@ -2,7 +2,9 @@ const core = require('template-core'),
     NavigationBuilder = core.NavigationBuilder,
     RouteBuilder = core.RouteBuilder;
 
+const { addFilter } = require('template-core/lib/hooks');
 const p = require('./auth');
+const { product_check_avaiability } = require('./filters');
 var root = {
     id: 'btnet',
     //icon: 'fa fa-shopping-cart',
@@ -19,6 +21,7 @@ var root = {
         'bt.report.001',
         'bt.report.002',
         'bt.report.003',
+        'bt.report.004',
     ]
 };
 root.install = async function(db){
@@ -40,6 +43,7 @@ root.install = async function(db){
 //const worker = require('./worker');
 root.init = function(app){
     //worker.listen(app.db);
+    addFilter('sale.order_check_avaiability', 'btnet', product_check_avaiability, 10, 5);
 }
 
 var nav = new NavigationBuilder();

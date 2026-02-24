@@ -1,0 +1,91 @@
+script(type="text/x-template", id="tpl-row-view")
+  tr
+    td
+      label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand(v-if="!item.is_combo_item")
+        input(type="checkbox", v-model="item.selected")
+        span
+    td 
+      span(v-if="!item.is_combo_item") {{item._index}}
+    td(v-if="item.meta.packing_code") {{item.meta.packing_code}}
+    td
+      span(v-if="item.is_combo_item") {{item._combo_index}}.
+      span(v-show="!item.product_salable").kt-badge.kt-badge--warning.kt-badge--inline.kt-badge--pill.kt-badge--rounded Ngừng kinh doanh
+      a(:href="item.product", target="_blank")  {{item.product_code}}.{{item.product_name}}  
+    td.text-right {{$fn.format.number(item.quantity)}}
+    td.text-right 
+      instock(:source="availability", :ordered="item.quantity", :unit="item.unit_obj", @click="show_instock_data(item)")
+    td.text-right
+     a(href="javascript:;", @click="show_pending_detail(item)") {{$fn.format.number(avail(item, 'pending'))}}
+    td {{item.unit_display_name}}
+    td.text-right {{$fn.format.money(item.price)}}
+    td.text-right {{$fn.format.money(item.discount )}}
+    td.text-right {{$fn.format.number(item.discount_rate)}}
+    td.text-right {{$fn.format.number(price_after_discount(item))}}
+    td.text-right {{$fn.format.number(item.vat)}}
+    td.text-right {{$fn.format.money(cost(item))}}
+    td {{issue_text(item.issue_code)}}
+    td.editable(style="vertical-align: middle")
+      button(class="btn btn-sm btn-clean btn-icon btn-icon-md", 
+      v-if="editable && item.locked !== true"
+      @click="edit(item)", title="Cập nhật")
+        i.la.la-edit
+script.
+  Vue.component('row', {
+    template: '#tpl-row-view',
+    props: {
+      item: {type: Object, required: true},
+      editable: {type: Boolean, default: true},
+      availability: {type: Object, default: {}},
+      onShowInstock: {},
+      onShowPending: {},
+    },
+    data: function(){
+      return {
+        form: {amount: 0, reason: '', category: ''},
+      }
+    },
+    methods: {
+      edit(item){
+        item.edit = true;
+      },
+      test(){
+        return 11;
+      },
+      cost(item){
+        if (item.discount_rate > 0){
+          item.discount = calc_discount(item);
+        }
+        return item.quantity * (item.price - item.discount) * (1+item.vat/100) ;
+      },
+      avail(item, what){
+        let d = this.availability || {pending: '', instock: ''};
+        return to_unit_quantity(this.item.unit_obj, d[what]);
+      },
+      issue_text(code){
+        let i = issue_codes.find(item => item.id == code);
+        if (i){
+          return i.text;
+        }
+        return 'Bán';
+      },
+      price_after_discount(item){
+        if (item.discount_rate > 0){
+          return item.price - calc_discount(item);
+        }
+        return item.price - item.discount;
+      },
+      show_pending_detail(data){
+        if (this.onShowPending && typeof this.onShowPending == 'function'){
+          this.onShowPending(data);
+        }
+      },
+      show_instock_data(data){
+        if (this.onShowInstock && typeof this.onShowInstock == 'function'){
+          this.onShowInstock(data);
+        }
+      },
+      product_url(id){
+        return `#{url("product-view")}?id=${id}`;
+      },
+    }
+  })

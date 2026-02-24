@@ -4,9 +4,13 @@ const { moneyToText } = require('template-core/lib/utils');
 const {DATATYPES, Model} = core.models;
 const utils = core.utils;
 const {gen_vietqr} = require('../utils');
+const {
+    applyFilters
+} = core.hooks;
 
 const auth = require('../auth');
 const { INVOICE_STATUS } = require('./sale.common');
+const { SALE_PRICE_UPDATE_PRICE, SALE_PRICE_OPT_EXCLUSIVE, PROMO_STATUS } = require('./const');
 const required = true;
 const DISCOUNT_PRECISION = 3;
 const status = {
@@ -317,6 +321,7 @@ class SaleOrder extends Model {
                 }
             }
         }
+        rs = await applyFilters('sale.order_check_avaiability', rs, this, order_id, owner, product_ids);
         return rs;
     }
 
@@ -653,10 +658,15 @@ class SaleOrder extends Model {
         const Hashtag = this.db.getModel('sys.hashtag');
         const Product = this.db.getModel('product');
         const Unit = this.db.getModel('res.unit');
+        const SalePrice = this.db.getModel('sale.price');
+        const SalePriceItem = this.db.getModel('sale.price.item');
 
-        let lines = data.lines.filter(l => l.quantity > 0).map(l => {
+        const saleprice = await SalePrice.findById(data.sale_price);
+
+        let lines = data.lines.filter(l => l.quantity > 0 && l.is_combo_item !== true).map(l => {
             return l;
         });
+
         let weight = 0;
         for (let line of lines) {
             if (line.issue_code == 3){
@@ -674,6 +684,30 @@ class SaleOrder extends Model {
                 throw new Error(`Sản phẩm ${product.code}.${product.name} chọn sai đơn vị tính`);
             }
             const qty_base = Unit.to_base_quantity({rate: unit.unit_rate, factor: unit.unit_factor}, line.quantity);
+            //check bảng giá
+            const sale_price_item = await SalePriceItem.first([['sale_price', '=', saleprice.id], ['product', '=', line.product]]);
+            //cần lấy giá theo đơn vị cơ bản
+            if (saleprice.opt_exclusive == SALE_PRICE_OPT_EXCLUSIVE.DISALLOW && !sale_price_item){
+                throw new Error('Không được chọn sản phẩm ngoài bảng giá');
+            }
+            if (sale_price_item){
+                if (saleprice.opt_change_price != SALE_PRICE_UPDATE_PRICE.ALLOW){
+                    //Nếu dòng này đang được áp dụng chương trình khuyến mãi
+                    //Không check với bảng giá.
+                    if (line.promotion_status == PROMO_STATUS.SET_PRICE){
+                        // line.price = sale_price_item.price * line.quantity / qty_base;
+                        // line.promotion_status = 0;
+                    }else{
+                        const base_price = line.price * qty_base / line.quantity;
+                        if (saleprice.opt_change_price == SALE_PRICE_UPDATE_PRICE.DISALLOW && sale_price_item.price != base_price){
+                            throw new Error(`Không được phép sửa giá ${product.code} ${product.name}`);
+                        }
+                        if (saleprice.opt_change_price == SALE_PRICE_UPDATE_PRICE.ALLOW_HIGHER && base_price < sale_price_item.price){
+                            throw new Error(`Không được bán giá thấp hơn bảng giá:  ${product.code} ${product.name}`);
+                        }
+                    }
+                }
+            }
             weight += utils.round(product.weight * qty_base, 2);
         }
         let current_lines = [];
@@ -1035,6 +1069,8 @@ class SaleOrder extends Model {
         const Receivable = this.db.getModel('sale.receivable');
         const PaymentDetail = this.db.getModel('lia.customer.payment_detail');
         const Customer = this.db.getModel('wh.customer');
+        const Combo = this.db.getModel('product.combo');
+
         for(let i=0; i<records.length; i++){
             let record = records[i];
             const customer = await Customer.findById(record.customer);
@@ -1089,7 +1125,8 @@ class SaleOrder extends Model {
                         'unit.precision', 
                         'unit.rate', 'unit.factor']
                 });
-                record.lines = items.map(l => {
+                record.lines = items.map((l, i) => {
+                    l._index = i + 1;
                     l.weight = l.product_weight > 0 ? (l.product_weight * l.qty_base) : 0;
                     l.unit_obj = {rate: l.unit_rate, factor: l.unit_factor, precision: l.unit_precision}
                     return l;
@@ -1109,6 +1146,62 @@ class SaleOrder extends Model {
             record.tporders = await this._get_transportation(record.id);
             record.payments = await PaymentDetail.get_order_payment(record.id);
             record.payment_total = record.payments.reduce((prev, p) => { return prev + p.amount}, 0);
+            //tách sản phẩm combo thành các sản phẩm thành phần (view only)
+            //có thể sẽ cần bật tắt theo chủ hàng.
+            const combo = await Combo.search(
+                [['product', 'IN', record.lines.map(l => l.product)]], 
+                {
+                    includes: ['item', 'unit'],
+                    fields: [
+                        "*", 
+                        'unit.display_name', 'unit.rate', 'unit.factor', 'unit.precision',
+                        'item.vat', 'item.code', 'item.name', 'item.weight'
+                    ]
+                });
+            if (combo.length > 0){
+                let lines = [];// = record.lines;
+                for(let line of record.lines){
+                    let sub = combo.filter(c => c.product == line.product);
+                    if (sub.length > 0){
+                        line.combo_items = [];
+                        let i = 0;
+                        for(let p of sub){
+                            let qty_base = line.qty_base * p.quantity;
+                            let quantity = qty_base * line.quantity / line.qty_base;
+                            line.combo_items.push({
+                                id: line.id,
+                                locked: true,
+                                is_combo_item: true,
+                                _combo_index: ++i,
+                                _corelation: p.qty_unit,
+                                product: p.item,
+                                product_vat: p.item_vat,
+                                product_code: p.item_code,
+                                product_name: p.item_name,
+                                product_weight: p.item_weight,
+                                unit: p.unit,
+                                unit_display_name: p.unit_display_name,
+                                unit_precision: p.unit_precision,
+                                unit_rate: p.unit_rate,
+                                unit_factor: p.unit_factor,
+                                weight: qty_base * p.item_weight,
+                                unit_obj: {rate: p.unit_rate, factor: p.unit_factor, precision: p.unit_precision},
+                                quantity,
+                                qty_base,
+                                price: p.price,
+                                meta: line.meta,
+                                product_salable: true,
+                                vat: line.vat,
+                                discount: 0,
+                                discount_rate: line.discount_rate,
+                            });
+                        }
+                    }
+                    lines.push(line);
+                }
+                record.lines = lines;
+            }
+            record = await applyFilters('sale.order_record_read', record, this);
         }
         return records;
     }
@@ -1544,7 +1637,9 @@ class SaleOrder extends Model {
                 const inv_lines = await InvLine.search([['inventory', '=', inv.id]],
                 {
                   includes: ['product', 'unit'],
-                  fields: ['wh_inventory_line.*', 'product.name', 'product.code', 'id.quantity', 'unit.display_name'],
+                  fields: ['wh_inventory_line.*', 
+                    'product.weight',
+                    'product.name', 'product.code', 'id.quantity', 'unit.display_name'],
                   joins: [
                     {to: 'tp.order.wh', by: 'id', column: 'inventory_line'}
                   ],
@@ -1563,7 +1658,7 @@ class SaleOrder extends Model {
                         product: l.product_name + ` (${l.unit_display_name})`,
                         product_code: l.product_code,
                         wh_sources: [{id: l.id, quantity: l.quantity}],
-                        weight: 0,
+                        weight: l.product_weight > 0 ? utils.round(l.product_weight * l.qty_base, 2) : 0,
                         size_h: 0,
                         size_w: 0,
                         size_d: 0,

@@ -96,7 +96,8 @@ ctrl.price = async function(req, res, next){
     try {
         const Price = req.db.getModel('sale.price');
         res.render('sale:price/list', {
-            opt_exclusive: Price.opt_exclusive()
+            opt_exclusive: Price.opt_exclusive(),
+            opt_change_price: Price.opt_change_price(),
         })
     } catch (error) {
         next(error);

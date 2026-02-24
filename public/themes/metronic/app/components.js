@@ -1641,7 +1641,8 @@ Vue.component('cleave', {
         value: this.value// Cleave.js will set this as initial value
       },
       on: {
-        blur: this.onBlur
+        blur: this.onBlur,
+        keyup: this.onKeyup,
       }
     })
   },
@@ -1709,6 +1710,9 @@ Vue.component('cleave', {
     },
     onBlur(event) {
       this.$emit('blur', this.value)
+    },
+    onKeyup(event) {
+      this.$emit('keyup', event, this.value)
     }
   },
   watch: {

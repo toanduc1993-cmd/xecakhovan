@@ -15,7 +15,8 @@ const {File} = require('./services/fs');
 var saga = {
     appdir: path.resolve('.'),
     utils: require('./lib/utils'),
-    models: require('./db/models/base')
+    models: require('./db/models/base'),
+    hooks: require('./lib/hooks'),
 }
 
 function SagaApp(config) {

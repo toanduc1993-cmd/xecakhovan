@@ -1,0 +1,203 @@
+script(type="text/x-template", id="tpl-row-edit")
+  tr(v-show="item.edit === true")
+    td
+      label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+        input(type="checkbox", v-model="item.selected")
+        span
+    td {{index+1}}
+    td(v-if="this.$root.model.meta && this.$root.model.meta.has_packing_code").editable 
+      input(v-model="item.meta.packing_code")    
+    td(is="product", v-model="item.product", @change="product_change",
+      :disabled="item.meta.lock_product === true",
+      :text="item.product_name", :product_args="product_args")
+    td.editable
+      cleave(v-model.number="item.quantity", numeral="true", @change="quantity_change").text-right
+    td.text-right
+      span(:class="cls", @click="instock_click").pointer {{$fn.format.number(instock)}}
+    td.text-right 
+      a(href="javascript:;", @click="show_pending_detail(availability)") {{$fn.format.number(pending)}}
+    td.editable
+      model-select(model="product", v-model="item.unit", :domains="item.product", 
+        @change="unit_change",
+        :readonly="item.meta.lock_product === true",
+        method="get_units", label="display_name")
+    td.editable
+      cleave(v-model.number="item.price", numeral="true", vnstyle="true", @keyup="price_keyup").text-right
+    td.editable
+      cleave(v-model.number="item.discount", numeral="true", vnstyle="true", :disabled="item.combo_items && item.combo_items.length > 0").text-right
+    td.editable
+      cleave(v-model.number="item.discount_rate", numeral="true", vnstyle="true").text-right
+    td.text-right {{$fn.format.number(price_after_discount)}}
+    td.editable
+      cleave(v-model.number="item.vat", numeral="true", vnstyle="true", @change="vat_change").text-right
+    td.text-right {{$fn.format.money(cost)}}
+    td.editable
+      select.form-control(v-model="item.issue_code", style="width: 75px", @change="issue_change(item)")
+        option(:value="item.id", v-for="item in issue_codes") {{item.text}}
+    td
+script.
+  Vue.component('row-edit', {
+    template: '#tpl-row-edit',
+    props: {
+      item: {type: Object, required: true},
+      availability: {type: Object, default: {}},
+      sale_price: {},
+      owner: {},
+      index: {},
+      onproductchange: {},
+      onshowdetail: {},
+    },
+    data: function(){
+      var unit = this.item.unit_obj || {rate: 1, factor: 1}
+      return {
+        unit,
+        change_product: !this.item.product,
+      }
+    },
+    computed: {
+      issue_codes(){
+        return issue_codes;
+      },
+      product_args(){
+        let args = [[['salable', '=', true]], {limit: 25, owner: this.owner}];
+        if (this.sale_price){
+          return [[['salable', '=', true]], {sale_price: this.sale_price, owner: this.owner, limit: 25}]
+        }
+        return args;
+      },
+      cost(){
+        var item = this.item;
+        if (item.discount_rate > 0){
+          item.discount = calc_discount(item);
+        }
+        return $fn.round(item.quantity * (item.price - item.discount) * (1+item.vat/100), 2) ;
+      },
+      price_after_discount(){
+        var item = this.item;
+        if (item.discount_rate > 0){
+          return item.price - $fn.round(item.price * item.discount_rate / 100, 2);
+        }
+        return item.price - item.discount;
+      },
+      pending(){
+        return to_unit_quantity(this.unit, this.availability.pending || 0);
+      },
+      instock(){
+        return to_unit_quantity(this.unit, this.availability.instock || 0);
+      },
+      cls(){
+        let q = this.item.quantity || 0;
+        return {
+          'kt-badge': true,
+          'kt-badge--danger': (this.instock < q),
+          'kt-badge--success': (this.instock >= (this.pending + q)),
+          'kt-badge--warning': (this.instock > q && this.instock < (this.pending + q)),
+          'kt-badge--inline': true,
+          'kt-badge--md': true,
+        }
+      }
+    },
+    methods: {
+      instock_click(ev){
+        this.$emit('instock_click', this.availability);
+      },
+      show_pending_detail(data){
+        this.onshowdetail && this.onshowdetail(data);
+      },
+      quantity_change(val){
+        this.item.qty_base = $fn.to_base_quantity(this.unit, this.item.quantity);
+        if (Array.isArray(this.item.combo_items)){
+          for(let sub of this.item.combo_items){
+            sub.quantity = this.item.qty_base * sub._corelation;
+          }
+        }
+      },
+      vat_change(val){
+        if (Array.isArray(this.item.combo_items)){
+          for(let sub of this.item.combo_items){
+            sub.vat = this.item.vat;
+          }  
+        }
+      },
+      product_price(p){
+        if (p.price > 0 || p.price === 0){
+          return p.price;
+        }
+        return p.list_price;
+      },
+      price_keyup(){
+        this.$set(this.item, "_user_price", true);
+      },
+      product_change(p){
+        this.item.product_code = p.code;
+        this.item.product_name = p.name;
+        this.item.vat = p.vat;
+        this.item.quantity = 1;
+        this.change_product = false;
+        this.item.base_price = this.product_price(p);
+        this.item.price = $fn.round(this.item.base_price * p.unit_factor, 4);
+        this.item.unit = p.default_uom;
+        this.unit = { factor: p.unit_factor, rate: p.unit_rate };
+        if (this.onproductchange){
+          this.onproductchange(p);
+        }
+      },
+      unit_change: function(unit){
+        if (this.unit.factor != unit.factor){
+          if (unit.precision != 0 && !unit.precision){
+            unit.precision = 2;
+          }
+          let qty_base = $fn.to_base_quantity(this.unit, this.item.quantity);
+          if (unit.factor == 1){
+            this.item.quantity = $fn.round(qty_base, unit.precision);
+          }else{
+            this.item.quantity = $fn.to_unit_quantity(unit, qty_base);
+          }
+        }
+        if (!this.item.base_price){
+          this.item.base_price = $fn.round(this.item.price / this.unit.factor, 4)
+        }
+        if (unit.factor != 1){
+          this.item.price = $fn.round(this.item.base_price * unit.factor, 2);
+        }else{
+          this.item.price = this.item.base_price;
+        }
+        this.unit = unit;
+      },
+      refresh_product(){
+        let item = this.item;
+        this.$http.post(resources.EXECUTE, {
+          model: 'sale.price', 
+          method: 'products', 
+          args: [[['id', '=', this.item.product]], {sale_price: this.sale_price, owner: this.owner}]
+        }).then(res => {
+          if (res.body.ok){
+            let product = res.body.result[0];
+            item.base_price = this.product_price(product);
+            item.price = $fn.round(item.base_price * product.unit_factor, 4);
+          }
+        })
+      },
+      issue_change(item){
+        item.discount = 0;
+        item.discount_rate = 0;
+        item.promotion_status = 0;
+
+        if (item.issue_code == 3 
+        || item.issue_code == 1
+        || item.issue_code == 4 
+        || item.issue_code == 5
+        || item.issue_code == 6){
+          if (!item._original_price){
+            item._original_price = item.price;
+          }
+          item.price = 0;
+        }else if (item._original_price){
+          item.price = item._original_price;
+        } else if (item.issue_code == 0 && item.price == 0){
+          //khi chuyển về bán mà giá đang bằng 0.
+          this.refresh_product();
+        }
+      },
+    }
+  })

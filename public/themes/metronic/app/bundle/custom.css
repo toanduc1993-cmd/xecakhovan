@@ -27,6 +27,9 @@ td.editable .el-select, td.editable select {width: 100%; height: 100%;}
 td.editable .el-input{height: 100%;}
 td.editable .input-group{height: 100%;}
 td.editable .input-group-text{border: none;}
+.table tbody tr.table-grey {
+    background-color: #d9dbdd;
+}
 .dropdown-item a.dropdown-item{padding: 0;}
 
 .table-color-1, .table-color-1>td, .table-color-1>th {
