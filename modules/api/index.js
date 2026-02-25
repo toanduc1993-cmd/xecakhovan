@@ -69,6 +69,7 @@ var root = {
 const authentication = require('./authentication');
 let public = new RouteBuilder(root.prefix);
 public.post("api-login", "/login", authentication.login);
+public.post("api-refresh-token", "/refresh-token", authentication.refreshToken);
 
 public.build(root.router);
 
