@@ -1,8 +1,10 @@
 const core = require('template-core');
 const {DATATYPES, Model} = core.models;
+const utils = core.utils;
 
 const auth = require('../auth');
 const required = true;
+const DISCOUNT_PRECISION = 3;
 
 class BtnetSaleman extends Model {
     constructor(db){
@@ -17,6 +19,7 @@ class BtnetSaleman extends Model {
             write: auth.MANAGE,
             profile: true,
             create_order: auth.CREATE_ORDER,
+            preview: auth.CREATE_ORDER,
         }
     }
 
@@ -35,6 +38,138 @@ class BtnetSaleman extends Model {
             storers,
             sale_price
         }
+    }
+    _calc_cost(lines){
+        let c = lines.reduce((prev, cur) => {
+            cur.vat = utils.round(cur.vat, 2);
+            if (cur.discount_rate > 0){
+                cur.discount = utils.round(cur.discount_rate * cur.price / 100, DISCOUNT_PRECISION);
+            }
+            return prev + utils.round((cur.price - cur.discount) * cur.quantity * (1 + cur.vat / 100), 2);
+        }, 0);
+        return utils.round(c, 2);
+    }
+    async preview(data){
+        const Product = this.db.getModel('product');
+        const Unit = this.db.getModel('res.unit');
+        const Combo = this.db.getModel('product.combo');
+        let lines = data.lines.filter(l => l.quantity > 0 && l.is_combo_item !== true).map(l => {
+            return l;
+        });
+
+        let weight = 0;
+        for (let line of lines) {
+            if (line.issue_code == 3){
+                line.issue_code = 1;
+            }
+            if (line.issue_code == 1 && line.promotion_status != 1){
+                line.promotion_status = 3;
+            }
+            let product = await Product.findById(line.product)
+            if(!product.salable){
+                throw new Error(`Sản phẩm ${product.code}.${product.name} không được phép bán`);
+            }
+            let unit = await Product.check_unit(line.product, line.unit);
+            if (!unit){
+                throw new Error(`Sản phẩm ${product.code}.${product.name} chọn sai đơn vị tính`);
+            }
+            const qty_base = Unit.to_base_quantity({rate: unit.unit_rate, factor: unit.unit_factor}, line.quantity);
+            weight += utils.round(product.weight * qty_base, 2);
+        }
+        data.received = 0;
+        data.total_receivable = 0;
+        //data.support = data.support || this.user.party_id;
+        //kiem tra bang gia
+        //phai tính total cost lần 1 ở đây để các ctkm sử dụng
+        data.total_cost = this._calc_cost(lines);
+
+        if (!data.meta){
+            data.meta = {};
+        }
+        data.meta.weight = weight;
+        
+        //loai bo cac dong nay de tinh toan lai.
+        lines = lines.filter(l => l.promotion_status != 1);
+        const Promo = this.db.getModel('sale.promo');
+        await Promo.find_and_apply(data, lines);
+        lines = lines.concat(data._promotion_lines);
+        //calculate discount and total receivable after promotion.
+
+        //tính lại total_cost vì sau khi áp dụng km thì giá trị này có thể thay đổi.
+        data.total_cost = this._calc_cost(lines);
+        if (data.discount_rate > 0){
+            data.discount = data.total_cost * utils.round(data.discount_rate / 100, DISCOUNT_PRECISION);
+        }else if (!data.discount){
+            data.discount = 0;
+        }
+        if (data.discount > data.total_cost){
+            throw new Error('Giá trị khuyến mại lớn hơn đơn hàng');
+        }
+        if (!data.receivables){
+            data.receivables = [];
+        }
+        //một số đơn không thể tính được tổng thu, nên sẽ truyền tổng thu đã tính sẵn
+        //lưu số này luôn.
+        data.total_receivable = utils.round(data.total_cost + data.receivables.reduce((prev, item) => { return prev + item.amount}, 0) - data.discount, 2);    
+
+        if (data.total_receivable < 0){
+            throw new Error('Giá trị đơn hàng nhỏ hơn 0');
+        }
+
+        //COMBO
+        const combo = await Combo.search(
+            [['product', 'IN', data.lines.map(l => l.product)]], 
+            {
+                includes: ['item', 'unit'],
+                fields: [
+                    "*", 
+                    'unit.display_name', 'unit.rate', 'unit.factor', 'unit.precision',
+                    'item.vat', 'item.code', 'item.name', 'item.weight'
+                ]
+            });
+        if (combo.length > 0){
+            let lines = [];
+            for(let line of data.lines){
+                let sub = combo.filter(c => c.product == line.product);
+                if (sub.length > 0){
+                    line.combo_items = [];
+                    let i = 0;
+                    for(let p of sub){
+                        let qty_base = line.qty_base * p.quantity;
+                        let quantity = qty_base * line.quantity / line.qty_base;
+                        line.combo_items.push({
+                            id: line.id,
+                            locked: true,
+                            _combo_index: ++i,
+                            _corelation: p.qty_unit,
+                            product: p.item,
+                            product_vat: p.item_vat,
+                            product_code: p.item_code,
+                            product_name: p.item_name,
+                            product_weight: p.item_weight,
+                            unit: p.unit,
+                            unit_display_name: p.unit_display_name,
+                            unit_precision: p.unit_precision,
+                            unit_rate: p.unit_rate,
+                            unit_factor: p.unit_factor,
+                            weight: qty_base * p.item_weight,
+                            quantity,
+                            qty_base,
+                            price: p.price,
+                            meta: line.meta,
+                            product_salable: true,
+                            vat: line.vat,
+                            discount: 0,
+                            discount_rate: line.discount_rate,
+                        });
+                    }
+                }
+                lines.push(line);
+            }
+            data.lines = lines;
+        }
+
+        return data;
     }
 
     /**
@@ -89,7 +224,7 @@ class BtnetSaleman extends Model {
             billing_notes: '',
 
             shipping_name: customer.name,
-            shipping_address: order.address,
+            shipping_address: order.address || customer.address,
             shipping_notes: '',
             shipping_mobile: order.mobile || customer.contact_number,
 
