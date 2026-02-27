@@ -69,6 +69,8 @@ ctrl.write = async function(req, res, next){
 ctrl.execute = async function(req, res, next){
     try {
         let data = req.body;
+        let ctx = req.db.app.getContext();
+        ctx.user = req.user;
 
         //black list cac model thuộc hệ thống.
         const allowed_models = [
@@ -142,6 +144,8 @@ ctrl.execute = async function(req, res, next){
 
 ctrl.execute2 = async function(req, res, next){
     try {
+        let ctx = req.db.app.getContext();
+        ctx.user = req.user;
         let args = req.body;
         const {
             method
@@ -184,7 +188,7 @@ ctrl.execute2 = async function(req, res, next){
             }
         }
         
-        if (typeof model[method] != "function"){
+        if (typeof Model[method] != "function"){
             throw new ApiError(`Phương thức ${model}.${method} không tồn tại`);
         }
         let result = null;
@@ -198,9 +202,9 @@ ctrl.execute2 = async function(req, res, next){
         if (error instanceof ApiError){
             res.json({ok: false, message: error.message});
         }else{
-            res.json({ok: false, message: 'Unknown error'});
+            //?
+            res.json({ok: false, message: error.message});
         }
-        
     }
 }
 
