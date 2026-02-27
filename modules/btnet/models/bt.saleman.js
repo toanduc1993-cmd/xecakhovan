@@ -30,9 +30,11 @@ class BtnetSaleman extends Model {
         const storers = await StorerUser.mine();
         const Settings = this.db.getModel('res.setting', this.context);
         let sale_price = await Settings.readInt('bt.saleman.sale_price', 0);
+        const Party = this.db.getModel('res.party');
+        const party = await Party.findById(this.user.party_id);
         return {
             name: this.user.name,
-            mobile: this.user.mobile,
+            mobile: party.mobile,
             email: this.user.email,
             warehouses,
             storers,
