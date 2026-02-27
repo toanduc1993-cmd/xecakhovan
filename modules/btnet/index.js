@@ -33,7 +33,7 @@ root.install = async function(db){
         //{id: 'pu.order.seq',name: 'Đơn mua',module: 'pu',category: Enum.categories.SEQUENCE,evalue: 'pu.order',description: ""},
     ]
     const settings = [
-        //{id: 'pu.default_vat', name: 'VAT mặc định (%)', description: '', category: 'pu.default', module: 'pu',datatype:'number', _value: '10'},
+        {id: 'bt.saleman.sale_price', name: 'Bảng giá mặc định BTNET Saleman', description: '', category: 'bt.saleman', module: 'btnet',datatype:'number', _value: '0'},
     ]
     for(let setting of settings){
         await Setting.write(setting, {write_only: true});
@@ -46,6 +46,7 @@ root.install = async function(db){
 root.init = function(app){
     //worker.listen(app.db);
     addFilter('sale.order_check_avaiability', 'btnet', product_check_avaiability, 10, 5);
+    root.install(app.db);
 }
 
 var nav = new NavigationBuilder();

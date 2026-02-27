@@ -25,13 +25,15 @@ class BtnetSaleman extends Model {
         const warehouses = await WarehouseUser.mine();
         const StorerUser = this.db.getModel('wh.storer.user', this.context);
         const storers = await StorerUser.mine();
+        const Settings = this.db.getModel('res.setting', this.context);
+        let sale_price = await Settings.readInt('bt.saleman.sale_price', 0);
         return {
             name: this.user.name,
             mobile: this.user.mobile,
             email: this.user.email,
             warehouses,
             storers,
-            sale_price: 0
+            sale_price
         }
     }
 

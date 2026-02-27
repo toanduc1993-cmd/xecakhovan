@@ -81,7 +81,7 @@ class BtnetProduct extends Model {
             }
             return products;
         } catch (error) {
-            console.log(error);
+            this.log.error(error.message);
         }
         return [];
     }

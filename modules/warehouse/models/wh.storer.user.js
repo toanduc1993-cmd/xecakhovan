@@ -25,7 +25,12 @@ class WhStorerUser extends Model {
     async mine(){
         if (this._user_can(auth.ALL_STORER)){
             const Storer = this.db.getModel('wh.storer');
-            return Storer.search([]);
+            let storers = await Storer.search([]);
+            return storers.map(s => {
+                return {
+                    id: s.id, name: s.name, code: s.code
+                }
+            });
         }
         let storers = await this.search([['party', '=', this.user.party_id]], {
             includes: ['storer'],
