@@ -11,6 +11,7 @@
 const arr = {
     MANAGE: {text: "Quản trị", id: "bt_manage"},
     VIEW: {text: "Truy cập", id: "bt_view"},
+    CREATE_ORDER: {text: "Saleman - Tạo đơn", id: "bt_create_order"},
 };
 
 module.exports = arr;

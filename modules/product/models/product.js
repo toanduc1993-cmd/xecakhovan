@@ -229,10 +229,14 @@ tsvector_update_trigger(tsv, 'public.vn', name);
     async get_base_unit(product){
         
         let unit = await this.units().search([['product', '=', product], ['unit.factor', '=', 1]], 
-            {includes: ['unit'], fields: ['unit.id', 'unit.display_name', 'unit.factor', 'unit.rate']});
+            {includes: ['unit'], fields: [
+                'unit.id', 
+                'unit.precision',
+                'unit.display_name', 'unit.factor', 'unit.rate']});
         if (unit.length){
             return {
                 id: unit[0].unit_id, name: unit[0].unit_display_name,
+                precision: unit[0].unit_precision,
                 factor: unit[0].unit_factor, rate: unit[0].unit_rate
             }
         }else{
@@ -245,7 +249,9 @@ tsvector_update_trigger(tsv, 'public.vn', name);
                 }
             }
             return {
-                id: 1, name: 'Unit', factor: 1, rate: 1
+                id: 1, name: 'Unit', 
+                precision: 2,
+                factor: 1, rate: 1
             }
         }
     }

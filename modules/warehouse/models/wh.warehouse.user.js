@@ -64,9 +64,17 @@ class WhWarehouseUser extends Model {
     async mine(){
         if (this._user_can(auth.ALL_WAREHOUSE)){
             const Warehouse = this.db.getModel('wh.warehouse');
-            return Warehouse.search([['type', '<>', Warehouse.Types.BLACKHOLE.id]])
+            let _warehouses = await Warehouse.search([['type', '<>', Warehouse.Types.BLACKHOLE.id], ['active', '=', true]])
+            return _warehouses.map(w => {
+                return {
+                    id: w.id,
+                    name: w.name,
+                    code: w.code,
+                    label: `${w.code}.${w.name}`
+                }
+            });
         }
-        let warehouses = await this.search([['party', '=', this.user.party_id]], {
+        let warehouses = await this.search([['party', '=', this.user.party_id], ['warehouse.active', '=', true]], {
             includes: ['warehouse'],
             fields: ['warehouse.id', 'warehouse.name', 'warehouse.code']
         })

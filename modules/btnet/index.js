@@ -18,6 +18,8 @@ var root = {
         'bt.product.category',
         'bt.target',
         'bt.target.detail',
+        'bt.product',
+        'bt.saleman',
         'bt.report.001',
         'bt.report.002',
         'bt.report.003',
