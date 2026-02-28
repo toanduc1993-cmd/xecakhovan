@@ -188,8 +188,11 @@ class SalePrice extends Model {
             text: sql,
             values: _where.values
         });
-        const Sale = this.db.getModel('sale.order');
-        let avai = await Sale.check_availability(0, owner, rs.rows.map(r => r.id));
+        let avai = {}
+        if (opts.check_availability !== false){
+            const Sale = this.db.getModel('sale.order');
+            avai = await Sale.check_availability(0, owner, rs.rows.map(r => r.id));
+        }
 
         return rs.rows.map(row => {
             row.display_name = `${row.code}.${row.name}`;
