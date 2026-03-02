@@ -196,6 +196,7 @@ class BtnetSaleman extends Model {
         if (opts.q){
             let q = opts.q.trim();
             domains.push("|");
+            domains.push("|");
             domains.push(["wh_customer.code", "ilike", q]);
             domains.push(["wh_customer.name", "ilike", q]);
             domains.push(["wh_customer.contact_number", "ilike", q]);
