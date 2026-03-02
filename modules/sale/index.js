@@ -110,7 +110,7 @@ root.router.use(async function(req, res, next){
         }))
         res.locals.moduleNavigations = root.nav.build_pages(pages, req);
     } catch (error) {
-        
+        res.locals.moduleNavigations = root.nav.build_pages(root.nav.pages, req);
     }
     res.locals.moduleName = root.name;
     next();    

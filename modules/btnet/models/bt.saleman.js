@@ -21,6 +21,7 @@ class BtnetSaleman extends Model {
             create_order: auth.CREATE_ORDER,
             preview: auth.CREATE_ORDER,
             orders: auth.CREATE_ORDER,
+            customers: auth.VIEW,
         }
     }
 
@@ -79,7 +80,6 @@ class BtnetSaleman extends Model {
                 throw new Error(`Sản phẩm ${product.code}.${product.name} chọn sai đơn vị tính`);
             }
             line.qty_base = Unit.to_base_quantity({rate: unit.unit_rate, factor: unit.unit_factor}, line.quantity);
-            console.log(unit);
             line.unit_display_name = unit.unit_display_name;
             weight += utils.round(product.weight * line.qty_base, 2);
         }
@@ -188,6 +188,30 @@ class BtnetSaleman extends Model {
         return data;
     }
 
+    async customers(domains, opts){
+        const Customer = this.db.getModel('wh.customer');
+        domains = domains || [];
+        opts = Object.assign({
+        }, opts);
+        if (opts.q){
+            let q = opts.q.trim();
+            domains.push("|");
+            domains.push(["wh_customer.code", "ilike", q]);
+            domains.push(["wh_customer.name", "ilike", q]);
+            domains.push(["wh_customer.contact_number", "ilike", q]);
+        }
+        const customers = await Customer.search(domains, opts);
+        const Group = this.db.getModel("sale.customer.group.member");
+        for(let cust of customers){
+            const g = await Group.search([['customer', '=', cust.id]], {
+                includes: ['customer_group'],
+                fields: ['*', 'customer_group.name']
+            });
+            cust.groups = g.map(gg => gg.customer_group_name);
+        }
+        return customers;
+    }
+
     async orders(domains, opts){
         const Order = this.db.getModel('sale.order');
         domains = [
@@ -207,7 +231,25 @@ class BtnetSaleman extends Model {
         }, opts);
         return Order.search(domains, opts);
     }
-
+    async check_product_availability(order_id, owner, lines){
+        const SaleOrder = this.db.getModel('sale.order');
+        const Combo = this.db.getModel('product.combo');
+        const combo = await Combo.search(
+            [['product', 'IN', lines.map(p => p.product)]], 
+            {});
+        let ids = lines.map(p => p.product).concat(combo.map(c => c.item));
+        const avai = await SaleOrder.check_availability(order_id, owner, ids, {count_former_pending: true});
+        for(let line of lines){
+            const data = avai[line.product];
+            if (!data){
+                return false;
+            }
+            if (line.qty_base > (data.instock - data.pending)){
+                return false;
+            }   
+        }
+        return true;
+    }
     /**
      * hàm này sẽ tạo đơn bán.
      */
@@ -246,7 +288,7 @@ class BtnetSaleman extends Model {
         }
         //TODO: ctkm tinh sao?
         const customer = await Customer.findById(order.customer);
-        return Order.write({
+        const order_ = await Order.write({
             //_skip_promotion: true,
             customer: order.customer,
             status: 1,
@@ -280,6 +322,14 @@ class BtnetSaleman extends Model {
         }, { 
             _allow_expired_sale_price: true,
         });
+        //kiểm tra tồn.
+        if (!await this.check_product_availability(order_.id, order.owner, order.lines)){
+            await Order.remove([['id', '=', order_.id]]);            
+            throw new Error('Sản phẩm không đủ tồn để tạo đơn hàng');
+        }else{
+            await Order.set_status(order_.id, Order.STATUS.CONFIRMED, 'Tự động xác nhận BTNET Saleman');
+        }
+        return order_;
     }
 }
 
