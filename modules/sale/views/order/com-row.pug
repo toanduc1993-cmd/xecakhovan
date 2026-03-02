@@ -10,7 +10,7 @@ script(type="text/x-template", id="tpl-row-view")
     td
       span(v-if="item.is_combo_item") {{item._combo_index}}.
       span(v-show="!item.product_salable").kt-badge.kt-badge--warning.kt-badge--inline.kt-badge--pill.kt-badge--rounded Ngừng kinh doanh
-      a(:href="item.product", target="_blank")  {{item.product_code}}.{{item.product_name}}  
+      a(:href="product_url(item.product)", target="_blank")  {{item.product_code}}.{{item.product_name}}  
     td.text-right {{$fn.format.number(item.quantity)}}
     td.text-right 
       instock(:source="availability", :ordered="item.quantity", :unit="item.unit_obj", @click="show_instock_data(item)")
