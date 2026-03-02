@@ -196,8 +196,8 @@ class SalePrice extends Model {
 
         return rs.rows.map(row => {
             row.display_name = `${row.code}.${row.name}`;
-            row.pending = avai[row.id].pending;
-            row.instock = avai[row.id].instock;
+            row.pending = avai[row.id] ? avai[row.id].pending : 0;
+            row.instock = avai[row.id] ? avai[row.id].instock : 0;
             row.vat = sp.vat_included ? 0 : row.vat || sp.vat_default;
             row._alert = sp.opt_exclusive != SALE_PRICE_OPT_EXCLUSIVE.ALLOW;
             return row;

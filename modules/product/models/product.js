@@ -222,7 +222,7 @@ tsvector_update_trigger(tsv, 'public.vn', name);
         }
         return this.units().first([['product', '=', product], ['unit', '=', unit]], {
             includes: ['unit'],
-            fields: ['*', 'unit.factor', 'unit.rate']
+            fields: ['*', 'unit.factor', 'unit.rate', 'unit.display_name']
         });
     }
 

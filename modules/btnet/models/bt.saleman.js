@@ -20,6 +20,7 @@ class BtnetSaleman extends Model {
             profile: true,
             create_order: auth.CREATE_ORDER,
             preview: auth.CREATE_ORDER,
+            orders: auth.CREATE_ORDER,
         }
     }
 
@@ -68,6 +69,8 @@ class BtnetSaleman extends Model {
                 line.promotion_status = 3;
             }
             let product = await Product.findById(line.product)
+            line.product_code = product.code;
+            line.product_name = product.name;
             if(!product.salable){
                 throw new Error(`Sản phẩm ${product.code}.${product.name} không được phép bán`);
             }
@@ -75,8 +78,10 @@ class BtnetSaleman extends Model {
             if (!unit){
                 throw new Error(`Sản phẩm ${product.code}.${product.name} chọn sai đơn vị tính`);
             }
-            const qty_base = Unit.to_base_quantity({rate: unit.unit_rate, factor: unit.unit_factor}, line.quantity);
-            weight += utils.round(product.weight * qty_base, 2);
+            line.qty_base = Unit.to_base_quantity({rate: unit.unit_rate, factor: unit.unit_factor}, line.quantity);
+            console.log(unit);
+            line.unit_display_name = unit.unit_display_name;
+            weight += utils.round(product.weight * line.qty_base, 2);
         }
         data.received = 0;
         data.total_receivable = 0;
@@ -129,6 +134,7 @@ class BtnetSaleman extends Model {
                     'item.vat', 'item.code', 'item.name', 'item.weight'
                 ]
             });
+        let product_ids = data.lines.map(l => l.product);
         if (combo.length > 0){
             let lines = [];
             for(let line of data.lines){
@@ -138,7 +144,10 @@ class BtnetSaleman extends Model {
                     let i = 0;
                     for(let p of sub){
                         let qty_base = line.qty_base * p.quantity;
-                        let quantity = qty_base * line.quantity / line.qty_base;
+                        let quantity = Unit.to_unit_quantity({rate: p.unit_rate, factor: p.unit_factor, precision: p.unit_precision}, qty_base);
+                        if (!product_ids.includes(p.item)){
+                            product_ids.push(p.item);
+                        }
                         line.combo_items.push({
                             id: line.id,
                             locked: true,
@@ -170,8 +179,33 @@ class BtnetSaleman extends Model {
             }
             data.lines = lines;
         }
-
+        const SaleOrder = this.db.getModel('sale.order');
+        data.availability = await SaleOrder.check_availability(data.id, data.owner, product_ids);
+        for(let p of Object.keys(data.availability)){
+            data.availability[p].instock -= data.availability[p].pending;
+            data.availability[p].pending = 0;
+        }
         return data;
+    }
+
+    async orders(domains, opts){
+        const Order = this.db.getModel('sale.order');
+        domains = [
+            ['created_by', '=', this.user.username]
+        ].concat(domains || []);
+        if (opts.q){
+            let q = opts.q.trim();
+            domains.push("|");
+            domains.push("|");
+            domains.push(["sale_order.code", "ilike", q]);
+            domains.push(["sale_order.shipping_mobile", "ilike", q]);
+            domains.push(["sale_order.shipping_name", "ilike", q]);
+        }
+        opts = Object.assign({
+            includes: ["customer"],
+            fields: ["sale_order.*", "customer.name", "customer.code"]
+        }, opts);
+        return Order.search(domains, opts);
     }
 
     /**
@@ -185,7 +219,7 @@ class BtnetSaleman extends Model {
         }, 'btnet create order');
 
         const required = [
-            'customer', 'owner', 'sale_price', 'address', 'lines'
+            'customer', 'owner', 'sale_price', 'lines'
         ];
         for(let r of required){
             if (!order[r]){
@@ -233,7 +267,7 @@ class BtnetSaleman extends Model {
             sale_price: order.sale_price,
             created_by: this.user ? this.user.username : 'bt_saleman',
             owner: order.owner,
-            notes: 'BTNET Saleman',
+            notes: 'BTNET Saleman ' + order.notes,
             support: null,
             received: 0,
             cod_amount: 0,

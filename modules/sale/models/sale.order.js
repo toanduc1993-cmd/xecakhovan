@@ -172,6 +172,7 @@ class SaleOrder extends Model {
             cancel_request: auth.CANCEL_REQUEST.id,
             modify: auth.CANCEL_REQUEST.id,
             statuses: true,
+            payment_statuses: true,
             mark_invoice_issued: auth.ORDER_ISSUE_INVOICE.id,
             issue_types: true,
             issue_invoice: auth.ORDER_ISSUE_INVOICE,

@@ -16,10 +16,23 @@ class BtnetProduct extends Model {
     permissions(){
         return {
             read: auth.VIEW.id,
+            search_by_sale_price: auth.VIEW.id,
             write: auth.MANAGE,
         }
     }
     async _import(data, orgs){
+    }
+
+    async search_by_sale_price(opts){
+        const SalePrice = this.db.getModel('sale.price');
+        return SalePrice.products([], {
+            check_availability: false,
+            q: opts.q,
+            sale_price: opts.sale_price,
+            owner: opts.owner,
+            offset: opts.offset,
+            limit: opts.limit
+        });
     }
 
     async search(domains, opts={}){
