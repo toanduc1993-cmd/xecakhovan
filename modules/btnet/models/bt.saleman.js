@@ -22,7 +22,33 @@ class BtnetSaleman extends Model {
             preview: auth.CREATE_ORDER,
             orders: auth.CREATE_ORDER,
             customers: auth.VIEW,
+            report: auth.VIEW,
         }
+    }
+
+    async report(ds){
+        const Order = this.db.getModel('sale.order');
+        const domains = [
+            ['created_by', '=', this.user.username],
+            ['status', '<>', Order.STATUS.CANCELED],
+            ['status', '>=', Order.STATUS.CONFIRMED]
+        ].concat(ds);
+
+        const data = await Order.search(domains, {
+            fields: [
+                {col: 'total_cost', func: 'SUM', as: 'total_cost'},
+                {col: 'id', func: 'COUNT', as: 'total_order'},
+                {col: 'customer', func: 'count_distinct', as: 'total_customer'},
+            ],
+            orderBy: []
+        });
+        return data.map(d => {
+            return {
+                total_cost: utils.round(d.total_cost, 2),
+                total_order: parseInt(d.total_order),
+                total_customer: parseInt(d.total_customer),
+            }
+        })[0];
     }
 
     async profile(){
