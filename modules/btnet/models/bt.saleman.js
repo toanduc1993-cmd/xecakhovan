@@ -283,6 +283,8 @@ class BtnetSaleman extends Model {
     async create_order(order) {
         const Order = this.db.getModel('sale.order');
         const Customer = this.db.getModel('wh.customer');
+        const Setting = this.db.getModel('res.setting');
+
         this.log.debug({
             order
         }, 'btnet create order');
@@ -308,11 +310,12 @@ class BtnetSaleman extends Model {
                 issued: 0,
                 unit: line.unit,
                 promotion_status: 0,
-                issue_code: 1, 
+                issue_code: line.issue_code || 0, 
                 meta: {
                 }
             })
         }
+        const carrier = await Setting.readInt('bt.saleman.shipping_carrier', 0);
         //TODO: ctkm tinh sao?
         const customer = await Customer.findById(order.customer);
         const order_ = await Order.write({
@@ -332,6 +335,7 @@ class BtnetSaleman extends Model {
             shipping_address: order.address || customer.address,
             shipping_notes: '',
             shipping_mobile: order.mobile || customer.contact_number,
+            shipping_carrier: carrier,
 
             sale_price: order.sale_price,
             created_by: this.user ? this.user.username : 'bt_saleman',
