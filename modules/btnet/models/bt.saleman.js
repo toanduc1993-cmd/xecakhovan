@@ -23,6 +23,7 @@ class BtnetSaleman extends Model {
             orders: auth.CREATE_ORDER,
             customers: auth.VIEW,
             report: auth.VIEW,
+            read_order: auth.VIEW,
         }
     }
 
@@ -276,6 +277,22 @@ class BtnetSaleman extends Model {
             }   
         }
         return true;
+    }
+    async read_order(order_id){
+        const Order = this.db.getModel('sale.order');
+        const orders = await Order.read([["id", "=", order_id], ["created_by", "=", this.user.username]], {
+            includes: ["customer"],
+            fields: ["sale_order.*", "customer.name", "customer.code"]
+        });
+        
+        if (orders.length > 0){
+            const order = orders[0];
+            const Address = this.db.getModel('res.address');
+            const shipping_address = await Address.findById(order.shipping_address);
+            order.shipping_address_text = Address.format_display_text(shipping_address)
+            return order;
+        }
+        return null;
     }
     /**
      * hàm này sẽ tạo đơn bán.
