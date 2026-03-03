@@ -50,7 +50,7 @@ class BtnetProduct extends Model {
             const custom_fields = ['owner', 'warehouse'];
             domains = [
                 ['bt_category.id', '>', 0],
-                ['is_combo', '<>', false]
+                ['is_combo', '<>', true]
             ].concat(domains || []);
             const owner = domains.find(d => d[0] == 'owner');
             const warehouse = domains.find(d => d[0] == 'warehouse');
