@@ -287,9 +287,14 @@ class BtnetSaleman extends Model {
         
         if (orders.length > 0){
             const order = orders[0];
-            const Address = this.db.getModel('res.address');
-            const shipping_address = await Address.findById(order.shipping_address);
-            order.shipping_address_text = Address.format_display_text(shipping_address)
+            if (order.shipping_address){
+                const Address = this.db.getModel('res.address');
+                const shipping_address = await Address.findById(order.shipping_address);
+                order.shipping_address_text = Address.format_display_text(shipping_address)
+            }else{
+                order.shipping_address_text = '';
+            }
+            
             return order;
         }
         return null;
