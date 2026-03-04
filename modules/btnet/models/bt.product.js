@@ -25,7 +25,7 @@ class BtnetProduct extends Model {
 
     async search_by_sale_price(opts){
         const SalePrice = this.db.getModel('sale.price');
-        return SalePrice.products([], {
+        const products = await SalePrice.products([], {
             check_availability: false,
             q: opts.q,
             sale_price: opts.sale_price,
@@ -33,6 +33,27 @@ class BtnetProduct extends Model {
             offset: opts.offset,
             limit: opts.limit
         });
+        const ProductUnit = this.db.getModel('product.units');
+        const units = await ProductUnit.search([
+            ['product', 'in', products.map(p => p.id)]
+        ], {
+            includes: ['unit'],
+            fields: ['*', 'unit.id', 'unit.name', 'unit.display_name', 'unit.factor', 'unit.rate', 'unit.precision']
+        });
+        for(let product of products){
+            product.units = units.filter(u => u.product == product.id).map(u => {
+                return {
+                    id: u.unit_id,
+                    name: u.unit_name,
+                    display_name: u.unit_display_name,
+                    factor: u.unit_factor,
+                    rate: u.unit_rate,
+                    precision: u.unit_precision,
+                    price: u.unit_factor * (product.price || product.list_price || 0 ),
+                }
+            });
+        }
+        return products;
     }
 
     async search(domains, opts={}){
