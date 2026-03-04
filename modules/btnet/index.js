@@ -34,6 +34,7 @@ root.install = async function(db){
     ]
     const settings = [
         {id: 'bt.saleman.sale_price', name: 'Bảng giá mặc định BTNET Saleman', description: '', category: 'bt.saleman', module: 'btnet',datatype:'number', _value: '0'},
+        {id: 'bt.saleman.shipping_carrier', name: 'Đơn vị vận chuyển mặc định BTNET Saleman', description: '', category: 'bt.saleman', module: 'btnet',datatype:'number', _value: '0'},
     ]
     for(let setting of settings){
         await Setting.write(setting, {write_only: true});

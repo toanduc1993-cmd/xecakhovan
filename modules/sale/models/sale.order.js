@@ -172,6 +172,7 @@ class SaleOrder extends Model {
             cancel_request: auth.CANCEL_REQUEST.id,
             modify: auth.CANCEL_REQUEST.id,
             statuses: true,
+            payment_statuses: true,
             mark_invoice_issued: auth.ORDER_ISSUE_INVOICE.id,
             issue_types: true,
             issue_invoice: auth.ORDER_ISSUE_INVOICE,
@@ -256,13 +257,21 @@ class SaleOrder extends Model {
             instock_data,
         }
     }
-    async check_availability(order_id, owner, product_ids){
+    async check_availability(order_id, owner, product_ids, opts={}){
         let rs = {};
+        /**
+         * Trong trường hợp cần chặn đặt hàng nếu có hàng đang chờ thì sử dụng count_former_pending = true.
+         * chiến lược như sau:
+         * 1. tạo đơn như bình thường => trạng thái mới
+         * 2. gọi hàm này để check tồn + pending nhưng chỉ lấy pending của những đơn tạo trước nó
+         * 3. đủ thì chuyển trạng thái đơn. nếu không đủ thì hủy hoặc xóa đơn.
+         */
+        const order_id_cmp = opts.count_former_pending === true ? "<" : "<>";
         const sql = `SELECT 
         l.product, SUM(l.qty_base) AS qty_base, ARRAY_AGG(l.id) as ids
         FROM sale_order_line AS l
         LEFT JOIN sale_order AS o ON l.order_id = o.id
-        WHERE l.order_id <> $1 AND l.product = ANY($2) AND o.status > 1 AND o.status <> 31 AND o.status <= $3
+        WHERE l.order_id ${order_id_cmp} $1 AND l.product = ANY($2) AND o.status > 1 AND o.status <> 31 AND o.status <= $3
         AND o.owner = $4
         GROUP BY l.product`;
 
@@ -321,7 +330,7 @@ class SaleOrder extends Model {
                 }
             }
         }
-        rs = await applyFilters('sale.order_check_avaiability', rs, this, order_id, owner, product_ids);
+        rs = await applyFilters('sale.order_check_avaiability', rs, this, order_id, owner, product_ids, opts);
         return rs;
     }
 

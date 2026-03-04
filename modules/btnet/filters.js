@@ -10,16 +10,18 @@ async function order_read(order){
  * @param {*} order_id 
  * @param {*} owner 
  * @param {*} product_ids 
+ * @param {*} opts
  * @returns 
  */
-async function product_check_avaiability(val, model, order_id, owner, product_ids){
+async function product_check_avaiability(val, model, order_id, owner, product_ids, opts={}){
+    const order_id_cmp = opts.count_former_pending === true ? "<" : "<>";
     //lấy các sản phẩm trong đơn hàng theo combo.
     const sql = `SELECT 
     c.item as product, SUM(l.qty_base * c.quantity) AS qty_base, ARRAY_AGG(l.id) as ids
     FROM sale_order_line AS l
     LEFT JOIN product_combo c ON l.product = c.product
     LEFT JOIN sale_order AS o ON l.order_id = o.id
-    WHERE c.id > 0 AND l.order_id <> $1 AND c.item = ANY($2) AND o.status > 1 AND o.status <> 31 AND o.status <= $3
+    WHERE c.id > 0 AND l.order_id ${order_id_cmp} $1 AND c.item = ANY($2) AND o.status > 1 AND o.status <> 31 AND o.status <= $3
     AND o.owner = $4
     GROUP BY c.item`;
     //TODO: cần xử lý đang dòng đã xuất kho 1 phần

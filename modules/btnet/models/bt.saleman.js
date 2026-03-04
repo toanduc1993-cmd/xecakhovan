@@ -20,7 +20,36 @@ class BtnetSaleman extends Model {
             profile: true,
             create_order: auth.CREATE_ORDER,
             preview: auth.CREATE_ORDER,
+            orders: auth.CREATE_ORDER,
+            customers: auth.VIEW,
+            report: auth.VIEW,
+            read_order: auth.VIEW,
         }
+    }
+
+    async report(ds){
+        const Order = this.db.getModel('sale.order');
+        const domains = [
+            ['created_by', '=', this.user.username],
+            ['status', '<>', Order.STATUS.CANCELED],
+            ['status', '>=', Order.STATUS.CONFIRMED]
+        ].concat(ds);
+
+        const data = await Order.search(domains, {
+            fields: [
+                {col: 'total_cost', func: 'SUM', as: 'total_cost'},
+                {col: 'id', func: 'COUNT', as: 'total_order'},
+                {col: 'customer', func: 'count_distinct', as: 'total_customer'},
+            ],
+            orderBy: []
+        });
+        return data.map(d => {
+            return {
+                total_cost: utils.round(d.total_cost, 2),
+                total_order: parseInt(d.total_order),
+                total_customer: parseInt(d.total_customer),
+            }
+        })[0];
     }
 
     async profile(){
@@ -30,9 +59,11 @@ class BtnetSaleman extends Model {
         const storers = await StorerUser.mine();
         const Settings = this.db.getModel('res.setting', this.context);
         let sale_price = await Settings.readInt('bt.saleman.sale_price', 0);
+        const Party = this.db.getModel('res.party');
+        const party = await Party.findById(this.user.party_id);
         return {
             name: this.user.name,
-            mobile: this.user.mobile,
+            mobile: party.mobile,
             email: this.user.email,
             warehouses,
             storers,
@@ -66,6 +97,8 @@ class BtnetSaleman extends Model {
                 line.promotion_status = 3;
             }
             let product = await Product.findById(line.product)
+            line.product_code = product.code;
+            line.product_name = product.name;
             if(!product.salable){
                 throw new Error(`Sản phẩm ${product.code}.${product.name} không được phép bán`);
             }
@@ -73,8 +106,9 @@ class BtnetSaleman extends Model {
             if (!unit){
                 throw new Error(`Sản phẩm ${product.code}.${product.name} chọn sai đơn vị tính`);
             }
-            const qty_base = Unit.to_base_quantity({rate: unit.unit_rate, factor: unit.unit_factor}, line.quantity);
-            weight += utils.round(product.weight * qty_base, 2);
+            line.qty_base = Unit.to_base_quantity({rate: unit.unit_rate, factor: unit.unit_factor}, line.quantity);
+            line.unit_display_name = unit.unit_display_name;
+            weight += utils.round(product.weight * line.qty_base, 2);
         }
         data.received = 0;
         data.total_receivable = 0;
@@ -127,6 +161,7 @@ class BtnetSaleman extends Model {
                     'item.vat', 'item.code', 'item.name', 'item.weight'
                 ]
             });
+        let product_ids = data.lines.map(l => l.product);
         if (combo.length > 0){
             let lines = [];
             for(let line of data.lines){
@@ -136,7 +171,10 @@ class BtnetSaleman extends Model {
                     let i = 0;
                     for(let p of sub){
                         let qty_base = line.qty_base * p.quantity;
-                        let quantity = qty_base * line.quantity / line.qty_base;
+                        let quantity = Unit.to_unit_quantity({rate: p.unit_rate, factor: p.unit_factor, precision: p.unit_precision}, qty_base);
+                        if (!product_ids.includes(p.item)){
+                            product_ids.push(p.item);
+                        }
                         line.combo_items.push({
                             id: line.id,
                             locked: true,
@@ -168,22 +206,113 @@ class BtnetSaleman extends Model {
             }
             data.lines = lines;
         }
-
+        const SaleOrder = this.db.getModel('sale.order');
+        data.availability = await SaleOrder.check_availability(data.id, data.owner, product_ids);
+        for(let p of Object.keys(data.availability)){
+            data.availability[p].instock -= data.availability[p].pending;
+            data.availability[p].pending = 0;
+        }
         return data;
     }
 
+    async customers(domains, opts){
+        const Customer = this.db.getModel('wh.customer');
+        domains = domains || [];
+        opts = Object.assign({
+        }, opts);
+        if (opts.q){
+            let q = opts.q.trim();
+            domains.push("|");
+            domains.push("|");
+            domains.push(["wh_customer.code", "ilike", q]);
+            domains.push(["wh_customer.name", "ilike", q]);
+            domains.push(["wh_customer.contact_number", "ilike", q]);
+        }
+        const customers = await Customer.search(domains, opts);
+        const Group = this.db.getModel("sale.customer.group.member");
+        for(let cust of customers){
+            const g = await Group.search([['customer', '=', cust.id]], {
+                includes: ['customer_group'],
+                fields: ['*', 'customer_group.name']
+            });
+            cust.groups = g.map(gg => gg.customer_group_name);
+        }
+        return customers;
+    }
+
+    async orders(domains, opts){
+        const Order = this.db.getModel('sale.order');
+        domains = [
+            ['created_by', '=', this.user.username]
+        ].concat(domains || []);
+        if (opts.q){
+            let q = opts.q.trim();
+            domains.push("|");
+            domains.push("|");
+            domains.push(["sale_order.code", "ilike", q]);
+            domains.push(["sale_order.shipping_mobile", "ilike", q]);
+            domains.push(["sale_order.shipping_name", "ilike", q]);
+        }
+        opts = Object.assign({
+            includes: ["customer"],
+            fields: ["sale_order.*", "customer.name", "customer.code"]
+        }, opts);
+        return Order.search(domains, opts);
+    }
+    async check_product_availability(order_id, owner, lines){
+        const SaleOrder = this.db.getModel('sale.order');
+        const Combo = this.db.getModel('product.combo');
+        const combo = await Combo.search(
+            [['product', 'IN', lines.map(p => p.product)]], 
+            {});
+        let ids = lines.map(p => p.product).concat(combo.map(c => c.item));
+        const avai = await SaleOrder.check_availability(order_id, owner, ids, {count_former_pending: true});
+        for(let line of lines){
+            const data = avai[line.product];
+            if (!data){
+                return false;
+            }
+            if (line.qty_base > (data.instock - data.pending)){
+                return false;
+            }   
+        }
+        return true;
+    }
+    async read_order(order_id){
+        const Order = this.db.getModel('sale.order');
+        const orders = await Order.read([["id", "=", order_id], ["created_by", "=", this.user.username]], {
+            includes: ["customer"],
+            fields: ["sale_order.*", "customer.name", "customer.code"]
+        });
+        
+        if (orders.length > 0){
+            const order = orders[0];
+            if (order.shipping_address){
+                const Address = this.db.getModel('res.address');
+                const shipping_address = await Address.findById(order.shipping_address);
+                order.shipping_address_text = Address.format_display_text(shipping_address)
+            }else{
+                order.shipping_address_text = '';
+            }
+            
+            return order;
+        }
+        return null;
+    }
     /**
      * hàm này sẽ tạo đơn bán.
      */
     async create_order(order) {
         const Order = this.db.getModel('sale.order');
         const Customer = this.db.getModel('wh.customer');
+        const Setting = this.db.getModel('res.setting');
+
         this.log.debug({
             order
         }, 'btnet create order');
 
         const required = [
-            'customer', 'owner', 'sale_price', 'address', 'lines'
+            'customer', 'owner', 'sale_price', 'lines'
         ];
         for(let r of required){
             if (!order[r]){
@@ -203,14 +332,15 @@ class BtnetSaleman extends Model {
                 issued: 0,
                 unit: line.unit,
                 promotion_status: 0,
-                issue_code: 1, 
+                issue_code: line.issue_code || 0, 
                 meta: {
                 }
             })
         }
+        const carrier = await Setting.readInt('bt.saleman.shipping_carrier', 0);
         //TODO: ctkm tinh sao?
         const customer = await Customer.findById(order.customer);
-        return Order.write({
+        const order_ = await Order.write({
             //_skip_promotion: true,
             customer: order.customer,
             status: 1,
@@ -227,11 +357,12 @@ class BtnetSaleman extends Model {
             shipping_address: order.address || customer.address,
             shipping_notes: '',
             shipping_mobile: order.mobile || customer.contact_number,
+            shipping_carrier: carrier,
 
             sale_price: order.sale_price,
             created_by: this.user ? this.user.username : 'bt_saleman',
             owner: order.owner,
-            notes: 'BTNET Saleman',
+            notes: 'BTNET Saleman ' + order.notes,
             support: null,
             received: 0,
             cod_amount: 0,
@@ -244,6 +375,14 @@ class BtnetSaleman extends Model {
         }, { 
             _allow_expired_sale_price: true,
         });
+        //kiểm tra tồn.
+        if (!await this.check_product_availability(order_.id, order.owner, order.lines)){
+            await Order.remove([['id', '=', order_.id]]);            
+            throw new Error('Sản phẩm không đủ tồn để tạo đơn hàng');
+        }else{
+            await Order.set_status(order_.id, Order.STATUS.CONFIRMED, 'Tự động xác nhận BTNET Saleman');
+        }
+        return order_;
     }
 }
 

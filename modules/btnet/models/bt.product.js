@@ -16,10 +16,44 @@ class BtnetProduct extends Model {
     permissions(){
         return {
             read: auth.VIEW.id,
+            search_by_sale_price: auth.VIEW.id,
             write: auth.MANAGE,
         }
     }
     async _import(data, orgs){
+    }
+
+    async search_by_sale_price(opts){
+        const SalePrice = this.db.getModel('sale.price');
+        const products = await SalePrice.products([], {
+            check_availability: false,
+            q: opts.q,
+            sale_price: opts.sale_price,
+            owner: opts.owner,
+            offset: opts.offset,
+            limit: opts.limit
+        });
+        const ProductUnit = this.db.getModel('product.units');
+        const units = await ProductUnit.search([
+            ['product', 'in', products.map(p => p.id)]
+        ], {
+            includes: ['unit'],
+            fields: ['*', 'unit.id', 'unit.name', 'unit.display_name', 'unit.factor', 'unit.rate', 'unit.precision']
+        });
+        for(let product of products){
+            product.units = units.filter(u => u.product == product.id).map(u => {
+                return {
+                    id: u.unit_id,
+                    name: u.unit_name,
+                    display_name: u.unit_display_name,
+                    factor: u.unit_factor,
+                    rate: u.unit_rate,
+                    precision: u.unit_precision,
+                    price: u.unit_factor * (product.price || product.list_price || 0 ),
+                }
+            });
+        }
+        return products;
     }
 
     async search(domains, opts={}){
@@ -37,7 +71,9 @@ class BtnetProduct extends Model {
             const custom_fields = ['owner', 'warehouse'];
             domains = [
                 ['bt_category.id', '>', 0],
-                ['is_combo', '<>', false]
+                "|",
+                ['is_combo', '=', false],
+                ['is_combo', '=', null],
             ].concat(domains || []);
             const owner = domains.find(d => d[0] == 'owner');
             const warehouse = domains.find(d => d[0] == 'warehouse');
