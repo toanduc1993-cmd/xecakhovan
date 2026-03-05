@@ -165,6 +165,7 @@ class SaleOrder extends Model {
             check_availability: auth.VIEW_ORDER.id,
             availability_details: auth.VIEW_ORDER.id,
             create_request: auth.CREATE_REQUEST.id,
+            pre_create_request: auth.CREATE_REQUEST.id,
             split: auth.SPLIT.id,
             prepare_misa: auth.VIEW_ORDER.id,
             update_receivables: auth.CREATE_ORDER.id,
@@ -1079,6 +1080,7 @@ class SaleOrder extends Model {
         const PaymentDetail = this.db.getModel('lia.customer.payment_detail');
         const Customer = this.db.getModel('wh.customer');
         const Combo = this.db.getModel('product.combo');
+        const Unit = this.db.getModel('res.unit');
 
         for(let i=0; i<records.length; i++){
             let record = records[i];
@@ -1176,7 +1178,7 @@ class SaleOrder extends Model {
                         let i = 0;
                         for(let p of sub){
                             let qty_base = line.qty_base * p.quantity;
-                            let quantity = qty_base * line.quantity / line.qty_base;
+                            let quantity = Unit.to_unit_quantity({rate: p.unit_rate, factor: p.unit_factor}, qty_base);
                             line.combo_items.push({
                                 id: line.id,
                                 locked: true,
@@ -1481,6 +1483,17 @@ class SaleOrder extends Model {
         }
         return records;
     }
+
+    async pre_create_request(id){
+        const Lia = this.db.getModel('sale.liability.line');
+        const created = await Lia.count_created(id);
+        const order = await this.findById(id);
+        return {
+            requested: created,
+            decompose_combo: (order.meta && order.meta.channel == 'bt.saleman')
+        }
+    }
+
     /** Tao yeu cau xuat kho */
     async create_request(id, opts){
         opts = opts || {};
@@ -1492,7 +1505,6 @@ class SaleOrder extends Model {
         const History = this.db.getModel('sale.order.history');
         const Liability = this.db.getModel('sale.liability', this.context);
         const LiabilityLine = this.db.getModel('sale.liability.line');
-        const Payment = this.db.getModel('lia.customer.payment_detail');
         const SalePromo = this.db.getModel('sale.promo');
 
         let blackhole = await Warehouse.search([['type', '=', 'blackhole']]);
@@ -1501,7 +1513,9 @@ class SaleOrder extends Model {
         }else{
             blackhole = 0;
         }
-
+        if (!opts.source){
+            throw new Error('Chưa chọn kho xuất hàng');
+        }
         const order = (await this.read([['id', '=', id]]))[0];
         if (order.status < status.APPROVED){
             throw new Error('Chưa được phép yêu cầu xuất kho');
@@ -1538,17 +1552,56 @@ class SaleOrder extends Model {
             if (line.quantity > ol.quantity){
                 throw new Error('Số lượng vượt quá số lượng trong đơn hàng');
             }
+            
+            const max = c ? c.qty_max - c.quantity : ol.quantity;
+            if (opts.decompose_combo === true && line.quantity != max){
+                throw new Error('Phải xuất kho toàn bộ sản phẩm khi tách combo');
+            }
             if (line.product != ol.product ||
                 line.unit_id != ol.unit ||
                 line.price != ol.price){
                     throw new Error("Invalid data");
                 }
+            line.qty_base = line.quantity * ol.qty_base / ol.quantity;
             line.promotion_status = ol.promotion_status;
             line.issue_code = ol.issue_code;
         }
 
         let _client = opts._client || (await this.pool.connect());
         try{
+            //tách combo thành các sản phẩm thành phần nếu có. chỉ tách khi tạo yêu cầu xuất kho, không tách khi hiển thị đơn hàng.
+            //nếu tách combo, bắt buộc phải xuất kho toàn bộ sản phẩm
+            if (opts.decompose_combo === true){
+                const ProductCombo = this.db.getModel('product.combo');
+                let new_lines = [];
+                for(let line of lines){
+                    let combo = await ProductCombo.search([['product', '=', line.product]], {
+                        includes: ['item', 'unit'],
+                        fields: ['*', 'item.code', 'item.name', 'unit.display_name']
+                    });
+                    if (combo.length > 0){
+                        for(let item of combo){
+                            new_lines.push({
+                                code: item.item_code,
+                                name: item.item_name,
+                                product: item.item,
+                                unit_id: item.unit,
+                                quantity: line.qty_base * item.qty_unit,
+                                price: item.price * line.qty_base * item.qty_unit / line.quantity,
+                                order_line_id: line.order_line_id,
+                                promotion_status: line.promotion_status,
+                                issue_code: line.issue_code,
+                                meta: line.meta
+                            });
+                            console.log(line.qty_base , item.qty_unit)
+                        }
+                    }else{
+                        new_lines.push(line);
+                    }
+                }
+                lines = new_lines;
+            }
+
             await _client.query("BEGIN");           
             let inv = await Inventory.write({
                 owner: order.owner,
