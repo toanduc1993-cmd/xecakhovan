@@ -1580,17 +1580,25 @@ class SaleOrder extends Model {
                         fields: ['*', 'item.code', 'item.name', 'unit.display_name']
                     });
                     if (combo.length > 0){
+                        //phải chuyển sang % thì mới chia đều được.
+                        if (line.discount > 0 && !line.discount_rate){
+                            line.discount_rate = utils.round(line.discount * 100 / (line.price * line.quantity), 2);
+                        }
                         for(let item of combo){
                             new_lines.push({
                                 code: item.item_code,
                                 name: item.item_name,
                                 product: item.item,
                                 unit_id: item.unit,
+                                unit: item.unit_display_name,
                                 quantity: line.qty_base * item.qty_unit,
-                                price: item.price * line.qty_base * item.qty_unit / line.quantity,
+                                price: item.price,
                                 order_line_id: line.order_line_id,
                                 promotion_status: line.promotion_status,
                                 issue_code: line.issue_code,
+                                discount: 0,
+                                discount_rate: line.discount_rate,
+                                vat: line.vat,
                                 meta: line.meta
                             });
                             console.log(line.qty_base , item.qty_unit)
@@ -1988,15 +1996,25 @@ class SaleOrder extends Model {
             if (order.discount > total_cost){
                 throw new Error('Giá trị khuyến mại lớn hơn đơn hàng');
             }
+
+            const total_receivable = total_cost + receivable - order.discount;
+            let _payment_status = order.payment_status;
+            if (total_receivable < 0){
+                throw new Error('Tổng tiền sau chiết khấu không thể âm');
+            }
+            if (order.received >= total_receivable){    
+                _payment_status = payment_status.COMPLETED;
+            }
             await this._write({
                 id: order.id,
                 total_cost,
                 discount: order.discount,
-                total_receivable: total_cost + receivable - order.discount,
+                total_receivable,
+                payment_status: _payment_status,
             }, {_client});
 
             //log
-            this.db.log(this.user.username, 'Điều chỉnh đơn hàng', 'sale.order.modify', {lines});
+            this.db.log(this.user.username, 'Điều chỉnh đơn hàng', 'sale.order.modify', {lines, total_receivable, payment_status: _payment_status});
             await Notes.write({oid: 'sale.order:' + order.id, content: 'Điều chỉnh đơn hàng'}, {_client});
             await _client.query("COMMIT");
             _client.emit('committed');
