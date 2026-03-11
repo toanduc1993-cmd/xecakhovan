@@ -1584,6 +1584,7 @@ class SaleOrder extends Model {
                         if (line.discount > 0 && !line.discount_rate){
                             line.discount_rate = utils.round(line.discount * 100 / (line.price * line.quantity), 2);
                         }
+                        let item_cost = 0;
                         for(let item of combo){
                             new_lines.push({
                                 code: item.item_code,
@@ -1601,7 +1602,11 @@ class SaleOrder extends Model {
                                 vat: line.vat,
                                 meta: line.meta
                             });
-                            console.log(line.qty_base , item.qty_unit)
+                            item_cost += item.price * line.qty_base * item.qty_unit;
+                        }
+                        //check giá. giá của combo phải khớp với giá của từng thành phần.
+                        if (item_cost !== line.price * line.quantity) {
+                            throw new Error('Giá của combo không khớp với giá của từng thành phần');
                         }
                     }else{
                         new_lines.push(line);
