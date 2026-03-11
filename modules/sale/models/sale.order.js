@@ -1765,7 +1765,10 @@ class SaleOrder extends Model {
                 category: 'update-status',
                 action: 'Lập yêu cầu xuất kho',
                 who: this.user.username,
-                info: {}
+                info: {
+                    decompose_combo: opts.decompose_combo === true,
+                    create_tporder: opts.create_tporder === true,
+                }
             }, {_client});
             await _client.query("COMMIT");
             _client.emit('committed');
