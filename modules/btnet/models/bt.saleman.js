@@ -217,9 +217,17 @@ class BtnetSaleman extends Model {
 
     async customers(domains, opts){
         const Customer = this.db.getModel('wh.customer');
+        const Settings = this.db.getModel('res.setting');
+        const group_id = await Settings.readInt('bt.saleman.customer_group', 0);
         domains = domains || [];
         opts = Object.assign({
+            joins: [],
+            fields: ['*']
         }, opts);
+        if (group_id > 0){
+            opts.joins.push({to: 'sale.customer.group.member', by: 'id', column: 'customer', as: "gm"});
+            domains.push(["gm.customer_group", '=', group_id]);
+        }
         if (opts.q){
             let q = opts.q.trim();
             domains.push("|");
