@@ -496,6 +496,30 @@ block script
               order_line = self._order_lines.find(o => o.product == l.product);
             }
             if (!order_line) return;
+            if (order_line.combo_items){
+              //đây là trả hàng combo.
+              return {
+                order_id,
+                product: l.product,
+                quantity: l.quantity,
+                quantity_return: 0,
+                quantity_returned: 0,
+                qty_base: l.qty_base,
+                price: l.price,
+                discount: l.discount,
+                discount_rate: order_line.discount_rate,
+                vat: order_line.vat,
+                issue_code: l.issue_code, 
+                issued: 0,
+                owner: order_line.owner,
+                unit: l.unit,
+                inventory: l.inventory,
+                inventory_line_id: l.id,
+                product_name: `${l.product_name} (Combo: ${order_line.product_name})`,
+                product_code: l.product_code,
+                product_salable: order_line.product_salable,
+              }
+            }
             return {
               order_id,
               product: l.product,
