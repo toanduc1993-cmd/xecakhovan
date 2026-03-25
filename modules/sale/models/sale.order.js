@@ -1929,6 +1929,9 @@ class SaleOrder extends Model {
                     }
                 }
                 let cost = Lia._calc_cost(lines);
+                if (cost < 0){
+                    this.log.error({lines, cost}, "Điều chỉnh amount âm");
+                }
                 await Lia._write({id: l, amount: cost}, {_client});
             }
             for(let id of Array.from(inv_ids)){
