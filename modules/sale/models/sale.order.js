@@ -1916,6 +1916,11 @@ class SaleOrder extends Model {
             for(let l of Array.from(liability_ids)){
                 //chi lay cac dong tuong ung voi san pham de tinh lai gia.
                 let lines = await LiaLine.search([['liability', '=', l]], {_client});
+                if (!lines.find(ll => ll.order_line_id > 0)){
+                    //phiếu này không còn sản phẩm.
+                    await Lia.remove([['id', '=', l]], {_client});
+                    continue;
+                }
                 let lia = await Lia.findById(l);
                 let order = await this.findById(lia.sale_order);
                 //tinh lai chiet khau
