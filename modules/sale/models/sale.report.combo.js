@@ -105,7 +105,10 @@ class SaleGTReport extends Model {
                 ELSE 0
             END as product_issue_type,
             line.quantity as quantity,
-            line.quantity * ol.qty_base / ol.quantity as qty_base,
+            CASE 
+                WHEN ol.quantity > 0 THEN line.quantity * ol.qty_base / ol.quantity
+                ELSE 0
+            END as qty_base,
             line.price as price,
             line.price - COALESCE(line.discount, 0) as price_discounted,
             o.status as status,
