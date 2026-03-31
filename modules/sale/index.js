@@ -42,6 +42,7 @@ var root = {
         'sale.storer.bankaccount',
         'sale.mro.report',
         'sale.order.invoice',
+        'sale.report.combo',
     ]
 };
 root.install = async function(db){
