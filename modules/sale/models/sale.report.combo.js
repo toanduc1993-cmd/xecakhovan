@@ -84,7 +84,7 @@ class SaleGTReport extends Model {
         LEFT JOIN product p ON ol.product = p.id
         LEFT JOIN product_category cat ON p.category_id = cat.id
         LEFT JOIN res_unit u ON ol.unit = u.id
-        WHERE lia.effective_date IS NOT NULL AND ol.product <> line.product
+        WHERE lia.effective_date IS NOT NULL AND p.code <> line.code
         UNION ALL
         SELECT 
             o.customer as customer,
@@ -124,7 +124,7 @@ class SaleGTReport extends Model {
         LEFT JOIN sale_order_line ol ON ol.id = line.order_line_id
         LEFT JOIN product p ON ol.product = p.id
         LEFT JOIN product_category cat ON p.category_id = cat.id
-        WHERE lia.effective_date IS NOT NULL AND ol.product = line.product
+        WHERE lia.effective_date IS NOT NULL AND p.code = line.code
         UNION ALL
         SELECT 
             o.customer as customer,
