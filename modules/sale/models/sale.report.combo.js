@@ -84,7 +84,47 @@ class SaleGTReport extends Model {
         LEFT JOIN product p ON ol.product = p.id
         LEFT JOIN product_category cat ON p.category_id = cat.id
         LEFT JOIN res_unit u ON ol.unit = u.id
-        WHERE lia.effective_date IS NOT NULL
+        WHERE lia.effective_date IS NOT NULL AND ol.product <> line.product
+        UNION ALL
+        SELECT 
+            o.customer as customer,
+            o.support as support,
+            lia.effective_date as order_date,
+            o.code as order_code,
+            COALESCE(p.category_id, 0) as product_category,
+            COALESCE(cat.name, 'Khác') as product_category_name,
+            ol.product as product,
+            line.code as product_code,
+            line.name as product_name,
+            line.unit as product_unit,
+            COALESCE(p.items_per_box, 1) as product_items_per_box,
+            CASE 
+                WHEN ol.issue_code = 2 THEN 0
+                WHEN ol.issue_code = 3 THEN 1
+                WHEN ol.issue_code > 0 THEN ol.issue_code
+                ELSE 0
+            END as product_issue_type,
+            line.quantity as quantity,
+            line.quantity * ol.qty_base / ol.quantity as qty_base,
+            line.price as price,
+            line.price - COALESCE(line.discount, 0) as price_discounted,
+            o.status as status,
+            o.owner as owner,
+            line.vat as vat,
+            wh_inventory.code as ref_code,
+            line.discount as discount,
+            line.discount_rate as discount_rate,
+            p.default_uom as default_unit,
+            o.notes as so_notes,
+            o.id as sale_order_id
+        FROM sale_liability_line line
+        JOIN sale_liability lia ON line.liability = lia.id
+        JOIN sale_order o ON lia.sale_order = o.id
+        LEFT JOIN wh_inventory ON lia.inventory = wh_inventory.id
+        LEFT JOIN sale_order_line ol ON ol.id = line.order_line_id
+        LEFT JOIN product p ON ol.product = p.id
+        LEFT JOIN product_category cat ON p.category_id = cat.id
+        WHERE lia.effective_date IS NOT NULL AND ol.product = line.product
         UNION ALL
         SELECT 
             o.customer as customer,
