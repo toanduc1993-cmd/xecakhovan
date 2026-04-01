@@ -225,7 +225,7 @@ class BtnetSaleman extends Model {
     async customers(domains, opts){
         const Customer = this.db.getModel('wh.customer');
         const Settings = this.db.getModel('res.setting');
-        const group_id = await Settings.readInt('bt.saleman.customer_group', 0);
+        let group_id = await Settings.readInt('bt.saleman.customer_group', 0);
         const saleman = await this.first([['id', '=', this.user.id]]);
         if (saleman && saleman.customer_group){
             //nếu saleman có nhóm khách hàng riêng thì lấy theo nhóm khách hàng này.
