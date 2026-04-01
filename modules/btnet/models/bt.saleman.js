@@ -10,6 +10,7 @@ class BtnetSaleman extends Model {
     constructor(db){
         super("bt_saleman", {
             id: {pk: true, datatype: DATATYPES.INTEGER, label: "User Id", relationship: {model: 'user'}},
+            customer_group: {datatype: DATATYPES.INTEGER, label: "Customer Group", relationship: {model: 'sale.customer.group'}},
         }, db);
     }
 
@@ -59,6 +60,12 @@ class BtnetSaleman extends Model {
         const storers = await StorerUser.mine();
         const Settings = this.db.getModel('res.setting', this.context);
         let sale_price = await Settings.readInt('bt.saleman.sale_price', 0);
+
+        //Lấy giá trị bảng giá theo chủ hàng nếu có.
+        if (storers.length > 0){
+            sale_price = await Settings.readInt('bt.saleman.sale_price.' + storers[0].id, sale_price);
+        }
+
         const Party = this.db.getModel('res.party');
         const party = await Party.findById(this.user.party_id);
         return {
@@ -219,6 +226,12 @@ class BtnetSaleman extends Model {
         const Customer = this.db.getModel('wh.customer');
         const Settings = this.db.getModel('res.setting');
         const group_id = await Settings.readInt('bt.saleman.customer_group', 0);
+        const saleman = await this.first(['id', '=', this.user.id]);
+        if (saleman && saleman.customer_group){
+            //nếu saleman có nhóm khách hàng riêng thì lấy theo nhóm khách hàng này.
+            group_id = saleman.customer_group;
+        }
+
         domains = domains || [];
         opts = Object.assign({
             joins: [],
@@ -326,6 +339,12 @@ class BtnetSaleman extends Model {
             if (!order[r]){
                 throw new Error(`${r} is required`);
             }
+        }
+
+        //Tự động đổi bảng giá theo chủ hàng nếu có.
+        const sale_price_by_storer = await Setting.readInt('bt.saleman.sale_price.' + order.owner, 0);
+        if (sale_price_by_storer > 0){
+            order.sale_price = sale_price_by_storer;
         }
 
         let lines = [];

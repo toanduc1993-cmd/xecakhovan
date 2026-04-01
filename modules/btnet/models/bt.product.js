@@ -25,6 +25,14 @@ class BtnetProduct extends Model {
 
     async search_by_sale_price(opts){
         const SalePrice = this.db.getModel('sale.price');
+        
+        const Setting = this.db.getModel('res.setting');
+        const sale_price_by_storer = await Setting.readInt('bt.saleman.sale_price.' + opts.owner, 0);
+        if (sale_price_by_storer > 0 && opts.sale_price != sale_price_by_storer){
+            //chặn ở đây để tránh sử dụng sai bảng giá.
+            throw new Error(`Bảng giá của chủ hàng này là ${sale_price_by_storer}, không thể dùng bảng giá khác`);
+        }
+
         const products = await SalePrice.products([], {
             check_availability: false,
             q: opts.q,
