@@ -20,6 +20,7 @@ class BtnetSaleman extends Model {
             write: auth.MANAGE,
             profile: true,
             create_order: auth.CREATE_ORDER,
+            cancel_order: auth.CREATE_ORDER,
             preview: auth.CREATE_ORDER,
             orders: auth.CREATE_ORDER,
             customers: auth.VIEW,
@@ -320,6 +321,20 @@ class BtnetSaleman extends Model {
         }
         return null;
     }
+
+    async cancel_order(order_id){
+        const Order = this.db.getModel('sale.order');
+        const order = await Order.findById(order_id);
+        if (order.created_by != this.user.username){
+            throw new Error('Không tìm thấy đơn hàng');
+        }
+        if (order.status <= Order.STATUS.APPROVED){
+            await Order.set_status(order_id, Order.STATUS.CANCELED, 'Hủy đơn hàng từ BTNET Saleman');
+            return true;
+        }
+        return false;
+    }
+
     /**
      * hàm này sẽ tạo đơn bán.
      */
