@@ -913,7 +913,9 @@ block script
           this.model.lines.push(copy);
         },
         product_change(product, l){
-          l.unit = product.default_uom;
+          if (!l.unit || (l.product && l.product != product.id)){
+            l.unit = product.default_uom;
+          }
           l.product_code = product.code;
           l.price = product.default_uom_price || product.list_price;
         },

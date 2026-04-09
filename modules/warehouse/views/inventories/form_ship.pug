@@ -1016,7 +1016,9 @@ block script
         },
         product_change(product, l){
           l.product_code = product.code;
-          l.unit = product.default_uom;
+          if (l.product && l.product != product.id){
+            l.unit = product.default_uom;
+          }
           l.product_weight = product.weight;
           l.price = product.default_uom_price || product.list_price;
           this._check_availability([product.id]);
