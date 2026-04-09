@@ -1016,7 +1016,7 @@ block script
         },
         product_change(product, l){
           l.product_code = product.code;
-          if (l.product && l.product != product.id){
+          if (!l.unit || (l.product && l.product != product.id)){
             l.unit = product.default_uom;
           }
           l.product_weight = product.weight;
