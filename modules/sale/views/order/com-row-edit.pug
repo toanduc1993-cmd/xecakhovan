@@ -132,12 +132,16 @@ script.
         this.item.product_code = p.code;
         this.item.product_name = p.name;
         this.item.vat = p.vat;
-        this.item.quantity = 1;
         this.change_product = false;
         this.item.base_price = this.product_price(p);
         this.item.price = $fn.round(this.item.base_price * p.unit_factor, 4);
-        this.item.unit = p.default_uom;
-        this.unit = { factor: p.unit_factor, rate: p.unit_rate };
+        //Chỉ cập nhật đơn vị tính nếu sản phẩm thay đổi, 
+        //tránh trường hợp người dùng chọn lại cùng một sản phẩm rồi đơn vị tính bị reset về mặc định.
+        if (p.id != this.item.product || !this.item.unit){
+          this.item.unit = p.default_uom;
+          this.item.quantity = 1;
+          this.unit = { factor: p.unit_factor, rate: p.unit_rate };
+        }
         if (this.onproductchange){
           this.onproductchange(p);
         }
