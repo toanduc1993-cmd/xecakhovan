@@ -217,7 +217,7 @@ class TpTrip extends Model {
         }
     }
 
-    async delivery_failed(id, address) {
+    async delivery_failed(id, address, opts={}) {
         let line = await this.lines().findById(id);
         if (line.status != this.lines().statuses.PICKED.id) {
             throw new Error("Trạng thái không được phép thực hiện");
@@ -246,7 +246,7 @@ class TpTrip extends Model {
                 category: 'delivery_failed',
                 action: 'Giao không thành công',
                 who: this.user.username,
-                info: { trip: line.trip }
+                info: { trip: line.trip, notes: opts.notes }
             }, { _client });
 
             //tu dong chuyen trang thai
@@ -300,7 +300,7 @@ class TpTrip extends Model {
                 status: Order.statuses.READY.id,
                 planned_date: data.date,
                 planned_time: data.time,
-                notes: order.notes + '\n' + data.notes
+                notes: [order.notes, data.notes].filter(n => !!n).join('\n'),
             }, { _client })
             await History.write({
                 tporder: order.id,
