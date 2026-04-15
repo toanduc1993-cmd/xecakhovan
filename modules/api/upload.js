@@ -21,17 +21,49 @@ const middleware = multer({
 const MAX_DIMENSION = 1920;
 const JPEG_QUALITY = 80;
 
+function extractJpegApp1(buf) {
+    if (buf.length < 4 || buf[0] !== 0xFF || buf[1] !== 0xD8) return null;
+    let i = 2;
+    while (i < buf.length - 3) {
+        if (buf[i] !== 0xFF) return null;
+        const marker = buf[i + 1];
+        if (marker === 0xE1) {
+            const len = buf.readUInt16BE(i + 2);
+            return buf.slice(i, i + 2 + len);
+        }
+        if ((marker >= 0xE0 && marker <= 0xEF) || marker === 0xFE) {
+            const len = buf.readUInt16BE(i + 2);
+            i += 2 + len;
+        } else {
+            return null;
+        }
+    }
+    return null;
+}
+
+function injectJpegApp1(outBuf, app1Seg) {
+    if (!app1Seg || outBuf.length < 2 || outBuf[0] !== 0xFF || outBuf[1] !== 0xD8) return outBuf;
+    return Buffer.concat([outBuf.slice(0, 2), app1Seg, outBuf.slice(2)]);
+}
+
 async function compressInPlace(file) {
-    const image = await Jimp.read(file.path);
+    const originalBuf = await fs.readFile(file.path);
+    const isJpeg = file.mimetype === 'image/jpeg';
+    const app1 = isJpeg ? extractJpegApp1(originalBuf) : null;
+
+    const image = await Jimp.read(originalBuf);
     if (image.bitmap.width > MAX_DIMENSION || image.bitmap.height > MAX_DIMENSION) {
         image.scaleToFit(MAX_DIMENSION, MAX_DIMENSION);
     }
-    if (file.mimetype === 'image/jpeg') {
+    if (isJpeg) {
         image.quality(JPEG_QUALITY);
     }
-    await image.writeAsync(file.path);
-    const stat = await fs.stat(file.path);
-    file.size = stat.size;
+    let outBuf = await image.getBufferAsync(file.mimetype);
+    if (app1) {
+        outBuf = injectJpegApp1(outBuf, app1);
+    }
+    await fs.writeFile(file.path, outBuf);
+    file.size = outBuf.length;
 }
 
 async function moveToPublic(app, file) {
