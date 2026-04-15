@@ -41,9 +41,37 @@ function extractJpegApp1(buf) {
     return null;
 }
 
+function resetExifOrientation(app1Seg) {
+    const tiffStart = 10;
+    if (!app1Seg || app1Seg.length < tiffStart + 8) return app1Seg;
+    const seg = Buffer.from(app1Seg);
+    if (seg.toString('ascii', 2 + 2, tiffStart) !== 'Exif\0\0') return seg;
+    const bo = seg.toString('ascii', tiffStart, tiffStart + 2);
+    const isBE = bo === 'MM';
+    if (!isBE && bo !== 'II') return seg;
+    const u16 = off => isBE ? seg.readUInt16BE(off) : seg.readUInt16LE(off);
+    const u32 = off => isBE ? seg.readUInt32BE(off) : seg.readUInt32LE(off);
+    const wU16 = (off, v) => isBE ? seg.writeUInt16BE(v, off) : seg.writeUInt16LE(v, off);
+    if (u16(tiffStart + 2) !== 0x002A) return seg;
+    const ifd0 = tiffStart + u32(tiffStart + 4);
+    if (ifd0 + 2 > seg.length) return seg;
+    const count = u16(ifd0);
+    for (let i = 0; i < count; i++) {
+        const entry = ifd0 + 2 + i * 12;
+        if (entry + 12 > seg.length) break;
+        if (u16(entry) === 0x0112) {
+            wU16(entry + 8, 1);
+            wU16(entry + 10, 0);
+            break;
+        }
+    }
+    return seg;
+}
+
 function injectJpegApp1(outBuf, app1Seg) {
     if (!app1Seg || outBuf.length < 2 || outBuf[0] !== 0xFF || outBuf[1] !== 0xD8) return outBuf;
-    return Buffer.concat([outBuf.slice(0, 2), app1Seg, outBuf.slice(2)]);
+    const normalized = resetExifOrientation(app1Seg);
+    return Buffer.concat([outBuf.slice(0, 2), normalized, outBuf.slice(2)]);
 }
 
 async function compressInPlace(file) {
