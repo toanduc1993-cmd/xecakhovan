@@ -194,7 +194,7 @@ class TpTrip extends Model {
             await this.lines().write(line, { _client });
             //update status of order if it the final destination.
             let order = await Order.findById(line.tporder);
-            if (order.drop_point == address || address === undefined) {
+            if (order.drop_point == address || !address) {
                 await Order._update_status_forced(line.tporder, Order.statuses.DELIVERED.id, { _client });
             }
             await History.write({
@@ -251,7 +251,7 @@ class TpTrip extends Model {
             await this.lines().write(line, { _client });
             //update status of order if it the final destination.
             let order = await Order.findById(line.tporder);
-            if (order.drop_point == address || address === undefined) {
+            if (order.drop_point == address || !address) {
                 await Order._update_status_forced(line.tporder, Order.statuses.DELIVERY_FAILED.id, { _client });
             }
             await History.write({
