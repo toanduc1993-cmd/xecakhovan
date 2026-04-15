@@ -161,7 +161,18 @@ class TpTrip extends Model {
         }
     }
 
-    async deliver(id, address) {
+    async _attachDeliveryPhotos(orderId, urls, label, opts) {
+        if (!Array.isArray(urls) || urls.length === 0) return;
+        const Notes = this.db.getModel('res.notes', this.context);
+        const body = urls.map(u => `![](${u})`).join('\n\n');
+        const content = `**${label}:**\n\n${body}`;
+        await Notes.write({
+            oid: 'tp.order:' + orderId,
+            content,
+        }, opts);
+    }
+
+    async deliver(id, address, opts = {}) {
         let line = await this.lines().findById(id);
         if (line.status != this.lines().statuses.PICKED.id) {
             throw new Error("Trạng thái không được phép thực hiện");
@@ -193,6 +204,8 @@ class TpTrip extends Model {
                 who: this.user.username,
                 info: { trip: line.trip }
             }, { _client });
+
+            await this._attachDeliveryPhotos(order.id, opts.images, 'Ảnh giao hàng', { _client });
 
             //tu dong chuyen trang thai
             let c = await this.lines().count([['trip', '=', line.trip],
@@ -248,6 +261,8 @@ class TpTrip extends Model {
                 who: this.user.username,
                 info: { trip: line.trip, notes: opts.notes }
             }, { _client });
+
+            await this._attachDeliveryPhotos(order.id, opts.images, 'Ảnh giao không thành công', { _client });
 
             //tu dong chuyen trang thai
             let c = await this.lines().count([['trip', '=', line.trip],

@@ -75,6 +75,9 @@ public.build(root.router);
 
 var rt = new RouteBuilder(root.prefix);
 const common = require('./api');
+const upload = require('./upload');
+rt.post('api-upload', '/upload',
+    [passport.authenticate(['jwt', 'basic'], { session: false, params: true }), upload.middleware, upload.handler]);
 rt.post('api-model-execute', '/execute', [passport.authenticate(['jwt', 'basic', 'authtoken'], { session: false, params: true }), common.execute]);
 rt.post('api-model-execute', '/:model/:method', [passport.authenticate(['jwt', 'basic'], { session: false, params: true }), common.execute2]);
 
