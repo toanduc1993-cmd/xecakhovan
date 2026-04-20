@@ -92,8 +92,8 @@ module.exports = async function seed(db){
         timestamp: 'month',
         fields: [
             {col: 'month', as: 'month', label: 'Tháng'},
-            {col: 'existing_members', as: 'existing_members', label: 'Member cũ', func: 'sum'},
-            {col: 'new_members', as: 'new_members', label: 'Member mới', func: 'sum'},
+            {col: 'existing_members', as: 'existing_members', label: 'Member cũ'},
+            {col: 'new_members', as: 'new_members', label: 'Member mới'},
         ],
         joins: [],
         domains: growthDomains,

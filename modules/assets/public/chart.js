@@ -365,7 +365,7 @@ Vue.component('chart-plot', {
 })
 
 Vue.component('chart-bar', {
-    template: '<div ref="chart"></div>',
+    template: `<div style="position:relative"><div ref="chart"></div><div v-if="busy" style="position:absolute;top:0;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,0.75);z-index:10"><span class="kt-spinner kt-spinner--lg kt-spinner--brand"></span></div></div>`,
     name: 'chartBar',
     props: {
         config: { type: Object },
@@ -564,7 +564,10 @@ Vue.component('chart-map', {
     },
     computed: {
         rootStyle(){
-            return { position: 'relative', width: '100%', height: '100%', minHeight: '300px' };
+            const h = this.config && this.config.height;
+            return h
+                ? { position: 'relative', width: '100%', height: h + 'px' }
+                : { position: 'relative', width: '100%', height: '100%', minHeight: '300px' };
         },
     },
     mounted: async function () {
@@ -680,6 +683,7 @@ Vue.component('chart-map', {
                     if (src) src.setData(geojson);
                     this.fit_to_features(features);
                 }
+                this.$nextTick(() => { try { this.map && this.map.resize(); } catch(e){} });
             } catch (e) {
                 this.error = 'Lỗi render map: ' + (e.message || e);
             } finally {
@@ -707,7 +711,7 @@ Vue.component('chart-map', {
 
 Vue.component('chart-kpi', {
     template: `
-<div class="chart-kpi-card">
+<div class="chart-kpi-card" style="position:relative">
     <div class="chart-kpi-icon">
         <i :class="iconClass"></i>
     </div>
@@ -719,6 +723,7 @@ Vue.component('chart-kpi', {
             <span class="chart-kpi-pct chart-kpi-pct--down" v-if="diff < 0">{{percent}}%</span>
         </div>
     </div>
+    <div v-if="busy" style="position:absolute;top:0;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,0.75);z-index:10"><span class="kt-spinner kt-spinner--brand"></span></div>
 </div>`,
     name: 'chartKpi',
     props: {
@@ -803,7 +808,7 @@ Vue.component('chart-kpi', {
 })
 
 Vue.component('chart-number', {
-    template: '<div class="text-center"><h3 class="display-1">{{format_label(current)}}</h3><h3 class="kt-font-success" v-if="diff > 0">+{{percent}}%</h3><h3 class="kt-font-danger" v-if="diff < 0">{{percent}}%</h3></div>',
+    template: `<div class="text-center" style="position:relative"><h3 class="display-1">{{format_label(current)}}</h3><h3 class="kt-font-success" v-if="diff > 0">+{{percent}}%</h3><h3 class="kt-font-danger" v-if="diff < 0">{{percent}}%</h3><div v-if="busy" style="position:absolute;top:0;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,0.75);z-index:10"><span class="kt-spinner kt-spinner--brand"></span></div></div>`,
     name: 'chartNumber',
     props: {
         config: { type: Object },
