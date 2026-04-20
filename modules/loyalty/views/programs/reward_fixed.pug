@@ -1,0 +1,18 @@
+script(type="text/x-template", id="reward_fixed_tpl")
+  .d-flex.align-items-center(style="gap:6px")
+    label.mb-0 Số điểm
+    cleave.form-control.form-control-sm(numeral="true", v-model="config.points", @change="onchange", style="width:100px")
+    span.text-muted.small điểm
+
+script.
+  Vue.component('reward_fixed', {
+    template: '#reward_fixed_tpl',
+    props: {value: {type: Object, default: () => ({})}},
+    data(){ return {config: Object.assign({points: 0}, this.value || {})}; },
+    watch: {
+      value(v){ this.config = Object.assign({points: 0}, v || {}); },
+    },
+    methods: {
+      onchange(){ this.$emit('input', this.config); },
+    },
+  });

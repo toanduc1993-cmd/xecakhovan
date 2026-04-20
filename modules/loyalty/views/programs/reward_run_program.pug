@@ -1,0 +1,29 @@
+script(type="text/x-template", id="reward_run_program_tpl")
+  .d-flex.align-items-center(style="gap:6px")
+    label.mb-0 Chương trình
+    model-search.form-control.form-control-sm(
+      model="loyalty.program",
+      label="name",
+      v-model="config.program_id",
+      @change="onselect",
+      style="width:260px"
+    )
+    span.text-muted.small (trigger = manual)
+
+script.
+  Vue.component('reward_run_program', {
+    template: '#reward_run_program_tpl',
+    props: { value: { type: Object, default: () => ({}) } },
+    data() {
+      return { config: Object.assign({ program_id: null, program_name: null }, this.value || {}) };
+    },
+    watch: {
+      value(v) { this.config = Object.assign({ program_id: null, program_name: null }, v || {}); },
+    },
+    methods: {
+      onselect(selected) {
+        if (selected && selected.name) this.config.program_name = selected.name;
+        this.$emit('input', this.config);
+      },
+    },
+  });

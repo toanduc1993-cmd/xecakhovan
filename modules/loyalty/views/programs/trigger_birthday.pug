@@ -1,0 +1,9 @@
+script(type="text/x-template", id="trigger_birthday_tpl")
+  .form-group
+    em.text-muted Trigger quét mỗi ngày qua scheduler. Không có cấu hình thêm.
+
+script.
+  Vue.component('trigger_birthday', {
+    template: '#trigger_birthday_tpl',
+    props: {value: {type: Object, default: () => ({})}},
+  });

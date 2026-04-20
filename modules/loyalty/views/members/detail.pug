@@ -1,0 +1,183 @@
+extends /layout
+block vars
+  - var title = 'Chi tiết thành viên'
+  - var modelId = 'loyalty.member'
+  - var txModelId = 'loyalty.point.transaction'
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      a.btn.btn-secondary(href=url('loyalty-get', {folder: 'members', file: 'list'}))
+        i.flaticon2-back
+        | Quay lại
+
+block main
+  .row
+    .col-md-4
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Thành viên
+        .kt-portlet__body
+          p: strong {{member.customer_name}} ({{member.customer_code}})
+          p Chủ hàng: {{member.owner_name}}
+          p Tham gia: {{member.joined_at | date}}
+    .col-md-8
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Số dư theo loại điểm
+        .kt-portlet__body
+          table.table.table-sm
+            thead: tr
+              th Loại điểm
+              th Hạng
+              th.text-right Số dư
+              th.text-right Đang chờ
+              th.text-right Khả dụng
+            tbody
+              tr(v-for="b in balances")
+                td {{b.point_type_name}} {{b.is_global ? '(global)' : ''}}
+                td
+                  span.badge.badge-primary(v-if="b.tier_name") {{b.tier_name}}
+                  span.text-muted(v-else) —
+                td.text-right {{b.balance | number}}
+                td.text-right.text-warning(v-if="b.pending > 0") {{b.pending | number}}
+                td.text-right(v-else) —
+                td.text-right.text-success {{b.available | number}}
+  datasource(model="loyalty.point.transaction", ref="txDatasource", :domains="txDomains", :options="txOptions", :read-on-mount="true")
+    template(v-slot:default="data")
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Lịch sử giao dịch
+              small Hiển thị {{data.meta.display_from}}-{{data.meta.display_to}} trong tổng số {{data.meta.total}}
+        .kt-portlet__body.kt-portlet__body--fit
+          .kt-section
+            .kt-section__content.my-datatable.table-responsive
+              table.table.table-striped
+                thead.my-datatable__head
+                  tr.heading(role='row')
+                    th(is="sorting-cell", title="Thời gian", field="created_at", @sorting="data.sort")
+                    th Loại điểm
+                    th.text-right Điểm
+                    th.text-right Số dư sau
+                    th Chương trình
+                    th Đơn hàng
+                    th Lý do
+                tbody
+                  tr(v-for="t in data.items")
+                    td {{t.created_at | datetime}}
+                    td {{t.point_type_name}}
+                    td.text-right(:class="{'text-success': t.points > 0, 'text-danger': t.points < 0}") {{t.points | number}}
+                    td.text-right {{t.balance_after | number}}
+                    td {{t.program_name}}
+                    td {{t.sale_order}}
+                    td {{t.reason}}
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        memberId: 0,
+        member: {},
+        balances: [],
+        txDomains: [],
+        txOptions: {
+          includes: ['point_type', 'program'],
+          fields: ['*', 'point_type.name', 'point_type.owner', 'program.name'],
+          orderBy: 'id DESC',
+          get_columns: false,
+        },
+      },
+      created: function(){
+        var params = new URLSearchParams(window.location.search);
+        this.memberId = parseInt(params.get('id') || 0);
+        if (this.memberId) {
+          this.txDomains = [['member', '=', this.memberId]];
+        }
+      },
+      mounted: function(){
+        if (!this.memberId) return;
+        var vm = this;
+        $fn.model.read('#{modelId}', this.memberId, {
+          includes: ['owner', 'customer'],
+          fields: ['*', 'owner.name', 'customer.code', 'customer.name'],
+        }).then(function(res){ vm.member = res.data; });
+        vm.load_balances();
+      },
+      methods: {
+        load_balances: function(){
+          var vm = this;
+          // Load balance per point_type
+          var balanceP = $fn.model.search({
+            model: '#{txModelId}',
+            domains: [['member', '=', vm.memberId]],
+            options: {
+              fields: [
+                {col: 'point_type', func: 'max', as: 'point_type'},
+                {col: 'balance_after', func: 'max', as: 'balance'},
+                'point_type.name', 'point_type.owner',
+              ],
+              includes: ['point_type'],
+              groupby: ['point_type', 'point_type.name', 'point_type.owner'],
+              orderBy: false,
+            },
+            fetchall: true,
+          }).catch(function(){ return { data: [] }; });
+          // Load member tiers per point_type
+          var tierP = $fn.model.search({
+            model: 'loyalty.member.tier',
+            domains: [['member', '=', vm.memberId]],
+            options: {
+              includes: ['point_type', 'tier'],
+              fields: ['*', 'point_type.name', 'tier.name'],
+            },
+            fetchall: true,
+          }).catch(function(){ return { data: [] }; });
+          // Load pending points per point_type
+          var pendingP = $fn.model.search({
+            model: '#{txModelId}',
+            domains: [
+              ['member', '=', vm.memberId],
+              ['matures_at', '>', new Date().toISOString()],
+            ],
+            options: {
+              fields: [
+                {col: 'point_type', func: 'max', as: 'point_type'},
+                {col: 'points', func: 'sum', as: 'pending'},
+              ],
+              groupby: ['point_type'],
+              orderBy: false,
+            },
+            fetchall: true,
+          }).catch(function(){ return { data: [] }; });
+          Promise.all([balanceP, tierP, pendingP]).then(function(results){
+            var balances = results[0].data || [];
+            var tiers = results[1].data || [];
+            var pendings = results[2].data || [];
+            // Index tiers and pendings by point_type
+            var tierMap = {};
+            tiers.forEach(function(t){ tierMap[t.point_type] = t.tier_name; });
+            var pendingMap = {};
+            pendings.forEach(function(p){ pendingMap[p.point_type] = Number(p.pending) || 0; });
+            vm.balances = balances.map(function(b){
+              var pending = pendingMap[b.point_type] || 0;
+              return {
+                point_type_name: b.point_type_name,
+                is_global: b.point_type_owner == null,
+                balance: b.balance,
+                pending: pending,
+                available: b.balance - pending,
+                tier_name: tierMap[b.point_type] || null,
+              };
+            });
+          });
+        },
+      },
+    });

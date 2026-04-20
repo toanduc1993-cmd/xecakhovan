@@ -1,0 +1,41 @@
+script(type="text/x-template", id="reward_combo_value_tpl")
+  .d-flex.align-items-center.flex-wrap(style="gap:12px")
+    .d-flex.align-items-center(style="gap:4px")
+      label.mb-0 Cứ
+      cleave.form-control.form-control-sm(numeral="true", v-model="config.per_amount", @change="onchange", style="width:100px")
+      span.text-muted.small vnđ hàng combo
+    .d-flex.align-items-center(style="gap:4px")
+      span.text-muted →
+      cleave.form-control.form-control-sm(numeral="true", v-model="config.points_per_step", @change="onchange", style="width:80px")
+      span.text-muted.small điểm
+    .d-flex.align-items-center(style="gap:4px")
+      label.mb-0 Tối đa
+      cleave.form-control.form-control-sm(numeral="true", v-model="config.max_points", @change="onchange", placeholder="∞", style="width:90px")
+      span.text-muted.small điểm
+    label.kt-checkbox.kt-checkbox--brand.mb-0
+      input(type="checkbox", v-model="config.include_discount", @change="onchange")
+      | Tính sau giảm giá
+      span
+
+script.
+  Vue.component('reward_combo_value', {
+    template: '#reward_combo_value_tpl',
+    props: { value: { type: Object, default: () => ({}) } },
+    data() {
+      return {
+        config: Object.assign({
+          per_amount: 10000, points_per_step: 1, max_points: null, include_discount: false
+        }, this.value || {})
+      };
+    },
+    watch: {
+      value(v) {
+        this.config = Object.assign({
+          per_amount: 10000, points_per_step: 1, max_points: null, include_discount: false
+        }, v || {});
+      },
+    },
+    methods: {
+      onchange() { this.$emit('input', this.config); },
+    },
+  });

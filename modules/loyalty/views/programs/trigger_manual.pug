@@ -1,0 +1,11 @@
+script(type="text/x-template", id="trigger_manual_tpl")
+  .alert.alert-secondary.py-2.px-3.mb-0(style="font-size:0.85rem")
+    i.fa.fa-info-circle.mr-1
+    | Chương trình này được gọi từ chương trình khác qua reward "Chạy chương trình".
+    | Không tự kích hoạt theo sự kiện.
+
+script.
+  Vue.component('trigger_manual', {
+    template: '#trigger_manual_tpl',
+    props: { value: { type: Object, default: () => ({}) } },
+  });

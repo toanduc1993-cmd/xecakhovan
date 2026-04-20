@@ -14,18 +14,35 @@ block main
         .kt-portlet__head
           .kt-portlet__head-label
             h3.kt-portlet__head-title Cài đặt chung
-          
+
         .kt-portlet__body
           .kt-form
             setting-item(skey='sys.telegram.token', type='string')
             //-setting-item(skey='sale.pos.default_customer', type='number')
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Goong Maps
+            small.kt-portlet__head-desc Bản đồ & tối ưu tuyến đường
+          .kt-portlet__head-toolbar
+            .d-flex.align-items-center.mr-2
+              span.mr-3(v-if="goongEnabled", style="color:#1dc9b7; font-weight:600; font-size:13px") ● Đang bật
+              span.mr-3(v-else, style="color:#adb5bd; font-weight:600; font-size:13px") ○ Đang tắt
+              span.kt-switch.kt-switch--brand
+                label.mb-0
+                  input(type="checkbox", v-model="goongEnabled", @change="saveGoongEnabled")
+                  span
+        .kt-portlet__body(:style="!goongEnabled ? 'opacity:0.4; pointer-events:none' : ''")
+          .kt-form
+            setting-item(skey='goong.api_key', type='string')
+            setting-item(skey='goong.maptiles_key', type='string')
 
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
 block script
   script(type="text/x-template")#tpl_item
     div.form-group.form-group-xs.row
-      label.col-8.form-group-label {{record.name}}
+      label.col-8.form-group-label {{label || record.name}}
       .col-4.kt-align-right(v-if="type=='switch'")
         span.kt-switch.kt-switch--sm.kt-switch--brand
           label
@@ -45,7 +62,8 @@ block script
       props: {
         skey: {type: String, required: true},
         type: {type: String, required: true},
-        select: {type: Array}
+        select: {type: Array},
+        label: {type: String}
       },
       data: function(){
         return {
@@ -108,13 +126,20 @@ block script
         options: {},
         domains: [],
         modelId: 'settings',
-        model: {permissions: {}}
+        model: {permissions: {}},
+        goongEnabled: false
       },
       computed: {
       },
       mounted: function(){
+        var vm = this;
+        this.$http.post('/system/model/read', {model: 'res.setting', id: 'goong.enabled'}).then(function(res){
+          if (res.body.data) vm.goongEnabled = res.body.data._value === 'true';
+        });
       },
       methods: {
-        
+        saveGoongEnabled: function(){
+          this.$http.post('/system/settings', {id: 'goong.enabled', value: String(this.goongEnabled)});
+        }
       }
     });

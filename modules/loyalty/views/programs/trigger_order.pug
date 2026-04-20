@@ -1,0 +1,37 @@
+script(type="text/x-template", id="trigger_order_tpl")
+  div
+    .form-group
+      label Trạng thái đơn hàng để award
+      el-select(v-model="config.status", filterable, allow-create, @change="onchange")
+        el-option(v-for="s in statuses", :key="s.id", :value="s.id", :label="s.text")
+      em.text-muted Mặc định (trống) = lấy từ cấu hình hệ thống (hiện tại là 80 - Hoàn thành)
+    .form-group
+      label Số ngày chờ điểm có hiệu lực (maturity)
+      input.form-control(type="number", min="0", v-model.number="config.maturity_days", @change="onchange", placeholder="Mặc định = lấy từ cài đặt hệ thống (0 = hiệu lực ngay)")
+    .form-group
+      label Số ngày hết hạn điểm (expires)
+      input.form-control(type="number", min="1", v-model.number="config.expires_days", @change="onchange", placeholder="Mặc định = lấy từ cài đặt hệ thống (0 = không hết hạn)")
+
+script.
+  Vue.component('trigger_order', {
+    template: '#trigger_order_tpl',
+    props: {value: {type: Object, default: () => ({})}},
+    data(){
+      return {
+        config: Object.assign({status: null, maturity_days: null, expires_days: null}, this.value || {}),
+        statuses: [
+          {id: 20, text: 'Đã xác nhận (20)'},
+          {id: 30, text: 'Đã duyệt (30)'},
+          {id: 50, text: 'Đã xuất kho (50)'},
+          {id: 61, text: 'Đã giao (61)'},
+          {id: 80, text: 'Hoàn thành (80)'},
+        ],
+      }
+    },
+    watch: {
+      value(v){ this.config = Object.assign({status: null, maturity_days: null, expires_days: null}, v || {}); },
+    },
+    methods: {
+      onchange(){ this.$emit('input', this.config); },
+    },
+  });

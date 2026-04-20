@@ -1,0 +1,42 @@
+script(type="text/x-template", id="reward_order_value_tpl")
+  .d-flex.align-items-center.flex-wrap(style="gap:12px")
+    .d-flex.align-items-center(style="gap:4px")
+      label.mb-0 Cứ
+      cleave.form-control.form-control-sm(numeral="true", v-model="config.per_amount", @change="onchange", style="width:100px")
+      span.text-muted.small vnđ
+    .d-flex.align-items-center(style="gap:4px")
+      span.text-muted →
+      cleave.form-control.form-control-sm(numeral="true", v-model="config.points_per_step", @change="onchange", style="width:80px")
+      span.text-muted.small điểm
+    .d-flex.align-items-center(style="gap:4px")
+      label.mb-0 Trường
+      el-select(v-model="config.field", @change="onchange", size="small", style="width:210px")
+        el-option(value="total_cost", label="total_cost (sau KM)")
+        el-option(value="total_receivable", label="total_receivable (phải thu)")
+    .d-flex.align-items-center(style="gap:4px")
+      label.mb-0 Tối đa
+      cleave.form-control.form-control-sm(numeral="true", v-model="config.max_points", @change="onchange", placeholder="∞", style="width:90px")
+      span.text-muted.small đ
+
+script.
+  Vue.component('reward_order_value', {
+    template: '#reward_order_value_tpl',
+    props: {value: {type: Object, default: () => ({})}},
+    data(){
+      return {
+        config: Object.assign({
+          per_amount: 10000, points_per_step: 1, field: 'total_cost', max_points: null
+        }, this.value || {})
+      };
+    },
+    watch: {
+      value(v){
+        this.config = Object.assign({
+          per_amount: 10000, points_per_step: 1, field: 'total_cost', max_points: null
+        }, v || {});
+      },
+    },
+    methods: {
+      onchange(){ this.$emit('input', this.config); },
+    },
+  });

@@ -1,0 +1,17 @@
+script(type="text/x-template", id="cond_member_tier_tpl")
+  .form-group
+    label Hạng thành viên
+    model-select(model="loyalty.tier", v-model="config.tiers", label="name", multiple, @input="onchange")
+
+script.
+  Vue.component('cond_member_tier', {
+    template: '#cond_member_tier_tpl',
+    props: {value: {type: Object, default: () => ({})}},
+    data(){ return {config: Object.assign({tiers: []}, this.value || {})}; },
+    watch: {
+      value(v){ this.config = Object.assign({tiers: []}, v || {}); },
+    },
+    methods: {
+      onchange(){ this.$emit('input', this.config); },
+    },
+  });

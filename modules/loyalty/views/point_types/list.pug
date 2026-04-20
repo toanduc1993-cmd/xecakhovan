@@ -1,0 +1,101 @@
+extends /layout
+block vars
+  - var title = 'Loại điểm'
+  - var modelId = 'loyalty.point.type'
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      button.btn.btn-label-success.btn-bold(@click="open_form(null)") Thêm
+      search-box(model=modelId, v-model="domains", :search-fields="['code','name']", ref="searchbox")
+
+block main
+  datasource(model=modelId, ref="datasource", :domains="domains", :options="{includes:['owner'],fields:['*','owner.name']}")
+    template(v-slot:default="data")
+      .kt-portlet
+        .kt-portlet__body.kt-portlet__body--fit
+          table.table.table-striped.table-hover
+            thead.my-datatable__head
+              tr.heading
+                th Mã
+                th Tên
+                th Chủ hàng
+                th Quy đổi (VNĐ/điểm)
+                th Active
+                th
+            tbody
+              tr(v-for="item in data.items")
+                td {{item.code}}
+                td {{item.name}}
+                td
+                  span(v-if="item.owner") {{item.owner_name}}
+                  span.badge.badge-info(v-else) Global
+                td {{item.value_per_point || '—'}}
+                td {{item.active ? '✓' : ''}}
+                td
+                  button.btn.btn-sm.btn-primary(@click="open_form(item)") Sửa
+                  button.btn.btn-sm.btn-danger.ml-1(@click="remove(item)") Xóa
+
+  el-dialog(:visible.sync="dialog.open", :title="dialog.title", width="500px")
+    .form-group
+      label Mã
+      input.form-control(v-model="dialog.form.code")
+    .form-group
+      label Tên
+      input.form-control(v-model="dialog.form.name")
+    .form-group
+      label Chủ hàng (để trống = global, cần quyền admin)
+      model-select(model="wh.storer", v-model="dialog.form.owner", label="name", clearable)
+    .form-group
+      label Mô tả
+      textarea.form-control(v-model="dialog.form.description", rows="2")
+    .form-group
+      label Giá trị quy đổi (VNĐ/điểm)
+      input.form-control(type="number", v-model="dialog.form.value_per_point", placeholder="VD: 100")
+    .form-group
+      label.kt-checkbox.kt-checkbox--brand
+        input(type="checkbox", v-model="dialog.form.active")
+        | Hoạt động
+        span
+    div(slot="footer")
+      button.btn.btn-secondary(@click="dialog.open = false") Hủy
+      button.btn.btn-primary.ml-2(@click="save") Lưu
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  include /components/searchBox
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        modelId: '#{modelId}',
+        domains: [],
+        dialog: {open: false, title: '', form: {active: true}},
+      },
+      methods: {
+        open_form(item){
+          this.dialog.form = item ? Object.assign({}, item) : {active: true};
+          this.dialog.title = item ? 'Sửa loại điểm' : 'Thêm loại điểm';
+          this.dialog.open = true;
+        },
+        save(){
+          var vm = this;
+          $fn.model.write(this.modelId, this.dialog.form).then(() => {
+            toastr.success('Đã lưu');
+            vm.dialog.open = false;
+            vm.$refs.datasource.read();
+          }).catch(body => {
+            toastr.error((body.responseJSON && body.responseJSON.message) || 'Lỗi');
+          });
+        },
+        remove(item){
+          if (!confirm('Xóa ' + item.code + '?')) return;
+          var vm = this;
+          this.$http.post('#{url("common-model-delete")}', {model: vm.modelId, ids: [item.id]})
+            .then(() => { toastr.success('Đã xóa'); vm.$refs.datasource.read(); });
+        }
+      }
+    });

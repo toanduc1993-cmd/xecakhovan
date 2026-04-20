@@ -569,8 +569,12 @@ Vue.component('chart-map', {
     },
     mounted: async function () {
         try {
-            const res = await this.$http.get('/admin/btnet-dashboards/map-key');
-            this.mapKey = (res.body && res.body.key) || '';
+            if (this.config && this.config.key) {
+                this.mapKey = this.config.key;
+            } else {
+                const res = await this.$http.get('/admin/btnet-dashboards/map-key');
+                this.mapKey = (res.body && res.body.key) || '';
+            }
             if (!this.mapKey) { this.error = 'Chưa cấu hình Goong maptiles_key trong Settings.'; return; }
         } catch (e) {
             this.error = 'Không lấy được map key: ' + (e.message || e);

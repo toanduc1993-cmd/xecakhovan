@@ -1,0 +1,108 @@
+extends /layout
+block vars
+  - var title = 'Thành viên loyalty'
+  - var modelId = 'loyalty.member'
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      search-box(model=modelId, v-model="domains",
+        :search-fields="search_fields",
+        ref="searchbox")
+
+block main
+  .row
+    .col-md-12
+      datasource(model=modelId, ref="datasource", :domains="domains", :options="options")
+        template(v-slot:default="data")
+          .kt-portlet#table_main
+            .kt-portlet__head
+              .kt-portlet__head-label
+                h3.kt-portlet__head-title #{title}
+                  small Hiển thị {{data.meta.display_from}}-{{data.meta.display_to}} trong tổng số {{data.meta.total}}
+            .kt-portlet__body.kt-portlet__body--fit
+              .kt-section
+                .kt-section__content.my-datatable.table-responsive
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th(width="50px")
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="data.all_checked", @change="data.toggle_all")
+                            span
+                        th(is="sorting-cell", title="Khách hàng", field="customer_name", @sorting="data.sort")
+                        th(is="sorting-cell", title="Chủ hàng", field="owner_name", @sorting="data.sort")
+                        th Hạng
+                        th(is="sorting-cell", title="Ngày tham gia", field="joined_at", @sorting="data.sort")
+                        th
+                    tbody
+                      tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
+                        td
+                          label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
+                            input(type="checkbox", v-model="item.selected")
+                            span
+                        td {{item.customer_code}} {{item.customer_name}}
+                        td {{item.owner_name}}
+                        td
+                          span.badge.badge-primary.mr-1(v-for="t in (tierMap[item.id] || [])", :title="t.point_type_name") {{t.tier_name}}
+                        td {{item.joined_at | date}}
+                        td
+                          a(:href="detail_url(item)") Chi tiết
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  include /components/searchBox
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        modelId: '#{modelId}',
+        domains: [],
+        options: {
+          includes: ['owner', 'customer'],
+          fields: ['*', 'owner.name', 'customer.code', 'customer.name'],
+          get_columns: false,
+        },
+        search_fields: ['loyalty_member.id'],
+        tierMap: {},
+        _lastIds: '',
+      },
+      updated: function(){
+        var ds = this.$refs.datasource;
+        if (!ds || !ds.items || !ds.items.length) return;
+        var ids = ds.items.map(function(i){ return i.id; }).join(',');
+        if (ids !== this._lastIds) {
+          this._lastIds = ids;
+          this.load_tiers(ds.items);
+        }
+      },
+      methods: {
+        detail_url: function(item){
+          return '#{url("loyalty-get", {folder: "members", file: "detail"})}?id=' + item.id;
+        },
+        load_tiers: function(items){
+          var vm = this;
+          var memberIds = items.map(function(i){ return i.id; });
+          $fn.model.search({
+            model: 'loyalty.member.tier',
+            domains: [['member', 'IN', memberIds]],
+            options: {
+              includes: ['tier', 'point_type'],
+              fields: ['*', 'tier.name', 'point_type.name'],
+            },
+            fetchall: true,
+          }).then(function(res){
+            var map = {};
+            (res.data || []).forEach(function(t){
+              if (!t.tier_name) return;
+              if (!map[t.member]) map[t.member] = [];
+              map[t.member].push({ tier_name: t.tier_name, point_type_name: t.point_type_name });
+            });
+            vm.tierMap = map;
+          });
+        },
+      }
+    });

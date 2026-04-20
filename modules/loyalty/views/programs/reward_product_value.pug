@@ -1,0 +1,58 @@
+script(type="text/x-template", id="reward_product_value_tpl")
+  div
+    .d-flex.align-items-center.flex-wrap.mb-2(style="gap:12px")
+      .d-flex.align-items-center(style="gap:4px")
+        label.mb-0 Cứ
+        cleave.form-control.form-control-sm(numeral="true", v-model="config.per_amount", @change="onchange", style="width:100px")
+        span.text-muted.small vnđ
+      .d-flex.align-items-center(style="gap:4px")
+        span.text-muted →
+        cleave.form-control.form-control-sm(numeral="true", v-model="config.points_per_step", @change="onchange", style="width:80px")
+        span.text-muted.small điểm
+      label.kt-checkbox.kt-checkbox--brand.mb-0
+        input(type="checkbox", v-model="config.include_discount", @change="onchange")
+        | Tính sau giảm giá
+        span
+    .form-group
+      label.small.text-muted Sản phẩm áp dụng
+      .input-group.input-group-sm
+        model-search.form-control(model="product", label="display_name", @change="p_select", v-model="temp_id")
+        .input-group-append
+          button.btn.btn-primary.btn-sm(@click="p_add") Thêm
+      table.table.table-sm.table-borderless.mt-1(v-if="config.products && config.products.length")
+        tbody
+          tr(v-for="item in config.products")
+            td.py-0 {{item.code}}
+            td.py-0 {{item.name}}
+            td.py-0.text-right: a(href="javascript:;", @click="p_del(item)")
+              i.fa.fa-times.text-danger
+
+script.
+  Vue.component('reward_product_value', {
+    template: '#reward_product_value_tpl',
+    props: {value: {type: Object, default: () => ({})}},
+    data(){
+      return {
+        temp_id: 0, _tmp: null,
+        config: Object.assign({products: [], per_amount: 10000, points_per_step: 1, include_discount: false}, this.value || {}),
+      };
+    },
+    watch: {
+      value(v){
+        this.config = Object.assign({products: [], per_amount: 10000, points_per_step: 1, include_discount: false}, v || {});
+      },
+    },
+    methods: {
+      onchange(){ this.$emit('input', this.config); },
+      p_select(p){ this._tmp = p; },
+      p_add(){
+        if (!this._tmp) return;
+        if (!this.config.products) this.config.products = [];
+        if (this.config.products.find(p => p.id === this._tmp.id)) return;
+        this.config.products.push({id: this._tmp.id, code: this._tmp.code, name: this._tmp.name});
+        this.temp_id = 0; this._tmp = null;
+        this.onchange();
+      },
+      p_del(item){ this.config.products = this.config.products.filter(p => p.id !== item.id); this.onchange(); },
+    }
+  });

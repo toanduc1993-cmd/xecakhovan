@@ -1,0 +1,17 @@
+script(type="text/x-template", id="cond_product_category_tpl")
+  .form-group
+    label Nhóm sản phẩm
+    model-select(model="product.category", v-model="config.categories", label="name", multiple, @input="onchange")
+
+script.
+  Vue.component('cond_product_category', {
+    template: '#cond_product_category_tpl',
+    props: {value: {type: Object, default: () => ({})}},
+    data(){ return {config: Object.assign({categories: []}, this.value || {})}; },
+    watch: {
+      value(v){ this.config = Object.assign({categories: []}, v || {}); },
+    },
+    methods: {
+      onchange(){ this.$emit('input', this.config); },
+    },
+  });

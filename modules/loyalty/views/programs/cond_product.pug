@@ -1,0 +1,17 @@
+script(type="text/x-template", id="cond_product_tpl")
+  .form-group
+    label Sản phẩm
+    model-select(model="product", v-model="config.products", label="display_name", multiple, @input="onchange")
+
+script.
+  Vue.component('cond_product', {
+    template: '#cond_product_tpl',
+    props: {value: {type: Object, default: () => ({})}},
+    data(){ return {config: Object.assign({products: []}, this.value || {})}; },
+    watch: {
+      value(v){ this.config = Object.assign({products: []}, v || {}); },
+    },
+    methods: {
+      onchange(){ this.$emit('input', this.config); },
+    },
+  });

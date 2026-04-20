@@ -1,0 +1,392 @@
+const { describe, it } = require('node:test');
+const assert = require('node:assert/strict');
+
+/**
+ * Since fefo_allocate is not exported, we test it indirectly through
+ * a re-implementation of the pure logic, and test award_points through
+ * a fully mocked DB layer.
+ *
+ * We extract the FEFO allocation logic into a testable form by mocking
+ * the pg client with in-memory state.
+ */
+
+// ─── In-memory mock pg client ───
+function createMockClient(txRows = []) {
+    // txRows: [{id, remaining, matures_at, expires_at, ...}]
+    const rows = txRows.map(r => ({
+        id: r.id,
+        owner: r.owner || 1,
+        customer: r.customer || 1,
+        member: r.member || 1,
+        point_type: r.point_type || 1,
+        points: r.points || r.remaining,
+        remaining: r.remaining,
+        balance_after: r.balance_after || 0,
+        matures_at: r.matures_at || null,
+        expires_at: r.expires_at || null,
+        reason: r.reason || 'program_award',
+    }));
+    let nextId = Math.max(0, ...rows.map(r => r.id)) + 1;
+
+    const client = {
+        _rows: rows,
+        _committed: false,
+        _rolledback: false,
+        _listeners: {},
+
+        query: async (queryArg) => {
+            // Handle both string and {text,values} forms
+            const text = typeof queryArg === 'string' ? queryArg : queryArg.text;
+            const values = typeof queryArg === 'string' ? [] : queryArg.values;
+            const sql = text.replace(/\s+/g, ' ').trim();
+
+            // BEGIN / COMMIT / ROLLBACK
+            if (sql === 'BEGIN') return;
+            if (sql === 'COMMIT') { client._committed = true; return; }
+            if (sql === 'ROLLBACK') { client._rolledback = true; return; }
+
+            // SELECT balance_after ... ORDER BY id DESC LIMIT 1 FOR UPDATE (lock query)
+            if (sql.includes('balance_after') && sql.includes('ORDER BY id DESC LIMIT 1')) {
+                const keyVal = values[0];
+                const ptVal = values[1];
+                const matching = rows.filter(r =>
+                    (r.member === keyVal || r.customer === keyVal) && r.point_type === ptVal
+                );
+                if (matching.length === 0) return { rows: [] };
+                const last = matching.reduce((a, b) => a.id > b.id ? a : b);
+                return { rows: [{ balance_after: last.balance_after }] };
+            }
+
+            // SELECT COALESCE(SUM(remaining)...) AS available — balance check
+            if (sql.includes('SUM(remaining)') && sql.includes('available')) {
+                const keyVal = values[0];
+                const ptVal = values[1];
+                const now = new Date();
+                const matching = rows.filter(r =>
+                    (r.member === keyVal || r.customer === keyVal) &&
+                    r.point_type === ptVal &&
+                    r.remaining > 0 &&
+                    (!r.matures_at || r.matures_at <= now) &&
+                    (!r.expires_at || r.expires_at > now)
+                );
+                const sum = matching.reduce((s, r) => s + r.remaining, 0);
+                return { rows: [{ available: sum }] };
+            }
+
+            // SELECT id, remaining ... WHERE id=$1 (source_tx lookup)
+            if (sql.includes('WHERE id=$1') && sql.includes('remaining')) {
+                const id = values[0];
+                const row = rows.find(r => r.id === id && r.remaining > 0);
+                return { rows: row ? [{ id: row.id, remaining: row.remaining }] : [] };
+            }
+
+            // SELECT id, remaining ... FEFO query (ordered by expires_at)
+            if (sql.includes('remaining > 0') && sql.includes('ORDER BY expires_at')) {
+                const keyVal = values[0];
+                const ptVal = values[1];
+                const excludeId = values[2]; // may be undefined
+                const now = new Date();
+                let matching = rows.filter(r =>
+                    (r.member === keyVal || r.customer === keyVal) &&
+                    r.point_type === ptVal &&
+                    r.remaining > 0 &&
+                    (!r.matures_at || r.matures_at <= now) &&
+                    (!r.expires_at || r.expires_at > now) &&
+                    r.id !== excludeId
+                );
+                // Sort: expires_at ASC NULLS LAST, id ASC
+                matching.sort((a, b) => {
+                    if (a.expires_at === null && b.expires_at === null) return a.id - b.id;
+                    if (a.expires_at === null) return 1;
+                    if (b.expires_at === null) return -1;
+                    if (a.expires_at.getTime() === b.expires_at.getTime()) return a.id - b.id;
+                    return a.expires_at.getTime() - b.expires_at.getTime();
+                });
+                return { rows: matching.map(r => ({ id: r.id, remaining: r.remaining })) };
+            }
+
+            // UPDATE ... SET remaining = remaining - $1
+            if (sql.includes('UPDATE') && sql.includes('remaining = remaining - $1')) {
+                const amount = values[0];
+                const id = values[1];
+                const row = rows.find(r => r.id === id);
+                if (row) row.remaining -= amount;
+                return;
+            }
+
+            // INSERT (from _write) — just track it
+            return { id: nextId++, rows: [{ id: nextId - 1 }] };
+        },
+
+        emit: (event) => {
+            if (client._listeners[event]) {
+                client._listeners[event].forEach(fn => fn());
+            }
+        },
+        on: (event, fn) => {
+            client._listeners[event] = client._listeners[event] || [];
+            client._listeners[event].push(fn);
+        },
+        release: () => {},
+    };
+    return client;
+}
+
+function createMockDb(client, txRows = []) {
+    const system = { user: { username: 'system', admin: true } };
+    return {
+        app: { logger: { warn: () => {}, info: () => {}, error: () => {} } },
+        pool: { connect: async () => client },
+        getModel: (name) => {
+            if (name === 'loyalty.point.type') {
+                return { findById: async () => ({ id: 1, owner: 1 }) };
+            }
+            if (name === 'loyalty.member') {
+                return {
+                    ensure: async () => ({ id: 1, owner: 1 }),
+                    first: async () => ({ id: 1, owner: 1 }),
+                };
+            }
+            if (name === 'loyalty.point.transaction') {
+                return {
+                    tableName: 'loyalty_point_transaction',
+                    _write: async (data, opts) => {
+                        const id = client._rows.length + 100;
+                        client._rows.push({
+                            id,
+                            ...data,
+                        });
+                        return { id };
+                    },
+                    available_balance: async () => {
+                        const now = new Date();
+                        return client._rows
+                            .filter(r => r.remaining > 0 &&
+                                (!r.matures_at || r.matures_at <= now) &&
+                                (!r.expires_at || r.expires_at > now))
+                            .reduce((s, r) => s + r.remaining, 0);
+                    },
+                };
+            }
+            if (name === 'loyalty.tier') {
+                return { _search: async () => [] };
+            }
+            if (name === 'loyalty.member.tier') {
+                return { _search: async () => [], _write: async () => ({}) };
+            }
+            if (name === 'loyalty.tier.history') {
+                return { _write: async () => ({}) };
+            }
+            return {};
+        },
+    };
+}
+
+const ledger = require('../lib/ledger');
+const { REASONS } = require('../models/const');
+
+// ─── Award Points ───
+describe('ledger.award_points', () => {
+    it('awards points and sets remaining', async () => {
+        const client = createMockClient([]);
+        const db = createMockDb(client);
+
+        const result = await ledger.award_points(db, {
+            owner: 1, customer: 1, point_type: 1,
+            points: 10, reason: REASONS.PROGRAM_AWARD,
+        });
+
+        assert.equal(result.points, 10);
+        assert.ok(result.id);
+        assert.ok(client._committed);
+    });
+
+    it('returns null for zero points', async () => {
+        const client = createMockClient([]);
+        const db = createMockDb(client);
+
+        const result = await ledger.award_points(db, {
+            owner: 1, customer: 1, point_type: 1,
+            points: 0, reason: REASONS.PROGRAM_AWARD,
+        });
+
+        assert.equal(result, null);
+    });
+
+    it('throws when insufficient balance for deduct', async () => {
+        const client = createMockClient([
+            { id: 1, member: 1, point_type: 1, remaining: 5, balance_after: 5, points: 5 },
+        ]);
+        const db = createMockDb(client, []);
+
+        await assert.rejects(
+            () => ledger.award_points(db, {
+                owner: 1, customer: 1, point_type: 1,
+                points: -10, reason: REASONS.REDEEM,
+            }),
+            { message: 'Số dư điểm không đủ' }
+        );
+        assert.ok(client._rolledback);
+    });
+});
+
+// ─── FEFO Allocation ───
+describe('FEFO allocation', () => {
+    it('deducts from earliest-expiring TX first', async () => {
+        const tomorrow = new Date(Date.now() + 86400000);
+        const nextWeek = new Date(Date.now() + 7 * 86400000);
+
+        const client = createMockClient([
+            { id: 1, member: 1, point_type: 1, remaining: 10, balance_after: 10, expires_at: nextWeek },
+            { id: 2, member: 1, point_type: 1, remaining: 10, balance_after: 20, expires_at: tomorrow },
+        ]);
+        const db = createMockDb(client);
+
+        await ledger.award_points(db, {
+            owner: 1, customer: 1, point_type: 1,
+            points: -5, reason: REASONS.REDEEM,
+        });
+
+        // TX 2 expires sooner → should be deducted first
+        const tx2 = client._rows.find(r => r.id === 2);
+        assert.equal(tx2.remaining, 5, 'TX2 (expires tomorrow) should have 5 remaining');
+
+        const tx1 = client._rows.find(r => r.id === 1);
+        assert.equal(tx1.remaining, 10, 'TX1 (expires next week) should be untouched');
+    });
+
+    it('deducts from multiple TXs when needed', async () => {
+        const tomorrow = new Date(Date.now() + 86400000);
+        const nextWeek = new Date(Date.now() + 7 * 86400000);
+
+        const client = createMockClient([
+            { id: 1, member: 1, point_type: 1, remaining: 3, balance_after: 3, expires_at: tomorrow },
+            { id: 2, member: 1, point_type: 1, remaining: 10, balance_after: 13, expires_at: nextWeek },
+        ]);
+        const db = createMockDb(client);
+
+        await ledger.award_points(db, {
+            owner: 1, customer: 1, point_type: 1,
+            points: -7, reason: REASONS.REDEEM,
+        });
+
+        // TX1: 3 deducted (all of it), TX2: 4 deducted
+        assert.equal(client._rows.find(r => r.id === 1).remaining, 0);
+        assert.equal(client._rows.find(r => r.id === 2).remaining, 6);
+    });
+
+    it('null expires_at deducted last', async () => {
+        const tomorrow = new Date(Date.now() + 86400000);
+
+        const client = createMockClient([
+            { id: 1, member: 1, point_type: 1, remaining: 10, balance_after: 10, expires_at: null },
+            { id: 2, member: 1, point_type: 1, remaining: 10, balance_after: 20, expires_at: tomorrow },
+        ]);
+        const db = createMockDb(client);
+
+        await ledger.award_points(db, {
+            owner: 1, customer: 1, point_type: 1,
+            points: -5, reason: REASONS.REDEEM,
+        });
+
+        // TX2 has expires_at → deducted first; TX1 (no expiry) last
+        assert.equal(client._rows.find(r => r.id === 2).remaining, 5);
+        assert.equal(client._rows.find(r => r.id === 1).remaining, 10);
+    });
+
+    it('source_tx is prioritized for return deduct', async () => {
+        const nextWeek = new Date(Date.now() + 7 * 86400000);
+        const tomorrow = new Date(Date.now() + 86400000);
+
+        const client = createMockClient([
+            { id: 1, member: 1, point_type: 1, remaining: 10, balance_after: 10, expires_at: tomorrow },
+            { id: 2, member: 1, point_type: 1, remaining: 10, balance_after: 20, expires_at: nextWeek },
+        ]);
+        const db = createMockDb(client);
+
+        // Return deduct targeting TX 2 (even though TX 1 expires sooner)
+        await ledger.award_points(db, {
+            owner: 1, customer: 1, point_type: 1,
+            points: -5, reason: REASONS.RETURN_DEDUCT,
+            source_tx: 2,
+        });
+
+        // TX2 deducted first despite expiring later (because it's the source)
+        assert.equal(client._rows.find(r => r.id === 2).remaining, 5);
+        assert.equal(client._rows.find(r => r.id === 1).remaining, 10);
+    });
+
+    it('source_tx overflow falls back to FEFO', async () => {
+        const tomorrow = new Date(Date.now() + 86400000);
+        const nextWeek = new Date(Date.now() + 7 * 86400000);
+
+        const client = createMockClient([
+            { id: 1, member: 1, point_type: 1, remaining: 3, balance_after: 3, expires_at: nextWeek },
+            { id: 2, member: 1, point_type: 1, remaining: 10, balance_after: 13, expires_at: tomorrow },
+        ]);
+        const db = createMockDb(client);
+
+        // Return deduct targeting TX 1 (only 3 remaining), need 7 total
+        await ledger.award_points(db, {
+            owner: 1, customer: 1, point_type: 1,
+            points: -7, reason: REASONS.RETURN_DEDUCT,
+            source_tx: 1,
+        });
+
+        // TX1: fully deducted (3), overflow 4 → TX2 via FEFO
+        assert.equal(client._rows.find(r => r.id === 1).remaining, 0);
+        assert.equal(client._rows.find(r => r.id === 2).remaining, 6);
+    });
+
+    it('skips immature TXs during deduction', async () => {
+        const future = new Date(Date.now() + 86400000 * 30); // 30 days from now
+
+        const client = createMockClient([
+            { id: 1, member: 1, point_type: 1, remaining: 10, balance_after: 10, matures_at: future },
+            { id: 2, member: 1, point_type: 1, remaining: 5, balance_after: 15 },
+        ]);
+        const db = createMockDb(client);
+
+        await ledger.award_points(db, {
+            owner: 1, customer: 1, point_type: 1,
+            points: -3, reason: REASONS.REDEEM,
+        });
+
+        // TX1 is immature → skipped; TX2 deducted
+        assert.equal(client._rows.find(r => r.id === 1).remaining, 10);
+        assert.equal(client._rows.find(r => r.id === 2).remaining, 2);
+    });
+});
+
+// ─── has_awarded ───
+describe('ledger.has_awarded', () => {
+    it('returns true when matching TX exists', async () => {
+        const db = {
+            getModel: () => ({
+                _search: async () => [{ id: 1 }],
+            }),
+        };
+        const result = await ledger.has_awarded(db, {
+            program: 1, event_ref: 'test:1', point_type: 1,
+        });
+        assert.equal(result, true);
+    });
+
+    it('returns false when no existing TX', async () => {
+        const db = {
+            getModel: () => ({
+                _search: async () => [],
+            }),
+        };
+        const result = await ledger.has_awarded(db, {
+            program: 1, event_ref: 'test:1',
+        });
+        assert.equal(result, false);
+    });
+
+    it('returns false when program or event_ref is missing', async () => {
+        const db = { getModel: () => ({}) };
+        assert.equal(await ledger.has_awarded(db, { program: null, event_ref: 'x' }), false);
+        assert.equal(await ledger.has_awarded(db, { program: 1, event_ref: null }), false);
+    });
+});

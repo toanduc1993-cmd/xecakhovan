@@ -1,0 +1,428 @@
+extends /layout
+block vars
+  - var title = 'Chương trình loyalty'
+  - var modelId = 'loyalty.program'
+  - var programFormUrl = url('loyalty-get', {folder: 'programs', file: 'form'})
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      a.btn.btn-secondary(href=url('loyalty-get', {folder: 'programs', file: 'list'}))
+        i.flaticon2-back
+        | Quay lại
+      h3.kt-subheader__title {{model.name}}
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        button.btn.btn-icon.btn-success(@click="_save", title="Lưu")
+          i.fa.fa-save
+        .dropdown.dropdown-inline()
+          a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown')
+            | Actions
+          .dropdown-menu.dropdown-menu-right
+            ul.kt-nav
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="duplicate")
+                  i.kt-nav__link-icon.fa.fa-copy
+                  span.kt-nav__link-text Nhân đôi
+              li.kt-nav__item
+                a.kt-nav__link(href='#', @click="remove")
+                  i.kt-nav__link-icon.flaticon2-trash
+                  span.kt-nav__link-text Xóa
+
+block main
+  .kt-portlet.kt-portlet--height-fluid
+    .kt-portlet__body
+      .kt-form
+        .row
+          //- === CỘT TRÁI: Thông tin chung ===
+          .col-md-4
+            .lp-section
+              .lp-section__head
+                span.lp-section__title Thông tin chung
+              .lp-section__body
+                .form-group
+                  label Tên chương trình
+                  input.form-control(type="text", v-model="model.name")
+                .form-group(v-if="model.trigger !== 'manual'")
+                  label Chủ hàng
+                  model-select(model="wh.storer", v-model="model.owner", label="name", default="only")
+                .form-group(v-if="model.trigger !== 'manual'")
+                  label Ngày bắt đầu
+                  date-picker(v-model="model.effective_date")
+                .form-group(v-if="model.trigger !== 'manual'")
+                  label Ngày kết thúc
+                  date-picker(v-model="model.expires_date")
+                .form-group
+                  label Trigger
+                  el-select(v-model="model.trigger", filterable, style="width:100%")
+                    el-option(v-for="t in triggers", :key="t.id", :value="t.id", :label="t.label")
+                .form-group(v-if="trigger_view")
+                  div(:is="trigger_view", v-model="model.trigger_config")
+                .form-group
+                  label Ưu tiên
+                  input.form-control(type="number", v-model.number="model.priority")
+                .form-group
+                  label Giới hạn award/member
+                  input.form-control(type="number", v-model.number="model.max_awards_per_member", placeholder="Để trống = không giới hạn")
+                .form-group
+                  label.kt-checkbox.kt-checkbox--brand
+                    input(type="checkbox", v-model="model.active")
+                    span
+                    | Hoạt động
+                .form-group
+                  label Ghi chú
+                  textarea.form-control(v-model="model.notes", rows="3")
+
+          //- === CỘT PHẢI: Điều kiện + Phần thưởng ===
+          .col-md-8
+            //- --- Điều kiện ---
+            .lp-section
+              .lp-section__head
+                span.lp-section__title Điều kiện
+                .lp-section__tools
+                  .kt-radio-inline.mr-2
+                    label.kt-radio.mb-0
+                      input(type="radio", v-model="model.conditions_logic", value="AND")
+                      | AND
+                      span
+                    label.kt-radio.mb-0(style="margin-left:10px")
+                      input(type="radio", v-model="model.conditions_logic", value="OR")
+                      | OR
+                      span
+              .lp-section__body
+                .lp-item(v-for="(c, i) in model.conditions", :key="'c'+i", @click="open_condition(i)")
+                  .lp-item__index \#{{i + 1}}
+                  .lp-item__body
+                    span.lp-item__label {{condition_label(c.condition_provider)}}
+                    span.lp-item__desc(v-if="condition_describe(c)") &nbsp;—&nbsp;{{condition_describe(c)}}
+                    span.lp-item__empty(v-else) &nbsp;Chưa cấu hình
+                    span.lp-item__notes(v-if="c.notes") &nbsp;·&nbsp;{{c.notes}}
+                  button.btn.btn-sm.btn-icon.btn-danger.lp-item__del(@click.stop="del_condition(i)", title="Xóa")
+                    i.fa.fa-times
+                .lp-add-btn(@click="add_condition")
+                  i.fa.fa-plus
+                  | &ensp;Thêm điều kiện
+
+            //- --- Phần thưởng ---
+            .lp-section.mt-4
+              .lp-section__head
+                span.lp-section__title Phần thưởng
+              .lp-section__body
+                .lp-item(v-for="(r, i) in model.rewards", :key="'r'+i", @click="open_reward(i)")
+                  .lp-item__index \#{{i + 1}}
+                  .lp-item__body
+                    template(v-if="r.reward_provider === 'run_program' && r.config && r.config.program_name")
+                      strong.lp-item__primary {{r.config.program_name}}
+                      | &nbsp;
+                      a.lp-item__link(:href="programFormUrl + '?id=' + r.config.program_id", target="_blank", @click.stop, title="Mở chương trình")
+                        i.fa.fa-external-link-alt
+                      span.lp-item__sublabel &nbsp;&nbsp;{{reward_label(r.reward_provider)}}
+                    template(v-else)
+                      span.lp-item__label {{reward_label(r.reward_provider)}}
+                      span.lp-item__desc(v-if="reward_describe(r)") &nbsp;—&nbsp;{{reward_describe(r)}}
+                      span.lp-item__empty(v-else) &nbsp;Chưa cấu hình
+                    span.lp-item__notes(v-if="r.notes") &nbsp;·&nbsp;{{r.notes}}
+                  button.btn.btn-sm.btn-icon.btn-danger.lp-item__del(@click.stop="del_reward(i)", title="Xóa")
+                    i.fa.fa-times
+                .lp-add-btn(@click="add_reward")
+                  i.fa.fa-plus
+                  | &ensp;Thêm phần thưởng
+
+  //- === SIDE PANEL ===
+  transition(name="sp-slide")
+    .sp-overlay(v-if="panel.open", @click.self="panel_cancel")
+      .sp-panel(v-if="panel.item")
+        .sp-header
+          span(v-if="panel.kind==='condition'") Điều kiện \#{{panel.index + 1}}
+          span(v-if="panel.kind==='reward'") Phần thưởng \#{{panel.index + 1}}
+          button.btn.btn-sm.btn-icon.btn-light(@click="panel_cancel")
+            i.fa.fa-times
+        .sp-type-row
+          template(v-if="panel.kind==='condition'")
+            .form-group.mb-0
+              label.mb-1 Loại điều kiện
+              el-select(v-model="panel.item.condition_provider", filterable, style="width:100%", @change="on_panel_type_change")
+                el-option(v-for="p in conditions", :key="p.id", :value="p.id", :label="p.label")
+          template(v-if="panel.kind==='reward'")
+            .form-group.mb-0
+              label.mb-1 Loại phần thưởng
+              el-select(v-model="panel.item.reward_provider", filterable, style="width:100%", @change="on_panel_type_change")
+                el-option(v-for="p in rewards", :key="p.id", :value="p.id", :label="p.label")
+            .form-group.mb-0.mt-3
+              label.mb-1 Loại điểm
+              model-select(v-model="panel.item.point_type", model="loyalty.point.type", label="name", style="width:100%; display:block")
+        .sp-body
+          div(
+            v-if="panel.kind==='condition' && condition_view(panel.item.condition_provider)"
+            :is="condition_view(panel.item.condition_provider)"
+            v-model="panel.item.config"
+          )
+          p.text-muted(v-if="panel.kind==='condition' && !condition_view(panel.item.condition_provider)") Chọn loại điều kiện để cấu hình.
+          div(
+            v-if="panel.kind==='reward' && reward_view(panel.item.reward_provider)"
+            :is="reward_view(panel.item.reward_provider)"
+            v-model="panel.item.config"
+          )
+          p.text-muted(v-if="panel.kind==='reward' && !reward_view(panel.item.reward_provider)") Chọn loại phần thưởng để cấu hình.
+        .sp-notes
+          label.sp-notes__label Ghi chú
+          input.form-control.form-control-sm(
+            type="text",
+            v-model="panel.item.notes",
+            placeholder="Mô tả ngắn hiển thị trong danh sách (tuỳ chọn)"
+          )
+        .sp-footer
+          button.btn.btn-primary(@click="panel_save") Lưu
+          button.btn.btn-light(@click="panel_cancel") Hủy
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  style.
+    .form-group { margin-bottom: 0.75rem; }
+    .kt-portlet { margin-bottom: 1rem; }
+
+    /* Section card */
+    .lp-section { border: 1px solid #ebedf2; border-radius: 6px; background: #fff; overflow: hidden; }
+    .lp-section__head { display: flex; align-items: center; justify-content: space-between; padding: 11px 16px; background: #f8f9fa; border-bottom: 1px solid #ebedf2; }
+    .lp-section__title { font-weight: 600; font-size: 13px; color: #434349; }
+    .lp-section__tools { display: flex; align-items: center; gap: 8px; }
+    .lp-section__body { padding: 14px 16px; }
+
+    /* List items */
+    .lp-item { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid #ebedf2; border-radius: 4px; margin-bottom: 8px; cursor: pointer; background: #fff; transition: border-color .15s, background .15s; }
+    .lp-item:hover { border-color: #5867dd; background: #f8f9ff; }
+    .lp-item__index { font-weight: 600; color: #b5b5c3; min-width: 26px; font-size: 12px; }
+    .lp-item__body { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .lp-item__label { font-weight: 500; color: #434349; font-size: 13px; }
+    .lp-item__primary { font-size: 13px; color: #434349; }
+    .lp-item__sublabel { font-size: 12px; color: #b5b5c3; }
+    .lp-item__desc { color: #74788d; font-size: 13px; }
+    .lp-item__empty { color: #c4c4c4; font-size: 12px; font-style: italic; }
+    .lp-item__notes { color: #a0a0b0; font-size: 12px; font-style: italic; }
+    .lp-item__link { color: #5867dd; font-size: 11px; opacity: 0.7; }
+    .lp-item__link:hover { opacity: 1; }
+    .lp-item__del { opacity: 0; transition: opacity .15s; flex-shrink: 0; }
+    .lp-item:hover .lp-item__del { opacity: 1; }
+    .lp-add-btn { display: flex; align-items: center; justify-content: center; padding: 8px 12px; border: 1px dashed #d1d5db; border-radius: 4px; color: #74788d; cursor: pointer; font-size: 13px; transition: border-color .15s, color .15s; margin-top: 4px; }
+    .lp-add-btn:hover { border-color: #5867dd; color: #5867dd; background: #f8f9ff; }
+
+    /* Side panel */
+    .sp-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.35); z-index: 1050; }
+    .sp-panel { position: fixed; top: 0; right: 0; width: 520px; height: 100vh; background: #fff; box-shadow: -4px 0 24px rgba(0,0,0,0.12); display: flex; flex-direction: column; overflow: hidden; }
+    .sp-header { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; border-bottom: 1px solid #ebedf2; font-size: 15px; font-weight: 600; color: #434349; flex-shrink: 0; }
+    .sp-type-row { padding: 16px 20px; border-bottom: 1px solid #ebedf2; flex-shrink: 0; background: #f8f9fa; }
+    .sp-body { flex: 1; overflow-y: auto; padding: 20px; }
+    .sp-notes { padding: 12px 20px; border-top: 1px solid #ebedf2; background: #fafafa; flex-shrink: 0; }
+    .sp-notes__label { font-size: 12px; color: #74788d; margin-bottom: 4px; display: block; }
+    .sp-footer { padding: 14px 20px; border-top: 1px solid #ebedf2; display: flex; gap: 8px; justify-content: flex-end; flex-shrink: 0; }
+
+    /* Side panel slide transition */
+    .sp-slide-enter-active, .sp-slide-leave-active { transition: opacity .2s; }
+    .sp-slide-enter-active .sp-panel, .sp-slide-leave-active .sp-panel { transition: transform .25s cubic-bezier(.4,0,.2,1); }
+    .sp-slide-enter .sp-panel, .sp-slide-leave-to .sp-panel { transform: translateX(100%); }
+    .sp-slide-enter, .sp-slide-leave-to { opacity: 0; }
+
+block script
+  include /components/searchBox
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  include ./trigger_order
+  include ./trigger_birthday
+  include ./trigger_established
+  include ./trigger_manual
+  include ./reward_fixed
+  include ./reward_order_value
+  include ./reward_product_value
+  include ./reward_run_program
+  include ./reward_combo_value
+  include ./cond_customer_group
+  include ./cond_member_tier
+  include ./cond_product
+  include ./cond_product_category
+  include ./cond_product_combo
+  include ./cond_generic_toggle
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        modelId: '#{modelId}',
+        recordId: 0,
+        model: {
+          name: 'Chương trình loyalty',
+          owner: null,
+          active: true,
+          trigger: 'order_created',
+          trigger_config: {},
+          conditions_logic: 'AND',
+          priority: 9,
+          max_awards_per_member: null,
+          conditions: [],
+          rewards: [],
+          notes: '',
+        },
+        triggers: [],
+        conditions: [],
+        rewards: [],
+        panel: { open: false, kind: null, index: -1, item: null },
+        programFormUrl: '#{programFormUrl}',
+      },
+      computed: {
+        trigger_view(){
+          const t = this.triggers.find(x => x.id === this.model.trigger);
+          return t ? t.view : null;
+        },
+      },
+      created(){
+        const params = new URLSearchParams(window.location.search);
+        this.recordId = params.get('id') || 0;
+      },
+      mounted(){
+        var vm = this;
+        this.$http.post(resources.EXECUTE, {model: this.modelId, method: 'providers', args: []})
+          .then(res => {
+            const r = res.body.result || {};
+            vm.triggers   = r.trigger   || [];
+            vm.conditions = r.condition || [];
+            vm.rewards    = r.reward    || [];
+          });
+        if (this.recordId) this._read();
+        document.addEventListener('keydown', function(e) {
+          if (e.key === 'Escape' && vm.panel.open) vm.panel_cancel();
+        });
+      },
+      methods: {
+        condition_view(id){
+          const c = this.conditions.find(x => x.id === id);
+          return c ? c.view : null;
+        },
+        reward_view(id){
+          const r = this.rewards.find(x => x.id === id);
+          return r ? r.view : null;
+        },
+        condition_label(id){
+          return (this.conditions.find(x => x.id === id) || {}).label || id || '—';
+        },
+        reward_label(id){
+          return (this.rewards.find(x => x.id === id) || {}).label || id || '—';
+        },
+        condition_describe(c){
+          const cfg = c.config || {};
+          function names(arr, key) {
+            if (!arr || !arr.length) return null;
+            return arr.map(function(x){ return x[key||'name'] || x.id; }).join(', ');
+          }
+          switch (c.condition_provider) {
+            case 'customer_group':   return names(cfg.customer_groups, 'name');
+            case 'member_tier':      return names(cfg.tiers, 'name');
+            case 'product':          return names(cfg.products, 'display_name') || names(cfg.products, 'name');
+            case 'product_category': return names(cfg.categories, 'name');
+            case 'product_combo':    return cfg.mode || null;
+            default: return null;
+          }
+        },
+        reward_describe(r){
+          const c = r.config || {};
+          function _n(v){ return Number(v).toLocaleString('vi'); }
+          switch (r.reward_provider) {
+            case 'fixed_points':
+              return c.points ? (c.points + ' điểm') : null;
+            case 'order_value_points':
+              return (c.per_amount && c.points_per_step)
+                ? (_n(c.per_amount) + 'đ → ' + c.points_per_step + ' điểm' + (c.max_points ? ' (tối đa ' + c.max_points + ')' : ''))
+                : null;
+            case 'product_value_points': {
+              const names = (c.products||[]).map(function(p){ return p.name; }).join(', ');
+              return (c.per_amount && c.points_per_step)
+                ? ((names || 'SP chỉ định') + ': ' + _n(c.per_amount) + 'đ → ' + c.points_per_step + ' điểm')
+                : null;
+            }
+            case 'combo_value_points':
+              return (c.per_amount && c.points_per_step)
+                ? ('Combo: ' + _n(c.per_amount) + 'đ → ' + c.points_per_step + ' điểm' + (c.max_points ? ' (tối đa ' + c.max_points + ')' : ''))
+                : null;
+            case 'run_program':
+              return c.program_name ? ('Chạy "' + c.program_name + '"') : (c.program_id ? ('Chạy CT #' + c.program_id) : null);
+            default: return null;
+          }
+        },
+        open_condition(i){
+          this.panel = { open: true, kind: 'condition', index: i, item: JSON.parse(JSON.stringify(this.model.conditions[i])) };
+        },
+        open_reward(i){
+          this.panel = { open: true, kind: 'reward', index: i, item: JSON.parse(JSON.stringify(this.model.rewards[i])) };
+        },
+        panel_save(){
+          const arr = this.panel.kind === 'condition' ? this.model.conditions : this.model.rewards;
+          this.$set(arr, this.panel.index, this.panel.item);
+          this.panel.open = false;
+        },
+        panel_cancel(){
+          this.panel.open = false;
+        },
+        on_panel_type_change(){
+          this.panel.item.config = {};
+        },
+        add_condition(){
+          this.model.conditions.push({condition_provider: 'customer_group', config: {}, ordering: this.model.conditions.length});
+          this.open_condition(this.model.conditions.length - 1);
+        },
+        del_condition(i){
+          this.model.conditions.splice(i, 1);
+        },
+        add_reward(){
+          this.model.rewards.push({reward_provider: 'fixed_points', point_type: null, config: {}, ordering: this.model.rewards.length});
+          this.open_reward(this.model.rewards.length - 1);
+        },
+        del_reward(i){
+          this.model.rewards.splice(i, 1);
+        },
+        _read(){
+          var self = this;
+          $fn.model.read(this.modelId, this.recordId).then(res => {
+            self.model = Object.assign({conditions: [], rewards: []}, res.data);
+            if (!self.model.trigger_config) self.model.trigger_config = {};
+          });
+        },
+        async _save(){
+          if (this.busy) return;
+          this.busy = true;
+          const res = await $fn.model.write(this.modelId, this.model).catch(body => {
+            const r = body.responseJSON;
+            toastr.error((r && r.message) || 'Lỗi lưu');
+          });
+          this.busy = false;
+          if (res && res.ok){
+            toastr.success('Đã lưu');
+            if (this.recordId) this._read();
+            else location.href = '?id=' + res.result.id;
+          }
+        },
+        async duplicate(){
+          if (this.busy) return;
+          if (!this.recordId) { toastr.warning('Lưu chương trình trước khi nhân đôi'); return; }
+          this.busy = true;
+          const clone = JSON.parse(JSON.stringify(this.model));
+          delete clone.id;
+          clone.name = clone.name + ' (bản sao)';
+          clone.active = false;
+          (clone.conditions || []).forEach(c => { delete c.id; delete c.program; });
+          (clone.rewards   || []).forEach(r => { delete r.id; delete r.program; });
+          const res = await $fn.model.write(this.modelId, clone).catch(body => {
+            const r = body.responseJSON;
+            toastr.error((r && r.message) || 'Lỗi nhân đôi');
+          });
+          this.busy = false;
+          if (res && res.ok) location.href = '?id=' + res.result.id;
+        },
+        remove(){
+          var vm = this;
+          Swal.fire({title: 'Xóa?', type: 'warning', showCancelButton: true})
+            .then(r => {
+              if (!r.value) return;
+              vm.$http.post('#{url("common-model-delete")}', {model: vm.modelId, ids: [vm.recordId]})
+                .then(() => { location.href = '?'; });
+            });
+        },
+      }
+    });

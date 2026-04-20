@@ -343,8 +343,9 @@ Vue.component('model-select', {
           var vm = this;
           if (this.busy) return;
           let method = this.method || 'search';
+          let modelName = (vm.model && typeof vm.model === 'object') ? vm.model.model : vm.model;
           let payload = {
-              model: vm.model,
+              model: modelName,
               method,
               args: [this.domains, this.options],
           }
@@ -461,8 +462,9 @@ Vue.component('model-search', {
         domains = this.domains;
       }
       let method = this.method;
+      let modelName = (vm.model && typeof vm.model === 'object') ? vm.model.model : vm.model;
       let payload = {
-        model: vm.model,
+        model: modelName,
         method,
         args: [domains || [], {limit: 25, q: query, dropdown: true}],
       }
