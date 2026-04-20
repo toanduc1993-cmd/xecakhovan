@@ -1,3 +1,4 @@
+const path = require('path');
 const
     express = require('express'),
     _ = require('lodash'),
@@ -72,6 +73,18 @@ function load(app, modules){
             app.portalnav.register(_module.portalnav);
         }
         root.router.use(_module.prefix, _module.router);
+    }
+    for(let i=0; i<modules.length; i++){
+        let _path = '../modules/' + modules[i];
+        const _module = require(_path);
+        if ( typeof _module.loaded === 'function'){
+            try{
+                _module.loaded(app);
+            }catch(e){
+                console.error(`Error in loaded hook of module ${_module.name}:`, e);
+            }
+            
+        }
     }
 }
 
