@@ -11,7 +11,8 @@ async function resolve_maturity_days(db) {
         const v = await Setting.readStr('loyalty.maturity_days');
         const n = parseInt(v);
         if (Number.isFinite(n) && n >= 0) return n;
-    } catch (e) {}
+    } catch (e) { // optional setting — use default
+    }
     return 0;
 }
 
@@ -21,7 +22,8 @@ async function resolve_expires_days(db) {
         const v = await Setting.readStr('loyalty.expires_days');
         const n = parseInt(v);
         if (Number.isFinite(n) && n > 0) return n;
-    } catch (e) {}
+    } catch (e) { // optional setting — use default
+    }
     return 0;
 }
 
@@ -189,7 +191,8 @@ async function resolve_cron(db) {
         const Setting = db.getModel('res.setting');
         const cron = await Setting.readStr('loyalty.scheduler.cron');
         if (cron) return cron;
-    } catch (e) {}
+    } catch (e) { // optional setting — use default
+    }
     return '0 1 * * *';
 }
 

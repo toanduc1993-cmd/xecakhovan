@@ -4,6 +4,7 @@ const {DATATYPES, Model} = core.models;
 const auth = require('../../purchase/auth');
 const utils = require('template-core/db/utils');
 const moment = require('moment');
+const { escapeIdentifier } = require('pg-format');
 
 /**
  * Bao cao nhap hang cho don mua hang thanh pham
@@ -90,21 +91,23 @@ class OEMReport02 extends Model {
         }
         let sql = utils.evalPrefix(domains);
         let where = sql.text;
-        sql.text = `SELECT ${field} FROM 
-        (SELECT 
+        sql.values.push(date);
+        const dateIdx = sql.values.length;
+        sql.text = `SELECT ${field} FROM
+        (SELECT
             l.order_id as order_id,
             l.product as product,
             l.unit as unit,
-            SUM(l.quantity) as quantity, 
+            SUM(l.quantity) as quantity,
             COALESCE(SUM(invl.qty_approved), 0) AS qty_received_base,
             SUM(l.qty_base - COALESCE(invl.qty_approved, 0)) as qty_remain
             FROM pu_order_line AS l
             JOIN pu_order AS po ON l.order_id = po.id
             LEFT JOIN
                 (SELECT purchase_order, order_line_id, SUM(qty_received_base) as qty_approved FROM vw_inv_received_with_date
-                WHERE receive_date <= '${date}'
+                WHERE receive_date <= $${dateIdx}
                 GROUP BY purchase_order, order_line_id) AS invl ON invl.order_line_id = l.id
-            WHERE po.completed_date IS NULL OR po.completed_date > '${date}'
+            WHERE po.completed_date IS NULL OR po.completed_date > $${dateIdx}
             GROUP BY l.order_id, l.product, l.unit) AS ${this.tableName}`;
         if (options.includes) {
             for (let column of options.includes) {

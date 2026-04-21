@@ -1,9 +1,10 @@
 const core = require('template-core'), 
+    path = require('path'),
     NavigationBuilder = core.NavigationBuilder,
     RouteBuilder = core.RouteBuilder;
 
 const p = require('./auth');
-var root = {
+const root = {
     id: 'oem',
     icon: 'fa fa-shopping-cart',
     prefix: "/admin/oem",
@@ -60,7 +61,7 @@ root.router.use(async function(req, res, next){
         }))
         res.locals.moduleNavigations = nav.build_pages(pages, req);
     } catch (error) {
-        
+        req.core && req.core.logger && req.core.logger.warn({err: error.message, module: 'oem'}, 'nav pages load failed');
     }
     res.locals.moduleName = root.name;
     next();    

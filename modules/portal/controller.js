@@ -38,7 +38,7 @@ ctrl.updateProfile = async function(req, res, next){
         let result = await req.db.write("user", args);
         res.json({ok: true, message: "Thành công!"});
     } catch (error) {
-        console.log(error);
+        req.core.logger.error({err: error.message}, 'portal error');
         res.status(500).json({ok: false, message: error.message});
     }
 }
@@ -50,15 +50,16 @@ ctrl.updateMyPassword = async function(req, res, next){
             id: req.user.id,
             password: data.password
         }
-        let currentPass = req.db.app.auth.hash(data.currentPassword);
-        let result = await req.db.write("user", args, {domains: [['password', '=', currentPass]]});
-        if (result === false){
+        const User = req.db.getModel('user');
+        const currentUser = await User.findById(req.user.id);
+        const isValid = await req.db.app.auth.verify(currentUser.password, data.currentPassword);
+        if (!isValid){
             return res.status(400).json({ok: false, message: "Mật khẩu cũ không chính xác!"})
-        }else{
-            res.json({ok: true, message: "Thành công!"});
         }
+        await req.db.write("user", args);
+        res.json({ok: true, message: "Thành công!"});
     } catch (error) {
-        console.log(error);
+        req.core.logger.error({err: error.message}, 'portal error');
         res.status(500).json({ok: false, message: error.message});
     }
 }
@@ -74,7 +75,7 @@ ctrl.my_address = async function(req, res, next){
             }
         });
     }catch(e){
-        console.log(e);
+        req.core.logger.error({err: e.message}, 'portal error');
         res.status(500).json({message: e.message})
     }
 }

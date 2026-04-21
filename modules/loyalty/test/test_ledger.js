@@ -86,7 +86,7 @@ function createMockClient(txRows = []) {
                 const ptVal = values[1];
                 const excludeId = values[2]; // may be undefined
                 const now = new Date();
-                let matching = rows.filter(r =>
+                const matching = rows.filter(r =>
                     (r.member === keyVal || r.customer === keyVal) &&
                     r.point_type === ptVal &&
                     r.remaining > 0 &&
@@ -133,7 +133,6 @@ function createMockClient(txRows = []) {
 }
 
 function createMockDb(client, txRows = []) {
-    const system = { user: { username: 'system', admin: true } };
     return {
         app: { logger: { warn: () => {}, info: () => {}, error: () => {} } },
         pool: { connect: async () => client },
@@ -388,5 +387,153 @@ describe('ledger.has_awarded', () => {
         const db = { getModel: () => ({}) };
         assert.equal(await ledger.has_awarded(db, { program: null, event_ref: 'x' }), false);
         assert.equal(await ledger.has_awarded(db, { program: 1, event_ref: null }), false);
+    });
+});
+
+// ─── Available balance insufficient (lines 62-63) ───
+describe('ledger.award_points — available check', () => {
+    it('throws when mature available points < deduction (balance_after still >= 0)', async () => {
+        const future = new Date(Date.now() + 86400000 * 30);
+        // id=1: 10 points but immature; id=2: 3 points mature
+        // prevBalance = 13, balance_after = 13-8 = 5 >= 0 (first check passes)
+        // available mature = 3 < 8 → throws lines 62-63
+        const client = createMockClient([
+            { id: 1, member: 1, point_type: 1, remaining: 10, balance_after: 10, matures_at: future },
+            { id: 2, member: 1, point_type: 1, remaining: 3, balance_after: 13 },
+        ]);
+        const db = createMockDb(client);
+        await assert.rejects(
+            () => ledger.award_points(db, {
+                owner: 1, customer: 1, point_type: 1,
+                points: -8, reason: REASONS.REDEEM,
+            }),
+            { message: 'Số dư điểm không đủ' }
+        );
+        assert.ok(client._rolledback);
+    });
+});
+
+// ─── recompute_tier — tier change paths (lines 212-234) ───
+describe('ledger.recompute_tier — tier change', () => {
+    function makeDbWithTier({ existingTier = null, newTierFound = null, hasTierHistory = true } = {}) {
+        const client = createMockClient([]);
+        let memberTierWritten = null;
+        let tierHistoryWritten = null;
+
+        const db = {
+            app: { logger: { warn: () => {}, info: () => {}, error: () => {} } },
+            pool: { connect: async () => client },
+            getModel: (name) => {
+                if (name === 'loyalty.point.type') return { findById: async () => ({ id: 1, owner: 1 }) };
+                if (name === 'loyalty.member') return { ensure: async () => ({ id: 1, owner: 1 }) };
+                if (name === 'loyalty.point.transaction') {
+                    return {
+                        tableName: 'loyalty_point_transaction',
+                        _write: async (data) => { client._rows.push({ id: 100, ...data }); return { id: 100 }; },
+                        available_balance: async () => 500,
+                    };
+                }
+                if (name === 'loyalty.tier') {
+                    return { _search: async () => newTierFound ? [{ id: newTierFound }] : [] };
+                }
+                if (name === 'loyalty.member.tier') {
+                    return {
+                        _search: async () => existingTier !== undefined && existingTier !== 'none'
+                            ? [{ id: 1, member: 1, tier: existingTier }]
+                            : [],
+                        _write: async (data) => { memberTierWritten = data; return {}; },
+                    };
+                }
+                if (name === 'loyalty.tier.history') {
+                    if (!hasTierHistory) throw new Error('no model');
+                    return { _write: async (data) => { tierHistoryWritten = data; return {}; } };
+                }
+                return {};
+            },
+            _written: () => ({ memberTierWritten, tierHistoryWritten }),
+        };
+        return db;
+    }
+
+    it('updates member tier when existing tier differs from new tier', async () => {
+        // existing tier=null, new tier=99 → tier changed → MemberTier._write + TierHistory._write
+        const db = makeDbWithTier({ existingTier: null, newTierFound: 99 });
+        await ledger.award_points(db, {
+            owner: 1, customer: 1, point_type: 1,
+            points: 100, reason: REASONS.PROGRAM_AWARD,
+        });
+        const { memberTierWritten, tierHistoryWritten } = db._written();
+        assert.ok(memberTierWritten, 'member tier should be updated');
+        assert.equal(memberTierWritten.tier, 99);
+        assert.ok(tierHistoryWritten, 'tier history should be written');
+        assert.equal(tierHistoryWritten.new_tier, 99);
+    });
+
+    it('does not update when existing tier matches new tier', async () => {
+        // existing tier=99, new tier=99 → no change
+        const db = makeDbWithTier({ existingTier: 99, newTierFound: 99 });
+        await ledger.award_points(db, {
+            owner: 1, customer: 1, point_type: 1,
+            points: 10, reason: REASONS.PROGRAM_AWARD,
+        });
+        const { memberTierWritten } = db._written();
+        assert.equal(memberTierWritten, null, 'member tier should NOT be updated when unchanged');
+    });
+
+    it('creates tier history for new member when tier is assigned', async () => {
+        // no existing member tier, new tier found → MemberTier._write + TierHistory._write
+        const db = makeDbWithTier({ existingTier: 'none', newTierFound: 50 });
+        await ledger.award_points(db, {
+            owner: 1, customer: 1, point_type: 1,
+            points: 50, reason: REASONS.PROGRAM_AWARD,
+        });
+        const { memberTierWritten, tierHistoryWritten } = db._written();
+        assert.ok(memberTierWritten);
+        assert.equal(memberTierWritten.tier, 50);
+        assert.ok(tierHistoryWritten);
+        assert.equal(tierHistoryWritten.old_tier, null);
+        assert.equal(tierHistoryWritten.new_tier, 50);
+    });
+
+    it('skips tier history when model unavailable', async () => {
+        const db = makeDbWithTier({ existingTier: 'none', newTierFound: 50, hasTierHistory: false });
+        // Should not throw even if tier history model is absent
+        await assert.doesNotReject(() => ledger.award_points(db, {
+            owner: 1, customer: 1, point_type: 1,
+            points: 10, reason: REASONS.PROGRAM_AWARD,
+        }));
+    });
+});
+
+// ─── count_awards_for_program (lines 254-262) ───
+describe('ledger.count_awards_for_program', () => {
+    it('returns count of distinct awards for program + member', async () => {
+        const db = {
+            getModel: () => ({
+                tableName: 'loyalty_point_transaction',
+                pool: { query: async () => ({ rows: [{ total: '5' }] }) },
+            }),
+        };
+        assert.equal(await ledger.count_awards_for_program(db, { program: 1, member: 1 }), 5);
+    });
+
+    it('returns 0 when no awards found', async () => {
+        const db = {
+            getModel: () => ({
+                tableName: 'loyalty_point_transaction',
+                pool: { query: async () => ({ rows: [{ total: '0' }] }) },
+            }),
+        };
+        assert.equal(await ledger.count_awards_for_program(db, { program: 1, member: 1 }), 0);
+    });
+
+    it('returns 0 when rows[0].total is undefined', async () => {
+        const db = {
+            getModel: () => ({
+                tableName: 'loyalty_point_transaction',
+                pool: { query: async () => ({ rows: [{}] }) },
+            }),
+        };
+        assert.equal(await ledger.count_awards_for_program(db, { program: 1, member: 1 }), 0);
     });
 });

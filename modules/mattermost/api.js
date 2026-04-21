@@ -11,13 +11,13 @@ function makePhoneLink(text) {
     return text;
 }
 async function listen(db) {
+    const log = db.app.logger;
     try {
         const Driver = db.getModel('tp.driver');
         const Trip = db.getModel('tp.trip');
         const TripLine = db.getModel('tp.trip.line');
         const Settings = db.getModel('res.setting');
         let provider_id = await Settings.readStr('sys.mattermost.provider');
-        const log = db.app.logger;
         const ServiceProvider = db.getModel('sys.service.provider');
 
         async function notify(trip, id, is_update) {
@@ -122,7 +122,7 @@ ${line.order.notes || ''}`);
                     }
                 }
             } catch (error) {
-                console.log(error);
+                log.error({err: error.message}, 'mattermost error');
             }
         }
 
@@ -155,12 +155,12 @@ ${line.order.notes || ''}`);
                     //locker.unlock();
                 }
             } catch (error) {
-
+                log.warn({err: error.message}, 'mattermost trip-change outer handler error');
             }
         }
         db.on('tp.trip:change', handle_trip_change);
     } catch (error) {
-        console.log(error);
+        log.error({err: error.message}, 'mattermost error');
     }
 }
 async function init(app) {
@@ -184,6 +184,7 @@ const commands = {
         }
     },
     'set_tpline_status': async function (db, data) {
+        const log = db.app.logger;
         try {
             const TripLine = db.getModel('tp.trip.line');
             const Driver = db.getModel('tp.driver');
@@ -286,7 +287,7 @@ const commands = {
                 }
             }
         } catch (error) {
-            console.log(error);
+            log.error({err: error.message}, 'mattermost error');
             db.log('system', error.message, `mattermost.webhook.error`, { stack: error.stack, data: data });
             return {
                 ephemeral_text: error.message
@@ -295,7 +296,7 @@ const commands = {
     },
 }
 
-var ctrl = {
+const ctrl = {
     init,
     callback: async (req, res, next) => {
         const log = req.db.app.logger;
@@ -305,7 +306,7 @@ var ctrl = {
             //validate token
             const ServiceProvider = req.db.getModel('sys.service.provider');
             const Settings = req.db.getModel('res.setting');
-            let provider_id = await Settings.readStr('sys.mattermost.provider');
+            const provider_id = await Settings.readStr('sys.mattermost.provider');
             const provider = await ServiceProvider.get_provider(provider_id || 'mattermost');
             if (req.params.token != provider.webhook_token()){
                 return res.json({
@@ -316,7 +317,7 @@ var ctrl = {
                 if (req.body.context){
                     const cmd = req.body.context.cmd;
                         if (commands[cmd]) {
-                        let rs = await commands[cmd](req.db, req.body);
+                        const rs = await commands[cmd](req.db, req.body);
                         return res.json(rs);
                     }
                 }

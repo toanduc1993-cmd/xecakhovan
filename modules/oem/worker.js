@@ -83,7 +83,7 @@ const root = {
                     if (lock){
                         lock.unlock();
                     }
-                    console.log(error);
+                    db.app.logger.error({err: error.message}, 'oem worker error');
                 }
             }
         }

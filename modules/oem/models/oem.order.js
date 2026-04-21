@@ -42,7 +42,7 @@ class OEMOrder extends Model {
                     po_line: line.id
                 }, {_client: client});
             } catch (error) {
-                console.error(error);
+                this.log.error({err: error.message}, 'oem order map write failed');
             }
         }
     }

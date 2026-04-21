@@ -200,3 +200,104 @@ describe('engine.evaluate', () => {
         assert.equal(results.length, 0);
     });
 });
+
+// ─── Engine edge cases (uncovered branches) ───
+describe('engine.evaluate — edge cases', () => {
+    it('skips condition when provider check throws', async () => {
+        const db = makeDb({
+            conditions: [
+                { id: 1, condition_provider: 'product', config: { products: [{ id: 1 }] } },
+            ],
+            rewards: [
+                { id: 1, reward_provider: 'fixed_points', point_type: 1, config: { points: 5 } },
+            ],
+        });
+        // Override check to throw
+        db.getModel = (name) => {
+            if (name === 'loyalty.program.condition') return { search: async () => [{ id: 1, condition_provider: 'product', config: {} }] };
+            if (name === 'loyalty.program.reward') return { search: async () => [{ id: 1, reward_provider: 'fixed_points', point_type: 1, config: { points: 5 } }] };
+            return {};
+        };
+        // Monkey-patch providers.create to throw for condition
+        const providers = require('../providers');
+        const origCreate = providers.create.bind(providers);
+        providers.create = (type, name, config) => {
+            if (type === 'condition') throw new Error('provider exploded');
+            return origCreate(type, name, config);
+        };
+        const program = { id: 99, conditions_logic: 'AND' };
+        const results = await engine.evaluate(program, {}, db);
+        // condition threw → treated as false → AND fails → no awards
+        assert.equal(results.length, 0);
+        providers.create = origCreate;
+    });
+
+    it('skips reward when calculate throws', async () => {
+        const db = makeDb({
+            conditions: [],
+            rewards: [
+                { id: 1, reward_provider: 'fixed_points', point_type: 1, config: { points: 10 } },
+            ],
+        });
+        const providers = require('../providers');
+        const origCreate = providers.create.bind(providers);
+        providers.create = (type, name, config) => {
+            if (type === 'reward') return { calculate: async () => { throw new Error('calc failed'); } };
+            return origCreate(type, name, config);
+        };
+        const program = { id: 88, conditions_logic: 'AND' };
+        const results = await engine.evaluate(program, {}, db);
+        assert.equal(results.length, 0);
+        providers.create = origCreate;
+    });
+
+    it('skips run_program reward with no program_id', async () => {
+        const db = makeDb({
+            conditions: [],
+            rewards: [
+                { id: 1, reward_provider: 'run_program', point_type: 1, config: {} },
+            ],
+        });
+        const program = { id: 77, conditions_logic: 'AND' };
+        const results = await engine.evaluate(program, {}, db);
+        assert.equal(results.length, 0);
+    });
+
+    it('skips run_program reward when sub-program not found', async () => {
+        const db = makeDb({
+            conditions: [],
+            rewards: [
+                { id: 1, reward_provider: 'run_program', point_type: 1, config: { program_id: 999 } },
+            ],
+            programs: {},  // 999 not in programs → returns null
+        });
+        const program = { id: 76, conditions_logic: 'AND' };
+        const results = await engine.evaluate(program, {}, db);
+        assert.equal(results.length, 0);
+    });
+
+    it('skips run_program reward when findById throws', async () => {
+        const db = makeDb({ conditions: [], rewards: [] });
+        db.getModel = (name, opts) => {
+            if (name === 'loyalty.program.condition') return { search: async () => [] };
+            if (name === 'loyalty.program.reward') return {
+                search: async () => [{ id: 1, reward_provider: 'run_program', point_type: 1, config: { program_id: 555 } }],
+            };
+            if (name === 'loyalty.program') return {
+                findById: async () => { throw new Error('DB error'); },
+            };
+            return {};
+        };
+        const program = { id: 75, conditions_logic: 'AND' };
+        const results = await engine.evaluate(program, {}, db);
+        assert.equal(results.length, 0);
+    });
+
+    it('detects circular program reference', async () => {
+        const db = makeDb({ conditions: [], rewards: [] });
+        const visited = new Set([10]);
+        const program = { id: 10, conditions_logic: 'AND' };
+        const results = await engine.evaluate(program, {}, db, visited);
+        assert.equal(results.length, 0);
+    });
+});

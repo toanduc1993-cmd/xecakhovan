@@ -8,7 +8,8 @@ async function resolve_default_status(db) {
         const v = await Setting.readStr('loyalty.order_trigger.default_status');
         const n = parseInt(v);
         if (Number.isFinite(n)) return n;
-    } catch (e) {}
+    } catch (e) { // optional setting — use default
+    }
     return 80; // COMPLETED
 }
 
@@ -18,7 +19,8 @@ async function resolve_maturity_days(db) {
         const v = await Setting.readStr('loyalty.maturity_days');
         const n = parseInt(v);
         if (Number.isFinite(n) && n >= 0) return n;
-    } catch (e) {}
+    } catch (e) { // optional setting — use default
+    }
     return 0;
 }
 
@@ -28,7 +30,8 @@ async function resolve_expires_days(db) {
         const v = await Setting.readStr('loyalty.expires_days');
         const n = parseInt(v);
         if (Number.isFinite(n) && n > 0) return n;
-    } catch (e) {}
+    } catch (e) { // optional setting — use default
+    }
     return 0; // 0 = không hết hạn
 }
 
