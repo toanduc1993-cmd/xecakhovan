@@ -1,5 +1,6 @@
 const core = require('template-core'), 
-      numeral = require('numeral');
+    crypto = require('crypto'),
+    numeral = require('numeral');
 const { moneyToText } = require('template-core/lib/utils');
 const {DATATYPES, Model} = core.models;
 const utils = core.utils;
@@ -11,6 +12,7 @@ const {
 const auth = require('../auth');
 const { INVOICE_STATUS } = require('./sale.common');
 const { SALE_PRICE_UPDATE_PRICE, SALE_PRICE_OPT_EXCLUSIVE, PROMO_STATUS } = require('./const');
+const { findTransition, TRANSITIONS: status_flow } = require('../lib/order-state-machine');
 const required = true;
 const DISCOUNT_PRECISION = 3;
 const status = {
@@ -53,37 +55,7 @@ const status = {
         90: { text: 'Hủy'},
     }
 }
-const status_flow = [
-    //{from: status.DRAFT, to: status.APPROVED, perm: auth.ORDER_APPROVE},
-    {from: status.DRAFT, to: status.CANCELED, perm: auth.ORDER_CANCEL},
-    {from: status.DRAFT, to: status.CONFIRMED, perm: auth.ORDER_CONFIRM},
-    {from: status.NEED_PURCHASE, to: status.ISSUED, perm: auth.ORDER_ISSUED},
-    {from: status.NEED_PURCHASE, to: status.CANCELED, perm: auth.ORDER_CANCEL},
-    {from: status.NEED_PURCHASE, to: status.APPROVED, perm: auth.ORDER_APPROVE},
-    {from: status.CONFIRMED, to: status.NEED_PURCHASE, perm: auth.ORDER_APPROVE},
-    {from: status.CONFIRMED, to: status.CANCELED, perm: auth.ORDER_CANCEL},
-    {from: status.CONFIRMED, to: status.APPROVED, perm: auth.ORDER_APPROVE},
-    {from: status.CONFIRMED, to: status.DRAFT, perm: auth.ORDER_CONFIRM},
-    {from: status.APPROVED, to: status.DRAFT, perm: auth.ORDER_APPROVE},
-    //{from: status.APPROVED, to: status.REQUESTED, perm: auth.ORDER_COMPLETE},
-    {from: status.SPLITTED, to: status.APPROVED, perm: auth.ORDER_APPROVE},
-    {from: status.REQUESTED, to: status.ISSUED, perm: auth.ORDER_ISSUED},
-    {from: status.REQUESTED, to: status.ISSUED_PARTLY, perm: auth.ORDER_ISSUED},
-    {from: status.ISSUED_PARTLY, to: status.ISSUED, perm: auth.ORDER_ISSUED},
-    {from: status.ISSUED, to: status.SHIP_STARTED, perm: auth.ORDER_COMPLETE},
-    {from: status.ISSUED, to: status.SHIP_COMPLETED, perm: auth.ORDER_COMPLETE},
-    {from: status.SHIP_STARTED, to: status.SHIP_COMPLETED, perm: auth.ORDER_COMPLETE},
-    {from: status.SHIP_STARTED, to: status.SHIP_RETURNED, perm: auth.ORDER_COMPLETE},
-    {from: status.SHIP_STARTED, to: status.SHIP_PARTLY, perm: auth.ORDER_COMPLETE},
-    {from: status.SHIP_STARTED, to: status.SHIP_FAILED, perm: auth.ORDER_COMPLETE},
-    {from: status.SHIP_PARTLY, to: status.SHIP_COMPLETED, perm: auth.ORDER_COMPLETE},
-    {from: status.SHIP_COMPLETED, to: status.COMPLETED, perm: auth.ORDER_COMPLETE},
-    {from: status.SHIP_RETURNED, to: status.COMPLETED, perm: auth.ORDER_COMPLETE},
-    {from: status.SHIP_FAILED, to: status.COMPLETED, perm: auth.ORDER_COMPLETE},
-    {from: status.REQUESTED, to: status.CANCELED, perm: auth.ORDER_CANCEL},
-    {from: status.SPLITTED, to: status.CANCELED, perm: auth.ORDER_CANCEL},
-    {from: status.APPROVED, to: status.CANCELED, perm: auth.ORDER_CANCEL},
-]
+
 const payment_status = {
     AWAIT: 1,
     PARTIALLY_PAID: 20,
@@ -434,7 +406,7 @@ class SaleOrder extends Model {
     async _might_set_status(id, target, reason){
         let order = await this.findById(id);
         //this status checking is not 100% guaranted correct because of race condition.
-        let flow = status_flow.find(s => s.from == order.status && s.to == target);
+        let flow = findTransition(order.status, target);
         if (flow) {
             let _client = await this.pool.connect();
             try{
@@ -493,7 +465,7 @@ class SaleOrder extends Model {
     async set_status(id, target){
         let order = await this.findById(id);
         //this status checking is not 100% guaranted correct because of race condition.
-        let flow = status_flow.find(s => s.from == order.status && s.to == target);
+        let flow = findTransition(order.status, target);
         if (flow) {
             if (!this._user_can(flow.perm)){
                 throw new Error('Bạn không được phép thực hiện');
@@ -1774,7 +1746,7 @@ class SaleOrder extends Model {
             _client.emit('committed');
             return order;
         }catch(e){
-            console.log(e);
+            this.log.error({err: e.message}, 'sale.order create transaction failed');
             await _client.query("ROLLBACK");
             throw e;
         } finally {

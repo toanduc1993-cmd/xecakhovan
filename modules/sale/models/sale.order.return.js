@@ -615,7 +615,7 @@ class SaleOrderReturn extends Model {
             _client.emit('committed');
             return order;
         } catch (e) {
-            console.log(e);
+            this.log.error({err: e.message}, 'sale.order.return create transaction failed');
             await _client.query("ROLLBACK");
             throw e;
         } finally {

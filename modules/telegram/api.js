@@ -1,10 +1,12 @@
 const moment = require('moment');
 const axios = require('axios');
 
+let log;
+
 async function send_command(token, command, message){
     try {
         if (!token || message.chat_id == '0'){
-            console.log("message cannot be sent", message);
+            log.warn({message}, 'telegram message cannot be sent');
             return;
         }
         const response = await axios.post(`https://api.telegram.org/bot${token}/${command}`, message);
@@ -16,8 +18,7 @@ async function send_command(token, command, message){
             message,
             response: error.response ? error.response.data : {}
         }
-        console.log(err);
-        console.log(JSON.stringify(message));
+        log.error({err: err.message, message: JSON.stringify(message)}, 'telegram error');
     }
 }
 
@@ -34,7 +35,7 @@ async function listen(db){
         const TripLine = db.getModel('tp.trip.line');
         const Settings = db.getModel('res.setting');
         let token = await Settings.readStr('sys.telegram.token');
-        const log = db.app.logger;
+        log = db.app.logger;
 
         async function notify(trip, id, is_update){
             if (!id || !trip) return;
@@ -101,7 +102,7 @@ http://app.liberico.vn/admin/transport/trip/driver-view`,
                     }
                 }
             } catch (error) {
-                console.log(error);
+                log.error({err: error.message}, 'telegram error');
             }
         }
 
@@ -146,7 +147,7 @@ http://app.liberico.vn/admin/transport/trip/driver-view`,
             }
         });
     } catch (error) {
-        console.log(error);
+        log.error({err: error.message}, 'telegram error');
     }
 }
 
@@ -167,7 +168,7 @@ async function qr_decode(file){
         var qr = new QrCode();
         qr.callback = function(err, value) {
             if (err) {
-                console.log("error reading qr code", err);
+                log.error({err: err.message}, 'telegram error');
                 resolve(null); //khong co hoac khong check duoc qr code
             }else{
                 resolve(value.result);
@@ -237,8 +238,7 @@ async function handle_photo(req, token, message){
                     }
                 }
             }catch(e){
-                //error
-                console.log(e);
+                log.error({err: e.message}, 'telegram error');
             }
         })
     }
@@ -289,7 +289,7 @@ const commands = {
         })
     },
     'register': function(token, message, req){
-        req.db.redis.set(`telegram:${message.chat.id}:command`, 'register').then(e => {console.log(e)});
+        req.db.redis.set(`telegram:${message.chat.id}:command`, 'register').then(() => {}).catch(e => { log.error({err: e.message}, 'telegram redis set failed'); });
         send_message(token, {
             chat_id: message.chat.id, text: `Send me your Lilog username`
         })
@@ -349,7 +349,7 @@ const commands = {
                 reply_markup: message.reply_markup
             })
         } catch (error) {
-            console.log(error);
+            log.error({err: error.message}, 'telegram error');
             db.log('system', error.message, `telegram.api.error`, {stack: error.stack, data: data, query});
             answer_callback(token, {callback_query_id: query.id, text: error.message});
         }
@@ -395,13 +395,13 @@ const commands = {
                 });
             }
         } catch (error) {
-            console.log('error', error);
+            log.error({err: error.message}, 'telegram error');
             answer_callback(token, {callback_query_id: query.id, text: 'Error'})
         }
     }
 }
 
-var ctrl = {
+const ctrl = {
     init,
     listen,
     callback: async (req, res, next) => {

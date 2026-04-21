@@ -66,7 +66,7 @@ const root = {
                     if (lock){
                         lock.unlock();
                     }
-                    console.log(error);
+                    db.app.logger.error({err: error.message}, 'worker error');
                 }
             }
         }
@@ -114,7 +114,7 @@ const root = {
                     if (lock){
                         lock.unlock();
                     }
-                    console.log(error);
+                    db.app.logger.error({err: error.message}, 'worker error');
                 }
             }
         }

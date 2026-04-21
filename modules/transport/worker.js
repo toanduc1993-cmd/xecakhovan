@@ -80,7 +80,7 @@ const root = {
                         });
                     }
                 } catch (error) {
-                    console.log(error);
+                    db.app.logger.error({err: error.message}, 'transport worker error');
                 }
             }
         }

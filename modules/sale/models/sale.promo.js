@@ -51,9 +51,9 @@ class PromoProvider{
             const status = await Setting.readStr('sale.promotion.ignore-status');
             if (status){
                 this.ignore_status = status.split(',').map(s => parseInt(s));
-            }    
+            }
         } catch (error) {
-            
+            // optional setting — use default
         }
     }
     async calc_value(db, domain, lines){
@@ -744,13 +744,13 @@ class SalePromo extends Model {
 
         let ignore_status = [1,3,4,5,6];
         try {
-            const Setting = db.getModel('res.setting');
+            const Setting = this.db.getModel('res.setting');
             const status = await Setting.readStr('sale.promotion.ignore-status');
             if (status){
                 ignore_status = status.split(',').map(s => parseInt(s));
-            }    
+            }
         } catch (error) {
-            
+            // optional setting — use default
         }
         
         if (order.promotion_status){

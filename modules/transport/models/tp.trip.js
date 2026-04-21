@@ -132,8 +132,9 @@ class TpTrip extends Model {
                 let opts = {_client}
                 try {
                     const Party = this.db.getModel('res.party');
-                    opts.shipper =  await Party.findById(trip.assistant);    
+                    opts.shipper =  await Party.findById(trip.assistant);
                 } catch (error) {
+                    this.db.app.logger.warn({err: error.message, trip_id: trip.id, assistant_id: trip.assistant}, 'failed to load assistant shipper info');
                 }
                 await Order._update_status_forced(line.tporder, Order.statuses.PICKED.id, opts);
             }

@@ -1,9 +1,9 @@
 const core = require('template-core'), 
     NavigationBuilder = core.NavigationBuilder,
     RouteBuilder = core.RouteBuilder;
-
+const path = require('path');
 const p = require('./auth');
-var root = {
+const root = {
     id: 'transport',
     icon: 'fa fa-truck',
     prefix: "/admin/transport",
@@ -32,9 +32,7 @@ root.install = async function(db){
         {id: 'tp.vehicle.bike',name: 'Xe máy', module: 'transport', category: 'tp.vehicle', evalue: 'tp.vehicle.bike', description: ""},
         {id: 'tp.printable.trip', name: 'Chuyến vận đơn', module: 'transport', category: Enum.categories.PRINTABLE, evalue: 'tp.trip', description: "Danh mục in chuyến"},
     ]
-    const settings = [
-        //{id: 'kiotviet.api.retailer', name: 'Retailer', description: '', category: 'kiotviet.api', module: 'wh',datatype:'string', _value: ' '},
-    ]
+    const settings = []
     for(let setting of settings){
         await Setting.write(setting, {write_only: true});
     }
@@ -65,6 +63,7 @@ root.build_menu = async function(req){
         }));
         return nav.build_pages(pages, req);
     } catch (error) {
+        req.core && req.core.logger && req.core.logger.warn({err: error.message, module: 'transport'}, 'nav report pages load failed');
     }
 }
 root.router.use(core.auth.authenticated);
