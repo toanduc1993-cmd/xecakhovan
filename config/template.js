@@ -25,8 +25,7 @@ const config = {
         folders: ["frontend"]
     },
     security: {
-        sessiondb: {host: '127.0.0.1', port: 6379},
-        secret: 'Un8VRSXQpbK123TQ3GfaM',
+        secret: 'a-very-secure-secret',
         iterations: 92,
         permissionsize: 128,
         prefix: 'sess:'

@@ -1,11 +1,11 @@
 const mailer = require('nodemailer');
 const conf = require('../config').mailer;
 
-var transporter = mailer.createTransport(conf);
-var srv = {};
+const transporter = mailer.createTransport(conf);
+const srv = {};
 srv.SendPincode = function(to, card){
   return new Promise((resolve, reject) => {
-    var opts = {
+    const opts = {
       from: conf.auth.user,
       to: to,
       subject: "IPPAY - Giao dịch mua mã thẻ Anpay",

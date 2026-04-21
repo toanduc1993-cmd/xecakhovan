@@ -1,5 +1,5 @@
 var Ajv = require('ajv');
-var ajv = new Ajv({allErrors: true,  removeAdditional: true, jsonPointers: true});
+var ajv = new Ajv({allErrors: true, removeAdditional: true});
 require('ajv-errors')(ajv);
 
 var schemas = {}
@@ -29,8 +29,8 @@ module.exports = {
     message: function (errors) {
         var message = "";
         for (var i = 0; i < errors.length; i++) {
-            message += errors[i].dataPath + " " + errors[i].message + "\n";
-            //message += errors[i].message + "\n";
+            var loc = errors[i].instancePath || errors[i].dataPath || "";
+            message += loc + " " + errors[i].message + "\n";
         }
         return message;
     }

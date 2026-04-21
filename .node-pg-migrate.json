@@ -1,0 +1,5 @@
+{
+  "migrations-dir": "migrations",
+  "database-url-var": "DATABASE_URL",
+  "tsconfig": false
+}

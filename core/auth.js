@@ -1,6 +1,7 @@
 var BitArray = require('bit-array'),
     crypto = require('crypto'),
     _ = require("lodash");
+const argon2 = require('argon2');
 const { AccessError } = require('./errors')
 
 function Auth(app, args){
@@ -187,8 +188,7 @@ Auth.prototype.middleware = function(){
             //với module api thì đến đây mới biết username.
             usage.username = req.user ? req.user.username : 'guest';
             Usage.write(usage).catch(e => {
-                console.log('Error writing usage data', usage);
-                console.log(e);
+                self.app.logger.error({err: e.message, usage}, 'usage write failed');
             });
         }
         res.on('finish', afterResponse);
@@ -202,22 +202,30 @@ var LocalStrategy = require('passport-local').Strategy;
 Auth.prototype.LocalStrategy = function(){
     let self = this;
     let strategy = new LocalStrategy(
-        function (username, password, done) {
+        async function (username, password, done) {
             try {
-                password = self.hash(password);
-                self.app.db.search('user', [['username', '=', username], ['password', '=', password], ['active', '=', true]], {})
-                .then(function (users) {
-                    const User = self.app.db.getModel("user");
-                    if (users.length == 1){
-                        User.last_login(users[0].id);
-                        done(null, users[0]);
-                    }else{
-                        User.login_failed(username);
-                        done(null, false);
-                    }
-                });
+                const User = self.app.db.getModel("user");
+                const user = await User.findForAuth(username);
+                if (!user) {
+                    User.login_failed(username);
+                    return done(null, false);
+                }
+                const isValid = await self.verify(user.password, password);
+                if (!isValid) {
+                    User.login_failed(username);
+                    return done(null, false);
+                }
+                if (!user.password.startsWith('$argon2')) {
+                    const newHash = await self.hashAsync(password);
+                    await User._write({ id: user.id, password: newHash }, {}, { no_db_log: true });
+                }
+                User.last_login(user.id);
+                done(null, user);
             } catch (error) {
-                done(null, false);
+                self.app.logger.error({ 
+                    stack: error.stack,
+                    err: error.message, username }, 'Authentication error');
+                done(new Error('Authentication failed'), false);
             }
         }
     );
@@ -246,12 +254,10 @@ Auth.prototype.deserializeUser = function (id, done) {
 }
 
 /********/
-var crypto = require('crypto'),
-    sjcl = require('sjcl');
+var sjcl = require('sjcl');
 const moment = require('moment');
 
 var kdfbinary = function (password, salt, iterations, length) {
-    iterations = iterations;
     length = length || 512;
     salt = sjcl.codec.base64.toBits(salt);
     var hash = sjcl.hash.sha256.hash(sjcl.hash.sha256.hash(password));
@@ -266,6 +272,8 @@ var sha256 = function (data) {
 var sha256sha256 = function (data) {
     return sha256(sha256(data));
 };
+
+// Legacy sync hash — kept only for verifying old stored hashes during login migration
 Auth.prototype.hash = function(text){
     if (!text) {
         throw new Error('Expect string for hash');
@@ -277,6 +285,19 @@ Auth.prototype.hash = function(text){
     return passphrase;
 }
 
-//test
+// New async hash using argon2id — use this for all new password writes
+Auth.prototype.hashAsync = async function(text){
+    if (!text) throw new Error('Expect string for hash');
+    return argon2.hash(text, { type: argon2.argon2id, memoryCost: 65536, timeCost: 3 });
+}
+
+// Verify password against stored hash — handles both argon2id and legacy pbkdf2
+Auth.prototype.verify = async function(storedHash, plaintext){
+    if (!storedHash || !plaintext) return false;
+    if (storedHash.startsWith('$argon2')) {
+        return argon2.verify(storedHash, plaintext);
+    }
+    return storedHash === this.hash(plaintext);
+}
 
 module.exports = Auth;

@@ -151,10 +151,6 @@ class Model extends EventEmitter {
             return r;
         });
 
-        if (opts && opts.to_print === true) {
-
-        }
-
         return fields;
     }
 
@@ -301,7 +297,7 @@ class Model extends EventEmitter {
                 sql += ";\n";
             }
         }
-        console.log(sql);
+        this.log.debug({sql}, 'query');
         return this.pool.query(sql);
     }
 
@@ -652,7 +648,7 @@ class Model extends EventEmitter {
                     }
                     break;
             }
-            if (data[column] === NaN) {
+            if (typeof data[column] === 'number' && Number.isNaN(data[column])) {
                 throw new Error(`"${label}" không phải là số.`);
             }
             if (field.pk && (raw === undefined || raw === "" || raw === null)) {
@@ -733,23 +729,23 @@ class Model extends EventEmitter {
 
     async _write(args, options, extra={}) {
         this.emit('beforeWrite', args);
-        let self = this;
+        const self = this;
         options = options || {};
         delete args.created_at;
         delete args.updated_at;
-        let sql = {
+        const sql = {
             text: "", values: []
         }
         let _update = false;
         if (args._insert === true) {
-
+            //this is an insert action, do not check id field even it is provided
         } else if (this.fields.id && this.fields.id.datatype != "serial" && this.fields.id.datatype != "bigserial") {
             //id is not auto generate. need to decice whether to update
             //or insert based on whether it exists in db
             if (!args.id) {
                 throw new Error(`"${this.fields.id.label || "id"}" không thể bỏ trống.`);
             }
-            let record = await this.pool.query({
+            const record = await this.pool.query({
                 text: `SELECT id FROM ${this.tableName} WHERE id=$1`,
                 values: [args.id]
             });

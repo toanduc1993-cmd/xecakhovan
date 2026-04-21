@@ -81,7 +81,7 @@ function load(app, modules){
             try{
                 _module.loaded(app);
             }catch(e){
-                console.error(`Error in loaded hook of module ${_module.name}:`, e);
+                app.logger.error({err: e.message, module: _module.name}, 'loaded hook failed');
             }
             
         }

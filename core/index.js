@@ -2,8 +2,11 @@ const express = require('express'),
     path = require('path'),
     cookieParser = require('cookie-parser'),
     passport = require('passport'),
-    bodyParser = require('body-parser');
+    fs = require('fs'),
+    bodyParser = require('body-parser'),
+    helmet = require('helmet');
 
+const { randomUUID } = require('node:crypto');
 const http = require('http');
 const Auth = require('./auth'),
     NavigationBuilder = require('./lib/nav'),
@@ -51,6 +54,7 @@ SagaApp.prototype.startExpress = function(db, router){
     var app = express();
     let config = this.config;
     let auth = this.auth;
+    const logger = this.logger;
     //if local strategy is used. This can be configurable
     passport.use(auth.LocalStrategy());
     
@@ -65,6 +69,58 @@ SagaApp.prototype.startExpress = function(db, router){
     app.set('view', View);
     app.set('views', [path.join(__dirname, '../views', config.views), path.join(__dirname, '../modules/:module/views')]);
     app.set('view engine', 'pug');
+    app.use(helmet({
+        contentSecurityPolicy: false, // CSP managed per-module via meta tags
+        crossOriginEmbedderPolicy: false, // allows embedded resources (charts, maps)
+    }));
+    // Request ID — correlate logs across a single request lifecycle
+    app.use((req, res, next) => {
+        const incoming = req.headers['x-request-id'];
+        req.id = (typeof incoming === 'string' && incoming.length > 0 && incoming.length <= 128)
+            ? incoming
+            : randomUUID();
+        res.setHeader('X-Request-Id', req.id);
+        next();
+    });
+    // CORS — whitelist from config.cors.origins (array). Empty/missing → no CORS header (same-origin only)
+    const corsOrigins = (config.cors && Array.isArray(config.cors.origins)) ? config.cors.origins : [];
+    if (corsOrigins.length > 0) {
+        app.use((req, res, next) => {
+            const origin = req.headers.origin;
+            if (origin && corsOrigins.includes(origin)) {
+                res.setHeader('Access-Control-Allow-Origin', origin);
+                res.setHeader('Vary', 'Origin');
+                res.setHeader('Access-Control-Allow-Credentials', 'true');
+                res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE,OPTIONS');
+                res.setHeader('Access-Control-Allow-Headers', 'Content-Type,Authorization,X-Request-Id,Idempotency-Key');
+                res.setHeader('Access-Control-Expose-Headers', 'X-Request-Id');
+                if (req.method === 'OPTIONS') return res.status(204).end();
+            }
+            next();
+        });
+    }
+    // Health check — unauthenticated, pings PG + Redis
+    app.get('/health', async (_req, res) => {
+        const result = { status: 'ok', db: 'ok', redis: 'ok', ts: new Date().toISOString() };
+        try {
+            await db.pool.query('SELECT 1');
+        } catch (e) {
+            result.status = 'degraded';
+            result.db = 'down';
+        }
+        if (db.redis) {
+            try {
+                const pong = await db.redis.ping();
+                if (pong !== 'PONG') throw new Error('unexpected redis response');
+            } catch (e) {
+                result.status = 'degraded';
+                result.redis = 'down';
+            }
+        } else {
+            result.redis = 'disabled';
+        }
+        res.status(result.status === 'ok' ? 200 : 503).json(result);
+    });
     app.use(bodyParser.json({limit: '10mb'}));
     app.use(bodyParser.urlencoded({ extended: true }));
     app.use(cookieParser());
@@ -87,11 +143,18 @@ SagaApp.prototype.startExpress = function(db, router){
             store = new ConnectPG(sessionOpts);
             break;
     }
+    const isProduction = config.env === 'production';
     app.use(session({
         secret: config.security.secret,
         resave: false,
         saveUninitialized: false,
         store,
+        cookie: {
+            httpOnly: true,
+            secure: isProduction,
+            sameSite: 'lax',
+            maxAge: 8 * 60 * 60 * 1000, // 8 hours
+        },
     }));
     app.use(passport.initialize());
     app.use(passport.session());
@@ -123,7 +186,7 @@ SagaApp.prototype.startExpress = function(db, router){
                 req.session.destroy(() => {});
             }
             res.status(err.status || 500);
-            console.log(err);
+            logger.error({err: err.message, stack: err.stack, request_id: req.id}, 'dev error handler');
             res.render('error', {
                 message: err.message,
                 error: err
@@ -138,6 +201,7 @@ SagaApp.prototype.startExpress = function(db, router){
             req.session.destroy(() => {});
         }
         res.status(err.status || 500);
+        logger.error({err: err.message, stack: err.stack, request_id: req.id, url: req.url}, 'request error');
         if (err.status == 403) {
             res.render('error403', { message: err.message });
             return;
@@ -152,7 +216,7 @@ SagaApp.prototype.startExpress = function(db, router){
     server.on('listening', () => {
         var addr = server.address();
         var bind = typeof addr === 'string' ? 'pipe ' + addr : 'port ' + addr.port;
-        console.log("Listening on", bind);
+        this.logger.info({bind}, 'server listening');
     });
     return server;
 }
@@ -172,6 +236,7 @@ SagaApp.prototype.start = async function () {
         await _modules.load(this, this.config.modules);
         let server = this.startExpress(db, _modules.router)
         server.listen(this.config.port);
+        const _logger = this.logger;
         function shutDown() {
             /**
              * Đóng connection rồi send request cho client yêu cầu restart
@@ -179,13 +244,13 @@ SagaApp.prototype.start = async function () {
              * phải timeout.
              */
             server.close(e => {
-                console.log("http server closed");
+                _logger.info('http server closed');
                 if (e){
-                    console.log("error while shutdown", e)
+                    _logger.error({err: e.message}, 'error while shutdown');
                     process.exit(1);
                 }else{
                     db.disconnect().then(e => {
-                        console.log("database closed", e);
+                        _logger.info({err: e ? e.message : null}, 'database closed');
                         process.exit(0);
                     });
                 }
@@ -194,14 +259,14 @@ SagaApp.prototype.start = async function () {
             db.emit('effects:close', {});
             //Chờ 20s rồi force shutdown.
             setTimeout(() => {
-                console.error('Could not close connections in time, forcefully shutting down');
+                _logger.error('could not close connections in time, forcefully shutting down');
                 process.exit(1);
             }, 20000);
         }
         process.on("SIGTERM", shutDown);
         process.on("SIGINT", shutDown);
     }catch(e){
-        console.log(e);
+        this.logger.error({err: e.message, stack: e.stack}, 'startup failed');
         process.exit(1);
     }
 }

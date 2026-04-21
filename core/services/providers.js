@@ -20,7 +20,7 @@ function register_file(filepath){
             });
         }
     }catch(e){
-        console.log(e);
+        console.error(e.message);
     }
 }
 

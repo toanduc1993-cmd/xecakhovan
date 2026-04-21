@@ -23,8 +23,17 @@ class Db extends EventEmitter {
         this.utils = require('./utils');
         this._subscribe_clients = {};
         this.setMaxListeners(200);
+        // Parse NUMERIC as number when JS can represent it without precision loss.
+        // Check: significant digit count ≤ 15 AND magnitude within safe integer range.
+        // Beyond that, return string so consumers handle big/high-precision values explicitly
+        // instead of silently losing precision.
         types.setTypeParser(types.builtins.NUMERIC, val => {
-            return parseFloat(val);
+            if (val === null) return null;
+            const n = Number(val);
+            if (!Number.isFinite(n)) return val;
+            const sig = val.replace(/^-/, '').replace(/^0+/, '').replace(/\.0+$/, '').replace('.', '');
+            if (sig.length <= 15 && Math.abs(n) < Number.MAX_SAFE_INTEGER) return n;
+            return val;
         });
     }
 
@@ -37,7 +46,7 @@ class Db extends EventEmitter {
                 this.emit(`${js.model}:${js.meta.is_update?'update':'create'}`, js);
             }
         } catch (error) {
-            console.log(error);
+            this.app.logger.error({err: error.message}, 'db channel parse error');
             this.emit(channel, data);
         }
     }

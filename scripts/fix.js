@@ -37,15 +37,28 @@ async function deduplicate_customer(argv) {
         if (!_line.from || !_line.to) {
             continue;
         }
-        const sql = `BEGIN;
-        UPDATE lia_customer_payment SET customer = ${_line.to} WHERE customer = ${_line.from};
-        UPDATE sale_order SET customer = ${_line.to} WHERE customer = ${_line.from};
-        UPDATE sale_quotation SET customer = ${_line.to} WHERE customer = ${_line.from};
-        UPDATE wh_inventory_buyer SET customer = ${_line.to} WHERE customer = ${_line.from};
-        COMMIT;`;
-        console.log(`Update from customer ${_line.from} to ${_line.to}`);
-        await app.db.pool.query(sql);
-        console.log('OK');
+        const fromId = Number.parseInt(_line.from, 10);
+        const toId = Number.parseInt(_line.to, 10);
+        if (!Number.isInteger(fromId) || !Number.isInteger(toId) || fromId <= 0 || toId <= 0) {
+            console.log(`Skip invalid id pair from=${_line.from} to=${_line.to}`);
+            continue;
+        }
+        console.log(`Update from customer ${fromId} to ${toId}`);
+        const client = await app.db.pool.connect();
+        try {
+            await client.query('BEGIN');
+            await client.query('UPDATE lia_customer_payment SET customer = $1 WHERE customer = $2', [toId, fromId]);
+            await client.query('UPDATE sale_order SET customer = $1 WHERE customer = $2', [toId, fromId]);
+            await client.query('UPDATE sale_quotation SET customer = $1 WHERE customer = $2', [toId, fromId]);
+            await client.query('UPDATE wh_inventory_buyer SET customer = $1 WHERE customer = $2', [toId, fromId]);
+            await client.query('COMMIT');
+            console.log('OK');
+        } catch (e) {
+            await client.query('ROLLBACK');
+            throw e;
+        } finally {
+            client.release();
+        }
     }
 }
 async function gen_new_code(argv) {

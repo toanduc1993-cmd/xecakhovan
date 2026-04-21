@@ -23,7 +23,9 @@ class Tasks{
                     for(let task of self.everyday_tasks){
                         try{
                             task();
-                        }catch(e){}
+                        }catch(e){
+                            logger.error({err: e.message}, 'everyday task failed');
+                        }
                     }
                 }
             }, 10 * 60 * 1000);

@@ -2,20 +2,17 @@ const _ = require("lodash"),
     querystring = require('querystring');
 
 //global routes, used for url builder
-var _routes = {};
-var _prefixes = {};
-function build(url, obj) { 
-    var params = _.clone(obj);
-    var url = url.replace(/(\/:\w+\??)(\(.*\))?/g, function (m, c) { 
+const _routes = {};
+const _prefixes = {};
+function build(url, obj) {
+    const params = _.clone(obj);
+    const built = url.replace(/(\/:\w+\??)(\(.*\))?/g, function (m, c) {
         c=c.replace(/[/:?]/g, '');
         delete params[c];
-        return obj[c] ? '/' + obj[c] : ""; 
-    }); 
-    var qs = querystring.stringify(params);
-    if (qs.length){
-        url += "?" + qs;
-    }
-    return url;
+        return obj[c] ? '/' + obj[c] : "";
+    });
+    const qs = querystring.stringify(params);
+    return qs.length ? built + "?" + qs : built;
 }
 
 const GET=1, POST=2;
@@ -56,8 +53,8 @@ RouteBuilder.prototype.put = function(name, path, handler){
 }
 
 RouteBuilder.prototype.use = function(other){
-    for(var i=0; i<other.urls.length; i++){
-        var url = other.urls[i];
+    for(let i=0; i<other.urls.length; i++){
+        const url = other.urls[i];
         url.path = other.prefix + url.path;
         this.urls.push(url);
         _prefixes[url.name] = this.prefix + _prefixes[url.name];
@@ -69,22 +66,22 @@ RouteBuilder.prototype.url = function(name, params){
     return (_prefixes[name] + _routes[name]);
 }
 RouteBuilder.prototype.build = function(router){
-    for (var i = 0; i < this.urls.length; i++) {
-        var url = this.urls[i];
+    for (let i = 0; i < this.urls.length; i++) {
+        const url = this.urls[i];
         if (!url.handler){
             console.error("cannot register", url.name, url.path);
             continue;
         }
 
         if ((url.method & GET) === GET) {
-            if (url.handler.construtor === Array){
+            if (Array.isArray(url.handler)){
                 router.get(url.path, ...url.handler);
             }else{
                 router.get(url.path, url.handler);
             }
         }
         if ((url.method & POST) === POST) {
-            if (url.handler.construtor === Array){
+            if (Array.isArray(url.handler)){
                 router.post(url.path, ...url.handler);
             }else{
                 router.post(url.path, url.handler);

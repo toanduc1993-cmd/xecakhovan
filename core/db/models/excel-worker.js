@@ -8,10 +8,10 @@ const path = require('path');
 function parseValue(object, exp) {
     let val;
     if (exp.indexOf('.') > 0) {
-        let parts = exp.split('.');
+        const parts = exp.split('.');
         val = object;
         while (parts.length > 0) {
-            let p = parts.shift();
+            const p = parts.shift();
             val = val[p];
             if (val === undefined || val === null) {
                 return '';
@@ -20,7 +20,7 @@ function parseValue(object, exp) {
     } else {
         val = object[exp]
     }
-    let _date = moment(val, 'YYYY-MM-DDTHH:mm:ss.SSSZ', true);
+    const _date = moment(val, 'YYYY-MM-DDTHH:mm:ss.SSSZ', true);
     if (_date.isValid()) {
         return _date.toDate();
     } else {
@@ -30,7 +30,7 @@ function parseValue(object, exp) {
 
 const qr = require('qr-image');
 async function addQR(ws, cell, text, opts={}) {
-    var pictures = ws.getPictures();
+    const pictures = ws.getPictures();
     let qrstream;
     if (!opts.vietqr){
         qrstream = qr.imageSync(text, Object.assign({
@@ -39,13 +39,13 @@ async function addQR(ws, cell, text, opts={}) {
         }, opts));
     } else {
         const jimp = require('jimp');
-        let base = qr.imageSync(text, Object.assign({ ec_level: 'M', margin: 1 }, opts));
-        let QR = await jimp.read(base);
-        let Logo = await jimp.read(path.resolve(__dirname, '../../lib/vietqr.png'));
-        let size = QR.bitmap.width;
-        let lz = Math.floor(size * 0.18);
+        const base = qr.imageSync(text, Object.assign({ ec_level: 'M', margin: 1 }, opts));
+        const QR = await jimp.read(base);
+        const Logo = await jimp.read(path.resolve(__dirname, '../../lib/vietqr.png'));
+        const size = QR.bitmap.width;
+        const lz = Math.floor(size * 0.18);
         Logo.resize(lz, lz);
-        let offset = Math.floor((size - lz) / 2);
+        const offset = Math.floor((size - lz) / 2);
         QR.composite(Logo, offset, offset);
         QR.getBuffer(jimp.MIME_PNG, (err, buf) => {
             qrstream = buf;
@@ -54,11 +54,11 @@ async function addQR(ws, cell, text, opts={}) {
     return pictures.add(cell.getRow(), cell.getColumn(), qrstream);
 }
 async function print(model, data, prepare) {
-    let definitions = model.definition;
+    const definitions = model.definition;
     //sắp xếp để in các mục không phải là mảng trước.
     //tuy nhiên, trong 1 số trường hợp thì lại phải in theo đúng thứ tự.
     if (model.read_options && model.read_options.no_sort){
-
+        //skip sorting if no_sort is true. This is useful when we want to print in the order of definition, for example when there are some dynamic columns and we want to make sure they are printed in the correct order.
     }else{
         definitions.sort((a, b) => {
             if (a.cols && !b.cols) return 1;
@@ -66,9 +66,9 @@ async function print(model, data, prepare) {
             return 0;
         })
     }
-    let wb = model.workbook ? model.workbook : new Cell.Workbook(model.template);
-    let ws = wb.getWorksheets().get(model.sheet);
-    let cells = ws.getCells();
+    const wb = model.workbook ? model.workbook : new Cell.Workbook(model.template);
+    const ws = wb.getWorksheets().get(model.sheet);
+    const cells = ws.getCells();
 
     if (prepare && typeof prepare === 'function') {
         prepare(wb);
@@ -79,21 +79,21 @@ async function print(model, data, prepare) {
     }
 
     let offset = 0;
-    for (let def of definitions) {
+    for (const def of definitions) {
         let cell;
         if (def.cell) {
             cell = cells.get(def.cell);
         } else {
             cell = cells.get(def.row, def.column);
         }
-        let row = cell.getRow();
-        let col = cell.getColumn();
+        const row = cell.getRow();
+        const col = cell.getColumn();
         if (offset > 0) {
             cell = cells.get(row + offset - 1, col);
         }
-        if (def.value == "$date") {
+        if (def.value === "$date") {
             cell.putValue(moment().format(def.format))
-        } else if (def.value == '$f') {
+        } else if (def.value === '$f') {
             cell.putValue(def.format);
         } else {
             let value = parseValue(data, def.value);
@@ -108,9 +108,9 @@ async function print(model, data, prepare) {
                 for (let i = 1; i < value.length; i++) {
                     cells.copyRows(cells, row + offset, row + offset + i, 1);
                 }
-                for (let item of value) {
+                for (const item of value) {
                     if (def.cols && def.cols.length > 0){
-                        for (let col of def.cols) {
+                        for (const col of def.cols) {
                             if (col.length < 2) continue;
                             item['$index'] = index + 1;
                             let col_val = parseValue(item, col[1]);
@@ -118,7 +118,7 @@ async function print(model, data, prepare) {
                                 col_val = moment(col_val).format('DD/MM/YYYY');
                             }
                             if (col_val !== undefined && col_val != null) {
-                                let convert = !isNaN(col_val);
+                                const convert = !isNaN(col_val);
                                 if (convert){
                                     col_val = col_val.toString();
                                 }
@@ -133,13 +133,13 @@ async function print(model, data, prepare) {
                         //Hiện thị toàn bộ các trường theo thứ tự như trong báo cáo webview.
                         //Áp dụng cho báo cáo pivot vì cố lượng các cột không biết trước.
                         for (let i=0; i<model.item_columns.length; i++){
-                            let c = model.item_columns[i];
+                            const c = model.item_columns[i];
                             let col_val = parseValue(item, c.col);
                             if (col_val instanceof Date) {
                                 col_val = moment(col_val).format('DD/MM/YYYY');
                             }
                             if (col_val !== undefined && col_val != null) {
-                                let convert = !isNaN(col_val);
+                                const convert = !isNaN(col_val);
                                 if (convert){
                                     col_val = col_val.toString();
                                 }
@@ -158,13 +158,13 @@ async function print(model, data, prepare) {
                 }
                 if (def.format) {
                     if (def.format.startsWith('qrcode') || def.format.startsWith('vietqr')) {
-                        let opts = {};
+                        const opts = {};
                         if (def.format.startsWith('vietqr')){
                             opts.vietqr = true;
                         }
-                        let ec_level = def.format[7];
-                        let margin = def.format[8];
-                        let size = def.format[10]
+                        const ec_level = def.format[7];
+                        const margin = def.format[8];
+                        const size = def.format[10];
                         if (['L', 'M', 'Q', 'H'].includes(ec_level)){
                             opts.ec_level = ec_level;
                         }
@@ -181,7 +181,7 @@ async function print(model, data, prepare) {
                 } else {
                     if (isNaN(value)){
                         cell.putValue(value);
-                    }else if (value != null && value != undefined){
+                    }else if (value != null && value !== undefined){
                         cell.putValue(value.toString(), true);
                     }
                 }
@@ -191,7 +191,7 @@ async function print(model, data, prepare) {
     wb.calculateFormula();
     //try to autofit.
     if (model.read_options._auto_fit !== false) {
-        let options = new Cell.AutoFitterOptions();
+        const options = new Cell.AutoFitterOptions();
         options.setAutoFitMergedCellsType(Cell.AutoFitMergedCellsType.EachLine);
         options.setOnlyAuto(true);
         ws.autoFitRows(options);
@@ -200,16 +200,16 @@ async function print(model, data, prepare) {
 }
 //data is sent through serialization so we lost date type.
 function print_table(model, data) {
-    let wb = new Cell.Workbook();
-    let ws = wb.getWorksheets().get(0);
-    let cells = ws.getCells();
+    const wb = new Cell.Workbook();
+    const ws = wb.getWorksheets().get(0);
+    const cells = ws.getCells();
 
     for (let j = 0; j < model.columns.length; j++) {
-        let col = model.columns[j];
-        if (col == null || col == undefined) {
+        const col = model.columns[j];
+        if (col == null || col === undefined) {
             continue;
         }
-        let cell = cells.get(0, j);
+        const cell = cells.get(0, j);
         if (typeof col === 'object') {
             cell.putValue(col.label || '');
         } else {
@@ -218,15 +218,15 @@ function print_table(model, data) {
     }
 
     for (let i = 0; i < data.length; i++) {
-        let row = data[i];
+        const row = data[i];
         for (let j = 0; j < model.columns.length; j++) {
-            let col = model.columns[j];
-            let col_name = typeof col === 'object' ? col.col : col;
-            let val = parseValue(row, col_name);
-            if (val == null || val == undefined || (typeof val === 'object' && !(val instanceof Date))) {
+            const col = model.columns[j];
+            const col_name = typeof col === 'object' ? col.col : col;
+            const val = parseValue(row, col_name);
+            if (val == null || val === undefined || (typeof val === 'object' && !(val instanceof Date))) {
                 continue;
             }
-            let cell = cells.get(i + 1, j);
+            const cell = cells.get(i + 1, j);
             if (val instanceof Date) {
                 val = moment(val).format('YYYY-MM-DD HH:mm:ss');
             }
@@ -236,20 +236,19 @@ function print_table(model, data) {
     return wb;
 }
 //neu 5 phut ma khong co message nao thi tu thoat.
-let timeout = setTimeout(() => {
+const timeout = setTimeout(() => {
     process.exit(3);
 }, 300 * 1000)
 process.on('message', async (msg) => {
     clearTimeout(timeout);
     try {
-        let {
-            opts,
+        const {
+            opts = {format: "excel"},
             data,
             template,
             filepath,
             model,
         } = msg;
-        opts = opts || { format: "excel" };
         let format;
         switch (opts.format) {
             case "pdf":
@@ -272,7 +271,7 @@ process.on('message', async (msg) => {
         wb.save(filepath, format);
         process.exit(0);
     } catch (error) {
-        console.log(error);
+        console.error(error.message);
         process.send({message: error.message, stack: error.stack});
         process.exit(1);
     }

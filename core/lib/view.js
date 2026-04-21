@@ -13,20 +13,20 @@
  * @private
  */
 
-var debug = require('debug')('express:view');
-var path = require('path');
-var fs = require('fs');
+const debug = require('debug')('express:view');
+const path = require('path');
+const fs = require('fs');
 
 /**
  * Module variables.
  * @private
  */
 
-var dirname = path.dirname;
-var basename = path.basename;
-var extname = path.extname;
-var join = path.join;
-var resolve = path.resolve;
+const dirname = path.dirname;
+const basename = path.basename;
+const extname = path.extname;
+const join = path.join;
+const resolve = path.resolve;
 
 /**
  * Module exports.
@@ -50,7 +50,7 @@ module.exports = View;
  */
 
 function View(name, options) {
-    var opts = options || {};
+    const opts = options || {};
 
     this.defaultEngine = opts.defaultEngine;
     this.ext = extname(name);
@@ -59,7 +59,7 @@ function View(name, options) {
 
     if (Array.isArray(opts.root)) {
         for (let i = 0; i < opts.root.length; i++) {
-            let r = opts.root[i];
+            const r = opts.root[i];
             if (r.indexOf(':module') >= 0) {
                 //this one is for modules
                 this.moduleRoot = r;
@@ -72,7 +72,7 @@ function View(name, options) {
         throw new Error('No default engine was specified and no extension was provided.');
     }
 
-    var fileName = name;
+    let fileName = name;
 
     if (!this.ext) {
         // get extension from default engine name
@@ -85,11 +85,11 @@ function View(name, options) {
 
     if (!opts.engines[this.ext]) {
         // load engine
-        var mod = this.ext.substr(1)
+        const mod = this.ext.substr(1)
         debug('require "%s"', mod)
 
         // default engine export
-        var fn = require(mod).__express
+        const fn = require(mod).__express
 
         if (typeof fn !== 'function') {
             throw new Error('Module "' + mod + '" does not provide a view engine.')
@@ -113,27 +113,27 @@ function View(name, options) {
  */
 
 View.prototype.lookup = function lookup(name) {
-    var path;
-    var roots = [].concat(this.root);
+    let path;
+    const roots = [].concat(this.root);
 
     debug('lookup "%s"', name);
     if (name.indexOf(":") > 0) {
         //this is for module view
-        let _index = name.indexOf(':');
-        let moduleName = name.substr(0, _index);
-        let root = this.moduleRoot.replace(':module', moduleName);
-        var loc = resolve(root, name.substr(_index+1));
-        var dir = dirname(loc);
-        var file = basename(loc);
+        const _index = name.indexOf(':');
+        const moduleName = name.substr(0, _index);
+        const root = this.moduleRoot.replace(':module', moduleName);
+        const loc = resolve(root, name.substr(_index+1));
+        const dir = dirname(loc);
+        const file = basename(loc);
         path = this.resolve(dir, file);
     }else{
-        for (var i = 0; i < roots.length && !path; i++) {
-            var root = roots[i];
+        for (let i = 0; i < roots.length && !path; i++) {
+            const root = roots[i];
     
             // resolve the path
-            var loc = resolve(root, name);
-            var dir = dirname(loc);
-            var file = basename(loc);
+            const loc = resolve(root, name);
+            const dir = dirname(loc);
+            const file = basename(loc);
     
             // resolve the file
             path = this.resolve(dir, file);
@@ -164,11 +164,11 @@ View.prototype.render = function render(options, callback) {
  */
 
 View.prototype.resolve = function resolve(dir, file) {
-    var ext = this.ext;
+    const ext = this.ext;
 
     // <path>.<ext>
-    var path = join(dir, file);
-    var stat = tryStat(path);
+    let path = join(dir, file);
+    let stat = tryStat(path);
 
     if (stat && stat.isFile()) {
         return path;

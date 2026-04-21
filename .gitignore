@@ -8,3 +8,6 @@ test-lab/
 scripts/deploy.json
 .idea/
 config/dev.js
+.env
+media/
+*.sqlite

@@ -28,10 +28,9 @@ class File{
                 fs.mkdirSync(dir, {recursive: true});
             }
             const ext = path.extname(file);
-            console.log(dir, _path, hash);
             //dung copyFile de tranh loi cross-device link not permitted
             fs.copyFile(file, path.join(dir, hash + ext), (e) => {
-                console.log(e);
+                if (e) console.error(e.message);
             });
             return path.join("/", _path, hash + ext);
         }catch(e){

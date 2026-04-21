@@ -10,14 +10,14 @@ class SudoMRO {
                 'Authorization': 'Bearer '+this.opts.access_token,
             },
             validateStatus: function (status) {
-                return status >= 200 && status < 300 || status == 422; // default
+                return status >= 200 && status < 300 || status === 422; // default
             },
         });
     }
 
     static async create_instance(db){
         const Setting = db.getModel('res.setting');
-        let config = await Setting.read_to_object('integ.mro');
+        const config = await Setting.read_to_object('integ.mro');
         return new SudoMRO({
             url: config['integ.mro.url'],
             access_token: config['integ.mro.access_token'],
@@ -26,8 +26,8 @@ class SudoMRO {
 
     async products(params){
         try {
-            let res = await this._api.get('/api/products', {params});
-            if (res.data.success == true){
+            const res = await this._api.get('/api/products', {params});
+            if (res.data.success === true){
                 return res.data.data;
             }
             throw new Error(res.data.message);
@@ -38,8 +38,8 @@ class SudoMRO {
 
     async orders(params){
         try {
-            let res = await this._api.get('/api/orders', {params});
-            if (res.data.success == true){
+            const res = await this._api.get('/api/orders', {params});
+            if (res.data.success === true){
                 return res.data.data;
             }
             throw new Error(res.data.message);
@@ -50,8 +50,8 @@ class SudoMRO {
 
     async product(id){
         try {
-            let res = await this._api.get('/api/products/' + id);
-            if (res.data.success == true){
+            const res = await this._api.get('/api/products/' + id);
+            if (res.data.success === true){
                 return res.data.data;
             }
             throw new Error(res.data.message);
@@ -61,7 +61,7 @@ class SudoMRO {
     }
 
     async _put(url, data){
-        let rs = await this._api.put(url, data);
+        const rs = await this._api.put(url, data);
         core.current_app.logger.debug({
             url, res: rs.data, req: data
         }, 'mro reponse');
@@ -69,13 +69,13 @@ class SudoMRO {
     }
     async _post(url, data){
         try {
-            let rs = await this._api.post(url, data);
+            const rs = await this._api.post(url, data);
             core.current_app.logger.debug({
                 url, res: rs.data, req: data
             }, 'mro reponse');    
             return rs;
         } catch (error) {
-            let res = error.response ? error.response.data : {message: error.message};
+            const res = error.response ? error.response.data : {message: error.message};
             core.current_app.logger.error({url, req: data, res});
             throw new Error(res.message || error.message);
         }
@@ -83,7 +83,7 @@ class SudoMRO {
 
     async create_product(cat){
         try {
-            let p = Object.assign({
+            const p = Object.assign({
                 status: 1,
                 product_group_id: 0, //?
                 ship_number: 1, //no sync
@@ -95,8 +95,8 @@ class SudoMRO {
             }, cat);
             p.slug = this.make_slug(cat.name);
 
-            let res = await this._post('/api/products', p);
-            if (res.data.success == true){
+            const res = await this._post('/api/products', p);
+            if (res.data.success === true){
                 return res.data.data;
             }
             throw new Error(res.data.message);
@@ -109,8 +109,8 @@ class SudoMRO {
         try {
             let res = await this._api.get('/api/products/' + product.mro_id);
             core.current_app.logger.debug(res.data, 'mro reponse');
-            if (res.data.success == true){
-                let _product = Object.assign(res.data.data, product);
+            if (res.data.success === true){
+                const _product = Object.assign(res.data.data, product);
                 try {
                     delete _product.product_group_id;
                     res = await this._put('/api/products/' + product.mro_id, _product);
@@ -128,8 +128,8 @@ class SudoMRO {
     async update_order(order){
         try {
             let res = await this._api.get('/api/orders/' + order.id);
-            if (res.data.success == true){
-                let _order = Object.assign(res.data.data, order);
+            if (res.data.success === true){
+                const _order = Object.assign(res.data.data, order);
                 try {
                     res = await this._put('/api/orders/' + order.id, _order);
                 } catch (error) {
@@ -143,7 +143,7 @@ class SudoMRO {
         }
     }
     make_slug(alias) {
-        var str = alias;
+        let str = alias;
         str = str.toLowerCase();
         str = str.replace(/à|á|ạ|ả|ã|â|ầ|ấ|ậ|ẩ|ẫ|ă|ằ|ắ|ặ|ẳ|ẵ/g,"a"); 
         str = str.replace(/è|é|ẹ|ẻ|ẽ|ê|ề|ế|ệ|ể|ễ/g,"e"); 
@@ -160,7 +160,7 @@ class SudoMRO {
     }
     async create_category(cat){
         try {
-            let res = await this._post('/api/product_categories', {
+            const res = await this._post('/api/product_categories', {
                 parent_id: cat.mro_parent_id,
                 name: cat.name,
                 slug: this.make_slug(cat.name),
@@ -168,7 +168,7 @@ class SudoMRO {
                 attributes: cat.attributes
             });
             core.current_app.logger.info(res.data, 'sudo response');
-            if (res.data.success == true){
+            if (res.data.success === true){
                 return res.data.data;
             }
             core.current_app.logger.error({ response: res.data, cat}, 'create category failed');
@@ -181,13 +181,9 @@ class SudoMRO {
     async update_category(cat){
         try {
             let res = await this._api.get('/api/product_categories/' + cat.mro_id);
-            function compare(a, b){
-                if (!a || !b) return false;
-                return a.trim().toLowerCase() == b.trim().toLowerCase();
-            }
-            if (res.data.success == true){
-                let mro_cat = res.data.data;
-                let category = {
+            if (res.data.success === true){
+                const mro_cat = res.data.data;
+                const category = {
                     name: cat.name,
                     slug: mro_cat.slug,
                     id: cat.mro_id,
@@ -195,13 +191,13 @@ class SudoMRO {
                     parent_id: mro_cat.parent_id,
                     status: mro_cat.status, //keep status from mro.
                     attributes: cat.attributes.map(a => {
-                        let mro_attribute = mro_cat.attributes.find(at => compare(at.name, a.name));
+                        const mro_attribute = mro_cat.attributes.find(at => at.name && a.name && at.name.trim().toLowerCase() === a.name.trim().toLowerCase());
                         return Object.assign({}, mro_attribute, {name: a.name});
                     })
                 }
                 core.current_app.logger.debug(category, 'request mro');
                 res = await this._put('/api/product_categories/' + cat.mro_id, category);
-                if (res.data.success == true){
+                if (res.data.success === true){
                     return res.data.data;
                 }else{
                     core.current_app.logger.error({ response: res.data, category}, 'update category failed');
@@ -216,7 +212,7 @@ class SudoMRO {
 
     async create_mfr(cat){
         try {
-            let res = await this._post('/api/brands', {
+            const res = await this._post('/api/brands', {
                 name: cat.name,
                 slug: this.make_slug(cat.name),
                 sku: cat.sku,
@@ -224,7 +220,7 @@ class SudoMRO {
                 order: 99999,
                 image: null,
             });
-            if (res.data.success == true){
+            if (res.data.success === true){
                 return res.data.data;
             }
             throw new Error(res.data.message);
@@ -236,13 +232,9 @@ class SudoMRO {
     async update_mfr(cat){
         try {
             let res = await this._api.get('/api/brands/' + cat.mro_id);
-            function compare(a, b){
-                if (!a || !b) return false;
-                return a.trim().toLowerCase() == b.trim().toLowerCase();
-            }
-            if (res.data.success == true){
-                let mro_cat = res.data.data;
-                let category = {
+            if (res.data.success === true){
+                const mro_cat = res.data.data;
+                const category = {
                     id: cat.mro_id,
                     slug: mro_cat.slug, //keep slug
                     status: mro_cat.status, //keep status from mro.

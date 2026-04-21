@@ -1,10 +1,9 @@
-var _ = require('lodash');
 
-var all_pages = [];
+let all_pages = [];
 
 function search(source, query){
     let rs = [];
-    for(let page of source){
+    for(const page of source){
         if (page.url.indexOf(query) >= 0 || (page.text.toLowerCase().indexOf(query) >= 0)){
             rs.push(page);
         }
@@ -35,7 +34,7 @@ NavBuilder.prototype.add = function(item){
 
 function addAsChild(pages, item){
     for(let i=0; i<pages.length; i++){
-        if (item.parent == pages[i].id){
+        if (item.parent === pages[i].id){
             if (pages[i].children){
                 pages[i].children.push(item);
             }else{
@@ -44,7 +43,7 @@ function addAsChild(pages, item){
             return true;
         }else{
             if (pages[i].children){
-                let rs = addAsChild(pages[i].children, item);
+                const rs = addAsChild(pages[i].children, item);
                 if (rs) return true;
             }
         }
@@ -74,9 +73,9 @@ NavBuilder.prototype.build_pages = function (pages, req) {
     //check for permission
     //consider caching this becuase it takes time to run this?
     //TODO: force reload permission if something changed in database
-    let display_pages = [];
+    const display_pages = [];
     for(let i=0; i<pages.length; i++){
-        let page = Object.assign({}, pages[i]);
+        const page = Object.assign({}, pages[i]);
         if (page.onlyRole && !req.isInRole(page.onlyRole)) continue;
         if (page.p && !req.allowTo(page.p)) continue;
         if (page.any){
@@ -89,8 +88,8 @@ NavBuilder.prototype.build_pages = function (pages, req) {
             if (!allow) continue;
         }
         if (page.children){
-            let _to_remove = [];
-            for(let child of page.children){
+            const _to_remove = [];
+            for(const child of page.children){
                 if (child.p && !req.allowTo(child.p)){
                     //remove this one from the list.
                     _to_remove.push(child.id);
@@ -98,7 +97,7 @@ NavBuilder.prototype.build_pages = function (pages, req) {
             }
             page.children = page.children.filter(c => !_to_remove.includes(c.id));
         }
-        if (page.parent == 'root'){
+        if (page.parent === 'root'){
             display_pages.push(page);
         }else{
             addAsChild(display_pages, page);
