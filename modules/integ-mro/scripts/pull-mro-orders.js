@@ -7,7 +7,7 @@ function execute(context){
             context.db.log('system', 'Pull MRO order failed', 'integ-mro.pull-order.error', {messsage: err.messsage, stack: err.stack});
         })
     } catch (error) {
-        
+        console.error('pull-mro-orders failed', error.message);
     }
 }
 

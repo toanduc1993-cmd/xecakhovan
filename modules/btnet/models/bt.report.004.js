@@ -153,6 +153,7 @@ class BtReport004 extends Model {
                     meta.customer_code = customer.code;
                 }
             } catch (error) {
+                this.db.app.logger.warn({err: error.message, filter: name, value: d[2]}, 'bt.report.004 meta lookup failed');
             }
         }
         meta.party_name = meta.customer_name || meta.group_name;

@@ -4,6 +4,7 @@ const {
 const axios = require('axios');
 const moment = require('moment');
 const crypto = require('crypto');
+const { wrap } = require('../../services/circuit_breaker');
 
 class DMSClient extends BaseProvider{
     constructor(opts){
@@ -28,6 +29,13 @@ class DMSClient extends BaseProvider{
                 return (status >= 200 && status < 300) || (status >= 400 && status < 500);
             },
         })
+        this._breaker = wrap((method, url, ...args) => this._api[method](url, ...args), {
+            name: 'dms.http',
+            timeout: this.opts.timeout,
+            errorThresholdPercentage: 50,
+            resetTimeout: 30_000,
+            logger: this._logger,
+        });
     }
     static get_config(){
         return {
@@ -44,11 +52,15 @@ class DMSClient extends BaseProvider{
     async _get(url, params={}){
         try {
             this._logger.debug({url, params}, "request " + this.id);
-            let res = await this._api.get(url, {params});
+            let res = await this._breaker.fire('get', url, {params});
             this._logger.info(Object.assign({}, res.data), this.id + "response");
-            return res.data;    
+            return res.data;
         } catch (res) {
-            console.log(res)
+            if (res.code === 'EOPENBREAKER') {
+                this._logger.warn({url, breaker: 'dms.http'}, 'request rejected — circuit open');
+                throw new Error('DMS circuit breaker open');
+            }
+            this._logger.error({err: res.message, code: res.code}, 'dms_client request failed');
             if (!res.response){
                 throw new Error(this.id + 'does not response: ' + res.code);
             }
@@ -61,10 +73,14 @@ class DMSClient extends BaseProvider{
         try {
             //Save request/response to database?
             this._logger.debug(Object.assign({}, context.logs, params), "request " + this.id, url);
-            let res = await this._api.post(url, params);
+            let res = await this._breaker.fire('post', url, params);
             this._logger.info(Object.assign({}, context.logs, res.data), this.id + "response");
-            return res.data;    
+            return res.data;
         } catch (res) {
+            if (res.code === 'EOPENBREAKER') {
+                this._logger.warn({url, breaker: 'dms.http'}, 'request rejected — circuit open');
+                throw new Error('DMS circuit breaker open');
+            }
             if (!res.response || !res.response.data){
                 let error = new Error('DMS does not response: ' + res.code);
                 error.request_body = params;
@@ -94,10 +110,14 @@ class DMSClient extends BaseProvider{
         try {
             //Save request/response to database?
             this._logger.debug(Object.assign({}, context.logs, params), "request " + this.id, url);
-            let res = await this._api.put(url, params);
+            let res = await this._breaker.fire('put', url, params);
             this._logger.info(Object.assign({}, context.logs, res.data), this.id + "response");
-            return res.data;    
+            return res.data;
         } catch (res) {
+            if (res.code === 'EOPENBREAKER') {
+                this._logger.warn({url, breaker: 'dms.http'}, 'request rejected — circuit open');
+                throw new Error('DMS circuit breaker open');
+            }
             if (!res.response || !res.response.data){
                 let error = new Error('DMS does not response: ' + res.code);
                 error.request_body = params;

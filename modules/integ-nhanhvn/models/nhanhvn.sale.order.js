@@ -100,7 +100,7 @@ class NhanhVNSaleOrder extends Model {
             }
         }
 
-        do_pull_orders(1).catch(e => {console.log(e)});
+        do_pull_orders(1).catch(e => { this.log.error({err: e.message}, 'cnv order pull failed'); });
         return true;
     }
 

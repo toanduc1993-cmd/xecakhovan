@@ -104,8 +104,6 @@ class TurnstileValidator {
             received: result.hostname,
           };
         }
-      }else{
-        console.log(result);
       }
 
       return result;
@@ -113,7 +111,7 @@ class TurnstileValidator {
       if (error.name === "AbortError") {
         return { success: false, error: "Validation timeout" };
       }
-      console.error("Turnstile validation error:", error);
+      this.log.error({err: error.message}, 'turnstile validation error');
       return { success: false, error: "Internal error" };
     } finally {
       clearTimeout(timeoutId);

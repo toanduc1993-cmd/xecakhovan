@@ -4,6 +4,7 @@ const {
 const axios = require('axios');
 const moment = require('moment');
 const crypto = require('crypto');
+const { wrap } = require('../../services/circuit_breaker');
 
 class NhanhClient extends BaseProvider {
     constructor(opts) {
@@ -35,6 +36,13 @@ class NhanhClient extends BaseProvider {
         this._api.interceptors.request.use(function(config){
             config.headers['Authorization'] = 'Bearer ' + self._access_token;
             return config;
+        });
+        this._breaker = wrap((method, url, ...args) => this._api[method](url, ...args), {
+            name: 'nhanh.http',
+            timeout: this.opts.timeout,
+            errorThresholdPercentage: 50,
+            resetTimeout: 30_000,
+            logger: this._logger,
         });
     }
     static get_config() {
@@ -73,7 +81,7 @@ class NhanhClient extends BaseProvider {
     async _post(url, params, context = {}) {
         try {
             this._logger.info(Object.assign({}, context.logs, params), "request " + this.id, url);
-            let res = await this._api.post(url, {
+            let res = await this._breaker.fire('post', url, {
                 version: this.opts.version,
                 appId: this.opts.appId,
                 businessId: this.opts.businessId,
@@ -87,6 +95,12 @@ class NhanhClient extends BaseProvider {
             this._logger.info(Object.assign({params}, context.logs, res.data), this.id + " response");
             return res.data;
         } catch (res) {
+            if (res.code === 'EOPENBREAKER') {
+                this._logger.warn({url, breaker: 'nhanh.http'}, 'request rejected — circuit open');
+                const err = new Error('Nhanh.vn circuit breaker open');
+                err.request_body = params;
+                throw err;
+            }
             if (!res.response || !res.response.data) {
                 let error = new Error(this.id + ' does not response');
                 error.request_body = params;
@@ -94,7 +108,7 @@ class NhanhClient extends BaseProvider {
                     message: res.message,
                     url,
                 }
-                console.log(res);
+                this._logger.error({err: res.message}, 'nhanhvn no response');
                 throw error;
             }
             this._logger.error(res.response.data, this.id + " error");

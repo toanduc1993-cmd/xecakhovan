@@ -70,6 +70,7 @@ root.build_menu = async function(req){
         }));
         return nav.build_pages(pages, req);
     } catch (error) {
+        req.core.logger.warn({err: error.message, module: 'btnet'}, 'nav report pages load failed');
     }
 }
 root.router.use(core.auth.authenticated);

@@ -57,7 +57,7 @@ const root = {
                     }
                 }
             } catch (error) {
-                console.log(error);
+                db.app.logger.error({err: error.message}, 'integ-dms worker error');
                 throw error;
             }
             return true;
@@ -137,7 +137,7 @@ const root = {
                     }
                 }
             } catch (error) {
-                console.log(error);
+                db.app.logger.error({err: error.message}, 'integ-dms worker error');
                 throw error;
             }
             return true;
@@ -292,7 +292,7 @@ const root = {
                         }
                     }
                 } catch (error) {
-                    console.log(error);
+                    db.app.logger.error({err: error.message}, 'integ-dms worker error');
                 }
             }
         }

@@ -59,7 +59,7 @@ root.router.use(async function(req, res, next){
         }))
         res.locals.moduleNavigations = nav.build_pages(pages, req);
     } catch (error) {
-        
+        req.core.logger.warn({err: error.message, module: 'btcombo'}, 'nav pages load failed');
     }
     res.locals.moduleName = root.name;
     next();    

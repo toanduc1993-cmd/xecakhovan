@@ -178,7 +178,7 @@ class MROProduct extends Model {
                     removeOnFail: true,
                 })
             } catch (error) {
-                
+                this.db.app.logger.error({err: error.message, product_id: product.id}, 'enqueue mro-product update job failed');
             }
         }
         return true;

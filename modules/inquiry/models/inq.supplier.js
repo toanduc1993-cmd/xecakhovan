@@ -80,7 +80,6 @@ class InqSupplier extends Model {
             }
             args.supplier = s.id;
             opts._client = _client;
-            console.log("write", args);
             res = await this._write(args, opts);
             await _client.query('COMMIT');
         } catch (error) {

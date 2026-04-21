@@ -146,7 +146,7 @@ class DMSProduct extends Model {
                         last_sync: new Date(),
                         message: 'Update from DMS',
                     }).catch(err => {
-                        console.log(err)
+                        this.log.error({err: err.message}, 'dms product sync error');
                     })
                     continue;
                 }
@@ -173,7 +173,7 @@ class DMSProduct extends Model {
                         last_sync: new Date(),
                         message: 'Create from DMS',
                     }).catch(err => {
-                        console.log(err)
+                        this.log.error({err: err.message}, 'dms product sync error');
                     })
                 }
             }

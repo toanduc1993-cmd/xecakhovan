@@ -7,7 +7,7 @@ function execute(context){
             context.db.log('system', 'Pull DMS order failed', 'integ-dms.pull-order.error', {messsage: err.messsage, stack: err.stack});
         })
     } catch (error) {
-        
+        console.error('pull-orders failed', error.message);
     }
 }
 

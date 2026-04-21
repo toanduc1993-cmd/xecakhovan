@@ -32,7 +32,6 @@ class BtnetCategory extends Model {
     }
 
     async search(domains, opts={}){
-        console.log(opts);
         if (opts.dropdown){
             return this.dropdown(domains, opts);
         }

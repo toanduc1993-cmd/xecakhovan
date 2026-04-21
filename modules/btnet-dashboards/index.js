@@ -18,11 +18,11 @@ var root = {
 };
 
 root.install = async function(db){
+    const log = db.app.logger;
     try {
         await require('./seed')(db);
     } catch (e) {
-        console.error('[btnet-dashboards] seed failed:', e && e.message);
-        if (e && e.stack) console.error(e.stack);
+        log.error({err: e && e.message, stack: e && e.stack}, 'btnet-dashboards seed failed');
     }
 };
 
@@ -65,7 +65,11 @@ rt.get('btd-map-key', '/map-key', async function(req, res, next){
         req.required(p.VIEW);
         const Setting = req.db.getModel('res.setting');
         let key = '';
-        try { key = await Setting.readStr('goong.maptiles_key') || ''; } catch (e) {}
+        try {
+            key = await Setting.readStr('goong.maptiles_key') || '';
+        } catch (e) {
+            req.core.logger.warn({err: e.message, setting: 'goong.maptiles_key', request_id: req.id}, 'failed to read map-tiles key, returning empty');
+        }
         res.json({ key });
     } catch (error) {
         next(error);
