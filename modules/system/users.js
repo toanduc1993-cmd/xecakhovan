@@ -125,7 +125,7 @@ ctrl.updateProfile = async function(req, res, next){
         let result = await core.currentApp.db.write("user", args);
         res.json({ok: true, message: "Thành công!"});
     } catch (error) {
-        console.log(error);
+        req.core.logger.error({err: error.message}, 'request error');
         res.status(500).json({ok: false, message: error.message});
     }
 }
@@ -140,15 +140,18 @@ ctrl.updateMyPassword = async function(req, res, next){
         }
         const User = req.db.getModel('user');
         await User.check_password_policy(data.password);
-        let currentPass = core.currentApp.auth.hash(data.currentPassword);
-        let result = await req.db.write("user", args, {domains: [['password', '=', currentPass]]});
-        if (result === false){
-            return res.status(400).json({ok: false, message: "Mật khẩu cũ không chính xác!"})
-        }else{
-            res.json({ok: true, message: "Thành công!"});
+        const currentUser = await User.findForAuth(req.user.username);
+        if (!currentUser || currentUser.id !== req.user.id) {
+            return res.status(400).json({ok: false, message: "Mật khẩu cũ không chính xác!"});
         }
+        const isValid = await core.currentApp.auth.verify(currentUser.password, data.currentPassword);
+        if (!isValid){
+            return res.status(400).json({ok: false, message: "Mật khẩu cũ không chính xác!"})
+        }
+        await req.db.write("user", args);
+        res.json({ok: true, message: "Thành công!"});
     } catch (error) {
-        console.log(error);
+        req.core.logger.error({err: error.message}, 'request error');
         res.status(500).json({ok: false, message: error.message});
     }
 }

@@ -62,7 +62,7 @@ class ResNotes extends Model {
                 target_url: note.ref_url,
                 meta: { model: 'res.note', from_oid: id, url: note._url}
             }).catch(e => {
-                console.log(e);
+                this.log.error({err: e.message}, 'notification write failed');
             });
         }
     }
@@ -92,7 +92,7 @@ class ResNotes extends Model {
                     fs.mkdirSync(dest, {recursive: true});
                 }
                 fs.move(path.join('/tmp/multer', attach.filename), path.join(dest, attach.safename), e => {
-                    console.log(e);
+                    if (e) this.log.error({err: e.message, file: attach.filename}, 'attachment move failed');
                 });
             }
         }
@@ -111,10 +111,11 @@ class ResNotes extends Model {
             const User = this.db.getModel('user');
             const Noti = this.db.getModel('sys.notification');
             const message = `${this.user.name} nhắc đến bạn trong một trao đổi.`;
+            const logger = this.db.app.logger;
             async function noti(id){
                 try {
                     let user = await User.findById(id);
-                    let r = await Noti.write({
+                    await Noti.write({
                         message,
                         receiver: user.id,
                         is_read: false,
@@ -125,9 +126,10 @@ class ResNotes extends Model {
                         }
                     })
                 } catch (error) {
+                    logger.warn({err: error.message, user_id: id, note_id: rs && rs.id}, 'notify-on-note failed');
                 }
             }
-            for(let userid of users.values()){
+            for(const userid of users.values()){
                 noti(userid);
             }
         }

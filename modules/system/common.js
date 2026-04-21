@@ -214,7 +214,7 @@ ctrl.delete = async function(req, res, next){
             res.status(500).json({ok: false, message: `Record cannot be deleted.`});
         }
     } catch (error) {
-        console.log(error);
+        req.core.logger.error({err: error.message}, 'request error');
         res.status(500).json({ok: false, message: error.message});
     }
 }
@@ -249,7 +249,7 @@ ctrl.read = async function(req, res, next){
             data: record[0]
         });
     } catch (error) {
-        console.log(error);
+        req.core.logger.error({err: error.message}, 'request error');
         res.status(500).json({message: error.message});
     }
 }
@@ -357,7 +357,7 @@ ctrl.print_post = async function(req, res, next){
             filename,
         })
     } catch (error) {
-        req.core.logger.error(error, "kiotviet error");
+        req.core.logger.error(error, "print error");
         next(error);
     }
 }
@@ -586,7 +586,7 @@ ctrl.read_file = async function(req, res, next){
             throw new Error('No file provided');
         }
     }catch(e){
-        console.log(e);
+        req.core.logger.error({err: e.message}, 'request error');
         res.status(500).json({message: e.message});
     }
 }
@@ -639,7 +639,7 @@ ctrl.import_preview = async function(req, res, next){
             throw new Error('No file provided');
         }
     }catch(e){
-        console.log(e);
+        req.core.logger.error({err: e.message}, 'request error');
         res.status(500).json({message: e.message});
     }
 }
@@ -801,7 +801,7 @@ ctrl.upload = async function(req, res, next){
             throw new Error('No file provided');
         }
     }catch(e){
-        console.log(e);
+        req.core.logger.error({err: e.message}, 'request error');
         res.status(500).json({message: e.message});
     }
 }
@@ -813,7 +813,6 @@ ctrl.docs = async function(req, res, next){
     let file;
     let docs = [];
     file = path.join(module_dir, req.params.folder, "docs", filename);
-    console.log(file)
     if (!fs.existsSync(file)){
         throw new Error("Not found");
     }

@@ -125,6 +125,7 @@ ctrl.run = function (app) {
                     }
                 }
             } catch (e) {
+                ctrl.db.app.logger.error({err: e.message, task_id: task && task.id}, 'schedule tick failed');
             }
         }
     }

@@ -61,7 +61,7 @@ class User extends Model {
     async write_external(args){
         delete args.admin;
         if (args.password){
-            args.password = this.auth.hash(args.password);
+            args.password = await this.auth.hashAsync(args.password);
         }else{
             delete args.password;
         }
@@ -113,7 +113,7 @@ class User extends Model {
         }
         if (args.password){
             await this.check_password_policy(args.password);
-            args.password = this.auth.hash(args.password);
+            args.password = await this.auth.hashAsync(args.password);
         }else{
             delete args.password;
         }
@@ -156,7 +156,7 @@ class User extends Model {
             return user;
         }catch(e){
             await _client.query("ROLLBACK");
-            console.log(e);
+            this.log.error({err: e.message}, 'user create transaction failed');
             throw e;
         }finally {
             _client.release();
@@ -184,6 +184,19 @@ class User extends Model {
         }
         options.fields = options.fields.filter(f => f != 'password');
         return super.search(domains, options);
+    }
+
+    /**
+     * Read user including password hash — ONLY for authentication flows.
+     * Bypasses the default password-stripping `search()` override.
+     * Never expose the returned object to API responses.
+     */
+    async findForAuth(username){
+        const rs = await this.pool.query({
+            text: `SELECT id, username, password, active, is_external, party_id, login_failure_count FROM ${this.tableName} WHERE username=$1 AND active=true LIMIT 1`,
+            values: [username],
+        });
+        return rs.rows[0] || null;
     }
     async read(domains, options){
         let results = await this.search(domains, options);

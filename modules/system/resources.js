@@ -57,13 +57,13 @@ ctrl.printable_save = async function(req, res, next){
             await printable.write({id: rs.id, template: fullname});
             
             fs.move(req.file.path, fullname, {overwrite: true}, (e) => {
-                console.log(e);
+                if (e) req.core.logger.error({err: e.message}, 'printable file move failed');
             });
         }
 
         res.json({message: "Thành công"});
     }catch(e){
-        console.log(e);
+        req.core.logger.error({err: e.message}, 'resources request error');
         res.status(500).json({message: e.message});
     }
 }

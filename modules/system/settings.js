@@ -38,7 +38,7 @@ ctrl.settings_tech = function (req, res, next) {
 
 ctrl.settings = async function (req, res, next) {
     try {
-        console.log(req.method);
+        req.core.logger.debug({method: req.method}, 'settings request');
         if (req.body && req.body.id){
             let setting = req.db.getModel('res.setting');
             let item = await setting.findById(req.body.id);

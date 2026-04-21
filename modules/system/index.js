@@ -1,7 +1,16 @@
 const path = require('path');
-const core = require('template-core'), 
+const core = require('template-core'),
     NavigationBuilder = core.NavigationBuilder,
     RouteBuilder = core.RouteBuilder;
+const rateLimit = require('express-rate-limit');
+
+const loginRateLimit = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { ok: false, message: 'Quá nhiều lần đăng nhập. Vui lòng thử lại sau 15 phút.' },
+});
 
 const p = require('./auth');
 var root = {
@@ -32,7 +41,7 @@ const home = require('./home');
 
 let public = new RouteBuilder(root.prefix);
 public.get("login", "/login", home.login);
-public.post("login-post", "/login", home.processLogin);
+public.post("login-post", "/login", [loginRateLimit, home.processLogin]);
 public.get("logout", "/logout", home.logout);
 
 public.build(root.router);
