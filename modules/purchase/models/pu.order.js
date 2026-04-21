@@ -433,8 +433,9 @@ class PurchaseOrder extends Model {
                     try {
                         line.id = rs.id;
                         const Source = this.db.getModel(line._source.name);
-                        await Source.on_purchase_order_created(_client, line, line._source);    
+                        await Source.on_purchase_order_created(_client, line, line._source);
                     } catch (error) {
+                        this.db.app.logger.error({err: error.message, source: line._source.name, order_id: order.id, line_id: line.id}, 'on_purchase_order_created hook failed');
                     }
                 }
             }
@@ -1050,7 +1051,7 @@ class PurchaseOrder extends Model {
                 new_order
             };
         }catch(e){
-            console.log(e);
+            this.log.error({err: e.message}, 'pu.order operation failed');
             throw e;
         }
     }
@@ -1187,7 +1188,7 @@ class PurchaseOrder extends Model {
                 splitting_order
             };
         }catch(e){
-            console.log(e);
+            this.log.error({err: e.message}, 'pu.order operation failed');
             throw e;
         }
     }

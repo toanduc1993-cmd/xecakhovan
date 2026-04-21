@@ -1,5 +1,5 @@
-const core = require('template-core');
-var ctrl = {};
+const fs = require('fs');
+const ctrl = {};
 const _actions = require('./auth');
 const vm = require('node:vm');
 const moment = require('moment');
@@ -265,7 +265,7 @@ function pivot(data, report){
         }
     }
 
-    count = items.length;
+    const count = items.length;
     return {
         data: items,
         meta: {
@@ -414,7 +414,7 @@ ctrl.getData = async function(req, res, next){
                     dates: client_options.meta && client_options.meta.dates ? client_options.meta.dates : {},
                 }));
             } catch (error) {
-                console.log(error)
+                req.core.logger.error({err: error.message}, 'report error');
             }
         }
 
@@ -434,7 +434,7 @@ ctrl.getData = async function(req, res, next){
             }
         });
     } catch (error) {
-        console.log(error);
+        req.core.logger.error({err: error.message}, 'report error');
         next(error);
     }
 }
@@ -480,7 +480,7 @@ ctrl.exportFile = async function(req, res, next){
         const Model = req.db.getModel(data.model, {user: {admin: true}});
         if (data.ids && data.ids.length > 0){
             //export by selected ids
-            domains.push(['id', 'IN', data.ids]);
+            data.domains.push(['id', 'IN', data.ids]);
         }
         data.options.limit = 0;
         let items = await Model.search(data.domains, data.options);
@@ -505,7 +505,7 @@ ctrl.exportFile = async function(req, res, next){
                     dates: client_options.meta && client_options.meta.dates ? client_options.meta.dates : {},
                 }));
             } catch (error) {
-                console.log(error)
+                req.core.logger.error({err: error.message}, 'report error');
             }
         }
         let columns = data.columns;

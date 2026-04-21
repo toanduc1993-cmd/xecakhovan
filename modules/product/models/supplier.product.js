@@ -72,9 +72,9 @@ class SupplierProduct extends Model {
             for(let m of map){
                 await this.remove([['id', '=', m.id]]);
                 count++;
-            }    
+            }
         } catch (error) {
-            
+            this.db.app.logger.error({err: error.message, deleted_so_far: count, total: map.length}, 'supplier.product delete_list partial failure');
         }
         return {
             count

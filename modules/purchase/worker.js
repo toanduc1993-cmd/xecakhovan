@@ -14,7 +14,6 @@ const root = {
                         let map = await OrderInv.first([['inventory', '=', data.id]]);
                         if (map){
                             await Order._might_set_status(map.id, Order.STATUS.RECEIVED, 'Tự động cập nhật trạng thái theo phiếu nhập');
-                        }else{
                         }
 
                         //set ngày hiệu lực và cập nhật trạng thái nếu cần.
@@ -55,7 +54,7 @@ const root = {
                                 id: map.id,
                                 status: ReturnOrder.status.RECEIVED
                             }).catch(e => {
-                                console.log(e);
+                                db.app.logger.error({err: e.message}, 'purchase worker error');
                             });
                         }
                     }
@@ -64,7 +63,7 @@ const root = {
                     if (lock){
                         lock.unlock();
                     }
-                    console.log(error);
+                    db.app.logger.error({err: error.message}, 'purchase worker error');
                 }
             }
         }

@@ -616,7 +616,7 @@ class PurchaseOrderReturn extends Model {
             _client.emit('committed');
             return order;
         } catch (e) {
-            console.log(e);
+            this.log.error({err: e.message}, 'pu.order.return create failed');
             await _client.query("ROLLBACK");
             throw e;
         } finally {
