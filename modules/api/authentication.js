@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
 const moment = require('moment');
 const crypto = require('crypto');
+const { ok, fail } = require('template-core/lib/response');
 
 async function create_refresh_token(userId, device, redis){
     const hash = crypto.randomBytes(64).toString('hex');
@@ -8,69 +9,65 @@ async function create_refresh_token(userId, device, redis){
     await redis.set(`refresh_token:${userId}:${device}`, refreshToken, 'EX', 60 * 60 * 24 * 30);
     return refreshToken;
 }
-var ctrl = {
+const ctrl = {
     async login(req, res, next){
         const {username, password, device} = req.body;
+        if (typeof username !== 'string' || typeof password !== 'string') {
+            return res.status(401).json(fail('INVALID_REQUEST', 'username/password must be strings', {request_id: req.id}));
+        }
         const User = req.db.getModel('user');
         try{
-            let pass = req.core.auth.hash(password);
-            let user = await User.findOne([['username', '=', username], ['password', '=', pass], ['active', '=', true]]);
-            let exp = moment().add(15, 'minutes').unix();
-            let token = jwt.sign({
-                sub: user.id, 
+            const user = await User.findForAuth(username);
+            if (!user || !(await req.core.auth.verify(user.password, password))) throw new Error('Invalid credentials');
+            if (!user.password.startsWith('$argon2')) {
+                req.core.auth.hashAsync(password)
+                    .then(newHash => User._write({ id: user.id, password: newHash }, {}, { no_db_log: true }))
+                    .catch(e => req.core.logger.warn({err: e.message, user_id: user.id}, 'login rehash failed'));
+            }
+            const exp = moment().add(15, 'minutes').unix();
+            const token = jwt.sign({
+                sub: user.id,
                 permission: '',
                 exp,
-            }, req.core.config.security.secret);//safe?
+            }, req.core.config.security.secret);
 
+            let refreshToken = null;
             if (device && device.length > 5 && device.length < 100){
-                const refreshToken = await create_refresh_token(user.id, device, req.db.redis);
-                return res.json({
-                    token,
-                    exp, 
-                    refreshToken,
-                })
+                refreshToken = await create_refresh_token(user.id, device, req.db.redis);
             }
-            res.json({
-                token,
-                exp, 
-                refreshToken: null,
-            })
+            res.json(ok({token, exp, refreshToken}));
         }catch(e){
-            res.status(401).json({});
+            res.status(401).json(fail('UNAUTHENTICATED', 'Invalid credentials', {request_id: req.id}));
         }
     },
-    
+
     async refreshToken(req, res, next){
         const {refreshToken, device} = req.body;
         const User = req.db.getModel('user');
         try{
             if (!refreshToken || !device || device.length <= 5 || device.length >= 100){
-                return res.status(401).json({message: "Unauthenticated"});
+                return res.status(401).json(fail('UNAUTHENTICATED', 'Unauthenticated', {request_id: req.id}));
             }
-            let userId = refreshToken.split(".")[0];
+            const userId = refreshToken.split(".")[0];
             let storedToken = await req.db.redis.get(`refresh_token:${userId}:${device}`);
             if (storedToken !== refreshToken){
-                return res.status(401).json({message: "Unauthenticated"});
+                return res.status(401).json(fail('UNAUTHENTICATED', 'Unauthenticated', {request_id: req.id}));
             }
             const user = await User.findById(userId);
             if (!user || !user.active){
-                return res.status(401).json({message: "Unauthenticated"});
+                return res.status(401).json(fail('UNAUTHENTICATED', 'Unauthenticated', {request_id: req.id}));
             }
             storedToken = await create_refresh_token(userId, device, req.db.redis);
-            let exp = moment().add(15, 'minutes').unix();
-            let token = jwt.sign({
-                sub: userId, 
+            const exp = moment().add(15, 'minutes').unix();
+            const token = jwt.sign({
+                sub: userId,
                 permission: '',
                 exp,
             }, req.core.config.security.secret);
-            res.json({
-                token,
-                exp, 
-                refreshToken: storedToken,
-            })
+            res.json(ok({token, exp, refreshToken: storedToken}));
         }catch(e){
-            req.core.logger.error({msg: e.message, stack: e.stack}, "Failed to refresh token");
-            res.status(401).json({message: "Unauthenticated"});
+            req.core.logger.error({msg: e.message, stack: e.stack, request_id: req.id}, "Failed to refresh token");
+            res.status(401).json(fail('UNAUTHENTICATED', 'Unauthenticated', {request_id: req.id}));
         }
     }
 }
