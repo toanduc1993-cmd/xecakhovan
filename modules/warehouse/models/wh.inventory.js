@@ -33,7 +33,7 @@ class WhInventory extends Model {
             meta: {datatype: DATATYPES.JSONB, label: 'Meta'},
             // For type=14 RECEIVE counterparts of type=24 SHIP owner-transfers: source SHIP id.
             // UNIQUE index (where not null) enforces one-to-one at DB layer → idempotency safety net.
-            original_inv_id: {datatype: DATATYPES.INTEGER, relationship: {model: 'wh.inventory'}, label: 'Phiếu gốc (đổi chủ hàng)'},
+            original_inv_id: {datatype: DATATYPES.INTEGER, relationship: {model: 'self'}, label: 'Phiếu gốc (đổi chủ hàng)'},
         }, db)
         
         this.statuses = INV_STATUSES;
