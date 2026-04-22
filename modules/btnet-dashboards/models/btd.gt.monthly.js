@@ -17,7 +17,7 @@ const auth = require('../auth');
  */
 class BTDGTMonthly extends Model {
     constructor(db) {
-        super('vw_btd_gt_monthly', {
+        super('mv_btd_gt_monthly', {
             id:                  { pk: true, datatype: DATATYPES.INTEGER, label: 'ID' },
             month:               { datatype: DATATYPES.DATE, label: 'Tháng' },
             order_count:         { datatype: DATATYPES.INTEGER, label: 'Số đơn hàng' },
@@ -45,14 +45,15 @@ class BTDGTMonthly extends Model {
     async search(domains, options) {
         const ignored = new Set(['owner', 'customer', 'product_category']);
         const filtered = (domains || []).filter(
-            d => !Array.isArray(d) || !ignored.has(d[0]) && !ignored.has(String(d[0]).replace('vw_btd_gt_monthly.', ''))
+            d => !Array.isArray(d) || !ignored.has(d[0]) && !ignored.has(String(d[0]).replace('mv_btd_gt_monthly.', ''))
         );
         return super.search(filtered, options);
     }
 
     async init() {
-        const text = `DROP VIEW IF EXISTS ${this.tableName};
-        CREATE VIEW ${this.tableName} AS
+        await this.pool.query(`DROP MATERIALIZED VIEW IF EXISTS ${this.tableName} CASCADE`);
+        await this.pool.query(`DROP VIEW IF EXISTS ${this.tableName} CASCADE`);
+        const text = `CREATE MATERIALIZED VIEW ${this.tableName} AS
         WITH
         monthly_buyers AS (
             SELECT
@@ -198,12 +199,32 @@ class BTDGTMonthly extends Model {
         LEFT JOIN frequency_segments fs   ON fs.month = mo.month
         LEFT JOIN recency_segments   rs   ON rs.month = mo.month
         `;
-        return this.pool.query(text);
+        await this.pool.query(text);
+        await this.pool.query(`CREATE UNIQUE INDEX ${this.tableName}_pk ON ${this.tableName}(id)`);
+        await this.pool.query(`CREATE INDEX ${this.tableName}_month ON ${this.tableName}(month)`);
     }
 
-    async sync() { return this.init(); }
+    async sync() {
+        const rs = await this.pool.query({
+            text: `SELECT 1 FROM pg_matviews WHERE matviewname = $1`,
+            values: [this.tableName],
+        });
+        if (rs.rows.length > 0) return;
+        return this.init();
+    }
 
     async write() {}
+
+    async refresh() {
+        const t0 = Date.now();
+        try {
+            await this.pool.query(`REFRESH MATERIALIZED VIEW CONCURRENTLY ${this.tableName}`);
+            this.log.info({mv: this.tableName, ms: Date.now() - t0}, 'mv refreshed');
+        } catch (e) {
+            this.log.warn({mv: this.tableName, err: e.message}, 'concurrent refresh failed, fallback');
+            await this.pool.query(`REFRESH MATERIALIZED VIEW ${this.tableName}`);
+        }
+    }
 
     permissions() {
         return { read: auth.VIEW.id };
