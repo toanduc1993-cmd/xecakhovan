@@ -23,7 +23,6 @@ class WhCustomer extends Model {
         return {
             read: auth.CUST_VIEW.id,
             write: auth.CUST_WRITE.id,
-            sync_kiotviet: auth.MANAGE.id,
         }
     }
     async init(){
@@ -97,56 +96,6 @@ class WhCustomer extends Model {
         return rs;
     }
 
-    async sync_kiotviet(){
-        const Client = require('../lib/kiotviet_client');
-        const client = new Client(this.db);
-        await client.init();
-        let currentItem = 0;
-        let total, synced = 0;
-        
-        while(true){
-            let customers = await client.customers({pageSize: 100, orderBy: 'id', orderDirection: 'DESC', currentItem});
-            total = customers.total;
-            if (customers.data.length > 0){
-                for(let item of customers.data){
-                    try {
-                        let customer = await this.search([['code', '=', item.code]]);
-                        customer = customer[0];
-                        if (customer){
-                            customer.name = item.name;
-                            customer.contact_number = item.contactNumber;
-                            customer.email = item.email;
-                            customer.address_raw = item.address;
-                            customer.tax_code = item.taxCode;
-                        }else{
-                            customer = {
-                                code: item.code,
-                                name: item.name,
-                                contact_number: item.contactNumber,
-                                address_raw: item.address,
-                                email: item.email,
-                                tax_code: item.taxCode,
-                            }
-                        }
-                        let rs = await this.write(customer);
-                        this.db.log('system', 'KiotViet - Sync customer', 'warehouse.kiotviet.api', rs, rs.id);
-                        synced++;
-                    } catch (error) {
-                        console.log(error);
-                        this.db.log('system', 'KiotViet - Sync customer error', 'warehouse.kiotviet.error', {msg: error.message});
-                    }
-                }
-                if (customers.data.length < 100){
-                    break;
-                }
-                currentItem += customers.data.length;
-            }
-        }
-        return {
-            total,
-            synced
-        }
-    }
 }
 
 module.exports = WhCustomer;

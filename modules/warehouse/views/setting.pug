@@ -13,22 +13,6 @@ block main
       .kt-portlet#table_main
         .kt-portlet__head
           .kt-portlet__head-label
-            h3.kt-portlet__head-title KiotViet
-          .kt-portlet__head-toolbar
-            .kt-portlet__head-actions
-              button.btn.btn-secondary(@click="kv_sync_product") Đồng bộ sản phẩm
-              button.btn.btn-secondary(@click="kv_sync_customer") Đồng bộ khách hàng 
-        .kt-portlet__body
-          .kt-form
-            setting-item(skey='kiotviet.api.retailer', type='string')
-            setting-item(skey='kiotviet.api.client_id', type='string')
-            setting-item(skey='kiotviet.api.client_secret', type='string')
-            setting-item(skey='kiotviet.api.host', type='string')
-            setting-item(skey='kiotviet.api.login_url', type='string')
-    .col-md-8.offset-md-2
-      .kt-portlet#table_main
-        .kt-portlet__head
-          .kt-portlet__head-label
             h3.kt-portlet__head-title BTCOM v3
           .kt-portlet__head-toolbar
             .kt-portlet__head-actions
@@ -132,23 +116,5 @@ block script
       mounted: function(){
       },
       methods: {
-        kv_sync_product(){
-          this.$http.post(resources.EXECUTE, {
-            model: 'wh.3rd_product', 
-            method: 'sync_kiotviet_products',
-            args: []
-          }).then(res => {
-          }, res => {
-          })
-        },
-        kv_sync_customer(){
-          this.$http.post(resources.EXECUTE, {
-            model: 'wh.customer', 
-            method: 'sync_kiotviet',
-            args: []
-          }).then(res => {
-          }, res => {
-          })
-        }
       }
     });

@@ -3,18 +3,7 @@ const {moneyToText, round} = require('template-core').utils;
 const moment = require('moment');
 const auth = require('../auth');
 const { ApiError } = require('../../api/errors');
-
-class WhInventoryReturn extends Model{
-    constructor(db, line){
-        super('wh_inventory_return', {
-            id: {pk: true, datatype: DATATYPES.INTEGER, relationship: {model: line | 'wh.inventory.line'}, label: 'ID'},
-            return_id: {datatype: DATATYPES.INTEGER, relationship: {model: line | 'wh.inventory.line'}, label: 'Return Line ID'},
-            reason: {datatype: DATATYPES.STRING, required: true, label: 'Lý do'},
-            product: {datatype: DATATYPES.INTEGER, required: true, relationship: {model: 'product'}, label: 'Sản phẩm'},
-            qty_base: {datatype: DATATYPES.FLOAT, required: true, label: 'Số lượng cơ bản'}
-        }, db);
-    }
-}
+const InventoryAllocator = require('../lib/inventory-allocator');
 
 const {
     INV_STATUSES,
@@ -42,6 +31,9 @@ class WhInventory extends Model {
             createdby: {datatype: DATATYPES.SHORT_STRING, label: 'Người lập', required: true},
             type: {datatype: DATATYPES.SMALLINT, required: true, label: 'Loại'},
             meta: {datatype: DATATYPES.JSON, label: 'Meta'},
+            // For type=14 RECEIVE counterparts of type=24 SHIP owner-transfers: source SHIP id.
+            // UNIQUE index (where not null) enforces one-to-one at DB layer → idempotency safety net.
+            original_inv_id: {datatype: DATATYPES.INTEGER, relationship: {model: 'wh.inventory'}, label: 'Phiếu gốc (đổi chủ hàng)'},
         }, db)
         
         this.statuses = INV_STATUSES;
@@ -53,6 +45,18 @@ class WhInventory extends Model {
                                         .concat(this.operations.INTERNAL.types);
         this.sequence = db.getModel("res.sequence");
         this._query_search_fields = ['code'];
+        this._allocator = null; // lazy-initialized via _getAllocator()
+    }
+
+    _getAllocator() {
+        if (!this._allocator) {
+            this._allocator = new InventoryAllocator({
+                linesModel: this.lines(),
+                linesOutModel: this.lines_out(),
+                log: this.log,
+            });
+        }
+        return this._allocator;
     }
 
     permissions(){
@@ -902,77 +906,121 @@ class WhInventory extends Model {
         
         //trong truong hop xuat doi chu hang
         if (inv.type == 24){
-            this.log.info(inv, "tạo phiếu nhập đổi chủ hàng");
-            try {
-                opts = opts || {};
-                let inv_receive = {
-                    source: inv.destination,
-                    destination: inv.source,
-                    reference: inv.code,
-                    planned_date: inv.planned_date,
-                    notes: inv.notes,
-                    operation: this.operations.RECEIVE.id,
-                    state: 1,
-                    owner: opts.owner,
-                    supplier: 1,
-                    type: 14,   
-                    lines: [],     
-                    meta: {
-                        original_owner: inv.owner,
-                        original_inv: inv.id,
-                    }  
-                }
-                for(let l of changes){
-                    let source = await this.lines_out().search([['line', '=', l.id]]);
-                    let source_lines = await this.lines().search([['id', 'IN', source.map(s => s.line_source)]]);
-                    for(let sl of source_lines){
-                        let src = source.find(s => s.line_source == sl.id);
-                        //can save a little performance here if we cache the unit.
-                        let unit = await Unit.findById(l.unit);
-                        sl.unit = l.unit;
-                        sl.quantity = Unit.to_unit_quantity(unit, src.quantity);
-                        sl.batch_id = sl.batch_id || sl.id;
-                        delete sl.id;
-                        delete sl.receive_date;
-                        inv_receive.lines.push(sl);
-                    }
-                }
-                this.log.info(inv_receive, "phiếu nhập");
-                //save
-                //lấy instance với context là admin để có thể tạo phiếu và nhận với bất kì kho và chủ hàng nào.
-                //nếu dùng this thì user hiện tại phải có quyền với cả 2 chủ hàng.
-                const Inv = this.db.getModel('wh.inventory', {user: Object.assign({}, this.user, {admin: true})});
-                let rs = await Inv.write(inv_receive);
-                let lines = await this.lines().search([['inventory', '=', rs.id]]);
-                await Inv.receive(rs.id, lines);
-                inv_receive = await this.findById(rs.id);
-                //create notification
-                const Map = this.db.getModel('wh.warehouse.user');
-                const Noti = this.db.getModel('sys.notification');
-                let users = await Map.users(inv_receive.destination, inv_receive.owner);
-                for(let user of users){
-                    //kho biet tai sao nhung mot so mapping khong co user id.
-                    if (!user.u_id) continue;
-                    await Noti.write({
-                        message: `Kho ${user.wh_name} phát sinh đơn đổi chủ hàng: ${inv_receive.code}`,
-                        receiver: user.u_id,
-                        is_read: false,
-                        target_url: '#',
-                        meta: {
-                            oid: 'wh.warehouse.' + inv_receive.destination,
-                            url: {name: 'wh-inv-form', params: {operation: 'auto', id: inv_receive.id}}
-                        }
-                    })
-                }
-            } catch (error) {
-                this.log.error({stack: error.stack, detail: error.message}, 'Lỗi tạo phiếu nhập đổi chủ hàng');
-                this.db.log(this.user.username, 'Lỗi khi tạo phiếu nhập từ chủ hàng khác', 'wh.inventory', {
-                    message: error.message,
-                    stack: error.stack
-                }, inv.id);
-            }
+            await this._handle_owner_transfer(inv, changes, opts, Unit);
         }
         return true;
+    }
+
+    /**
+     * Create the counterpart RECEIVE note for an owner-transfer SHIP (type=24).
+     *
+     * Atomicity note: the parent SHIP has already committed before this runs, so a
+     * failure here leaves inventory decremented on the source owner without a matching
+     * receive on the destination owner. Guard rails:
+     *   - Idempotency: skip if a receive already exists with `original_inv_id = inv.id`.
+     *     The column has a UNIQUE partial index → DB also rejects duplicate inserts.
+     *   - On failure: enqueue a retry job on the warehouse queue so a worker can
+     *     replay the operation. Existing audit log entry is kept for traceability.
+     */
+    async _handle_owner_transfer(inv, changes, opts, Unit){
+        this.log.info(inv, "tạo phiếu nhập đổi chủ hàng");
+        try {
+            // Idempotency guard — original_inv_id column (promoted from meta). DB UNIQUE index is the final safety net.
+            const existing = await this.search([
+                ['operation', '=', this.operations.RECEIVE.id],
+                ['original_inv_id', '=', inv.id],
+            ], { limit: 1 });
+            if (existing && existing.length > 0) {
+                this.log.info({inv_id: inv.id, existing_id: existing[0].id}, 'owner-transfer receive already exists — skipping');
+                return;
+            }
+
+            opts = opts || {};
+            let inv_receive = {
+                source: inv.destination,
+                destination: inv.source,
+                reference: inv.code,
+                planned_date: inv.planned_date,
+                notes: inv.notes,
+                operation: this.operations.RECEIVE.id,
+                state: 1,
+                owner: opts.owner,
+                supplier: 1,
+                type: 14,
+                original_inv_id: inv.id,
+                lines: [],
+                meta: {
+                    original_owner: inv.owner,
+                }
+            }
+            for(let l of changes){
+                let source = await this.lines_out().search([['line', '=', l.id]]);
+                let source_lines = await this.lines().search([['id', 'IN', source.map(s => s.line_source)]]);
+                for(let sl of source_lines){
+                    let src = source.find(s => s.line_source == sl.id);
+                    //can save a little performance here if we cache the unit.
+                    let unit = await Unit.findById(l.unit);
+                    sl.unit = l.unit;
+                    sl.quantity = Unit.to_unit_quantity(unit, src.quantity);
+                    sl.batch_id = sl.batch_id || sl.id;
+                    delete sl.id;
+                    delete sl.receive_date;
+                    inv_receive.lines.push(sl);
+                }
+            }
+            this.log.info(inv_receive, "phiếu nhập");
+            //save
+            //lấy instance với context là admin để có thể tạo phiếu và nhận với bất kì kho và chủ hàng nào.
+            //nếu dùng this thì user hiện tại phải có quyền với cả 2 chủ hàng.
+            const Inv = this.db.getModel('wh.inventory', {user: Object.assign({}, this.user, {admin: true})});
+            let rs = await Inv.write(inv_receive);
+            let lines = await this.lines().search([['inventory', '=', rs.id]]);
+            await Inv.receive(rs.id, lines);
+            inv_receive = await this.findById(rs.id);
+            //create notification
+            const Map = this.db.getModel('wh.warehouse.user');
+            const Noti = this.db.getModel('sys.notification');
+            let users = await Map.users(inv_receive.destination, inv_receive.owner);
+            for(let user of users){
+                //kho biet tai sao nhung mot so mapping khong co user id.
+                if (!user.u_id) continue;
+                await Noti.write({
+                    message: `Kho ${user.wh_name} phát sinh đơn đổi chủ hàng: ${inv_receive.code}`,
+                    receiver: user.u_id,
+                    is_read: false,
+                    target_url: '#',
+                    meta: {
+                        oid: 'wh.warehouse.' + inv_receive.destination,
+                        url: {name: 'wh-inv-form', params: {operation: 'auto', id: inv_receive.id}}
+                    }
+                })
+            }
+        } catch (error) {
+            this.log.error({stack: error.stack, detail: error.message, inv_id: inv.id}, 'Lỗi tạo phiếu nhập đổi chủ hàng');
+            this.db.log(this.user.username, 'Lỗi khi tạo phiếu nhập từ chủ hàng khác', 'wh.inventory', {
+                message: error.message,
+                stack: error.stack
+            }, inv.id);
+            // Queue a retry — worker will replay; DB UNIQUE on original_inv_id prevents duplicate creates.
+            // 3 attempts, exponential backoff from 60s (60s, 120s, 240s). removeOnFail:false keeps the job
+            // in the failed set so ops can inspect exhausted retries.
+            try {
+                const RetryQueue = this.db.queue('wh-owner-transfer-retry');
+                await this.db.addJob(RetryQueue, {
+                    inv_id: inv.id,
+                    owner: opts && opts.owner,
+                    user: this.user.username,
+                }, {
+                    attempts: 3,
+                    backoff: { type: 'exponential', delay: 60_000 },
+                    jobId: `wh-owner-transfer-${inv.id}`,
+                    removeOnComplete: true,
+                    removeOnFail: false,
+                });
+            } catch (qe) {
+                this.log.error({err: qe.message, inv_id: inv.id}, 'failed to enqueue owner-transfer retry');
+            }
+        }
     }
     async history_return(args){
         const History = this.db.getModel('wh.invt.history');
@@ -1034,200 +1082,24 @@ class WhInventory extends Model {
         return inv;
     }
     _fifo_key(line, location){
-        return `whfifo:${line.owner}:${line.product}:${location}`;
+        return this._getAllocator().fifoKey(line, location);
     }
 
-    //Cập nhật ngày tồn kho cuối cùng. Hiện tại đang dùng trường updated_at
-    //tương lai có thể dùng 1 trường riêng cho mục đích này.
-    //Có thể dùng ship_date để thay cho NOW(). Nhưng như vậy sẽ phải so sánh ship_date với updated_at. 
-    //Và chỉ update nếu ship_date > updated_at. Việc này sẽ làm phức tạp hơn.
-    //Do ship_date và updated_at luôn < NOW(), nên sẽ dùng NOW().
     async _update_source_instock_date(id, _client){
-        return _client.query({
-            text: `UPDATE ${this.lines().tableName} SET 
-            updated_at=NOW(),
-            last_instock_date= CASE 
-                WHEN qty_instock <= 0 THEN NOW() 
-                ELSE NOW() + INTERVAL '2000 year' 
-            END
-            WHERE id IN (SELECT line_source FROM wh_inventory_line_out WHERE line = $1)`,
-            values: [id]
-        });
+        return this._getAllocator().updateSourceInstockDate(id, _client);
     }
 
     /** Auto assigned product by FIFO */
     async _fifo(inv, line, options){
-        let candidates = [];
-        try{
-            /**
-             * 29/07/2025: Chỉ lấy tồn kho trước ngày xuất. Khi tạm giữ thì không có ship_date, nên cần lấy ngày hiện tại
-             */
-            candidates = await this.lines().search([['owner', '=', line.owner],
-                                                    ['product', '=', line.product], 
-                                                    ['qty_instock', '>=', 0.00001], 
-                                                    ['location', '=', line.loc_from],
-                                                    ['receive_date', '<=', line.ship_date || new Date()]
-                                                ], 
-                {
-                    orderBy: ['expired_date', 'receive_date', 'asc']
-                }
-            );
-
-            let update_sql = `UPDATE ${this.lines().tableName} SET 
-            qty_instock=qty_instock::NUMERIC - $1, 
-            updated_at=NOW(),
-            last_instock_date= CASE 
-                WHEN qty_instock::NUMERIC - $1 <= 0 THEN NOW() 
-                ELSE last_instock_date 
-            END
-            WHERE id=$2 RETURNING qty_instock as instock`;
-            let sql_round = `UPDATE ${this.lines().tableName} SET qty_instock=0, last_instock_date=NOW(), updated_at=NOW() WHERE id=$1`;
-            //không cập nhật last_instock_date đối với tạm giữ
-            //TODO: trong trường hợp thao tác là xuất kho, nhưng tồn đang bị tạm giữ 1 phần thì sẽ bị cập nhật
-            //sai thông tin ngày tồn cuối. Để xử lý việc này thì cần check xem candidate có đang bị tạm giữ hay không.
-            //sẽ khá nặng.
-            //Hiện tại thì thông tin sẽ được cập nhật lại sau khi xuất kho hoặc nhả hàng.
-            if (options.hold){
-                update_sql = `UPDATE ${this.lines().tableName} SET 
-                qty_instock=qty_instock::NUMERIC - $1, 
-                updated_at=NOW()
-                WHERE id=$2 RETURNING qty_instock as instock`;
-                sql_round = `UPDATE ${this.lines().tableName} SET qty_instock=0, updated_at=NOW() WHERE id=$1`;
-            }
-
-            let total_instock = candidates.reduce((t, l) => { return t + l.qty_instock;}, 0);
-            if (total_instock < line.qty_approved){
-                throw new Error('Số lượng tồn kho không đủ');
-            }
-            let total = line.qty_approved;
-            for(let candidate of candidates){
-                let take = round(Math.min(candidate.qty_instock, total), 4);
-                if (isNaN(take) || take == null || take == '' || take <= 0){
-                    throw new Error('E1003 Invalid take number');
-                }
-                let result = await options._client.query({
-                    text: update_sql,
-                    values: [take, candidate.id]
-                });
-                result = result.rows[0];
-                if (!result){
-                    throw new Error('E101: Có lỗi xảy ra, vui lòng thử lại sau.');
-                }
-                //trường hợp còn thừa quá nhỏ thì làm tròn xuống 0.
-                //đây là do sai số tính toán chứ không phải là tồn thật.
-                if (result.instock != 0 && Math.abs(result.instock) <= 0.00001 ){
-                    await options._client.query({
-                        text: sql_round,
-                        values: [candidate.id]
-                    });
-                    result.instock = 0;
-                }
-                if (result.instock < 0){
-                    //try to refine the number at most 3 times
-                    let change = round(result.instock, 4);
-                    for(let i=0; i<3; i++){
-                        let retry_rs = await options._client.query({
-                            text: update_sql,
-                            values: [change, candidate.id]
-                        });
-                        take += change;
-                        change = retry_rs.rows[0].instock; 
-                        if (change >= 0){
-                            break;
-                        }
-                    }
-                    if (change < 0){
-                        throw new Error('E1002 Có lỗi khi xuất kho. Vui lòng thử lại');
-                    }
-                }
-                if (isNaN(take) || take == null || take == ''){
-                    throw new Error('E1003 Invalid take number');
-                }
-                await this.lines_out().write({
-                    line: line.id, 
-                    line_source: candidate.id, 
-                    quantity: take,
-                    batch_id: candidate.batch_id,
-                }, options);
-                
-                //javascript math is wierd. round to ignore faction error.
-                total = round(total - take, 4);
-                if (total <= 0){
-                    //we take enough
-                    break;
-                }
-            }
-            if (total > 0){
-                //somebody take some while we are working.
-                this.log.error({line, total, take}, "Số lượng tồn không đủ sau khi bắt đầu")
-                throw new Error("E1001 Số lượng tồn kho không đủ. PID: " + line.product);
-            }
-            return true;
-        }catch(e){
-            throw e;
-        }
+        return this._getAllocator().allocate(line, options);
     }
 
-    /**
-     * Ship product from pre allocated location.
-     * @param {*} inv 
-     * @param {*} line 
-     * @param {*} options 
-     */
     async _allocated(inv, line, options){
-        let allocated = line._allocated; // [{id: , qty_base: }]
-        let total = round(allocated.reduce((s, i) => { return s + i.qty_select}, 0), 4);
-        if (total != line.qty_approved){
-            throw new Error('E101: Bad data');
-        }
-        let sql = `UPDATE ${this.lines().tableName} SET 
-        qty_instock=qty_instock::NUMERIC - $1, 
-        updated_at=NOW(),
-        last_instock_date= CASE 
-            WHEN qty_instock::NUMERIC - $1 <= 0 THEN NOW() 
-            ELSE last_instock_date 
-        END
-        WHERE id=$2 RETURNING qty_instock as instock`;
-        if (options.hold){
-            sql = `UPDATE ${this.lines().tableName} SET 
-            qty_instock=qty_instock::NUMERIC - $1, 
-            updated_at=NOW()
-            WHERE id=$2 RETURNING qty_instock as instock`;
-        }
-        for(let sl of allocated){
-            let source = await this.lines().findById(sl.id, options);
-            if (source.owner != line.owner){
-                throw new Error('Không thể xuất hàng của chủ hàng khác');
-            }
-            if (source.product != line.product){
-                this.log.error('Sản phẩm nguồn khác sản phẩm xuất');
-                throw new Error('Dữ liệu không hợp lệ');
-            }
-            if (line.ship_date && source.receive_date > line.ship_date){
-                throw new Error('Không thể xuất trước khi nhập kho');
-            }
-            let result = await options._client.query({
-                text: sql,
-                values: [sl.qty_select, sl.id]
-            });
-            await this.lines_out().write({
-                line: line.id, 
-                line_source: sl.id, 
-                quantity: sl.qty_select,
-                batch_id: source.batch_id,
-            }, options);
-            result = result.rows[0];
-            if (result.instock < 0){
-                throw new Error('Không thể xuất vượt giới hạn');
-            }
-        }
-        //if everything is ok. update queue
-        for(let sl of allocated){
+        const result = await this._getAllocator().allocateManual(line, options);
+        for (const sl of line._allocated) {
             this.sync_instock_queue(sl.id, options);
         }
-        return {
-            candidates: allocated,
-        };
+        return result;
     }
 
     async _push_in_queue(inv, line){
@@ -1323,9 +1195,9 @@ class WhInventory extends Model {
             //nếu user chọn số lô, thì phải kiểm tra và điều chỉnh thông tin theo
             //số lô.
             if (line.batch_id && line.batch_id != line.id){
-                let batch_line = await this.lines().first([['id', '=', line.batch_id]]);
+                const batch_line = await this.lines().first([['id', '=', line.batch_id]]);
                 if (!batch_line){
-                    throw new Error('Không tìm thấy số lô: ' + batch_id);
+                    throw new Error('Không tìm thấy số lô: ' + line.batch_id);
                 }
                 line.expired_date = batch_line.expired_date;
                 line.mfg_date = batch_line.mfg_date;
@@ -2179,7 +2051,6 @@ class WhInventory extends Model {
                 if (buyer.length > 0 && buyer[0].shipto){
                     let shipto = await Address.findById(buyer[0].shipto);
                     row.ship_address = shipto.display_text;
-                }else{
                 }
             }
         }
@@ -2712,7 +2583,7 @@ class WhInventory extends Model {
                     }
                 }
             }catch(e){
-                
+                this.log.error({err: e.message, inventory: inv.id}, 'Error when prepare misa data');
             }
             
             // let lines = await Line.search([['inventory', '=', inv.id]], {

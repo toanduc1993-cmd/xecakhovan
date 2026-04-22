@@ -241,7 +241,7 @@ const root = {
                 }
                 return true;
             } catch (error) {
-                console.log(error);
+                db.app.logger.error({err: error.message}, 'warehouse worker error');
                 throw error;
             }
         })
@@ -263,7 +263,7 @@ const root = {
                     })
                 }
             } catch (error) {
-                console.log(error);
+                db.app.logger.error({err: error.message}, 'warehouse worker error');
             }
         }
 
@@ -283,6 +283,33 @@ const root = {
             }
         }
         db.on('wh.inventory:update', on_inventory_status_changed);
+
+        // Owner-transfer (type=24) retry worker — replays the RECEIVE-creation step
+        // when the post-SHIP sync failed. Idempotent via original_inv_id column + UNIQUE
+        // partial index (see WhInventory._handle_owner_transfer and migration
+        // 1776819878532_wh-inventory-original-inv-id).
+        const OwnerTransferRetryQueue = db.queue('wh-owner-transfer-retry');
+        OwnerTransferRetryQueue.process(async (job) => {
+            const { inv_id, owner, user } = job.data;
+            const Inv = db.getModel('wh.inventory', {user: {username: user || 'system', admin: true}});
+            const inv = await Inv.findById(inv_id);
+            if (!inv) {
+                db.app.logger.warn({inv_id}, 'owner-transfer retry: source inventory not found');
+                return;
+            }
+            if (inv.type !== 24) {
+                db.app.logger.warn({inv_id, type: inv.type}, 'owner-transfer retry: type mismatch, skipping');
+                return;
+            }
+            // Rebuild "changes" from lines that were SHIPPED for this inv.
+            const InvLine = db.getModel('wh.inventory.line');
+            const Unit = db.getModel('res.unit');
+            const changes = await InvLine.search([
+                ['inventory', '=', inv_id],
+                ['status', '=', InvLine.statuses.SHIPPED.id],
+            ]);
+            await Inv._handle_owner_transfer(inv, changes, {owner}, Unit);
+        });
     }
 }
 
