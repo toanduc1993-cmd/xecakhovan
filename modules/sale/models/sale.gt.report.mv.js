@@ -22,7 +22,7 @@ class SaleGTReportMV extends Model {
             support: {datatype: DATATYPES.INTEGER, label: 'Nhân viên', relationship: {model: 'res.party'}},
             order_date: {datatype: DATATYPES.TIMESTAMPTZ, label: "Ngày tạo"},
             order_code: {datatype: DATATYPES.STRING, label: "Mã đơn hàng"},
-            product_category: {datatype: DATATYPES.INTEGER, label: "Nhóm hàng", relationship: {model: 'product.category'}},
+            product_category: {datatype: DATATYPES.INTEGER, label: "Nhóm hàng", relationship: {model: 'bt.category'}},
             product_category_name: {datatype: DATATYPES.STRING, label: "Tên nhóm hàng"},
             product: {datatype: DATATYPES.INTEGER, label: "Sản phẩm", relationship: {model: 'product'}},
             product_code: {datatype: DATATYPES.STRING, label: "Mã sản phẩm"},
@@ -48,18 +48,31 @@ class SaleGTReportMV extends Model {
             sale_order_id: {datatype: DATATYPES.INTEGER, label: "ID đơn bán"},
         }, db);
         this.name = "sale.gt.report.mv";
-        this._depends_on = ['sale.gt.report'];
+        this._depends_on = ['sale.gt.report', 'bt.product.category', 'bt.category'];
     }
 
     async _drop(){}
 
     async init(){
         // Drop tất cả phụ thuộc (btnet-dashboards view) — chúng sẽ tự recreate sau.
+        // product_category / product_category_name override bằng bt_product_category + bt_category
+        // (dashboard BTNET phân loại theo nhóm hàng nội bộ của BT, không phải product.category).
         await this.pool.query(`DROP MATERIALIZED VIEW IF EXISTS ${this.tableName} CASCADE`);
         await this.pool.query(`
             CREATE MATERIALIZED VIEW ${this.tableName} AS
-            SELECT ROW_NUMBER() OVER () AS _mv_row_id, v.*
+            SELECT ROW_NUMBER() OVER () AS _mv_row_id,
+                v.customer, v.support, v.order_date, v.order_code,
+                COALESCE(bpc.category, 0) AS product_category,
+                COALESCE(NULLIF(bcat.level2, ''), NULLIF(bcat.level1, ''), 'Chưa phân loại') AS product_category_name,
+                v.product, v.product_code, v.product_name, v.product_unit,
+                v.product_items_per_box, v.product_issue_type,
+                v.default_unit, v.price, v.price_discounted,
+                v.status, v.owner, v.vat, v.qty_base, v.quantity,
+                v.ref_code, v.discount, v.discount_rate,
+                v.so_notes, v.sale_order_id
             FROM vw_sale_gt_report v
+            LEFT JOIN bt_product_category bpc ON bpc.id = v.product
+            LEFT JOIN bt_category bcat ON bcat.id = bpc.category
         `);
         await this.pool.query(`CREATE UNIQUE INDEX ${this.tableName}_pk ON ${this.tableName}(_mv_row_id)`);
         await this.pool.query(`CREATE INDEX ${this.tableName}_order_date ON ${this.tableName}(order_date)`);

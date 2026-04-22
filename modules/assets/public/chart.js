@@ -518,6 +518,7 @@ Vue.component('chart-bar', {
                     stackType: cfg.stack_percent ? '100%' : 'normal',
                     height: cfg.height || 360,
                     toolbar: { show: false },
+                    zoom: { allowMouseWheelZoom: false },
                     animations: { enabled: true, speed: 400 },
                     fontFamily: 'inherit',
                 };
@@ -1057,6 +1058,7 @@ Vue.component('chart-line', {
                     type: 'line',
                     height: cfg.height || 360,
                     toolbar: { show: false },
+                    zoom: { allowMouseWheelZoom: false },
                     animations: { enabled: true, speed: 400 },
                     fontFamily: 'inherit',
                 };
@@ -1175,6 +1177,7 @@ Vue.component('chart-combo', {
                     stacked: !!cfg.stack,
                     height: cfg.height || 360,
                     toolbar: { show: false },
+                    zoom: { allowMouseWheelZoom: false },
                     animations: { enabled: true, speed: 400 },
                     fontFamily: 'inherit',
                 };

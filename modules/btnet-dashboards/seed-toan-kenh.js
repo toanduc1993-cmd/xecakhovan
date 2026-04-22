@@ -253,7 +253,7 @@ for (const r of rows) {
             filters: [
                 { label: 'Chủ hàng', field: 'owner', ops: ['='], operator: '=', relationship: { model: 'wh.storer' }, ops_type: 'model-select', display_field: 'name' },
                 { label: 'Khách hàng', field: 'customer', ops: ['='], operator: '=', relationship: { model: 'wh.customer' }, ops_type: 'model-select', display_field: 'name' },
-                { label: 'Nhóm hàng', field: 'product_category', ops: ['='], operator: '=', relationship: { model: 'product.category' }, ops_type: 'model-select', display_field: 'name' },
+                { label: 'Nhóm hàng', field: 'product_category', ops: ['='], operator: '=', relationship: { model: 'bt.category' }, ops_type: 'model-select', display_field: 'display_name' },
             ],
         },
     });
