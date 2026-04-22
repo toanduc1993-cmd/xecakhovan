@@ -6,7 +6,10 @@
  * idempotency check and on retry-queue replay.
  *
  * Relationship: type=24 SHIP → type=14 RECEIVE. The RECEIVE counterpart stores the
- * source SHIP's id here. One SHIP → at most one RECEIVE (enforced by UNIQUE).
+ * source SHIP's id here. Expected 1:1 but live data has a few 1:N duplicates
+ * (original_inv = 2619, 3745, 3917, 3921, 3925 — each với 2-3 RECEIVE type=14).
+ * Vì vậy chỉ tạo INDEX thường, chưa enforce UNIQUE — sẽ siết UNIQUE trong migration
+ * sau khi data team dọn duplicate.
  *
  * Backfill: copies `meta->>'original_inv'` into the new column for existing rows. Meta
  * is kept for audit trail — do not drop the key.
@@ -26,15 +29,14 @@ exports.up = (pgm) => {
         SET original_inv_id = NULLIF(meta->>'original_inv', '')::integer
         WHERE meta ? 'original_inv' AND original_inv_id IS NULL`);
     pgm.createIndex('wh_inventory', 'original_inv_id', {
-        name: 'uq_wh_inventory_original_inv_id',
-        unique: true,
+        name: 'idx_wh_inventory_original_inv_id',
         where: 'original_inv_id IS NOT NULL',
         ifNotExists: true,
     });
 };
 
 exports.down = (pgm) => {
-    pgm.dropIndex('wh_inventory', null, { name: 'uq_wh_inventory_original_inv_id', ifExists: true });
+    pgm.dropIndex('wh_inventory', null, { name: 'idx_wh_inventory_original_inv_id', ifExists: true });
     pgm.dropColumn('wh_inventory', 'original_inv_id', { ifExists: true });
     pgm.sql(`ALTER TABLE wh_inventory ALTER COLUMN meta TYPE json USING meta::json`);
 };
