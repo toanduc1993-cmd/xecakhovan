@@ -4,7 +4,7 @@ const core = require('template-core'),
 
 const p = require('./auth');
 
-var root = {
+const root = {
     id: 'btnet-dashboards',
     prefix: "/admin/btnet-dashboards",
     name: 'BTNET Dashboards',
@@ -14,15 +14,24 @@ var root = {
     models: [
         'btd.member.monthly',
         'btd.member.geo',
+        'btd.gt.monthly',
+        'btd.dms.visits',
+        'btd.target.monthly',
+        'btd.member.channel.monthly',
     ],
 };
 
 root.install = async function(db){
     const log = db.app.logger;
     try {
-        await require('./seed')(db);
+        await require('./seed-group3')(db);
     } catch (e) {
-        log.error({err: e && e.message, stack: e && e.stack}, 'btnet-dashboards seed failed');
+        log.error({err: e && e.message, stack: e && e.stack}, 'btnet-dashboards seed-group3 failed');
+    }
+    try {
+        await require('./seed-toan-kenh')(db);
+    } catch (e) {
+        log.error({err: e && e.message, stack: e && e.stack}, 'btnet-dashboards seed-toan-kenh failed');
     }
 };
 
@@ -31,8 +40,8 @@ root.init = function(app){
     //root.install(app.db);
 };
 
-var nav = new NavigationBuilder();
-var rt = new RouteBuilder(root.prefix);
+const nav = new NavigationBuilder();
+const rt = new RouteBuilder(root.prefix);
 
 root.build_menu = async function(req){
     try {

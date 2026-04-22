@@ -2,27 +2,39 @@ extends /layout
 block vars
 
 block subheader
-  #kt_subheader.kt-subheader.kt-grid__item
+  #kt_subheader.kt-subheader.kt-grid__item(v-cloak)
     .kt-subheader__main
       daterange-subheader(v-model="dates")
       search-box(model='rp.dashboard', v-model="domains", :get-fields="get_fields")
     .kt-subheader__toolbar
       .kt-subheader__wrapper
-        button.btn.btn-primary(@click="create")
+        button.btn.btn-outline-secondary(@click="editMode = !editMode", v-show="canEdit")
+          i.flaticon2-edit
+          | &nbsp;{{editMode ? 'Thoát Edit' : 'Edit'}}
+        button.btn.btn-primary(@click="create", v-show="canEdit && editMode")
           | Thêm
         button.btn.btn-success(@click="search")
           | Làm mới
+        button.btn.btn-outline-primary(@click="forceRefresh", title="Bỏ cache và tải lại dữ liệu")
+          i.flaticon2-refresh
+          |  Làm mới (bỏ cache)
 
 block main
+  .xf-bar(v-show="domains.length", v-cloak)
+    span.xf-bar__label Bộ lọc
+    span.xf-chip(v-for="(d, idx) in domains", :key="idx")
+      | {{chipLabel(d)}}
+      a.xf-chip__close(href="javascript:;", @click="remove_domain(idx)", title="Bỏ lọc") ×
+    a.xf-bar__clear(href="javascript:;", @click="clear_domains", v-show="domains.length > 1") Xoá tất cả
   .dashboard-grid(v-cloak)
     div(v-for="w in visuals", :style="cellStyle(w)")
       .kt-portlet(:class="{'h-100': !w.options.auto_height}")
-        .kt-portlet__head
+        .kt-portlet__head(v-show="editMode || !w.options.hide_title")
           .kt-portlet__head-label
             h3.kt-portlet__head-title {{w.name}}
           .kt-portlet__head-toolbar
             .kt-portlet__head-actions
-              a.btn.btn-clean.btn-sm.btn-icon.btn-icon-md(href='javascript:;', @click="edit(w)", v-show="showEdit")
+              a.btn.btn-clean.btn-sm.btn-icon.btn-icon-md(href='javascript:;', @click="edit(w)", v-show="editMode")
                 i.flaticon2-edit
         .kt-form(v-if="!w.options.auto_height")
           .kt-portlet__body
@@ -63,6 +75,9 @@ block main
                   option(value="chart-plot") Plot
                   option(value="chart-bar") Bar (Apex)
                   option(value="chart-map") Map (Heatmap)
+                  option(value="chart-treemap") Treemap
+                  option(value="chart-line") Line (Apex)
+                  option(value="chart-table") Table
                   option(value="chart-number") Number
                   option(value="chart-kpi") KPI Card
                   option(value="chart-filter-buttons") Filter Buttons
@@ -82,6 +97,25 @@ block main
 
 block css
   style.
+    [v-cloak] { display: none !important; }
+    .xf-bar {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+      padding: 8px 12px; margin-bottom: 12px;
+      background: rgba(108,95,217,0.08); border: 1px solid rgba(108,95,217,0.25);
+      border-radius: 6px;
+    }
+    .xf-bar__label { font-weight: 600; color: #6f42c1; margin-right: 4px; }
+    .xf-bar__clear { color: #e03131; font-size: 0.85rem; margin-left: auto; font-weight: 600; }
+    .xf-chip {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: #fff; border: 1px solid #dcd8f5; color: #1a1a2e;
+      border-radius: 16px; padding: 3px 10px; font-size: 0.82rem; font-weight: 500;
+    }
+    .xf-chip__close {
+      color: #888; font-size: 1rem; line-height: 1; text-decoration: none !important;
+    }
+    .xf-chip__close:hover { color: #e03131; }
+    .chart-table-row-active { background: rgba(59,130,246,0.15) !important; }
     .chart-kpi-card {
       display: flex;
       align-items: center;
@@ -174,7 +208,8 @@ block script
           form: Object.assign({}, templateModel)
         },
         id: #{id || 1},
-        showEdit: false,
+        canEdit: false,
+        editMode: false,
       },
       mounted: function(){
         this.check_permission();
@@ -199,17 +234,22 @@ block script
           this.$http.post(Route.url('common-check-permission'), {
             permission: 'rp_manage'
           }).then(function(res){
-            this.showEdit = res.body['rp_manage'];
+            this.canEdit = res.body['rp_manage'];
           });
         },
         search: async function(){
-          if (!req){
-            req = this.$execute('rp.dashboard', 'read', [[['id', '=', this.id]]]);
-          }
+          req = this.$execute('rp.dashboard', 'read', [[['id', '=', this.id]]]);
           let res = await req;
           let db = res.body.result[0]
           this.visuals = db.visuals;
           this.filters = db.options.filters;
+          // Bump date refs so visual watchers fire and reload (cache-aware — hit if fresh).
+          if (this.dates && this.dates.start && this.dates.end) {
+            this.dates = {
+              start: moment(this.dates.start).toDate(),
+              end:   moment(this.dates.end).toDate(),
+            };
+          }
         },
         edit: function(item){
           this.$http.post('#{url("common-model-read")}', {model: 'rp.visual', id: item.id}).then(function(res){
@@ -257,6 +297,27 @@ block script
           } else {
               this.domains.push(domain);
           }
+        },
+        chipLabel: function(d) {
+          if (!Array.isArray(d)) return String(d);
+          var label = d[0];
+          var filt = (this.filters || []).find(function(f){ return f && f.field === d[0]; });
+          if (filt && filt.label) label = filt.label;
+          return label + ' ' + (d[1] || '=') + ' ' + d[2];
+        },
+        remove_domain: function(idx) {
+          if (idx >= 0 && idx < this.domains.length) this.domains.splice(idx, 1);
+        },
+        clear_domains: function() { this.domains.splice(0, this.domains.length); },
+        forceRefresh: function() {
+          if (typeof rp_force_refresh_all === 'function') {
+            rp_force_refresh_all(3000);
+          }
+          // Mutate date refs so child watchers (dates_start / dates_end) fire and visuals reload.
+          this.dates = {
+            start: moment(this.dates.start).toDate(),
+            end:   moment(this.dates.end).toDate(),
+          };
         },
         create: function(){
           this.modal.title = "Tạo mới";

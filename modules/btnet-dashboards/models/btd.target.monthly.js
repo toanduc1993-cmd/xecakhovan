@@ -1,0 +1,137 @@
+const { Model, DATATYPES } = require('template-core').models;
+const auth = require('../auth');
+
+/**
+ * View btd.target.monthly — 1 row / tháng.
+ *
+ * Gộp chỉ tiêu (bt_target) với doanh số thực đạt (vw_sale_gt_report) theo tháng.
+ * Tháng = DATE_TRUNC('month', ...) ở TZ Asia/Ho_Chi_Minh.
+ * target_amount: tính theo tỉ lệ số ngày overlap giữa khoảng bt_target và tháng
+ *   (để handle trường hợp chỉ tiêu kéo dài nhiều tháng). Nếu chỉ tiêu chỉ 1 tháng
+ *   thì tháng đó lĩnh đủ số amount.
+ *
+ * Dashboard "Toàn kênh" filter owner/customer KHÔNG áp dụng cho view này
+ * (chỉ tiêu là tổng BTNET, actual là tổng doanh thu). `search()` drop các filter đó.
+ */
+class BTDTargetMonthly extends Model {
+    constructor(db) {
+        super('vw_btd_target_monthly', {
+            id:              { pk: true, datatype: DATATYPES.INTEGER, label: 'ID' },
+            month:           { datatype: DATATYPES.DATE, label: 'Tháng' },
+            target_amount:   { datatype: DATATYPES.DECIMAL, label: 'Chỉ tiêu' },
+            actual_revenue:  { datatype: DATATYPES.DECIMAL, label: 'Doanh thu' },
+            completion_pct:  { datatype: DATATYPES.DECIMAL, label: '% Hoàn thành' },
+        }, db);
+        this.name = 'btd.target.monthly';
+    }
+
+    async _drop() {}
+
+    async search(domains, options) {
+        const ignored = new Set(['owner', 'customer', 'product_category']);
+        const filtered = (domains || []).filter(d => {
+            if (!Array.isArray(d)) return true;
+            const name = String(d[0]).replace('vw_btd_target_monthly.', '');
+            return !ignored.has(name);
+        });
+        return super.search(filtered, options);
+    }
+
+    async init() {
+        const text = `DROP VIEW IF EXISTS ${this.tableName};
+        CREATE VIEW ${this.tableName} AS
+        WITH
+        target_bounds AS (
+            SELECT MIN(DATE_TRUNC('month', from_date AT TIME ZONE 'Asia/Ho_Chi_Minh')) AS start_m,
+                   MAX(DATE_TRUNC('month', to_date   AT TIME ZONE 'Asia/Ho_Chi_Minh')) AS end_m
+            FROM bt_target
+        ),
+        actual_bounds AS (
+            SELECT MIN(DATE_TRUNC('month', gt.order_date AT TIME ZONE 'Asia/Ho_Chi_Minh')) AS start_m,
+                   MAX(DATE_TRUNC('month', gt.order_date AT TIME ZONE 'Asia/Ho_Chi_Minh')) AS end_m
+            FROM vw_sale_gt_report gt
+            WHERE gt.order_date IS NOT NULL
+        ),
+        bounds AS (
+            SELECT
+                LEAST(
+                    COALESCE((SELECT start_m FROM target_bounds), (SELECT start_m FROM actual_bounds), DATE_TRUNC('month', NOW())),
+                    COALESCE((SELECT start_m FROM actual_bounds), (SELECT start_m FROM target_bounds), DATE_TRUNC('month', NOW()))
+                ) AS start_m,
+                GREATEST(
+                    COALESCE((SELECT end_m FROM target_bounds), (SELECT end_m FROM actual_bounds), DATE_TRUNC('month', NOW())),
+                    COALESCE((SELECT end_m FROM actual_bounds), (SELECT end_m FROM target_bounds), DATE_TRUNC('month', NOW()))
+                ) AS end_m
+        ),
+        months AS (
+            SELECT m::date AS month
+            FROM bounds b,
+            LATERAL generate_series(b.start_m, b.end_m, INTERVAL '1 month') AS m
+        ),
+        target_per_month AS (
+            SELECT
+                m.month,
+                COALESCE(SUM(
+                    t.amount::numeric
+                    * GREATEST(0,
+                        LEAST(
+                            EXTRACT(EPOCH FROM (m.month + INTERVAL '1 month'))
+                            - EXTRACT(EPOCH FROM m.month),
+                            EXTRACT(EPOCH FROM (t.to_date + INTERVAL '1 day'))
+                            - EXTRACT(EPOCH FROM m.month)
+                        )
+                        - GREATEST(0,
+                            EXTRACT(EPOCH FROM t.from_date)
+                            - EXTRACT(EPOCH FROM m.month)
+                        )
+                    )
+                    /
+                    NULLIF(
+                        EXTRACT(EPOCH FROM (t.to_date + INTERVAL '1 day'))
+                        - EXTRACT(EPOCH FROM t.from_date),
+                        0
+                    )
+                ), 0)::numeric AS target_amount
+            FROM months m
+            LEFT JOIN bt_target t
+                ON t.from_date < (m.month + INTERVAL '1 month')
+               AND t.to_date   >= m.month
+            GROUP BY m.month
+        ),
+        actual_per_month AS (
+            SELECT
+                DATE_TRUNC('month', gt.order_date AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS month,
+                COALESCE(SUM(
+                    gt.price_discounted * gt.quantity * (1 + COALESCE(gt.vat, 0) / 100)
+                ), 0)::numeric AS actual_revenue
+            FROM vw_sale_gt_report gt
+            WHERE gt.order_date IS NOT NULL
+            GROUP BY 1
+        )
+        SELECT
+            ROW_NUMBER() OVER (ORDER BY m.month) AS id,
+            m.month,
+            COALESCE(tm.target_amount, 0)::numeric  AS target_amount,
+            COALESCE(am.actual_revenue, 0)::numeric AS actual_revenue,
+            CASE
+                WHEN COALESCE(tm.target_amount, 0) > 0
+                    THEN ROUND(COALESCE(am.actual_revenue, 0) / tm.target_amount * 100, 2)
+                ELSE 0
+            END AS completion_pct
+        FROM months m
+        LEFT JOIN target_per_month tm ON tm.month = m.month
+        LEFT JOIN actual_per_month am ON am.month = m.month
+        `;
+        return this.pool.query(text);
+    }
+
+    async sync() { return this.init(); }
+
+    async write() {}
+
+    permissions() {
+        return { read: auth.VIEW.id };
+    }
+}
+
+module.exports = BTDTargetMonthly;

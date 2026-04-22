@@ -5,6 +5,7 @@ const vm = require('node:vm');
 const moment = require('moment');
 const path = require('path');
 const stringify = require('csv-stringify');
+const cache = require('./cache');
 
 ctrl.startpage = async function (req, res, next) {
     try {
@@ -361,78 +362,125 @@ ctrl.getData = async function(req, res, next){
 
         //người có quyền xem báo cáo có thể read tất cả table.
         //nếu không có quyền quản lí báo cáo thì sẽ bị chặn ở bước trên
-        const Model = req.db.getModel(data.model, {user: {admin: true}});
-        let count = 0;
-
         for(let d of data.domains){
             if (d[2] == '$user'){
                 d[2] = req.user.id;
             }
         }
 
-        let items = await Model.search(data.domains, data.options);
-        if (data.fetchall) {
-            count = items.length;
-        } else if (data.options.limit > items.length) {
-            count = items.length + data.options.offset;
-        } else {
-            count = await Model.count(data.domains, data.options);
-        }
-        if (Array.isArray(summary) && summary.length > 0){
-            let sum_options = {
-                fields: data.options.fields.filter(f => summary.includes(f.as)).map(f => { 
-                    if (f.func){
+        // Producer: chạy toàn bộ query + script + pivot, trả về đúng object response cuối cùng.
+        async function runReport() {
+            const Model = req.db.getModel(data.model, {user: {admin: true}});
+            let items = await Model.search(data.domains, data.options);
+            let count;
+            if (data.fetchall) {
+                count = items.length;
+            } else if (data.options.limit > items.length) {
+                count = items.length + data.options.offset;
+            } else {
+                count = await Model.count(data.domains, data.options);
+            }
+            let localSummary = summary;
+            if (Array.isArray(localSummary) && localSummary.length > 0){
+                let sum_options = {
+                    fields: data.options.fields.filter(f => localSummary.includes(f.as)).map(f => {
+                        if (f.func){
+                            return f;
+                        }
+                        f.func = "sum";
                         return f;
-                    }
-                    f.func = "sum"; 
-                    return f
-                }),
-                joins:  data.options.joins,
-                orderBy: [],
+                    }),
+                    joins:  data.options.joins,
+                    orderBy: [],
+                };
+                localSummary = await Model.first(data.domains, sum_options);
             }
-            summary = await Model.first(data.domains, sum_options);
-        }
-        if (script){
-            try {
-                async function call_model(model, method, args){
-                    try {
-                        return req.db.call_model_method(model, method, args);    
-                    } catch (error) {
-                        return null;
+            if (script){
+                try {
+                    async function call_model(model, method, args){
+                        try {
+                            return req.db.call_model_method(model, method, args);
+                        } catch (error) {
+                            return null;
+                        }
                     }
+                    await vm.runInContext(script, vm.createContext({
+                        rows: items,
+                        app: { call_model },
+                        libs: { moment },
+                        report,
+                        summary: localSummary,
+                        dates: client_options.meta && client_options.meta.dates ? client_options.meta.dates : {},
+                    }));
+                } catch (error) {
+                    req.core.logger.error({err: error.message}, 'report error');
                 }
-                await vm.runInContext(script, vm.createContext({
-                    rows: items, 
-                    app: {
-                        call_model,
-                    },
-                    libs: {
-                        moment,
-                    },
-                    report,
-                    summary,
-                    dates: client_options.meta && client_options.meta.dates ? client_options.meta.dates : {},
-                }));
-            } catch (error) {
-                req.core.logger.error({err: error.message}, 'report error');
             }
+            if (report && report.meta && report.meta.pivot){
+                return pivot(items, report);
+            }
+            return {
+                data: items,
+                meta: {
+                    page: data.page,
+                    pages: parseInt(Math.ceil(count / data.perpage)),
+                    perpage: data.perpage,
+                    total: parseInt(count),
+                    summary: localSummary,
+                }
+            };
         }
 
-        //pivot. beta.
-        if (report && report.meta && report.meta.pivot){
-            return res.json(pivot(items, report));
+        // ===== Cache gate: 2 lớp (server opt-out + client opt-in) =====
+        // NOTE: data.options đã bị overwrite ở line 336 (merged với report.read_options).
+        // Các flag use_cache / force_refresh / dates_end đọc từ client_options (snapshot của req.body.options gốc).
+        const cfg = cache.getConfig(req.core);
+        const useCacheRequested = client_options.use_cache === true;
+        const inlineScriptByManager = req.allowTo(_actions.MANAGE) && !!client_options.script;
+        const skipModelMatch = cfg.skip_models && cfg.skip_models.indexOf(data.model) >= 0;
+        const useCache = useCacheRequested && !cfg.disabled && !inlineScriptByManager && !skipModelMatch;
+
+        if (!useCache) {
+            const payload = await runReport();
+            if (useCacheRequested) {
+                const reason = cfg.disabled ? 'server_disabled'
+                    : inlineScriptByManager ? 'manage_inline_script'
+                    : skipModelMatch ? 'skip_model'
+                    : 'bypass';
+                cache.attachCacheMeta(payload, cache.bypassMeta(reason));
+            }
+            return res.json(payload);
         }
 
-        res.json({
-            data: items,
-            meta: {
-                page: data.page,
-                pages: parseInt(Math.ceil(count / data.perpage)),
-                perpage: data.perpage,
-                total: parseInt(count),
-                summary,
+        // Tier dựa vào dates_end gốc từ client (data.options đã bị wipe).
+        const tier = cache.computeTTL(client_options, report, cfg);
+        if (tier.disable) {
+            const payload = await runReport();
+            cache.attachCacheMeta(payload, cache.bypassMeta('cache_policy_disable'));
+            return res.json(payload);
+        }
+
+        const epoch = await cache.getModelEpoch(req.db.redis, data.model);
+        const key = cache.buildCacheKey({ report, data, user: req.user, epoch, script });
+        const forceRefresh = client_options.force_refresh === true;
+
+        const wrapped = await cache.withCache(
+            req.db,
+            key,
+            tier,
+            runReport,
+            {
+                forceRefresh,
+                singleFlightTtlMs: cfg.single_flight_ttl_ms,
+                logger: req.core.logger,
             }
-        });
+        );
+        const cacheMeta = wrapped.cacheMeta;
+        cacheMeta.tier = tier.tier;
+        if (forceRefresh) cacheMeta.reason = 'force_refresh';
+        cache.attachCacheMeta(wrapped.payload, cacheMeta);
+        return res.json(wrapped.payload);
+
     } catch (error) {
         req.core.logger.error({err: error.message}, 'report error');
         next(error);

@@ -34,8 +34,19 @@ root.install = async function(db){
     }
 }
 //const worker = require('./worker');
+const cache = require('./cache');
+let _cache_listener_registered = false;
 root.init = function(app){
     //worker.listen(app.db);
+    if (_cache_listener_registered) return;
+    _cache_listener_registered = true;
+    // Epoch bump: any write to a source model invalidates all rpcache entries for that model
+    // lazily — existing keys become unreachable (new reads compute a fresh key with the new
+    // epoch), memory self-cleans via TTL. O(1) with no SCAN/DEL.
+    app.db.on('model:change', function(evt){
+        if (!evt || !evt.model) return;
+        cache.bumpModelEpoch(app.db.redis, evt.model);
+    });
 }
 /**
  * TODO: navigation are currently shared among all instances

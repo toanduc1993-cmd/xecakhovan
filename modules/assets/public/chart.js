@@ -1,3 +1,12 @@
+// Report cache opt-in helper. Every rp-data call from a chart component passes
+// options.use_cache = true to enable the backend cache layer. rp_force_refresh_all()
+// opens a short window during which subsequent calls also pass force_refresh=true;
+// the dashboard's Refresh button invokes it so all visuals on the page refetch fresh.
+let _rp_force_until = 0;
+function rp_force_refresh_all(ms) { _rp_force_until = Date.now() + (ms || 3000); }
+function _rp_should_force() { return Date.now() < _rp_force_until; }
+if (typeof globalThis !== 'undefined') { globalThis.rp_force_refresh_all = rp_force_refresh_all; }
+
 Vue.component('chart-pie', {
     template: '<div ref="chart"></div>',
     name: 'chartPie',
@@ -106,6 +115,8 @@ Vue.component('chart-pie', {
                     options: {
                         dates_start: this.dates_start,
                         dates_end: this.dates_end,
+                        use_cache: true,
+                        force_refresh: _rp_should_force(),
                     }
                 });
                 raw = res.body.data;
@@ -135,6 +146,26 @@ Vue.component('chart-pie', {
         },
     },
 })
+
+/**
+ * Cross-filter helper — dùng chung cho chart-bar / chart-line / chart-treemap / chart-table.
+ * `com`: chart Vue component (dùng `this` của chart).
+ * `source`: 'x' | 'seri' — data source field lấy từ config.cross_filter.source (default: 'x')
+ * `field`: tên column để filter (config.cross_filter.field — BẮT BUỘC)
+ * `value`: giá trị thô (string/number).
+ *
+ * Nếu `[field, '=', value]` đã có trong this.domains thì emit clear (value=null) = toggle off.
+ */
+function cross_filter_emit(com, value){
+    const cfg = (com.config && com.config.cross_filter) || null;
+    if (!cfg || !cfg.field || value == null || value === '') return;
+    const field = cfg.field;
+    const op = cfg.operator || '=';
+    const existing = (com.domains || []).find(
+        d => Array.isArray(d) && d[0] === field && String(d[2]) === String(value)
+    );
+    com.$emit('apply-filter', [field, op, existing ? null : value]);
+}
 
 async function fetch_data(com){
     let cached = {};
@@ -166,18 +197,26 @@ async function fetch_report_data(com, config){
         raw = config.cached[config.report];
     }else{
         const d = Array.isArray(config.domains) ? config.domains : [];
-        let res = await com.$http.post(Route.url('rp-data'), {
-            report_id: config.report,
-            fetchall: true,
-            domains: d.concat(com.domains),
-            options: {
-                dates_start: com.dates_start,
-                dates_end: com.dates_end,
-            }
-        });
-        raw = res.body.data;
+        try {
+            let res = await com.$http.post(Route.url('rp-data'), {
+                report_id: config.report,
+                fetchall: true,
+                domains: d.concat(com.domains),
+                options: {
+                    dates_start: com.dates_start,
+                    dates_end: com.dates_end,
+                    use_cache: true,
+                    force_refresh: _rp_should_force(),
+                }
+            });
+            raw = (res && res.body && res.body.data) || [];
+        } catch (err) {
+            console.log('fetch_report_data failed', config.report, err);
+            raw = [];
+        }
         config.cached[config.report] = raw;
     }
+    if (!Array.isArray(raw)) raw = [];
     let offset = config.xoffset || 0;
     let series = {
     };
@@ -190,6 +229,7 @@ async function fetch_report_data(com, config){
             series[seri_label] = {
                 label: seri_label,
                 yaxis: config.yaxis,
+                type: config.type,
                 bars: config.bars,
                 points: config.points,
                 lines: config.lines,
@@ -203,7 +243,7 @@ async function fetch_report_data(com, config){
         let xval = xmode == 'time'
             ? (fill_unit_norm ? moment(row[config.x]).startOf(fill_unit_norm) : moment(row[config.x])).valueOf() + offset
             : row[config.x];
-        series[seri_label].data.push([xval, parseInt(row[config.y])]);
+        series[seri_label].data.push([xval, parseFloat(row[config.y])]);
     }
 
     //set gia tri = 0 neu bi thieu voi time series
@@ -438,9 +478,19 @@ Vue.component('chart-bar', {
                         name: s.label,
                         data: (s.data || []).map(pt => ({ x: String(pt[0]), y: parseFloat(pt[1]) || 0 })),
                     }));
+                    const numFmt = (v) => {
+                        const n = parseFloat(v);
+                        if (isNaN(n)) return String(v == null ? '' : v);
+                        if (Math.abs(n) >= 1e9) return (n / 1e9).toFixed(1) + 'B';
+                        if (Math.abs(n) >= 1e6) return (n / 1e6).toFixed(1) + 'M';
+                        if (Math.abs(n) >= 1e3) return (n / 1e3).toFixed(1) + 'k';
+                        return n.toLocaleString();
+                    };
                     xaxis = {
                         type: 'category',
-                        labels: { rotate: 0, hideOverlappingLabels: true },
+                        labels: cfg.horizontal
+                            ? { formatter: numFmt }
+                            : { rotate: 0, hideOverlappingLabels: true },
                         axisBorder: { show: false },
                         axisTicks: { show: false },
                     };
@@ -459,22 +509,40 @@ Vue.component('chart-bar', {
                     };
                     tooltipX = { format: 'MM/yyyy' };
                 }
+                const self = this;
+                const xfCfg = cfg.cross_filter || null;
+                const xfSource = xfCfg && xfCfg.source || 'x';
+                const chartOpts = {
+                    type: 'bar',
+                    stacked: !!(cfg.stack || cfg.stack_percent),
+                    stackType: cfg.stack_percent ? '100%' : 'normal',
+                    height: cfg.height || 360,
+                    toolbar: { show: false },
+                    animations: { enabled: true, speed: 400 },
+                    fontFamily: 'inherit',
+                };
+                if (xfCfg) {
+                    chartOpts.events = {
+                        dataPointSelection: function (_e, _ctx, info) {
+                            const s = (info && info.w && info.w.config.series) || [];
+                            const seri = s[info.seriesIndex] || {};
+                            const pt = (seri.data || [])[info.dataPointIndex] || {};
+                            const val = xfSource === 'seri' ? seri.name : pt.x;
+                            cross_filter_emit(self, val);
+                        },
+                    };
+                }
                 const opts = {
-                    chart: {
-                        type: 'bar',
-                        stacked: !!cfg.stack,
-                        height: cfg.height || 360,
-                        toolbar: { show: false },
-                        animations: { enabled: true, speed: 400 },
-                        fontFamily: 'inherit',
-                    },
+                    chart: chartOpts,
                     plotOptions: {
                         bar: {
+                            horizontal: !!cfg.horizontal,
                             columnWidth: cfg.columnWidth || '55%',
+                            barHeight: cfg.barHeight || '70%',
                             borderRadius: 4,
                             borderRadiusApplication: 'end',
                             borderRadiusWhenStacked: 'last',
-                            dataLabels: { position: 'center' },
+                            dataLabels: { position: cfg.horizontal ? 'top' : 'center' },
                         },
                     },
                     stroke: { show: true, width: 2, colors: ['transparent'] },
@@ -483,10 +551,12 @@ Vue.component('chart-bar', {
                         labels: {
                             formatter: (v) => {
                                 if (v == null) return '';
+                                if (typeof v === 'string') return v;
                                 const n = parseFloat(v);
-                                if (n >= 1e9) return (n / 1e9).toFixed(1) + 'B';
-                                if (n >= 1e6) return (n / 1e6).toFixed(1) + 'M';
-                                if (n >= 1e3) return (n / 1e3).toFixed(1) + 'k';
+                                if (isNaN(n)) return String(v);
+                                if (Math.abs(n) >= 1e9) return (n / 1e9).toFixed(1) + 'B';
+                                if (Math.abs(n) >= 1e6) return (n / 1e6).toFixed(1) + 'M';
+                                if (Math.abs(n) >= 1e3) return (n / 1e3).toFixed(1) + 'k';
                                 return n.toLocaleString();
                             },
                         },
@@ -609,7 +679,7 @@ Vue.component('chart-map', {
                     report_id: dataCfg.report,
                     fetchall: true,
                     domains: d.concat(this.domains),
-                    options: { dates_start: this.dates_start, dates_end: this.dates_end },
+                    options: { dates_start: this.dates_start, dates_end: this.dates_end, use_cache: true, force_refresh: _rp_should_force() },
                 });
                 const rows = (raw.body && raw.body.data) || [];
                 const features = rows
@@ -772,7 +842,7 @@ Vue.component('chart-kpi', {
                 report_id: this.report,
                 fetchall: true,
                 domains,
-                options: { dates_start: from, dates_end: to },
+                options: { dates_start: from, dates_end: to, use_cache: true, force_refresh: _rp_should_force() },
             }).then(res => res.body.data[0]);
         },
         format_label(n) {
@@ -865,6 +935,8 @@ Vue.component('chart-number', {
                 options: {
                     dates_start: from,
                     dates_end: to,
+                    use_cache: true,
+                    force_refresh: _rp_should_force(),
                 }
             }).then(res => {
                 return res.body.data[0]
@@ -907,6 +979,554 @@ Vue.component('chart-number', {
             }else{
                 this.diff = 0;
                 this.percent = 0;
+            }
+        },
+    },
+})
+
+Vue.component('chart-line', {
+    template: `<div style="position:relative"><div ref="chart"></div><div v-if="busy" style="position:absolute;top:0;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,0.75);z-index:10"><span class="kt-spinner kt-spinner--lg kt-spinner--brand"></span></div></div>`,
+    name: 'chartLine',
+    props: {
+        config: { type: Object },
+        options: { type: Object },
+        dates_start: {},
+        dates_end: {},
+        dates: {},
+        domains: { type: Array, default: () => [] },
+        title: { type: String, default: '' },
+        getdata: {},
+    },
+    data: function () {
+        return {
+            busy: false,
+            chart: null,
+            x: this.config.timeseries || this.config.x,
+            y: this.config.y,
+            seri: this.config.seri,
+            report: this.config.report,
+        };
+    },
+    mounted: function () { this.render_chart(); },
+    beforeDestroy: function () {
+        if (this.chart) { try { this.chart.destroy(); } catch (e) {} this.chart = null; }
+    },
+    watch: {
+        dates_start: function () { this.render_chart(); },
+        dates_end: function () { this.render_chart(); },
+        config: function () { this.render_chart(); },
+        domains: function () { this.render_chart(); },
+    },
+    methods: {
+        async render_chart() {
+            if (this.busy) return;
+            this.busy = true;
+            try {
+                const flotSeries = (this.getdata && typeof this.getdata === 'function')
+                    ? await this.getdata(this)
+                    : await fetch_data(this);
+                const cfg = this.config || {};
+                const timefill = cfg.timefill_unit;
+                const formatMap = { month: 'MM/YYYY', day: 'DD/MM', week: 'DD/MM', year: 'YYYY' };
+                const catFmt = timefill && formatMap[timefill];
+                let series, xaxis;
+                if (catFmt) {
+                    series = flotSeries.map(s => ({
+                        name: s.label,
+                        data: (s.data || []).slice().sort((a, b) => a[0] - b[0])
+                            .map(pt => ({ x: moment(pt[0]).format(catFmt), y: parseFloat(pt[1]) || 0 })),
+                    }));
+                    xaxis = { type: 'category', labels: { rotate: 0, hideOverlappingLabels: true } };
+                } else if (!cfg.timeseries) {
+                    series = flotSeries.map(s => ({
+                        name: s.label,
+                        data: (s.data || []).map(pt => ({ x: String(pt[0]), y: parseFloat(pt[1]) || 0 })),
+                    }));
+                    xaxis = { type: 'category', labels: { rotate: 0, hideOverlappingLabels: true } };
+                } else {
+                    series = flotSeries.map(s => ({
+                        name: s.label,
+                        data: (s.data || []).map(pt => ({ x: pt[0], y: parseFloat(pt[1]) || 0 })),
+                    }));
+                    xaxis = { type: 'datetime', labels: { format: 'MM/yyyy' } };
+                }
+                const self = this;
+                const xfCfg = cfg.cross_filter || null;
+                const xfSource = xfCfg && xfCfg.source || 'x';
+                const chartOpts = {
+                    type: 'line',
+                    height: cfg.height || 360,
+                    toolbar: { show: false },
+                    animations: { enabled: true, speed: 400 },
+                    fontFamily: 'inherit',
+                };
+                if (xfCfg) {
+                    chartOpts.events = {
+                        markerClick: function (_e, _ctx, info) {
+                            const s = (info && info.w && info.w.config.series) || [];
+                            const seri = s[info.seriesIndex] || {};
+                            const pt = (seri.data || [])[info.dataPointIndex] || {};
+                            const val = xfSource === 'seri' ? seri.name : pt.x;
+                            cross_filter_emit(self, val);
+                        },
+                    };
+                }
+                const opts = {
+                    chart: chartOpts,
+                    stroke: { curve: cfg.curve || 'smooth', width: 2 },
+                    markers: { size: 4, strokeWidth: 2, hover: { size: 6 } },
+                    xaxis,
+                    yaxis: {
+                        labels: {
+                            formatter: (v) => {
+                                if (v == null) return '';
+                                const n = parseFloat(v);
+                                if (cfg.percent) return n.toFixed(2);
+                                if (Math.abs(n) >= 1e9) return (n / 1e9).toFixed(1) + 'B';
+                                if (Math.abs(n) >= 1e6) return (n / 1e6).toFixed(1) + 'M';
+                                if (Math.abs(n) >= 1e3) return (n / 1e3).toFixed(1) + 'k';
+                                return n.toLocaleString();
+                            },
+                        },
+                    },
+                    grid: { borderColor: '#f1f1f1', strokeDashArray: 3 },
+                    legend: { position: 'top', horizontalAlign: 'left', offsetY: 4 },
+                    tooltip: {
+                        shared: true, intersect: false,
+                        y: { formatter: (v) => (parseFloat(v) || 0).toLocaleString() },
+                    },
+                    series,
+                };
+                if (Array.isArray(cfg.colors) && cfg.colors.length) opts.colors = cfg.colors;
+                if (this.chart) { try { this.chart.destroy(); } catch (e) {} this.chart = null; }
+                this.chart = new ApexCharts(this.$refs.chart, opts);
+                await this.chart.render();
+            } catch (error) {
+                console.log(error);
+            } finally {
+                this.busy = false;
+            }
+        },
+    },
+})
+
+Vue.component('chart-combo', {
+    template: `<div style="position:relative"><div ref="chart"></div><div v-if="busy" style="position:absolute;top:0;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,0.75);z-index:10"><span class="kt-spinner kt-spinner--lg kt-spinner--brand"></span></div></div>`,
+    name: 'chartCombo',
+    props: {
+        config: { type: Object },
+        options: { type: Object },
+        dates_start: {},
+        dates_end: {},
+        dates: {},
+        domains: { type: Array, default: () => [] },
+        title: { type: String, default: '' },
+        getdata: {},
+    },
+    data: function () {
+        return {
+            busy: false,
+            chart: null,
+            x: this.config.timeseries || this.config.x,
+            y: this.config.y,
+            seri: this.config.seri,
+            report: this.config.report,
+        };
+    },
+    mounted: function () { this.render_chart(); },
+    beforeDestroy: function () {
+        if (this.chart) { try { this.chart.destroy(); } catch (e) {} this.chart = null; }
+    },
+    watch: {
+        dates_start: function () { this.render_chart(); },
+        dates_end: function () { this.render_chart(); },
+        config: function () { this.render_chart(); },
+        domains: function () { this.render_chart(); },
+    },
+    methods: {
+        async render_chart() {
+            if (this.busy) return;
+            this.busy = true;
+            try {
+                const flotSeries = (this.getdata && typeof this.getdata === 'function')
+                    ? await this.getdata(this)
+                    : await fetch_data(this);
+                const cfg = this.config || {};
+                const timefill = cfg.timefill_unit;
+                const formatMap = { month: 'MM/YYYY', day: 'DD/MM', week: 'DD/MM', year: 'YYYY' };
+                const catFmt = timefill && formatMap[timefill];
+                const toXY = (pts) => (pts || []).slice().sort((a, b) => a[0] - b[0]).map(pt => ({
+                    x: catFmt ? moment(pt[0]).format(catFmt) : (cfg.timeseries ? pt[0] : String(pt[0])),
+                    y: parseFloat(pt[1]) || 0,
+                }));
+                const series = flotSeries.map(s => ({
+                    name: s.label,
+                    type: s.type || 'column',
+                    data: toXY(s.data),
+                }));
+                const xaxis = (catFmt || !cfg.timeseries)
+                    ? { type: 'category', labels: { rotate: 0, hideOverlappingLabels: true } }
+                    : { type: 'datetime', labels: { format: 'MM/yyyy' } };
+                const hasLine = series.some(s => s.type === 'line');
+                const hasBar = series.some(s => s.type === 'bar' || s.type === 'column');
+                const chartType = hasLine && hasBar ? 'line' : (hasBar ? 'bar' : 'line');
+                const chartOpts = {
+                    type: chartType,
+                    stacked: !!cfg.stack,
+                    height: cfg.height || 360,
+                    toolbar: { show: false },
+                    animations: { enabled: true, speed: 400 },
+                    fontFamily: 'inherit',
+                };
+                const money = (v) => {
+                    const n = parseFloat(v);
+                    if (isNaN(n)) return '';
+                    if (Math.abs(n) >= 1e9) return (n / 1e9).toFixed(2) + 'B';
+                    if (Math.abs(n) >= 1e6) return (n / 1e6).toFixed(2) + 'M';
+                    if (Math.abs(n) >= 1e3) return (n / 1e3).toFixed(1) + 'k';
+                    return n.toLocaleString();
+                };
+                const pctFmt = (v) => {
+                    const n = parseFloat(v);
+                    return isNaN(n) ? '' : n.toFixed(0) + '%';
+                };
+                const yaxes = series.map((s, i) => ({
+                    seriesName: s.name,
+                    opposite: s.type === 'line',
+                    show: i === 0 || s.type === 'line',
+                    labels: { formatter: s.type === 'line' ? pctFmt : money },
+                    title: { text: s.type === 'line' ? '%' : '' },
+                    min: s.type === 'line' ? 0 : undefined,
+                    max: s.type === 'line' ? 100 : undefined,
+                }));
+                const opts = {
+                    chart: chartOpts,
+                    series,
+                    plotOptions: {
+                        bar: {
+                            columnWidth: cfg.columnWidth || '55%',
+                            borderRadius: 4,
+                            borderRadiusApplication: 'end',
+                            dataLabels: { position: 'top' },
+                        },
+                    },
+                    stroke: { width: series.map(s => s.type === 'line' ? 3 : 0), curve: cfg.curve || 'smooth' },
+                    markers: { size: series.map(s => s.type === 'line' ? 5 : 0), strokeWidth: 2 },
+                    xaxis,
+                    yaxis: yaxes,
+                    grid: { borderColor: '#f1f1f1', strokeDashArray: 3 },
+                    legend: { position: 'top', horizontalAlign: 'left', offsetY: 4 },
+                    dataLabels: {
+                        enabled: true,
+                        enabledOnSeries: series.map((s, i) => s.type === 'bar' || s.type === 'column' ? i : -1).filter(i => i >= 0),
+                        formatter: (v) => money(v),
+                        style: { fontSize: '11px', fontWeight: 600 },
+                        offsetY: -18,
+                        background: { enabled: false },
+                    },
+                    tooltip: {
+                        shared: true, intersect: false,
+                        y: {
+                            formatter: (v, meta) => {
+                                const s = series[meta && meta.seriesIndex];
+                                if (s && s.type === 'line') return pctFmt(v);
+                                return money(v);
+                            },
+                        },
+                    },
+                };
+                if (Array.isArray(cfg.colors) && cfg.colors.length) opts.colors = cfg.colors;
+                if (this.chart) { try { this.chart.destroy(); } catch (e) {} this.chart = null; }
+                this.chart = new ApexCharts(this.$refs.chart, opts);
+                await this.chart.render();
+            } catch (error) {
+                console.log(error);
+            } finally {
+                this.busy = false;
+            }
+        },
+    },
+})
+
+Vue.component('chart-table', {
+    template: `
+<div style="position:relative; width:100%; display:flex; flex-direction:column" :style="outer_style">
+    <div v-if="config.searchable" style="padding:4px 8px 8px; background:inherit; flex:0 0 auto">
+        <input type="text" class="form-control form-control-sm"
+            v-model="search_text"
+            :placeholder="config.search_placeholder || '🔍 Tìm...'"
+            style="max-width:100%" />
+    </div>
+    <div style="flex:1 1 auto; overflow:auto; min-height:0">
+        <table class="table table-sm table-hover" style="font-size:0.85rem; margin:0">
+            <thead style="position:sticky; top:0; background:inherit; z-index:1">
+                <tr>
+                    <th v-for="c in columns" :key="c.key"
+                        :class="['text-' + (c.align || 'left')]"
+                        :style="c.width ? {width: c.width} : {}">{{c.label}}</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr v-for="(row, i) in paged_rows" :key="i"
+                    :class="{'chart-table-row-active': is_row_active(row)}"
+                    :style="config.cross_filter ? {cursor:'pointer'} : {}"
+                    @click="row_click(row)">
+                    <td v-for="c in columns" :key="c.key" :class="['text-' + (c.align || 'left')]">
+                        <span v-html="render(row, c, i)"></span>
+                    </td>
+                </tr>
+                <tr v-if="paged_rows.length === 0 && !busy">
+                    <td :colspan="columns.length" class="text-center text-muted" style="padding:16px">Không có dữ liệu</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+    <div v-if="page_size > 0 && total_pages > 1"
+        style="flex:0 0 auto; display:flex; align-items:center; justify-content:space-between; padding:6px 8px; border-top:1px solid #eee; font-size:0.8rem">
+        <span class="text-muted">{{range_label}}</span>
+        <div>
+            <button class="btn btn-sm btn-secondary" :disabled="page <= 1" @click="page = 1">«</button>
+            <button class="btn btn-sm btn-secondary" :disabled="page <= 1" @click="page--">‹</button>
+            <span style="padding:0 8px">{{page}} / {{total_pages}}</span>
+            <button class="btn btn-sm btn-secondary" :disabled="page >= total_pages" @click="page++">›</button>
+            <button class="btn btn-sm btn-secondary" :disabled="page >= total_pages" @click="page = total_pages">»</button>
+        </div>
+    </div>
+    <div v-if="busy" style="position:absolute;top:0;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,0.75);z-index:10"><span class="kt-spinner kt-spinner--brand"></span></div>
+</div>`,
+    name: 'chartTable',
+    props: {
+        config: { type: Object },
+        options: { type: Object },
+        dates_start: {},
+        dates_end: {},
+        dates: {},
+        domains: { type: Array, default: () => [] },
+        title: { type: String, default: '' },
+    },
+    data: function () {
+        const src = (this.config.data && this.config.data[0]) || this.config;
+        return {
+            busy: false,
+            report: src.report,
+            columns: this.config.columns || [],
+            rows: [],
+            search_text: '',
+            page: 1,
+        };
+    },
+    computed: {
+        outer_style: function () {
+            const h = this.config.height;
+            if (!h) return { maxHeight: '500px' };
+            return { height: (typeof h === 'number' ? h + 'px' : h) };
+        },
+        page_size: function () {
+            const n = Number(this.config.page_size);
+            return isNaN(n) || n < 0 ? 0 : n;
+        },
+        displayed_rows: function () {
+            const q = (this.search_text || '').trim().toLowerCase();
+            if (!q) return this.rows;
+            const fields = (this.config.search_fields && this.config.search_fields.length)
+                ? this.config.search_fields
+                : this.columns.map(c => c.key);
+            return this.rows.filter(r => fields.some(f => {
+                const v = r[f];
+                return v != null && String(v).toLowerCase().indexOf(q) !== -1;
+            }));
+        },
+        total_pages: function () {
+            if (!this.page_size) return 1;
+            return Math.max(1, Math.ceil(this.displayed_rows.length / this.page_size));
+        },
+        paged_rows: function () {
+            if (!this.page_size) return this.displayed_rows;
+            const start = (this.page - 1) * this.page_size;
+            return this.displayed_rows.slice(start, start + this.page_size);
+        },
+        range_label: function () {
+            if (!this.page_size) return this.displayed_rows.length + ' dòng';
+            const total = this.displayed_rows.length;
+            if (total === 0) return '0 dòng';
+            const start = (this.page - 1) * this.page_size + 1;
+            const end = Math.min(start + this.page_size - 1, total);
+            return start + '–' + end + ' / ' + total + ' dòng';
+        },
+    },
+    mounted: function () { this.load_data(); },
+    watch: {
+        dates_start: function () { this.load_data(); },
+        dates_end: function () { this.load_data(); },
+        config: function () { this.load_data(); },
+        domains: function () { this.load_data(); },
+        search_text: function () { this.page = 1; },
+    },
+    methods: {
+        fmt(val, format) {
+            if (val == null) return '';
+            const n = parseFloat(val);
+            if (format === 'short') {
+                if (Math.abs(n) >= 1e9) return (n / 1e9).toFixed(2) + 'B';
+                if (Math.abs(n) >= 1e6) return (n / 1e6).toFixed(2) + 'M';
+                if (Math.abs(n) >= 1e3) return (n / 1e3).toFixed(1) + 'K';
+                return isNaN(n) ? val : n.toLocaleString();
+            }
+            if (format === 'number') return isNaN(n) ? val : n.toLocaleString();
+            if (format === 'percent') return isNaN(n) ? val : n.toFixed(2) + '%';
+            if (format === 'decimal1') return isNaN(n) ? val : n.toFixed(1);
+            return val;
+        },
+        render(row, col, i) {
+            if (col.key === '$index') return String(i + 1);
+            const v = row[col.key];
+            return this.fmt(v, col.format);
+        },
+        row_click(row) {
+            const xf = this.config && this.config.cross_filter;
+            if (!xf || !xf.field) return;
+            const key = xf.row_key || xf.field;
+            cross_filter_emit(this, row[key]);
+        },
+        is_row_active(row) {
+            const xf = this.config && this.config.cross_filter;
+            if (!xf || !xf.field) return false;
+            const key = xf.row_key || xf.field;
+            const v = row[key];
+            return (this.domains || []).some(
+                d => Array.isArray(d) && d[0] === xf.field && String(d[2]) === String(v)
+            );
+        },
+        async load_data() {
+            if (this.busy) return;
+            this.busy = true;
+            try {
+                const src = (this.config.data && this.config.data[0]) || this.config;
+                const d = Array.isArray(src.domains) ? src.domains : [];
+                const res = await this.$http.post(Route.url('rp-data'), {
+                    report_id: src.report,
+                    fetchall: true,
+                    domains: d.concat(this.domains),
+                    options: { dates_start: this.dates_start, dates_end: this.dates_end, use_cache: true, force_refresh: _rp_should_force() },
+                });
+                this.rows = (res.body && res.body.data) || [];
+            } catch (e) { console.log(e); }
+            this.busy = false;
+        },
+    },
+})
+
+Vue.component('chart-treemap', {
+    template: `<div style="position:relative"><div ref="chart"></div><div v-if="busy" style="position:absolute;top:0;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,0.75);z-index:10"><span class="kt-spinner kt-spinner--lg kt-spinner--brand"></span></div></div>`,
+    name: 'chartTreemap',
+    props: {
+        config: { type: Object },
+        options: { type: Object },
+        dates_start: {},
+        dates_end: {},
+        dates: {},
+        domains: { type: Array, default: () => [] },
+        title: { type: String, default: '' },
+    },
+    data: function () {
+        const src = (this.config.data && this.config.data[0]) || this.config;
+        return {
+            busy: false,
+            chart: null,
+            report: src.report,
+            x: src.x || 'name',
+            y: src.y || 'value',
+        };
+    },
+    mounted: function () { this.render_chart(); },
+    beforeDestroy: function () {
+        if (this.chart) { try { this.chart.destroy(); } catch (e) {} this.chart = null; }
+    },
+    watch: {
+        dates_start: function () { this.render_chart(); },
+        dates_end: function () { this.render_chart(); },
+        config: function () { this.render_chart(); },
+        domains: function () { this.render_chart(); },
+    },
+    methods: {
+        format_value(n) {
+            const v = Number(n) || 0;
+            if (v >= 1e9) return (v / 1e9).toFixed(2) + 'B';
+            if (v >= 1e6) return (v / 1e6).toFixed(2) + 'M';
+            if (v >= 1e3) return (v / 1e3).toFixed(1) + 'K';
+            return v.toFixed(0);
+        },
+        async render_chart() {
+            if (this.busy) return;
+            this.busy = true;
+            try {
+                const src = (this.config.data && this.config.data[0]) || this.config;
+                const d = Array.isArray(src.domains) ? src.domains : [];
+                const res = await this.$http.post(Route.url('rp-data'), {
+                    report_id: src.report,
+                    fetchall: true,
+                    domains: d.concat(this.domains),
+                    options: { dates_start: this.dates_start, dates_end: this.dates_end, use_cache: true, force_refresh: _rp_should_force() },
+                });
+                const rows = (res.body && res.body.data) || [];
+                const points = rows
+                    .map(r => ({ x: String(r[this.x] == null ? '' : r[this.x]), y: parseFloat(r[this.y]) || 0 }))
+                    .filter(p => p.y > 0);
+                const fmt = this.format_value;
+                const self = this;
+                const xfCfg = this.config.cross_filter || null;
+                const chartOpts = {
+                    type: 'treemap',
+                    height: this.config.height || 360,
+                    toolbar: { show: false },
+                    fontFamily: 'inherit',
+                };
+                if (xfCfg) {
+                    chartOpts.events = {
+                        dataPointSelection: function (_e, _ctx, info) {
+                            const s = (info && info.w && info.w.config.series) || [];
+                            const seri = s[info.seriesIndex] || {};
+                            const pt = (seri.data || [])[info.dataPointIndex] || {};
+                            cross_filter_emit(self, pt.x);
+                        },
+                    };
+                }
+                const opts = {
+                    chart: chartOpts,
+                    series: [{ data: points }],
+                    legend: { show: false },
+                    dataLabels: {
+                        enabled: true,
+                        style: { fontSize: '12px', fontWeight: 600 },
+                        formatter: function (text, op) {
+                            const v = op && op.value != null ? op.value : 0;
+                            return [text, fmt(v)];
+                        },
+                        offsetY: -4,
+                    },
+                    plotOptions: {
+                        treemap: {
+                            distributed: true,
+                            enableShades: false,
+                        },
+                    },
+                    tooltip: {
+                        y: { formatter: (v) => (Number(v) || 0).toLocaleString() },
+                    },
+                };
+                if (Array.isArray(this.config.colors) && this.config.colors.length) {
+                    opts.colors = this.config.colors;
+                }
+                if (this.chart) {
+                    try { this.chart.destroy(); } catch (e) {}
+                    this.chart = null;
+                }
+                this.chart = new ApexCharts(this.$refs.chart, opts);
+                await this.chart.render();
+            } catch (error) {
+                console.log(error);
+            } finally {
+                this.busy = false;
             }
         },
     },

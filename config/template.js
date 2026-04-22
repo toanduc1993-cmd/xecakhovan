@@ -1,4 +1,4 @@
-var path = require('path');
+const path = require('path');
 const config = {
     env: "development", //production
     port: 3403,
@@ -42,6 +42,20 @@ const config = {
     },
     views: 'metronic',
     theme: 'metronic',
+    report_cache: {
+        // disabled: true,               // uncomment to kill-switch report cache globally
+        timezone: 'Asia/Ho_Chi_Minh',
+        tiers: {
+            live:       { ttl: 1800,    soft_ttl: 300   },
+            closing:    { ttl: 7200,    soft_ttl: 900   },
+            ytd:        { ttl: 43200,   soft_ttl: 1800  },
+            prior_year: { ttl: 259200,  soft_ttl: 3600  },
+            archival:   { ttl: 2592000, soft_ttl: 21600 }
+        },
+        overrides: {},
+        skip_models: [],
+        single_flight_ttl_ms: 10000
+    },
     modules: ['system', 'portal', 'vehicle', 'website/admin', 'website/frontend'] //frontend module must alway be loaded last
 }
 module.exports = config;
