@@ -98,38 +98,64 @@ Mặc định server chạy tại `http://localhost:3403` (port cấu hình tron
 
 ## API
 
-REST API tại prefix `/api/v1`. Xác thực qua JWT Bearer token, HTTP Basic, hoặc AuthToken.
+REST API có 2 version song song. Xác thực qua JWT Bearer, HTTP Basic, hoặc AuthToken.
 
-**Tài liệu (Swagger UI):** `http://localhost:3403/api/docs`
+**Tài liệu (Swagger UI):** `http://localhost:3403/api/docs` (mô tả shape v2).
+
+### Versioning
+
+| Prefix | Trạng thái | Response shape |
+|---|---|---|
+| `/api/v1` | **Legacy — giữ để backward-compat**. Đánh dấu deprecated, kế hoạch xoá 2 sprint sau khi v2 ổn định. | Success: `{data, meta}` (search/read) hoặc `{ok: true, message, result}` (write/execute/delete). Error: `{ok: false, message}`. |
+| `/api/v2` | **Current** — client mới nên dùng. | `{data, error, meta}`. Error: `{data: null, error: {code, message, request_id, ...}}`. |
+
+Handler logic hai version **dùng chung** — v1 routing wrap thêm [`v1_adapter.js`](modules/api/v1_adapter.js) để dịch envelope v2 → shape cũ. Điều này đảm bảo bug-fix/feature thêm vào không bị lệch giữa hai version.
+
+### Audit note (breaking change migration)
+
+- **2026-04-21**: thêm `/api/v2` với response envelope chuẩn `{data, error, meta}`. `/api/v1` giữ nguyên shape gốc qua [`v1_adapter.js`](modules/api/v1_adapter.js). Tuân rule *architecture.md § API Contract* (version mới + deprecation 2 sprint).
+- **Lịch deprecate `/api/v1`**: sau khi ≥ 1 sprint chạy ổn định v2 + các client nội bộ (mobile, integ-*) đã migrate. Trước khi xoá phải grep toàn bộ `config.*apiBase` + log reverse proxy để chắc không còn consumer.
+- **Webhook KiotViet cũ** (`/api/v1/kiotviet/:token/order|product|customer`) đã xoá trong commit *upgrade core*. Confirm KiotViet integration không còn live trước khi merge production.
 
 ### Lấy token
 
 ```shell
+# v2 (khuyến nghị)
+curl -X POST http://localhost:3403/api/v2/login \
+  -H "Content-Type: application/json" \
+  -d '{"username": "admin", "password": "<password>", "device": "my-device-id"}'
+
+# v1 (legacy)
 curl -X POST http://localhost:3403/api/v1/login \
   -H "Content-Type: application/json" \
   -d '{"username": "admin", "password": "<password>", "device": "my-device-id"}'
 ```
 
-Trả về `{ token, exp, refreshToken }`. Token hết hạn sau **15 phút**.
+Cả hai trả `{ token, exp, refreshToken }`. Token hết hạn sau **15 phút**.
 
 ### Gọi API
 
 ```shell
+# v2 — response: { data, error, meta }
+curl -X POST http://localhost:3403/api/v2/execute \
+  -H "Authorization: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{"model": "sale.order", "method": "search", "args": [[], {"limit": 20}]}'
+
+# v1 legacy — response: { ok, result, message } hoặc { data, meta }
 curl -X POST http://localhost:3403/api/v1/execute \
   -H "Authorization: Bearer <token>" \
   -H "Content-Type: application/json" \
   -d '{"model": "sale.order", "method": "search", "args": [[], {"limit": 20}]}'
 ```
 
-Hoặc dùng REST URL style:
+REST URL style cũng hỗ trợ cả hai version:
 
 ```shell
-curl -X POST http://localhost:3403/api/v1/sale-order/search \
+curl -X POST http://localhost:3403/api/v2/sale-order/search \
   -H "Authorization: Bearer <token>" \
   -d '[[], {"limit": 20}]'
 ```
-
-Response format: `{ data, error, meta }`.
 
 ## Testing
 
