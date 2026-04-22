@@ -67,7 +67,7 @@ class BTDMemberChannelMonthly extends Model {
                 g.code      AS group_code,
                 g.name      AS group_name,
                 SUM(gt.price_discounted * gt.quantity * (1 + COALESCE(gt.vat, 0) / 100))::numeric AS revenue
-            FROM vw_sale_gt_report gt
+            FROM mv_sale_gt_report gt
             JOIN sale_customer_group_member gm ON gm.customer = gt.customer
             JOIN effective_groups g ON g.id = gm.customer_group
             WHERE gt.order_date IS NOT NULL

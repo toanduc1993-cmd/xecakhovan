@@ -96,7 +96,7 @@ module.exports = async function seedToanKenh(db) {
     // ── rp.basic #1: KPI tổng hợp (doanh thu / đơn / KH / TB đơn / TB KH) ────
     const kpiId = await upsertBasic(Basic, BASIC_KPI_NAME, {
         name: BASIC_KPI_NAME,
-        model: 'sale.gt.report',
+        model: 'sale.gt.report.mv',
         orderby: '',
         groupby: '',
         timestamp: 'order_date',
@@ -142,7 +142,7 @@ module.exports = async function seedToanKenh(db) {
     // ── rp.basic #3: Doanh thu theo nhóm hàng (top 20) ───────────────────────
     const categoryId = await upsertBasic(Basic, BASIC_CATEGORY_REVENUE_NAME, {
         name: BASIC_CATEGORY_REVENUE_NAME,
-        model: 'sale.gt.report',
+        model: 'sale.gt.report.mv',
         orderby: 'revenue, desc',
         groupby: 'product_category_name',
         timestamp: 'order_date',
@@ -162,7 +162,7 @@ module.exports = async function seedToanKenh(db) {
     // ── rp.basic #4: Treemap top 50 SKU ──────────────────────────────────────
     const productTreemapId = await upsertBasic(Basic, BASIC_PRODUCT_TREEMAP_NAME, {
         name: BASIC_PRODUCT_TREEMAP_NAME,
-        model: 'sale.gt.report',
+        model: 'sale.gt.report.mv',
         orderby: 'revenue, desc',
         groupby: 'product_name',
         timestamp: 'order_date',
@@ -196,7 +196,7 @@ for (const r of rows) {
 `.trim();
     const orderDetailId = await upsertBasic(Basic, BASIC_ORDER_DETAIL_NAME, {
         name: BASIC_ORDER_DETAIL_NAME,
-        model: 'sale.gt.report',
+        model: 'sale.gt.report.mv',
         orderby: 'order_date, desc',
         groupby: 'order_code, order_date, cust.code, cust.name',
         timestamp: 'order_date',

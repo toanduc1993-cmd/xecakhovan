@@ -3,7 +3,7 @@ const auth = require('../auth');
 const moment = require('moment');
 
 const SaleOrder = require('./sale.order');
-let issue_codes = {};
+const issue_codes = {};
 class SaleGTReport extends Model {
     constructor(db){
         super("vw_sale_gt_report", {
@@ -63,7 +63,7 @@ class SaleGTReport extends Model {
                 ELSE 0
             END as product_issue_type,
             line.quantity as quantity,
-            line.quantity * ol.qty_base / ol.quantity as qty_base,
+            line.quantity * ol.qty_base / NULLIF(ol.quantity, 0) as qty_base,
             line.price as price,
             line.price - COALESCE(line.discount, 0) as price_discounted,
             o.status as status,
@@ -98,7 +98,7 @@ class SaleGTReport extends Model {
             p.items_per_box as product_items_per_box,
             invl.issue_code as product_issue_type,
             -line.quantity_return as quantity,
-            -line.quantity_return * invl.qty_base / invl.quantity as qty_base,
+            -line.quantity_return * invl.qty_base / NULLIF(invl.quantity, 0) as qty_base,
             line.price as price,
             line.price - COALESCE(line.discount, 0) as price_discounted,
             o.status as status,
@@ -249,6 +249,7 @@ class SaleGTReport extends Model {
                     meta.customer_code = customer.code;
                 }
             } catch (error) {
+                //accepted error, just skip meta info if something goes wrong
             }
         }
         meta.party_name = meta.customer_name || meta.group_name;

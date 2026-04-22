@@ -49,7 +49,7 @@ class BTDTargetMonthly extends Model {
         actual_bounds AS (
             SELECT MIN(DATE_TRUNC('month', gt.order_date AT TIME ZONE 'Asia/Ho_Chi_Minh')) AS start_m,
                    MAX(DATE_TRUNC('month', gt.order_date AT TIME ZONE 'Asia/Ho_Chi_Minh')) AS end_m
-            FROM vw_sale_gt_report gt
+            FROM mv_sale_gt_report gt
             WHERE gt.order_date IS NOT NULL
         ),
         bounds AS (
@@ -104,7 +104,7 @@ class BTDTargetMonthly extends Model {
                 COALESCE(SUM(
                     gt.price_discounted * gt.quantity * (1 + COALESCE(gt.vat, 0) / 100)
                 ), 0)::numeric AS actual_revenue
-            FROM vw_sale_gt_report gt
+            FROM mv_sale_gt_report gt
             WHERE gt.order_date IS NOT NULL
             GROUP BY 1
         )

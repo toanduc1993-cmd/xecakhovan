@@ -1,9 +1,10 @@
 const core = require('template-core'), 
+    path = require('path'),
     NavigationBuilder = core.NavigationBuilder,
     RouteBuilder = core.RouteBuilder;
 
 const p = require('./auth');
-var root = {
+const root = {
     id: 'sale',
     icon: 'fa fa-store',
     prefix: "/admin/sale",
@@ -39,6 +40,7 @@ var root = {
         'sale.customer.group.member',
         'sale.promo.customer.group',
         'sale.gt.report',
+        'sale.gt.report.mv',
         'sale.storer.bankaccount',
         'sale.mro.report',
         'sale.order.invoice',
@@ -85,6 +87,22 @@ root.install = async function(db){
     }
     for(let e of enums){
         await Enum.write(e, {write_only: true});
+    }
+
+    // Đăng ký schedule refresh MV mv_sale_gt_report — 15 phút/lần.
+    // Idempotent: chỉ upsert 1 row, không tạo thêm nếu đã tồn tại.
+    const Schedule = db.getModel('sys.schedule');
+    const mvTaskName = 'Refresh mv_sale_gt_report';
+    const existing = await Schedule.first([['name', '=', mvTaskName]]);
+    if (!existing){
+        await Schedule.write({
+            name: mvTaskName,
+            task: 'sale/tasks/refresh-gt-report.js',
+            repeat: true,
+            cron_string: '*/15 * * * *',
+            start_date: new Date(),
+            status: Schedule.status.READY.id,
+        });
     }
 }
 const worker = require('./worker');

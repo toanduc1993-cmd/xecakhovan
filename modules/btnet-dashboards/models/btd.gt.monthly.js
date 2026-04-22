@@ -58,7 +58,7 @@ class BTDGTMonthly extends Model {
             SELECT
                 DATE_TRUNC('month', gt.order_date AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS month,
                 gt.customer
-            FROM vw_sale_gt_report gt
+            FROM mv_sale_gt_report gt
             WHERE gt.order_date IS NOT NULL AND gt.customer IS NOT NULL
             GROUP BY 1, 2
         ),
@@ -67,7 +67,7 @@ class BTDGTMonthly extends Model {
                 DATE_TRUNC('month', gt.order_date AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS month,
                 COUNT(DISTINCT gt.order_code)::int AS order_count,
                 COUNT(DISTINCT gt.customer)::int   AS active_buyers
-            FROM vw_sale_gt_report gt
+            FROM mv_sale_gt_report gt
             WHERE gt.order_date IS NOT NULL
             GROUP BY 1
         ),
@@ -97,7 +97,7 @@ class BTDGTMonthly extends Model {
         ),
         first_orders AS (
             SELECT gt.customer, MIN(gt.order_date) AS first_order_at
-            FROM vw_sale_gt_report gt
+            FROM mv_sale_gt_report gt
             WHERE gt.customer IS NOT NULL AND gt.order_date IS NOT NULL
             GROUP BY gt.customer
         ),
@@ -122,7 +122,7 @@ class BTDGTMonthly extends Model {
                        < DATE_TRUNC('month', gt.order_date    AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
                     THEN gt.quantity * gt.price_discounted * (1 + COALESCE(gt.vat,0) / 100)
                     ELSE 0 END), 0)::numeric AS returning_revenue
-            FROM vw_sale_gt_report gt
+            FROM mv_sale_gt_report gt
             JOIN first_orders fo ON fo.customer = gt.customer
             WHERE gt.order_date IS NOT NULL AND gt.customer IS NOT NULL
             GROUP BY 1
@@ -132,7 +132,7 @@ class BTDGTMonthly extends Model {
                 DATE_TRUNC('month', gt.order_date AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS month,
                 gt.customer,
                 COUNT(DISTINCT gt.order_code)::int AS n_orders
-            FROM vw_sale_gt_report gt
+            FROM mv_sale_gt_report gt
             WHERE gt.order_date IS NOT NULL AND gt.customer IS NOT NULL
             GROUP BY 1, 2
         ),
@@ -151,7 +151,7 @@ class BTDGTMonthly extends Model {
                 (DATE_TRUNC('month', gt.order_date AT TIME ZONE 'Asia/Ho_Chi_Minh') + INTERVAL '1 month - 1 day')::date AS month_end,
                 gt.customer,
                 MAX(gt.order_date)::date AS last_order_date
-            FROM vw_sale_gt_report gt
+            FROM mv_sale_gt_report gt
             WHERE gt.order_date IS NOT NULL AND gt.customer IS NOT NULL
             GROUP BY 1, 2, 3
         ),

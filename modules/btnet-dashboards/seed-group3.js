@@ -98,7 +98,7 @@ module.exports = async function seedGroup3(db) {
 
     const kpiId = await upsertBasic(Basic, BASIC_KPI_NAME, {
         name: BASIC_KPI_NAME,
-        model: 'sale.gt.report',
+        model: 'sale.gt.report.mv',
         orderby: '',
         groupby: '',
         timestamp: 'order_date',
@@ -139,7 +139,7 @@ module.exports = async function seedGroup3(db) {
 
     const weeklyId = await upsertBasic(Basic, BASIC_WEEKLY_NAME, {
         name: BASIC_WEEKLY_NAME,
-        model: 'sale.gt.report',
+        model: 'sale.gt.report.mv',
         orderby: 'week_start, asc',
         groupby: 'week_start',
         timestamp: 'order_date',
@@ -158,7 +158,7 @@ module.exports = async function seedGroup3(db) {
 
     const productId = await upsertBasic(Basic, BASIC_PRODUCT_NAME, {
         name: BASIC_PRODUCT_NAME,
-        model: 'sale.gt.report',
+        model: 'sale.gt.report.mv',
         orderby: 'revenue, desc',
         groupby: 'product_name',
         timestamp: 'order_date',
@@ -313,7 +313,7 @@ module.exports = async function seedGroup3(db) {
     // 9. Doanh thu theo nhóm hàng theo tháng (thay "tuyến" — sale.gt.report không có zone/tuyến trực tiếp)
     const categoryMonthlyId = await upsertBasic(Basic, BASIC_CATEGORY_MONTHLY_NAME, {
         name: BASIC_CATEGORY_MONTHLY_NAME,
-        model: 'sale.gt.report',
+        model: 'sale.gt.report.mv',
         orderby: 'month, asc',
         groupby: 'month, product_category_name',
         timestamp: 'order_date',
@@ -349,7 +349,7 @@ for (let i = 0; i < rows.length; i++) {
 
     const productDetailId = await upsertBasic(Basic, BASIC_PRODUCT_DETAIL_NAME, {
         name: BASIC_PRODUCT_DETAIL_NAME,
-        model: 'sale.gt.report',
+        model: 'sale.gt.report.mv',
         orderby: 'revenue, desc',
         groupby: 'product_name, product_code',
         timestamp: 'order_date',
@@ -400,7 +400,7 @@ for (const v of Object.values(merged)) rows.push(v);
 
     const productMonthlyId = await upsertBasic(Basic, BASIC_PRODUCT_MONTHLY_NAME, {
         name: BASIC_PRODUCT_MONTHLY_NAME,
-        model: 'sale.gt.report',
+        model: 'sale.gt.report.mv',
         orderby: 'month, asc',
         groupby: 'month, product_name',
         timestamp: 'order_date',
@@ -423,7 +423,7 @@ for (const v of Object.values(merged)) rows.push(v);
     //      dùng chung với visual 13 "Số thành viên mua" — thêm order_count (số đơn hàng).
     const weeklyBuyersId = await upsertBasic(Basic, BASIC_WEEKLY_BUYERS_NAME, {
         name: BASIC_WEEKLY_BUYERS_NAME,
-        model: 'sale.gt.report',
+        model: 'sale.gt.report.mv',
         orderby: 'week_start, asc',
         groupby: 'week_start',
         timestamp: 'order_date',

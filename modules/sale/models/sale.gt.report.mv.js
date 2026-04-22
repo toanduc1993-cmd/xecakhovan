@@ -1,0 +1,111 @@
+const {Model, DATATYPES} = require('template-core').models;
+const auth = require('../auth');
+
+/**
+ * mv_sale_gt_report — MATERIALIZED VIEW wrap lên vw_sale_gt_report.
+ *
+ * Mục đích: tăng tốc các dashboard phân tích (btnet-dashboards, BTNET-G3, toàn kênh).
+ * Dữ liệu được refresh định kỳ qua sys.schedule (task: sale/tasks/refresh-gt-report.js).
+ *
+ * vw_sale_gt_report (VIEW gốc, realtime) vẫn được giữ cho các báo cáo tác nghiệp cũ.
+ *
+ * Độ trễ: theo cron_string của schedule (khuyến nghị mỗi 15 phút).
+ * CONCURRENTLY refresh dùng unique index trên _mv_row_id.
+ *
+ * _depends_on: phải init sau vw_sale_gt_report.
+ */
+class SaleGTReportMV extends Model {
+    constructor(db){
+        super("mv_sale_gt_report", {
+            _mv_row_id: {pk: true, datatype: DATATYPES.INTEGER, label: "MV Row"},
+            customer: {datatype: DATATYPES.INTEGER, label: 'Khách hàng', relationship: {model: 'wh.customer'}},
+            support: {datatype: DATATYPES.INTEGER, label: 'Nhân viên', relationship: {model: 'res.party'}},
+            order_date: {datatype: DATATYPES.TIMESTAMPTZ, label: "Ngày tạo"},
+            order_code: {datatype: DATATYPES.STRING, label: "Mã đơn hàng"},
+            product_category: {datatype: DATATYPES.INTEGER, label: "Nhóm hàng", relationship: {model: 'product.category'}},
+            product_category_name: {datatype: DATATYPES.STRING, label: "Tên nhóm hàng"},
+            product: {datatype: DATATYPES.INTEGER, label: "Sản phẩm", relationship: {model: 'product'}},
+            product_code: {datatype: DATATYPES.STRING, label: "Mã sản phẩm"},
+            product_name: {datatype: DATATYPES.STRING, label: "Tên sản phẩm"},
+            product_unit: {datatype: DATATYPES.STRING, label: "ĐVT"},
+            product_items_per_box: {datatype: DATATYPES.INTEGER, label: "SL/thùng"},
+            product_issue_type: {datatype: DATATYPES.INTEGER, label: "Mã vụ việc"},
+            default_unit: {datatype: DATATYPES.INTEGER, label: "ĐVT mặc định", relationship: {model: 'res.unit'}},
+            price: {datatype: DATATYPES.FLOAT, label: "Giá"},
+            price_discounted: {datatype: DATATYPES.FLOAT, label: "Giá sau CK"},
+            status: {datatype: DATATYPES.INTEGER, label: "Trạng thái đơn"},
+            owner: {datatype: DATATYPES.INTEGER, relationship: {model: 'wh.storer'}, label: "Chủ hàng"},
+            vat: {datatype: DATATYPES.FLOAT, label: "VAT"},
+            qty_base: {datatype: DATATYPES.FLOAT, label: "Số lượng cơ bản"},
+            quantity: {datatype: DATATYPES.FLOAT, label: "Số lượng"},
+            ref_code: {datatype: DATATYPES.STRING, label: "Mã PX/Đơn trả"},
+            discount: {datatype: DATATYPES.FLOAT, label: "Giá trị CK"},
+            discount_rate: {datatype: DATATYPES.PERCENT, label: "Tỉ lệ CK"},
+            value_discounted: {datatype: DATATYPES.FLOAT, label: "Giá trị sau ck", sql: "price_discounted * quantity * (1 + vat/100)"},
+            value_no_vat: {datatype: DATATYPES.FLOAT, label: "Giá trị không VAT", sql: "price * quantity"},
+            value: {datatype: DATATYPES.FLOAT, label: "Giá trị có VAT", sql: "price * quantity * (1 + vat/100)"},
+            so_notes: {datatype: DATATYPES.STRING, label: "Ghi chú đơn hàng"},
+            sale_order_id: {datatype: DATATYPES.INTEGER, label: "ID đơn bán"},
+        }, db);
+        this.name = "sale.gt.report.mv";
+        this._depends_on = ['sale.gt.report'];
+    }
+
+    async _drop(){}
+
+    async init(){
+        // Drop tất cả phụ thuộc (btnet-dashboards view) — chúng sẽ tự recreate sau.
+        await this.pool.query(`DROP MATERIALIZED VIEW IF EXISTS ${this.tableName} CASCADE`);
+        await this.pool.query(`
+            CREATE MATERIALIZED VIEW ${this.tableName} AS
+            SELECT ROW_NUMBER() OVER () AS _mv_row_id, v.*
+            FROM vw_sale_gt_report v
+        `);
+        await this.pool.query(`CREATE UNIQUE INDEX ${this.tableName}_pk ON ${this.tableName}(_mv_row_id)`);
+        await this.pool.query(`CREATE INDEX ${this.tableName}_order_date ON ${this.tableName}(order_date)`);
+        await this.pool.query(`CREATE INDEX ${this.tableName}_customer_date ON ${this.tableName}(customer, order_date)`);
+        await this.pool.query(`CREATE INDEX ${this.tableName}_product ON ${this.tableName}(product)`);
+        await this.pool.query(`CREATE INDEX ${this.tableName}_owner ON ${this.tableName}(owner)`);
+        await this.pool.query(`CREATE INDEX ${this.tableName}_product_category ON ${this.tableName}(product_category)`);
+    }
+
+    async sync(){
+        // Nếu MV đã tồn tại, không tái tạo (tránh build lại toàn bộ data mỗi lần restart).
+        // Cần tái tạo cấu trúc → gọi init() thủ công hoặc DROP trực tiếp rồi restart.
+        const rs = await this.pool.query({
+            text: `SELECT 1 FROM pg_matviews WHERE matviewname = $1`,
+            values: [this.tableName],
+        });
+        if (rs.rows.length > 0) {
+            this.log.info({mv: this.tableName}, 'mv already exists, skip rebuild');
+            return;
+        }
+        return this.init();
+    }
+
+    async write(){}
+
+    /**
+     * Refresh materialized view — gọi từ scheduled task.
+     * CONCURRENTLY yêu cầu unique index (_mv_row_id_pk).
+     */
+    async refresh(){
+        const t0 = Date.now();
+        try {
+            await this.pool.query(`REFRESH MATERIALIZED VIEW CONCURRENTLY ${this.tableName}`);
+            this.log.info({ms: Date.now() - t0}, 'mv_sale_gt_report refreshed');
+        } catch (e) {
+            // Nếu concurrent refresh fail (VD: lock contention) → fallback non-concurrent.
+            this.log.warn({err: e.message}, 'concurrent refresh failed, fallback to non-concurrent');
+            await this.pool.query(`REFRESH MATERIALIZED VIEW ${this.tableName}`);
+        }
+    }
+
+    permissions(){
+        return {
+            read: auth.GT_REPORT.id,
+        };
+    }
+}
+
+module.exports = SaleGTReportMV;
