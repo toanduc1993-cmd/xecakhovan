@@ -14,6 +14,7 @@
 exports.shorthands = undefined;
 
 exports.up = (pgm) => {
+    pgm.sql(`ALTER TABLE wh_inventory ALTER COLUMN meta TYPE jsonb USING meta::jsonb`);
     pgm.addColumn('wh_inventory', {
         original_inv_id: {
             type: 'integer',
@@ -35,4 +36,5 @@ exports.up = (pgm) => {
 exports.down = (pgm) => {
     pgm.dropIndex('wh_inventory', null, { name: 'uq_wh_inventory_original_inv_id', ifExists: true });
     pgm.dropColumn('wh_inventory', 'original_inv_id', { ifExists: true });
+    pgm.sql(`ALTER TABLE wh_inventory ALTER COLUMN meta TYPE json USING meta::json`);
 };

@@ -30,7 +30,7 @@ class WhInventory extends Model {
             supplier: {datatype: DATATYPES.INTEGER, relationship: {model: 'product.supplier'}, label: 'Nhà cung cấp'},
             createdby: {datatype: DATATYPES.SHORT_STRING, label: 'Người lập', required: true},
             type: {datatype: DATATYPES.SMALLINT, required: true, label: 'Loại'},
-            meta: {datatype: DATATYPES.JSON, label: 'Meta'},
+            meta: {datatype: DATATYPES.JSONB, label: 'Meta'},
             // For type=14 RECEIVE counterparts of type=24 SHIP owner-transfers: source SHIP id.
             // UNIQUE index (where not null) enforces one-to-one at DB layer → idempotency safety net.
             original_inv_id: {datatype: DATATYPES.INTEGER, relationship: {model: 'wh.inventory'}, label: 'Phiếu gốc (đổi chủ hàng)'},
