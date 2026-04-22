@@ -222,7 +222,7 @@ function print_table(model, data) {
         for (let j = 0; j < model.columns.length; j++) {
             const col = model.columns[j];
             const col_name = typeof col === 'object' ? col.col : col;
-            const val = parseValue(row, col_name);
+            let val = parseValue(row, col_name);
             if (val == null || val === undefined || (typeof val === 'object' && !(val instanceof Date))) {
                 continue;
             }
