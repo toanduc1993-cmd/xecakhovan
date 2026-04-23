@@ -220,9 +220,7 @@ for (const r of rows) {
     });
 
     // ── rp.basic #6: Doanh thu theo nhóm thành viên × tháng ──────────────────
-    // Không hardcode filter code/name — để view tự xác định kênh (is_channel flag).
-    // View lọc sẵn các nhóm có description LIKE '%kênh%' hoặc các nhóm BTNET-*
-    // theo convention. Nếu cần đổi, sửa view btd.member.channel.monthly.
+    // btd.member.channel.monthly expose customer_group; filter 4 nhóm BTNET tại đây.
     const memberChannelId = await upsertBasic(Basic, BASIC_MEMBER_CHANNEL_NAME, {
         name: BASIC_MEMBER_CHANNEL_NAME,
         model: 'btd.member.channel.monthly',
@@ -235,12 +233,14 @@ for (const r of rows) {
             { col: 'revenue', as: 'revenue', func: 'sum', label: 'Doanh thu' },
         ],
         joins: [],
-        domains: [],
+        domains: [
+            ['customer_group', 'IN', [143, 144, 145, 146]],
+        ],
         group_label: GROUP_LABEL,
         display_index: 6,
         read_options: {},
         roles: [],
-        description: 'Doanh thu theo nhóm thành viên × tháng. Kênh lọc tại view btd.member.channel.monthly.',
+        description: 'Doanh thu theo nhóm thành viên × tháng, scope 4 nhóm BTNET (IDs hardcode).',
     });
 
     // ── Dashboard ────────────────────────────────────────────────────────────

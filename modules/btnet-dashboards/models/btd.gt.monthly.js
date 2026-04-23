@@ -2,24 +2,29 @@ const { Model, DATATYPES } = require('template-core').models;
 const auth = require('../auth');
 
 /**
- * View btd.gt.monthly — 1 row / tháng.
- * Pre-compute các metric tháng dùng cho Dashboard "Báo cáo nhóm 3":
+ * View btd.gt.monthly — 1 row / (tháng × customer_group).
+ *
+ * Expose customer_group (qua JOIN sale_customer_group_member) để dashboard/rp.basic
+ * filter theo nhóm KH. Lưu ý: 1 KH có thể thuộc nhiều nhóm → khi truy vấn không
+ * filter customer_group, doanh thu/số đơn sẽ bị đếm trùng theo số nhóm KH đó
+ * thuộc. Consumer phải filter customer_group (single hoặc IN) để tránh double-count.
+ *
+ * Metrics (tính cho KH thuộc nhóm đó):
  *   - active_buyers    : COUNT(DISTINCT customer) mua trong tháng
  *   - order_count      : COUNT(DISTINCT order_code) tháng
- *   - total_customers  : tổng số wh_customer (constant)
+ *   - total_customers  : tổng số thành viên của nhóm
  *   - buyer_ratio      : active_buyers / total_customers (%)
  *   - retention_rate   : % KH mua tháng trước quay lại mua tháng này
- *   - inactive_count   : KH không có đơn trong 2 tháng gần nhất (tính đến tháng này)
+ *   - inactive_count   : KH của nhóm không có đơn trong 2 tháng gần nhất
  *
- * Ghi chú: view là global (không breakdown theo owner/customer), nên dashboard
- * filter owner/customer/product_category KHÔNG áp dụng cho 3 visuals dùng view này.
- * `search()` đã loại các filter này để tránh lỗi "column does not exist".
+ * Dashboard filter owner/customer/product_category KHÔNG áp dụng → `search()` drop.
  */
 class BTDGTMonthly extends Model {
     constructor(db) {
         super('mv_btd_gt_monthly', {
             id:                  { pk: true, datatype: DATATYPES.INTEGER, label: 'ID' },
             month:               { datatype: DATATYPES.DATE, label: 'Tháng' },
+            customer_group:      { datatype: DATATYPES.INTEGER, label: 'Nhóm KH', relationship: { model: 'sale.customer.group' } },
             order_count:         { datatype: DATATYPES.INTEGER, label: 'Số đơn hàng' },
             active_buyers:       { datatype: DATATYPES.INTEGER, label: 'Số KH mua' },
             total_customers:     { datatype: DATATYPES.INTEGER, label: 'Tổng thành viên' },
@@ -38,6 +43,7 @@ class BTDGTMonthly extends Model {
             recency_gt30:        { datatype: DATATYPES.INTEGER, label: 'Recency > 30 ngày' },
         }, db);
         this.name = 'btd.gt.monthly';
+        this._depends_on = ['sale.gt.report.mv'];
     }
 
     async _drop() {}
@@ -55,127 +61,139 @@ class BTDGTMonthly extends Model {
         await this.pool.query(`DROP VIEW IF EXISTS ${this.tableName} CASCADE`);
         const text = `CREATE MATERIALIZED VIEW ${this.tableName} AS
         WITH
-        monthly_buyers AS (
+        gt_with_group AS (
             SELECT
                 DATE_TRUNC('month', gt.order_date AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS month,
-                gt.customer
+                gm.customer_group,
+                gt.customer,
+                gt.order_code,
+                gt.order_date,
+                gt.quantity,
+                gt.price_discounted,
+                gt.vat
             FROM mv_sale_gt_report gt
+            JOIN sale_customer_group_member gm ON gm.customer = gt.customer
             WHERE gt.order_date IS NOT NULL AND gt.customer IS NOT NULL
-            GROUP BY 1, 2
+        ),
+        monthly_buyers AS (
+            SELECT month, customer_group, customer
+            FROM gt_with_group
+            GROUP BY 1, 2, 3
         ),
         monthly_orders AS (
             SELECT
-                DATE_TRUNC('month', gt.order_date AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS month,
-                COUNT(DISTINCT gt.order_code)::int AS order_count,
-                COUNT(DISTINCT gt.customer)::int   AS active_buyers
-            FROM mv_sale_gt_report gt
-            WHERE gt.order_date IS NOT NULL
-            GROUP BY 1
+                month, customer_group,
+                COUNT(DISTINCT order_code)::int AS order_count,
+                COUNT(DISTINCT customer)::int   AS active_buyers
+            FROM gt_with_group
+            GROUP BY 1, 2
         ),
         retention AS (
             SELECT
                 curr.month,
+                curr.customer_group,
                 COUNT(DISTINCT prev.customer)::int AS prev_total,
                 COUNT(DISTINCT CASE WHEN cu.customer IS NOT NULL THEN prev.customer END)::int AS retained_buyers
             FROM monthly_buyers curr
             LEFT JOIN monthly_buyers prev
                 ON prev.month = (curr.month - INTERVAL '1 month')::date
+               AND prev.customer_group = curr.customer_group
             LEFT JOIN monthly_buyers cu
                 ON cu.month = curr.month
+               AND cu.customer_group = curr.customer_group
                AND cu.customer = prev.customer
-            GROUP BY curr.month
+            GROUP BY curr.month, curr.customer_group
+        ),
+        group_totals AS (
+            SELECT customer_group, COUNT(*)::int AS n
+            FROM sale_customer_group_member
+            GROUP BY customer_group
         ),
         inactive AS (
             SELECT
                 mo.month,
-                (SELECT COUNT(*)::int FROM wh_customer)
-                    - COUNT(DISTINCT mb.customer)::int AS inactive_count
+                mo.customer_group,
+                COALESCE(gt.n, 0) - COUNT(DISTINCT mb.customer)::int AS inactive_count
             FROM monthly_orders mo
+            LEFT JOIN group_totals gt ON gt.customer_group = mo.customer_group
             LEFT JOIN monthly_buyers mb
-                ON mb.month >= (mo.month - INTERVAL '2 months')::date
+                ON mb.customer_group = mo.customer_group
+               AND mb.month >= (mo.month - INTERVAL '2 months')::date
                AND mb.month <= mo.month
-            GROUP BY mo.month
+            GROUP BY mo.month, mo.customer_group, gt.n
         ),
         first_orders AS (
-            SELECT gt.customer, MIN(gt.order_date) AS first_order_at
+            SELECT gm.customer_group, gt.customer, MIN(gt.order_date) AS first_order_at
             FROM mv_sale_gt_report gt
+            JOIN sale_customer_group_member gm ON gm.customer = gt.customer
             WHERE gt.customer IS NOT NULL AND gt.order_date IS NOT NULL
-            GROUP BY gt.customer
+            GROUP BY gm.customer_group, gt.customer
         ),
         monthly_new_returning AS (
             SELECT
-                DATE_TRUNC('month', gt.order_date AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS month,
+                g.month,
+                g.customer_group,
                 COUNT(DISTINCT CASE
-                    WHEN DATE_TRUNC('month', fo.first_order_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
-                       = DATE_TRUNC('month', gt.order_date    AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
-                    THEN gt.customer END)::int AS new_customers,
+                    WHEN DATE_TRUNC('month', fo.first_order_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = g.month
+                    THEN g.customer END)::int AS new_customers,
                 COUNT(DISTINCT CASE
-                    WHEN DATE_TRUNC('month', fo.first_order_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
-                       < DATE_TRUNC('month', gt.order_date    AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
-                    THEN gt.customer END)::int AS returning_customers,
+                    WHEN DATE_TRUNC('month', fo.first_order_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date < g.month
+                    THEN g.customer END)::int AS returning_customers,
                 COALESCE(SUM(CASE
-                    WHEN DATE_TRUNC('month', fo.first_order_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
-                       = DATE_TRUNC('month', gt.order_date    AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
-                    THEN gt.quantity * gt.price_discounted * (1 + COALESCE(gt.vat,0) / 100)
+                    WHEN DATE_TRUNC('month', fo.first_order_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = g.month
+                    THEN g.quantity * g.price_discounted * (1 + COALESCE(g.vat,0) / 100)
                     ELSE 0 END), 0)::numeric AS new_revenue,
                 COALESCE(SUM(CASE
-                    WHEN DATE_TRUNC('month', fo.first_order_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
-                       < DATE_TRUNC('month', gt.order_date    AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
-                    THEN gt.quantity * gt.price_discounted * (1 + COALESCE(gt.vat,0) / 100)
+                    WHEN DATE_TRUNC('month', fo.first_order_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date < g.month
+                    THEN g.quantity * g.price_discounted * (1 + COALESCE(g.vat,0) / 100)
                     ELSE 0 END), 0)::numeric AS returning_revenue
-            FROM mv_sale_gt_report gt
-            JOIN first_orders fo ON fo.customer = gt.customer
-            WHERE gt.order_date IS NOT NULL AND gt.customer IS NOT NULL
-            GROUP BY 1
+            FROM gt_with_group g
+            JOIN first_orders fo ON fo.customer = g.customer AND fo.customer_group = g.customer_group
+            GROUP BY g.month, g.customer_group
         ),
         monthly_counts AS (
-            SELECT
-                DATE_TRUNC('month', gt.order_date AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS month,
-                gt.customer,
-                COUNT(DISTINCT gt.order_code)::int AS n_orders
-            FROM mv_sale_gt_report gt
-            WHERE gt.order_date IS NOT NULL AND gt.customer IS NOT NULL
-            GROUP BY 1, 2
+            SELECT month, customer_group, customer,
+                   COUNT(DISTINCT order_code)::int AS n_orders
+            FROM gt_with_group
+            GROUP BY 1, 2, 3
         ),
         frequency_segments AS (
             SELECT
-                month,
-                COUNT(CASE WHEN n_orders = 1          THEN 1 END)::int AS freq_1_order,
+                month, customer_group,
+                COUNT(CASE WHEN n_orders = 1           THEN 1 END)::int AS freq_1_order,
                 COUNT(CASE WHEN n_orders BETWEEN 2 AND 3 THEN 1 END)::int AS freq_2_3_orders,
-                COUNT(CASE WHEN n_orders >= 4         THEN 1 END)::int AS freq_4_plus_orders
+                COUNT(CASE WHEN n_orders >= 4          THEN 1 END)::int AS freq_4_plus_orders
             FROM monthly_counts
-            GROUP BY month
+            GROUP BY month, customer_group
         ),
         member_monthly_last AS (
             SELECT
-                DATE_TRUNC('month', gt.order_date AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS month,
-                (DATE_TRUNC('month', gt.order_date AT TIME ZONE 'Asia/Ho_Chi_Minh') + INTERVAL '1 month - 1 day')::date AS month_end,
-                gt.customer,
-                MAX(gt.order_date)::date AS last_order_date
-            FROM mv_sale_gt_report gt
-            WHERE gt.order_date IS NOT NULL AND gt.customer IS NOT NULL
-            GROUP BY 1, 2, 3
+                month,
+                customer_group,
+                (month + INTERVAL '1 month - 1 day')::date AS month_end,
+                customer,
+                MAX(order_date)::date AS last_order_date
+            FROM gt_with_group
+            GROUP BY 1, 2, 3, 4
         ),
         recency_segments AS (
             SELECT
-                month,
+                month, customer_group,
                 COUNT(CASE WHEN (month_end - last_order_date) < 7              THEN 1 END)::int AS recency_lt7,
                 COUNT(CASE WHEN (month_end - last_order_date) BETWEEN 7 AND 30 THEN 1 END)::int AS recency_7_30,
                 COUNT(CASE WHEN (month_end - last_order_date) > 30             THEN 1 END)::int AS recency_gt30
             FROM member_monthly_last
-            GROUP BY month
-        ),
-        totals AS (
-            SELECT COUNT(*)::int AS n FROM wh_customer
+            GROUP BY month, customer_group
         )
         SELECT
-            ROW_NUMBER() OVER (ORDER BY mo.month) AS id,
+            ROW_NUMBER() OVER (ORDER BY mo.month, mo.customer_group) AS id,
             mo.month,
+            mo.customer_group,
             mo.order_count,
             mo.active_buyers,
-            t.n AS total_customers,
-            CASE WHEN t.n > 0
-                 THEN ROUND(mo.active_buyers::numeric / t.n * 100, 3)
+            COALESCE(gtot.n, 0) AS total_customers,
+            CASE WHEN COALESCE(gtot.n, 0) > 0
+                 THEN ROUND(mo.active_buyers::numeric / gtot.n * 100, 3)
                  ELSE 0 END AS buyer_ratio,
             CASE WHEN COALESCE(r.prev_total, 0) > 0
                  THEN ROUND(r.retained_buyers::numeric / r.prev_total * 100, 1)
@@ -192,16 +210,17 @@ class BTDGTMonthly extends Model {
             COALESCE(rs.recency_7_30, 0)        AS recency_7_30,
             COALESCE(rs.recency_gt30, 0)        AS recency_gt30
         FROM monthly_orders mo
-        CROSS JOIN totals t
-        LEFT JOIN retention r             ON r.month  = mo.month
-        LEFT JOIN inactive  i             ON i.month  = mo.month
-        LEFT JOIN monthly_new_returning nr ON nr.month = mo.month
-        LEFT JOIN frequency_segments fs   ON fs.month = mo.month
-        LEFT JOIN recency_segments   rs   ON rs.month = mo.month
+        LEFT JOIN group_totals gtot       ON gtot.customer_group = mo.customer_group
+        LEFT JOIN retention r             ON r.month  = mo.month  AND r.customer_group  = mo.customer_group
+        LEFT JOIN inactive  i             ON i.month  = mo.month  AND i.customer_group  = mo.customer_group
+        LEFT JOIN monthly_new_returning nr ON nr.month = mo.month AND nr.customer_group = mo.customer_group
+        LEFT JOIN frequency_segments fs   ON fs.month = mo.month  AND fs.customer_group = mo.customer_group
+        LEFT JOIN recency_segments   rs   ON rs.month = mo.month  AND rs.customer_group = mo.customer_group
         `;
         await this.pool.query(text);
         await this.pool.query(`CREATE UNIQUE INDEX ${this.tableName}_pk ON ${this.tableName}(id)`);
         await this.pool.query(`CREATE INDEX ${this.tableName}_month ON ${this.tableName}(month)`);
+        await this.pool.query(`CREATE INDEX ${this.tableName}_customer_group ON ${this.tableName}(customer_group)`);
     }
 
     async sync() {

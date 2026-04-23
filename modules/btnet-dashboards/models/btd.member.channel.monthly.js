@@ -2,13 +2,13 @@ const { Model, DATATYPES } = require('template-core').models;
 const auth = require('../auth');
 
 /**
- * View btd.member.channel.monthly — 1 row / (tháng × customer_group).
+ * View btd.member.channel.monthly — 1 row / (tháng × customer × customer_group).
  *
- * Join vw_sale_gt_report với sale_customer_group_member để biết KH thuộc nhóm nào,
- * group theo tháng × customer_group.
+ * Join vw_sale_gt_report với sale_customer_group_member để expose customer_group.
+ * Lưu ý: 1 KH có thể thuộc nhiều nhóm → revenue sẽ đếm trùng theo số nhóm KH đó
+ * thuộc. Consumer filter customer_group (single / IN) để chọn nhóm cần xem.
  *
- * Dashboard "Toàn kênh" lọc nhóm kênh bằng domain `group_code LIKE 'BTNET-%'` (đặt
- * trong rp.basic.domains) để hiển thị 4 kênh: Key Account / Shop / Sỉ lớn / Sỉ nhỏ.
+ * Dashboard "Toàn kênh" filter nhóm kênh BTNET bằng domain trong rp.basic.
  */
 class BTDMemberChannelMonthly extends Model {
     constructor(db) {
@@ -23,33 +23,15 @@ class BTDMemberChannelMonthly extends Model {
             revenue:      { datatype: DATATYPES.DECIMAL, label: 'Doanh thu' },
         }, db);
         this.name = 'btd.member.channel.monthly';
+        this._depends_on = ['sale.gt.report.mv'];
     }
 
     async _drop() {}
 
     async init() {
-        // Ưu tiên channel = nhóm có name hoặc code LIKE 'BTNET%' / 'KÊNH%' /
-        // flag meta.is_channel = true. Nếu không có nhóm nào match → lấy toàn
-        // bộ group đã được gắn với KH trong sale (tránh chart trống).
         await this.pool.query(`DROP MATERIALIZED VIEW IF EXISTS ${this.tableName} CASCADE`);
         await this.pool.query(`DROP VIEW IF EXISTS ${this.tableName} CASCADE`);
         const text = `CREATE MATERIALIZED VIEW ${this.tableName} AS
-        WITH channel_groups AS (
-            SELECT g.id, g.code, g.name
-            FROM sale_customer_group g
-            WHERE
-                g.name ILIKE 'BTNET%'
-                OR g.name ILIKE '%kênh%'
-                OR g.code ILIKE 'BTNET%'
-                OR g.code ILIKE 'CH-%'
-        ),
-        effective_groups AS (
-            SELECT id, code, name FROM channel_groups
-            UNION
-            SELECT id, code, name
-            FROM sale_customer_group
-            WHERE NOT EXISTS (SELECT 1 FROM channel_groups)
-        )
         SELECT
             ROW_NUMBER() OVER (ORDER BY month, customer_group) AS id,
             month,
@@ -70,7 +52,7 @@ class BTDMemberChannelMonthly extends Model {
                 SUM(gt.price_discounted * gt.quantity * (1 + COALESCE(gt.vat, 0) / 100))::numeric AS revenue
             FROM mv_sale_gt_report gt
             JOIN sale_customer_group_member gm ON gm.customer = gt.customer
-            JOIN effective_groups g ON g.id = gm.customer_group
+            JOIN sale_customer_group g ON g.id = gm.customer_group
             WHERE gt.order_date IS NOT NULL
             GROUP BY 1, 2, 3, 4, 5, 6
         ) s

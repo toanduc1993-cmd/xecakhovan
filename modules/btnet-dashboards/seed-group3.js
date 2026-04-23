@@ -421,6 +421,9 @@ for (const v of Object.values(merged)) rows.push(v);
 
     // 12. Tần suất đặt hàng — Số KH mua theo tuần (line chart)
     //      dùng chung với visual 13 "Số thành viên mua" — thêm order_count (số đơn hàng).
+    //      Giới hạn KH thuộc 4 nhóm BTNET qua filter gm.customer_group IN [...].
+    //      Lưu ý: 1 KH thuộc nhiều nhóm → count_distinct(customer) vẫn đúng,
+    //      nhưng count_distinct(order_code) bị duplicate per group → tạm chấp nhận.
     const weeklyBuyersId = await upsertBasic(Basic, BASIC_WEEKLY_BUYERS_NAME, {
         name: BASIC_WEEKLY_BUYERS_NAME,
         model: 'sale.gt.report.mv',
@@ -432,48 +435,72 @@ for (const v of Object.values(merged)) rows.push(v);
             { col: 'customer', as: 'buyers', func: 'count_distinct', label: 'Số KH mua' },
             { col: 'order_code', as: 'order_count', func: 'count_distinct', label: 'Số lượng đơn hàng' },
         ],
-        joins: [],
-        domains: [],
+        joins: [
+            { to: 'sale.customer.group.member', as: 'gm', by: 'customer', column: 'customer' },
+        ],
+        domains: [
+            ['gm.customer_group', 'IN', [143, 144, 145, 146]],
+        ],
         group_label: GROUP_LABEL,
         display_index: 7,
         read_options: {},
         roles: [],
-        description: 'Theo tuần: số KH mua (count distinct customer) + số đơn (count distinct order_code).',
+        description: 'Theo tuần: số KH mua + số đơn, giới hạn KH thuộc 4 nhóm BTNET (IDs hardcode).',
     });
 
     // 13-16. rp.basic dùng btd.gt.monthly cho 3 visual cuối
+    // Scope 4 nhóm BTNET ở tầng rp.basic (btd.gt.monthly expose customer_group).
+    // Aggregate SUM qua 4 nhóm; ratio (buyer_ratio / retention_rate) recompute
+    // client-side trong script từ các counts đã SUM để tránh trung bình lệch.
+    // Lưu ý: 1 KH trong 2 nhóm BTNET → đếm trùng trong active_buyers / order_count.
+    const MONTHLY_KPI_SCRIPT = `
+for (const r of rows) {
+    r.active_buyers       = Number(r.active_buyers) || 0;
+    r.total_customers     = Number(r.total_customers) || 0;
+    r.new_customers       = Number(r.new_customers) || 0;
+    r.returning_customers = Number(r.returning_customers) || 0;
+    r.buyer_ratio = r.total_customers > 0
+        ? +(r.active_buyers / r.total_customers * 100).toFixed(3) : 0;
+    const prev_total = r.new_customers + r.returning_customers;
+    r.retention_rate = prev_total > 0
+        ? +(r.returning_customers / prev_total * 100).toFixed(1) : 0;
+}
+`.trim();
     const monthlyKpiId = await upsertBasic(Basic, BASIC_MONTHLY_KPI_NAME, {
         name: BASIC_MONTHLY_KPI_NAME,
         model: 'btd.gt.monthly',
         orderby: 'month, asc',
-        groupby: '',
+        groupby: 'month',
         timestamp: 'month',
         fields: [
             { col: 'month',               as: 'month',               label: 'Tháng' },
-            { col: 'active_buyers',       as: 'active_buyers',       label: 'Số KH mua' },
-            { col: 'total_customers',     as: 'total_customers',     label: 'Tổng thành viên' },
-            { col: 'buyer_ratio',         as: 'buyer_ratio',         label: 'Tỷ lệ KH mua (%)' },
-            { col: 'retention_rate',      as: 'retention_rate',      label: 'Tỷ lệ mua lại (%)' },
-            { col: 'inactive_count',      as: 'inactive_count',      label: 'KH không PS doanh thu' },
-            { col: 'order_count',         as: 'order_count',         label: 'Số đơn' },
-            { col: 'new_customers',       as: 'new_customers',       label: 'KH mới' },
-            { col: 'returning_customers', as: 'returning_customers', label: 'KH cũ' },
-            { col: 'new_revenue',         as: 'new_revenue',         label: 'DT KH mới' },
-            { col: 'returning_revenue',   as: 'returning_revenue',   label: 'DT KH cũ' },
-            { col: 'freq_1_order',        as: 'freq_1_order',        label: 'KH có 1 đơn' },
-            { col: 'freq_2_3_orders',     as: 'freq_2_3_orders',     label: 'KH có 2-3 đơn' },
-            { col: 'freq_4_plus_orders',  as: 'freq_4_plus_orders',  label: 'KH có 4+ đơn' },
-            { col: 'recency_lt7',         as: 'recency_lt7',         label: 'Recency < 7 ngày' },
-            { col: 'recency_7_30',        as: 'recency_7_30',        label: 'Recency 7-30 ngày' },
-            { col: 'recency_gt30',        as: 'recency_gt30',        label: 'Recency > 30 ngày' },
+            { col: 'active_buyers',       as: 'active_buyers',       func: 'sum', label: 'Số KH mua' },
+            { col: 'total_customers',     as: 'total_customers',     func: 'sum', label: 'Tổng thành viên' },
+            { col: 'buyer_ratio',         as: 'buyer_ratio',         computed: true, label: 'Tỷ lệ KH mua (%)' },
+            { col: 'retention_rate',      as: 'retention_rate',      computed: true, label: 'Tỷ lệ mua lại (%)' },
+            { col: 'inactive_count',      as: 'inactive_count',      func: 'sum', label: 'KH không PS doanh thu' },
+            { col: 'order_count',         as: 'order_count',         func: 'sum', label: 'Số đơn' },
+            { col: 'new_customers',       as: 'new_customers',       func: 'sum', label: 'KH mới' },
+            { col: 'returning_customers', as: 'returning_customers', func: 'sum', label: 'KH cũ' },
+            { col: 'new_revenue',         as: 'new_revenue',         func: 'sum', label: 'DT KH mới' },
+            { col: 'returning_revenue',   as: 'returning_revenue',   func: 'sum', label: 'DT KH cũ' },
+            { col: 'freq_1_order',        as: 'freq_1_order',        func: 'sum', label: 'KH có 1 đơn' },
+            { col: 'freq_2_3_orders',     as: 'freq_2_3_orders',     func: 'sum', label: 'KH có 2-3 đơn' },
+            { col: 'freq_4_plus_orders',  as: 'freq_4_plus_orders',  func: 'sum', label: 'KH có 4+ đơn' },
+            { col: 'recency_lt7',         as: 'recency_lt7',         func: 'sum', label: 'Recency < 7 ngày' },
+            { col: 'recency_7_30',        as: 'recency_7_30',        func: 'sum', label: 'Recency 7-30 ngày' },
+            { col: 'recency_gt30',        as: 'recency_gt30',        func: 'sum', label: 'Recency > 30 ngày' },
         ],
         joins: [],
-        domains: [],
+        domains: [
+            ['customer_group', 'IN', [143, 144, 145, 146]],
+        ],
         group_label: GROUP_LABEL,
         display_index: 8,
         read_options: {},
         roles: [],
-        description: 'KPI tháng tổng hợp (global) — dùng cho customer-ratio / inactive / retention.',
+        script: MONTHLY_KPI_SCRIPT,
+        description: 'KPI tháng — SUM qua 4 nhóm BTNET. Ratio recompute client-side từ counts SUMmed.',
     });
 
     if (!categoryMonthlyId || !productDetailId || !productMonthlyId || !weeklyBuyersId || !monthlyKpiId) return;
