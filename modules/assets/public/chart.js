@@ -1127,7 +1127,6 @@ Vue.component('chart-line', {
                 const opts = {
                     chart: chartOpts,
                     stroke: { curve: cfg.curve || 'smooth', width: isArea ? 2 : 2 },
-                    fill: isArea ? { type: 'gradient', gradient: { shadeIntensity: 0.5, opacityFrom: 0.55, opacityTo: 0.15 } } : undefined,
                     markers: { size: isArea ? 0 : 4, strokeWidth: 2, hover: { size: 6 } },
                     xaxis,
                     yaxis: {
@@ -1151,6 +1150,7 @@ Vue.component('chart-line', {
                     },
                     series,
                 };
+                if (isArea) opts.fill = { type: 'gradient', gradient: { shadeIntensity: 0.5, opacityFrom: 0.55, opacityTo: 0.15 } };
                 if (Array.isArray(cfg.colors) && cfg.colors.length) opts.colors = cfg.colors;
                 if (this.chart) { try { this.chart.destroy(); } catch (e) {} this.chart = null; }
                 this.chart = new ApexCharts(this.$refs.chart, opts);
