@@ -512,7 +512,7 @@ rows.push({ repurchase_buyers: repurchase });
                 height: 360,
                 timefill_unit: 'month',
                 columnWidth: '55%',
-                line_axis: { unit: 'percent', min: 0, max: 20 },
+                line_axis: { unit: 'percent', min: 0, max: 100 },
                 data: [
                     { report: g3MonthlyKpiId, x: 'month', y: 'active_buyers', label: 'KH có đơn', type: 'column' },
                     { report: g3MonthlyKpiId, x: 'month', y: 'buyer_ratio',   label: 'Tỷ lệ %',    type: 'line' },

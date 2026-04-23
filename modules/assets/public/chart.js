@@ -1876,10 +1876,16 @@ Vue.component('chart-scatter', {
                     markers: { size: this.config.marker_size || (isBubble ? 0 : 5), strokeWidth: 0, fillOpacity: 0.7 },
                     legend: { position: 'bottom', horizontalAlign: 'center', show: series.length > 1 },
                     grid: { borderColor: '#f1f1f1', strokeDashArray: 3 },
-                    plotOptions: isBubble ? { bubble: { minBubbleRadius: 8, maxBubbleRadius: (this.config.max_bubble_radius || 60) } } : undefined,
-                    dataLabels: this.config.show_labels ? {
+                    tooltip: {
+                        shared: false, intersect: true,
+                        x: { formatter: (v) => (xaxisCfg.format === 'money' ? money(v) : Math.round(v)) + (xaxisCfg.suffix || '') },
+                        y: { formatter: (v) => (yaxisCfg.format === 'money' ? money(v) : v.toLocaleString()) + (yaxisCfg.suffix || '') },
+                    },
+                };
+                if (isBubble) opts.plotOptions = { bubble: { minBubbleRadius: 8, maxBubbleRadius: (this.config.max_bubble_radius || 60) } };
+                if (this.config.show_labels) {
+                    opts.dataLabels = {
                         enabled: true,
-                        // Chỉ show label ở point có z (volume) lớn nhất của mỗi series → tránh label chồng.
                         formatter: (_, meta) => {
                             const s = series[meta.seriesIndex];
                             if (!s || !s.data || !s.data.length) return '';
@@ -1894,13 +1900,8 @@ Vue.component('chart-scatter', {
                         style: { fontSize: '10px', fontWeight: 500, colors: ['#555'] },
                         background: { enabled: false },
                         offsetY: -15,
-                    } : undefined,
-                    tooltip: {
-                        shared: false, intersect: true,
-                        x: { formatter: (v) => (xaxisCfg.format === 'money' ? money(v) : Math.round(v)) + (xaxisCfg.suffix || '') },
-                        y: { formatter: (v) => (yaxisCfg.format === 'money' ? money(v) : v.toLocaleString()) + (yaxisCfg.suffix || '') },
-                    },
-                };
+                    };
+                }
                 if (Array.isArray(this.config.colors) && this.config.colors.length) opts.colors = this.config.colors;
                 if (this.chart) { try { this.chart.destroy(); } catch (e) {} this.chart = null; }
                 this.chart = new ApexCharts(this.$refs.chart, opts);
