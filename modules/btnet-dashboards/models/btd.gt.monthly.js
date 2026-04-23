@@ -25,6 +25,7 @@ class BTDGTMonthly extends Model {
             id:                  { pk: true, datatype: DATATYPES.INTEGER, label: 'ID' },
             month:               { datatype: DATATYPES.DATE, label: 'Tháng' },
             customer_group:      { datatype: DATATYPES.INTEGER, label: 'Nhóm KH', relationship: { model: 'sale.customer.group' } },
+            owner:               { datatype: DATATYPES.INTEGER, label: 'Chủ hàng', relationship: { model: 'wh.storer' } },
             order_count:         { datatype: DATATYPES.INTEGER, label: 'Số đơn hàng' },
             active_buyers:       { datatype: DATATYPES.INTEGER, label: 'Số KH mua' },
             total_customers:     { datatype: DATATYPES.INTEGER, label: 'Tổng thành viên' },
@@ -54,7 +55,7 @@ class BTDGTMonthly extends Model {
     async _drop() {}
 
     async search(domains, options) {
-        const ignored = new Set(['owner', 'customer', 'product_category']);
+        const ignored = new Set(['customer', 'product_category']);
         const filtered = (domains || []).filter(
             d => !Array.isArray(d) || !ignored.has(d[0]) && !ignored.has(String(d[0]).replace('mv_btd_gt_monthly.', ''))
         );
@@ -70,6 +71,7 @@ class BTDGTMonthly extends Model {
             SELECT
                 DATE_TRUNC('month', gt.order_date AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS month,
                 gm.customer_group,
+                gt.owner,
                 gt.customer,
                 gt.order_code,
                 gt.order_date,
@@ -81,63 +83,71 @@ class BTDGTMonthly extends Model {
             WHERE gt.order_date IS NOT NULL AND gt.customer IS NOT NULL
         ),
         monthly_buyers AS (
-            SELECT month, customer_group, customer
+            SELECT month, customer_group, owner, customer
             FROM gt_with_group
-            GROUP BY 1, 2, 3
+            GROUP BY 1, 2, 3, 4
         ),
         monthly_orders AS (
             SELECT
-                month, customer_group,
+                month, customer_group, owner,
                 COUNT(DISTINCT order_code)::int AS order_count,
                 COUNT(DISTINCT customer)::int   AS active_buyers
             FROM gt_with_group
-            GROUP BY 1, 2
+            GROUP BY 1, 2, 3
         ),
         retention AS (
             SELECT
                 curr.month,
                 curr.customer_group,
+                curr.owner,
                 COUNT(DISTINCT prev.customer)::int AS prev_total,
                 COUNT(DISTINCT CASE WHEN cu.customer IS NOT NULL THEN prev.customer END)::int AS retained_buyers
             FROM monthly_buyers curr
             LEFT JOIN monthly_buyers prev
                 ON prev.month = (curr.month - INTERVAL '1 month')::date
                AND prev.customer_group = curr.customer_group
+               AND prev.owner IS NOT DISTINCT FROM curr.owner
             LEFT JOIN monthly_buyers cu
                 ON cu.month = curr.month
                AND cu.customer_group = curr.customer_group
+               AND cu.owner IS NOT DISTINCT FROM curr.owner
                AND cu.customer = prev.customer
-            GROUP BY curr.month, curr.customer_group
+            GROUP BY curr.month, curr.customer_group, curr.owner
         ),
-        group_totals AS (
-            SELECT customer_group, COUNT(*)::int AS n
-            FROM sale_customer_group_member
-            GROUP BY customer_group
+        owner_group_customers AS (
+            SELECT customer_group, owner, COUNT(DISTINCT customer)::int AS n
+            FROM gt_with_group
+            GROUP BY 1, 2
         ),
         inactive AS (
             SELECT
                 mo.month,
                 mo.customer_group,
+                mo.owner,
                 COALESCE(gt.n, 0) - COUNT(DISTINCT mb.customer)::int AS inactive_count
             FROM monthly_orders mo
-            LEFT JOIN group_totals gt ON gt.customer_group = mo.customer_group
+            LEFT JOIN owner_group_customers gt
+                ON gt.customer_group = mo.customer_group
+               AND gt.owner IS NOT DISTINCT FROM mo.owner
             LEFT JOIN monthly_buyers mb
                 ON mb.customer_group = mo.customer_group
+               AND mb.owner IS NOT DISTINCT FROM mo.owner
                AND mb.month >= (mo.month - INTERVAL '2 months')::date
                AND mb.month <= mo.month
-            GROUP BY mo.month, mo.customer_group, gt.n
+            GROUP BY mo.month, mo.customer_group, mo.owner, gt.n
         ),
         first_orders AS (
-            SELECT gm.customer_group, gt.customer, MIN(gt.order_date) AS first_order_at
+            SELECT gm.customer_group, gt.owner, gt.customer, MIN(gt.order_date) AS first_order_at
             FROM mv_sale_gt_report gt
             JOIN sale_customer_group_member gm ON gm.customer = gt.customer
             WHERE gt.customer IS NOT NULL AND gt.order_date IS NOT NULL
-            GROUP BY gm.customer_group, gt.customer
+            GROUP BY gm.customer_group, gt.owner, gt.customer
         ),
         monthly_new_returning AS (
             SELECT
                 g.month,
                 g.customer_group,
+                g.owner,
                 COUNT(DISTINCT CASE
                     WHEN DATE_TRUNC('month', fo.first_order_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date = g.month
                     THEN g.customer END)::int AS new_customers,
@@ -153,18 +163,21 @@ class BTDGTMonthly extends Model {
                     THEN g.quantity * g.price_discounted * (1 + COALESCE(g.vat,0) / 100)
                     ELSE 0 END), 0)::numeric AS returning_revenue
             FROM gt_with_group g
-            JOIN first_orders fo ON fo.customer = g.customer AND fo.customer_group = g.customer_group
-            GROUP BY g.month, g.customer_group
+            JOIN first_orders fo
+                ON fo.customer = g.customer
+               AND fo.customer_group = g.customer_group
+               AND fo.owner IS NOT DISTINCT FROM g.owner
+            GROUP BY g.month, g.customer_group, g.owner
         ),
         monthly_counts AS (
-            SELECT month, customer_group, customer,
+            SELECT month, customer_group, owner, customer,
                    COUNT(DISTINCT order_code)::int AS n_orders
             FROM gt_with_group
-            GROUP BY 1, 2, 3
+            GROUP BY 1, 2, 3, 4
         ),
         frequency_segments AS (
             SELECT
-                month, customer_group,
+                month, customer_group, owner,
                 COUNT(CASE WHEN n_orders = 1           THEN 1 END)::int AS freq_1_order,
                 COUNT(CASE WHEN n_orders BETWEEN 2 AND 3 THEN 1 END)::int AS freq_2_3_orders,
                 COUNT(CASE WHEN n_orders >= 4          THEN 1 END)::int AS freq_4_plus_orders,
@@ -174,31 +187,33 @@ class BTDGTMonthly extends Model {
                 COUNT(CASE WHEN n_orders = 4           THEN 1 END)::int AS freq_4,
                 COUNT(CASE WHEN n_orders >= 5          THEN 1 END)::int AS freq_5plus
             FROM monthly_counts
-            GROUP BY month, customer_group
+            GROUP BY month, customer_group, owner
         ),
         member_monthly_last AS (
             SELECT
                 month,
                 customer_group,
+                owner,
                 (month + INTERVAL '1 month - 1 day')::date AS month_end,
                 customer,
                 MAX(order_date)::date AS last_order_date
             FROM gt_with_group
-            GROUP BY 1, 2, 3, 4
+            GROUP BY 1, 2, 3, 4, 5
         ),
         recency_segments AS (
             SELECT
-                month, customer_group,
+                month, customer_group, owner,
                 COUNT(CASE WHEN (month_end - last_order_date) < 7              THEN 1 END)::int AS recency_lt7,
                 COUNT(CASE WHEN (month_end - last_order_date) BETWEEN 7 AND 30 THEN 1 END)::int AS recency_7_30,
                 COUNT(CASE WHEN (month_end - last_order_date) > 30             THEN 1 END)::int AS recency_gt30
             FROM member_monthly_last
-            GROUP BY month, customer_group
+            GROUP BY month, customer_group, owner
         )
         SELECT
-            ROW_NUMBER() OVER (ORDER BY mo.month, mo.customer_group) AS id,
+            ROW_NUMBER() OVER (ORDER BY mo.month, mo.customer_group, mo.owner) AS id,
             mo.month,
             mo.customer_group,
+            mo.owner,
             mo.order_count,
             mo.active_buyers,
             COALESCE(gtot.n, 0) AS total_customers,
@@ -225,17 +240,35 @@ class BTDGTMonthly extends Model {
             COALESCE(rs.recency_7_30, 0)        AS recency_7_30,
             COALESCE(rs.recency_gt30, 0)        AS recency_gt30
         FROM monthly_orders mo
-        LEFT JOIN group_totals gtot       ON gtot.customer_group = mo.customer_group
-        LEFT JOIN retention r             ON r.month  = mo.month  AND r.customer_group  = mo.customer_group
-        LEFT JOIN inactive  i             ON i.month  = mo.month  AND i.customer_group  = mo.customer_group
-        LEFT JOIN monthly_new_returning nr ON nr.month = mo.month AND nr.customer_group = mo.customer_group
-        LEFT JOIN frequency_segments fs   ON fs.month = mo.month  AND fs.customer_group = mo.customer_group
-        LEFT JOIN recency_segments   rs   ON rs.month = mo.month  AND rs.customer_group = mo.customer_group
+        LEFT JOIN owner_group_customers gtot
+            ON gtot.customer_group = mo.customer_group
+           AND gtot.owner IS NOT DISTINCT FROM mo.owner
+        LEFT JOIN retention r
+            ON r.month = mo.month
+           AND r.customer_group = mo.customer_group
+           AND r.owner IS NOT DISTINCT FROM mo.owner
+        LEFT JOIN inactive i
+            ON i.month = mo.month
+           AND i.customer_group = mo.customer_group
+           AND i.owner IS NOT DISTINCT FROM mo.owner
+        LEFT JOIN monthly_new_returning nr
+            ON nr.month = mo.month
+           AND nr.customer_group = mo.customer_group
+           AND nr.owner IS NOT DISTINCT FROM mo.owner
+        LEFT JOIN frequency_segments fs
+            ON fs.month = mo.month
+           AND fs.customer_group = mo.customer_group
+           AND fs.owner IS NOT DISTINCT FROM mo.owner
+        LEFT JOIN recency_segments rs
+            ON rs.month = mo.month
+           AND rs.customer_group = mo.customer_group
+           AND rs.owner IS NOT DISTINCT FROM mo.owner
         `;
         await this.pool.query(text);
         await this.pool.query(`CREATE UNIQUE INDEX ${this.tableName}_pk ON ${this.tableName}(id)`);
         await this.pool.query(`CREATE INDEX ${this.tableName}_month ON ${this.tableName}(month)`);
         await this.pool.query(`CREATE INDEX ${this.tableName}_customer_group ON ${this.tableName}(customer_group)`);
+        await this.pool.query(`CREATE INDEX ${this.tableName}_owner ON ${this.tableName}(owner)`);
     }
 
     async sync() {
@@ -250,7 +283,7 @@ class BTDGTMonthly extends Model {
             values: [this.tableName],
         });
         const have = new Set(cols.rows.map(r => r.column_name));
-        const required = ['freq_1', 'freq_2', 'freq_3', 'freq_4', 'freq_5plus'];
+        const required = ['freq_1', 'freq_2', 'freq_3', 'freq_4', 'freq_5plus', 'owner'];
         if (required.some(c => !have.has(c))) {
             this.log.info({ mv: this.tableName }, 'schema drift detected, rebuilding MV');
             return this.init();
