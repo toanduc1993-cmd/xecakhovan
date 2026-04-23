@@ -1193,15 +1193,29 @@ Vue.component('chart-combo', {
                     const n = parseFloat(v);
                     return isNaN(n) ? '' : n.toFixed(0) + '%';
                 };
-                const yaxes = series.map((s, i) => ({
-                    seriesName: s.name,
-                    opposite: s.type === 'line',
-                    show: i === 0 || s.type === 'line',
-                    labels: { formatter: s.type === 'line' ? pctFmt : money },
-                    title: { text: s.type === 'line' ? '%' : '' },
-                    min: s.type === 'line' ? 0 : undefined,
-                    max: s.type === 'line' ? 100 : undefined,
-                }));
+                // Columns share 1 trục (money) để bar cùng tỉ lệ; line series lấy trục
+                // đối diện scale 0-100%. `seriesName` array route nhiều series vào cùng
+                // 1 yaxis — tránh per-series auto-scale gây bar nhìn lệch (785 với max
+                // ~870 trông gần bằng 1700 với max ~1700).
+                const columnNames = series.filter(s => s.type !== 'line').map(s => s.name);
+                const lineNames   = series.filter(s => s.type === 'line').map(s => s.name);
+                const yaxes = [];
+                if (columnNames.length) {
+                    yaxes.push({
+                        seriesName: columnNames,
+                        labels: { formatter: money },
+                        min: 0,
+                    });
+                }
+                if (lineNames.length) {
+                    yaxes.push({
+                        seriesName: lineNames,
+                        opposite: true,
+                        labels: { formatter: pctFmt },
+                        title: { text: '%' },
+                        min: 0, max: 100,
+                    });
+                }
                 const opts = {
                     chart: chartOpts,
                     series,
