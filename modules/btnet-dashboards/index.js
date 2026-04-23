@@ -24,14 +24,9 @@ const root = {
 root.install = async function(db){
     const log = db.app.logger;
     try {
-        await require('./seed-group3')(db);
+        //await require('./seed-group3')(db);
     } catch (e) {
         log.error({err: e && e.message, stack: e && e.stack}, 'btnet-dashboards seed-group3 failed');
-    }
-    try {
-        await require('./seed-toan-kenh')(db);
-    } catch (e) {
-        log.error({err: e && e.message, stack: e && e.stack}, 'btnet-dashboards seed-toan-kenh failed');
     }
 };
 

@@ -596,20 +596,21 @@ for (const r of rows) {
     });
 
     // 14. Khách hàng / Thành viên (monthly) — buyer_ratio + active_buyers + total_customers
+    //     Combo: counts dưới dạng column (trục trái), tỷ lệ là line (trục phải 0-100%).
     await upsertVisual(Visual, dashboardId, 14, {
         name: 'Khách hàng / Thành viên',
         dashboard: dashboardId,
         ordering: 14,
         size: 'col-md-6',
-        type: 'chart-line',
+        type: 'chart-combo',
         options: {
             height: 360,
             timefill_unit: 'month',
-            curve: 'smooth',
+            columnWidth: '55%',
             data: [
-                { report: monthlyKpiId, x: 'month', y: 'buyer_ratio',     label: 'Tỷ lệ KH Mua/Thành Viên' },
-                { report: monthlyKpiId, x: 'month', y: 'active_buyers',   label: 'Số KH mua' },
-                { report: monthlyKpiId, x: 'month', y: 'total_customers', label: 'Tổng thành viên' },
+                { report: monthlyKpiId, x: 'month', y: 'active_buyers',   label: 'Số KH mua',            type: 'column' },
+                { report: monthlyKpiId, x: 'month', y: 'total_customers', label: 'Tổng thành viên',      type: 'column' },
+                { report: monthlyKpiId, x: 'month', y: 'buyer_ratio',     label: 'Tỷ lệ KH Mua/Thành Viên', type: 'line' },
             ],
         },
     });
