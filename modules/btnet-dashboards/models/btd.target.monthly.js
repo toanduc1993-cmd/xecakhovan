@@ -10,8 +10,10 @@ const auth = require('../auth');
  *   (để handle trường hợp chỉ tiêu kéo dài nhiều tháng). Nếu chỉ tiêu chỉ 1 tháng
  *   thì tháng đó lĩnh đủ số amount.
  *
- * Dashboard "Toàn kênh" filter owner/customer KHÔNG áp dụng cho view này
- * (chỉ tiêu là tổng BTNET, actual là tổng doanh thu). `search()` drop các filter đó.
+ * Filter owner/customer/product_category:
+ *   - bt_target không có owner/customer/product_category → target_amount luôn là tổng BTNET.
+ *   - actual_revenue tính lại động từ mv_sale_gt_report khi có filter (override search()),
+ *     nên combo chart phản ánh đúng doanh thu của chủ hàng đã chọn.
  */
 class BTDTargetMonthly extends Model {
     constructor(db) {
@@ -28,13 +30,76 @@ class BTDTargetMonthly extends Model {
     async _drop() {}
 
     async search(domains, options) {
-        const ignored = new Set(['owner', 'customer', 'product_category']);
-        const filtered = (domains || []).filter(d => {
-            if (!Array.isArray(d)) return true;
+        const scoped = { owner: null, customer: null, product_category: null };
+        const passthrough = [];
+        for (const d of (domains || [])) {
+            if (!Array.isArray(d)) { passthrough.push(d); continue; }
             const name = String(d[0]).replace('mv_btd_target_monthly.', '');
-            return !ignored.has(name);
-        });
-        return super.search(filtered, options);
+            if (scoped.hasOwnProperty(name) && d[1] === '=' && d[2] != null) {
+                scoped[name] = d[2];
+            } else {
+                passthrough.push(d);
+            }
+        }
+        const hasScope = Object.values(scoped).some(v => v != null);
+        if (!hasScope) {
+            return super.search(passthrough, options);
+        }
+        return this._scopedSearch(passthrough, options, scoped);
+    }
+
+    async _scopedSearch(passthrough, options, scope) {
+        const params = [];
+        const gtWhere = [`gt.order_date IS NOT NULL`];
+        if (scope.owner != null) {
+            params.push(scope.owner);
+            gtWhere.push(`gt.owner = $${params.length}`);
+        }
+        if (scope.customer != null) {
+            params.push(scope.customer);
+            gtWhere.push(`gt.customer = $${params.length}`);
+        }
+        if (scope.product_category != null) {
+            params.push(scope.product_category);
+            gtWhere.push(`gt.product_category = $${params.length}`);
+        }
+        const monthClauses = [];
+        for (const d of passthrough) {
+            if (!Array.isArray(d)) continue;
+            const name = String(d[0]).replace('mv_btd_target_monthly.', '');
+            if (name !== 'month') continue;
+            if (d[1] === '>=') { params.push(d[2]); monthClauses.push(`m.month >= $${params.length}`); }
+            else if (d[1] === '<=') { params.push(d[2]); monthClauses.push(`m.month <= $${params.length}`); }
+            else if (d[1] === '=')  { params.push(d[2]); monthClauses.push(`m.month = $${params.length}`); }
+        }
+        const monthWhere = monthClauses.length ? `WHERE ${monthClauses.join(' AND ')}` : '';
+        const sql = `
+            WITH months AS (
+                SELECT month, target_amount FROM mv_btd_target_monthly m ${monthWhere}
+            ),
+            actual AS (
+                SELECT DATE_TRUNC('month', gt.order_date AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS month,
+                       COALESCE(SUM(
+                           gt.price_discounted * gt.quantity * (1 + COALESCE(gt.vat,0) / 100)
+                       ), 0)::numeric AS actual_revenue
+                FROM mv_sale_gt_report gt
+                WHERE ${gtWhere.join(' AND ')}
+                GROUP BY 1
+            )
+            SELECT
+                ROW_NUMBER() OVER (ORDER BY m.month) AS id,
+                m.month,
+                m.target_amount,
+                COALESCE(a.actual_revenue, 0)::numeric AS actual_revenue,
+                CASE WHEN COALESCE(m.target_amount, 0) > 0
+                     THEN ROUND(COALESCE(a.actual_revenue, 0) / m.target_amount * 100, 2)
+                     ELSE 0 END AS completion_pct
+            FROM months m
+            LEFT JOIN actual a ON a.month = m.month
+            ORDER BY m.month
+        `;
+        const rs = await this.pool.query({ text: sql, values: params });
+        return rs.rows;
     }
 
     async init() {

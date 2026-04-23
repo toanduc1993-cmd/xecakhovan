@@ -220,7 +220,11 @@ block script
           if (!req){
             await this.search();
           }
-          return this.filters;
+          // searchBox dropdown binds option value to `field.name`; dashboard filter config
+          // dùng key `field` → map sang `name` để tránh emit domain [undefined, '=', v].
+          return (this.filters || []).map(function(f){
+            return Object.assign({}, f, { name: f.name || f.field });
+          });
         },
         cellStyle(w) {
           var colMatch = (w.size || 'col-md-6').match(/col-(?:md|lg|sm)-(\d+)/);
