@@ -16,6 +16,10 @@ const root = {
         'btd.member.geo',
         'btd.gt.monthly',
         'btd.dms.visits',
+        'btd.dms.visits.monthly',
+        'btd.rfm.customer',
+        'btd.rfm.monthly',
+        'btd.rfm.migration',
         'btd.target.monthly',
         'btd.member.channel.monthly',
     ],
@@ -24,9 +28,9 @@ const root = {
 root.install = async function(db){
     const log = db.app.logger;
     try {
-        //await require('./seed-group3')(db);
+        await require('./seed-rfm')(db);
     } catch (e) {
-        log.error({err: e && e.message, stack: e && e.stack}, 'btnet-dashboards seed-group3 failed');
+        log.error({err: e && e.message, stack: e && e.stack}, 'btnet-dashboards seed-rfm failed');
     }
 };
 

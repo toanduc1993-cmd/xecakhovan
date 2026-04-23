@@ -38,6 +38,11 @@ class BTDGTMonthly extends Model {
             freq_1_order:        { datatype: DATATYPES.INTEGER, label: 'KH có 1 đơn' },
             freq_2_3_orders:     { datatype: DATATYPES.INTEGER, label: 'KH có 2-3 đơn' },
             freq_4_plus_orders:  { datatype: DATATYPES.INTEGER, label: 'KH có 4+ đơn' },
+            freq_1:              { datatype: DATATYPES.INTEGER, label: 'Mua 1 lần' },
+            freq_2:              { datatype: DATATYPES.INTEGER, label: 'Mua 2 lần' },
+            freq_3:              { datatype: DATATYPES.INTEGER, label: 'Mua 3 lần' },
+            freq_4:              { datatype: DATATYPES.INTEGER, label: 'Mua 4 lần' },
+            freq_5plus:          { datatype: DATATYPES.INTEGER, label: 'Mua 5+ lần' },
             recency_lt7:         { datatype: DATATYPES.INTEGER, label: 'Recency < 7 ngày' },
             recency_7_30:        { datatype: DATATYPES.INTEGER, label: 'Recency 7-30 ngày' },
             recency_gt30:        { datatype: DATATYPES.INTEGER, label: 'Recency > 30 ngày' },
@@ -162,7 +167,12 @@ class BTDGTMonthly extends Model {
                 month, customer_group,
                 COUNT(CASE WHEN n_orders = 1           THEN 1 END)::int AS freq_1_order,
                 COUNT(CASE WHEN n_orders BETWEEN 2 AND 3 THEN 1 END)::int AS freq_2_3_orders,
-                COUNT(CASE WHEN n_orders >= 4          THEN 1 END)::int AS freq_4_plus_orders
+                COUNT(CASE WHEN n_orders >= 4          THEN 1 END)::int AS freq_4_plus_orders,
+                COUNT(CASE WHEN n_orders = 1           THEN 1 END)::int AS freq_1,
+                COUNT(CASE WHEN n_orders = 2           THEN 1 END)::int AS freq_2,
+                COUNT(CASE WHEN n_orders = 3           THEN 1 END)::int AS freq_3,
+                COUNT(CASE WHEN n_orders = 4           THEN 1 END)::int AS freq_4,
+                COUNT(CASE WHEN n_orders >= 5          THEN 1 END)::int AS freq_5plus
             FROM monthly_counts
             GROUP BY month, customer_group
         ),
@@ -206,6 +216,11 @@ class BTDGTMonthly extends Model {
             COALESCE(fs.freq_1_order, 0)        AS freq_1_order,
             COALESCE(fs.freq_2_3_orders, 0)     AS freq_2_3_orders,
             COALESCE(fs.freq_4_plus_orders, 0)  AS freq_4_plus_orders,
+            COALESCE(fs.freq_1, 0)              AS freq_1,
+            COALESCE(fs.freq_2, 0)              AS freq_2,
+            COALESCE(fs.freq_3, 0)              AS freq_3,
+            COALESCE(fs.freq_4, 0)              AS freq_4,
+            COALESCE(fs.freq_5plus, 0)          AS freq_5plus,
             COALESCE(rs.recency_lt7, 0)         AS recency_lt7,
             COALESCE(rs.recency_7_30, 0)        AS recency_7_30,
             COALESCE(rs.recency_gt30, 0)        AS recency_gt30
@@ -228,8 +243,18 @@ class BTDGTMonthly extends Model {
             text: `SELECT 1 FROM pg_matviews WHERE matviewname = $1`,
             values: [this.tableName],
         });
-        if (rs.rows.length > 0) return;
-        return this.init();
+        if (rs.rows.length === 0) return this.init();
+        // Check schema drift: nếu thiếu cột mới thì rebuild MV.
+        const cols = await this.pool.query({
+            text: `SELECT column_name FROM information_schema.columns WHERE table_name = $1`,
+            values: [this.tableName],
+        });
+        const have = new Set(cols.rows.map(r => r.column_name));
+        const required = ['freq_1', 'freq_2', 'freq_3', 'freq_4', 'freq_5plus'];
+        if (required.some(c => !have.has(c))) {
+            this.log.info({ mv: this.tableName }, 'schema drift detected, rebuilding MV');
+            return this.init();
+        }
     }
 
     async write() {}

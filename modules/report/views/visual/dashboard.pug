@@ -26,8 +26,42 @@ block main
       | {{chipLabel(d)}}
       a.xf-chip__close(href="javascript:;", @click="remove_domain(idx)", title="Bỏ lọc") ×
     a.xf-bar__clear(href="javascript:;", @click="clear_domains", v-show="domains.length > 1") Xoá tất cả
+  .dashboard-grid.dashboard-grid--pinned(v-if="pinned_visuals.length > 0", v-cloak)
+    div(v-for="(w, idx) in pinned_visuals", :style="pinnedCellStyle(w, idx)")
+      .kt-portlet(:class="{'h-100': !w.options.auto_height}")
+        .kt-portlet__head(v-show="editMode || !w.options.hide_title")
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title {{w.name}}
+          .kt-portlet__head-toolbar
+            .kt-portlet__head-actions
+              a.btn.btn-clean.btn-sm.btn-icon.btn-icon-md(href='javascript:;', @click="edit(w)", v-show="editMode")
+                i.flaticon2-edit
+        .kt-form(v-if="!w.options.auto_height")
+          .kt-portlet__body
+            component(
+              :is="w.type",
+              :config="w.options",
+              :title="w.name",
+              :dates_start="dates.start",
+              :dates_end="dates.end",
+              :domains="domains",
+              :style="{width:'100%',height:'100%'}",
+              @apply-filter="on_quick_filter")
+        .kt-portlet__body(v-else)
+          component(
+            :is="w.type",
+            :config="w.options",
+            :title="w.name",
+            :dates_start="dates.start",
+            :dates_end="dates.end",
+            :domains="domains",
+            @apply-filter="on_quick_filter")
+  ul.nav.nav-tabs.nav-tabs-line.dashboard-tabs(v-if="tabs.length > 0", role='tablist', v-cloak)
+    li.nav-item(v-for="t in tabs", :key="t.id")
+      a.nav-link(href="javascript:;", :class="{active: activeTab === t.id}", @click="activeTab = t.id", role='tab')
+        | {{t.label}}
   .dashboard-grid(v-cloak)
-    div(v-for="w in visuals", :style="cellStyle(w)")
+    div(v-for="(w, idx) in tab_visuals", :style="cellStyle(w, idx)")
       .kt-portlet(:class="{'h-100': !w.options.auto_height}")
         .kt-portlet__head(v-show="editMode || !w.options.hide_title")
           .kt-portlet__head-label
@@ -81,6 +115,9 @@ block main
                   option(value="chart-table") Table
                   option(value="chart-number") Number
                   option(value="chart-kpi") KPI Card
+                  option(value="chart-funnel") Funnel
+                  option(value="chart-scatter") Scatter
+                  option(value="chart-heatmap") Heatmap
                   option(value="chart-filter-buttons") Filter Buttons
               .form-group
                 label Size
@@ -152,7 +189,39 @@ block css
       color: #888;
       margin-top: 2px;
     }
+    .chart-kpi-subtext {
+      font-size: 0.78rem;
+      font-weight: 500;
+      color: #6f42c1;
+      margin-top: 1px;
+    }
     .chart-kpi-growth { margin-top: 3px; }
+    .chart-funnel { padding: 4px 0; }
+    .chart-funnel .funnel-row {
+      display: grid;
+      grid-template-columns: 100px 1fr 60px;
+      align-items: center;
+      gap: 12px;
+      padding: 2px 0;
+    }
+    .chart-funnel .funnel-label { font-weight: 600; font-size: 0.9rem; text-align: right; color: inherit; }
+    .chart-funnel .funnel-bar-wrap { background: transparent; height: 28px; display: flex; align-items: center; }
+    .chart-funnel .funnel-bar {
+      height: 28px;
+      border-radius: 4px;
+      display: flex; align-items: center; justify-content: center;
+      min-width: 40px;
+      transition: width .3s ease;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.15);
+    }
+    .chart-funnel .funnel-value { font-weight: 700; font-size: 0.85rem; color: #1a1a2e; padding: 0 8px; }
+    .chart-funnel .funnel-pct { font-size: 0.85rem; color: #888; text-align: left; }
+    .chart-funnel .funnel-delta {
+      text-align: center;
+      font-size: 0.78rem;
+      color: #888;
+      padding: 2px 0;
+    }
     .chart-kpi-pct {
       font-size: 0.78rem;
       font-weight: 600;
@@ -161,6 +230,9 @@ block css
     }
     .chart-kpi-pct--up   { background: #e8f8f0; color: #1dab6c; }
     .chart-kpi-pct--down { background: #fdecea; color: #e03131; }
+    .dashboard-grid--pinned { margin-bottom: 16px; }
+    .dashboard-tabs { margin-bottom: 16px; }
+    .dashboard-tabs .nav-link { cursor: pointer; }
     .dashboard-grid {
       display: grid;
       grid-template-columns: repeat(12, 1fr);
@@ -211,10 +283,40 @@ block script
         id: #{id || 1},
         canEdit: false,
         editMode: false,
+        activeTab: null,
+        dashboardOptions: {},
       },
       mounted: function(){
         this.check_permission();
         this.search();
+      },
+      computed: {
+        // Tabs khai báo trong dashboard.options.tabs = [{id, label}]. Rỗng → không render tab bar.
+        tabs: function() {
+          var t = this.dashboardOptions && this.dashboardOptions.tabs;
+          return Array.isArray(t) ? t : [];
+        },
+        // Visual với `options.tab === '*'` → pin trên mọi tab (render phía trên tab bar).
+        pinned_visuals: function() {
+          if (!this.tabs.length) return [];
+          return (this.visuals || []).filter(function(v){
+            return v.options && v.options.tab === '*';
+          });
+        },
+        // Visual thuộc tab đang active (không pin). Visual không có `options.tab` → default tab đầu.
+        tab_visuals: function() {
+          if (!this.tabs.length) return this.visuals || [];
+          var active = this.activeTab;
+          var firstId = this.tabs[0].id;
+          return (this.visuals || []).filter(function(v){
+            var vt = v.options && v.options.tab;
+            if (vt === '*') return false;
+            if (!vt) return active === firstId;
+            return vt === active;
+          });
+        },
+        pinned_spans: function() { return this.compute_spans(this.pinned_visuals); },
+        tab_spans:    function() { return this.compute_spans(this.tab_visuals); },
       },
       methods: {
         async get_fields(){
@@ -227,9 +329,73 @@ block script
             return Object.assign({}, f, { name: f.name || f.field });
           });
         },
-        cellStyle(w) {
-          var colMatch = (w.size || 'col-md-6').match(/col-(?:md|lg|sm)-(\d+)/);
-          var col = colMatch ? parseInt(colMatch[1]) : 6;
+        // Parse từng visual.size → span 1-12.
+        // - "col-md-N" → span N cố định.
+        // - "col", "col-md", "col-lg", "col-sm" (không số) → auto, chia đều phần còn lại của row.
+        // - Default (rỗng/không khớp): 6.
+        //
+        // Row grouping (ưu tiên theo thứ tự):
+        //   1. options.row = <int>  → visuals cùng số row nằm cùng hàng (chủ động, rõ ràng).
+        //   2. options.row_break = true → visual này bắt đầu hàng mới.
+        //   3. Không có flag → fallback auto: khi fixed-sum overflow 12 thì wrap.
+        compute_spans(visuals) {
+          var parseSize = function(size) {
+            size = (size || 'col-md-6').trim();
+            var mNum = size.match(/col-(?:md|lg|sm)-(\d+)/);
+            if (mNum) return { type: 'fixed', n: parseInt(mNum[1]) };
+            if (/^col(?:-(?:md|lg|sm))?$/.test(size)) return { type: 'auto' };
+            return { type: 'fixed', n: 6 };
+          };
+          var spans = [];
+          var row = [];
+          var rowFixed = 0;
+          var flush = function() {
+            var autoCount = row.filter(function(p){ return p.type === 'auto'; }).length;
+            var autoShare = autoCount > 0
+              ? Math.max(Math.floor((12 - rowFixed) / autoCount), 1) : 0;
+            for (var i = 0; i < row.length; i++) {
+              var p = row[i];
+              spans.push(p.type === 'auto' ? autoShare : p.n);
+            }
+            row = [];
+            rowFixed = 0;
+          };
+          var list = visuals || [];
+          var prevRow = null;
+          for (var i = 0; i < list.length; i++) {
+            var w = list[i];
+            var opts = w.options || {};
+            var p = parseSize(w.size);
+            var forceBreak = false;
+            if (opts.row != null) {
+              if (prevRow != null && opts.row !== prevRow) forceBreak = true;
+              prevRow = opts.row;
+            } else if (opts.row_break) {
+              forceBreak = true;
+              prevRow = null;
+            } else if (prevRow != null) {
+              forceBreak = true;
+              prevRow = null;
+            }
+            if (forceBreak) flush();
+            if (p.type === 'fixed' && rowFixed + p.n > 12) flush();
+            row.push(p);
+            if (p.type === 'fixed') rowFixed += p.n;
+            var allFixed = row.every(function(x){ return x.type === 'fixed'; });
+            if (opts.row == null && allFixed && rowFixed >= 12) flush();
+          }
+          flush();
+          return spans;
+        },
+        pinnedCellStyle(w, idx) {
+          var col = (this.pinned_spans && this.pinned_spans[idx]) || 6;
+          var row = (w.options && w.options.grid_row_span) || 1;
+          var s = { gridColumn: 'span ' + col };
+          if (row > 1) s.gridRow = 'span ' + row;
+          return s;
+        },
+        cellStyle(w, idx) {
+          var col = (this.tab_spans && this.tab_spans[idx]) || 6;
           var row = (w.options && w.options.grid_row_span) || 1;
           var s = { gridColumn: 'span ' + col };
           if (row > 1) s.gridRow = 'span ' + row;
@@ -248,6 +414,11 @@ block script
           let db = res.body.result[0]
           this.visuals = db.visuals;
           this.filters = db.options.filters;
+          this.dashboardOptions = db.options || {};
+          // Chỉ init activeTab lần đầu; refresh giữ tab đang xem.
+          if (this.dashboardOptions.tabs && this.dashboardOptions.tabs.length > 0 && !this.activeTab) {
+            this.activeTab = this.dashboardOptions.tabs[0].id;
+          }
           // Bump date refs so visual watchers fire and reload (cache-aware — hit if fresh).
           if (this.dates && this.dates.start && this.dates.end) {
             this.dates = {

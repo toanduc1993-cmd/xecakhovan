@@ -2,9 +2,9 @@
  * Scheduled task: refresh toàn bộ materialized views liên quan báo cáo GT/BTNET.
  *
  * Thứ tự refresh bắt buộc theo dependency chain:
- *   1. mv_sale_gt_report          (nguồn — wrap vw_sale_gt_report)
- *   2. mv_btd_gt_monthly          (agg tháng từ mv_sale_gt_report)
- *   3. mv_btd_target_monthly      (agg tháng từ mv_sale_gt_report + bt_target)
+ *   1. mv_sale_gt_report             (nguồn — wrap vw_sale_gt_report)
+ *   2. mv_btd_gt_monthly             (agg tháng từ mv_sale_gt_report)
+ *   3. mv_btd_target_monthly         (agg tháng từ mv_sale_gt_report + bt_target)
  *   4. mv_btd_member_channel_monthly (agg tháng × nhóm kênh từ mv_sale_gt_report)
  *
  * 2-4 có thể refresh song song (cùng phụ thuộc vào 1), nhưng dùng tuần tự cho đơn

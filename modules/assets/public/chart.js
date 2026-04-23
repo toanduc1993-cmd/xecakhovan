@@ -787,8 +787,9 @@ Vue.component('chart-kpi', {
         <i :class="iconClass"></i>
     </div>
     <div class="chart-kpi-body">
-        <div class="chart-kpi-label">{{title}}</div>
         <div class="chart-kpi-value">{{format_label(current)}}</div>
+        <div class="chart-kpi-subtext" v-if="subtextValue">{{subtextValue}}</div>
+        <div class="chart-kpi-label">{{title}}</div>
         <div class="chart-kpi-growth" v-if="showGrowth">
             <span class="chart-kpi-pct chart-kpi-pct--up" v-if="diff > 0">+{{percent}}%</span>
             <span class="chart-kpi-pct chart-kpi-pct--down" v-if="diff < 0">{{percent}}%</span>
@@ -807,8 +808,13 @@ Vue.component('chart-kpi', {
         title: { type: String, default: '' },
     },
     data: function () {
-        // config = w.options = { data: [{report, y, growth}], icon }
+        // config = w.options = {
+        //   data: [{report, y, growth}], icon,
+        //   subtext: string | {report, y, format, digits, prefix, suffix, template}
+        //                   | {numerator:{report,y}, denominator:{report,y}, multiplier, format, digits, prefix, suffix, template}
+        // }
         const src = (this.config.data && this.config.data[0]) || {};
+        const sub = this.config.subtext || null;
         return {
             busy: false,
             report: src.report,
@@ -818,12 +824,29 @@ Vue.component('chart-kpi', {
             prev: null,
             diff: 0,
             percent: 0,
+            subtextConf: sub,
+            subtextRaw: null,
         };
     },
     computed: {
         iconClass: function () {
             const base = this.config.icon || 'flaticon-diamond';
             return base + ' chart-kpi-icon__i';
+        },
+        subtextValue: function () {
+            const conf = this.subtextConf;
+            if (!conf) return '';
+            if (typeof conf === 'string') return conf;
+            const n = this.subtextRaw;
+            if (n === null || n === undefined || Number.isNaN(n)) return '';
+            const fmt = conf.format || 'short';
+            let s;
+            if (fmt === 'percent')      s = $fn.round(n, conf.digits != null ? conf.digits : 0) + '%';
+            else if (fmt === 'decimal') s = $fn.round(n, conf.digits != null ? conf.digits : 2);
+            else if (fmt === 'number')  s = $fn.round(n, 0);
+            else                        s = this.format_label(n);
+            if (conf.template) return conf.template.replace('{value}', s);
+            return (conf.prefix || '') + s + (conf.suffix || '');
         },
     },
     mounted: function () {
@@ -836,15 +859,19 @@ Vue.component('chart-kpi', {
         domains:     function () { this.load_data(); },
     },
     methods: {
-        load_report_data(from, to) {
+        load_report_data(reportId, from, to, cache) {
+            const key = reportId + '|' + moment(from).valueOf() + '|' + moment(to).valueOf();
+            if (cache && cache[key]) return cache[key];
             const d = Array.isArray(this.config.domains) ? this.config.domains : [];
             const domains = d.concat(this.domains);
-            return this.$http.post(Route.url('rp-data'), {
-                report_id: this.report,
+            const p = this.$http.post(Route.url('rp-data'), {
+                report_id: reportId,
                 fetchall: true,
                 domains,
                 options: { dates_start: from, dates_end: to, use_cache: true, force_refresh: _rp_should_force() },
             }).then(res => res.body.data[0]);
+            if (cache) cache[key] = p;
+            return p;
         },
         format_label(n) {
             const steps = [[1e12, 'T'], [1e9, 'B'], [1e6, 'M'], [1e3, 'K']];
@@ -856,16 +883,38 @@ Vue.component('chart-kpi', {
         async load_data() {
             if (this.busy) return;
             this.busy = true;
-            const curr = await this.load_report_data(this.dates_start, this.dates_end);
+            // Dedupe theo (report + from + to) trong cùng load cycle — tránh fetch trùng
+            // khi subtext dùng chung report với data chính hoặc với nhau.
+            const cache = {};
+            const curr = await this.load_report_data(this.report, this.dates_start, this.dates_end, cache);
             this.current = curr ? curr[this.y] : 0;
             if (this.showGrowth) {
                 const start = moment(this.dates_start).valueOf();
                 const end   = moment(this.dates_end).valueOf();
                 const prev  = await this.load_report_data(
+                    this.report,
                     moment(start - 1 - (end - start)),
-                    moment(start - 1)
+                    moment(start - 1),
+                    cache
                 );
                 this.prev = prev ? prev[this.y] : 0;
+            }
+            const conf = this.subtextConf;
+            if (conf && typeof conf === 'object') {
+                if (conf.numerator && conf.denominator) {
+                    const [numRow, denRow] = await Promise.all([
+                        this.load_report_data(conf.numerator.report || this.report, this.dates_start, this.dates_end, cache),
+                        this.load_report_data(conf.denominator.report || this.report, this.dates_start, this.dates_end, cache),
+                    ]);
+                    const num = numRow ? Number(numRow[conf.numerator.y]) || 0 : 0;
+                    const den = denRow ? Number(denRow[conf.denominator.y]) || 0 : 0;
+                    const mult = conf.multiplier != null ? conf.multiplier : 1;
+                    this.subtextRaw = den > 0 ? (num / den) * mult : null;
+                } else if (conf.y) {
+                    const reportId = conf.report || this.report;
+                    const row = await this.load_report_data(reportId, this.dates_start, this.dates_end, cache);
+                    this.subtextRaw = row ? row[conf.y] : null;
+                }
             }
             this.busy = false;
             if (this.prev > 0) {
@@ -1054,8 +1103,10 @@ Vue.component('chart-line', {
                 const self = this;
                 const xfCfg = cfg.cross_filter || null;
                 const xfSource = xfCfg && xfCfg.source || 'x';
+                const isArea = !!cfg.area;
                 const chartOpts = {
-                    type: 'line',
+                    type: isArea ? 'area' : 'line',
+                    stacked: !!cfg.stack,
                     height: cfg.height || 360,
                     toolbar: { show: false },
                     zoom: { allowMouseWheelZoom: false },
@@ -1075,8 +1126,9 @@ Vue.component('chart-line', {
                 }
                 const opts = {
                     chart: chartOpts,
-                    stroke: { curve: cfg.curve || 'smooth', width: 2 },
-                    markers: { size: 4, strokeWidth: 2, hover: { size: 6 } },
+                    stroke: { curve: cfg.curve || 'smooth', width: isArea ? 2 : 2 },
+                    fill: isArea ? { type: 'gradient', gradient: { shadeIntensity: 0.5, opacityFrom: 0.55, opacityTo: 0.15 } } : undefined,
+                    markers: { size: isArea ? 0 : 4, strokeWidth: 2, hover: { size: 6 } },
                     xaxis,
                     yaxis: {
                         labels: {
@@ -1208,12 +1260,26 @@ Vue.component('chart-combo', {
                     });
                 }
                 if (lineNames.length) {
+                    // cfg.line_axis override: { unit: 'percent'|'decimal', min, max, digits }
+                    // Default: detect — nếu max giá trị line > 1.5 → decimal auto scale,
+                    // ngược lại (ratio 0-1) → percent. 'percent' fixed 0-100.
+                    const lineAxis = cfg.line_axis || {};
+                    const lineVals = series.filter(s => s.type === 'line')
+                        .flatMap(s => s.data.map(d => d.y));
+                    const lineMax = lineVals.length ? Math.max.apply(null, lineVals) : 0;
+                    const unit = lineAxis.unit || (lineMax > 1.5 && lineMax <= 100 ? 'percent' : (lineMax > 100 ? 'decimal' : 'percent'));
+                    const digits = lineAxis.digits != null ? lineAxis.digits : 1;
+                    const decimalFmt = (v) => {
+                        const n = parseFloat(v);
+                        return isNaN(n) ? '' : n.toFixed(digits);
+                    };
                     yaxes.push({
                         seriesName: lineNames,
                         opposite: true,
-                        labels: { formatter: pctFmt },
-                        title: { text: '%' },
-                        min: 0, max: 100,
+                        labels: { formatter: unit === 'percent' ? pctFmt : decimalFmt },
+                        title: { text: lineAxis.title || (unit === 'percent' ? '%' : '') },
+                        min: lineAxis.min != null ? lineAxis.min : 0,
+                        max: lineAxis.max != null ? lineAxis.max : (unit === 'percent' ? 100 : undefined),
                     });
                 }
                 const opts = {
@@ -1246,7 +1312,16 @@ Vue.component('chart-combo', {
                         y: {
                             formatter: (v, meta) => {
                                 const s = series[meta && meta.seriesIndex];
-                                if (s && s.type === 'line') return pctFmt(v);
+                                if (s && s.type === 'line') {
+                                    const unit = (cfg.line_axis && cfg.line_axis.unit) || null;
+                                    const digits = cfg.line_axis && cfg.line_axis.digits != null ? cfg.line_axis.digits : 1;
+                                    if (unit === 'decimal') return (parseFloat(v) || 0).toFixed(digits);
+                                    if (unit === 'percent') return pctFmt(v);
+                                    // auto: same heuristic as yaxis
+                                    const lineMax = series.filter(s2 => s2.type === 'line')
+                                        .flatMap(s2 => s2.data.map(d => d.y)).reduce((a, b) => Math.max(a, b), 0);
+                                    return (lineMax > 1.5 && lineMax <= 100) ? pctFmt(v) : (parseFloat(v) || 0).toFixed(digits);
+                                }
                                 return money(v);
                             },
                         },
@@ -1264,6 +1339,17 @@ Vue.component('chart-combo', {
         },
     },
 })
+
+function hexToRgba(hex, alpha) {
+    const h = hex.replace('#', '');
+    const v = h.length === 3
+        ? h.split('').map(c => c + c).join('')
+        : h;
+    const r = parseInt(v.slice(0, 2), 16);
+    const g = parseInt(v.slice(2, 4), 16);
+    const b = parseInt(v.slice(4, 6), 16);
+    return 'rgba(' + r + ',' + g + ',' + b + ',' + alpha + ')';
+}
 
 Vue.component('chart-table', {
     template: `
@@ -1288,7 +1374,7 @@ Vue.component('chart-table', {
                     :class="{'chart-table-row-active': is_row_active(row)}"
                     :style="config.cross_filter ? {cursor:'pointer'} : {}"
                     @click="row_click(row)">
-                    <td v-for="c in columns" :key="c.key" :class="['text-' + (c.align || 'left')]">
+                    <td v-for="c in columns" :key="c.key" :class="['text-' + (c.align || 'left')]" :style="cell_style(row, c)">
                         <span v-html="render(row, c, i)"></span>
                     </td>
                 </tr>
@@ -1399,6 +1485,59 @@ Vue.component('chart-table', {
             const v = row[col.key];
             return this.fmt(v, col.format);
         },
+        // Heatmap cell style. config.heatmap = {
+        //   value_key: 'cnt',                  // required — cột chứa giá trị numeric (nếu khác với cell key)
+        //   row_key: 'prev_segment_order',     // tuỳ chọn — để tính direction (upgraded/retained/downgraded)
+        //   col_key_map: { vip: 1, ... },      // tuỳ chọn — map cell key → order để so với row_key
+        //   skip: ['prev_segment_name',...],   // cột không nhuộm màu
+        //   scope: 'group'|'column',           // default 'group' — chuẩn hoá intensity theo full table
+        //   palettes: { upgraded: '#10b981', retained: '#3b82f6', downgraded: '#ef4444', neutral: '#9ca3af' },
+        //   skip_total_row: 'is_total',        // row có field này truthy → không nhuộm
+        // }
+        cell_style(row, col) {
+            const hm = (this.config && this.config.heatmap) || null;
+            if (!hm) return {};
+            if (hm.skip && hm.skip.indexOf(col.key) >= 0) return {};
+            if (hm.skip_total_row && row[hm.skip_total_row]) return {};
+            const v = Number(row[col.key]);
+            if (!isFinite(v) || v <= 0) return {};
+            // Tính max trong scope (toàn bảng, trừ total row và cột skip) để normalize intensity
+            if (this._hm_max == null) {
+                let max = 0;
+                for (const r of this.paged_rows) {
+                    if (hm.skip_total_row && r[hm.skip_total_row]) continue;
+                    for (const c of this.columns) {
+                        if (hm.skip && hm.skip.indexOf(c.key) >= 0) continue;
+                        const x = Number(r[c.key]);
+                        if (isFinite(x) && x > max) max = x;
+                    }
+                }
+                this._hm_max = max || 1;
+            }
+            // Xác định direction khi có row_key + col_key_map
+            const palettes = Object.assign({
+                upgraded: '#22c55e', retained: '#3b82f6', downgraded: '#ef4444', neutral: '#6b7280',
+            }, hm.palettes || {});
+            let hex = palettes.neutral;
+            if (hm.row_key && hm.col_key_map) {
+                // Lấy "order" cho row + col. Nếu có segment_order_map → lookup text → int.
+                const rawRow = row[hm.row_key];
+                const rawCol = hm.col_key_map[col.key];
+                const orderMap = hm.segment_order_map || null;
+                const rOrder = orderMap ? Number(orderMap[rawRow]) : Number(rawRow);
+                const cOrder = orderMap ? Number(orderMap[rawCol]) : Number(rawCol);
+                if (isFinite(rOrder) && isFinite(cOrder)) {
+                    if (cOrder < rOrder)        hex = palettes.upgraded;
+                    else if (cOrder === rOrder) hex = palettes.retained;
+                    else                        hex = palettes.downgraded;
+                }
+            }
+            // Alpha 0.15 → 0.9 theo intensity
+            const ratio = Math.min(v / this._hm_max, 1);
+            const alpha = 0.15 + ratio * 0.75;
+            const rgba = hexToRgba(hex, alpha);
+            return { backgroundColor: rgba, fontWeight: v > 0 ? 600 : 400, color: ratio > 0.6 ? '#fff' : '#1a1a2e' };
+        },
         row_click(row) {
             const xf = this.config && this.config.cross_filter;
             if (!xf || !xf.field) return;
@@ -1427,6 +1566,7 @@ Vue.component('chart-table', {
                     options: { dates_start: this.dates_start, dates_end: this.dates_end, use_cache: true, force_refresh: _rp_should_force() },
                 });
                 this.rows = (res.body && res.body.data) || [];
+                this._hm_max = null; // invalidate heatmap max cache
             } catch (e) { console.log(e); }
             this.busy = false;
         },
@@ -1548,6 +1688,333 @@ Vue.component('chart-treemap', {
         },
     },
 })
+
+Vue.component('chart-heatmap', {
+    // Heatmap matrix. config = {
+    //   data: [{ report, x, y, value, seri, domains }], height, colors:[{from,to,color}]
+    // }
+    // Mỗi row duy nhất của `seri` → 1 series (Y axis). `x` → X axis category. `value` → cell intensity.
+    template: `<div style="position:relative"><div ref="chart"></div><div v-if="busy" style="position:absolute;top:0;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,0.75);z-index:10"><span class="kt-spinner kt-spinner--brand"></span></div></div>`,
+    name: 'chartHeatmap',
+    props: {
+        config:      { type: Object, default: () => ({}) },
+        options:     { type: Object },
+        dates_start: {}, dates_end: {}, dates: {},
+        domains:     { type: Array, default: () => [] },
+        title:       { type: String, default: '' },
+    },
+    data() { return { busy: false, chart: null }; },
+    mounted() { this.render_chart(); },
+    beforeDestroy() { if (this.chart) { try { this.chart.destroy(); } catch (e) {} this.chart = null; } },
+    watch: {
+        dates_start() { this.render_chart(); },
+        dates_end()   { this.render_chart(); },
+        config()      { this.render_chart(); },
+        domains()     { this.render_chart(); },
+    },
+    methods: {
+        async fetch_rows() {
+            const d0 = (this.config.data && this.config.data[0]) || {};
+            const baseDomains = Array.isArray(d0.domains) ? d0.domains : [];
+            const configDomains = Array.isArray(this.config.domains) ? this.config.domains : [];
+            const domains = baseDomains.concat(configDomains).concat(this.domains);
+            const res = await this.$http.post(Route.url('rp-data'), {
+                report_id: d0.report,
+                fetchall: true,
+                domains,
+                options: {
+                    dates_start: this.dates_start, dates_end: this.dates_end,
+                    use_cache: true, force_refresh: _rp_should_force(),
+                    limit: this.config.limit || 10000,
+                },
+            });
+            return (res && res.body && res.body.data) || [];
+        },
+        async render_chart() {
+            if (this.busy) return;
+            this.busy = true;
+            try {
+                const d0 = (this.config.data && this.config.data[0]) || {};
+                const rows = await this.fetch_rows();
+                const xKey = d0.x, yKey = d0.y, valKey = d0.value || d0.z;
+                // Build series: mỗi yKey = 1 series, data = [{x, y: value}]
+                const bySeri = {};
+                const xOrder = this.config.x_order || [];
+                const seenX = [];
+                for (const r of rows) {
+                    const sk = String(r[yKey]);
+                    const xv = String(r[xKey]);
+                    if (!bySeri[sk]) bySeri[sk] = {};
+                    bySeri[sk][xv] = Number(r[valKey]) || 0;
+                    if (!seenX.includes(xv)) seenX.push(xv);
+                }
+                const xCats = xOrder.length ? xOrder : seenX;
+                const yOrder = this.config.y_order || Object.keys(bySeri);
+                const series = yOrder.map(sk => ({
+                    name: sk,
+                    data: xCats.map(xv => ({ x: xv, y: (bySeri[sk] && bySeri[sk][xv]) || 0 })),
+                }));
+                const opts = {
+                    chart: { type: 'heatmap', height: this.config.height || 360, toolbar: { show: false } },
+                    series,
+                    dataLabels: { enabled: true, style: { fontSize: '14px', fontWeight: 700, colors: ['#fff'] } },
+                    colors: this.config.palette || ['#4f46e5'],
+                    plotOptions: {
+                        heatmap: {
+                            shadeIntensity: 0.6,
+                            colorScale: {
+                                ranges: Array.isArray(this.config.ranges) ? this.config.ranges : undefined,
+                            },
+                        },
+                    },
+                    xaxis: { type: 'category', title: { text: this.config.xaxis && this.config.xaxis.title } },
+                    yaxis: { reversed: true, title: { text: this.config.yaxis && this.config.yaxis.title } },
+                    grid: { padding: { right: 20 } },
+                    tooltip: { y: { formatter: (v) => (Number(v) || 0).toLocaleString() } },
+                };
+                if (this.chart) { try { this.chart.destroy(); } catch (e) {} this.chart = null; }
+                this.chart = new ApexCharts(this.$refs.chart, opts);
+                await this.chart.render();
+            } catch (e) { console.log('chart-heatmap', e); }
+            finally { this.busy = false; }
+        },
+    },
+});
+
+Vue.component('chart-scatter', {
+    // Scatter plot dùng ApexCharts. config = {
+    //   data: [{ report, x, y, seri, label, domains }], height, xaxis:{title, reverse}, yaxis:{title, formatter}
+    // }
+    template: `<div style="position:relative"><div ref="chart"></div><div v-if="busy" style="position:absolute;top:0;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,0.75);z-index:10"><span class="kt-spinner kt-spinner--brand"></span></div></div>`,
+    name: 'chartScatter',
+    props: {
+        config:      { type: Object, default: () => ({}) },
+        options:     { type: Object },
+        dates_start: {}, dates_end: {}, dates: {},
+        domains:     { type: Array, default: () => [] },
+        title:       { type: String, default: '' },
+        getdata:     {},
+    },
+    data() {
+        return { busy: false, chart: null };
+    },
+    mounted() { this.render_chart(); },
+    beforeDestroy() { if (this.chart) { try { this.chart.destroy(); } catch (e) {} this.chart = null; } },
+    watch: {
+        dates_start() { this.render_chart(); },
+        dates_end()   { this.render_chart(); },
+        config()      { this.render_chart(); },
+        domains()     { this.render_chart(); },
+    },
+    methods: {
+        async fetch_rows() {
+            const d0 = (this.config.data && this.config.data[0]) || {};
+            const baseDomains = Array.isArray(d0.domains) ? d0.domains : [];
+            const configDomains = Array.isArray(this.config.domains) ? this.config.domains : [];
+            const domains = baseDomains.concat(configDomains).concat(this.domains);
+            const res = await this.$http.post(Route.url('rp-data'), {
+                report_id: d0.report,
+                fetchall: true,
+                domains,
+                options: {
+                    dates_start: this.dates_start, dates_end: this.dates_end,
+                    use_cache: true, force_refresh: _rp_should_force(),
+                    limit: this.config.sample || d0.sample || 500,
+                },
+            });
+            return (res && res.body && res.body.data) || [];
+        },
+        async render_chart() {
+            if (this.busy) return;
+            this.busy = true;
+            try {
+                const d0 = (this.config.data && this.config.data[0]) || {};
+                const rows = (this.getdata && typeof this.getdata === 'function')
+                    ? await this.getdata(this)
+                    : await this.fetch_rows();
+                const xKey = d0.x, yKey = d0.y, zKey = d0.z, seriKey = d0.seri;
+                const isBubble = !!zKey;
+                const groups = {};
+                for (const r of rows) {
+                    const k = seriKey ? (r[seriKey] || 'Khác') : (d0.label || 'Customers');
+                    if (!groups[k]) groups[k] = [];
+                    const x = Number(r[xKey]) || 0;
+                    const y = Number(r[yKey]) || 0;
+                    if (isBubble) {
+                        groups[k].push([x, y, Number(r[zKey]) || 0]);
+                    } else {
+                        groups[k].push([x, y]);
+                    }
+                }
+                const series = Object.keys(groups).map(name => ({ name, data: groups[name] }));
+                const money = (v) => {
+                    const n = parseFloat(v);
+                    if (isNaN(n)) return '';
+                    if (Math.abs(n) >= 1e9) return (n / 1e9).toFixed(2) + 'B';
+                    if (Math.abs(n) >= 1e6) return (n / 1e6).toFixed(2) + 'M';
+                    if (Math.abs(n) >= 1e3) return (n / 1e3).toFixed(1) + 'k';
+                    return n.toLocaleString();
+                };
+                const xaxisCfg = this.config.xaxis || {};
+                const yaxisCfg = this.config.yaxis || {};
+                const opts = {
+                    chart: { type: isBubble ? 'bubble' : 'scatter', height: this.config.height || 360, zoom: { enabled: !isBubble, type: 'xy' }, toolbar: { show: false } },
+                    series,
+                    xaxis: {
+                        type: 'numeric',
+                        tickAmount: xaxisCfg.tickAmount,
+                        reversed: !!xaxisCfg.reverse,
+                        title: { text: xaxisCfg.title || '' },
+                        labels: { formatter: xaxisCfg.format === 'money' ? money : (v) => Math.round(v) },
+                    },
+                    yaxis: {
+                        title: { text: yaxisCfg.title || '' },
+                        labels: { formatter: yaxisCfg.format === 'money' ? money : (v) => Math.round(v) },
+                        tickAmount: yaxisCfg.tickAmount,
+                        min: 0,
+                    },
+                    markers: { size: this.config.marker_size || (isBubble ? 0 : 5), strokeWidth: 0, fillOpacity: 0.7 },
+                    legend: { position: 'bottom', horizontalAlign: 'center', show: series.length > 1 },
+                    grid: { borderColor: '#f1f1f1', strokeDashArray: 3 },
+                    plotOptions: isBubble ? { bubble: { minBubbleRadius: 8, maxBubbleRadius: (this.config.max_bubble_radius || 60) } } : undefined,
+                    dataLabels: this.config.show_labels ? {
+                        enabled: true,
+                        // Chỉ show label ở point có z (volume) lớn nhất của mỗi series → tránh label chồng.
+                        formatter: (_, meta) => {
+                            const s = series[meta.seriesIndex];
+                            if (!s || !s.data || !s.data.length) return '';
+                            let maxIdx = 0, maxZ = -Infinity;
+                            for (let i = 0; i < s.data.length; i++) {
+                                const pt = s.data[i];
+                                const z = isBubble ? (pt[2] || 0) : (pt[1] || 0);
+                                if (z > maxZ) { maxZ = z; maxIdx = i; }
+                            }
+                            return meta.dataPointIndex === maxIdx ? s.name : '';
+                        },
+                        style: { fontSize: '10px', fontWeight: 500, colors: ['#555'] },
+                        background: { enabled: false },
+                        offsetY: -15,
+                    } : undefined,
+                    tooltip: {
+                        shared: false, intersect: true,
+                        x: { formatter: (v) => (xaxisCfg.format === 'money' ? money(v) : Math.round(v)) + (xaxisCfg.suffix || '') },
+                        y: { formatter: (v) => (yaxisCfg.format === 'money' ? money(v) : v.toLocaleString()) + (yaxisCfg.suffix || '') },
+                    },
+                };
+                if (Array.isArray(this.config.colors) && this.config.colors.length) opts.colors = this.config.colors;
+                if (this.chart) { try { this.chart.destroy(); } catch (e) {} this.chart = null; }
+                this.chart = new ApexCharts(this.$refs.chart, opts);
+                await this.chart.render();
+            } catch (e) { console.log('chart-scatter', e); }
+            finally { this.busy = false; }
+        },
+    },
+});
+
+Vue.component('chart-funnel', {
+    template: `
+<div class="chart-funnel" style="position:relative">
+    <div v-for="(st, i) in stagesView" :key="st.label">
+        <div class="funnel-row">
+            <div class="funnel-label">{{st.label}}</div>
+            <div class="funnel-bar-wrap">
+                <div class="funnel-bar" :style="barStyle(i)">
+                    <span class="funnel-value">{{fmt(st.value)}}</span>
+                </div>
+            </div>
+            <div class="funnel-pct">{{pctOfMax(i)}}</div>
+        </div>
+        <div v-if="i < stagesView.length - 1" class="funnel-delta">
+            ▼ {{conversionPct(i, i+1)}} chuyển đổi
+        </div>
+    </div>
+    <div v-if="busy" style="position:absolute;top:0;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,0.75);z-index:10"><span class="kt-spinner kt-spinner--brand"></span></div>
+</div>`,
+    name: 'chartFunnel',
+    props: {
+        config:      { type: Object, default: () => ({}) },
+        options:     { type: Object },
+        dates_start: {}, dates_end: {}, dates: {},
+        domains:     { type: Array, default: () => [] },
+        title:       { type: String, default: '' },
+    },
+    data() {
+        // config.stages = [{ label, report, y, color, domains }]
+        // config.report = fallback report nếu stage không có report
+        return { busy: false, stagesView: (this.config.stages || []).map(s => Object.assign({}, s, { value: 0 })) };
+    },
+    mounted() { this.load_data(); },
+    watch: {
+        dates_start() { this.load_data(); },
+        dates_end()   { this.load_data(); },
+        config()      { this.load_data(); },
+        domains()     { this.load_data(); },
+    },
+    computed: {
+        maxValue() {
+            const vs = this.stagesView.map(s => Number(s.value) || 0);
+            return vs.length ? Math.max.apply(null, vs) : 0;
+        },
+    },
+    methods: {
+        load_report_data(reportId, extraDomains, cache) {
+            const key = reportId + '|' + JSON.stringify(extraDomains || []);
+            if (cache && cache[key]) return cache[key];
+            const base = Array.isArray(this.config.domains) ? this.config.domains : [];
+            const domains = base.concat(this.domains).concat(extraDomains || []);
+            const p = this.$http.post(Route.url('rp-data'), {
+                report_id: reportId,
+                fetchall: true,
+                domains,
+                options: { dates_start: this.dates_start, dates_end: this.dates_end, use_cache: true, force_refresh: _rp_should_force() },
+            }).then(res => (res.body.data && res.body.data[0]) || null);
+            if (cache) cache[key] = p;
+            return p;
+        },
+        async load_data() {
+            if (this.busy) return;
+            this.busy = true;
+            const cache = {};
+            const raw = this.config.stages || [];
+            const results = await Promise.all(raw.map(s => {
+                const reportId = s.report || this.config.report;
+                if (!reportId || !s.y) return Promise.resolve(null);
+                return this.load_report_data(reportId, s.domains, cache);
+            }));
+            this.stagesView = raw.map((s, i) => Object.assign({}, s, {
+                value: results[i] ? (Number(results[i][s.y]) || 0) : 0,
+            }));
+            this.busy = false;
+        },
+        fmt(n) {
+            const v = Number(n) || 0;
+            return v.toLocaleString('vi-VN');
+        },
+        pctOfMax(i) {
+            const max = this.maxValue;
+            if (!max) return '0.0%';
+            const v = Number(this.stagesView[i].value) || 0;
+            return (v / max * 100).toFixed(1) + '%';
+        },
+        conversionPct(from, to) {
+            const a = Number(this.stagesView[from].value) || 0;
+            const b = Number(this.stagesView[to].value)   || 0;
+            if (!a) return '0.0%';
+            return (b / a * 100).toFixed(1) + '%';
+        },
+        barStyle(i) {
+            const max = this.maxValue;
+            const v = Number(this.stagesView[i].value) || 0;
+            const pct = max > 0 ? Math.max((v / max) * 100, 2) : 0;
+            const color = this.stagesView[i].color || this.defaultColor(i);
+            return { width: pct + '%', background: color };
+        },
+        defaultColor(i) {
+            const palette = ['#3b82f6', '#06b6d4', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6'];
+            return palette[i % palette.length];
+        },
+    },
+});
 
 Vue.component('chart-filter-buttons', {
     template:

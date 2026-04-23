@@ -51,19 +51,57 @@ Mỗi visual trong dashboard được cấu hình qua 2 field:
 
 ### Grid system
 
-Dashboard dùng 12-column CSS Grid. Các thuộc tính grid trong `options`:
+Dashboard dùng 12-column CSS Grid. `size` hỗ trợ cả fixed và auto:
+
+| `size` | Mô tả |
+|---|---|
+| `col-md-N` (N = 1-12) | Fixed span N cột |
+| `col`, `col-md`, `col-lg`, `col-sm` | Auto — chia đều phần còn lại của row (giống `.col` Bootstrap) |
+| rỗng hoặc không khớp | Default `6` |
+
+Thuộc tính row/grid trong `options`:
 
 | Thuộc tính | Mô tả | Ví dụ |
 |---|---|---|
+| `row` | Gom visuals cùng số row vào 1 hàng (rõ ràng, không auto-wrap) | `1` |
+| `row_break` | Bắt đầu row mới trước visual này | `true` |
 | `grid_row_span` | Visual chiếm N hàng dọc | `2` |
 | `auto_height` | Visual không fill chiều cao cell (co theo nội dung) | `true` |
+
+Row grouping (ưu tiên theo thứ tự): `options.row` → `options.row_break` → auto-wrap khi sum span vượt 12.
 
 ```
 size: "col-md-6"       → chiếm 6/12 cột (nửa màn hình)
 size: "col-md-12"      → chiếm 12/12 cột (full width)
+size: "col-md"         → auto, chia đều với các col khác trong row
+options.row: 1         → cùng row 1 với các visual khác có row=1
 options.grid_row_span: 2  → chiếm 2 hàng dọc (tall chart)
 options.auto_height: true → không kéo dãn chiều cao
 ```
+
+### Tabs
+
+Dashboard có thể chia nhiều tab qua `dashboard.options.tabs`:
+
+```json
+{
+  "tabs": [
+    { "id": "overview", "label": "Overview" },
+    { "id": "analysis", "label": "Analysis" }
+  ]
+}
+```
+
+Mỗi visual gán vào 1 tab qua `visual.options.tab = "<tab-id>"`.
+
+| `options.tab` | Hành vi |
+|---|---|
+| `"<tab-id>"` match | Chỉ hiện trong tab đó |
+| `"*"` | **Pin** — hiện trên MỌI tab, render ở grid phía trên tab bar |
+| chưa set (khi dashboard có tabs) | Mặc định vào tab đầu tiên |
+| (dashboard không khai báo `tabs`) | Tab bar ẩn, render tất cả như cũ |
+
+**Lưu ý**: chuyển tab sẽ unmount chart cũ + mount chart mới → re-fetch data. Backend cache (`use_cache: true`) giảm cost cho repeat tab visits.
 
 ---
 
@@ -183,11 +221,12 @@ Giá trị tự động format: `K` (nghìn), `M` (triệu), `B` (tỷ), `T` (ng
 
 ### chart-kpi
 
-KPI Card có icon, tên, giá trị và % tăng trưởng so với kỳ trước.
+KPI Card có icon, tên, giá trị, subtext (optional) và % tăng trưởng so với kỳ trước.
 
 ```json
 {
   "data": [{ "report": 5, "y": "member_count", "growth": true }],
+  "subtext": { "report": 5, "y": "buyer_ratio", "format": "percent", "digits": 0, "suffix": " có đơn" },
   "icon": "flaticon-diamond",
   "domains": []
 }
@@ -199,6 +238,31 @@ KPI Card có icon, tên, giá trị và % tăng trưởng so với kỳ trước
 | `data[].y` | Field giá trị |
 | `data[].growth` | Hiển thị % tăng trưởng, mặc định `true` |
 | `icon` | Class icon (flaticon, fa, …), mặc định `flaticon-diamond` |
+| `subtext` | (optional) hiển thị dòng phụ dưới giá trị chính. Có thể là string tĩnh, object single-value, hoặc object ratio cross-report |
+
+Subtext — single value:
+```json
+{ "report": 5, "y": "buyer_ratio", "format": "percent", "digits": 0, "suffix": " có đơn" }
+```
+- `report` — ID rp_basic (mặc định = `data[0].report`)
+- `y` — field giá trị lấy từ report
+
+Subtext — ratio cross-report (numerator / denominator):
+```json
+{
+  "numerator":   { "report": 7, "y": "buyers_with_order" },
+  "denominator": { "report": 5, "y": "total_members" },
+  "multiplier": 100, "format": "percent", "digits": 0, "suffix": " có đơn"
+}
+```
+- `numerator.report/y`, `denominator.report/y` — 2 nguồn khác nhau
+- `multiplier` — nhân kết quả (VD: 100 cho %)
+
+Common params:
+- `format` — `short` (K/M/B/T, mặc định), `number`, `decimal`, `percent`
+- `digits` — số chữ số thập phân cho `decimal`/`percent`
+- `prefix` / `suffix` — chuỗi trước/sau giá trị
+- `template` — thay `{value}` bằng giá trị đã format (VD: `"{value} visit/member"`)
 
 Tên card lấy từ field **name** của visual (không phải options).
 

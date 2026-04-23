@@ -221,6 +221,12 @@ module.exports = async function seed(db){
     await seedLoyaltyDashboard(Basic, Dashboard, Visual);
 
     await require('./seed-group3')(db);
+
+    await require('./seed-visits')(db);
+
+    await require('./seed-customers')(db);
+
+    await require('./seed-rfm')(db);
 };
 
 // ─── Loyalty Dashboard ────────────────────────────────────────────────────────
