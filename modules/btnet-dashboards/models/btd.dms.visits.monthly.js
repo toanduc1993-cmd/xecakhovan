@@ -93,8 +93,7 @@ class BTDDMSVisitsMonthly extends Model {
                 DATE_TRUNC('month', v.visit_date::date)::date AS month,
                 v.visit_date::date                            AS visit_date,
                 v.customer_code,
-                v.id                                          AS visit_id,
-                COALESCE(v.has_order, FALSE)                  AS has_order
+                v.id                                          AS visit_id
             FROM dms_visits v
             WHERE v.visit_date IS NOT NULL
               AND v.customer_code IS NOT NULL
@@ -108,12 +107,19 @@ class BTDDMSVisitsMonthly extends Model {
             WHERE gt.order_date IS NOT NULL
             GROUP BY c.code
         ),
+        customer_monthly_orders AS (
+            SELECT DISTINCT
+                DATE_TRUNC('month', (gt.order_date AT TIME ZONE 'Asia/Ho_Chi_Minh')::date)::date AS month,
+                c.code AS customer_code
+            FROM mv_sale_gt_report gt
+            JOIN wh_customer c ON c.id = gt.customer
+            WHERE gt.order_date IS NOT NULL
+        ),
         classified AS (
             SELECT
                 b.month,
                 b.customer_code,
                 b.visit_id,
-                b.has_order,
                 CASE
                     WHEN fo.first_order_date IS NULL           THEN 'activation'
                     WHEN fo.first_order_date > b.visit_date    THEN 'activation'
@@ -124,12 +130,15 @@ class BTDDMSVisitsMonthly extends Model {
         ),
         customer_monthly_visits AS (
             SELECT
-                month,
-                customer_code,
-                COUNT(*)::int   AS n_visits,
-                BOOL_OR(has_order) AS had_order
-            FROM classified
-            GROUP BY 1, 2
+                cls.month,
+                cls.customer_code,
+                COUNT(*)::int AS n_visits,
+                (cmo.customer_code IS NOT NULL) AS had_order
+            FROM classified cls
+            LEFT JOIN customer_monthly_orders cmo
+                ON cmo.month = cls.month
+               AND cmo.customer_code = cls.customer_code
+            GROUP BY 1, 2, cmo.customer_code
         ),
         monthly_agg AS (
             SELECT
