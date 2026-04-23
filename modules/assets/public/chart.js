@@ -1754,19 +1754,16 @@ Vue.component('chart-heatmap', {
                     name: sk,
                     data: xCats.map(xv => ({ x: xv, y: (bySeri[sk] && bySeri[sk][xv]) || 0 })),
                 }));
+                const heatmap = { shadeIntensity: 0.6 };
+                if (Array.isArray(this.config.ranges) && this.config.ranges.length) {
+                    heatmap.colorScale = { ranges: this.config.ranges };
+                }
                 const opts = {
                     chart: { type: 'heatmap', height: this.config.height || 360, toolbar: { show: false } },
                     series,
                     dataLabels: { enabled: true, style: { fontSize: '14px', fontWeight: 700, colors: ['#fff'] } },
                     colors: this.config.palette || ['#4f46e5'],
-                    plotOptions: {
-                        heatmap: {
-                            shadeIntensity: 0.6,
-                            colorScale: {
-                                ranges: Array.isArray(this.config.ranges) ? this.config.ranges : undefined,
-                            },
-                        },
-                    },
+                    plotOptions: { heatmap },
                     xaxis: { type: 'category', title: { text: this.config.xaxis && this.config.xaxis.title } },
                     yaxis: { reversed: true, title: { text: this.config.yaxis && this.config.yaxis.title } },
                     grid: { padding: { right: 20 } },
