@@ -22,6 +22,7 @@ class BTDRfmMonthly extends Model {
             id:            { pk: true, datatype: DATATYPES.INTEGER, label: 'ID' },
             month:         { datatype: DATATYPES.DATE, label: 'Tháng' },
             customer:      { datatype: DATATYPES.INTEGER, label: 'Khách hàng', relationship: { model: 'wh.customer' } },
+            owner:         { datatype: DATATYPES.INTEGER, label: 'Chủ hàng', relationship: { model: 'wh.storer' } },
             recency_days:  { datatype: DATATYPES.INTEGER, label: 'R (ngày)' },
             frequency:     { datatype: DATATYPES.INTEGER, label: 'F (đơn)' },
             monetary:      { datatype: DATATYPES.DECIMAL, label: 'M (tiền)' },
@@ -39,7 +40,7 @@ class BTDRfmMonthly extends Model {
     async _drop() {}
 
     async search(domains, options) {
-        const ignored = new Set(['owner', 'product_category', 'group_id']);
+        const ignored = new Set(['product_category', 'group_id']);
         const filtered = (domains || []).filter(d => {
             if (!Array.isArray(d)) return true;
             const name = String(d[0]).replace('vw_btd_rfm_monthly.', '');
@@ -65,6 +66,7 @@ class BTDRfmMonthly extends Model {
             SELECT
                 m.month_start AS month,
                 gt.customer,
+                gt.owner,
                 ((m.month_start + INTERVAL '1 month - 1 day')::date -
                  MAX(gt.order_date AT TIME ZONE 'Asia/Ho_Chi_Minh')::date)::int AS recency_days,
                 COUNT(DISTINCT gt.order_code)::int AS frequency,
@@ -75,20 +77,21 @@ class BTDRfmMonthly extends Model {
               ON gt.customer = bc.customer
              AND gt.order_date IS NOT NULL
              AND gt.order_date < (m.month_start + INTERVAL '1 month')
-            GROUP BY m.month_start, gt.customer
+            GROUP BY m.month_start, gt.customer, gt.owner
         ),
         scored AS (
             SELECT
-                month, customer, recency_days, frequency, monetary,
-                (6 - NTILE(5) OVER (PARTITION BY month ORDER BY recency_days ASC))::int AS r_score,
-                NTILE(5) OVER (PARTITION BY month ORDER BY frequency ASC)::int          AS f_score,
-                NTILE(5) OVER (PARTITION BY month ORDER BY monetary ASC)::int           AS m_score
+                month, customer, owner, recency_days, frequency, monetary,
+                (6 - NTILE(5) OVER (PARTITION BY month, owner ORDER BY recency_days ASC))::int AS r_score,
+                NTILE(5) OVER (PARTITION BY month, owner ORDER BY frequency ASC)::int          AS f_score,
+                NTILE(5) OVER (PARTITION BY month, owner ORDER BY monetary ASC)::int           AS m_score
             FROM rfm_per_month
         )
         SELECT
-            ROW_NUMBER() OVER (ORDER BY s.month, s.customer)::int AS id,
+            ROW_NUMBER() OVER (ORDER BY s.month, s.customer, s.owner)::int AS id,
             s.month,
             s.customer,
+            s.owner,
             s.recency_days,
             s.frequency,
             s.monetary,

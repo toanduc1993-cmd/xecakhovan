@@ -30,6 +30,7 @@ class BTDRfmCustomer extends Model {
             id:              { pk: true, datatype: DATATYPES.INTEGER, label: 'ID' },
             customer:        { datatype: DATATYPES.INTEGER, label: 'Khách hàng', relationship: { model: 'wh.customer' } },
             customer_name:   { datatype: DATATYPES.TEXT, label: 'Tên KH' },
+            owner:           { datatype: DATATYPES.INTEGER, label: 'Chủ hàng', relationship: { model: 'wh.storer' } },
             last_order_date: { datatype: DATATYPES.DATE, label: 'Ngày đơn cuối' },
             recency_days:    { datatype: DATATYPES.INTEGER, label: 'Recency (ngày)' },
             frequency:       { datatype: DATATYPES.INTEGER, label: 'Frequency (số đơn)' },
@@ -48,7 +49,7 @@ class BTDRfmCustomer extends Model {
     async _drop() {}
 
     async search(domains, options) {
-        const ignored = new Set(['owner', 'product_category', 'group_id']);
+        const ignored = new Set(['product_category', 'group_id']);
         const filtered = (domains || []).filter(d => {
             if (!Array.isArray(d)) return true;
             const name = String(d[0]).replace('vw_btd_rfm_customer.', '');
@@ -69,6 +70,7 @@ class BTDRfmCustomer extends Model {
         rfm_raw AS (
             SELECT
                 gt.customer,
+                gt.owner,
                 (CURRENT_DATE - MAX(gt.order_date AT TIME ZONE 'Asia/Ho_Chi_Minh')::date)::int AS recency_days,
                 MAX(gt.order_date AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS last_order_date,
                 COUNT(DISTINCT gt.order_code)::int AS frequency,
@@ -77,24 +79,26 @@ class BTDRfmCustomer extends Model {
             JOIN btnet_customers bc ON bc.customer = gt.customer
             WHERE gt.order_date IS NOT NULL
               AND gt.customer IS NOT NULL
-            GROUP BY gt.customer
+            GROUP BY gt.customer, gt.owner
         ),
         scored AS (
             SELECT
                 customer,
+                owner,
                 recency_days,
                 last_order_date,
                 frequency,
                 monetary,
-                (6 - NTILE(5) OVER (ORDER BY recency_days ASC))::int  AS r_score,
-                NTILE(5) OVER (ORDER BY frequency ASC)::int           AS f_score,
-                NTILE(5) OVER (ORDER BY monetary ASC)::int            AS m_score
+                (6 - NTILE(5) OVER (PARTITION BY owner ORDER BY recency_days ASC))::int AS r_score,
+                NTILE(5) OVER (PARTITION BY owner ORDER BY frequency ASC)::int          AS f_score,
+                NTILE(5) OVER (PARTITION BY owner ORDER BY monetary ASC)::int           AS m_score
             FROM rfm_raw
         )
         SELECT
-            ROW_NUMBER() OVER (ORDER BY s.customer)::int AS id,
+            ROW_NUMBER() OVER (ORDER BY s.customer, s.owner)::int AS id,
             s.customer,
             c.name AS customer_name,
+            s.owner,
             s.last_order_date,
             s.recency_days,
             s.frequency,

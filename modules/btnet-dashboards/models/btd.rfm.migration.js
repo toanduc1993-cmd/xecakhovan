@@ -22,6 +22,7 @@ class BTDRfmMigration extends Model {
             id:                 { pk: true, datatype: DATATYPES.INTEGER, label: 'ID' },
             month:              { datatype: DATATYPES.DATE, label: 'Tháng hiện tại (curr)' },
             prev_month:         { datatype: DATATYPES.DATE, label: 'Tháng trước (prev)' },
+            owner:              { datatype: DATATYPES.INTEGER, label: 'Chủ hàng', relationship: { model: 'wh.storer' } },
             prev_segment_code:  { datatype: DATATYPES.STRING, label: 'Prev segment code' },
             prev_segment_name:  { datatype: DATATYPES.STRING, label: 'Prev segment' },
             prev_segment_order: { datatype: DATATYPES.INTEGER, label: 'Prev order' },
@@ -38,7 +39,7 @@ class BTDRfmMigration extends Model {
     async _drop() {}
 
     async search(domains, options) {
-        const ignored = new Set(['owner', 'product_category', 'group_id']);
+        const ignored = new Set(['product_category', 'group_id']);
         const filtered = (domains || []).filter(d => {
             if (!Array.isArray(d)) return true;
             const name = String(d[0]).replace('vw_btd_rfm_migration.', '');
@@ -51,9 +52,10 @@ class BTDRfmMigration extends Model {
         const text = `DROP VIEW IF EXISTS ${this.tableName} CASCADE;
         CREATE VIEW ${this.tableName} AS
         SELECT
-            ROW_NUMBER() OVER (ORDER BY curr.month, prev.segment_order, curr.segment_order)::int AS id,
+            ROW_NUMBER() OVER (ORDER BY curr.month, curr.owner, prev.segment_order, curr.segment_order)::int AS id,
             curr.month                               AS month,
             prev.month                               AS prev_month,
+            curr.owner                               AS owner,
             prev.segment_code                        AS prev_segment_code,
             prev.segment_name                        AS prev_segment_name,
             prev.segment_order                       AS prev_segment_order,
@@ -69,8 +71,9 @@ class BTDRfmMigration extends Model {
         FROM vw_btd_rfm_monthly curr
         JOIN vw_btd_rfm_monthly prev
           ON prev.customer = curr.customer
+         AND prev.owner IS NOT DISTINCT FROM curr.owner
          AND prev.month = (curr.month - INTERVAL '1 month')::date
-        GROUP BY curr.month, prev.month,
+        GROUP BY curr.month, prev.month, curr.owner,
                  prev.segment_code, prev.segment_name, prev.segment_order,
                  curr.segment_code, curr.segment_name, curr.segment_order
         `;
