@@ -1855,7 +1855,7 @@ Vue.component('chart-scatter', {
                 const xaxisCfg = this.config.xaxis || {};
                 const yaxisCfg = this.config.yaxis || {};
                 const opts = {
-                    chart: { type: isBubble ? 'bubble' : 'scatter', height: this.config.height || 360, zoom: { enabled: !isBubble, type: 'xy' }, toolbar: { show: false } },
+                    chart: { type: isBubble ? 'bubble' : 'scatter', height: this.config.height || 360, zoom: { enabled: !isBubble, type: 'xy' }, toolbar: { show: false }, events: { mounted: (ctx) => { const el = ctx && ctx.el; if (el) el.addEventListener('wheel', (e) => { e.stopPropagation(); }, { passive: true, capture: true }); } } },
                     series,
                     xaxis: {
                         type: 'numeric',
