@@ -1476,6 +1476,12 @@ Vue.component('chart-table', {
     methods: {
         fmt(val, format) {
             if (val == null) return '';
+            if (format === 'date') {
+                try { return moment(val).format('DD/MM/YYYY'); } catch (e) { return val; }
+            }
+            if (format === 'datetime') {
+                try { return moment(val).format('DD/MM/YYYY HH:mm'); } catch (e) { return val; }
+            }
             const n = parseFloat(val);
             if (format === 'short') {
                 if (Math.abs(n) >= 1e9) return (n / 1e9).toFixed(2) + 'B';
