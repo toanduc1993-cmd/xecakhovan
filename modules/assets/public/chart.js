@@ -1126,7 +1126,7 @@ Vue.component('chart-line', {
                 }
                 const opts = {
                     chart: chartOpts,
-                    stroke: { curve: cfg.curve || 'smooth', width: isArea ? 2 : 2 },
+                    stroke: { curve: cfg.curve || 'smooth', width: 2 },
                     markers: { size: isArea ? 0 : 4, strokeWidth: 2, hover: { size: 6 } },
                     xaxis,
                     yaxis: {
@@ -1150,7 +1150,9 @@ Vue.component('chart-line', {
                     },
                     series,
                 };
-                if (isArea) opts.fill = { type: 'gradient', gradient: { shadeIntensity: 0.5, opacityFrom: 0.55, opacityTo: 0.15 } };
+                if (isArea) {
+                    opts.fill = { type: 'gradient', gradient: { shadeIntensity: 0.5, opacityFrom: 0.55, opacityTo: 0.15 } };
+                }
                 if (Array.isArray(cfg.colors) && cfg.colors.length) opts.colors = cfg.colors;
                 if (this.chart) { try { this.chart.destroy(); } catch (e) {} this.chart = null; }
                 this.chart = new ApexCharts(this.$refs.chart, opts);
@@ -1354,11 +1356,17 @@ function hexToRgba(hex, alpha) {
 Vue.component('chart-table', {
     template: `
 <div style="position:relative; width:100%; display:flex; flex-direction:column" :style="outer_style">
-    <div v-if="config.searchable" style="padding:4px 8px 8px; background:inherit; flex:0 0 auto">
-        <input type="text" class="form-control form-control-sm"
+    <div v-if="config.searchable || config.exportable" style="padding:4px 8px 8px; background:inherit; flex:0 0 auto; display:flex; gap:8px; align-items:center">
+        <input v-if="config.searchable" type="text" class="form-control form-control-sm"
             v-model="search_text"
             :placeholder="config.search_placeholder || '🔍 Tìm...'"
-            style="max-width:100%" />
+            style="flex:1 1 auto; max-width:100%" />
+        <button v-if="config.exportable" class="btn btn-sm btn-label-success btn-bold"
+            :disabled="busy || !displayed_rows.length"
+            @click="export_csv"
+            style="flex:0 0 auto; white-space:nowrap">
+            <i class="flaticon2-download-symbol"></i> Xuất dữ liệu
+        </button>
     </div>
     <div style="flex:1 1 auto; overflow:auto; min-height:0">
         <table class="table table-sm table-hover" style="font-size:0.85rem; margin:0">
@@ -1570,6 +1578,41 @@ Vue.component('chart-table', {
             } catch (e) { console.log(e); }
             this.busy = false;
         },
+        export_csv() {
+            const rows = this.displayed_rows || [];
+            if (!rows.length) return;
+            const cols = this.columns || [];
+            const esc = (v) => {
+                if (v == null) return '';
+                let s = String(v);
+                if (s.indexOf('"') >= 0) s = s.replace(/"/g, '""');
+                if (/[",\r\n]/.test(s)) s = '"' + s + '"';
+                return s;
+            };
+            const cellValue = (row, col) => {
+                const v = row[col.key];
+                if (v == null) return '';
+                if (col.format === 'date' && v) {
+                    try { return moment(v).format('DD/MM/YYYY'); } catch (e) { return v; }
+                }
+                if (col.format === 'datetime' && v) {
+                    try { return moment(v).format('DD/MM/YYYY HH:mm'); } catch (e) { return v; }
+                }
+                return v;
+            };
+            const header = cols.map(c => esc(c.label || c.key)).join(',');
+            const body = rows.map(r => cols.map(c => esc(cellValue(r, c))).join(',')).join('\r\n');
+            const csv = '﻿' + header + '\r\n' + body;
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const fname = (this.config.export_filename || this.title || 'export') + '_' + moment().format('YYYYMMDD_HHmm') + '.csv';
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = fname;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            URL.revokeObjectURL(link.href);
+        },
     },
 })
 
@@ -1754,16 +1797,16 @@ Vue.component('chart-heatmap', {
                     name: sk,
                     data: xCats.map(xv => ({ x: xv, y: (bySeri[sk] && bySeri[sk][xv]) || 0 })),
                 }));
-                const heatmap = { shadeIntensity: 0.6 };
+                const heatmapOpts = { shadeIntensity: 0.6 };
                 if (Array.isArray(this.config.ranges) && this.config.ranges.length) {
-                    heatmap.colorScale = { ranges: this.config.ranges };
+                    heatmapOpts.colorScale = { ranges: this.config.ranges };
                 }
                 const opts = {
                     chart: { type: 'heatmap', height: this.config.height || 360, toolbar: { show: false } },
                     series,
                     dataLabels: { enabled: true, style: { fontSize: '14px', fontWeight: 700, colors: ['#fff'] } },
                     colors: this.config.palette || ['#4f46e5'],
-                    plotOptions: { heatmap },
+                    plotOptions: { heatmap: heatmapOpts },
                     xaxis: { type: 'category', title: { text: this.config.xaxis && this.config.xaxis.title } },
                     yaxis: { reversed: true, title: { text: this.config.yaxis && this.config.yaxis.title } },
                     grid: { padding: { right: 20 } },
@@ -1855,7 +1898,18 @@ Vue.component('chart-scatter', {
                 const xaxisCfg = this.config.xaxis || {};
                 const yaxisCfg = this.config.yaxis || {};
                 const opts = {
-                    chart: { type: isBubble ? 'bubble' : 'scatter', height: this.config.height || 360, zoom: { enabled: !isBubble, type: 'xy' }, toolbar: { show: false }, events: { mounted: (ctx) => { const el = ctx && ctx.el; if (el) el.addEventListener('wheel', (e) => { e.stopPropagation(); }, { passive: true, capture: true }); } } },
+                    chart: {
+                        type: isBubble ? 'bubble' : 'scatter',
+                        height: this.config.height || 360,
+                        zoom: { enabled: !isBubble, type: 'xy' },
+                        toolbar: { show: false },
+                        events: {
+                            mounted: (ctx) => {
+                                const el = ctx && ctx.el;
+                                if (el) el.addEventListener('wheel', (e) => { e.stopPropagation(); }, { passive: true, capture: true });
+                            },
+                        },
+                    },
                     series,
                     xaxis: {
                         type: 'numeric',
@@ -1879,8 +1933,11 @@ Vue.component('chart-scatter', {
                         y: { formatter: (v) => (yaxisCfg.format === 'money' ? money(v) : v.toLocaleString()) + (yaxisCfg.suffix || '') },
                     },
                 };
-                if (isBubble) opts.plotOptions = { bubble: { minBubbleRadius: 8, maxBubbleRadius: (this.config.max_bubble_radius || 60) } };
+                if (isBubble) {
+                    opts.plotOptions = { bubble: { minBubbleRadius: 8, maxBubbleRadius: (this.config.max_bubble_radius || 60) } };
+                }
                 if (this.config.show_labels) {
+                    // Chỉ show label ở point có z (volume) lớn nhất của mỗi series → tránh label chồng.
                     opts.dataLabels = {
                         enabled: true,
                         formatter: (_, meta) => {
