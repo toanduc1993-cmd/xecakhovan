@@ -50,6 +50,15 @@ root.init = function(app){
     addFilter('sale.order_check_avaiability', 'btnet', product_check_avaiability, 10, 5);
     root.install(app.db);
 }
+root.loaded = function(){
+    const loyalty = require('../loyalty/providers');
+    loyalty.register(
+        'condition',
+        'btnet_saleman_only',
+        require('./loyalty/btnet_saleman_only'),
+        { label: 'Đơn do BTNET Saleman tạo', view: 'cond_generic_toggle' }
+    );
+}
 
 var nav = new NavigationBuilder();
 var rt = new RouteBuilder(root.prefix);

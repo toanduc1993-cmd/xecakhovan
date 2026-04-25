@@ -9,6 +9,9 @@ class BtnetProductCategory extends Model {
         super("bt_product_category", {
             id: {pk: true, datatype: DATATYPES.INTEGER, label: "Product Id", relationship: {model: 'product'}},
             category: {datatype: DATATYPES.INTEGER, label: "Danh mục", required: true, relationship: {model: 'bt.category'}},
+            is_oem: {datatype: DATATYPES.BOOLEAN, default: false, label: "Là OEM"},
+            is_other: {datatype: DATATYPES.BOOLEAN, default: false, label: "Là Khác"},
+            is_bac_thang: {datatype: DATATYPES.BOOLEAN, default: false, label: "Là Bậc thang"},
         }, db);
     }
 
