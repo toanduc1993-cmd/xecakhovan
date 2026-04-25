@@ -1370,11 +1370,11 @@ Vue.component('chart-table', {
     </div>
     <div style="flex:1 1 auto; overflow:auto; min-height:0">
         <table class="table table-sm table-hover" style="font-size:0.85rem; margin:0">
-            <thead style="position:sticky; top:0; background:inherit; z-index:1">
+            <thead style="position:sticky; top:0; background:#f7f8fa; z-index:2; box-shadow:0 1px 0 #e5e7eb">
                 <tr>
                     <th v-for="c in columns" :key="c.key"
                         :class="['text-' + (c.align || 'left')]"
-                        :style="c.width ? {width: c.width} : {}">{{c.label}}</th>
+                        :style="c.width ? {width: c.width, background:'#f7f8fa'} : {background:'#f7f8fa'}">{{c.label}}</th>
                 </tr>
             </thead>
             <tbody>
