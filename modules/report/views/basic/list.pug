@@ -31,10 +31,13 @@ block main
             h3.kt-portlet__head-title #{title}
           .kt-portlet__head-toolbar
             .kt-portlet__head-actions
-              for group in groups
-                button.btn.btn-sm.btn-brand(@click="filter_group", data-group=group) #{group}
-                | &nbsp;
-              button.btn.btn-sm.btn-brand(@click="filter_group", data-group='All') Tất cả
+              select.form-control.form-control-sm(v-model="group", style="min-width: 240px;")
+                option(value="All") Tất cả nhóm báo cáo
+                template(v-for="(items, prefix) in grouped")
+                  optgroup(v-if="prefix", :label="prefix")
+                    option(v-for="g in items", :value="g.value") {{g.label}}
+                  template(v-else)
+                    option(v-for="g in items", :value="g.value") {{g.label}}
 
         .kt-portlet__body.kt-portlet__body--fit
           .kt-section
@@ -114,7 +117,8 @@ block script
           orderBy: ['group_label', 'display_index', 'asc']
         },
         domains: [],
-        group: null,
+        group: 'All',
+        groups: !{JSON.stringify(groups || [])},
         modelId: '#{modelId}',
         perpage: 1000,
         items: [],
@@ -131,6 +135,17 @@ block script
           }else{
             return this.domains;
           }
+        },
+        grouped: function(){
+          var out = {};
+          (this.groups || []).forEach(function(g){
+            var idx = g.indexOf(' - ');
+            var prefix = idx > 0 ? g.substring(0, idx).trim() : '';
+            var label = idx > 0 ? g.substring(idx + 3).trim() : g;
+            if (!out[prefix]) out[prefix] = [];
+            out[prefix].push({value: g, label: label});
+          });
+          return out;
         }
       },
       created: function(){
@@ -165,9 +180,6 @@ block script
         },
         search: function(){
           this.$refs.datasource.read();
-        },
-        filter_group(ev){
-          this.group = ev.target.getAttribute('data-group');
         },
         url(item){
           return '#{url("rp-get", {folder: "basic", file: "form"})}?id=' + item.id;

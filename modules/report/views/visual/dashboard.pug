@@ -26,8 +26,8 @@ block main
       | {{chipLabel(d)}}
       a.xf-chip__close(href="javascript:;", @click="remove_domain(idx)", title="Bỏ lọc") ×
     a.xf-bar__clear(href="javascript:;", @click="clear_domains", v-show="domains.length > 1") Xoá tất cả
-  .dashboard-grid.dashboard-grid--pinned(v-if="pinned_visuals.length > 0", v-cloak)
-    div(v-for="(w, idx) in pinned_visuals", :style="pinnedCellStyle(w, idx)")
+  .row.dashboard-grid--pinned(v-if="pinned_visuals.length > 0", v-cloak)
+    div(v-for="(w, idx) in pinned_visuals", :class="w.size")
       .kt-portlet(:class="{'h-100': !w.options.auto_height}")
         .kt-portlet__head(v-show="editMode || !w.options.hide_title")
           .kt-portlet__head-label
@@ -36,18 +36,7 @@ block main
             .kt-portlet__head-actions
               a.btn.btn-clean.btn-sm.btn-icon.btn-icon-md(href='javascript:;', @click="edit(w)", v-show="editMode")
                 i.flaticon2-edit
-        .kt-form(v-if="!w.options.auto_height")
-          .kt-portlet__body
-            component(
-              :is="w.type",
-              :config="w.options",
-              :title="w.name",
-              :dates_start="dates.start",
-              :dates_end="dates.end",
-              :domains="domains",
-              :style="{width:'100%',height:'100%'}",
-              @apply-filter="on_quick_filter")
-        .kt-portlet__body(v-else)
+        .kt-portlet__body
           component(
             :is="w.type",
             :config="w.options",
