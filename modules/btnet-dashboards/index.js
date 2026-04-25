@@ -22,15 +22,16 @@ const root = {
         'btd.rfm.migration',
         'btd.target.monthly',
         'btd.member.channel.monthly',
+        'btd.collection.detail',
     ],
 };
 
 root.install = async function(db){
     const log = db.app.logger;
     try {
-        await require('./seed-rfm')(db);
+        await require('./seed-collection')(db);
     } catch (e) {
-        log.error({err: e && e.message, stack: e && e.stack}, 'btnet-dashboards seed-rfm failed');
+        log.error({err: e && e.message, stack: e && e.stack}, 'btnet-dashboards seed-collection failed');
     }
 };
 
