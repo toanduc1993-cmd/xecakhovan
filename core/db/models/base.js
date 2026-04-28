@@ -649,7 +649,7 @@ class Model extends EventEmitter {
                     break;
             }
             if (typeof data[column] === 'number' && Number.isNaN(data[column])) {
-                throw new Error(`"${label}" không phải là số.`);
+                throw new Error(`"${label}" ${data[column]} không phải là số.`);
             }
             if (field.pk && (raw === undefined || raw === "" || raw === null)) {
                 throw new Error(`"${label}" là bắt buộc.`);
