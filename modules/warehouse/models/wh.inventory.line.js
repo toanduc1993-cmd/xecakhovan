@@ -104,11 +104,11 @@ class WhInventoryLine extends Model {
         await this._create_view();
     }
     
-    async write(data, options){
+    async _write(data, options, extra){
         if (Number.isNaN(data.qty_box)){
             delete data.qty_box;
         }
-        return super.write(data, options);
+        return super._write(data, options, extra);
     }
 
     async split(line, quantity, status, options){
