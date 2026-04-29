@@ -1,0 +1,23 @@
+extends /layout
+block vars
+  - var title = "Dashboards BTNET"
+
+block main
+  .row
+    .col-md-12
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title #{title}
+        .kt-portlet__body
+          if !dashboards || !dashboards.length
+            .text-muted Chưa có dashboard nào.
+          else
+            .row
+              each d in dashboards
+                .col-md-4.col-sm-6.mb-3
+                  a.kt-portlet.kt-portlet--height-fluid.text-dark.d-block(href=url('rp-dashboard-id', {id: d.id, module: module_id}), style="text-decoration: none;")
+                    .kt-portlet__body
+                      h5.kt-portlet__head-title= d.name
+                      if d.options && d.options.code
+                        .text-muted.small= d.options.code

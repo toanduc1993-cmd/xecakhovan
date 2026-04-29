@@ -90,11 +90,11 @@ rt.get('btd-home', '/', async function(req, res, next){
         req.required(p.VIEW);
         const Dashboard = req.db.getModel('rp.dashboard', {user: req.user});
         const all = await Dashboard.search([], {orderBy: 'id asc'});
-        const target = all.find(d => d.options && d.options.code === 'btnet-members');
-        if (target){
-            return res.redirect('/admin/report/dashboard/' + target.id + '?module=' + root.id);
-        }
-        return res.redirect('/admin/report');
+        const dashboards = all.filter(d => d.options && d.options.btnet === true);
+        res.render('btnet-dashboards:home', {
+            dashboards,
+            module_id: root.id,
+        });
     } catch (error) {
         next(error);
     }
