@@ -56,8 +56,19 @@ class BTDGTMonthly extends Model {
 
     async search(domains, options) {
         const ignored = new Set(['customer', 'product_category']);
-        const aliased = (domains || [])
-            .filter(d => !Array.isArray(d) || !ignored.has(d[0]) && !ignored.has(String(d[0]).replace('mv_btd_gt_monthly.', '')))
+        const list = domains || [];
+        // Nếu có group_id (filter dashboard) thì override customer_group scope của rp.basic
+        // — vì 2 filter là 2 axis (region vs segment), không AND được mà không recompute.
+        const hasGroupId = list.some(d => Array.isArray(d) &&
+            String(d[0]).replace('mv_btd_gt_monthly.', '') === 'group_id');
+        const aliased = list
+            .filter(d => {
+                if (!Array.isArray(d)) return true;
+                const key = String(d[0]).replace('mv_btd_gt_monthly.', '');
+                if (ignored.has(key)) return false;
+                if (hasGroupId && key === 'customer_group') return false;
+                return true;
+            })
             .map(d => {
                 if (!Array.isArray(d)) return d;
                 const key = String(d[0]).replace('mv_btd_gt_monthly.', '');
