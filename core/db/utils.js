@@ -55,9 +55,10 @@ function evalPrefix(domains, values){
                     continue;
                 }
 
-                if (typeof domain[2] == 'object' && 
+                if (domain[1].toUpperCase() !== 'IN_SUBQUERY' &&
+                    typeof domain[2] == 'object' &&
                     !!domain[2] &&
-                    typeof domain[2].column == 'string' && 
+                    typeof domain[2].column == 'string' &&
                     isValidIdentifier(domain[2].column)){
                     //comparing two fields
                     //khong can escape vi da co regex test o tren roi.

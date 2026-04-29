@@ -1,5 +1,10 @@
 const { Model, DATATYPES } = require('template-core').models;
+const { registerSubqueryTarget } = require('template-core/db/utils');
 const auth = require('../auth');
+
+// Cho phép IN_SUBQUERY xuống sale_customer_group_member.customer để filter group_id.
+// Idempotent — đăng ký nhiều lần OK (Set.add).
+registerSubqueryTarget('sale_customer_group_member', 'customer');
 
 /**
  * View btd.dms.visits — 1 row / visit (lần viếng thăm DMS).
@@ -43,12 +48,34 @@ class BTDDMSVisits extends Model {
 
     async search(domains, options) {
         const ignored = new Set(['owner', 'product_category']);
-        const filtered = (domains || []).filter(d => {
-            if (!Array.isArray(d)) return true;
+        const out = [];
+        for (const d of (domains || [])) {
+            if (!Array.isArray(d)) { out.push(d); continue; }
             const name = String(d[0]).replace('vw_btd_dms_visits.', '');
-            return !ignored.has(name);
-        });
-        return super.search(filtered, options);
+            if (ignored.has(name)) continue;
+            // group_id (canonical sale.customer.group) → customer IN (subquery).
+            // Không alias customer_group vì view có cột customer_group khác (DMS group code, text).
+            if (name === 'group_id') {
+                const op = String(d[1]).toUpperCase();
+                const val = d[2];
+                let subFilter;
+                if (op === 'IN' && Array.isArray(val)) {
+                    subFilter = [['customer_group', 'IN', val]];
+                } else if (op === '=') {
+                    subFilter = [['customer_group', '=', val]];
+                } else {
+                    out.push(d); continue;
+                }
+                out.push(['customer', 'IN_SUBQUERY', {
+                    table: 'sale_customer_group_member',
+                    column: 'customer',
+                    filter: subFilter,
+                }]);
+                continue;
+            }
+            out.push(d);
+        }
+        return super.search(out, options);
     }
 
     async init() {
