@@ -2,6 +2,21 @@ function isOperand(el){
     return Array.isArray(el);
 }
 
+// Whitelist (table, column) cho operator IN_SUBQUERY.
+// Model code phải gọi registerSubqueryTarget() ở module load để cho phép subquery
+// xuống bảng/cột tương ứng. Ngăn client gửi domain ['x', 'IN_SUBQUERY', {...}] tự ý
+// chọn bảng đọc → giới hạn surface area dù SQL injection đã được chặn ở isValidIdentifier.
+const IN_SUBQUERY_WHITELIST = new Set();
+function registerSubqueryTarget(table, column){
+    if (!isValidIdentifier(table) || !isValidIdentifier(column)){
+        throw new Error(`registerSubqueryTarget: invalid identifier ${table}.${column}`);
+    }
+    IN_SUBQUERY_WHITELIST.add(`${table}.${column}`);
+}
+function isSubqueryTargetAllowed(table, column){
+    return IN_SUBQUERY_WHITELIST.has(`${table}.${column}`);
+}
+
 function isValidIdentifier(str){
     return !!str && /^[a-zA-Z_@#][a-zA-Z_@#0-9]{0,127}(\.[a-zA-Z_@#][a-zA-Z_@#0-9]{0,127})?$/.test(str);
 }
@@ -23,6 +38,7 @@ function evalPrefix(domains, values){
     const validOperators = ['>', '<', '=', '>=', '<=', '<>', 'IN', 'LIKE', 'ILIKE', 'STARTS', 'ENDS', 'TSPLAIN', 'IEQ',
         '&&',
         'FLAT_ARRAY_CONTAINS',
+        'IN_SUBQUERY',
     ];
     values = values || [];
     let named = {};
@@ -92,6 +108,20 @@ function evalPrefix(domains, values){
                             values.push(domain[2]);
                             stack.push(`${domain[0]} @@ plainto_tsquery('simple', $${values.length})`);
                             break;
+                        case 'IN_SUBQUERY': {
+                            // value: { table, column, filter? }
+                            // filter là domain array — eval an toàn qua evalPrefix, dùng chung values
+                            // → placeholder số liên tục, không bị SQL injection.
+                            // (table, column) phải nằm trong whitelist do model code đăng ký
+                            // qua registerSubqueryTarget() — chặn client tự chọn bảng đọc.
+                            const subq = domain[2];
+                            if (!subq || typeof subq !== 'object') break;
+                            if (!isValidIdentifier(subq.table) || !isValidIdentifier(subq.column)) break;
+                            if (!isSubqueryTargetAllowed(subq.table, subq.column)) break;
+                            const sub = evalPrefix(subq.filter || [], values);
+                            stack.push(`${domain[0]} IN (SELECT ${escapeIdentifier(subq.column)} FROM ${escapeIdentifier(subq.table)} WHERE ${sub.text})`);
+                            break;
+                        }
                         default:
                             if (domain[2] === "NULL" || domain[2] === null){
                                 if (domain[1] == '<>'){
@@ -170,4 +200,6 @@ module.exports = {
     escapeIdentifier,
     escapeAs,
     isOrderDirection,
+    registerSubqueryTarget,
+    isSubqueryTargetAllowed,
 }

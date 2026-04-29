@@ -1,5 +1,11 @@
 const {Model, DATATYPES} = require('template-core').models;
+const {registerSubqueryTarget} = require('template-core/db/utils');
 const auth = require('../auth');
+
+// Cho phép operator IN_SUBQUERY xuống sale_customer_group_member.customer.
+// Dùng trong _resolveGroupFilter() — rewrite filter group_id/customer_group thành
+// customer IN (SELECT customer FROM sale_customer_group_member WHERE customer_group ...).
+registerSubqueryTarget('sale_customer_group_member', 'customer');
 
 /**
  * mv_sale_gt_report — MATERIALIZED VIEW wrap lên vw_sale_gt_report.
@@ -52,6 +58,45 @@ class SaleGTReportMV extends Model {
     }
 
     async _drop(){}
+
+    /**
+     * Virtual filter `group_id` / `customer_group`: MV không có cột nhóm KH.
+     * Rewrite thành customer IN (SELECT ... FROM sale_customer_group_member WHERE ...)
+     * — Postgres semi-join, không serialize ID list, không nhân rows (tránh double-count
+     * SUM/COUNT khi 1 KH thuộc nhiều nhóm).
+     */
+    _resolveGroupFilter(domains){
+        const out = [];
+        for (const d of domains){
+            if (!Array.isArray(d)) { out.push(d); continue; }
+            const key = String(d[0]).replace('mv_sale_gt_report.', '');
+            if (key !== 'group_id' && key !== 'customer_group') { out.push(d); continue; }
+            const op = String(d[1]).toUpperCase();
+            const val = d[2];
+            let subFilter;
+            if (op === 'IN' && Array.isArray(val)) {
+                subFilter = [['customer_group', 'IN', val]];
+            } else if (op === '=') {
+                subFilter = [['customer_group', '=', val]];
+            } else {
+                out.push(d); continue;
+            }
+            out.push(['customer', 'IN_SUBQUERY', {
+                table: 'sale_customer_group_member',
+                column: 'customer',
+                filter: subFilter,
+            }]);
+        }
+        return out;
+    }
+
+    async search(domains, options){
+        return super.search(this._resolveGroupFilter(domains || []), options);
+    }
+
+    async count(domains, options){
+        return super.count(this._resolveGroupFilter(domains || []), options);
+    }
 
     async init(){
         // Drop tất cả phụ thuộc (btnet-dashboards view) — chúng sẽ tự recreate sau.
