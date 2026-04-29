@@ -571,27 +571,27 @@ class Model extends EventEmitter {
                 s += ', ' + this._create_select_fields({fields});
             }
         }
-        let result = await this._search(domains, options, { select: s, _count: true });
+        const result = await this._search(domains, options, { select: s, _count: true });
         if (!result || !result.length) {
             return 0;
         }
         return parseInt(result[0].total);
     }
     beforeUpdate(args, model) {
-        let _last_updated = new Date(args.updated_at);
+        const _last_updated = new Date(args.updated_at);
         if (_last_updated && _last_updated < model.updated_at) {
             throw new Error("This record has been changed");
         }
     }
 
     validate(data, insert) {
-        for (let column of this.columns) {
-            if (column == 'updated_at' || column == 'created_at') continue;
+        for (const column of this.columns) {
+            if (column === 'updated_at' || column === 'created_at') continue;
 
-            let field = this.fields[column];
-            let label = field.label || column;
+            const field = this.fields[column];
+            const label = field.label || column;
             let raw = data[column];
-            if (typeof raw == 'string') {
+            if (typeof raw === 'string') {
                 data[column] = raw = raw.trim();
             }
             if (insert) {
