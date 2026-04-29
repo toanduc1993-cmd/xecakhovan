@@ -56,10 +56,14 @@ class BTDGTMonthly extends Model {
 
     async search(domains, options) {
         const ignored = new Set(['customer', 'product_category']);
-        const filtered = (domains || []).filter(
-            d => !Array.isArray(d) || !ignored.has(d[0]) && !ignored.has(String(d[0]).replace('mv_btd_gt_monthly.', ''))
-        );
-        return super.search(filtered, options);
+        const aliased = (domains || [])
+            .filter(d => !Array.isArray(d) || !ignored.has(d[0]) && !ignored.has(String(d[0]).replace('mv_btd_gt_monthly.', '')))
+            .map(d => {
+                if (!Array.isArray(d)) return d;
+                const key = String(d[0]).replace('mv_btd_gt_monthly.', '');
+                return key === 'group_id' ? ['customer_group', d[1], d[2]] : d;
+            });
+        return super.search(aliased, options);
     }
 
     async init() {
