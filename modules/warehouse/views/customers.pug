@@ -105,9 +105,12 @@ block main
       .form-group
         label Địa chỉ 
         address-input(v-model="modal.form.address")
-      .form-group 
+      .form-group
+        label Tuyến giao hàng
+        model-select(v-model="modal.form.route", model="tp.route", label="name", :domains="[['active','=',true]]")
+      .form-group
         label Ghi chú
-        textarea.form-control(v-model="modal.form.notes", rows="3") 
+        textarea.form-control(v-model="modal.form.notes", rows="3")
       span.dialog-footer(slot="footer")
         button.btn.btn-primary(type='button', @click="_save") Lưu lại
     //- form tạo mơi địa chỉ

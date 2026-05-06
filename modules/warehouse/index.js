@@ -114,7 +114,6 @@ rt.get('combo-orders', '/combo-orders', get({folder: 'combo', file: 'list', auth
 rt.get('combo-order-form', '/combo-order', get({folder: 'combo', file: 'form', auth: [p.COMBO_VIEW]}));
 rt.get('wh-report-combo-batch', '/report/combo-batch', get({folder: 'report', file: 'combo_batches', auth: [p.REPORT_CARD]}));
 rt.get('wh-report-combo', '/report/combo', get({folder: 'report', file: 'combo_instock', auth: [p.REPORT_CARD]}));
-
 rt.build(root.router);
 nav.register([
     {parent: 'root', id: 'wh-inbound', url: "#", text: 'Nhập Kho', p: p.INV_INBOUND, children: [

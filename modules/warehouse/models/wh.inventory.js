@@ -2037,23 +2037,30 @@ class WhInventory extends Model {
                 let map = await OrderInv.first([['inventory', '=', row.id]]);
                 if (map){
                     let order = await OrderReturn.findById(map.id);
-                    
-                    row.meta.sale_order_return = {
-                        id: order.id,
-                        code: order.code
+                    if (order) {
+                        row.meta.sale_order_return = {
+                            id: order.id,
+                            code: order.code
+                        }
+                        this._write({
+                            id: row.id,
+                            meta: row.meta
+                        }).catch(e => {});
                     }
-                    this._write({
-                        id: row.id,
-                        meta: row.meta
-                    }).catch(e => {});
                 }
             }
             row.status_text = map[row.status] ? map[row.status].text : '-';
             if (options.get_ship_address){
-                let buyer = await this.buyers().search([['wh_inventory_buyer.id', '=', row.id]]);
-                if (buyer.length > 0 && buyer[0].shipto){
-                    let shipto = await Address.findById(buyer[0].shipto);
-                    row.ship_address = shipto.display_text;
+                try {
+                    let buyer = await this.buyers().search([['wh_inventory_buyer.id', '=', row.id]]);
+                    if (buyer.length > 0 && buyer[0].shipto){
+                        let shipto = await Address.findById(buyer[0].shipto);
+                        if (shipto) {
+                            row.ship_address = shipto.display_text;
+                        }
+                    }
+                } catch(e) {
+                    this.db.app.logger.warn({err: e.message, row_id: row.id}, 'ship address fetch failed');
                 }
             }
         }
