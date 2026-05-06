@@ -21,6 +21,8 @@ const root = {
         'tp.inventory',
         'tp.cost.vehicle',
         'tp.warehouse.cost.monthly',
+        'tp.warehouse.cost.monthly.mv',
+        'tp.warehouse.cost.latest',
         'tp.report',
         'tp.notification',
     ]
@@ -45,6 +47,7 @@ root.install = async function(db){
     for(let e of enums){
         await Enum.write(e, {write_only: true});
     }
+    require('./seed-cost-dashboard')(db)
 }
 /**
  * TODO: navigation are currently shared among all instances
