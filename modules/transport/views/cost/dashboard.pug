@@ -1,0 +1,384 @@
+extends /layout
+block vars
+  - var title = "Báo cáo chi phí kho"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      h3.kt-subheader__title #{title}
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+
+block main
+  //- Filter
+  .wh-filter
+    .wh-filter__field
+      label.wh-filter__label Kho
+      model-select(model="wh.warehouse", label="name", v-model="filter.warehouse")
+    .wh-filter__field
+      label.wh-filter__label Tháng
+      input.form-control(type="month", v-model="filter.period")
+    .wh-filter__action
+      button.btn.btn-primary(@click="calculate", :disabled="busy")
+        i.fa.fa-calculator.mr-1
+        | Tính toán
+
+  //- Empty state
+  .row(v-if="!calculated && !busy")
+    .col-md-12
+      .kt-portlet
+        .kt-portlet__body.text-center.py-5.text-muted
+          i.fa.fa-archive.fa-3x.mb-3.d-block
+          p Chọn kho, tháng và nhấn Tính toán để xem báo cáo
+
+  //- KPI cards — 3 card 1 hàng
+  .wh-cards(v-if="calculated")
+    .wh-card
+      .wh-card__head
+        span.wh-card__label Tổng CP kho
+        span.wh-card__icon.wh-icon--purple
+          i.fa.fa-building
+      .wh-card__value.wh-val--purple {{(inbound.grand_total + outbound.grand_total) | number}} đ
+      .wh-card__sub Inbound + Outbound
+
+    .wh-card.wh-card--green
+      .wh-card__head
+        span.wh-card__label Tổng CP Inbound
+        span.wh-card__icon.wh-icon--green
+          i.fa.fa-sign-in
+      .wh-card__value.wh-val--green {{inbound.grand_total | number}} đ
+      .wh-card__sub {{inbound.total_weight | number}} kg · {{inbound.inventories.length}} phiếu
+
+    .wh-card.wh-card--yellow
+      .wh-card__head
+        span.wh-card__label Tổng CP Outbound
+        span.wh-card__icon.wh-icon--yellow
+          i.fa.fa-sign-out
+      .wh-card__value.wh-val--yellow {{outbound.grand_total | number}} đ
+      .wh-card__sub {{outbound.total_weight | number}} kg · {{outbound.inventories.length}} phiếu
+
+  //- Bảng so sánh IN vs OUT
+  .kt-portlet.wh-section(v-if="calculated")
+    .kt-portlet__head
+      .kt-portlet__head-label
+        h3.kt-portlet__head-title So sánh Inbound vs Outbound
+      .kt-portlet__head-toolbar
+        .wh-legend
+          span.wh-legend__dot.wh-legend__dot--in
+          span.wh-legend__text Inbound
+          span.wh-legend__dot.wh-legend__dot--out.ml-3
+          span.wh-legend__text Outbound
+    .kt-portlet__body.p-0
+      table.table.table-sm.table-bordered.mb-0.wh-cmp-table
+        thead
+          tr
+            th(style="width:140px") Khoản mục
+            th.text-right.th-in Inbound (đ)
+            th.text-right.th-out Outbound (đ)
+            th.text-center(style="width:200px") Phân bổ tỉ trọng
+            th.text-right Tổng (đ)
+        tbody
+          tr
+            td.row-label Nhân công
+            td.text-right.th-in-val {{inbound.labor | number}}
+            td.text-right.th-out-val {{outbound.labor | number}}
+            td
+              .wh-bar-label {{inboundRatio}}% IN / {{outboundRatio}}% OUT
+              .wh-bar-wrap
+                .wh-bar-in(:style="'width:' + inboundRatio + '%'")
+                .wh-bar-out(:style="'width:' + outboundRatio + '%'")
+            td.text-right {{(inbound.labor + outbound.labor) | number}}
+          tr
+            td.row-label Thiết bị
+            td.text-right.th-in-val {{inbound.equipment | number}}
+            td.text-right.th-out-val {{outbound.equipment | number}}
+            td
+              .wh-bar-label {{inboundRatio}}% IN / {{outboundRatio}}% OUT
+              .wh-bar-wrap
+                .wh-bar-in(:style="'width:' + inboundRatio + '%'")
+                .wh-bar-out(:style="'width:' + outboundRatio + '%'")
+            td.text-right {{(inbound.equipment + outbound.equipment) | number}}
+          tr
+            td.row-label Thuê kho
+            td.text-right.th-in-val {{inbound.rental | number}}
+            td.text-right.th-out-val {{outbound.rental | number}}
+            td
+              .wh-bar-label {{inboundRatio}}% IN / {{outboundRatio}}% OUT
+              .wh-bar-wrap
+                .wh-bar-in(:style="'width:' + inboundRatio + '%'")
+                .wh-bar-out(:style="'width:' + outboundRatio + '%'")
+            td.text-right {{(inbound.rental + outbound.rental) | number}}
+          tr
+            td.row-label Vận hành
+            td.text-right.th-in-val {{inbound.operation | number}}
+            td.text-right.th-out-val {{outbound.operation | number}}
+            td
+              .wh-bar-label {{inboundRatio}}% IN / {{outboundRatio}}% OUT
+              .wh-bar-wrap
+                .wh-bar-in(:style="'width:' + inboundRatio + '%'")
+                .wh-bar-out(:style="'width:' + outboundRatio + '%'")
+            td.text-right {{(inbound.operation + outbound.operation) | number}}
+        tfoot
+          tr
+            td TỔNG CỘNG
+            td.text-right.th-in-val {{inbound.grand_total | number}}
+            td.text-right.th-out-val {{outbound.grand_total | number}}
+            td.text-center.text-muted(style="font-size:11px") Tỉ trọng theo KL hàng
+            td.text-right {{(inbound.grand_total + outbound.grand_total) | number}}
+
+  //- Chi tiết theo phiếu
+  .kt-portlet.wh-section(v-if="calculated")
+    .kt-portlet__head
+      .kt-portlet__head-label
+        h3.kt-portlet__head-title Chi tiết theo phiếu
+      .kt-portlet__head-toolbar
+        .wh-det-tabs
+          button.wh-det-tab(:class="detailTab === 'in' ? 'wh-det-tab--active' : ''", @click="detailTab = 'in'")
+            i.fa.fa-sign-in.mr-1
+            | Inbound
+            span.badge.badge-light.ml-1 {{inbound.inventories.length}}
+          button.wh-det-tab(:class="detailTab === 'out' ? 'wh-det-tab--active' : ''", @click="detailTab = 'out'")
+            i.fa.fa-sign-out.mr-1
+            | Outbound
+            span.badge.badge-light.ml-1 {{outbound.inventories.length}}
+    .kt-portlet__body
+
+      //- Inbound meta
+      .wh-meta.mb-3(v-if="detailTab === 'in'")
+        .wh-meta__item
+          .wh-meta__label CP phân bổ (Inbound)
+          .wh-meta__value {{inbound.inbound_cost | number}} đ
+          .wh-meta__sub Tỉ trọng KG: {{inbound.inbound_ratio}}% IN / {{(100 - inbound.inbound_ratio).toFixed(1)}}% OUT
+        .wh-meta__item
+          .wh-meta__label KG Inbound / Outbound
+          .wh-meta__value {{inbound.inbound_weight | number}} / {{inbound.outbound_weight | number}} kg
+        .wh-meta__item
+          .wh-meta__label Tổng CP kho kỳ này
+          .wh-meta__value {{inbound.total_warehouse | number}} đ
+        .wh-meta__item
+          .wh-meta__label Cấu hình
+          .wh-meta__value
+            a(:href="costConfigUrl", target="_blank", v-if="inbound.config_id") Xem cấu hình
+            span.text-muted(v-else) Chưa khai báo CP
+
+      //- Outbound meta
+      .wh-meta.mb-3(v-if="detailTab === 'out'")
+        .wh-meta__item
+          .wh-meta__label CP phân bổ (Outbound)
+          .wh-meta__value {{outbound.outbound_cost | number}} đ
+          .wh-meta__sub Tỉ trọng KG: {{outbound.outbound_ratio}}% OUT / {{(100 - outbound.outbound_ratio).toFixed(1)}}% IN
+        .wh-meta__item
+          .wh-meta__label KG Outbound / Inbound
+          .wh-meta__value {{outbound.outbound_weight | number}} / {{outbound.inbound_weight | number}} kg
+        .wh-meta__item
+          .wh-meta__label Tổng CP kho kỳ này
+          .wh-meta__value {{outbound.total_warehouse | number}} đ
+
+      //- Inbound table
+      .text-muted.py-3(v-if="detailTab === 'in' && inbound.inventories.length === 0")
+        i.fa.fa-inbox.mr-1
+        | Không có phiếu nhập hoàn thành trong kỳ
+      .table-responsive(v-if="detailTab === 'in' && inbound.inventories.length > 0")
+        table.table.table-sm.table-bordered.table-hover.mb-0
+          thead
+            tr
+              th(rowspan="2") Mã phiếu
+              th(rowspan="2") Ngày
+              th.text-center(rowspan="2") KL (kg)
+              th.text-center(rowspan="2") Tỉ trọng
+              th.text-center.th-cost(colspan="4") CP kho phân bổ (đ)
+              th.text-center(rowspan="2") Sai lệch
+              th.text-center.font-weight-bold(rowspan="2") Tổng (đ)
+            tr
+              th.text-right.th-cost Nhân công
+              th.text-right.th-cost Thiết bị
+              th.text-right.th-cost Thuê kho
+              th.text-right.th-cost Vận hành
+          tbody
+            tr(v-for="inv in inbound.inventories")
+              td {{inv.code}}
+              td {{inv.effective_date | date}}
+              td.text-right {{inv.weight | number}}
+              td.text-right {{(inv.ratio * 100).toFixed(1)}}%
+              td.text-right.th-cost-val {{inv.labor_cost | number}}
+              td.text-right.th-cost-val {{inv.equipment_cost | number}}
+              td.text-right.th-cost-val {{inv.rental_cost | number}}
+              td.text-right.th-cost-val {{inv.operation_cost | number}}
+              td.text-right {{inv.discrepancy | number}}
+              td.text-right.font-weight-bold {{inv.total_cost | number}}
+          tfoot
+            tr
+              td(colspan="3") TỔNG CỘNG
+              td
+              td.text-right.th-cost-val {{inbound.labor | number}}
+              td.text-right.th-cost-val {{inbound.equipment | number}}
+              td.text-right.th-cost-val {{inbound.rental | number}}
+              td.text-right.th-cost-val {{inbound.operation | number}}
+              td.text-right {{inbound.inventories.reduce((t,i) => t + i.discrepancy, 0) | number}}
+              td.text-right {{inbound.grand_total | number}}
+
+      //- Outbound table
+      .text-muted.py-3(v-if="detailTab === 'out' && outbound.inventories.length === 0")
+        i.fa.fa-inbox.mr-1
+        | Không có phiếu xuất hoàn thành trong kỳ
+      .table-responsive(v-if="detailTab === 'out' && outbound.inventories.length > 0")
+        table.table.table-sm.table-bordered.table-hover.mb-0
+          thead
+            tr
+              th(rowspan="2") Mã phiếu
+              th(rowspan="2") Ngày
+              th.text-center(rowspan="2") KL (kg)
+              th.text-center(rowspan="2") Tỉ trọng
+              th.text-center.th-cost(colspan="4") CP kho phân bổ (đ)
+              th.text-center.font-weight-bold(rowspan="2") Tổng (đ)
+            tr
+              th.text-right.th-cost Nhân công
+              th.text-right.th-cost Thiết bị
+              th.text-right.th-cost Thuê kho
+              th.text-right.th-cost Vận hành
+          tbody
+            tr(v-for="inv in outbound.inventories")
+              td {{inv.code}}
+              td {{inv.effective_date | date}}
+              td.text-right {{inv.weight | number}}
+              td.text-right {{(inv.ratio * 100).toFixed(1)}}%
+              td.text-right.th-cost-val {{inv.labor_cost | number}}
+              td.text-right.th-cost-val {{inv.equipment_cost | number}}
+              td.text-right.th-cost-val {{inv.rental_cost | number}}
+              td.text-right.th-cost-val {{inv.operation_cost | number}}
+              td.text-right.font-weight-bold {{inv.total_cost | number}}
+          tfoot
+            tr
+              td(colspan="3") TỔNG CỘNG
+              td
+              td.text-right.th-cost-val {{outbound.labor | number}}
+              td.text-right.th-cost-val {{outbound.equipment | number}}
+              td.text-right.th-cost-val {{outbound.rental | number}}
+              td.text-right.th-cost-val {{outbound.operation | number}}
+              td.text-right {{outbound.grand_total | number}}
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  style.
+    /* Filter bar */
+    .wh-filter { display:flex; align-items:flex-end; gap:16px; background:#fff; border:1px solid #e2e5ec; border-radius:8px; padding:16px 20px; margin-bottom:20px; }
+    .wh-filter__label { display:block; font-size:12px; color:#74788d; font-weight:500; margin-bottom:4px; }
+    .wh-filter__action { padding-top:18px; }
+
+    /* KPI cards */
+    .wh-cards { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin-bottom:20px; }
+    .wh-card { background:#fff; border:1px solid #e2e5ec; border-left:4px solid #5867dd; border-radius:8px; padding:16px 18px; }
+    .wh-card--green  { border-left-color:#0abb87; }
+    .wh-card--yellow { border-left-color:#ffb822; }
+    .wh-card__head { display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; }
+    .wh-card__label { font-size:12px; color:#74788d; font-weight:500; }
+    .wh-card__icon  { width:28px; height:28px; border-radius:6px; display:flex; align-items:center; justify-content:center; font-size:12px; }
+    .wh-icon--purple { background:#ede9ff; color:#5867dd; }
+    .wh-icon--green  { background:#d5f5ec; color:#0a7a58; }
+    .wh-icon--yellow { background:#fff8e1; color:#b08700; }
+    .wh-card__value { font-size:22px; font-weight:700; line-height:1.1; }
+    .wh-val--purple { color:#5867dd; }
+    .wh-val--green  { color:#0abb87; }
+    .wh-val--yellow { color:#b08700; }
+    .wh-card__sub { font-size:11px; color:#adb5bd; margin-top:4px; }
+
+    /* Section */
+    .wh-section { margin-bottom:16px; }
+
+    /* Legend */
+    .wh-legend { display:flex; align-items:center; gap:4px; font-size:12px; color:#74788d; }
+    .wh-legend__dot { width:10px; height:10px; border-radius:2px; display:inline-block; }
+    .wh-legend__dot--in  { background:#5867dd; }
+    .wh-legend__dot--out { background:#ffb822; }
+    .wh-legend__text { margin-left:2px; }
+
+    /* Comparison table */
+    .wh-cmp-table .row-label { font-weight:500; color:#3d4465; }
+    .th-in     { background:#f0f4ff !important; color:#3a52c4 !important; }
+    .th-out    { background:#fff8e1 !important; color:#b08700 !important; }
+    .th-in-val { background:#f7f9ff !important; }
+    .th-out-val{ background:#fffdf0 !important; }
+
+    /* Mini bar */
+    .wh-bar-label { font-size:11px; color:#74788d; margin-bottom:4px; }
+    .wh-bar-wrap  { display:flex; height:6px; background:#e9ecef; border-radius:3px; overflow:hidden; }
+    .wh-bar-in    { background:#5867dd; height:100%; border-radius:3px 0 0 3px; }
+    .wh-bar-out   { background:#ffb822; height:100%; border-radius:0 3px 3px 0; }
+
+    /* Detail tabs */
+    .wh-det-tabs { display:flex; gap:6px; }
+    .wh-det-tab { padding:5px 14px; border-radius:6px; border:1px solid #e2e5ec; background:#fff; font-size:12px; font-weight:500; cursor:pointer; color:#74788d; transition:all .15s; }
+    .wh-det-tab--active { background:#5867dd; color:#fff; border-color:#5867dd; }
+
+    /* Meta bar */
+    .wh-meta { display:flex; border:1px solid #e9ecef; border-radius:6px; overflow:hidden; }
+    .wh-meta__item { flex:1; padding:12px 16px; border-right:1px solid #e9ecef; }
+    .wh-meta__item:last-child { border-right:none; }
+    .wh-meta__label { font-size:11px; color:#74788d; margin-bottom:4px; }
+    .wh-meta__value { font-size:15px; font-weight:600; color:#3d4465; }
+    .wh-meta__sub   { font-size:11px; color:#adb5bd; margin-top:2px; }
+
+    /* Table */
+    .th-cost     { background:#f0f4ff !important; color:#3a52c4 !important; }
+    .th-cost-val { background:#fafbff !important; }
+    table thead th { font-size:12px; white-space:nowrap; }
+    tfoot tr td   { background:#f0f4ff !important; font-weight:700 !important; }
+    .table-hover tbody tr:hover td { background:#f5f7ff !important; }
+
+block script
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        calculated: false,
+        detailTab: 'in',
+        filter: {
+          warehouse: null,
+          period: new Date().getFullYear() + '-' + String(new Date().getMonth() + 1).padStart(2, '0'),
+        },
+        inbound:  { grand_total: 0, total_warehouse: 0, inbound_cost: 0, inbound_weight: 0, outbound_weight: 0, inbound_ratio: 0, total_weight: 0, labor: 0, equipment: 0, rental: 0, operation: 0, inventories: [] },
+        outbound: { grand_total: 0, total_warehouse: 0, outbound_cost: 0, outbound_weight: 0, inbound_weight: 0, outbound_ratio: 0, total_weight: 0, labor: 0, equipment: 0, rental: 0, operation: 0, inventories: [] },
+        transport: { grand_total: 0, grand_total_km: 0, vehicles: [] },
+      },
+      computed: {
+        costConfigUrl() {
+          if (!this.inbound.config_id) return '#';
+          return '#{url("tp-cost-config-form")}?id=' + this.inbound.config_id;
+        },
+        inboundRatio() {
+          var totalKg = (this.inbound.inbound_weight || 0) + (this.inbound.outbound_weight || 0);
+          if (!totalKg) return 50;
+          return Math.round((this.inbound.inbound_weight / totalKg) * 100);
+        },
+        outboundRatio() {
+          return 100 - this.inboundRatio;
+        },
+      },
+      methods: {
+        async calculate() {
+          if (!this.filter.warehouse) return toastr.error('Vui lòng chọn kho');
+          if (!this.filter.period)    return toastr.error('Vui lòng chọn tháng');
+          this.busy = true;
+          try {
+            var wh = this.filter.warehouse;
+            var period = this.filter.period;
+            var [inRes, outRes, tpRes] = await Promise.all([
+              this.$http.post(resources.EXECUTE, { model: 'wh.cost.config', method: 'calc_inbound',   args: [wh.id || wh, period] }),
+              this.$http.post(resources.EXECUTE, { model: 'wh.cost.config', method: 'calc_outbound',  args: [wh.id || wh, period] }),
+              this.$http.post(resources.EXECUTE, { model: 'wh.cost.config', method: 'calc_transport', args: [period] }),
+            ]);
+            this.inbound   = inRes.body.result  || this.inbound;
+            this.outbound  = outRes.body.result || this.outbound;
+            this.transport = tpRes.body.result  || this.transport;
+            this.calculated = true;
+            this.detailTab = 'in';
+          } catch(e) {
+            toastr.error('Lỗi tính toán');
+          }
+          this.busy = false;
+        },
+      }
+    });

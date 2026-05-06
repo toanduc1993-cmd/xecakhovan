@@ -17,6 +17,7 @@ script(type="text/x-template", id="dlorder")
                 th(is="sorting-cell", title="Ngày dự kiến", field="planned_date", @sorting="data.sort")
                 th Thời gian
                 th.text-right(title="Trọng lượng") TL (kg)
+                th.text-right(title="Thể tích") TL (m³)
                 th(is="sorting-cell", title="Từ", field="pickup", @sorting="data.sort", width="150px")
                 th(is="sorting-cell", title="Đến", :field="['drop_point.district', 'id ASC']", width="150px", @sorting="data.sort")
                 th Ghi chú
@@ -26,20 +27,22 @@ script(type="text/x-template", id="dlorder")
                 th(is="sorting-cell", title="Ngày cập nhật", field="updated_at", @sorting="data.sort")
             tbody
               tr
-                td 
-                td 
-                td 
                 td
-                td 
                 td
-                td.text-right 
+                td
+                td
+                td
+                td
+                td.text-right
                   span.kt-font-bold {{total_weight | number}}
-                td 
-                td 
-                td 
-                td 
-                td 
-                td 
+                td.text-right
+                  span.kt-font-bold {{total_volume | number}}
+                td
+                td
+                td
+                td
+                td
+                td
                 td
             tbody
               tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
@@ -54,6 +57,7 @@ script(type="text/x-template", id="dlorder")
                 td {{item.planned_date | date}}
                 td {{item.planned_time}}
                 td.text-right {{item.weight | number}}
+                td.text-right {{item.volume | number}}
                 td 
                   | {{item.pickup_line1}}, {{item.pickup_ward}}, {{item.pickup_district}}, {{item.pickup_province}}
                 td 
@@ -66,20 +70,22 @@ script(type="text/x-template", id="dlorder")
                 td {{item.updated_at | datetime}}
             tfoot
               tr
-                td 
-                td 
-                td 
                 td
-                td 
                 td
-                td.text-right 
+                td
+                td
+                td
+                td
+                td.text-right
                   span.kt-font-bold {{total_weight | number}}
-                td 
-                td 
-                td 
-                td 
-                td 
-                td 
+                td.text-right
+                  span.kt-font-bold {{total_volume | number}}
+                td
+                td
+                td
+                td
+                td
+                td
                 td
     span(slot="footer")
       button.btn.btn-default(type='button', @click="close()") Đóng
@@ -108,10 +114,19 @@ script.
           delete this.selected[item.id];
         }
         let weight = 0;
+        let volume = 0;
         for(let key of Object.keys(this.selected)){
-          weight += this.selected[key].weight;
+          weight += this.selected[key].weight || 0;
+          // Calculate volume from order lines if available
+          if (this.selected[key].lines) {
+            volume += this.selected[key].lines.reduce((prev, l) => {
+              const h = l.size_h || 0, w = l.size_w || 0, d = l.size_d || 0, q = l.quantity || 1;
+              return prev + ((h * w * d * q) / 1000000);
+            }, 0);
+          }
         }
         this.total_weight = weight;
+        this.total_volume = volume;
       },
       onread(items){
         for(let item of items){
@@ -147,6 +162,7 @@ script.
         domains: [['status', '=', 20], '|', ['tl.id', '=', 'NULL'], ['tl.status', '=', 1]],
         selected: {},
         total_weight: 0,
+        total_volume: 0,
         customFields: [
           {
             label: 'Quận/Huyện', ops: ['=', '<>'], operator: '=', value: '', ops_type: 'model-search', relationship: 'res.address.entity', display_field: 'name',
@@ -167,7 +183,7 @@ script.
             {to: "tp.trip.line", by: "id", column: "tporder", as: 'tl'},
           ],
           read: true,
-          includes: ['pickup', 'drop_point', 'carrier'],
+          includes: ['pickup', 'drop_point', 'carrier', 'lines'],
           orderBy: ["tl.id", "ASC NULLS FIRST", "drop_point.district", "DESC", "tp_order.id", "ASC"],
           fields: [
             'tp_order.*', 'pickup.line1', 'pickup.province', 'pickup.district', 'pickup.ward',

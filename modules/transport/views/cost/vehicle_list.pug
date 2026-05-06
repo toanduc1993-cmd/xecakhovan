@@ -1,0 +1,81 @@
+extends /layout
+block vars
+  - var title = "Khai báo CP vận chuyển"
+  - var modelId = "tp.cost.vehicle"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      a.btn.btn-label-success.btn-bold(href=url("tp-cost-vehicle-form"))
+        | Thêm kỳ mới
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+block main
+  .row
+    .col-md-12
+      datasource(model=modelId, ref="datasource", :domains="domains", :options="options", :read-on-mount="true")
+        template(v-slot:default="data")
+          .kt-portlet#table_main
+            .kt-portlet__head
+              .kt-portlet__head-label
+                h3.kt-portlet__head-title #{title}
+                  small Hiện thị {{data.meta.display_from}}-{{data.meta.display_to}} trong tổng số {{data.meta.total}}
+            .kt-portlet__body.kt-portlet__body--fit
+              .kt-section
+                .kt-section__content.my-datatable
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th(is="sorting-cell", title="ID", field="id", @sorting="data.sort")
+                        th(is="sorting-cell", title="Xe", field="vehicle", @sorting="data.sort")
+                        th(is="sorting-cell", title="Kỳ", field="period", @sorting="data.sort")
+                        th Nhân công
+                        th Thuê xe/KH
+                        th Nhiên liệu
+                        th Cầu đường
+                        th BH/BD
+                        th Tổng KM
+                        th Tổng CP
+                        th(is="sorting-cell", title="Trạng thái", field="status", @sorting="data.sort")
+                    tbody
+                      tr(v-for="item in data.items", @click="edit(item)", style="cursor:pointer")
+                        td {{item.id}}
+                        td {{item.vehicle_name}}
+                        td {{item.period | date('MM/YYYY')}}
+                        td.text-right {{sum(item.labor) | number}}
+                        td.text-right {{sum(item.rental) | number}}
+                        td.text-right {{sum(item.fuel) | number}}
+                        td.text-right {{sum(item.toll) | number}}
+                        td.text-right {{sum(item.maintenance) | number}}
+                        td.text-right {{item.total_km | number}}
+                        td.text-right.font-weight-bold {{total(item) | number}}
+                        td
+                          span.badge(:class="item.status == 80 ? 'badge-success' : 'badge-secondary'") {{item.status == 80 ? 'Đã xác nhận' : 'Nháp'}}
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  include /components/searchBox
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        options: { includes: ['vehicle'], fields: ['tp_cost_vehicle.*', 'vehicle.name'] },
+        domains: [],
+        modelId: '#{modelId}',
+      },
+      methods: {
+        edit(item) {
+          location.href = '#{url("tp-cost-vehicle-form")}?id=' + item.id;
+        },
+        sum(arr) {
+          if (!arr || !Array.isArray(arr)) return 0;
+          return arr.reduce(function(t, i) { return t + (i.amount || 0); }, 0);
+        },
+        total(item) {
+          return this.sum(item.labor) + this.sum(item.rental) + this.sum(item.fuel) + this.sum(item.toll) + this.sum(item.maintenance);
+        },
+      }
+    });

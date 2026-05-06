@@ -1,0 +1,355 @@
+extends /layout
+block vars
+  - var title = "Báo cáo CP vận chuyển"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      h3.kt-subheader__title #{title}
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+
+block main
+  //- Filter
+  .vr-filter
+    .vr-filter__field
+      label.vr-filter__label Tháng
+      input.form-control(type="month", v-model="filter.period")
+    .vr-filter__field
+      label.vr-filter__label Loại
+      select.form-control(v-model="filter.type")
+        option(value="") — Tất cả —
+        option(v-for="t in typeOptions", :value="t.value") {{t.label}}
+    .vr-filter__action
+      button.btn.btn-primary(@click="calculate", :disabled="busy")
+        i.fa.fa-calculator.mr-1
+        | Tính toán
+
+  //- Empty state
+  .row(v-if="!calculated && !busy")
+    .col-md-12
+      .kt-portlet
+        .kt-portlet__body.text-center.py-5.text-muted
+          i.fa.fa-chart-bar.fa-3x.mb-3.d-block
+          p Chọn tháng và nhấn Tính toán để xem báo cáo
+
+  //- KPI cards — 5 card 1 hàng
+  .vr-cards(v-if="calculated")
+    .vr-card
+      .vr-card__head
+        span.vr-card__label Tổng CP kỳ này
+        span.vr-card__icon.vr-icon--purple
+          i.fa.fa-money
+      .vr-card__value.vr-val--purple {{report.summary.total_cost | number}} đ
+      .vr-card__sub Tháng {{filter.period | monthLabel}}
+
+    .vr-card.vr-card--green(
+      :class="isActive('order') ? 'vr-card--active' : ''"
+    )
+      .vr-card__head
+        span.vr-card__label CP / Vận đơn
+        span.vr-card__icon.vr-icon--green
+          i.fa.fa-cube
+      .vr-card__value.vr-val--green {{report.summary.cost_per_order | number}} đ
+      .vr-card__sub {{report.summary.order_count | number}} vận đơn
+
+    .vr-card.vr-card--yellow(
+      :class="isActive('km') ? 'vr-card--active' : ''"
+    )
+      .vr-card__head
+        span.vr-card__label CP / KM
+        span.vr-card__icon.vr-icon--yellow
+          i.fa.fa-road
+      .vr-card__value.vr-val--yellow {{report.summary.cost_per_km | number}} đ/km
+      .vr-card__sub {{report.summary.total_km | number}} km
+
+    .vr-card.vr-card--blue(
+      :class="isActive('kg') ? 'vr-card--active' : ''"
+    )
+      .vr-card__head
+        span.vr-card__label CP / KG hàng
+        span.vr-card__icon.vr-icon--blue
+          i.fa.fa-balance-scale
+      .vr-card__value.vr-val--blue {{report.summary.cost_per_kg | number}} đ/kg
+      .vr-card__sub {{report.summary.total_weight | number}} kg
+
+    .vr-card.vr-card--slate(
+      :class="isActive('value') ? 'vr-card--active' : ''"
+    )
+      .vr-card__head
+        span.vr-card__label CP / Giá trị HH giao
+        span.vr-card__icon.vr-icon--slate
+          i.fa.fa-percent
+      .vr-card__value.vr-val--slate
+        span(v-if="report.summary.cost_ratio_value > 0") {{report.summary.cost_ratio_value}}%
+        span(v-else) —
+      .vr-card__sub GT hàng: {{report.summary.product_value | number}} đ
+
+  //- Filter hint
+  .vr-hint(v-if="calculated && activeType")
+    i.fa.fa-filter.mr-1
+    | Đang xem:&nbsp;
+    strong {{activeTypeLabel}}
+    | &nbsp;— sắp xếp từ cao đến thấp
+
+  //- Table
+  .kt-portlet.vr-table-portlet(v-if="calculated")
+    .kt-portlet__head
+      .kt-portlet__head-label
+        h3.kt-portlet__head-title
+          i.fa.fa-truck.mr-2
+          | Chi tiết theo xe
+          span.badge.badge-light.ml-2(v-if="report.rows.length > 0") {{sortedRows.length}} xe
+    .kt-portlet__body.p-0
+      .text-center.py-5.text-muted(v-if="report.rows.length === 0")
+        i.fa.fa-inbox.fa-2x.mb-2.d-block
+        p Không có khai báo CP đã xác nhận trong kỳ này
+      .table-responsive(v-if="report.rows.length > 0")
+        table.table.table-sm.table-bordered.table-hover.mb-0
+          thead
+            tr
+              th(rowspan="2") Xe
+              th(rowspan="2") Biển số
+              th.text-center.th-cost(colspan="5") Cơ cấu chi phí (đ)
+              th.text-center(rowspan="2") Tổng KM
+              th.text-center(rowspan="2") Vận đơn
+              th.text-center(rowspan="2") KG hàng
+              th.text-center.th-kpi(colspan="4") 4 chỉ tiêu
+            tr
+              th.text-right.th-cost Nhân công
+              th.text-right.th-cost Thuê/KH
+              th.text-right.th-cost Nhiên liệu
+              th.text-right.th-cost Cầu đường
+              th.text-right.th-cost BH/BD
+              th.text-right.th-kpi(:class="isActive('order') ? 'th-kpi--active' : ''")
+                | CP/Vận đơn
+                i.fa.fa-sort-down.ml-1(v-if="isActive('order')")
+              th.text-right.th-kpi(:class="isActive('km') ? 'th-kpi--active' : ''")
+                | CP/KM
+                i.fa.fa-sort-down.ml-1(v-if="isActive('km')")
+              th.text-right.th-kpi(:class="isActive('kg') ? 'th-kpi--active' : ''")
+                | CP/KG
+                i.fa.fa-sort-down.ml-1(v-if="isActive('kg')")
+              th.text-right.th-kpi(:class="isActive('value') ? 'th-kpi--active' : ''")
+                | CP/GT hàng giao
+                i.fa.fa-sort-down.ml-1(v-if="isActive('value')")
+          tbody
+            tr(v-for="row in sortedRows")
+              td {{row.vehicle_name}}
+              td {{row.license_plate}}
+              td.text-right.th-cost-val {{row.labor | number}}
+              td.text-right.th-cost-val {{row.rental | number}}
+              td.text-right.th-cost-val {{row.fuel | number}}
+              td.text-right.th-cost-val {{row.toll | number}}
+              td.text-right.th-cost-val {{row.maintenance | number}}
+              td.text-right {{row.total_km | number}}
+              td.text-right {{row.order_count | number}}
+              td.text-right {{row.total_weight | number}}
+              td.text-right.font-weight-bold.th-kpi-val(:class="isActive('order') ? 'td-active' : ''")
+                | {{row.cost_per_order | number}}
+              td.text-right.font-weight-bold.th-kpi-val(:class="isActive('km') ? 'td-active' : ''")
+                | {{row.cost_per_km | number}}
+              td.text-right.font-weight-bold.th-kpi-val(:class="isActive('kg') ? 'td-active' : ''")
+                | {{row.cost_per_kg | number}}
+              td.text-right.font-weight-bold.th-kpi-val(:class="isActive('value') ? 'td-active' : ''")
+                span(v-if="row.cost_ratio_value > 0") {{row.cost_ratio_value}}%
+                span.text-muted(v-else) —
+          tfoot
+            tr
+              td(colspan="2") TỔNG CỘNG
+              td.text-right.th-cost-val {{sumCol('labor') | number}}
+              td.text-right.th-cost-val {{sumCol('rental') | number}}
+              td.text-right.th-cost-val {{sumCol('fuel') | number}}
+              td.text-right.th-cost-val {{sumCol('toll') | number}}
+              td.text-right.th-cost-val {{sumCol('maintenance') | number}}
+              td.text-right {{report.summary.total_km | number}}
+              td.text-right {{report.summary.order_count | number}}
+              td.text-right {{report.summary.total_weight | number}}
+              td.text-right.th-kpi-val(:class="isActive('order') ? 'td-active' : ''")
+                | {{report.summary.cost_per_order | number}}
+              td.text-right.th-kpi-val(:class="isActive('km') ? 'td-active' : ''")
+                | {{report.summary.cost_per_km | number}}
+              td.text-right.th-kpi-val(:class="isActive('kg') ? 'td-active' : ''")
+                | {{report.summary.cost_per_kg | number}}
+              td.text-right.th-kpi-val(:class="isActive('value') ? 'td-active' : ''")
+                span(v-if="report.summary.cost_ratio_value > 0") {{report.summary.cost_ratio_value}}%
+                span(v-else) —
+
+  //- Note
+  .vr-note(v-if="calculated")
+    i.fa.fa-info-circle.mr-1
+    | Dữ liệu từ khai báo CP đã xác nhận.
+    | KG hàng và vận đơn tổng hợp từ chuyến xe trong kỳ.
+    | CP/Giá trị hàng giao = Tổng CP ÷ (Σ Số lượng × Giá niêm yết sản phẩm) × 100%.
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  style.
+    /* ─── Filter bar ───────────────────────────────── */
+    .vr-filter {
+      display: flex;
+      align-items: flex-end;
+      gap: 16px;
+      background: #fff;
+      border: 1px solid #e2e5ec;
+      border-radius: 8px;
+      padding: 16px 20px;
+      margin-bottom: 20px;
+    }
+    .vr-filter__label {
+      display: block;
+      font-size: 12px;
+      color: #74788d;
+      font-weight: 500;
+      margin-bottom: 4px;
+    }
+    .vr-filter__action { padding-top: 18px; }
+
+    /* ─── KPI cards ────────────────────────────────── */
+    .vr-cards {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+    .vr-card {
+      background: #fff;
+      border: 1px solid #e2e5ec;
+      border-left: 4px solid #5867dd;
+      border-radius: 8px;
+      padding: 14px 18px;
+      transition: box-shadow .15s;
+    }
+    .vr-card--active { box-shadow: 0 2px 12px rgba(88,103,221,.15); }
+    .vr-card--green  { border-left-color: #0abb87; }
+    .vr-card--yellow { border-left-color: #ffb822; }
+    .vr-card--blue   { border-left-color: #5578eb; }
+    .vr-card--slate  { border-left-color: #adb5bd; }
+
+    .vr-card__head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .vr-card__label { font-size: 12px; color: #74788d; font-weight: 500; }
+    .vr-card__icon  { width: 28px; height: 28px; border-radius: 6px; display: flex; align-items: center; justify-content: center; font-size: 12px; }
+    .vr-icon--purple { background: #ede9ff; color: #5867dd; }
+    .vr-icon--green  { background: #d5f5ec; color: #0a7a58; }
+    .vr-icon--yellow { background: #fff8e1; color: #b08700; }
+    .vr-icon--blue   { background: #dfe8ff; color: #3a5bd9; }
+    .vr-icon--slate  { background: #f0f2f5; color: #6c757d; }
+
+    .vr-card__value { font-size: 22px; font-weight: 700; line-height: 1.1; }
+    .vr-val--purple { color: #5867dd; }
+    .vr-val--green  { color: #0abb87; }
+    .vr-val--yellow { color: #b08700; }
+    .vr-val--blue   { color: #5578eb; }
+    .vr-val--slate  { color: #3d4465; }
+    .vr-card__sub { font-size: 11px; color: #adb5bd; margin-top: 4px; }
+
+    /* ─── Filter hint ──────────────────────────────── */
+    .vr-hint {
+      background: #f8f9fc;
+      border: 1px solid #e2e5ec;
+      border-radius: 6px;
+      padding: 8px 14px;
+      font-size: 13px;
+      color: #3d4465;
+      margin-bottom: 16px;
+    }
+
+    /* ─── Table ────────────────────────────────────── */
+    .vr-table-portlet thead th { white-space: nowrap; font-size: 12px; }
+    .th-cost     { background: #f0f4ff !important; color: #3a52c4 !important; border-color: #d8dff7 !important; }
+    .th-kpi      { background: #f0fff8 !important; color: #0a6b49 !important; border-color: #c3eed9 !important; }
+    .th-cost-val { background: #fafbff !important; }
+    .th-kpi-val  { background: #f8fffc !important; }
+    .th-kpi--active { background: #d9f5e8 !important; font-weight: 700 !important; }
+    .td-active   { background: #edfff5 !important; }
+    tfoot tr td  { background: #f0f4ff !important; font-weight: 700 !important; }
+    .table-hover tbody tr:hover td { background: #f5f7ff !important; }
+
+    /* ─── Note ─────────────────────────────────────── */
+    .vr-note {
+      font-size: 12px;
+      color: #adb5bd;
+      margin-top: 12px;
+    }
+
+block script
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script.
+    Vue.filter('monthLabel', function(val) {
+      if (!val) return '';
+      var parts = val.split('-');
+      return parts[1] + '/' + parts[0];
+    });
+
+    var TYPE_OPTIONS = [
+      { value: 'order', label: 'CP / Vận đơn',            field: 'cost_per_order'    },
+      { value: 'km',    label: 'CP / KM',                  field: 'cost_per_km'       },
+      { value: 'kg',    label: 'CP / KG hàng hóa',         field: 'cost_per_kg'       },
+      { value: 'value', label: 'CP / Giá trị hàng giao',   field: 'cost_ratio_value'  },
+    ];
+
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        calculated: false,
+        typeOptions: TYPE_OPTIONS,
+        filter: {
+          period: new Date().getFullYear() + '-' + String(new Date().getMonth() + 1).padStart(2, '0'),
+          type: '',
+        },
+        report: {
+          rows: [],
+          summary: {
+            total_cost: 0, order_count: 0, total_km: 0,
+            total_weight: 0, product_value: 0,
+            cost_per_order: 0, cost_per_km: 0, cost_per_kg: 0, cost_ratio_value: 0,
+          },
+        },
+      },
+      computed: {
+        activeType() {
+          return this.filter.type || '';
+        },
+        activeTypeLabel() {
+          let t = TYPE_OPTIONS.find(o => o.value === this.activeType);
+          return t ? t.label : '';
+        },
+        activeField() {
+          let t = TYPE_OPTIONS.find(o => o.value === this.activeType);
+          return t ? t.field : null;
+        },
+        sortedRows() {
+          if (!this.activeField || !this.report.rows.length) return this.report.rows;
+          let field = this.activeField;
+          return this.report.rows.slice().sort((a, b) => (b[field] || 0) - (a[field] || 0));
+        },
+      },
+      methods: {
+        isActive(type) {
+          return this.activeType === type;
+        },
+        async calculate() {
+          if (!this.filter.period) return toastr.error('Vui lòng chọn tháng');
+          this.busy = true;
+          this.calculated = false;
+          try {
+            let res = await this.$http.post(resources.EXECUTE, {
+              model: 'tp.cost.vehicle',
+              method: 'calc_vehicle_cost_report',
+              args: [this.filter.period, null],
+            });
+            this.report = res.body.result || this.report;
+            this.calculated = true;
+          } catch(e) {
+            toastr.error('Lỗi tính toán');
+          }
+          this.busy = false;
+        },
+        sumCol(field) {
+          if (!this.report.rows.length) return 0;
+          return this.report.rows.reduce((t, r) => t + (r[field] || 0), 0);
+        },
+      }
+    });

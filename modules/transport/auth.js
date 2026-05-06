@@ -26,6 +26,8 @@ const arr = {
     TRIP_VIEW_ALL: {text: "Xem tất cả các chuyến", id: 'tp_trip_view_all'},
     TRIP_DRIVER_VIEW: {text: "Xem theo lái xe", id: 'tp_trip_driver-view'},
     UPDATE_ORDER_CARRIER: {text: "Quản lí thông tin đơn vị vận chuyển", id: 'tp_order_carrier'},
+    COST_VIEW: {text: "Xem chi phí vận chuyển", id: 'tp_cost_view'},
+    COST_MANAGE: {text: "Quản lý chi phí vận chuyển", id: 'tp_cost_manage'},
 };
 
 module.exports = arr;

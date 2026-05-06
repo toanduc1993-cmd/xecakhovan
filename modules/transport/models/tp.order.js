@@ -27,6 +27,7 @@ class TpOrder extends Model {
             product_value: {datatype: DATATYPES.FLOAT, label: "Giá trị hàng hóa", default: 0},
             carrier: {datatype: DATATYPES.INTEGER, label:'Đơn vị vận chuyển', relationship: {model: 'tp.carrier'}},
             carrier_info: {datatype: DATATYPES.JSONB, label: 'Thông tin vận chuyển'},
+            customer: {datatype: DATATYPES.INTEGER, relationship: {model: 'wh.customer'}, label: 'Khách hàng'},
         }, db)
 
         //update completed date from history
@@ -68,7 +69,106 @@ class TpOrder extends Model {
             reset_status: auth.MANAGE.id,
             status_list: true,
             update_carrier_info: auth.UPDATE_ORDER_CARRIER,
+            arrange_by_route: auth.VIEW.id,
         }
+    }
+
+    /**
+     * Phân các vận đơn vào các tuyến giao hàng dựa trên khách hàng (wh.customer.route).
+     * - Tra cứu khách hàng qua mapping sale_tp_order_map -> sale_order.customer
+     * - Khách không có hoặc không có tuyến -> đẩy vào nhóm "waiting"
+     * - Một đơn map nhiều khách/tuyến khác nhau -> rơi vào tuyến đầu tiên + conflict=true
+     * @param {number[]} ids danh sách id vận đơn cần sắp xếp
+     */
+    async arrange_by_route(ids){
+        if (!Array.isArray(ids) || ids.length === 0){
+            return {routes: [], waiting: []};
+        }
+        const Customer = this.db.getModel('wh.customer');
+        const Route = this.db.getModel('tp.route');
+        const OrderLine = this.db.getModel('tp.order.line');
+        const TripLine = this.db.getModel('tp.trip.line');
+
+        const orders = await this.read([['id', 'IN', ids]]);
+
+        const routesMap = {}; // route_id -> {route, total_weight, orders:[]}
+        const waiting = [];
+
+        const ensureRoute = async (routeId) => {
+            if (routesMap[routeId]) return routesMap[routeId];
+            const r = await Route.findById(routeId);
+            if (!r) return null;
+            routesMap[routeId] = {
+                route_id: r.id,
+                route_code: r.code,
+                route_name: r.name,
+                default_vehicle: r.default_vehicle,
+                total_weight: 0,
+                orders: [],
+            };
+            return routesMap[routeId];
+        };
+
+        for(let order of orders){
+            if (order.status != this.statuses.READY.id){
+                continue;
+            }
+            const inTrip = await TripLine.count([['tporder', '=', order.id]]);
+            if (inTrip > 0){
+                continue;
+            }
+            const lines = await OrderLine.search([['tporder', '=', order.id]]);
+            const weight = lines.reduce((p, l) => p + (l.weight || 0), 0);
+
+            // Tra trực tiếp từ customer trên tp.order
+            let address_raw = '';
+            if (!order.customer){
+                const card = {
+                    id: order.id, code: order.code,
+                    sale_order_code: order.sale_order_code || '',
+                    weight, receiver_name: order.receiver_name,
+                    receiver_phone: order.receiver_phone,
+                    drop_point_address: '',
+                    planned_date: order.planned_date, planned_time: order.planned_time,
+                    conflict: false, conflict_routes: [],
+                };
+                waiting.push(card);
+                continue;
+            }
+            const cust = await Customer.findById(order.customer);
+            address_raw = (cust && cust.address_raw) || '';
+
+            const card = {
+                id: order.id,
+                code: order.code,
+                sale_order_code: order.sale_order_code || '',
+                weight,
+                receiver_name: order.receiver_name,
+                receiver_phone: order.receiver_phone,
+                drop_point_address: address_raw,
+                planned_date: order.planned_date,
+                planned_time: order.planned_time,
+                conflict: false,
+                conflict_routes: [],
+            };
+
+            if (!cust || !cust.route){
+                waiting.push(card);
+                continue;
+            }
+            const target = await ensureRoute(cust.route);
+            if (!target){
+                waiting.push(card);
+                continue;
+            }
+            target.orders.push(card);
+            target.total_weight += weight;
+        }
+
+        return {
+            routes: Object.values(routesMap),
+            waiting,
+        };
     }
 
     status_list(){
@@ -634,6 +734,34 @@ class TpOrder extends Model {
                 record.carrier_name = carrier_db.name;
             }else{
                 record.carrier_config = {};
+            }
+        }
+        if (records.length > 0) {
+            try {
+                const allIds = records.map(r => r.id);
+                const saleRows = await this.pool.query(
+                    `SELECT DISTINCT tol.tporder, wi.reference AS sale_order_code
+                     FROM tp_order_wh tow
+                     JOIN tp_order_line tol ON tow.torder_line = tol.id
+                     JOIN wh_inventory_line wil ON tow.inventory_line = wil.id
+                     JOIN wh_inventory wi ON wil.inventory = wi.id
+                     WHERE tol.tporder = ANY($1::int[])
+                       AND wi.reference IS NOT NULL AND wi.reference <> ''`,
+                    [allIds]
+                );
+                const saleCodeMap = {};
+                for (const row of saleRows.rows) {
+                    if (!saleCodeMap[row.tporder]) saleCodeMap[row.tporder] = [];
+                    if (!saleCodeMap[row.tporder].includes(row.sale_order_code)) {
+                        saleCodeMap[row.tporder].push(row.sale_order_code);
+                    }
+                }
+                for (const record of records) {
+                    record.sale_order_code = (saleCodeMap[record.id] || []).join(', ');
+                }
+            } catch(e) {
+                this.log.error({err: e.message}, 'tp.order.read: failed to fetch sale_order_code');
+                for (const record of records) { record.sale_order_code = ''; }
             }
         }
         return records;

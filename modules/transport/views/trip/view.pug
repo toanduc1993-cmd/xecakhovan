@@ -59,19 +59,26 @@ block main
                         th Thời gian nhận hàng 
                         th Hàng
                         th Số lượng
-                        th Số điện thoại 
-                        th Khối lượng 
+                        th Số điện thoại
+                        th Trạng thái
+                        th Khối lượng
                         th Số khối
+                        th Khối lượng (%)
+                        th Thể tích (%)
                     tbody
                       template(v-for="item in data.items", :class="{'table-primary': item.selected}")
-                        tr.table-success 
+                        tr.table-success
                           td
                             label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                               input(type="checkbox", v-model="item.selected")
                               span
-                          td(colspan="12") 
+                          td(colspan="11")
                              a(:href="url(item)") {{item.id}}
                              | - {{item.driver_name}} - {{item.planned_date | date}} - {{item.status_text}}
+                          td.font-weight-bold {{item.weight | number}}
+                          td.font-weight-bold -
+                          td.font-weight-bold {{item.weight_used_percent}}%
+                          td.font-weight-bold {{item.volume_used_percent}}%
                         tr(v-for="line in item.lines")
                           td 
                           td {{line.order.code}}
@@ -84,8 +91,12 @@ block main
                           td {{line.order.lines.map(l => l.product).join(", ")}}
                           td {{line.order.lines.reduce((t, l) => t + l.quantity, 0)}}
                           td {{line.order.receiver_phone}}
+                          td
+                            span.badge(:class="orderStatusClass(line.order.status)") {{orderStatusText(line.order.status)}}
                           td {{line.order.lines.reduce((t, l) => t + l.weight, 0)}}
                           td -
+                          td {{item.weight_used_percent}}%
+                          td {{item.volume_used_percent}}%
                     //- thead.my-datatable__head
                     //-   tr.heading(role='row')
                     //-     th(width="50px")
@@ -152,6 +163,14 @@ block script
       mounted: function(){
       },
       methods: {
+        orderStatusText(s) {
+          var m = {1:'Mới', 20:'Sẵn sàng', 30:'Đang vận chuyển', 35:'Đã giao', 36:'Giao thất bại', 80:'Hoàn thành', 99:'Hủy'};
+          return m[s] || s;
+        },
+        orderStatusClass(s) {
+          var m = {1:'badge-secondary', 20:'badge-info', 30:'badge-primary', 35:'badge-success', 36:'badge-danger', 80:'badge-success', 99:'badge-dark'};
+          return m[s] || 'badge-secondary';
+        },
         status_text(item){
           if (this.status[item.status]){
             return this.status[item.status].text

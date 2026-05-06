@@ -55,10 +55,14 @@ block main
                         th(is="sorting-cell", title="Tên", field="name", @sorting="data.sort")
                         th(is="sorting-cell", title="Loại xe", field="type", @sorting="data.sort")
                         th(is="sorting-cell", title="Tải trọng", field="capacity", @sorting="data.sort")
+                        th(is="sorting-cell", title="Tải trọng (kg)", field="weight_capacity", @sorting="data.sort")
+                        th(is="sorting-cell", title="Dung tích (m³)", field="volume_capacity", @sorting="data.sort")
                         th(is="sorting-cell", title="Biển số", field="license_plate", @sorting="data.sort")
+                        th(is="sorting-cell", title="Khấu hao/tháng", field="monthly_cost", @sorting="data.sort")
+                        th(is="sorting-cell", title="Kho", field="warehouse", @sorting="data.sort")
                     tbody
                       tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
-                        td 
+                        td
                           label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
                             input(type="checkbox", v-model="item.selected")
                             span
@@ -66,7 +70,11 @@ block main
                         td(@click="edit(item)").cursor-pointer {{item.name}}
                         td(@click="edit(item)").cursor-pointer {{item.type}}
                         td(@click="edit(item)").cursor-pointer {{item.capacity}}
+                        td(@click="edit(item)").cursor-pointer {{item.weight_capacity | number}}
+                        td(@click="edit(item)").cursor-pointer {{item.volume_capacity | number}}
                         td(@click="edit(item)").cursor-pointer {{item.license_plate}}
+                        td(@click="edit(item)").cursor-pointer {{item.monthly_cost | number}}
+                        td(@click="edit(item)").cursor-pointer {{item.warehouse_name}}
     
     #form_modal.modal(data-backdrop='static', aria-hidden='false')
       .modal-dialog.modal-lg
@@ -82,11 +90,20 @@ block main
               label Loại kho 
               model-select(model="res.enum", label="name", v-model="modal.form.type", :domains="[['category', '=', 'tp.vehicle']]")
             .form-group
-              label Tải trọng
-              input.form-control(type='text', v-model="modal.form.capacity")
+              label Tải trọng (kg)
+              input.form-control(type='number', v-model.number="modal.form.weight_capacity", placeholder="0")
             .form-group
-              label Biển số 
+              label Dung tích (m³)
+              input.form-control(type='number', v-model.number="modal.form.volume_capacity", placeholder="0")
+            .form-group
+              label Khấu hao / Thuê xe tháng (VND)
+              input.form-control(type='number', v-model.number="modal.form.monthly_cost", placeholder="0")
+            .form-group
+              label Biển số
               input.form-control(type='text', v-model="modal.form.license_plate")
+            .form-group
+              label Kho
+              model-select(model="wh.warehouse", label="name", v-model="modal.form.warehouse")
           .modal-footer
             button.btn.btn-default(type='button', data-dismiss='modal') Đóng
             button.btn.btn-primary(type='button', @click="_save") Lưu lại
@@ -105,7 +122,7 @@ block script
       el: '#vueapp',
       data: {
         busy: false,
-        options: {},
+        options: { includes: ['warehouse'], fields: ['tp_vehicle.*', 'warehouse.name']},
         domains: [],
         modelId: '#{modelId}',
         modal: {

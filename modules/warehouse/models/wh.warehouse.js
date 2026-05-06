@@ -10,6 +10,7 @@ class WhWarehouse extends Model {
             code: {datatype: DATATYPES.SHORT_STRING, unique: true, required: true, label: 'Mã'},
             type: {datatype: DATATYPES.SHORT_STRING, required: true, label: 'Loại'},
             address: {datatype: DATATYPES.INTEGER, relationship: {model: 'res.address'}, label: 'Địa chỉ'},
+            area_m2: {datatype: DATATYPES.DECIMAL, label: 'Diện tích (m²)'},
             active: {datatype: DATATYPES.BOOLEAN, required: true, label: 'Hoạt động'},
         }, db);
         this.name = 'wh.warehouse';

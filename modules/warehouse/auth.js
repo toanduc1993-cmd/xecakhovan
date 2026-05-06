@@ -34,6 +34,8 @@ const arr = {
     VIEW_PRICE: {text: "Xem đơn giá nhập OEM", id: "wh_view_price_oem"},
     COMBO_CREATE: {text: "Tạo đơn tách/gộp combo", id: "wh_combo_create"},
     COMBO_VIEW: {text: "Xem đơn tách/gộp combo", id: "wh_combo_view"},
+    COST_VIEW: {text: "Xem chi phí kho", id: "wh_cost_view"},
+    COST_MANAGE: {text: "Quản lý chi phí kho", id: "wh_cost_manage"},
 };
 
 module.exports = arr;

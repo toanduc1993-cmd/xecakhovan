@@ -1,0 +1,406 @@
+extends /layout
+block vars
+  - var title = "Khai báo CP vận chuyển"
+  - var modelId = "tp.cost.vehicle"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      a.btn.btn-secondary(href=url("tp-cost-vehicle-list"))
+        i.flaticon2-back
+        | Quay lại
+      h3.kt-subheader__title #{title}
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        button.btn.btn-success(@click="_save", :disabled="busy")
+          i.fa.fa-save
+          |  Lưu
+        button.btn.btn-primary.ml-2(@click="_confirm", :disabled="busy || model.status == 80", v-if="model.id")
+          i.fa.fa-check
+          |  Xác nhận
+        button.btn.btn-warning.ml-2(@click="_cancel", :disabled="busy || model.status != 80", v-if="model.id")
+          i.fa.fa-undo
+          |  Hủy xác nhận
+        button.btn.btn-danger.ml-2(@click="_delete", :disabled="busy", v-if="model.id")
+          i.fa.fa-trash
+          |  Xóa
+block main
+  .row
+    .col-md-12
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Thông tin chung
+        .kt-portlet__body
+          .row
+            .col-md-3
+              .form-group
+                label Xe
+                model-select(model="tp.vehicle", label="name", v-model="model.vehicle", :disabled="locked")
+            .col-md-3
+              .form-group
+                label Kỳ (tháng)
+                input.form-control(type="month", v-model="periodMonth", :disabled="locked")
+            .col-md-2
+              .form-group
+                label Tổng KM trong kỳ
+                input.form-control(type="number", v-model.number="model.total_km", :disabled="locked")
+            .col-md-2
+              .form-group
+                label Trạng thái
+                div
+                  span.badge.badge-lg(:class="model.status == 80 ? 'badge-success' : 'badge-secondary'") {{model.status == 80 ? 'Đã xác nhận' : 'Nháp'}}
+            .col-md-2
+              .form-group
+                label Ghi chú
+                input.form-control(type="text", v-model="model.notes")
+
+  //- NHAN CONG
+  .row.mt-3
+    .col-md-12
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title
+              i.fa.fa-users.text-primary.mr-2
+              | Nhân công
+        .kt-portlet__body
+          table.table.table-bordered.table-sm
+            thead
+              tr.bg-light
+                th(width="55%") Hạng mục
+                th(width="15%") Số lượng
+                th(width="25%") Thành tiền
+                th(width="5%")
+            tbody
+              tr(v-for="(row, idx) in model.labor")
+                td
+                  input.form-control.form-control-sm(v-model="row.name", :disabled="locked")
+                td
+                  input.form-control.form-control-sm(type="number", v-model.number="row.quantity", :disabled="locked")
+                td
+                  input.form-control.form-control-sm(type="number", v-model.number="row.amount", :disabled="locked")
+                td
+                  button.btn.btn-sm.btn-danger(@click="removeRow('labor', idx)", v-if="!locked")
+                    i.fa.fa-times
+            tfoot
+              tr
+                td(colspan="2")
+                  button.btn.btn-sm.btn-light(@click="addRow('labor')", v-if="!locked")
+                    i.fa.fa-plus
+                    |  Thêm dòng
+                td.text-right.font-weight-bold {{sumArr(model.labor) | number}}
+                td
+
+  //- THUE XE / KHAU HAO
+  .row.mt-3
+    .col-md-12
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title
+              i.fa.fa-truck.text-warning.mr-2
+              | Thuê xe / Khấu hao
+        .kt-portlet__body
+          table.table.table-bordered.table-sm
+            thead
+              tr.bg-light
+                th(width="70%") Hạng mục
+                th(width="25%") Thành tiền
+                th(width="5%")
+            tbody
+              tr(v-for="(row, idx) in model.rental")
+                td
+                  input.form-control.form-control-sm(v-model="row.name", :disabled="locked")
+                td
+                  input.form-control.form-control-sm(type="number", v-model.number="row.amount", :disabled="locked")
+                td
+                  button.btn.btn-sm.btn-danger(@click="removeRow('rental', idx)", v-if="!locked")
+                    i.fa.fa-times
+            tfoot
+              tr
+                td
+                  button.btn.btn-sm.btn-light(@click="addRow('rental')", v-if="!locked")
+                    i.fa.fa-plus
+                    |  Thêm dòng
+                td.text-right.font-weight-bold {{sumArr(model.rental) | number}}
+                td
+
+  //- NHIEN LIEU
+  .row.mt-3
+    .col-md-12
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title
+              i.fa.fa-gas-pump.text-danger.mr-2
+              | Nhiên liệu
+        .kt-portlet__body
+          table.table.table-bordered.table-sm
+            thead
+              tr.bg-light
+                th(width="40%") Hạng mục
+                th(width="15%") Số lít
+                th(width="15%") Đơn giá
+                th(width="25%") Thành tiền
+                th(width="5%")
+            tbody
+              tr(v-for="(row, idx) in model.fuel")
+                td
+                  input.form-control.form-control-sm(v-model="row.name", :disabled="locked")
+                td
+                  input.form-control.form-control-sm(type="number", v-model.number="row.quantity", :disabled="locked")
+                td
+                  input.form-control.form-control-sm(type="number", v-model.number="row.unit_price", :disabled="locked")
+                td
+                  input.form-control.form-control-sm(type="number", v-model.number="row.amount", :disabled="locked")
+                td
+                  button.btn.btn-sm.btn-danger(@click="removeRow('fuel', idx)", v-if="!locked")
+                    i.fa.fa-times
+            tfoot
+              tr
+                td(colspan="3")
+                  button.btn.btn-sm.btn-light(@click="addRow('fuel')", v-if="!locked")
+                    i.fa.fa-plus
+                    |  Thêm dòng
+                td.text-right.font-weight-bold {{sumArr(model.fuel) | number}}
+                td
+
+  //- CAU DUONG
+  .row.mt-3
+    .col-md-12
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title
+              i.fa.fa-road.text-info.mr-2
+              | Cầu đường
+        .kt-portlet__body
+          table.table.table-bordered.table-sm
+            thead
+              tr.bg-light
+                th(width="70%") Hạng mục
+                th(width="25%") Thành tiền
+                th(width="5%")
+            tbody
+              tr(v-for="(row, idx) in model.toll")
+                td
+                  input.form-control.form-control-sm(v-model="row.name", :disabled="locked")
+                td
+                  input.form-control.form-control-sm(type="number", v-model.number="row.amount", :disabled="locked")
+                td
+                  button.btn.btn-sm.btn-danger(@click="removeRow('toll', idx)", v-if="!locked")
+                    i.fa.fa-times
+            tfoot
+              tr
+                td
+                  button.btn.btn-sm.btn-light(@click="addRow('toll')", v-if="!locked")
+                    i.fa.fa-plus
+                    |  Thêm dòng
+                td.text-right.font-weight-bold {{sumArr(model.toll) | number}}
+                td
+
+  //- BAO HANH BAO DUONG
+  .row.mt-3
+    .col-md-12
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title
+              i.fa.fa-wrench.text-secondary.mr-2
+              | Bảo hành, bảo dưỡng
+        .kt-portlet__body
+          table.table.table-bordered.table-sm
+            thead
+              tr.bg-light
+                th(width="70%") Hạng mục
+                th(width="25%") Thành tiền
+                th(width="5%")
+            tbody
+              tr(v-for="(row, idx) in model.maintenance")
+                td
+                  input.form-control.form-control-sm(v-model="row.name", :disabled="locked")
+                td
+                  input.form-control.form-control-sm(type="number", v-model.number="row.amount", :disabled="locked")
+                td
+                  button.btn.btn-sm.btn-danger(@click="removeRow('maintenance', idx)", v-if="!locked")
+                    i.fa.fa-times
+            tfoot
+              tr
+                td
+                  button.btn.btn-sm.btn-light(@click="addRow('maintenance')", v-if="!locked")
+                    i.fa.fa-plus
+                    |  Thêm dòng
+                td.text-right.font-weight-bold {{sumArr(model.maintenance) | number}}
+                td
+
+  //- TONG
+  .row.mt-3
+    .col-md-12
+      .alert.alert-info
+        .row
+          .col-md-2
+            .small Nhân công
+            strong {{sumArr(model.labor) | number}}
+          .col-md-2
+            .small Thuê xe/KH
+            strong {{sumArr(model.rental) | number}}
+          .col-md-2
+            .small Nhiên liệu
+            strong {{sumArr(model.fuel) | number}}
+          .col-md-2
+            .small Cầu đường
+            strong {{sumArr(model.toll) | number}}
+          .col-md-2
+            .small BH/BD
+            strong {{sumArr(model.maintenance) | number}}
+          .col-md-2
+            .small CP/km
+            strong(v-if="model.total_km > 0") {{Math.round(grandTotal / model.total_km) | number}}
+            span.text-muted(v-else) -
+        hr.my-2
+        .row
+          .col-md-6
+            h5.mb-0 TỔNG CP VẬN CHUYỂN: {{grandTotal | number}} VND
+          .col-md-6.text-right
+            h5.mb-0 Tổng KM: {{model.total_km | number}} km
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        modelId: '#{modelId}',
+        model: {
+          vehicle: null,
+          period: null,
+          status: 1,
+          notes: '',
+          total_km: 0,
+          labor: [],
+          rental: [],
+          fuel: [],
+          toll: [],
+          maintenance: [],
+        },
+        periodMonth: '',
+      },
+      computed: {
+        locked() { return this.model.status == 80; },
+        grandTotal() {
+          return this.sumArr(this.model.labor) + this.sumArr(this.model.rental) + this.sumArr(this.model.fuel) + this.sumArr(this.model.toll) + this.sumArr(this.model.maintenance);
+        },
+      },
+      mounted() {
+        this._read();
+      },
+      methods: {
+        sumArr(arr) {
+          if (!arr || !Array.isArray(arr)) return 0;
+          return arr.reduce(function(t, r) { return t + (r.amount || 0); }, 0);
+        },
+        addRow(field) {
+          this.model[field].push({ name: '', amount: 0 });
+        },
+        removeRow(field, idx) {
+          this.model[field].splice(idx, 1);
+        },
+        _read() {
+          var self = this;
+          var params = new URLSearchParams(window.location.search);
+          var id = params.get('id');
+          if (id) {
+            $fn.model.read(this.modelId, id).then(function(res) {
+              self.model = res.data;
+              var fields = ['labor', 'rental', 'fuel', 'toll', 'maintenance'];
+              for (var f of fields) {
+                if (!Array.isArray(self.model[f])) self.model[f] = [];
+              }
+              if (self.model.period) {
+                var d = new Date(self.model.period);
+                self.periodMonth = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+              }
+            });
+          }
+        },
+        async _save() {
+          if (this.busy) return;
+          if (this.periodMonth) {
+            this.model.period = this.periodMonth + '-01';
+          }
+          if (!this.model.vehicle) {
+            return toastr.error('Vui lòng chọn xe');
+          }
+          if (!this.model.period) {
+            return toastr.error('Vui lòng chọn kỳ');
+          }
+          this.busy = true;
+          var res = await $fn.model.write(this.modelId, this.model).catch(function(err) {
+            toastr.error(err.responseJSON ? err.responseJSON.message : 'Lỗi lưu');
+          });
+          this.busy = false;
+          if (res && res.ok) {
+            toastr.success('Đã lưu');
+            if (!this.model.id) {
+              location.href = '?id=' + res.result.id;
+            }
+          }
+        },
+        async _confirm() {
+          if (this.busy) return;
+          if (!this.model.id) return;
+          this.busy = true;
+          var self = this;
+          var res = await $fn.model.execute(this.modelId, 'confirm', [this.model.id]).catch(function(err) {
+            toastr.error('Lỗi xác nhận');
+          });
+          this.busy = false;
+          if (res && res.ok) {
+            toastr.success('Đã xác nhận');
+            self._read();
+          }
+        },
+        async _cancel() {
+          if (this.busy) return;
+          if (!this.model.id) return;
+          this.busy = true;
+          var self = this;
+          var res = await $fn.model.execute(this.modelId, 'cancel', [this.model.id]).catch(function(err) {
+            toastr.error('Lỗi hủy xác nhận');
+          });
+          this.busy = false;
+          if (res && res.ok) {
+            toastr.success('Đã hủy xác nhận');
+            self._read();
+          }
+        },
+        _delete() {
+          if (this.busy || !this.model.id) return;
+          var self = this;
+          Swal.fire({
+            title: 'Xóa khai báo chi phí?',
+            text: 'Dữ liệu sẽ bị xóa vĩnh viễn',
+            type: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Xóa',
+            cancelButtonText: 'Hủy'
+          }).then(function(result) {
+            if (result.value) {
+              self.busy = true;
+              $fn.model.delete(self.modelId, [self.model.id]).then(function() {
+                toastr.success('Đã xóa');
+                location.href = '#{url("tp-cost-vehicle-list")}';
+              }).catch(function() {
+                toastr.error('Lỗi xóa');
+                self.busy = false;
+              });
+            }
+          });
+        },
+      }
+    });

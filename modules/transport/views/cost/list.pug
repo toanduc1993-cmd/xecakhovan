@@ -1,0 +1,78 @@
+extends /layout
+block vars
+  - var title = "Khai báo chi phí kho"
+  - var modelId = "wh.cost.config"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      a.btn.btn-label-success.btn-bold(href=url("tp-cost-config-form"))
+        | Thêm kỳ mới
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+block main
+  .row
+    .col-md-12
+      datasource(model=modelId, ref="datasource", :domains="domains", :options="options", :read-on-mount="true")
+        template(v-slot:default="data")
+          .kt-portlet#table_main
+            .kt-portlet__head
+              .kt-portlet__head-label
+                h3.kt-portlet__head-title #{title}
+                  small Hiện thị {{data.meta.display_from}}-{{data.meta.display_to}} trong tổng số {{data.meta.total}}
+            .kt-portlet__body.kt-portlet__body--fit
+              .kt-section
+                .kt-section__content.my-datatable
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th(is="sorting-cell", title="ID", field="id", @sorting="data.sort")
+                        th(is="sorting-cell", title="Kho", field="warehouse", @sorting="data.sort")
+                        th(is="sorting-cell", title="Kỳ", field="period", @sorting="data.sort")
+                        th Nhân công
+                        th Thiết bị
+                        th Thuê kho
+                        th Vận hành
+                        th Tổng
+                        th(is="sorting-cell", title="Trạng thái", field="status", @sorting="data.sort")
+                    tbody
+                      tr(v-for="item in data.items", @click="edit(item)", style="cursor:pointer")
+                        td {{item.id}}
+                        td {{item.warehouse_name}}
+                        td {{item.period | date('MM/YYYY')}}
+                        td.text-right {{calcLabor(item.labor) | number}}
+                        td.text-right {{calcCost(item.equipment) | number}}
+                        td.text-right {{calcCost(item.rental) | number}}
+                        td.text-right {{calcCost(item.operation) | number}}
+                        td.text-right.font-weight-bold {{(calcLabor(item.labor) + calcCost(item.equipment) + calcCost(item.rental) + calcCost(item.operation)) | number}}
+                        td
+                          span.badge(:class="item.status == 80 ? 'badge-success' : 'badge-secondary'") {{item.status == 80 ? 'Đã xác nhận' : 'Nháp'}}
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  include /components/searchBox
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        options: { includes: ['warehouse'], fields: ['wh_cost_config.*', 'warehouse.name'] },
+        domains: [],
+        modelId: '#{modelId}',
+      },
+      methods: {
+        edit(item) {
+          location.href = '#{url("tp-cost-config-form")}?id=' + item.id;
+        },
+        calcLabor(arr) {
+          if (!arr || !Array.isArray(arr)) return 0;
+          return arr.reduce(function(t, i) { return t + (i.headcount || 0) * (i.daily_rate || 0) * (i.work_days || 0); }, 0);
+        },
+        calcCost(arr) {
+          if (!arr || !Array.isArray(arr)) return 0;
+          return arr.reduce(function(t, i) { return t + (i.monthly_cost || 0); }, 0);
+        },
+      }
+    });

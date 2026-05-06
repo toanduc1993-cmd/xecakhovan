@@ -14,7 +14,19 @@ class TpTrip extends Model {
             planned_time: { datatype: DATATYPES.STRING, label: 'Thời gian' },
             status: { datatype: DATATYPES.SMALLINT, label: 'Trạng thái', required: true },
             notes: { datatype: DATATYPES.STRING, label: 'Ghi chú' },
-            weight: {datatype: DATATYPES.FLOAT, label: 'Trọng lượng', default: 0},
+            weight: { datatype: DATATYPES.FLOAT, label: 'Trọng lượng', default: 0 },
+            volume: { datatype: DATATYPES.FLOAT, label: 'Thể tích (m³)', default: 0 },
+            weight_capacity: { datatype: DATATYPES.FLOAT, label: 'Tải trọng xe (kg)', default: 0 },
+            volume_capacity: { datatype: DATATYPES.FLOAT, label: 'Dung tích xe (m³)', default: 0 },
+            weight_used_percent: { datatype: DATATYPES.FLOAT, label: 'Khối lượng (%)', default: 0 },
+            volume_used_percent: { datatype: DATATYPES.FLOAT, label: 'Thể tích (%)', default: 0 },
+            weight_empty_percent: { datatype: DATATYPES.FLOAT, label: 'Rỗng khối lượng (%)', default: 100 },
+            volume_empty_percent: { datatype: DATATYPES.FLOAT, label: 'Rỗng thể tích (%)', default: 100 },
+            actual_km: { datatype: DATATYPES.FLOAT, label: 'Km thực tế', default: 0 },
+            fuel_cost: { datatype: DATATYPES.FLOAT, label: 'Nhiên liệu (VND)', default: 0 },
+            toll_cost: { datatype: DATATYPES.FLOAT, label: 'Cầu đường (VND)', default: 0 },
+            driver_cost: { datatype: DATATYPES.FLOAT, label: 'Nhân công lái xe (VND)', default: 0 },
+            other_cost: { datatype: DATATYPES.FLOAT, label: 'Chi phí khác (VND)', default: 0 },
         }, db);
 
         this.statuses = {
@@ -30,6 +42,122 @@ class TpTrip extends Model {
         return this.db.getModel('tp.trip.line');
     }
 
+    /**
+     * Haversine distance (km) between 2 coordinates
+     */
+    _haversine(lat1, lng1, lat2, lng2) {
+        const R = 6371;
+        const dLat = (lat2 - lat1) * Math.PI / 180;
+        const dLng = (lng2 - lng1) * Math.PI / 180;
+        const a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
+            + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180)
+            * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    /**
+     * Build distance matrix between all points
+     */
+    _buildDistMatrix(origin, points) {
+        let all = [origin, ...points];
+        let n = all.length;
+        let dist = [];
+        for (let i = 0; i < n; i++) {
+            dist[i] = [];
+            for (let j = 0; j < n; j++) {
+                dist[i][j] = i === j ? 0 : this._haversine(all[i].lat, all[i].lng, all[j].lat, all[j].lng);
+            }
+        }
+        return dist;
+    }
+
+    /**
+     * Total route distance for a given order
+     * route[0] = origin (index 0), route[1..n] = delivery points (indices 1..n)
+     */
+    _routeDistance(dist, route) {
+        let total = 0;
+        for (let i = 0; i < route.length - 1; i++) {
+            total += dist[route[i]][route[i + 1]];
+        }
+        return total;
+    }
+
+    /**
+     * Nearest-neighbor to build initial route
+     */
+    _nearestNeighbor(dist, n) {
+        let route = [0]; // start from origin
+        let visited = new Set([0]);
+        let current = 0;
+        for (let step = 1; step <= n; step++) {
+            let bestDist = Infinity;
+            let bestIdx = -1;
+            for (let j = 1; j <= n; j++) {
+                if (visited.has(j)) continue;
+                if (dist[current][j] < bestDist) {
+                    bestDist = dist[current][j];
+                    bestIdx = j;
+                }
+            }
+            if (bestIdx === -1) break;
+            route.push(bestIdx);
+            visited.add(bestIdx);
+            current = bestIdx;
+        }
+        return route;
+    }
+
+    /**
+     * 2-opt improvement: repeatedly reverse segments to shorten the route
+     */
+    _twoOpt(dist, route) {
+        let n = route.length;
+        let improved = true;
+        while (improved) {
+            improved = false;
+            for (let i = 1; i < n - 1; i++) {
+                for (let j = i + 1; j < n; j++) {
+                    // Cost of current edges: (i-1 -> i) + (j -> j+1 or end)
+                    let d1 = dist[route[i - 1]][route[i]];
+                    let d2 = j + 1 < n ? dist[route[j]][route[j + 1]] : 0;
+                    // Cost after reversing segment [i..j]: (i-1 -> j) + (i -> j+1 or end)
+                    let d3 = dist[route[i - 1]][route[j]];
+                    let d4 = j + 1 < n ? dist[route[i]][route[j + 1]] : 0;
+                    if (d3 + d4 < d1 + d2) {
+                        // Reverse segment [i..j]
+                        let segment = route.slice(i, j + 1).reverse();
+                        route.splice(i, segment.length, ...segment);
+                        improved = true;
+                    }
+                }
+            }
+        }
+        return route;
+    }
+
+    /**
+     * Optimized route: nearest-neighbor + 2-opt improvement
+     * @param {Object} origin - {lat, lng} starting point
+     * @param {Array} points - [{idx, lat, lng}, ...]
+     * @returns {Array} ordered original indices
+     */
+    _optimizeOrder(origin, points) {
+        if (points.length <= 1) return points.map(p => p.idx);
+
+        // Build distance matrix: index 0 = origin, 1..n = points
+        let dist = this._buildDistMatrix(origin, points);
+
+        // Step 1: Nearest-neighbor initial route
+        let route = this._nearestNeighbor(dist, points.length);
+
+        // Step 2: 2-opt improvement
+        route = this._twoOpt(dist, route);
+
+        // Map back to original indices (skip index 0 = origin)
+        return route.slice(1).map(i => points[i - 1].idx);
+    }
+
     permissions() {
         return {
             read: auth.VIEW.id,
@@ -40,6 +168,7 @@ class TpTrip extends Model {
             delivery_failed: auth.TRIP_DROP.id,
             reappoint: auth.TRIP_DROP.id,
             complete: auth.TRIP_COMPLETE.id,
+            optimize_route: auth.TRIP.id,
         }
     }
 
@@ -321,8 +450,95 @@ class TpTrip extends Model {
         }
     }
 
+    async optimize_route(tripId) {
+        // 1. Load trip + lines với lat/lng
+        let records = await this.read([['id', '=', tripId]]);
+        if (!records.length) throw new Error('Chuyến không tồn tại');
+        let trip = records[0];
+
+        // 2. Filter lines có tọa độ
+        let geoLines = trip.lines.filter(l =>
+            l.order && l.order.drop_point_lat && l.order.drop_point_lng
+        );
+        if (geoLines.length < 2) {
+            throw new Error('Cần ít nhất 2 đơn có tọa độ để tối ưu tuyến');
+        }
+        if (geoLines.length > 25) {
+            throw new Error('Google Directions API hỗ trợ tối đa 25 điểm giao');
+        }
+
+        // 3. Get API key
+        const Setting = this.db.getModel('res.setting');
+        const apiKey = await Setting.readStr('goong.api_key');
+        if (!apiKey) throw new Error('Chưa cấu hình Google Maps API Key');
+
+        // 4. Gọi Directions API
+        const DirectionsService = require('../lib/directions');
+        const ds = new DirectionsService(apiKey);
+
+        // Origin = pickup đầu tiên (hoặc drop_point nếu pickup không có tọa độ)
+        let firstLine = geoLines[0];
+        let origin = firstLine.order.pickup_lat
+            ? { lat: firstLine.order.pickup_lat, lng: firstLine.order.pickup_lng }
+            : { lat: firstLine.order.drop_point_lat, lng: firstLine.order.drop_point_lng };
+
+        // Waypoints = tất cả drop_point
+        let waypoints = geoLines.map(l => ({
+            lat: l.order.drop_point_lat,
+            lng: l.order.drop_point_lng
+        }));
+
+        // Goong: Distance Matrix + nearest-neighbor optimization
+        let result = await ds.getOptimizedRoute(origin, waypoints);
+
+        // 5. Update sort_order theo waypoint_order trả về
+        let _client = await this.pool.connect();
+        try {
+            await _client.query("BEGIN");
+            for (let i = 0; i < result.waypoint_order.length; i++) {
+                let originalIdx = result.waypoint_order[i];
+                await this.lines().write({
+                    id: geoLines[originalIdx].id,
+                    sort_order: i + 1
+                }, { _client });
+            }
+            // Các line không có tọa độ → sort_order = 900+ (cuối)
+            let noGeoLines = trip.lines.filter(l =>
+                !l.order || !l.order.drop_point_lat || !l.order.drop_point_lng
+            );
+            for (let i = 0; i < noGeoLines.length; i++) {
+                await this.lines().write({
+                    id: noGeoLines[i].id,
+                    sort_order: 900 + i
+                }, { _client });
+            }
+            await _client.query("COMMIT");
+            _client.emit('committed');
+        } catch (e) {
+            await _client.query("ROLLBACK");
+            throw e;
+        } finally {
+            _client.release();
+        }
+
+        await this.db.log(this.user.username, 'Tối ưu tuyến chuyến', 'tp.trip.optimize', {
+            id: tripId,
+            waypoint_order: result.waypoint_order,
+            total_distance: result.total_distance,
+            total_duration: result.total_duration
+        }, tripId);
+
+        return {
+            waypoint_order: result.waypoint_order,
+            polyline: result.overview_polyline,
+            total_distance: result.total_distance,
+            total_duration: result.total_duration,
+            legs: result.legs
+        };
+    }
+
     async search(domains, opts) {
-        if (!this._user_can(auth.TRIP_VIEW_ALL)){
+        if (!this._user_can(auth.TRIP_VIEW_ALL.id)){
             domains = ['|',['driver', '=', this.user.party_id],['assistant', '=', this.user.party_id]].concat(domains);
         }
         let results = [];
@@ -372,7 +588,17 @@ class TpTrip extends Model {
             return l;
         });
         const OrderLine = this.db.getModel('tp.order.line');
+        const Vehicle = this.db.getModel('tp.vehicle');
+
+        // Get vehicle capacity
+        let vehicle = await Vehicle.findById(data.vehicle);
+        data.weight_capacity = vehicle.weight_capacity || 0;
+        data.volume_capacity = vehicle.volume_capacity || 0;
+
+        // Initialize totals
         data.weight = 0;
+        data.volume = 0;
+
         for (let line of new_lines) {
             let cond = [['tporder', '=', line.tporder], ['status', '=', this.lines().statuses.DRAFT.id]];
             if (line.id) {
@@ -382,11 +608,27 @@ class TpTrip extends Model {
             if (exist > 0) {
                 throw new Error(`Vận đơn ${line.order.code} đã được thêm vào chuyến khác`);
             }
-            //tinh toán trọng lượng.
+
+            // Weight calculation
             let w = await OrderLine._search([['tporder', '=', line.tporder]], {orderBy: []}, {select: "SUM(weight) as weight"});
-            line.weight = w[0].weight;
+            line.weight = w[0].weight || 0;
             data.weight += line.weight;
+
+            // Volume calculation - SUM((size_h * size_w * size_d * quantity) / 1000000)
+            let v = await OrderLine._search([['tporder', '=', line.tporder]], {orderBy: []}, {select: "SUM((COALESCE(size_h, 0) * COALESCE(size_w, 0) * COALESCE(size_d, 0) * COALESCE(quantity, 1)) / 1000000) as volume"});
+            line.volume = v[0].volume || 0;
+            data.volume += line.volume;
         }
+
+        // Calculate percentages
+        data.weight_used_percent = data.weight_capacity > 0
+            ? parseFloat((data.weight / data.weight_capacity * 100).toFixed(2))
+            : 0;
+        data.volume_used_percent = data.volume_capacity > 0
+            ? parseFloat((data.volume / data.volume_capacity * 100).toFixed(2))
+            : 0;
+        data.weight_empty_percent = parseFloat((100 - data.weight_used_percent).toFixed(2));
+        data.volume_empty_percent = parseFloat((100 - data.volume_used_percent).toFixed(2));
 
         const OrderHistory = this.db.getModel('tp.order.history');
 
@@ -424,6 +666,61 @@ class TpTrip extends Model {
                     }
                 }
             }
+
+            // Auto-optimize sort_order by nearest-neighbor
+            if (new_lines.length >= 2) {
+                try {
+                    const Order = this.db.getModel('tp.order');
+                    const Address = this.db.getModel('res.address');
+                    let points = [];
+                    let lineMap = {};
+                    let savedLines = await this.lines().search([['trip', '=', rs.id]], { _client });
+                    for (let i = 0; i < savedLines.length; i++) {
+                        let sl = savedLines[i];
+                        let order = await Order.findById(sl.tporder);
+                        if (order.drop_point) {
+                            let addr = await Address.findById(order.drop_point);
+                            if (addr && addr.lat && addr.lat != 0) {
+                                points.push({ idx: i, lat: addr.lat, lng: addr.lng });
+                                lineMap[i] = sl.id;
+                            }
+                        }
+                    }
+                    if (points.length >= 2) {
+                        // Origin = kho của xe (vehicle.warehouse.address)
+                        let origin = { lat: points[0].lat, lng: points[0].lng };
+                        try {
+                            if (vehicle.warehouse) {
+                                const Warehouse = this.db.getModel('wh.warehouse');
+                                let wh = await Warehouse.findById(vehicle.warehouse);
+                                if (wh && wh.address) {
+                                    let whAddr = await Address.findById(wh.address);
+                                    if (whAddr && whAddr.lat && whAddr.lat != 0) {
+                                        origin = { lat: whAddr.lat, lng: whAddr.lng };
+                                    }
+                                }
+                            }
+                        } catch(e) {}
+                        let optimizedOrder = this._optimizeOrder(origin, points);
+                        let geoLineIds = new Set();
+                        for (let i = 0; i < optimizedOrder.length; i++) {
+                            let lineId = lineMap[optimizedOrder[i]];
+                            geoLineIds.add(lineId);
+                            await this.lines().write({ id: lineId, sort_order: i + 1 }, { _client });
+                        }
+                        // Đơn không có tọa độ → sort_order 999 (xếp cuối)
+                        for (let sl of savedLines) {
+                            if (!geoLineIds.has(sl.id)) {
+                                await this.lines().write({ id: sl.id, sort_order: 999 }, { _client });
+                            }
+                        }
+                    }
+                } catch (optErr) {
+                    // Optimization failure does not block trip save
+                    console.error('Route optimization error:', optErr.message);
+                }
+            }
+
             await _client.query("COMMIT");
             _client.emit('committed');
 
@@ -447,17 +744,42 @@ class TpTrip extends Model {
             const Order = this.db.getModel('tp.order');
             for (let i = 0; i < records.length; i++) {
                 let record = records[i];
-                let items = await this.lines().search([['trip', '=', record.id]]);
+                let items = await this.lines().search([['trip', '=', record.id]], { orderBy: 'sort_order ASC, id ASC' });
                 record.lines = items;
                 for (let line of items) {
                     line.order = (await Order.read([['id', '=', line.tporder]], {
                         includes: ['pickup', 'drop_point', 'owner'],
-                        fields: ['tp_order.*', 'pickup.line1', 'pickup.province', 'pickup.district', 'pickup.ward'
-                            , 'drop_point.line1', 'drop_point.province', 'drop_point.district', 'drop_point.ward',
+                        fields: ['tp_order.*',
+                            'pickup.line1', 'pickup.province', 'pickup.district', 'pickup.ward',
+                            'pickup.lat', 'pickup.lng',
+                            'drop_point.line1', 'drop_point.province', 'drop_point.district', 'drop_point.ward',
+                            'drop_point.lat', 'drop_point.lng',
                             'owner.name',
                         ]
                     }))[0];
                 }
+                // Load warehouse coordinates from vehicle
+                try {
+                    if (record.vehicle) {
+                        const Vehicle = this.db.getModel('tp.vehicle');
+                        const Address = this.db.getModel('res.address');
+                        let v = await Vehicle.findById(record.vehicle);
+                        if (v && v.warehouse) {
+                            const Warehouse = this.db.getModel('wh.warehouse');
+                            let wh = await Warehouse.findById(v.warehouse);
+                            if (wh && wh.address) {
+                                let whAddr = await Address.findById(wh.address);
+                                if (whAddr && whAddr.lat && whAddr.lat != 0) {
+                                    record.warehouse_lat = whAddr.lat;
+                                    record.warehouse_lng = whAddr.lng;
+                                    record.warehouse_name = wh.name;
+                                    record.warehouse_address = [whAddr.line1, whAddr.ward, whAddr.province].filter(Boolean).join(', ');
+                                }
+                            }
+                        }
+                    }
+                } catch(e) {}
+
                 //combined mode
                 if (options.combine){
                     let products = {};

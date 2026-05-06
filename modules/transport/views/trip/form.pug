@@ -8,21 +8,25 @@ block subheader
       a.btn.btn-secondary(href=url("tp-get", {folder: 'trip', file: 'view'}))
         i.flaticon2-back
         | Quay lại
-      h3.kt-subheader__title #{title}: \#{{model.id}}, {{model.weight | number}}kg
+      h3.kt-subheader__title #{title}: \#{{model.id}}, {{model.weight | number}}kg / {{model.volume | number}}m³
       
     .kt-subheader__toolbar
       .kt-subheader__wrapper
         print-dialog(title="In", model=modelId, :recordid="model.id", category="tp.trip")
-        button.btn.btn-icon.btn-success(@click="_save", title="Lưu", v-if="editable")
+        button.btn.btn-success(@click="_save", title="Lưu", v-if="editable")
           i.fa.fa-save
-        button.btn.btn-icon.btn-primary(@click="add_blank()", title="Thêm dòng", :disabled="!editable")
+          |  Lưu
+        button.btn.btn-primary(@click="add_blank()", title="Thêm dòng", :disabled="!editable")
           i.flaticon2-add-1
+          |  Thêm dòng
         |&nbsp;&nbsp;&nbsp;&nbsp;
-        button.btn.btn-icon.btn-success(@click="set_done()", title="Đã hoàn thành")
+        button.btn.btn-success(@click="set_done()", title="Đã hoàn thành")
           i.fa.fa-check
+          |  Hoàn thành
         |&nbsp;&nbsp;&nbsp;&nbsp;
-        button.btn.btn-icon.btn-danger(@click="line_delete()", title="Xóa dòng", :disabled="!editable")
+        button.btn.btn-danger(@click="line_delete()", title="Xóa dòng", :disabled="!editable")
           i.flaticon2-trash
+          |  Xóa dòng
         .dropdown.dropdown-inline()
           a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
             | Actions
@@ -34,108 +38,237 @@ block subheader
                   span.kt-nav__link-text Delete
 
 block main
-  .kt-portlet.kt-portlet--height-fluid
-    .kt-portlet__body
-      .kt-form
-        .row
-          .col-md-3
-            ul.nav.nav-tabs.nav-tabs-line(role='tablist')
-              li.nav-item
-                a.nav-link.active(data-toggle='tab', href='#kt_tabs_1', role='tab') Chung
-            .sidebar
-              .tab-content
-                #kt_tabs_1.tab-pane.active(role='tabpanel')
-                  .form-group
-                    label Xe
-                    model-select(model='tp.vehicle', label='name', v-model="model.vehicle")
-                  .form-group
-                    label Lái xe
-                    model-select(model='tp.driver', label='name', v-model="model.driver")
-                  .form-group
-                    label Shipper
-                    model-select(model='tp.driver', label='name', v-model="model.assistant")
-                  .form-group
-                    label Ngày xuất phát
-                    date-picker(v-model="model.planned_date")
-                  .form-group
-                    label Thời gian
-                    el-select(v-model="model.planned_time", filterable, allow-create)
-                      el-option(value="Sáng")
-                      el-option(value="Chiều")
-                      el-option(value="Giờ hành chính")
-                  .form-group
-                    label Trạng thái
-                    select.form-control(type='text', v-model="model.status", disabled)
-                      each t in statuses
-                        option(value=t.id) #{t.text} 
-                  .form-group
-                    label Ghi chú 
-                    textarea.form-control(type='text', v-model="model.notes", row="5")
-                #kt_tabs_2.tab-pane(role='tabpanel')
-            
-          .col-md-9
-            .my-datatable#lines
-              table.table.table-striped.table-hover.table-bordered
-                thead.my-datatable__head
-                  tr.heading(role='row')
-                    th
-                      label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
-                        input(type="checkbox", @change="toggle")
-                        span
-                    th STT
-                    th() Mã vận đơn / Tham chiếu
-                    th() Ngày dự kiến
-                    th Lấy hàng 
-                    th Giao hàng
-                    th COD
-                    th Người nhận 
-                    th SĐT
-                    th Trạng thái
-                    th
-                    
-                tbody
-                  template(v-for="(item, idx) in model.lines")
-                    tr
-                      td(rowspan="2")
-                        label.kt-checkbox.kt-checkbox--single.kt-checkbox--brand()
-                          input(type="checkbox", v-model="item.selected")
-                          span
-                      td {{idx + 1}}
-                      td 
-                        | {{item.order.code}} /
-                        br
-                        | {{item.order.reference}}
-                      td {{item.order.planned_date | date}}
-                      td {{item.order.pickup_address}}
-                      td {{item.order.drop_point_address}}
-                      td.text-right {{item.order.cod_amount | number}}
-                      td {{item.order.receiver_name}}
-                      td {{item.order.receiver_phone}}
-                      td {{statuses[item.status] || '-'}}
-                      td 
-                        div.btn-group.mr-2
-                          button.btn.btn-primary.btn-sm.btn-icon(@click="pick(item.id)", v-if="item.status==1", title="Đã lấy")
-                            i.fa.fa-check
-                          button.btn.btn-success.btn-sm.btn-icon(v-if="item.status==20", title="Đã giao", @click="deliver(item)")
-                            i.fa.fa-check
-                          button.btn.btn-warning.btn-sm.btn-icon(v-if="item.status==20", title="Hẹn giao lại", @click="dl_reappoint(item)")
-                            i.flaticon2-time
-                          //- button.btn.btn-success.btn-sm.btn-icon(v-if="item.status==20", title="Giao không thành công", @click="deliver_failed(item)")
-                          //-   i.fa.fa-frown
-                    tr
-                      td(colspan="11")
-                        pre {{item.order.product_desc}}
-                        span(v-if="item.order.notes") Ghi chú: {{item.order.notes}}
-            if record
-              notes(oid=modelId + ':' + record)
+  .trip-layout
+    .row.no-gutters
+      //- LEFT: MAP
+      .col-lg-5.trip-map-col
+        .trip-map-container
+          //- Map
+          .trip-map-wrap(v-if="mapsKey")
+            #trip-map
+            .trip-map-actions
+              button.btn.btn-sm.btn-light.shadow-sm(@click="optimizeRoute", :disabled="optimizing || !editable", title="Tối ưu tuyến đường")
+                i.fa.fa-route(v-if="!optimizing")
+                i.fa.fa-spinner.fa-spin(v-if="optimizing")
+                |  Tối ưu tuyến
+            .trip-map-info(v-if="routeInfo")
+              i.fa.fa-road
+              |  {{routeInfo.distance}} &middot; {{routeInfo.duration}}
+          //- Capacity
+          .trip-capacity(v-if="model.weight_capacity > 0 || model.volume_capacity > 0")
+            .capacity-row
+              .capacity-label
+                i.fa.fa-weight-hanging
+                |  {{model.weight | number}} / {{model.weight_capacity | number}} kg
+              .capacity-bar
+                .capacity-fill(:style="{width: Math.min(model.weight_used_percent, 100) + '%'}", :class="{'danger': model.weight_used_percent > 90, 'warning': model.weight_used_percent > 70}")
+              .capacity-pct {{model.weight_used_percent}}%
+            .capacity-row
+              .capacity-label
+                i.fa.fa-box
+                |  {{model.volume | number}} / {{model.volume_capacity | number}} m³
+              .capacity-bar
+                .capacity-fill(:style="{width: Math.min(model.volume_used_percent, 100) + '%'}", :class="{'danger': model.volume_used_percent > 90, 'warning': model.volume_used_percent > 70}")
+              .capacity-pct {{model.volume_used_percent}}%
+
+      //- RIGHT: TRIP INFO + ORDERS
+      .col-lg-7.trip-detail-col
+        //- Trip Info Header
+        .trip-info-header
+          .row.no-gutters.align-items-end
+            .col-6.col-md-3
+              label Xe
+              model-select(model='tp.vehicle', label='name', v-model="model.vehicle")
+            .col-6.col-md-3
+              label Lái xe
+              model-select(model='tp.driver', label='name', v-model="model.driver")
+            .col-6.col-md-2
+              label Phụ xe
+              model-select(model='tp.driver', label='name', v-model="model.assistant")
+            .col-6.col-md-2
+              label Ngày
+              date-picker(v-model="model.planned_date")
+            .col-6.col-md-2
+              label Thời gian
+              el-select.w-100(v-model="model.planned_time", filterable, allow-create, size="small")
+                el-option(value="Sáng")
+                el-option(value="Chiều")
+                el-option(value="Giờ hành chính")
+
+        //- Order List
+        .trip-order-list
+          .trip-order-empty(v-if="model.lines.length === 0")
+            .text-center.py-5
+              i.fa.fa-inbox.fa-3x.text-muted.mb-3
+              p.text-muted Chưa có vận đơn nào
+              button.btn.btn-primary(@click="add_blank()")
+                i.fa.fa-plus
+                |  Thêm vận đơn
+
+          .trip-order-card(
+            v-for="(item, idx) in model.lines",
+            :class="{'active': item.selected, 'picked': item.status==20, 'delivered': item.status==80, 'failed': item.status==81}",
+            @mouseenter="highlightMarker(idx)",
+            @mouseleave="unhighlightMarker(idx)")
+            .order-num
+              span.num-badge(:class="{'picked': item.status==20, 'delivered': item.status==80}") {{idx + 1}}
+            .order-body(@click="item.selected = !item.selected")
+              .order-top
+                span.order-code {{item.order.code}}
+                span.order-sale-code(v-if="item.order.sale_order_code") &nbsp;·&nbsp;{{item.order.sale_order_code}}
+                span.order-status(:class="'st-' + item.status") {{statuses[item.status] || '-'}}
+              .order-address
+                i.fa.fa-map-marker-alt.text-danger
+                |  {{item.order.drop_point_address}}
+              .order-bottom
+                span.order-receiver
+                  i.fa.fa-user
+                  |  {{item.order.receiver_name}}
+                  span.text-muted.ml-2 {{item.order.receiver_phone}}
+                span.order-cod(v-if="item.order.cod_amount")
+                  | {{item.order.cod_amount | number}}đ
+              .order-products(v-if="item.order.product_desc")
+                span.small.text-muted {{item.order.product_desc}}
+            .order-actions
+              .btn-group-vertical.btn-group-sm(v-if="editable")
+                button.btn.btn-light(@click="moveUp(idx)", :disabled="idx === 0", title="Lên")
+                  i.fa.fa-chevron-up
+                button.btn.btn-light(@click="moveDown(idx)", :disabled="idx === model.lines.length - 1", title="Xuống")
+                  i.fa.fa-chevron-down
+              button.btn.btn-sm.btn-primary.mt-1(@click="pick(item.id)", v-if="item.status==1", title="Đã lấy hàng")
+                i.fa.fa-check
+              button.btn.btn-sm.btn-success.mt-1(v-if="item.status==20", title="Đã giao", @click="deliver(item)")
+                i.fa.fa-check-double
+              button.btn.btn-sm.btn-warning.mt-1(v-if="item.status==20", title="Hẹn giao lại", @click="dl_reappoint(item)")
+                i.fa.fa-redo
+
+        //- Cost Section
+        .trip-cost-section(v-if="model.id")
+          .trip-cost-header(@click="showCost = !showCost", style="cursor:pointer")
+            i.fa(:class="showCost ? 'fa-chevron-down' : 'fa-chevron-right'")
+            |  Chi phí chuyến
+            span.badge.badge-info.ml-2(v-if="tripCostTotal > 0") {{tripCostTotal | number}} VND
+          .trip-cost-body(v-show="showCost")
+            .row
+              .col-6
+                label.small Km thực tế
+                input.form-control.form-control-sm(type="number", v-model.number="model.actual_km", placeholder="0")
+              .col-6
+                label.small Nhiên liệu
+                input.form-control.form-control-sm(type="number", v-model.number="model.fuel_cost", placeholder="0")
+            .row.mt-1
+              .col-6
+                label.small Cầu đường
+                input.form-control.form-control-sm(type="number", v-model.number="model.toll_cost", placeholder="0")
+              .col-6
+                label.small Nhân công lái xe
+                input.form-control.form-control-sm(type="number", v-model.number="model.driver_cost", placeholder="0")
+            .row.mt-1
+              .col-6
+                label.small Chi phí khác
+                input.form-control.form-control-sm(type="number", v-model.number="model.other_cost", placeholder="0")
+              .col-6
+                .small.text-muted.mt-3 CP/chuyến: {{tripCostTotal | number}}
+                .small.text-muted(v-if="model.weight > 0") CP/kg: {{Math.round(tripCostTotal / model.weight) | number}}
+
+        //- Notes
+        .trip-notes
+          textarea.form-control.form-control-sm(v-model="model.notes", placeholder="Ghi chú chuyến...", rows="2")
+        if record
+          notes(oid=modelId + ':' + record)
   dl-order(:visible.sync="dl_order.visible", @selected="order_selected")
   include ./dl-reappoint
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   style.
-    .sidebar { }
-    .form-group {margin-bottom: 0.8rem;}
+    .form-group {margin-bottom: 0.4rem;}
     .el-dialog__body .my-datatable {font-size: 13px; word-break: normal;}
+
+    /* Split layout */
+    .trip-layout {margin: -10px -15px;}
+    .trip-map-col {position: sticky; top: 60px; height: calc(100vh - 120px); z-index: 1;}
+    .trip-map-container {height: 100%; display: flex; flex-direction: column;}
+    .trip-map-wrap {flex: 1; position: relative; min-height: 0;}
+    #trip-map {width: 100%; height: 100%;}
+    .trip-map-actions {position: absolute; top: 12px; right: 12px; z-index: 10;}
+    .trip-map-info {position: absolute; bottom: 12px; left: 12px; z-index: 10; background: rgba(255,255,255,0.92); padding: 4px 12px; border-radius: 20px; font-size: 12px; color: #555; box-shadow: 0 1px 4px rgba(0,0,0,0.15);}
+    .trip-detail-col {background: #f7f8fc; overflow-y: auto; height: calc(100vh - 120px);}
+
+    /* Trip info header */
+    .trip-info-header {padding: 12px 16px; background: #fff; border-bottom: 1px solid #ebedf2;}
+    .trip-info-header label {font-size: 11px; color: #999; margin-bottom: 2px; display: block;}
+    .trip-info-header .col-md-3,
+    .trip-info-header .col-md-2 {padding: 0 6px;}
+
+    /* Capacity */
+    .trip-capacity {background: #fff; border-top: 1px solid #ebedf2; padding: 8px 16px;}
+    .capacity-row {display: flex; align-items: center; margin-bottom: 4px;}
+    .capacity-row:last-child {margin-bottom: 0;}
+    .capacity-label {font-size: 12px; color: #333; width: 200px; flex-shrink: 0; font-weight: 600;}
+    .capacity-label i {width: 16px; text-align: center; color: #555;}
+    .capacity-bar {flex: 1; height: 14px; background: #dde1e6; border-radius: 7px; overflow: hidden; margin: 0 10px;}
+    .capacity-fill {height: 100%; background: #0f9d58; border-radius: 7px; transition: width 0.3s;}
+    .capacity-fill.warning {background: #f4b400;}
+    .capacity-fill.danger {background: #db4437;}
+    .capacity-pct {font-size: 13px; color: #333; width: 45px; text-align: right; font-weight: 700;}
+
+    /* Order list */
+    .trip-order-list {padding: 8px 12px;}
+    .trip-order-card {display: flex; align-items: stretch; background: #fff; border-radius: 8px; margin-bottom: 6px; border: 1px solid #e8e8e8; transition: all 0.15s; overflow: hidden;}
+    .trip-order-card:hover {border-color: #b3d4fc; box-shadow: 0 2px 8px rgba(66,133,244,0.1);}
+    .trip-order-card.active {border-color: #4285f4; background: #f0f6ff;}
+    .trip-order-card.picked {border-left: 3px solid #36b37e;}
+    .trip-order-card.delivered {border-left: 3px solid #00875a; opacity: 0.7;}
+    .trip-order-card.failed {border-left: 3px solid #ff5630; opacity: 0.7;}
+
+    .order-num {display: flex; align-items: center; justify-content: center; width: 40px; flex-shrink: 0; background: #f8f9fa;}
+    .num-badge {width: 28px; height: 28px; border-radius: 50%; background: #d32f2f; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700;}
+    .num-badge.picked {background: #36b37e;}
+    .num-badge.delivered {background: #00875a;}
+
+    .order-body {flex: 1; padding: 8px 12px; cursor: pointer; min-width: 0;}
+    .order-top {display: flex; justify-content: space-between; align-items: center; margin-bottom: 3px;}
+    .order-code {font-weight: 600; font-size: 13px; color: #333;}
+    .order-sale-code {font-size: 11px; color: #74788d; font-weight: 400;}
+    .order-status {font-size: 11px; padding: 1px 8px; border-radius: 10px; font-weight: 500;}
+    .order-status.st-1 {background: #f0f0f0; color: #666;}
+    .order-status.st-20 {background: #e3fcef; color: #006644;}
+    .order-status.st-30 {background: #fff8e1; color: #995c00;}
+    .order-status.st-80 {background: #e3fcef; color: #006644;}
+    .order-status.st-81 {background: #ffebe6; color: #bf2600;}
+
+    .order-address {font-size: 12px; color: #555; margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;}
+    .order-address i {font-size: 10px; margin-right: 3px;}
+    .order-bottom {display: flex; justify-content: space-between; align-items: center; font-size: 12px;}
+    .order-receiver {color: #666;}
+    .order-receiver i {font-size: 10px; color: #999; margin-right: 2px;}
+    .order-cod {font-weight: 600; color: #e65100;}
+    .order-products {font-size: 11px; margin-top: 2px; color: #999; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;}
+
+    .order-actions {display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 4px 6px; gap: 2px; background: #fafafa; border-left: 1px solid #f0f0f0;}
+    .order-actions .btn {padding: 2px 6px; font-size: 11px; border-radius: 4px;}
+    .order-actions .btn-group-vertical .btn {border-radius: 0; border: 1px solid #ddd; background: #fff;}
+    .order-actions .btn-group-vertical .btn:first-child {border-radius: 4px 4px 0 0;}
+    .order-actions .btn-group-vertical .btn:last-child {border-radius: 0 0 4px 4px; border-top: 0;}
+
+    /* Cost section */
+    .trip-cost-section {padding: 8px 12px; background: #fff; border-top: 1px solid #ebedf2;}
+    .trip-cost-header {font-size: 13px; font-weight: 600; color: #333; padding: 4px 0;}
+    .trip-cost-body {padding: 8px 0;}
+    .trip-cost-body label {font-size: 11px; color: #999; margin-bottom: 2px; display: block;}
+
+    /* Notes */
+    .trip-notes {padding: 8px 12px 12px;}
+    .trip-notes textarea {border-radius: 8px; border-color: #e8e8e8; font-size: 13px;}
+
+    /* Empty state */
+    .trip-order-empty i {display: block;}
+
+    /* Responsive */
+    @media (max-width: 991px) {
+      .trip-map-col {position: relative; height: 300px;}
+      .trip-detail-col {height: auto;}
+    }
 block script
   include /components/productInput
   include /components/partyInput
@@ -145,8 +278,27 @@ block script
   script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
   script(src="/themes/metronic/vendors/custom/vue/common.js")
+  if mapsKey
+    link(href="https://cdn.jsdelivr.net/npm/@goongmaps/goong-js@1.0.9/dist/goong-js.css", rel="stylesheet")
+    script(src="https://cdn.jsdelivr.net/npm/@goongmaps/goong-js@1.0.9/dist/goong-js.js")
   include ./dl-order
   script.
+    // Decode Google/Goong encoded polyline
+    function decodePolyline(encoded) {
+      var points = [];
+      var index = 0, len = encoded.length;
+      var lat = 0, lng = 0;
+      while (index < len) {
+        var b, shift = 0, result = 0;
+        do { b = encoded.charCodeAt(index++) - 63; result |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
+        lat += ((result & 1) ? ~(result >> 1) : (result >> 1));
+        shift = 0; result = 0;
+        do { b = encoded.charCodeAt(index++) - 63; result |= (b & 0x1f) << shift; shift += 5; } while (b >= 0x20);
+        lng += ((result & 1) ? ~(result >> 1) : (result >> 1));
+        points.push([lng / 1e5, lat / 1e5]);
+      }
+      return points;
+    }
     var cols = {
     }
     var units = {};
@@ -180,7 +332,27 @@ block script
           notes: '',
           lines: [],
           weight: 0,
+          volume: 0,
+          weight_capacity: 0,
+          volume_capacity: 0,
+          weight_used_percent: 0,
+          volume_used_percent: 0,
+          weight_empty_percent: 100,
+          volume_empty_percent: 100,
+          actual_km: 0,
+          fuel_cost: 0,
+          toll_cost: 0,
+          driver_cost: 0,
+          other_cost: 0,
         },
+        showCost: false,
+        map: null,
+        markers: [],
+        directionsRenderer: null,
+        mapsKey: '#{mapsKey}',
+        apiKey: '#{apiKey}',
+        optimizing: false,
+        routeInfo: null,
         reappoint: {
           date: null, time: '', notes: '', line: null,
         },
@@ -200,6 +372,9 @@ block script
         print_category(){
           return 'tp.trip';
         },
+        tripCostTotal(){
+          return (this.model.fuel_cost || 0) + (this.model.toll_cost || 0) + (this.model.driver_cost || 0) + (this.model.other_cost || 0);
+        },
       },
       created: function(){
         this.model.status = 1;
@@ -208,6 +383,209 @@ block script
         this._read();
       },
       methods: {
+        // ============ MAP METHODS (Goong) ============
+        initMap() {
+          if (!this.mapsKey || typeof goongjs === 'undefined') return;
+          var mapEl = document.getElementById('trip-map');
+          if (!mapEl) return;
+          goongjs.accessToken = this.mapsKey;
+          this.map = new goongjs.Map({
+            container: 'trip-map',
+            style: 'https://tiles.goong.io/assets/goong_map_web.json',
+            center: [106.6297, 10.8231],
+            zoom: 12
+          });
+          var self = this;
+          this.map.on('load', function() {
+            self.updateMapMarkers();
+          });
+        },
+        updateMapMarkers() {
+          if (!this.map) return;
+          // Remove old markers
+          this.markers.forEach(function(m) { m.remove(); });
+          this.markers = [];
+          var bounds = new goongjs.LngLatBounds();
+          var hasGeo = false;
+          var self = this;
+
+          var sortedLines = this.model.lines
+            .filter(function(l) { return l.order && l.order.drop_point_lat; })
+            .sort(function(a, b) { return (a.sort_order || 0) - (b.sort_order || 0); });
+          sortedLines.forEach(function(line, idx) {
+            hasGeo = true;
+            var lngLat = [parseFloat(line.order.drop_point_lng), parseFloat(line.order.drop_point_lat)];
+            // Numbered marker
+            var el = document.createElement('div');
+            el.className = 'trip-marker';
+            el.style.cssText = 'background:#d32f2f;color:#fff;border-radius:50%;width:32px;height:32px;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:14px;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.4);cursor:pointer;';
+            el.innerText = String(idx + 1);
+
+            var popup = new goongjs.Popup({ offset: 25 }).setHTML(
+              '<b>' + (line.order.code || '') + '</b><br>'
+              + (line.order.receiver_name || '') + '<br>'
+              + (line.order.drop_point_address || '')
+            );
+
+            var marker = new goongjs.Marker({ element: el })
+              .setLngLat(lngLat)
+              .setPopup(popup)
+              .addTo(self.map);
+
+            self.markers.push(marker);
+            bounds.extend(lngLat);
+          });
+
+          // Warehouse marker (origin)
+          if (this.model.warehouse_lat && this.model.warehouse_lat != 0) {
+            hasGeo = true;
+            var whLngLat = [parseFloat(this.model.warehouse_lng), parseFloat(this.model.warehouse_lat)];
+            var whEl = document.createElement('div');
+            whEl.style.cssText = 'background:#1a73e8;color:#fff;border-radius:6px;width:36px;height:36px;display:flex;align-items:center;justify-content:center;font-size:18px;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.4);cursor:pointer;';
+            whEl.innerHTML = '<i class="fa fa-truck"></i>';
+            var whPopup = new goongjs.Popup({ offset: 25 }).setHTML(
+              '<b>Kho xuất phát</b><br>' + (this.model.warehouse_name || '') + '<br>' + (this.model.warehouse_address || '')
+            );
+            var whMarker = new goongjs.Marker({ element: whEl })
+              .setLngLat(whLngLat)
+              .setPopup(whPopup)
+              .addTo(self.map);
+            self.markers.push(whMarker);
+            bounds.extend(whLngLat);
+          }
+
+          if (hasGeo) {
+            this.map.fitBounds(bounds, { padding: 50 });
+            if (this.markers.length >= 2) this.drawRoute();
+          }
+        },
+        _removeRoute() {
+          if (!this.map) return;
+          try { if (this.map.getLayer('route-layer')) this.map.removeLayer('route-layer'); } catch(e) {}
+          try { if (this.map.getSource('route')) this.map.removeSource('route'); } catch(e) {}
+        },
+        _drawLine(coordinates) {
+          this._removeRoute();
+          this.map.addSource('route', {
+            type: 'geojson',
+            data: { type: 'Feature', geometry: { type: 'LineString', coordinates: coordinates } }
+          });
+          this.map.addLayer({
+            id: 'route-layer',
+            type: 'line',
+            source: 'route',
+            layout: { 'line-join': 'round', 'line-cap': 'round' },
+            paint: { 'line-color': '#d32f2f', 'line-width': 6, 'line-opacity': 0.9 }
+          });
+        },
+        drawRoute() {
+          if (!this.map || typeof goongjs === 'undefined') return;
+          var geoLines = this.model.lines
+            .filter(function(l) { return l.order && l.order.drop_point_lat && l.order.drop_point_lat != 0; })
+            .sort(function(a, b) { return (a.sort_order || 0) - (b.sort_order || 0); });
+          if (geoLines.length < 2) return;
+
+          var self = this;
+
+          // Fallback: straight lines between points
+          var straightCoords = [];
+          // Start from warehouse if available
+          if (this.model.warehouse_lat && this.model.warehouse_lat != 0) {
+            straightCoords.push([parseFloat(this.model.warehouse_lng), parseFloat(this.model.warehouse_lat)]);
+          }
+          geoLines.forEach(function(l) {
+            straightCoords.push([parseFloat(l.order.drop_point_lng), parseFloat(l.order.drop_point_lat)]);
+          });
+
+          // If no API key, draw straight lines
+          if (!this.apiKey || this.apiKey === '-' || this.apiKey === '') {
+            this._drawLine(straightCoords);
+            return;
+          }
+
+          // Goong Directions API for real road path - origin = kho xuất phát
+          var origin = this.model.warehouse_lat && this.model.warehouse_lat != 0
+            ? this.model.warehouse_lat + ',' + this.model.warehouse_lng
+            : geoLines[0].order.drop_point_lat + ',' + geoLines[0].order.drop_point_lng;
+          var destinations = geoLines.map(function(l) {
+            return l.order.drop_point_lat + ',' + l.order.drop_point_lng;
+          }).join(';');
+
+          var url = 'https://rsapi.goong.io/Direction?origin=' + encodeURIComponent(origin)
+            + '&destination=' + encodeURIComponent(destinations)
+            + '&vehicle=car&api_key=' + this.apiKey;
+
+          fetch(url).then(function(r) { return r.json(); }).then(function(data) {
+            if (!data || data.status !== 'OK' || !data.routes || !data.routes.length) {
+              console.warn('Directions API failed, fallback to straight lines', data);
+              self._drawLine(straightCoords);
+              return;
+            }
+            var route = data.routes[0];
+            var coordinates = decodePolyline(route.overview_polyline.points);
+            self._drawLine(coordinates);
+
+            // Route info
+            var legs = route.legs || [];
+            var totalDist = legs.reduce(function(t, l) { return t + l.distance.value; }, 0);
+            var totalTime = legs.reduce(function(t, l) { return t + l.duration.value; }, 0);
+            self.routeInfo = {
+              distance: (totalDist / 1000).toFixed(1) + ' km',
+              duration: Math.round(totalTime / 60) + ' phút'
+            };
+          }).catch(function(e) {
+            console.error('Directions error:', e);
+            self._drawLine(straightCoords);
+          });
+        },
+        async optimizeRoute() {
+          if (this.optimizing || !this.recordId) return;
+          this.optimizing = true;
+          try {
+            var res = await this.execute(this.modelId, 'optimize_route', [this.recordId]);
+            if (res.body.ok) {
+              var result = res.body.result;
+              var distKm = result.total_distance ? (result.total_distance / 1000).toFixed(1) + ' km' : '';
+              var durMin = result.total_duration ? Math.round(result.total_duration / 60) + ' phút' : '';
+              toastr.success('Đã tối ưu tuyến: ' + distKm + ' - ' + durMin);
+              this._read();
+            } else {
+              toastr.error(res.body.message);
+            }
+          } catch(e) { toastr.error('Lỗi tối ưu tuyến'); }
+          this.optimizing = false;
+        },
+        moveUp(idx) {
+          if (idx === 0) return;
+          var lines = this.model.lines;
+          var temp = lines[idx];
+          this.$set(lines, idx, lines[idx - 1]);
+          this.$set(lines, idx - 1, temp);
+          lines.forEach(function(l, i) { l.sort_order = i + 1; });
+          this.updateMapMarkers();
+        },
+        moveDown(idx) {
+          if (idx >= this.model.lines.length - 1) return;
+          var lines = this.model.lines;
+          var temp = lines[idx];
+          this.$set(lines, idx, lines[idx + 1]);
+          this.$set(lines, idx + 1, temp);
+          lines.forEach(function(l, i) { l.sort_order = i + 1; });
+          this.updateMapMarkers();
+        },
+        highlightMarker(idx) {
+          if (this.markers[idx]) {
+            var el = this.markers[idx].getElement();
+            if (el) { el.style.transform = 'scale(1.4)'; el.style.zIndex = '999'; }
+          }
+        },
+        unhighlightMarker(idx) {
+          if (this.markers[idx]) {
+            var el = this.markers[idx].getElement();
+            if (el) { el.style.transform = 'scale(1)'; el.style.zIndex = ''; }
+          }
+        },
+        // ============ END MAP METHODS ============
         dl_reappoint(line){
           //reset
           this.reappoint.date = null;
@@ -234,13 +612,19 @@ block script
               continue;
             }
             let weight = order.lines.reduce((prev, l) => prev + l.weight, 0);
+            let volume = order.lines.reduce((prev, l) => {
+              const h = l.size_h || 0, w = l.size_w || 0, d = l.size_d || 0, q = l.quantity || 1;
+              return prev + ((h * w * d * q) / 1000000);
+            }, 0);
             this.model.weight += weight;
+            this.model.volume += volume;
             this.model.lines.push({
               selected: false,
               tporder: order.id,
               order,
               status: 1,
               weight,
+              volume,
             });
           }
         },
@@ -295,6 +679,7 @@ block script
         line_delete(){
           this.model.lines = this.model.lines.filter(l => !l.selected);
           this.model.weight = this.model.lines.reduce((prev, line) => prev + line.weight, 0);
+          this.model.volume = this.model.lines.reduce((prev, line) => prev + line.volume, 0);
         },
         line_copy(){
           var l = this.model.lines.find(l => l.selected);
@@ -363,6 +748,16 @@ block script
               })
               res.data.lines = res.data.lines;
               self.model = res.data;
+              // Init/update map after data loaded
+              self.$nextTick(function() {
+                if (self.mapsKey && self.model.lines.length > 0) {
+                  if (!self.map) {
+                    self.initMap();
+                  } else {
+                    self.updateMapMarkers();
+                  }
+                }
+              });
             }).catch(res => {
               console.log(res);
             })

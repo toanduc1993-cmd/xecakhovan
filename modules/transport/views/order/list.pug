@@ -12,6 +12,10 @@ block subheader
       .kt-subheader__wrapper
         button.btn.btn-icon.btn-primary(@click="dlcomplete_open()", title="Hoàn thành")
           i.fa.fa-check
+        |&nbsp;
+        button.btn.btn-label-info.btn-bold(@click="arrange_by_route()", title="Tự động chia đơn vào tuyến đã khai báo")
+          i.fa.fa-route
+          | &nbsp;Sắp xếp tuyến
         .dropdown.dropdown-inline()
           a.btn.btn-label-brand.btn-bold.dropdown-toggle(href='#', data-toggle='dropdown', aria-haspopup='true', aria-expanded='false')
             | Actions
@@ -189,6 +193,21 @@ block script
           }
           //load setting from local storage or set all = true
           this.setting.visible = true;
+        },
+        arrange_by_route(){
+          var selected = this.$refs.datasource.selected();
+          if (!selected || selected.length === 0){
+            toastr.error('Vui lòng chọn ít nhất 1 vận đơn');
+            return;
+          }
+          var invalid = selected.filter(s => s.status != 20);
+          if (invalid.length > 0){
+            toastr.error('Chỉ có thể sắp xếp đơn ở trạng thái "Sẵn sàng"');
+            return;
+          }
+          var ids = selected.map(s => s.id);
+          sessionStorage.setItem('tp_arrange_ids', JSON.stringify(ids));
+          location.href = '#{url("tp-trip-arrange")}';
         },
         dlcomplete_open(){
           var selected = this.$refs.datasource.selected();

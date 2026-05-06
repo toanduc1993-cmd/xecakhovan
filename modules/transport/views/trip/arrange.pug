@@ -1,0 +1,421 @@
+extends /layout
+block vars
+  - var title = "Sắp xếp tuyến"
+
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      a.btn.btn-secondary(href=url("tp-orders"))
+        i.flaticon2-back
+        | &nbsp;Quay lại
+      h3.kt-subheader__title #{title}
+        small &nbsp;{{total_orders}} đơn / {{routes.length}} tuyến
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        button.btn.btn-primary(@click="reload_arrange") Sắp xếp lại
+
+block main
+  .alert.alert-info(v-if="loading") Đang tải...
+  .ab-layout(v-if="!loading")
+    //- LEFT: Chưa gán tuyến (cố định)
+    .ab-waiting
+      .ab-waiting__head
+        .ab-waiting__title
+          span ⏳ Chưa gán tuyến
+          span.ab-badge.ab-badge--warning {{waiting.length}} đơn
+        .ab-waiting__meta {{waiting_weight | number}} kg &middot; Kéo sang phải để gán tuyến →
+      ul.ab-list(data-route="__waiting__", ref="waitingList")
+        li.ab-card.ab-card--waiting(v-for="o in waiting", :data-id="o.id", :key="o.id")
+          .ab-card__top
+            span.ab-card__code {{o.code}}
+              span.ab-card__sale(v-if="o.sale_order_code") &nbsp;· {{o.sale_order_code}}
+            span.ab-card__kg {{o.weight | number}} kg
+          .ab-card__receiver {{o.receiver_name}}
+            span.ab-card__phone(v-if="o.receiver_phone") &nbsp;· {{o.receiver_phone}}
+          .ab-card__addr(v-if="o.drop_point_address") {{o.drop_point_address}}
+
+    //- RIGHT: Các tuyến (scroll ngang)
+    .ab-routes
+      .ab-col(v-for="(col, idx) in routes", :key="'r' + col.route_id")
+        //- Header cố định
+        .ab-col__head
+          .ab-col__title
+            h4 {{col.route_code}} &middot; {{col.route_name}}
+            span.ab-badge {{col.orders.length}} đơn
+          .ab-col__selects
+            .ab-select-wrap
+              label Xe
+              model-select(v-model="col.vehicle", model="tp.vehicle", label="name", @change="(v) => onVehicle(col, v)")
+            .ab-select-wrap
+              label Lái xe
+              model-select(v-model="col.driver", model="tp.driver", label="name", @change="(v) => onDriver(col, v)")
+          .ab-progress-wrap
+            .ab-progress-label
+              span Tải trọng
+              span(:class="{'ab-over': over(col)}")
+                | {{col.total_weight | number}} kg
+                span(v-if="col.capacity_num")  / {{col.capacity_num | number}} kg
+                span(v-if="over(col)")  ⚠ Vượt tải!
+            .ab-progress-bar
+              .ab-progress-fill(:style="{width: progressPct(col) + '%'}", :class="{'ab-over': over(col)}")
+
+        //- List đơn — scroll
+        ul.ab-list(:data-route="col.route_id", ref="lists")
+          li.ab-card(v-for="o in col.orders", :data-id="o.id", :key="o.id", :class="{'ab-card--conflict': o.conflict}")
+            .ab-card__top
+              span.ab-card__code {{o.code}}
+                span.ab-card__sale(v-if="o.sale_order_code") &nbsp;· {{o.sale_order_code}}
+                span.ab-badge.ab-badge--conflict(v-if="o.conflict") Xung đột
+              span.ab-card__kg {{o.weight | number}} kg
+            .ab-card__receiver {{o.receiver_name}}
+              span.ab-card__phone(v-if="o.receiver_phone") &nbsp;· {{o.receiver_phone}}
+            .ab-card__addr(v-if="o.drop_point_address") {{o.drop_point_address}}
+
+        //- Footer cố định
+        .ab-col__foot
+          .ab-date-row
+            label Ngày xuất phát
+            date-picker(v-model="col.planned_date")
+          button.ab-btn-create(@click="create_trip(col)", :disabled="!col.orders.length || !col.vehicle || col.busy")
+            i.fa.fa-truck
+            | &nbsp;Tạo chuyến
+
+block css
+  link(rel='stylesheet', href='/vendors/jquery-ui/themes/smoothness/jquery-ui.min.css')
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  style.
+    /* ── Layout tổng ── */
+    .ab-layout {
+      display: flex;
+      gap: 0;
+      height: calc(100vh - 140px);
+      min-height: 480px;
+      overflow: hidden;
+    }
+
+    /* ── Cột Chưa gán tuyến (trái, cố định) ── */
+    .ab-waiting {
+      flex: 0 0 272px;
+      display: flex;
+      flex-direction: column;
+      background: #fffbf0;
+      border-radius: 10px 0 0 10px;
+      border: 1.5px solid #f5c842;
+      border-right: none;
+      box-shadow: 2px 0 8px rgba(0,0,0,.06);
+      overflow: hidden;
+      z-index: 2;
+    }
+    .ab-waiting__head {
+      flex-shrink: 0;
+      padding: 12px 12px 10px;
+      border-bottom: 1px solid #f5c842;
+      background: #fffbf0;
+    }
+    .ab-waiting__title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 700;
+      color: #856404;
+      margin-bottom: 4px;
+    }
+    .ab-waiting__meta { font-size: 11px; color: #a07800; }
+
+    /* ── Vùng các tuyến (phải, scroll ngang) ── */
+    .ab-routes {
+      flex: 1;
+      display: flex;
+      gap: 10px;
+      overflow-x: auto;
+      padding: 0 12px 0 10px;
+      background: #f0f2f5;
+      border-radius: 0 10px 10px 0;
+      align-items: stretch;
+    }
+
+    /* ── Cột tuyến ── */
+    .ab-col {
+      flex: 0 0 268px;
+      display: flex;
+      flex-direction: column;
+      background: #fff;
+      border-radius: 10px;
+      box-shadow: 0 1px 4px rgba(0,0,0,.08);
+      overflow: hidden;
+      margin: 10px 0;
+    }
+    .ab-col__head {
+      flex-shrink: 0;
+      padding: 10px 12px 8px;
+      border-bottom: 1px solid #f0f0f0;
+    }
+    .ab-col__title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+    .ab-col__title h4 { font-size: 13px; font-weight: 700; color: #1a1a2e; }
+
+    .ab-col__selects { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 8px; }
+    .ab-select-wrap label { display: block; font-size: 10px; color: #888; margin-bottom: 2px; font-weight: 600; text-transform: uppercase; letter-spacing: .3px; }
+
+    /* ── Progress bar tải trọng ── */
+    .ab-progress-wrap { }
+    .ab-progress-label { display: flex; justify-content: space-between; font-size: 11px; color: #888; margin-bottom: 3px; }
+    .ab-over { color: #e53935; font-weight: 600; }
+    .ab-progress-bar { height: 5px; background: #eef2ff; border-radius: 3px; overflow: hidden; }
+    .ab-progress-fill { height: 100%; background: #5867dd; border-radius: 3px; transition: width .3s; min-width: 2px; }
+    .ab-progress-fill.ab-over { background: #e53935; }
+
+    /* ── List đơn (scroll) ── */
+    .ab-list {
+      flex: 1;
+      overflow-y: auto;
+      list-style: none;
+      padding: 8px;
+      margin: 0;
+      min-height: 0;
+      background: #fafbff;
+    }
+    .ab-waiting .ab-list { background: #fffbf0; }
+
+    /* ── Card vận đơn ── */
+    .ab-card {
+      background: #fff;
+      border: 1px solid #e8eaf0;
+      border-left: 3px solid #5867dd;
+      border-radius: 6px;
+      padding: 7px 9px;
+      margin-bottom: 6px;
+      cursor: move;
+      font-size: 12px;
+      transition: box-shadow .15s, transform .1s;
+    }
+    .ab-card:hover { box-shadow: 0 3px 10px rgba(88,103,221,.15); transform: translateY(-1px); }
+    .ab-card--waiting { border-left-color: #f5a623; }
+    .ab-card--conflict { border-left-color: #ffb822; }
+
+    .ab-card__top { display: flex; justify-content: space-between; align-items: flex-start; gap: 4px; margin-bottom: 3px; }
+    .ab-card__code { font-weight: 700; color: #1a1a2e; font-size: 12px; line-height: 1.4; }
+    .ab-card__sale { font-weight: 400; color: #888; font-size: 11px; }
+    .ab-card__kg { font-size: 11px; font-weight: 600; color: #5867dd; white-space: nowrap; flex-shrink: 0; }
+    .ab-card--waiting .ab-card__kg { color: #aaa; }
+    .ab-card__receiver { color: #444; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 2px; }
+    .ab-card__phone { color: #888; }
+    .ab-card__addr { color: #aaa; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* ── Badge ── */
+    .ab-badge { display: inline-block; background: #eef2ff; color: #5867dd; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 10px; white-space: nowrap; }
+    .ab-badge--warning { background: #fff3cd; color: #856404; }
+    .ab-badge--conflict { background: #fff3cd; color: #856404; margin-left: 4px; font-size: 10px; padding: 1px 6px; }
+
+    /* ── Footer cột ── */
+    .ab-col__foot {
+      flex-shrink: 0;
+      padding: 8px 12px 10px;
+      border-top: 1px solid #f0f0f0;
+      background: #fafafa;
+    }
+    .ab-date-row { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+    .ab-date-row label { font-size: 11px; color: #888; white-space: nowrap; }
+    .ab-btn-create {
+      width: 100%; padding: 8px; font-size: 13px; font-weight: 600;
+      background: #5867dd; color: #fff; border: none; border-radius: 6px;
+      cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px;
+      transition: background .15s;
+    }
+    .ab-btn-create:hover:not(:disabled) { background: #4355c5; }
+    .ab-btn-create:disabled { background: #c5c9e8; cursor: not-allowed; }
+
+    /* ── Sortable ── */
+    .ui-sortable-helper { transform: rotate(2deg); box-shadow: 0 8px 24px rgba(0,0,0,.15); }
+    .ui-sortable-placeholder { background: #eef2ff !important; border: 1px dashed #5867dd !important; visibility: visible !important; height: 56px; border-radius: 6px; margin-bottom: 6px; }
+
+block script
+  script(src="/vendors/jquery-ui/jquery-ui.min.js")
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      filters: {
+        number: function(v){ return v == null ? '0' : parseFloat(v).toLocaleString('vi-VN', {maximumFractionDigits: 2}); }
+      },
+      data: {
+        loading: true,
+        routes: [],
+        waiting: [],
+        ids: [],
+      },
+      computed: {
+        total_orders(){
+          var n = this.waiting.length;
+          for (var r of this.routes) n += r.orders.length;
+          return n;
+        },
+        waiting_weight(){
+          return this.waiting.reduce((p, o) => p + (o.weight || 0), 0);
+        }
+      },
+      mounted(){
+        var raw = sessionStorage.getItem('tp_arrange_ids');
+        if (!raw){
+          toastr.error('Không có vận đơn để sắp xếp');
+          this.loading = false;
+          return;
+        }
+        try { this.ids = JSON.parse(raw); } catch(e){ this.ids = []; }
+        this.reload_arrange();
+      },
+      updated(){
+        this.$nextTick(() => this.bindSortable());
+      },
+      methods: {
+        execute(model, method, args){
+          return this.$http.post(resources.EXECUTE, {model, method, args});
+        },
+        progressPct(col){
+          if (!col.capacity_num || col.capacity_num <= 0) return 2;
+          return Math.min(100, col.total_weight / col.capacity_num * 100);
+        },
+        async reload_arrange(){
+          if (!this.ids.length) return;
+          this.loading = true;
+          try {
+            var res = await this.execute('tp.order', 'arrange_by_route', [this.ids]);
+            if (!res.body.ok){
+              toastr.error(res.body.message || 'Lỗi sắp xếp');
+              return;
+            }
+            var data = res.body.result;
+            data.routes.forEach(r => {
+              r.vehicle = r.default_vehicle || null;
+              r.capacity_num = 0;
+              r.driver = null;
+              r.planned_date = new Date();
+              r.busy = false;
+              if (r.vehicle) this.loadVehicleInfo(r);
+            });
+            this.routes = data.routes;
+            this.waiting = data.waiting;
+          } catch(e){
+            toastr.error(e.message || 'Lỗi sắp xếp');
+          } finally {
+            this.loading = false;
+          }
+        },
+        async loadVehicleInfo(col){
+          col.capacity_num = 0;
+          col.driver = null;
+          if (!col.vehicle){ this.$forceUpdate(); return; }
+          var res = await this.$http.post(resources.READ, {model: 'tp.vehicle', id: col.vehicle});
+          var v = res.body && res.body.data;
+          if (v){
+            var n = parseFloat((v.capacity || '').toString().replace(/[^0-9.]/g, ''));
+            col.capacity_num = isNaN(n) ? 0 : n;
+          }
+          var dRes = await this.$http.post(resources.SEARCH, {model: 'tp.driver', domains: [['vehicle', '=', col.vehicle]], limit: 1});
+          var dData = dRes.body && dRes.body.data;
+          if (dData && dData.length > 0){
+            col.driver = dData[0].id;
+          }
+          this.$forceUpdate();
+        },
+        onVehicle(col, v){
+          col.vehicle = v ? v.id : null;
+          this.loadVehicleInfo(col);
+        },
+        onDriver(col, v){
+          col.driver = v ? v.id : null;
+        },
+        over(col){
+          return col.capacity_num > 0 && col.total_weight > col.capacity_num;
+        },
+        recompute(){
+          for (var r of this.routes){
+            r.total_weight = r.orders.reduce((p, o) => p + (o.weight || 0), 0);
+          }
+        },
+        moveOrder(orderId, fromKey, toKey, toIndex){
+          var src = fromKey === '__waiting__' ? this.waiting : (this.routes.find(r => r.route_id == fromKey) || {}).orders;
+          var dst = toKey === '__waiting__' ? this.waiting : (this.routes.find(r => r.route_id == toKey) || {}).orders;
+          if (!src || !dst) return;
+          var idx = src.findIndex(o => o.id == orderId);
+          if (idx < 0) return;
+          var item = src.splice(idx, 1)[0];
+          dst.splice(toIndex, 0, item);
+          this.recompute();
+        },
+        bindSortable(){
+          var vm = this;
+          var $lists = $('.ab-list');
+          if ($lists.sortable('instance')){
+            $lists.sortable('destroy');
+          }
+          $lists.sortable({
+            connectWith: '.ab-list',
+            placeholder: 'ui-sortable-placeholder',
+            tolerance: 'pointer',
+            forcePlaceholderSize: true,
+            update: function(ev, ui){
+              if (this !== ui.item.parent()[0]) return;
+              var orderId = ui.item.attr('data-id');
+              var toKey = $(ui.item.parent()).attr('data-route');
+              var fromKey = ui.sender ? $(ui.sender).attr('data-route') : toKey;
+              var toIndex = ui.item.index();
+              if (ui.sender){
+                ui.sender.sortable('cancel');
+              } else {
+                $(this).sortable('cancel');
+              }
+              vm.moveOrder(orderId, fromKey, toKey, toIndex);
+            }
+          }).disableSelection();
+        },
+        async create_trip(col){
+          if (!col.vehicle){
+            toastr.error('Vui lòng chọn xe');
+            return;
+          }
+          if (!col.driver){
+            toastr.error('Xe chưa có lái xe. Vui lòng chọn lái xe.');
+            return;
+          }
+          if (!col.orders.length){
+            toastr.error('Tuyến không có đơn nào');
+            return;
+          }
+          if (this.over(col)){
+            if (!confirm('Tổng trọng lượng (' + col.total_weight + 'kg) vượt tải trọng xe (' + col.capacity_num + 'kg). Vẫn tạo chuyến?')){
+              return;
+            }
+          }
+          col.busy = true;
+          var trip = {
+            vehicle: col.vehicle,
+            driver: col.driver,
+            planned_date: col.planned_date,
+            planned_time: '',
+            notes: 'Tạo từ Sắp xếp tuyến: ' + col.route_code,
+            lines: col.orders.map(o => ({tporder: o.id, status: 1})),
+          };
+          try {
+            var res = await $fn.model.write('tp.trip', trip);
+            if (res.ok){
+              toastr.success('Đã tạo chuyến #' + res.result.id);
+              this.routes = this.routes.filter(r => r.route_id !== col.route_id);
+            } else {
+              toastr.error(res.message || 'Tạo chuyến thất bại');
+            }
+          } catch(e){
+            toastr.error(e.message || 'Tạo chuyến thất bại');
+          } finally {
+            col.busy = false;
+          }
+        }
+      }
+    });

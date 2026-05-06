@@ -1,0 +1,379 @@
+extends /layout
+block vars
+  - var title = "Khai báo chi phí kho"
+  - var modelId = "wh.cost.config"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      a.btn.btn-secondary(href=url("tp-cost-config-list"))
+        i.flaticon2-back
+        | Quay lại
+      h3.kt-subheader__title #{title}
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        button.btn.btn-success(@click="_save", :disabled="busy")
+          i.fa.fa-save
+          |  Lưu
+        button.btn.btn-primary.ml-2(@click="_confirm", :disabled="busy || model.status == 80", v-if="model.id")
+          i.fa.fa-check
+          |  Xác nhận
+        button.btn.btn-warning.ml-2(@click="_cancel", :disabled="busy || model.status != 80", v-if="model.id")
+          i.fa.fa-undo
+          |  Hủy xác nhận
+        button.btn.btn-danger.ml-2(@click="_delete", :disabled="busy", v-if="model.id")
+          i.fa.fa-trash
+          |  Xóa
+block main
+  .row
+    .col-md-12
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Thông tin chung
+        .kt-portlet__body
+          .row
+            .col-md-3
+              .form-group
+                label Kho
+                model-select(model="wh.warehouse", label="name", v-model="model.warehouse", :disabled="model.status == 80")
+            .col-md-3
+              .form-group
+                label Kỳ (tháng)
+                input.form-control(type="month", v-model="periodMonth", :disabled="model.status == 80")
+            .col-md-3
+              .form-group
+                label Trạng thái
+                div
+                  span.badge.badge-lg(:class="model.status == 80 ? 'badge-success' : 'badge-secondary'") {{model.status == 80 ? 'Đã xác nhận' : 'Nháp'}}
+            .col-md-3
+              .form-group
+                label Ghi chú
+                input.form-control(type="text", v-model="model.notes", autocomplete="off")
+
+  //- NHAN CONG
+  .row.mt-3
+    .col-md-12
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title
+              i.fa.fa-users.text-primary.mr-2
+              | Nhân công
+        .kt-portlet__body
+          table.table.table-bordered.table-sm
+            thead
+              tr.bg-light
+                th(width="30%") Vị trí
+                th(width="15%") Số người
+                th(width="20%") Đơn giá/ngày
+                th(width="15%") Số ngày
+                th(width="15%") Thành tiền
+                th(width="5%")
+            tbody
+              tr(v-for="(row, idx) in model.labor")
+                td
+                  input.form-control.form-control-sm(v-model="row.position", :disabled="locked", autocomplete="off")
+                td
+                  input.form-control.form-control-sm(type="number", v-model.number="row.headcount", :disabled="locked", autocomplete="off")
+                td
+                  input.form-control.form-control-sm(type="number", v-model.number="row.daily_rate", :disabled="locked", autocomplete="off")
+                td
+                  input.form-control.form-control-sm(type="number", v-model.number="row.work_days", :disabled="locked", autocomplete="off")
+                td.text-right {{(row.headcount * row.daily_rate * row.work_days) | number}}
+                td
+                  button.btn.btn-sm.btn-danger(@click="removeRow('labor', idx)", v-if="!locked")
+                    i.fa.fa-times
+            tfoot
+              tr
+                td(colspan="4")
+                  button.btn.btn-sm.btn-light(@click="addLaborRow()", v-if="!locked")
+                    i.fa.fa-plus
+                    |  Thêm dòng
+                td.text-right.font-weight-bold {{laborTotal | number}}
+                td
+
+  //- THIET BI
+  .row.mt-3
+    .col-md-12
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title
+              i.fa.fa-cogs.text-warning.mr-2
+              | Thiết bị
+        .kt-portlet__body
+          table.table.table-bordered.table-sm
+            thead
+              tr.bg-light
+                th(width="50%") Tên thiết bị
+                th(width="20%") Số lượng
+                th(width="25%") Chi phí/tháng
+                th(width="5%")
+            tbody
+              tr(v-for="(row, idx) in model.equipment")
+                td
+                  input.form-control.form-control-sm(v-model="row.name", :disabled="locked", autocomplete="off")
+                td
+                  input.form-control.form-control-sm(type="number", v-model.number="row.quantity", :disabled="locked", autocomplete="off")
+                td
+                  input.form-control.form-control-sm(type="number", v-model.number="row.monthly_cost", :disabled="locked", autocomplete="off")
+                td
+                  button.btn.btn-sm.btn-danger(@click="removeRow('equipment', idx)", v-if="!locked")
+                    i.fa.fa-times
+            tfoot
+              tr
+                td(colspan="2")
+                  button.btn.btn-sm.btn-light(@click="addCostRow('equipment')", v-if="!locked")
+                    i.fa.fa-plus
+                    |  Thêm dòng
+                td.text-right.font-weight-bold {{equipmentTotal | number}}
+                td
+
+  //- THUE KHO
+  .row.mt-3
+    .col-md-12
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title
+              i.fa.fa-warehouse.text-success.mr-2
+              | Thuê kho
+        .kt-portlet__body
+          table.table.table-bordered.table-sm
+            thead
+              tr.bg-light
+                th(width="50%") Hạng mục
+                th(width="20%") Diện tích (m²)
+                th(width="25%") Chi phí/tháng
+                th(width="5%")
+            tbody
+              tr(v-for="(row, idx) in model.rental")
+                td
+                  input.form-control.form-control-sm(v-model="row.name", :disabled="locked", autocomplete="off")
+                td
+                  input.form-control.form-control-sm(type="number", v-model.number="row.area", :disabled="locked", autocomplete="off")
+                td
+                  input.form-control.form-control-sm(type="number", v-model.number="row.monthly_cost", :disabled="locked", autocomplete="off")
+                td
+                  button.btn.btn-sm.btn-danger(@click="removeRow('rental', idx)", v-if="!locked")
+                    i.fa.fa-times
+            tfoot
+              tr
+                td(colspan="2")
+                  button.btn.btn-sm.btn-light(@click="addCostRow('rental')", v-if="!locked")
+                    i.fa.fa-plus
+                    |  Thêm dòng
+                td.text-right.font-weight-bold {{rentalTotal | number}}
+                td
+
+  //- VAN HANH
+  .row.mt-3
+    .col-md-12
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title
+              i.fa.fa-bolt.text-danger.mr-2
+              | Vận hành
+        .kt-portlet__body
+          table.table.table-bordered.table-sm
+            thead
+              tr.bg-light
+                th(width="50%") Hạng mục
+                th(width="45%") Chi phí/tháng
+                th(width="5%")
+            tbody
+              tr(v-for="(row, idx) in model.operation")
+                td
+                  input.form-control.form-control-sm(v-model="row.name", :disabled="locked", autocomplete="off")
+                td
+                  input.form-control.form-control-sm(type="number", v-model.number="row.monthly_cost", :disabled="locked", autocomplete="off")
+                td
+                  button.btn.btn-sm.btn-danger(@click="removeRow('operation', idx)", v-if="!locked")
+                    i.fa.fa-times
+            tfoot
+              tr
+                td
+                  button.btn.btn-sm.btn-light(@click="addCostRow('operation')", v-if="!locked")
+                    i.fa.fa-plus
+                    |  Thêm dòng
+                td.text-right.font-weight-bold {{operationTotal | number}}
+                td
+
+  //- TONG
+  .row.mt-3
+    .col-md-12
+      .alert.alert-info
+        .row
+          .col-md-3
+            | Nhân công:
+            strong {{laborTotal | number}}
+          .col-md-3
+            | Thiết bị:
+            strong {{equipmentTotal | number}}
+          .col-md-3
+            | Thuê kho:
+            strong {{rentalTotal | number}}
+          .col-md-3
+            | Vận hành:
+            strong {{operationTotal | number}}
+        hr.my-2
+        h5.mb-0 TỔNG CHI PHÍ KHO THÁNG: {{grandTotal | number}} VND
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        modelId: '#{modelId}',
+        model: {
+          warehouse: null,
+          period: null,
+          status: 1,
+          notes: '',
+          labor: [],
+          equipment: [],
+          rental: [],
+          operation: [],
+        },
+        periodMonth: '',
+      },
+      computed: {
+        locked() { return this.model.status == 80; },
+        laborTotal() {
+          return this.model.labor.reduce(function(t, r) {
+            return t + (r.headcount || 0) * (r.daily_rate || 0) * (r.work_days || 0);
+          }, 0);
+        },
+        equipmentTotal() {
+          return this.model.equipment.reduce(function(t, r) {
+            return t + (r.monthly_cost || 0);
+          }, 0);
+        },
+        rentalTotal() {
+          return this.model.rental.reduce(function(t, r) {
+            return t + (r.monthly_cost || 0);
+          }, 0);
+        },
+        operationTotal() {
+          return this.model.operation.reduce(function(t, r) {
+            return t + (r.monthly_cost || 0);
+          }, 0);
+        },
+        grandTotal() {
+          return this.laborTotal + this.equipmentTotal + this.rentalTotal + this.operationTotal;
+        },
+      },
+      mounted() {
+        this._read();
+      },
+      methods: {
+        addLaborRow() {
+          this.model.labor.push({ position: '', headcount: 0, daily_rate: 0, work_days: 26 });
+        },
+        addCostRow(field) {
+          this.model[field].push({ name: '', monthly_cost: 0 });
+        },
+        removeRow(field, idx) {
+          this.model[field].splice(idx, 1);
+        },
+        _read() {
+          var self = this;
+          var params = new URLSearchParams(window.location.search);
+          var id = params.get('id');
+          if (id) {
+            $fn.model.read(this.modelId, id).then(function(res) {
+              self.model = res.data;
+              var fields = ['labor', 'equipment', 'rental', 'operation'];
+              for (var f of fields) {
+                if (!Array.isArray(self.model[f])) self.model[f] = [];
+              }
+              if (self.model.period) {
+                var d = new Date(self.model.period);
+                self.periodMonth = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+              }
+            });
+          }
+        },
+        async _save() {
+          if (this.busy) return;
+          if (this.periodMonth) {
+            this.model.period = this.periodMonth + '-01';
+          }
+          if (!this.model.warehouse) {
+            return toastr.error('Vui lòng chọn kho');
+          }
+          if (!this.model.period) {
+            return toastr.error('Vui lòng chọn kỳ');
+          }
+          this.busy = true;
+          var res = await $fn.model.write(this.modelId, this.model).catch(function(err) {
+            toastr.error(err.responseJSON ? err.responseJSON.message : 'Lỗi lưu');
+          });
+          this.busy = false;
+          if (res && res.ok) {
+            toastr.success('Đã lưu');
+            if (!this.model.id) {
+              location.href = '?id=' + res.result.id;
+            }
+          }
+        },
+        async _confirm() {
+          if (this.busy) return;
+          if (!this.model.id) return;
+          this.busy = true;
+          var self = this;
+          var res = await $fn.model.execute(this.modelId, 'confirm', [this.model.id]).catch(function(err) {
+            toastr.error('Lỗi xác nhận');
+          });
+          this.busy = false;
+          if (res && res.ok) {
+            toastr.success('Đã xác nhận');
+            self._read();
+          }
+        },
+        async _cancel() {
+          if (this.busy) return;
+          if (!this.model.id) return;
+          this.busy = true;
+          var self = this;
+          var res = await $fn.model.execute(this.modelId, 'cancel', [this.model.id]).catch(function(err) {
+            toastr.error('Lỗi hủy xác nhận');
+          });
+          this.busy = false;
+          if (res && res.ok) {
+            toastr.success('Đã hủy xác nhận');
+            self._read();
+          }
+        },
+        _delete() {
+          if (this.busy || !this.model.id) return;
+          var self = this;
+          Swal.fire({
+            title: 'Xóa khai báo chi phí?',
+            text: 'Dữ liệu sẽ bị xóa vĩnh viễn',
+            type: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Xóa',
+            cancelButtonText: 'Hủy'
+          }).then(function(result) {
+            if (result.value) {
+              self.busy = true;
+              $fn.model.delete(self.modelId, [self.model.id]).then(function() {
+                toastr.success('Đã xóa');
+                location.href = '#{url("tp-cost-config-list")}';
+              }).catch(function() {
+                toastr.error('Lỗi xóa');
+                self.busy = false;
+              });
+            }
+          });
+        },
+      }
+    });

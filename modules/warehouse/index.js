@@ -30,6 +30,7 @@ var root = {
         'combo.order',
         'combo.order.line',
         'combo.inventory.line',
+        'wh.cost.config',
     ]
 };
 root.install = async function(db){
