@@ -1,6 +1,10 @@
 /**
  * Idempotent seed dashboard "Chi phí dịch vụ kho FMCG" (transport module).
- * Nguồn: view btd tp.warehouse.cost.monthly (1 row/tháng × kho với 5 KPI).
+ *
+ * Nguồn:
+ *   - mv_tp_warehouse_cost_monthly (1 row/tháng × kho) — dùng cho monthly + by_warehouse.
+ *   - vw_tp_warehouse_cost_latest  (1 row tổng tháng mới nhất) — dùng cho KPI latest.
+ *   MV refresh qua sys.schedule (task: transport/tasks/refresh-cost-report.js).
  *
  * Layout:
  *   Tab overview    — 5 KPI card pinned + 2 chart theo tháng
@@ -74,56 +78,6 @@ async function upsertVisual(Visual, dashboardId, ordering, payload) {
     return created && created.id;
 }
 
-// Script: KPI latest — pick latest month có data (cost > 0 OR outbound > 0),
-// SUM across warehouses, pivot vào 1 row. r.month là Date (DATE column) → dùng moment format.
-const KPI_LATEST_SCRIPT = `
-const m_ = libs.moment;
-const monthKey = (v) => v ? m_(v).format('YYYY-MM-DD') : '';
-const monthData = {};
-for (const r of rows) {
-    const k = monthKey(r.month);
-    if (!k) continue;
-    if (!monthData[k]) monthData[k] = { total_cost: 0, outbound_weight: 0, outbound_value: 0 };
-    monthData[k].total_cost      += Number(r.total_cost) || 0;
-    monthData[k].outbound_weight += Number(r.outbound_weight) || 0;
-    monthData[k].outbound_value  += Number(r.outbound_value) || 0;
-}
-const sortedMonths = Object.keys(monthData).sort();
-let latest = null;
-for (let i = sortedMonths.length - 1; i >= 0; i--) {
-    const k = sortedMonths[i];
-    const d = monthData[k];
-    if (d.total_cost > 0 || d.outbound_weight > 0 || d.outbound_value > 0) { latest = k; break; }
-}
-if (!latest && sortedMonths.length) latest = sortedMonths[sortedMonths.length - 1];
-const latestRows = rows.filter(r => monthKey(r.month) === latest);
-let total_cost = 0, labor_cost = 0, equipment_cost = 0, rental_cost = 0, operation_cost = 0;
-let avg_stock = 0, outbound_weight = 0, outbound_value = 0, area_m2 = 0;
-for (const r of latestRows) {
-    total_cost     += Number(r.total_cost) || 0;
-    labor_cost     += Number(r.labor_cost) || 0;
-    equipment_cost += Number(r.equipment_cost) || 0;
-    rental_cost    += Number(r.rental_cost) || 0;
-    operation_cost += Number(r.operation_cost) || 0;
-    avg_stock      += Number(r.avg_stock_weight) || 0;
-    outbound_weight += Number(r.outbound_weight) || 0;
-    outbound_value += Number(r.outbound_value) || 0;
-    area_m2        += Number(r.area_m2) || 0;
-}
-const cost_per_kg_stock    = avg_stock > 0       ? +(total_cost / avg_stock).toFixed(0)        : 0;
-const cost_per_kg_outbound = outbound_weight > 0 ? +(total_cost / outbound_weight).toFixed(0)  : 0;
-const cost_per_m2          = area_m2 > 0         ? +(total_cost / area_m2).toFixed(0)          : 0;
-const labor_ratio_pct      = total_cost > 0      ? +(labor_cost * 100 / total_cost).toFixed(2) : 0;
-const cost_to_value_pct    = outbound_value > 0  ? +(total_cost * 100 / outbound_value).toFixed(2) : 0;
-rows.length = 0;
-rows.push({
-    latest_month: latest,
-    total_cost, labor_cost, equipment_cost, rental_cost, operation_cost,
-    avg_stock, outbound_weight, outbound_value, area_m2,
-    cost_per_kg_stock, cost_per_kg_outbound, cost_per_m2, labor_ratio_pct, cost_to_value_pct,
-});
-`.trim();
-
 module.exports = async function seedTransportCostDashboard(db) {
     const adminCtx = { user: { admin: true, roles: [], username: 'transport-seed-cost-dashboard' } };
     const Basic = db.getModel('rp.basic', adminCtx);
@@ -134,28 +88,26 @@ module.exports = async function seedTransportCostDashboard(db) {
 
     const kpiLatestId = await upsertBasic(Basic, BASIC_KPI_LATEST_NAME, {
         name: BASIC_KPI_LATEST_NAME,
-        model: 'tp.warehouse.cost.monthly',
-        orderby: 'month, desc',
-        groupby: 'month, warehouse',
-        timestamp: 'month',
+        model: 'tp.warehouse.cost.latest',
+        orderby: 'latest_month, asc',
+        groupby: '',
+        timestamp: 'latest_month',
         fields: [
-            { col: 'month',              as: 'month',              label: 'Tháng' },
-            { col: 'warehouse',          as: 'warehouse',          label: 'Kho' },
-            { col: 'total_cost',         as: 'total_cost',         func: 'sum', label: 'Tổng CP' },
-            { col: 'labor_cost',         as: 'labor_cost',         func: 'sum', label: 'CP nhân sự' },
-            { col: 'equipment_cost',     as: 'equipment_cost',     func: 'sum', label: 'CP thiết bị' },
-            { col: 'rental_cost',        as: 'rental_cost',        func: 'sum', label: 'CP thuê kho' },
-            { col: 'operation_cost',     as: 'operation_cost',     func: 'sum', label: 'CP vận hành' },
-            { col: 'avg_stock_weight',   as: 'avg_stock_weight',   func: 'sum', label: 'Tồn TB' },
-            { col: 'outbound_weight',    as: 'outbound_weight',    func: 'sum', label: 'Xuất (kg)' },
-            { col: 'outbound_value',     as: 'outbound_value',     func: 'sum', label: 'Giá trị xuất' },
-            { col: 'area_m2',            as: 'area_m2',            func: 'sum', label: 'Diện tích' },
-            { col: 'total_cost',         as: 'cost_per_kg_stock',    computed: true, label: 'CP/kg tồn' },
-            { col: 'total_cost',         as: 'cost_per_kg_outbound', computed: true, label: 'CP/kg xuất' },
-            { col: 'total_cost',         as: 'cost_per_m2',          computed: true, label: 'CP/m²' },
-            { col: 'total_cost',         as: 'labor_ratio_pct',      computed: true, label: '% nhân sự' },
-            { col: 'total_cost',         as: 'cost_to_value_pct',    computed: true, label: '% CP/giá trị' },
-            { col: 'month',              as: 'latest_month',         computed: true, label: 'Latest month' },
+            { col: 'latest_month',         as: 'latest_month',         func: 'max', label: 'Tháng' },
+            { col: 'total_cost',           as: 'total_cost',           func: 'sum', label: 'Tổng CP' },
+            { col: 'labor_cost',           as: 'labor_cost',           func: 'sum', label: 'CP nhân sự' },
+            { col: 'equipment_cost',       as: 'equipment_cost',       func: 'sum', label: 'CP thiết bị' },
+            { col: 'rental_cost',          as: 'rental_cost',          func: 'sum', label: 'CP thuê kho' },
+            { col: 'operation_cost',       as: 'operation_cost',       func: 'sum', label: 'CP vận hành' },
+            { col: 'avg_stock_weight',     as: 'avg_stock_weight',     func: 'sum', label: 'Tồn TB' },
+            { col: 'outbound_weight',      as: 'outbound_weight',      func: 'sum', label: 'Xuất (kg)' },
+            { col: 'outbound_value',       as: 'outbound_value',       func: 'sum', label: 'Giá trị xuất' },
+            { col: 'area_m2',              as: 'area_m2',              func: 'sum', label: 'Diện tích' },
+            { col: 'cost_per_kg_stock',    as: 'cost_per_kg_stock',    func: 'sum', label: 'CP/kg tồn' },
+            { col: 'cost_per_kg_outbound', as: 'cost_per_kg_outbound', func: 'sum', label: 'CP/kg xuất' },
+            { col: 'cost_per_m2',          as: 'cost_per_m2',          func: 'sum', label: 'CP/m²' },
+            { col: 'labor_ratio_pct',      as: 'labor_ratio_pct',      func: 'sum', label: '% nhân sự' },
+            { col: 'cost_to_value_pct',    as: 'cost_to_value_pct',    func: 'sum', label: '% CP/giá trị' },
         ],
         joins: [],
         domains: [],
@@ -163,13 +115,13 @@ module.exports = async function seedTransportCostDashboard(db) {
         display_index: 1,
         read_options: {},
         roles: [],
-        script: KPI_LATEST_SCRIPT,
-        description: 'KPI latest month (5 chỉ số + cost breakdown). Script filter tháng mới nhất + SUM qua kho + tính ratio.',
+        script: '',
+        description: 'KPI latest month — đọc trực tiếp từ vw_tp_warehouse_cost_latest (1 row, mọi ratio đã tính sẵn ở SQL).',
     });
 
     const monthlyId = await upsertBasic(Basic, BASIC_MONTHLY_NAME, {
         name: BASIC_MONTHLY_NAME,
-        model: 'tp.warehouse.cost.monthly',
+        model: 'tp.warehouse.cost.monthly.mv',
         orderby: 'month, asc',
         groupby: 'month',
         timestamp: 'month',
@@ -212,7 +164,7 @@ for (const r of rows) {
 
     const byWarehouseId = await upsertBasic(Basic, BASIC_BY_WAREHOUSE_NAME, {
         name: BASIC_BY_WAREHOUSE_NAME,
-        model: 'tp.warehouse.cost.monthly',
+        model: 'tp.warehouse.cost.monthly.mv',
         orderby: 'total_cost, desc',
         groupby: 'warehouse, warehouse_code, warehouse_name',
         timestamp: 'month',
