@@ -386,7 +386,7 @@ class BtnetSaleman extends Model {
             //_skip_promotion: true,
             customer: order.customer,
             status: 1,
-            payment_method: 5, //Khac
+            payment_method: 1, //COD. Nếu có phát sinh thì cho vào setting sau.
             payment_status: 1,
             discount: 0,
             discount_rate: 0,
