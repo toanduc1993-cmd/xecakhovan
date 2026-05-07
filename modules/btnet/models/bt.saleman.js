@@ -416,6 +416,7 @@ class BtnetSaleman extends Model {
             lines
         }, { 
             _allow_expired_sale_price: true,
+            _set_cod_amount: true,
         });
         //kiểm tra tồn.
         if (!await this.check_product_availability(order_.id, order.owner, order.lines)){

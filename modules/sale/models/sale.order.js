@@ -780,6 +780,9 @@ class SaleOrder extends Model {
         if (data.total_receivable < 0){
             throw new Error('Giá trị đơn hàng nhỏ hơn 0');
         }
+        if (options._set_cod_amount === true){
+            data.cod_amount = utils.round(data.total_receivable, 2);
+        }
         //prepare lines
         let unchanged_ids = lines.filter(l => l.id).map(l => l.id);
         let should_removed = new Set(current_lines.map(l => l.id).filter(l => {
@@ -861,7 +864,10 @@ class SaleOrder extends Model {
     }
 
     async write(data, options={}){
-        if (data.payment_method == payment_method.COD && (!data.cod_amount || data.cod_amount <= 0)){
+        //_set_cod_amount: true cho phép tự động đặt cod_amount = total_receivable khi tạo đơn hàng.
+        if (data.payment_method == payment_method.COD 
+            && options._set_cod_amount !== true
+            && (!data.cod_amount || data.cod_amount <= 0)){
             throw new Error('Chưa nhâp số tiền thu COD');
         }
         if (options._client){
