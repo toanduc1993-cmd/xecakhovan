@@ -6,6 +6,11 @@ script(type="text/x-template", id="trigger_order_tpl")
         el-option(v-for="s in statuses", :key="s.id", :value="s.id", :label="s.text")
       em.text-muted Mặc định (trống) = lấy từ cấu hình hệ thống (hiện tại là 80 - Hoàn thành)
     .form-group
+      label Trạng thái thanh toán yêu cầu
+      el-select(v-model="config.payment_status", filterable, clearable, @change="onchange")
+        el-option(v-for="p in payment_statuses", :key="p.id", :value="p.id", :label="p.text")
+      em.text-muted Trống = không kiểm tra. Chọn để chỉ award khi đơn đạt trạng thái thanh toán này.
+    .form-group
       label Số ngày chờ điểm có hiệu lực (maturity)
       input.form-control(type="number", min="0", v-model.number="config.maturity_days", @change="onchange", placeholder="Mặc định = lấy từ cài đặt hệ thống (0 = hiệu lực ngay)")
     .form-group
@@ -17,8 +22,10 @@ script.
     template: '#trigger_order_tpl',
     props: {value: {type: Object, default: () => ({})}},
     data(){
+      var defaults = {status: null, payment_status: null, maturity_days: null, expires_days: null};
       return {
-        config: Object.assign({status: null, maturity_days: null, expires_days: null}, this.value || {}),
+        defaults: defaults,
+        config: Object.assign({}, defaults, this.value || {}),
         statuses: [
           {id: 20, text: 'Đã xác nhận (20)'},
           {id: 30, text: 'Đã duyệt (30)'},
@@ -26,10 +33,15 @@ script.
           {id: 61, text: 'Đã giao (61)'},
           {id: 80, text: 'Hoàn thành (80)'},
         ],
+        payment_statuses: [
+          {id: 1,  text: 'Chưa thanh toán (1)'},
+          {id: 20, text: 'Đã thanh toán 1 phần (20)'},
+          {id: 80, text: 'Đã thanh toán (80)'},
+        ],
       }
     },
     watch: {
-      value(v){ this.config = Object.assign({status: null, maturity_days: null, expires_days: null}, v || {}); },
+      value(v){ this.config = Object.assign({}, this.defaults, v || {}); },
     },
     methods: {
       onchange(){ this.$emit('input', this.config); },

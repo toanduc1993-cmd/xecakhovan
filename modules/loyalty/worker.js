@@ -1,4 +1,4 @@
-const { TRIGGERS, REASONS } = require('./models/const');
+const { TRIGGERS, REASONS, PAYMENT_STATUS, SALE_PAYMENT_STATUS_MAP } = require('./models/const');
 const engine = require('./lib/engine');
 const ledger = require('./lib/ledger');
 const order_payment = require('./lib/order_payment');
@@ -40,8 +40,15 @@ async function on_sale_order_update(db, data) {
     const log = db.app.logger;
     log.info({ event_id: data.event_id, entity_id: data.id, changed: data.meta?.changed }, 'loyalty: sale.order:update received');
 
-    if (!data.meta || !Array.isArray(data.meta.changed) || !data.meta.changed.includes('status')) {
-        log.info('loyalty: skipped — status not changed');
+    const changed = data.meta && Array.isArray(data.meta.changed) ? data.meta.changed : [];
+    const statusChanged  = changed.includes('status');
+    const paymentChanged = changed.includes('payment_status');
+
+    if (paymentChanged) {
+        await sync_payment_status(db, data.id);
+    }
+    if (!statusChanged && !paymentChanged) {
+        log.info('loyalty: skipped — neither status nor payment_status changed');
         return;
     }
 
@@ -80,16 +87,26 @@ async function on_sale_order_update(db, data) {
         log.info({ lines: lines.length, defaultStatus, defaultMaturityDays }, 'loyalty: order lines loaded');
 
         for (const program of programs) {
-            const requiredStatus = (program.trigger_config && program.trigger_config.status != null)
-                ? parseInt(program.trigger_config.status)
+            const cfg = program.trigger_config || {};
+            const requiredStatus = (cfg.status != null && cfg.status !== '')
+                ? parseInt(cfg.status)
                 : defaultStatus;
+            const requiredPaymentStatus = (cfg.payment_status != null && cfg.payment_status !== '')
+                ? parseInt(cfg.payment_status)
+                : null;
 
-            log.info({ program_id: program.id, program_name: program.name,
-                requiredStatus, orderStatus: order.status },
-                'loyalty: checking program');
+            log.info({
+                program_id: program.id, program_name: program.name,
+                requiredStatus, requiredPaymentStatus,
+                orderStatus: order.status, orderPaymentStatus: order.payment_status,
+            }, 'loyalty: checking program');
 
             if (order.status !== requiredStatus) {
                 log.info({ program_id: program.id }, 'loyalty: status mismatch — skipped');
+                continue;
+            }
+            if (requiredPaymentStatus !== null && order.payment_status !== requiredPaymentStatus) {
+                log.info({ program_id: program.id }, 'loyalty: payment_status mismatch — skipped');
                 continue;
             }
 
@@ -139,6 +156,9 @@ async function on_sale_order_update(db, data) {
                     expires_at.setDate(expires_at.getDate() + expiresDays);
                 }
 
+                const orderPaymentStatus = SALE_PAYMENT_STATUS_MAP[order.payment_status]
+                    || PAYMENT_STATUS.AWAIT;
+
                 for (const a of awards) {
                     const eventRef = `order:${order.id}:${a.reward_id}`;
                     const already = await ledger.has_awarded(db, {
@@ -160,11 +180,13 @@ async function on_sale_order_update(db, data) {
                         reason: REASONS.PROGRAM_AWARD,
                         matures_at,
                         expires_at,
+                        payment_status: orderPaymentStatus,
                         meta: {
                             trigger: TRIGGERS.ORDER_CREATED,
                             reward_id: a.reward_id,
                             reward_provider: a.reward_provider,
                             status: order.status,
+                            payment_status: order.payment_status,
                             maturity_days: maturityDays || 0,
                             expires_days: expiresDays || 0,
                         },
@@ -179,6 +201,33 @@ async function on_sale_order_update(db, data) {
         }
     } finally {
         if (lock) lock.unlock();
+    }
+}
+
+async function sync_payment_status(db, orderId) {
+    const log = db.app.logger;
+    const system = { user: { username: 'system', admin: true } };
+    const Order = db.getModel('sale.order', system);
+    const Tx = db.getModel('loyalty.point.transaction', system);
+
+    let order;
+    try {
+        order = await Order.findById(orderId);
+    } catch (e) {
+        log.warn({ id: orderId, err: e.message }, 'loyalty: sync_payment_status — order not found');
+        return;
+    }
+    const next = SALE_PAYMENT_STATUS_MAP[order.payment_status] || PAYMENT_STATUS.AWAIT;
+    const rs = await Tx.pool.query({
+        text: `UPDATE ${Tx.tableName}
+                  SET payment_status = $1
+                WHERE sale_order = $2
+                  AND payment_status IS DISTINCT FROM $1`,
+        values: [next, orderId],
+    });
+    if (rs.rowCount) {
+        log.info({ order_id: orderId, payment_status: next, updated: rs.rowCount },
+            'loyalty: synced payment_status for tx rows');
     }
 }
 

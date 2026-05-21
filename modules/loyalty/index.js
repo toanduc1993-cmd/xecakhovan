@@ -29,6 +29,7 @@ const root = {
         'loyalty.tier.snapshot',
         'loyalty.tier.history.monthly',
         'loyalty.point.balance.monthly',
+        'loyalty.member.points',
         'loyalty.reward.item',
         'loyalty.spend.policy',
         'loyalty.spend.policy.condition',
@@ -111,6 +112,15 @@ root.install = async function (db) {
             module: 'loyalty',
             datatype: 'string',
             _value: '0 1 * * *',
+        },
+        {
+            id: 'loyalty.inactive_clear_months',
+            name: 'Số tháng không tích điểm sẽ clear điểm khả dụng',
+            description: 'Nếu thành viên không phát sinh giao dịch tích điểm trong N tháng, toàn bộ điểm khả dụng sẽ bị xóa. 0 = tắt.',
+            category: 'loyalty.points',
+            module: 'loyalty',
+            datatype: 'number',
+            _value: '12',
         },
     ];
     for (const s of settings) {

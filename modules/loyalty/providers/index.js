@@ -62,6 +62,8 @@ register('trigger', 'birthday',          require('./triggers/birthday'),
     { label: 'Sinh nhật khách hàng',      view: 'trigger_birthday' });
 register('trigger', 'established_date', require('./triggers/established_date'),
     { label: 'Ngày thành lập công ty',    view: 'trigger_established' });
+register('trigger', 'member_anniversary', require('./triggers/member_anniversary'),
+    { label: 'Kỷ niệm ngày tham gia',     view: 'trigger_member_anniversary' });
 register('trigger', 'manual',           require('./triggers/manual'),
     { label: 'Gọi từ chương trình khác', view: 'trigger_manual' });
 

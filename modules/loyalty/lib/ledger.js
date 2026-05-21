@@ -1,4 +1,4 @@
-const { REASONS } = require('../models/const');
+const { REASONS, PAYMENT_STATUS } = require('../models/const');
 
 /**
  * Award (or deduct) points for a (owner, customer) → writes an append-only ledger row
@@ -13,7 +13,7 @@ const { REASONS } = require('../models/const');
  */
 async function award_points(db, {
     owner, customer, point_type, program, sale_order, event_ref,
-    points, reason, meta, matures_at, expires_at, source_tx,
+    points, reason, meta, matures_at, expires_at, source_tx, payment_status,
 }) {
     if (!points || points === 0) return null;
 
@@ -90,6 +90,7 @@ async function award_points(db, {
             matures_at: matures_at || null,
             expires_at: expires_at || null,
             reason: reason || REASONS.PROGRAM_AWARD,
+            payment_status: payment_status || PAYMENT_STATUS.PAID,
             meta: Object.keys(txMeta).length ? txMeta : null,
         }, { _client: client });
 
@@ -185,7 +186,8 @@ async function recompute_tier(db, member, point_type_id, isGlobal, customer_id) 
     const Tier = db.getModel('loyalty.tier', system);
     const MemberTier = db.getModel('loyalty.member.tier', system);
 
-    const balance = await Tx.available_balance(member.id, point_type_id, {
+    // Xét hạng dựa trên điểm tích lũy trong năm (YTD earned), không phải điểm khả dụng.
+    const ranking = await Tx.ytd_earned(member.id, point_type_id, {
         isGlobal,
         customerId: customer_id,
     });
@@ -194,7 +196,7 @@ async function recompute_tier(db, member, point_type_id, isGlobal, customer_id) 
         ['deleted_at', '=', 'NULL'],
         ['owner', '=', member.owner],
         ['point_type', '=', point_type_id],
-        ['min_points', '<=', balance],
+        ['min_points', '<=', ranking],
     ], { orderBy: ['min_points', 'desc', 'ordering', 'desc'], limit: 1 });
 
     const nextTier = candidates.length ? candidates[0].id : null;
