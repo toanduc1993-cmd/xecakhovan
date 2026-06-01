@@ -3,6 +3,7 @@ const core = require('template-core'),
     RouteBuilder = core.RouteBuilder;
 
 const p = require('./auth');
+const { DEFAULT_SETTINGS } = require('./lib/settings');
 
 /**
  * Module "Quản lý tuyến" (DMS — đi tuyến).
@@ -10,7 +11,7 @@ const p = require('./auth');
  * - id: route · prefix web: /admin/route · namespace model: rt.*
  * - Khuôn mẫu: modules/btnet/ (index.js, auth.js, models/, views/).
  * - models[] được nạp bởi core/module.js (require modules/route/models/<name>).
- *   E-BE-1 scaffold: danh sách rỗng; E-BE-2 bổ sung từng model rt.* khi file đã tạo.
+ *   rt.mobile (model "service" không bảng) bổ sung ở E-BE-3.
  */
 const root = {
     id: 'route',
@@ -20,10 +21,37 @@ const root = {
     startpage: 'rt-route',
     router: core.Router(),
     models: [
-        // E-BE-2 sẽ điền: rt.route, rt.route.line, rt.route.assignment, rt.visit,
-        // rt.visit.step, rt.attendance, rt.track, rt.offroute, rt.survey,
-        // rt.survey.answer, rt.customer.draft, rt.alert, rt.mobile
+        'rt.route',
+        'rt.route.line',
+        'rt.route.assignment',
+        'rt.visit',
+        'rt.visit.step',
+        'rt.attendance',
+        'rt.track',
+        'rt.offroute',
+        'rt.customer.draft',
+        'rt.survey',
+        'rt.survey.answer',
+        'rt.alert',
     ],
+};
+
+/**
+ * Quy tắc đi tuyến (T-BE-2.6) — đăng ký vào res.setting (category 'route').
+ * Default định nghĩa ở lib/settings.js; đọc qua read_to_object('route') / readInt / readBool.
+ */
+root.install = async function (db) {
+    const Setting = db.getModel('res.setting');
+    for (const s of DEFAULT_SETTINGS) {
+        await Setting.write(
+            { id: s.id, name: s.name, description: '', category: 'route', module: 'route', datatype: s.datatype, _value: s._value },
+            { write_only: true }
+        );
+    }
+};
+
+root.init = function (app) {
+    root.install(app.db);
 };
 
 const nav = new NavigationBuilder();

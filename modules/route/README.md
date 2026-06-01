@@ -31,6 +31,6 @@ Sau khi thêm vào config + chạy migration (E-BE-2), menu **"Quản lý tuyế
 | Epic | Nội dung | Trạng thái |
 |---|---|---|
 | E-BE-1 | Scaffold module + auth | ✅ |
-| E-BE-2 | Model `rt.*` + migrations + settings | ⏳ |
+| E-BE-2 | Model `rt.*` (12) + migrations + settings | ✅ |
 | E-BE-3 | Sync API | ⏳ |
 | E-BE-4 | Mobile API vận hành | ⏳ |

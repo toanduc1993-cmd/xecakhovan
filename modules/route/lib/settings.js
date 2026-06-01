@@ -1,0 +1,52 @@
+/**
+ * Quy tắc đi tuyến (route.*) — định nghĩa default + chuẩn hoá thành object `rules`
+ * dùng cho Contract §1.1 (sync_bootstrap). Logic thuần, không phụ thuộc DB.
+ */
+const DEFAULT_SETTINGS = [
+    { id: 'route.checkin_radius_m', name: 'Bán kính check-in cho phép (m)', datatype: 'number', _value: '100' },
+    { id: 'route.allow_offline_order', name: 'Cho phép đặt đơn offline', datatype: 'boolean', _value: 'true' },
+    { id: 'route.required_steps', name: 'Các bước viếng thăm bắt buộc', datatype: 'json', _value: '["checkin","stock_check","display_photo","checkout"]' },
+    { id: 'route.min_minutes_at_point', name: 'Thời gian tối thiểu tại điểm (phút)', datatype: 'number', _value: '3' },
+    { id: 'route.max_minutes_at_point', name: 'Thời gian tối đa tại điểm (phút)', datatype: 'number', _value: '30' },
+    { id: 'route.offroute_order_policy', name: 'Chính sách đặt đơn ngoại tuyến (allow/deny)', datatype: 'string', _value: 'deny' },
+    { id: 'route.offroute_need_approval', name: 'Đi ngoại tuyến cần duyệt', datatype: 'boolean', _value: 'true' },
+];
+
+function parseBool(v) {
+    if (typeof v === 'boolean') return v;
+    if (v === undefined || v === null) return false;
+    const s = String(v).toLowerCase();
+    return s === 'true' || s === '1';
+}
+
+function parseJson(v, fallback) {
+    if (Array.isArray(v) || (v && typeof v === 'object')) return v;
+    try {
+        return JSON.parse(v);
+    } catch (e) {
+        return fallback;
+    }
+}
+
+/**
+ * Nhận map { 'route.checkin_radius_m': '100', ... } (giá trị thô từ res.setting)
+ * → trả object rules đúng shape Contract §1.1. Thiếu key nào dùng default key đó.
+ */
+function buildRules(raw = {}) {
+    const get = (id) => {
+        if (Object.prototype.hasOwnProperty.call(raw, id)) return raw[id];
+        const def = DEFAULT_SETTINGS.find((s) => s.id === id);
+        return def ? def._value : undefined;
+    };
+    return {
+        checkin_radius_m: parseInt(get('route.checkin_radius_m'), 10),
+        allow_offline_order: parseBool(get('route.allow_offline_order')),
+        required_steps: parseJson(get('route.required_steps'), ['checkin', 'checkout']),
+        min_minutes_at_point: parseInt(get('route.min_minutes_at_point'), 10),
+        max_minutes_at_point: parseInt(get('route.max_minutes_at_point'), 10),
+        offroute_order_policy: String(get('route.offroute_order_policy') || 'deny'),
+        offroute_need_approval: parseBool(get('route.offroute_need_approval')),
+    };
+}
+
+module.exports = { DEFAULT_SETTINGS, buildRules, parseBool, parseJson };
