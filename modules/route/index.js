@@ -1,9 +1,12 @@
 const core = require('template-core'),
     NavigationBuilder = core.NavigationBuilder,
     RouteBuilder = core.RouteBuilder;
+const multer = require('multer');
+const passport = require('passport');
 
 const p = require('./auth');
 const { DEFAULT_SETTINGS } = require('./lib/settings');
+const { MAX_BYTES } = require('./lib/upload');
 
 /**
  * Module "Quản lý tuyến" (DMS — đi tuyến).
@@ -62,6 +65,37 @@ const rt = new RouteBuilder(root.prefix);
 root.build_menu = function (req) {
     return nav.build_pages(nav.pages, req);
 };
+
+/**
+ * §7 — Upload ảnh hiện trường (multipart). Đăng ký TRƯỚC middleware auth-session vì App
+ * dùng JWT Bearer (không phải session web). Path đầy đủ: POST /admin/route/mobile/upload
+ * (lệch path contract gốc — đã cập nhật 01_API_CONTRACT §7). Yêu cầu module `api` (đăng ký
+ * JwtStrategy) đã được nạp. Logic nén/lưu ảnh nằm ở rt.mobile.upload.
+ */
+const uploadMw = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_BYTES } });
+root.router.post(
+    '/mobile/upload',
+    passport.authenticate('jwt', { session: false }),
+    function (req, res, next) {
+        uploadMw.single('file')(req, res, function (err) {
+            if (err) {
+                const msg = err.code === 'LIMIT_FILE_SIZE' ? 'Ảnh vượt quá 5MB' : err.message;
+                return res.json({ ok: false, message: msg });
+            }
+            next();
+        });
+    },
+    async function (req, res) {
+        try {
+            const Mobile = req.db.getModel('rt.mobile', { user: req.user });
+            const r = await Mobile.upload(req.file, { context: req.body.context, ref: req.body.ref });
+            const url = `${req.protocol}://${req.get('host')}/${r.file_id}`;
+            res.json({ ok: true, message: 'Thành công!', result: Object.assign({ url }, r) });
+        } catch (e) {
+            res.json({ ok: false, message: e.message });
+        }
+    }
+);
 
 root.router.use(core.auth.authenticated);
 root.router.use(function (req, res, next) {

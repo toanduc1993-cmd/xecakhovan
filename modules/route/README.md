@@ -35,4 +35,4 @@ Sau khi thêm vào config + chạy migration (E-BE-2), menu **"Quản lý tuyế
 | E-BE-3 | Sync API (`sync_bootstrap`, `sync_delta`) + `rt.mobile`, `rt.tombstone` | ✅ |
 | E-BE-4a | `rt.attendance` (check_in/out/leave) + `rt.visit` (open/save_step/close/list) | ✅ |
 | E-BE-4b | today_route, day_briefing, customer_360, survey forms/submit | ✅ |
-| E-BE-4.7 | `rt.mobile/upload` (ảnh, multipart) | ⏳ chờ chốt vị trí route |
+| E-BE-4.7 | Upload ảnh `POST /admin/route/mobile/upload` (multipart, JWT, jimp) | ✅ |

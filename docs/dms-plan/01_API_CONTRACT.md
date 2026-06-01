@@ -181,16 +181,17 @@ Giữ nguyên `bt.saleman/preview` và `bt.saleman/create_order` (xem `api_docum
 
 > Quyết định: dùng **endpoint riêng** cho ảnh hiện trường (không dùng upload chung của Lilog), để nén ảnh + gắn metadata + kiểm soát băng thông 3G/4G.
 
-- **Endpoint:** `POST /api/v1/rt.mobile/upload` · `Content-Type: multipart/form-data` · Auth Bearer.
+- **Endpoint:** `POST /admin/route/mobile/upload` · `Content-Type: multipart/form-data` · Auth Bearer (JWT).
+  > **⚠ Đổi path (E-BE-4.7):** path gốc `/api/v1/rt.mobile/upload` KHÔNG dùng được vì `/api/v1/:model/:method` (module `api`) chỉ nhận JSON. Endpoint multipart được đăng ký trong module `route` nên path là `/admin/route/mobile/upload` (vẫn xác thực JWT Bearer như API). App cập nhật base path cho riêng upload.
 - **Form fields:**
   - `file` (binary, bắt buộc) — ảnh JPEG/PNG.
   - `context` — `selfie` | `display` | `signboard` | `license` | `note`.
   - `ref` (tuỳ chọn) — `client_uuid` của visit/attendance/customer_draft liên quan.
-- **Giới hạn:** ≤ **5 MB**/ảnh; định dạng `jpg/jpeg/png`; BE tự nén/resize cạnh dài ≤ 1600px, strip EXIP nhạy cảm (giữ GPS nếu cần). App cũng nên nén trước khi gửi.
-- **Result:**
+- **Giới hạn:** ≤ **5 MB**/ảnh; định dạng `jpg/jpeg/png`; BE tự nén/resize cạnh dài ≤ 1600px (jimp, xuất JPEG). App cũng nên nén trước khi gửi.
+- **Result (envelope v1 `{ok,message,result}`):**
   ```json
-  { "file_id": "rt/2026/06/abc123.jpg", "url": "https://.../abc123.jpg",
-    "width": 1600, "height": 1200, "bytes": 240512 }
+  { "file_id": "rt/2026/06/abc123.jpg", "url": "https://<host>/rt/2026/06/abc123.jpg",
+    "width": 1600, "height": 1200, "bytes": 240512, "context": "display", "ref": "<client_uuid>" }
   ```
 - **Cách dùng:** lấy `file_id` rồi điền vào payload nghiệp vụ (`photo_id`, `signboard_photo_id`, `license_photo_id`, `photo_ids[]`).
 - **Offline:** ảnh lưu local trước, vào `outbox` với type=`upload`; khi có mạng upload trước → nhận `file_id` → mới gửi payload nghiệp vụ kèm `file_id` (giữ đúng thứ tự outbox).
@@ -257,7 +258,7 @@ Giữ nguyên `bt.saleman/preview` và `bt.saleman/create_order` (xem `api_docum
 | 7 | `rt.mobile/customer_360` | T-BE-4.5 | T-APP-8.1 |
 | 8 | `rt.mobile/customer_draft_create` · `customer_request_edit` | T-BE-8.3 | T-APP-8.2 |
 | 9 | `bt.saleman/preview` · `create_order` (+idempotency) | T-BE-7.1 | T-APP-6.x |
-| 9b | `rt.mobile/upload` (ảnh, endpoint riêng) | T-BE-4.7 | T-APP-4.2 |
+| 9b | `POST /admin/route/mobile/upload` (ảnh, multipart, JWT — path đổi, xem §7) | T-BE-4.7 | T-APP-4.2 |
 | 10 | `rt.offroute/request` | T-BE-8.2 | T-APP-8.3 |
 | 11 | `rt.survey/forms` · `submit` | T-BE-4.6 | T-APP-7.x |
 | 12 | `rt.track/push` | T-BE-6.1 | T-APP-4.3 |

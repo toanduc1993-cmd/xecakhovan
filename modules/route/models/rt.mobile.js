@@ -5,6 +5,11 @@ const auth = require('../auth');
 const { buildRules } = require('../lib/settings');
 const { buildBootstrap, buildDelta } = require('../lib/sync');
 const { scheduledLines, shapeTodayPoint } = require('../lib/schedule');
+const { isAllowedMime, normalizeContext, buildFileId, MAX_EDGE } = require('../lib/upload');
+const Jimp = require('jimp');
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
 
 /**
  * rt.mobile — Model "service" tổng hợp API cho App (KHÔNG có bảng thật).
@@ -30,6 +35,41 @@ class RtMobile extends Model {
             today_route: auth.MOBILE,
             day_briefing: auth.MOBILE,
             customer_360: auth.MOBILE,
+            upload: auth.MOBILE,
+        };
+    }
+
+    /**
+     * §7 — Xử lý + lưu ảnh hiện trường. Nén/resize cạnh dài ≤ 1600px (jimp), xuất JPEG.
+     * Gọi từ route multipart trong index.js (không qua execute2). Trả file_id (url dựng ở route).
+     * @param {{buffer:Buffer, mimetype:string}} file
+     * @param {{context?:string, ref?:string}} opts
+     */
+    async upload(file, opts = {}) {
+        if (!file || !file.buffer) throw new Error('Thiếu file ảnh');
+        if (!isAllowedMime(file.mimetype)) throw new Error('Định dạng không hợp lệ (chỉ jpg/jpeg/png)');
+        const img = await Jimp.read(file.buffer);
+        if (img.bitmap.width > MAX_EDGE || img.bitmap.height > MAX_EDGE) {
+            img.scaleToFit(MAX_EDGE, MAX_EDGE);
+        }
+        img.quality(80);
+        const out = await img.getBufferAsync(Jimp.MIME_JPEG);
+
+        const now = new Date();
+        const fileId = buildFileId(now.getFullYear(), now.getMonth() + 1, crypto.randomUUID(), 'jpg');
+        const app = this.db.app;
+        const publicDir = (app.config && app.config.public_dir) || path.join(app.app_dir, 'public');
+        const fullPath = path.join(publicDir, fileId);
+        fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+        fs.writeFileSync(fullPath, out);
+
+        return {
+            file_id: fileId,
+            width: img.bitmap.width,
+            height: img.bitmap.height,
+            bytes: out.length,
+            context: normalizeContext(opts.context),
+            ref: opts.ref || null,
         };
     }
 
