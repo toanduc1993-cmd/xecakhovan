@@ -1,8 +1,10 @@
 const core = require('template-core');
 const { DATATYPES, Model } = core.models;
+const moment = require('moment');
 const auth = require('../auth');
 const { buildRules } = require('../lib/settings');
 const { buildBootstrap, buildDelta } = require('../lib/sync');
+const { scheduledLines, shapeTodayPoint } = require('../lib/schedule');
 
 /**
  * rt.mobile — Model "service" tổng hợp API cho App (KHÔNG có bảng thật).
@@ -25,7 +27,20 @@ class RtMobile extends Model {
         return {
             sync_bootstrap: auth.MOBILE,
             sync_delta: auth.MOBILE,
+            today_route: auth.MOBILE,
+            day_briefing: auth.MOBILE,
+            customer_360: auth.MOBILE,
         };
+    }
+
+    /** Chạy fn, nuốt lỗi tích hợp (model phụ trợ có thể chưa nạp) → trả fallback. */
+    async _safe(fn, fallback) {
+        try {
+            return await fn();
+        } catch (e) {
+            if (this.log) this.log.warn({ err: e.message, model: 'rt.mobile' }, 'soft-fail');
+            return fallback;
+        }
     }
 
     /** Đọc quy tắc đi tuyến từ res.setting (category 'route') → object rules Contract §1.1. */
@@ -95,6 +110,112 @@ class RtMobile extends Model {
         const products = await this._salable_products();
         const surveys = await this._active_surveys();
         return buildBootstrap({ serverTime, rules, routes, route_lines, customers, products, surveys });
+    }
+
+    /**
+     * §2.1 — Lịch đi tuyến hôm nay (đã sắp thứ tự theo sequence). Body: { date, lat?, lng? }
+     */
+    async today_route(arg) {
+        arg = arg || {};
+        const date = arg.date || moment().format('YYYY-MM-DD');
+        const routeIds = await this._my_route_ids();
+        if (!routeIds.length) return { date, points: [], optimized: false, total_distance_m: 0 };
+
+        const Line = this.db.getModel('rt.route.line');
+        const lines = await Line.search([['route', 'IN', routeIds], ['active', '=', true]], { orderBy: 'sequence ASC' });
+        const scheduled = scheduledLines(lines, date);
+        const customerIds = [...new Set(scheduled.map((l) => l.customer))];
+
+        const custRows = await this._customers_by_ids(customerIds);
+        const custById = {};
+        for (const c of custRows) {
+            custById[c.id] = {
+                lat: c.address_lat ?? c.lat ?? null,
+                lng: c.address_lng ?? c.lng ?? null,
+                address_text: c.address_raw || '',
+            };
+        }
+
+        let visitedSet = new Set();
+        const lastByCust = {};
+        if (customerIds.length) {
+            const Visit = this.db.getModel('rt.visit');
+            const start = moment(date).startOf('day').toDate();
+            const end = moment(date).endOf('day').toDate();
+            const todayVisits = await Visit.search([['saleman', '=', this.user.id], ['customer', 'IN', customerIds], ['checkin_at', '>=', start], ['checkin_at', '<=', end]]);
+            visitedSet = new Set(todayVisits.filter((v) => v.status === 2).map((v) => v.customer));
+            const lastVisits = await Visit.search([['saleman', '=', this.user.id], ['customer', 'IN', customerIds]], { orderBy: 'checkin_at DESC' });
+            for (const v of lastVisits) {
+                if (!lastByCust[v.customer]) lastByCust[v.customer] = v.checkin_at;
+            }
+        }
+
+        const origin = (arg.lat != null && arg.lng != null) ? { lat: arg.lat, lng: arg.lng } : null;
+        const points = scheduled.map((l) => shapeTodayPoint(l, custById[l.customer], {
+            visited: visitedSet.has(l.customer),
+            last_visit_at: lastByCust[l.customer] || null,
+            origin,
+        }));
+        const total_distance_m = points.reduce((s, p) => s + (p.distance_m || 0), 0);
+        return { date, points, optimized: false, total_distance_m };
+    }
+
+    /**
+     * §2.2 — Briefing đầu ngày: KPI mục tiêu + khuyến mãi + thông báo. Body: { date }
+     */
+    async day_briefing(arg) {
+        arg = arg || {};
+        const date = arg.date || moment().format('YYYY-MM-DD');
+        const kpi_target = await this._kpi_target(date);
+        const promotions = await this._safe(async () => {
+            const Promo = this.db.getModel('sale.promo');
+            if (typeof Promo.search !== 'function') return [];
+            const rows = await Promo.search([['active', '=', true]], { limit: 50 });
+            return rows.map((p) => ({ id: p.id, name: p.name }));
+        }, []);
+        return { kpi_target, promotions, announcements: [] };
+    }
+
+    async _kpi_target(date) {
+        const revenue = await this._safe(async () => {
+            const Target = this.db.getModel('bt.target');
+            const d = moment(date).toDate();
+            const targets = await Target.search([['from_date', '<=', d], ['to_date', '>=', d]], { orderBy: 'to_date DESC' });
+            return targets.length ? Number(targets[0].amount) || 0 : 0;
+        }, 0);
+        const visits = await this._safe(async () => {
+            const today = await this.today_route({ date });
+            return today.points.length;
+        }, 0);
+        return { revenue, visits, coverage_pct: 80 };
+    }
+
+    /**
+     * §5.1 — Hồ sơ 360° của 1 khách: thông tin + đơn gần đây + công nợ + ghi chú + viếng thăm gần nhất.
+     * Body: { customer }
+     */
+    async customer_360(arg) {
+        arg = arg || {};
+        const customerId = arg.customer;
+        const Cust = this.db.getModel('wh.customer');
+        const rows = await Cust.search([['id', '=', customerId]], { includes: ['address'], fields: ['*', 'address.lat', 'address.lng'] });
+        const customer = rows[0] || null;
+
+        const orders = await this._safe(async () => {
+            const Order = this.db.getModel('sale.order');
+            return Order.search([['customer', '=', customerId]], { orderBy: 'created_at DESC', limit: 10 });
+        }, []);
+        const debt = await this._safe(async () => {
+            const Order = this.db.getModel('sale.order');
+            const rs = await Order.search([['customer', '=', customerId]], { fields: [{ col: 'total_receivable', func: 'SUM', as: 'total' }], orderBy: [] });
+            return { total_receivable: Number(rs[0] && rs[0].total) || 0 };
+        }, { total_receivable: 0 });
+        const last_visits = await this._safe(async () => {
+            const Visit = this.db.getModel('rt.visit');
+            return Visit.search([['customer', '=', customerId]], { orderBy: 'checkin_at DESC', limit: 5 });
+        }, []);
+        const notes = (customer && customer.notes) ? [{ text: customer.notes }] : [];
+        return { customer, orders, debt, notes, last_visits };
     }
 
     /**
