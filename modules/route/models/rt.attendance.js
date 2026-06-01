@@ -1,6 +1,7 @@
 const core = require('template-core');
 const { DATATYPES, Model } = core.models;
 const auth = require('../auth');
+const { computeWorkedMinutes } = require('../lib/time');
 const required = true;
 
 /**
@@ -38,7 +39,90 @@ class RtAttendance extends Model {
         return {
             read: auth.VIEW.id,
             write: auth.MANAGE,
+            check_in: auth.MOBILE,
+            check_out: auth.MOBILE,
+            leave: auth.MOBILE,
         };
+    }
+
+    /** Tìm bản ghi theo client_uuid (idempotency). */
+    async _by_uuid(clientUuid) {
+        const rows = await this.search([['client_uuid', '=', clientUuid]]);
+        return rows[0] || null;
+    }
+
+    /**
+     * §3.1 — Mở ca. Idempotent theo client_uuid: gửi lại cùng uuid → trả bản ghi cũ.
+     * Body: { client_uuid, lat, lng, photo_id, at, device }
+     */
+    async check_in(arg) {
+        arg = arg || {};
+        if (!arg.client_uuid) throw new Error('Thiếu client_uuid');
+        const existed = await this._by_uuid(arg.client_uuid);
+        if (existed) {
+            return { id: existed.id, shift_open: !existed.check_out_at };
+        }
+        const rec = await this.write({
+            client_uuid: arg.client_uuid,
+            saleman: this.user.id,
+            type: this.TYPE.SHIFT,
+            check_in_at: arg.at || new Date(),
+            check_in_lat: arg.lat,
+            check_in_lng: arg.lng,
+            check_in_photo: arg.photo_id,
+            status: 1,
+        });
+        return { id: rec.id, shift_open: true };
+    }
+
+    /**
+     * §3.2 — Đóng ca đang mở của sale. Idempotent ở cấp bản ghi (gọi lại → trả ca đã đóng).
+     * Body: { client_uuid, lat, lng, photo_id, at }
+     */
+    async check_out(arg) {
+        arg = arg || {};
+        const open = await this.first(
+            [['saleman', '=', this.user.id], ['type', '=', this.TYPE.SHIFT]],
+            { orderBy: 'check_in_at DESC' }
+        );
+        if (!open) throw new Error('Chưa có ca check-in để đóng');
+        if (open.check_out_at) {
+            return { id: open.id, shift_open: false, worked_minutes: open.worked_minutes || 0 };
+        }
+        const at = arg.at || new Date();
+        const worked = computeWorkedMinutes(open.check_in_at, at);
+        const rec = await this.write({
+            id: open.id,
+            check_out_at: at,
+            check_out_lat: arg.lat,
+            check_out_lng: arg.lng,
+            worked_minutes: worked,
+        });
+        return { id: rec.id, shift_open: false, worked_minutes: worked };
+    }
+
+    /**
+     * §3.3 — Báo nghỉ (chờ duyệt). Idempotent theo client_uuid.
+     * Body: { client_uuid, type, from, to, reason }
+     */
+    async leave(arg) {
+        arg = arg || {};
+        if (!arg.client_uuid) throw new Error('Thiếu client_uuid');
+        const existed = await this._by_uuid(arg.client_uuid);
+        if (existed) {
+            return { id: existed.id, status: existed.status };
+        }
+        const rec = await this.write({
+            client_uuid: arg.client_uuid,
+            saleman: this.user.id,
+            type: this.TYPE.LEAVE,
+            leave_type: arg.type,
+            leave_from: arg.from,
+            leave_to: arg.to,
+            reason: arg.reason,
+            status: 0,
+        });
+        return { id: rec.id, status: 0 };
     }
 }
 

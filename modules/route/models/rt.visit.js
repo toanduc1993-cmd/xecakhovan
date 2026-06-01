@@ -1,6 +1,11 @@
 const core = require('template-core');
 const { DATATYPES, Model } = core.models;
 const auth = require('../auth');
+const moment = require('moment');
+const { haversineMeters, isWithinRadius } = require('../lib/geo');
+const { isValidStep, missingRequiredSteps } = require('../lib/visit');
+const { computeDurationMinutes } = require('../lib/time');
+const { buildRules } = require('../lib/settings');
 const required = true;
 
 /**
@@ -38,7 +43,144 @@ class RtVisit extends Model {
         return {
             read: auth.VIEW.id,
             write: auth.MANAGE,
+            open: auth.MOBILE,
+            save_step: auth.MOBILE,
+            close: auth.MOBILE,
+            list: auth.VIEW,
         };
+    }
+
+    async _rules() {
+        const Setting = this.db.getModel('res.setting');
+        const rows = await Setting.search([['category', '=', 'route']]);
+        const raw = {};
+        for (const s of rows) raw[s.id] = s._value;
+        return buildRules(raw);
+    }
+
+    async _customer_latlng(customerId) {
+        const Cust = this.db.getModel('wh.customer');
+        const rows = await Cust.search([['id', '=', customerId]], {
+            includes: ['address'],
+            fields: ['*', 'address.lat', 'address.lng'],
+        });
+        const c = rows[0];
+        if (!c) return { lat: null, lng: null };
+        return { lat: c.address_lat ?? c.lat ?? null, lng: c.address_lng ?? c.lng ?? null };
+    }
+
+    async _by_uuid(clientUuid) {
+        const rows = await this.search([['client_uuid', '=', clientUuid]]);
+        return rows[0] || null;
+    }
+
+    /**
+     * §4.1 — Mở viếng thăm (check-in). Server kiểm bán kính. Idempotent theo client_uuid.
+     * Body: { client_uuid, customer, route_line, lat, lng, photo_id, at, is_offroute }
+     */
+    async open(arg) {
+        arg = arg || {};
+        if (!arg.client_uuid) throw new Error('Thiếu client_uuid');
+        const rules = await this._rules();
+        const existed = await this._by_uuid(arg.client_uuid);
+        if (existed) {
+            return {
+                id: existed.id,
+                status: existed.status,
+                in_radius: isWithinRadius(existed.checkin_distance_m, rules.checkin_radius_m),
+                distance_m: existed.checkin_distance_m,
+                required_steps: rules.required_steps,
+            };
+        }
+        const isOffroute = arg.is_offroute === true;
+        const cust = await this._customer_latlng(arg.customer);
+        const distance = haversineMeters(arg.lat, arg.lng, cust.lat, cust.lng);
+        const inRadius = isWithinRadius(distance, rules.checkin_radius_m);
+        if (!isOffroute && !inRadius) {
+            throw new Error(`Ngoài bán kính cho phép (${distance == null ? '?' : distance}m > ${rules.checkin_radius_m}m)`);
+        }
+        const rec = await this.write({
+            client_uuid: arg.client_uuid,
+            saleman: this.user.id,
+            customer: arg.customer,
+            route_line: arg.route_line || null,
+            status: this.STATUS.IN_PROGRESS,
+            is_offroute: isOffroute,
+            checkin_lat: arg.lat,
+            checkin_lng: arg.lng,
+            checkin_at: arg.at || new Date(),
+            checkin_distance_m: distance,
+            checkin_photo: arg.photo_id,
+        });
+        return {
+            id: rec.id,
+            status: this.STATUS.IN_PROGRESS,
+            in_radius: inRadius,
+            distance_m: distance,
+            required_steps: rules.required_steps,
+        };
+    }
+
+    /**
+     * §4.2 — Lưu dữ liệu một bước (gọi nhiều lần, upsert theo visit+step).
+     * Body: { visit, step, payload, photo_ids }
+     */
+    async save_step(arg) {
+        arg = arg || {};
+        if (!isValidStep(arg.step)) throw new Error(`Bước "${arg.step}" không hợp lệ`);
+        const Step = this.db.getModel('rt.visit.step');
+        const existing = await Step.first([['visit', '=', arg.visit], ['step', '=', arg.step]]);
+        const data = {
+            visit: arg.visit,
+            step: arg.step,
+            payload: arg.payload || {},
+            photos: arg.photo_ids || [],
+        };
+        if (existing) data.id = existing.id;
+        await Step.write(data);
+        return { ok: true };
+    }
+
+    /**
+     * §4.3 — Đóng viếng thăm. Kiểm đủ required_steps. Tính duration.
+     * Body: { visit, lat, lng, at }
+     */
+    async close(arg) {
+        arg = arg || {};
+        const visit = await this.findById(arg.visit);
+        const rules = await this._rules();
+        const Step = this.db.getModel('rt.visit.step');
+        const steps = await Step.search([['visit', '=', arg.visit]]);
+        const savedSteps = [...new Set(steps.map((s) => s.step))];
+        const missing = missingRequiredSteps(rules.required_steps, savedSteps);
+        if (missing.length) {
+            throw new Error(`Thiếu bước bắt buộc: ${missing.join(', ')}`);
+        }
+        const at = arg.at || new Date();
+        const duration = computeDurationMinutes(visit.checkin_at, at);
+        const rec = await this.write({
+            id: visit.id,
+            status: this.STATUS.DONE,
+            checkout_lat: arg.lat,
+            checkout_lng: arg.lng,
+            checkout_at: at,
+            duration_minutes: duration,
+        });
+        return { id: rec.id, status: this.STATUS.DONE, duration_minutes: duration };
+    }
+
+    /**
+     * §4.4 — Lịch sử viếng thăm trong ngày của sale. Body: { date: 'YYYY-MM-DD' }
+     */
+    async list(arg) {
+        arg = arg || {};
+        const domains = [['saleman', '=', this.user.id]];
+        if (arg.date) {
+            const start = moment(arg.date).startOf('day').toDate();
+            const end = moment(arg.date).endOf('day').toDate();
+            domains.push(['checkin_at', '>=', start], ['checkin_at', '<=', end]);
+        }
+        return this.search(domains, { orderBy: 'checkin_at DESC' });
     }
 }
 
