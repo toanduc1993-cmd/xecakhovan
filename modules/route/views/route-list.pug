@@ -1,19 +1,113 @@
 extends /layout
 block vars
-  - var title = "Quản lý tuyến"
-//- Placeholder E-BE-1: khung màn hình. CRUD tuyến đầy đủ ở E-BE-5.
+  - var title = "Tuyến viếng thăm"
+  - var modelId = "rt.route"
 block subheader
   #kt_subheader.kt-subheader.kt-grid__item
     .kt-subheader__main
-      h3.kt-subheader__title Quản lý tuyến
+      button.btn.btn-label-success.btn-bold(@click="create") Tạo tuyến
+      search-box(model=modelId, v-model="domains", :search-fields='["code", "name", "area"]')
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        a.btn.btn-label-brand.btn-bold(href=url('rt-line')) Điểm bán trong tuyến
 block main
-  .kt-content.kt-grid__item.kt-grid__item--fluid
-    .kt-portlet
-      .kt-portlet__head
-        .kt-portlet__head-label
-          h3.kt-portlet__head-title Tuyến viếng thăm
-      .kt-portlet__body
-        .kt-section
-          .kt-section__content
-            p Module "Quản lý tuyến" (DMS) đã được khởi tạo.
-            p.kt-font-muted Màn hình phân tuyến, kế hoạch và giám sát sẽ được bổ sung ở các Epic E-BE-5 / E-BE-6.
+  .row
+    .col-md-12
+      .kt-portlet#table_main
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title #{title}
+        .kt-portlet__body.kt-portlet__body--fit
+          .kt-section
+            .kt-section__content.my-datatable.table-responsive
+              datasource(model=modelId, :domains="domains", ref="datasource", :options="options")
+                template(v-slot:default="data")
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th Mã
+                        th Tên tuyến
+                        th Địa bàn
+                        th Đang dùng
+                        th
+                    tbody
+                      tr(v-for="item in data.items")
+                        td(@click="edit(item)").cursor-pointer {{item.code}}
+                        td(@click="edit(item)").cursor-pointer {{item.name}}
+                        td(@click="edit(item)").cursor-pointer {{item.area}}
+                        td {{item.active ? 'Có' : 'Không'}}
+                        td
+                          button.btn.btn-sm.btn-clean(@click="copyRoute(item)") Sao chép
+    #form_modal.modal(data-backdrop='static', aria-hidden='false')
+      .modal-dialog
+        .modal-content
+          .modal-header
+            h5.modal-title {{modal.title}}
+            button.close(type='button', data-dismiss='modal', aria-hidden='true')
+          .modal-body
+            .form-group
+              label Mã tuyến
+              input.form-control(type="text", v-model="modal.form.code")
+            .form-group
+              label Tên tuyến
+              input.form-control(type="text", v-model="modal.form.name")
+            .form-group
+              label Địa bàn
+              input.form-control(type="text", v-model="modal.form.area")
+            .form-group
+              label.kt-checkbox
+                input(type="checkbox", v-model="modal.form.active")
+                |  Đang dùng
+                span
+          .modal-footer
+            button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+            button.btn.btn-primary(type='button', @click="save") Lưu lại
+block script
+  include /components/searchBox
+  script(src="/themes/metronic/app/components.js")
+  script.
+    var templateModel = { id: '', code: '', name: '', area: '', active: true };
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        options: {},
+        domains: [],
+        modelId: '#{modelId}',
+        modal: { title: "", form: Object.assign({}, templateModel) }
+      },
+      methods: {
+        search: function(){ this._read(); },
+        remove: function(){ this.$refs.datasource.remove(); },
+        edit: function(item){
+          var vm = this;
+          this.$http.post('#{url("common-model-read")}', {model: this.modelId, id: item.id}).then(function(res){
+            vm.modal.form = res.body.data;
+            vm.modal.title = "Cập nhật: " + vm.modal.form.name;
+            $('#form_modal').modal('show');
+          });
+        },
+        save: function(){
+          if (this.busy) return;
+          var vm = this; this.busy = true;
+          this.$http.post('#{url("common-model-write")}', { model: vm.modelId, args: vm.modal.form }).then(function(res){
+            vm.busy = false; $('#form_modal').modal('hide');
+            toastr.success(res.body.message); vm._read();
+          }, function(res){ vm.busy = false; toastr.error(res.body.message || "failed"); });
+        },
+        create: function(){
+          this.modal.title = "Tạo tuyến";
+          this.modal.form = Object.assign({}, templateModel);
+          $('#form_modal').modal('show');
+        },
+        copyRoute: function(item){
+          var code = prompt('Mã tuyến mới khi sao chép từ ' + item.code + ':');
+          if (!code) return;
+          var vm = this;
+          this.$http.post('/api/v1/rt.route/copy', [{ id: item.id, code: code }]).then(function(res){
+            toastr.success('Đã sao chép'); vm._read();
+          }, function(res){ toastr.error((res.body && res.body.message) || 'failed'); });
+        },
+        _read: function(){ this.$refs.datasource.read(); }
+      }
+    });

@@ -23,7 +23,37 @@ class RtRoute extends Model {
         return {
             read: auth.VIEW.id,
             write: auth.MANAGE,
+            copy: auth.MANAGE,
         };
+    }
+
+    /**
+     * T-BE-5.3 — Sao chép tuyến: tạo tuyến mới (code/name mới) + nhân bản toàn bộ điểm bán.
+     * Body: { id, code, name }
+     */
+    async copy(arg) {
+        arg = arg || {};
+        if (!arg.code) throw new Error('Thiếu mã tuyến mới');
+        const src = await this.findById(arg.id);
+        const newRoute = await this.write({
+            code: arg.code,
+            name: arg.name || `${src.name} (copy)`,
+            area: src.area,
+            active: true,
+        });
+        const Line = this.db.getModel('rt.route.line');
+        const lines = await Line.search([['route', '=', arg.id]]);
+        for (const l of lines) {
+            await Line.write({
+                route: newRoute.id,
+                customer: l.customer,
+                freq: l.freq,
+                weekdays: l.weekdays,
+                sequence: l.sequence,
+                active: l.active,
+            });
+        }
+        return { id: newRoute.id, lines: lines.length };
     }
 }
 

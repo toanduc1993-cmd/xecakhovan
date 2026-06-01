@@ -1,0 +1,92 @@
+extends /layout
+block vars
+  - var title = "Phân công nhân sự"
+  - var modelId = "rt.route.assignment"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      button.btn.btn-label-success.btn-bold(@click="create") Gán nhân sự
+block main
+  .row
+    .col-md-12
+      .kt-portlet#table_main
+        .kt-portlet__body.kt-portlet__body--fit
+          .kt-section
+            .kt-section__content.my-datatable.table-responsive
+              datasource(model=modelId, :domains="domains", ref="datasource", :options="options")
+                template(v-slot:default="data")
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th Tuyến
+                        th Nhân viên
+                        th Ca
+                        th Từ ngày
+                        th Đến ngày
+                    tbody
+                      tr(v-for="item in data.items")
+                        td(@click="edit(item)").cursor-pointer {{item.route}}
+                        td(@click="edit(item)").cursor-pointer {{item.saleman}}
+                        td(@click="edit(item)").cursor-pointer {{item.shift}}
+                        td(@click="edit(item)").cursor-pointer {{item.from_date | date}}
+                        td(@click="edit(item)").cursor-pointer {{item.to_date | date}}
+    #form_modal.modal(data-backdrop='static', aria-hidden='false')
+      .modal-dialog
+        .modal-content
+          .modal-header
+            h5.modal-title {{modal.title}}
+            button.close(type='button', data-dismiss='modal', aria-hidden='true')
+          .modal-body
+            .form-group
+              label Tuyến
+              model-select(model="rt.route", v-model="modal.form.route", label="name")
+            .form-group
+              label Nhân viên
+              model-search(model="user", v-model="modal.form.saleman", label="name")
+            .form-group
+              label Ca
+              input.form-control(type="text", v-model="modal.form.shift")
+            .form-group
+              label Từ ngày
+              date-picker(type='text', v-model="modal.form.from_date")
+            .form-group
+              label Đến ngày
+              date-picker(type='text', v-model="modal.form.to_date")
+          .modal-footer
+            button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+            button.btn.btn-primary(type='button', @click="save") Lưu lại
+block script
+  include /components/searchBox
+  script(src="/themes/metronic/app/components.js")
+  script.
+    var templateModel = { id: '', route: '', saleman: '', shift: '', from_date: '', to_date: '' };
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false, options: {}, domains: [],
+        modelId: '#{modelId}',
+        modal: { title: "", form: Object.assign({}, templateModel) }
+      },
+      methods: {
+        remove: function(){ this.$refs.datasource.remove(); },
+        edit: function(item){
+          var vm = this;
+          this.$http.post('#{url("common-model-read")}', {model: this.modelId, id: item.id}).then(function(res){
+            vm.modal.form = res.body.data; vm.modal.title = "Cập nhật phân công";
+            $('#form_modal').modal('show');
+          });
+        },
+        save: function(){
+          if (this.busy) return;
+          var vm = this; this.busy = true;
+          this.$http.post('#{url("common-model-write")}', { model: vm.modelId, args: vm.modal.form }).then(function(res){
+            vm.busy = false; $('#form_modal').modal('hide'); toastr.success(res.body.message); vm._read();
+          }, function(res){ vm.busy = false; toastr.error(res.body.message || "failed"); });
+        },
+        create: function(){
+          this.modal.title = "Gán nhân sự"; this.modal.form = Object.assign({}, templateModel);
+          $('#form_modal').modal('show');
+        },
+        _read: function(){ this.$refs.datasource.read(); }
+      }
+    });
