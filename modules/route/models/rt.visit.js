@@ -46,7 +46,7 @@ class RtVisit extends Model {
             open: auth.MOBILE,
             save_step: auth.MOBILE,
             close: auth.MOBILE,
-            list: auth.VIEW,
+            list: auth.MOBILE, // App (sale) tự xem lịch sử của mình; list() đã lọc theo this.user.id
         };
     }
 
