@@ -40,6 +40,10 @@ Sau khi thêm vào config + chạy migration (E-BE-2), menu **"Quản lý tuyế
 | E-BE-5 | Web Admin: CRUD tuyến/điểm bán/phân công + copy + Excel + audit | ✅ |
 | E-BE-8 | eRouting `rt.route/optimize` (Goong+TSP) + duyệt offroute/customer_draft + KH mới/sửa | ✅ |
 | E-BE-6 | Track ingest `rt.track/push` + worker alert (idle/out_of_zone) + dashboard/heatmap (Goong) | ✅ |
+| E-BE-9 | Báo cáo tại Lilog: chấm công / viếng thăm / bán hàng / (tồn kho) + export Excel | ✅ |
+| E-BE-10 | Import dữ liệu lịch sử DMS | ⛔ DỪNG (chỉ làm sau nghiệm thu P5) |
+
+> **Verify khi deploy (E-BE-9):** báo cáo chấm công/viếng thăm dựa rt.*; tổng hợp bán hàng dựa sale.order. "Nhập xuất tồn" (imExStockCompanyDetail) thuộc warehouse core — GĐ1 trả rỗng, sẽ map khi tích hợp dữ liệu lịch sử (E-BE-10).
 
 > **Verify khi deploy (E-BE-6):** worker Bull `route:track` cần Redis; dashboard/heatmap cần `goong.maptiles_key` (Admin). Detector `no_checkin`/`wrong_route` đã có (unit-test) nhưng cần job theo lịch ngày (cron) để chạy — cấu hình khi deploy. `detectNoCheckin` dùng giờ local server cho `cutoffHour`.
 

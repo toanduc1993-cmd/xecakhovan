@@ -75,6 +75,23 @@ ctrl.import_lines = async function (req, res, next) {
     }
 };
 
+/** E-BE-9 — Xuất 1 báo cáo (attendance|visits|sales|stock) ra Excel. */
+ctrl.export_report = async function (req, res, next) {
+    try {
+        req.required(auth.VIEW);
+        const type = String(req.query.type || 'visits');
+        if (!['attendance', 'visits', 'sales', 'stock'].includes(type)) throw new Error('Loại báo cáo không hợp lệ');
+        const filter = { from: req.query.from, to: req.query.to, saleman: req.query.saleman, created_by: req.query.created_by };
+        const Report = req.db.getModel('rt.report', { user: req.user });
+        const rows = await Report[type](filter);
+        const columns = rows.length ? Object.keys(rows[0]) : ['saleman'];
+        const Print = req.db.getModel('res.printable', { user: req.user });
+        Print.print_table_to_res(res, { columns }, rows, { format: 'xlsx', filename: `route-report-${type}` });
+    } catch (error) {
+        next(error);
+    }
+};
+
 /** E-BE-6.2 — Dashboard giám sát real-time (Goong). Key bản đồ lấy từ Cấu hình Admin chung. */
 ctrl.monitor = async function (req, res, next) {
     try {

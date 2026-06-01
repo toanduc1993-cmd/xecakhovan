@@ -1,0 +1,67 @@
+extends /layout
+block vars
+  - var title = "Báo cáo đi tuyến"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      h3.kt-subheader__title #{title}
+    .kt-subheader__toolbar
+      input.form-control.mr-2(type="date", v-model="filter.from")
+      input.form-control.mr-2(type="date", v-model="filter.to")
+      button.btn.btn-brand(@click="loadAll") Xem
+block main
+  .row
+    .col-md-12
+      ul.nav.nav-tabs(role="tablist")
+        li.nav-item(v-for="t in tabs")
+          a.nav-link(href="#", :class="{active: active===t.key}", @click.prevent="active=t.key") {{t.label}}
+      .kt-portlet.mt-3
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title {{tabLabel}}
+          .kt-portlet__head-toolbar
+            a.btn.btn-sm.btn-label-success(:href="exportUrl") Xuất Excel
+        .kt-portlet__body
+          table.table.table-striped
+            thead: tr
+              th(v-for="col in columns") {{col}}
+            tbody
+              tr(v-for="(row,i) in rows[active] || []")
+                td(v-for="col in columns") {{row[col]}}
+              tr(v-if="!(rows[active] && rows[active].length)")
+                td(:colspan="columns.length") Không có dữ liệu.
+block script
+  script(src="/themes/metronic/app/components.js")
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        active: 'attendance',
+        filter: { from: '', to: '' },
+        rows: { attendance: [], visits: [], sales: [], stock: [] },
+        tabs: [
+          { key: 'attendance', label: 'Chấm công' },
+          { key: 'visits', label: 'Viếng thăm' },
+          { key: 'sales', label: 'Tổng hợp bán hàng' },
+          { key: 'stock', label: 'Nhập xuất tồn' }
+        ]
+      },
+      computed: {
+        tabLabel: function(){ var t = this.tabs.find(function(x){ return x.key === this.active; }.bind(this)); return t ? t.label : ''; },
+        columns: function(){ var r = (this.rows[this.active] || [])[0]; return r ? Object.keys(r) : ['saleman']; },
+        exportUrl: function(){
+          var q = 'type=' + this.active + '&from=' + (this.filter.from||'') + '&to=' + (this.filter.to||'');
+          return '#{url("rt-report-export")}?' + q;
+        }
+      },
+      methods: {
+        load: function(type){
+          var vm = this;
+          this.$http.post('/api/v1/rt.report/' + type, [this.filter]).then(function(res){
+            vm.$set(vm.rows, type, (res.body && res.body.result) || []);
+          });
+        },
+        loadAll: function(){ var vm = this; this.tabs.forEach(function(t){ vm.load(t.key); }); }
+      },
+      created: function(){ this.loadAll(); }
+    });

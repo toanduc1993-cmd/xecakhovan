@@ -38,6 +38,7 @@ const root = {
         'rt.alert',
         'rt.tombstone',
         'rt.mobile',
+        'rt.report',
     ],
 };
 
@@ -140,6 +141,8 @@ rt.get('rt-audit', '/audit', controller.audit);
 rt.get('rt-approvals', '/approvals', get({ folder: '.', file: 'approvals', auth: [p.APPROVE] }));
 rt.get('rt-monitor', '/monitor', controller.monitor);
 rt.get('rt-heatmap', '/heatmap', controller.heatmap);
+rt.get('rt-reports', '/reports', get({ folder: '.', file: 'reports', auth: [p.VIEW] }));
+rt.get('rt-report-export', '/reports/export', controller.export_report);
 rt.get('rt-line-export', '/lines/export', controller.export_lines);
 rt.post('rt-line-import', '/lines/import', [xlsxUpload.single('file'), controller.import_lines]);
 rt.build(root.router);
@@ -152,6 +155,7 @@ nav.register([
     { parent: 'root', id: 'rt-approvals', url: 'rt-approvals', text: 'Phê duyệt', p: p.APPROVE },
     { parent: 'root', id: 'rt-monitor', url: 'rt-monitor', text: 'Giám sát real-time', p: p.MONITOR },
     { parent: 'root', id: 'rt-heatmap', url: 'rt-heatmap', text: 'Heatmap viếng thăm', p: p.MONITOR },
+    { parent: 'root', id: 'rt-reports', url: 'rt-reports', text: 'Báo cáo', p: p.VIEW },
 ]);
 
 module.exports = root;
