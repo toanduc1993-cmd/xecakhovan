@@ -39,6 +39,9 @@ Sau khi thêm vào config + chạy migration (E-BE-2), menu **"Quản lý tuyế
 | E-BE-7 | `daily_kpi` + xác nhận idempotency create_order (hạ tầng api) | ✅ |
 | E-BE-5 | Web Admin: CRUD tuyến/điểm bán/phân công + copy + Excel + audit | ✅ |
 | E-BE-8 | eRouting `rt.route/optimize` (Goong+TSP) + duyệt offroute/customer_draft + KH mới/sửa | ✅ |
+| E-BE-6 | Track ingest `rt.track/push` + worker alert (idle/out_of_zone) + dashboard/heatmap (Goong) | ✅ |
+
+> **Verify khi deploy (E-BE-6):** worker Bull `route:track` cần Redis; dashboard/heatmap cần `goong.maptiles_key` (Admin). Detector `no_checkin`/`wrong_route` đã có (unit-test) nhưng cần job theo lịch ngày (cron) để chạy — cấu hình khi deploy. `detectNoCheckin` dùng giờ local server cho `cutoffHour`.
 
 > **Verify khi deploy (E-BE-8):** `rt.route/optimize` gọi Goong Distance Matrix — cần `goong.enabled=true` + `goong.api_key` (Cấu hình Admin chung, tái dùng của transport). Thuật toán TSP (nearest-neighbor + 2-opt) đã unit-test trên ma trận. Tạo `wh.customer` khi duyệt KH mới lưu lat/lng vào `meta` (res_address cần tỉnh/huyện/xã — admin bổ sung sau).
 

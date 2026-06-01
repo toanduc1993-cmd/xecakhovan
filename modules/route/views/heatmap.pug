@@ -1,0 +1,45 @@
+extends /layout
+block vars
+  - var title = "Heatmap mật độ viếng thăm"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      h3.kt-subheader__title #{title}
+block main
+  .row
+    .col-md-12
+      .kt-portlet
+        .kt-portlet__body.kt-portlet__body--fit
+          #rt_heatmap(style="width:100%;height:600px;")
+block css
+  link(href="https://cdn.jsdelivr.net/npm/@goongmaps/goong-js@1.0.9/dist/goong-js.css", rel="stylesheet")
+block script
+  script(src="https://cdn.jsdelivr.net/npm/@goongmaps/goong-js@1.0.9/dist/goong-js.js")
+  script(src="/vendors/vue/vue.min.js")
+  script.
+    var MAPTILES_KEY = '#{goong_maptiles_key}';
+    var map = null;
+    function initMap(){
+      if (!MAPTILES_KEY || MAPTILES_KEY === '-') return;
+      goongjs.accessToken = MAPTILES_KEY;
+      map = new goongjs.Map({ container: 'rt_heatmap', center: [105.85, 21.02], zoom: 11 });
+      map.on('load', function(){
+        loadHeat();
+      });
+    }
+    function loadHeat(){
+      // Lấy điểm viếng thăm có toạ độ check-in → nguồn cho heatmap layer
+      Vue.http.post('/api/v1/rt.visit/search', [[['checkin_lat','<>', null]], { fields: ['checkin_lat','checkin_lng'], limit: 100 }]).then(function(res){
+        var rows = (res.body && res.body.data) || [];
+        var features = rows.filter(function(r){ return r.checkin_lat != null; }).map(function(r){
+          return { type: 'Feature', geometry: { type: 'Point', coordinates: [r.checkin_lng, r.checkin_lat] } };
+        });
+        if (!map.getSource('visits')) {
+          map.addSource('visits', { type: 'geojson', data: { type: 'FeatureCollection', features: features } });
+          map.addLayer({ id: 'visits-heat', type: 'heatmap', source: 'visits' });
+        } else {
+          map.getSource('visits').setData({ type: 'FeatureCollection', features: features });
+        }
+      });
+    }
+    initMap();

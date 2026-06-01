@@ -57,6 +57,18 @@ root.install = async function (db) {
 
 root.init = function (app) {
     root.install(app.db);
+    // E-BE-6.1 — worker Bull phân tích track nền → sinh rt.alert. Bỏ qua nếu chưa có Redis/queue.
+    try {
+        const q = typeof app.db.queue === 'function' ? app.db.queue('route:track') : null;
+        if (q && typeof q.process === 'function') {
+            q.process(async (job) => {
+                const Track = app.db.getModel('rt.track');
+                return Track.analyze({ saleman: job.data && job.data.saleman });
+            });
+        }
+    } catch (e) {
+        app.logger.warn({ err: e.message, module: 'route' }, 'route:track worker not started');
+    }
 };
 
 const nav = new NavigationBuilder();
@@ -126,6 +138,8 @@ rt.get('rt-line', '/lines', get({ folder: '.', file: 'route-line', auth: [p.VIEW
 rt.get('rt-assignment', '/assignments', get({ folder: '.', file: 'assignment', auth: [p.VIEW] }));
 rt.get('rt-audit', '/audit', controller.audit);
 rt.get('rt-approvals', '/approvals', get({ folder: '.', file: 'approvals', auth: [p.APPROVE] }));
+rt.get('rt-monitor', '/monitor', controller.monitor);
+rt.get('rt-heatmap', '/heatmap', controller.heatmap);
 rt.get('rt-line-export', '/lines/export', controller.export_lines);
 rt.post('rt-line-import', '/lines/import', [xlsxUpload.single('file'), controller.import_lines]);
 rt.build(root.router);
@@ -136,6 +150,8 @@ nav.register([
     { parent: 'root', id: 'rt-assignment', url: 'rt-assignment', text: 'Phân công nhân sự', p: p.VIEW },
     { parent: 'root', id: 'rt-audit', url: 'rt-audit', text: 'Lịch sử thay đổi', p: p.VIEW },
     { parent: 'root', id: 'rt-approvals', url: 'rt-approvals', text: 'Phê duyệt', p: p.APPROVE },
+    { parent: 'root', id: 'rt-monitor', url: 'rt-monitor', text: 'Giám sát real-time', p: p.MONITOR },
+    { parent: 'root', id: 'rt-heatmap', url: 'rt-heatmap', text: 'Heatmap viếng thăm', p: p.MONITOR },
 ]);
 
 module.exports = root;

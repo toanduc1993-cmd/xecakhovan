@@ -1,0 +1,63 @@
+extends /layout
+block vars
+  - var title = "Giám sát real-time"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      h3.kt-subheader__title #{title}
+block main
+  .row
+    .col-md-8
+      .kt-portlet
+        .kt-portlet__body.kt-portlet__body--fit
+          if !goong_enabled
+            .alert.alert-warning Goong chưa được bật (Cấu hình > goong.enabled). Bản đồ sẽ không hiển thị.
+          #rt_map(style="width:100%;height:600px;")
+    .col-md-4
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Cảnh báo
+        .kt-portlet__body
+          datasource(model="rt.alert", :domains="[['resolved','=',false]]", ref="alertDs")
+            template(v-slot:default="data")
+              table.table.table-striped
+                thead: tr
+                  th Loại
+                  th NV
+                  th Thời điểm
+                tbody
+                  tr(v-for="item in data.items")
+                    td {{item.type}}
+                    td {{item.saleman}}
+                    td {{item.at}}
+block css
+  link(href="https://cdn.jsdelivr.net/npm/@goongmaps/goong-js@1.0.9/dist/goong-js.css", rel="stylesheet")
+block script
+  script(src="/themes/metronic/app/components.js")
+  script(src="https://cdn.jsdelivr.net/npm/@goongmaps/goong-js@1.0.9/dist/goong-js.js")
+  script.
+    var MAPTILES_KEY = '#{goong_maptiles_key}';
+    var GOONG_ENABLED = #{goong_enabled ? 'true' : 'false'};
+    var markers = {};
+    var map = null;
+    function initMap(){
+      if (!GOONG_ENABLED || !MAPTILES_KEY || MAPTILES_KEY === '-') return;
+      goongjs.accessToken = MAPTILES_KEY;
+      map = new goongjs.Map({ container: 'rt_map', center: [105.85, 21.02], zoom: 11 });
+    }
+    function refresh(){
+      Vue.http.post('/api/v1/rt.track/latest', [{}]).then(function(res){
+        var items = (res.body && res.body.result) || [];
+        if (!map) return;
+        items.forEach(function(p){
+          if (p.lat == null || p.lng == null) return;
+          if (markers[p.saleman]) { markers[p.saleman].setLngLat([p.lng, p.lat]); }
+          else { markers[p.saleman] = new goongjs.Marker().setLngLat([p.lng, p.lat]).addTo(map); }
+        });
+      });
+    }
+    var app = new Vue({ el: '#vueapp' });
+    initMap();
+    refresh();
+    setInterval(refresh, 30000);

@@ -75,6 +75,31 @@ ctrl.import_lines = async function (req, res, next) {
     }
 };
 
+/** E-BE-6.2 — Dashboard giám sát real-time (Goong). Key bản đồ lấy từ Cấu hình Admin chung. */
+ctrl.monitor = async function (req, res, next) {
+    try {
+        req.required(auth.MONITOR);
+        const Setting = req.db.getModel('res.setting', { user: req.user });
+        const goong_maptiles_key = (await Setting.readStr('goong.maptiles_key')) || '';
+        const goong_enabled = (await Setting.readStr('goong.enabled')) === 'true';
+        res.render('route:monitor', { goong_maptiles_key, goong_enabled });
+    } catch (error) {
+        next(error);
+    }
+};
+
+/** E-BE-6.3 — Heatmap mật độ viếng thăm. */
+ctrl.heatmap = async function (req, res, next) {
+    try {
+        req.required(auth.MONITOR);
+        const Setting = req.db.getModel('res.setting', { user: req.user });
+        const goong_maptiles_key = (await Setting.readStr('goong.maptiles_key')) || '';
+        res.render('route:heatmap', { goong_maptiles_key });
+    } catch (error) {
+        next(error);
+    }
+};
+
 /** T-BE-5.4 — Trang lịch sử thay đổi tuyến (sys_log category route.*). */
 ctrl.audit = async function (req, res, next) {
     try {
