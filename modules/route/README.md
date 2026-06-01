@@ -38,5 +38,8 @@ Sau khi thêm vào config + chạy migration (E-BE-2), menu **"Quản lý tuyế
 | E-BE-4.7 | Upload ảnh `POST /admin/route/mobile/upload` (multipart, JWT, jimp) | ✅ |
 | E-BE-7 | `daily_kpi` + xác nhận idempotency create_order (hạ tầng api) | ✅ |
 | E-BE-5 | Web Admin: CRUD tuyến/điểm bán/phân công + copy + Excel + audit | ✅ |
+| E-BE-8 | eRouting `rt.route/optimize` (Goong+TSP) + duyệt offroute/customer_draft + KH mới/sửa | ✅ |
+
+> **Verify khi deploy (E-BE-8):** `rt.route/optimize` gọi Goong Distance Matrix — cần `goong.enabled=true` + `goong.api_key` (Cấu hình Admin chung, tái dùng của transport). Thuật toán TSP (nearest-neighbor + 2-opt) đã unit-test trên ma trận. Tạo `wh.customer` khi duyệt KH mới lưu lat/lng vào `meta` (res_address cần tỉnh/huyện/xã — admin bổ sung sau).
 
 > **Verify khi deploy (E-BE-5):** view Pug + CRUD chạy qua Vue admin (`common-model-read/write`) — cần DB live để render thật. Import/Export Excel dùng `aspose.cells.node` (chỉ Linux) — không chạy thử trên dev macOS; mapping hàng↔record đã unit-test (`lib/excel`).

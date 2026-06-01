@@ -21,6 +21,7 @@ class RtOffroute extends Model {
             order_allowed: { datatype: DATATYPES.BOOLEAN, required, default: 'false', label: 'Cho phép đặt đơn' },
             approver: { datatype: DATATYPES.INTEGER, label: 'Người duyệt', relationship: { model: 'user' } },
             approved_at: { datatype: DATATYPES.TIMESTAMPTZ, label: 'Thời điểm duyệt' },
+            reject_reason: { datatype: DATATYPES.STRING_LONG, label: 'Lý do từ chối' },
         }, db);
     }
 
@@ -28,7 +29,61 @@ class RtOffroute extends Model {
         return {
             read: auth.VIEW.id,
             write: auth.MANAGE,
+            request: auth.MOBILE,
+            approve: auth.APPROVE,
+            reject: auth.APPROVE,
         };
+    }
+
+    async _by_uuid(clientUuid) {
+        const rows = await this.search([['client_uuid', '=', clientUuid]]);
+        return rows[0] || null;
+    }
+
+    /** Chính sách đặt đơn ngoại tuyến: 'allow' → cho phép đặt đơn ngay. */
+    async _order_allowed() {
+        const Setting = this.db.getModel('res.setting');
+        const policy = await Setting.readStr('route.offroute_order_policy');
+        return policy === 'allow';
+    }
+
+    /**
+     * §8.1 — App gửi yêu cầu đi ngoại tuyến. Idempotent theo client_uuid.
+     * Body: { client_uuid, customer, lat, lng, reason }
+     */
+    async request(arg) {
+        arg = arg || {};
+        if (!arg.client_uuid) throw new Error('Thiếu client_uuid');
+        const existed = await this._by_uuid(arg.client_uuid);
+        if (existed) {
+            return { id: existed.id, status: existed.status, order_allowed: existed.order_allowed };
+        }
+        const orderAllowed = await this._order_allowed();
+        const rec = await this.write({
+            client_uuid: arg.client_uuid,
+            saleman: this.user.id,
+            customer: arg.customer,
+            lat: arg.lat,
+            lng: arg.lng,
+            reason: arg.reason,
+            status: 0,
+            order_allowed: orderAllowed,
+        });
+        return { id: rec.id, status: 0, order_allowed: orderAllowed };
+    }
+
+    /** Duyệt yêu cầu ngoại tuyến (quyền APPROVE). */
+    async approve(arg) {
+        arg = arg || {};
+        const rec = await this.write({ id: arg.id, status: 1, approver: this.user.id, approved_at: new Date() });
+        return { id: rec.id, status: 1 };
+    }
+
+    /** Từ chối yêu cầu ngoại tuyến. */
+    async reject(arg) {
+        arg = arg || {};
+        const rec = await this.write({ id: arg.id, status: 2, approver: this.user.id, approved_at: new Date(), reject_reason: arg.reason || null });
+        return { id: rec.id, status: 2 };
     }
 }
 

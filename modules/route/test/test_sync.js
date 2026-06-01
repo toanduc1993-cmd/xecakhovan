@@ -134,7 +134,7 @@ describe('E-BE-3 · rt.mobile.sync_delta (mock db)', () => {
             customers: [{ id: 115, code: 'KH', name: 'C', address_lat: 21, address_lng: 105 }],
             tombstones: [{ model: 'rt.route.line', ref_id: 55 }],
             offroutes: [{ id: 9, status: 1 }],
-            drafts: [{ id: 4, status: 2, meta: { reject_reason: 'Thiếu ĐKKD' } }],
+            drafts: [{ id: 4, status: 2, reject_reason: 'Thiếu ĐKKD' }],
         });
         const r = await m.sync_delta({ sync_token: '2026-05-30T00:00:00.000Z' });
         assert.deepEqual(r.deleted.route_lines, [55]);

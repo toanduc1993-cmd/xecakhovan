@@ -38,7 +38,56 @@ class RtMobile extends Model {
             customer_360: auth.MOBILE,
             upload: auth.MOBILE,
             daily_kpi: auth.MOBILE,
+            customer_draft_create: auth.MOBILE,
+            customer_request_edit: auth.MOBILE,
         };
+    }
+
+    /**
+     * §5.2 — Phát triển KH mới (chờ duyệt). Idempotent theo client_uuid.
+     * Body: { client_uuid, name, contact_number, address_text, lat, lng,
+     *         signboard_photo_id, license_photo_id, license_data }
+     */
+    async customer_draft_create(arg) {
+        arg = arg || {};
+        if (!arg.client_uuid) throw new Error('Thiếu client_uuid');
+        const Draft = this.db.getModel('rt.customer.draft');
+        const existed = await Draft.first([['client_uuid', '=', arg.client_uuid]]);
+        if (existed) return { id: existed.id, status: existed.status };
+        const rec = await Draft.write({
+            client_uuid: arg.client_uuid,
+            saleman: this.user.id,
+            name: arg.name,
+            contact_number: arg.contact_number,
+            address_text: arg.address_text,
+            lat: arg.lat,
+            lng: arg.lng,
+            signboard_photo: arg.signboard_photo_id,
+            license_photo: arg.license_photo_id,
+            license_data: arg.license_data || {},
+            status: 0,
+        });
+        return { id: rec.id, status: 0 };
+    }
+
+    /**
+     * §5.3 — Yêu cầu sửa thông tin KH (chờ duyệt). Lưu dưới dạng draft với license_data.edit_for.
+     * Body: { customer, changes, client_uuid }
+     */
+    async customer_request_edit(arg) {
+        arg = arg || {};
+        if (!arg.client_uuid) throw new Error('Thiếu client_uuid');
+        const Draft = this.db.getModel('rt.customer.draft');
+        const existed = await Draft.first([['client_uuid', '=', arg.client_uuid]]);
+        if (existed) return { id: existed.id, status: existed.status };
+        const rec = await Draft.write({
+            client_uuid: arg.client_uuid,
+            saleman: this.user.id,
+            name: `(Sửa KH #${arg.customer})`,
+            license_data: { edit_for: arg.customer, changes: arg.changes || {} },
+            status: 0,
+        });
+        return { id: rec.id, status: 0 };
     }
 
     /**
@@ -360,7 +409,7 @@ class RtMobile extends Model {
         if (sinceToken) draftDomains.push(['updated_at', '>', sinceToken]);
         for (const d of await Draft.search(draftDomains)) {
             const item = { kind: 'customer_draft', ref_id: d.id, status: d.status };
-            if (d.meta && d.meta.reject_reason) item.reason = d.meta.reject_reason;
+            if (d.reject_reason) item.reason = d.reject_reason;
             out.push(item);
         }
         return out;
