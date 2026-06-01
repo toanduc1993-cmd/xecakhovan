@@ -36,3 +36,4 @@ Sau khi thêm vào config + chạy migration (E-BE-2), menu **"Quản lý tuyế
 | E-BE-4a | `rt.attendance` (check_in/out/leave) + `rt.visit` (open/save_step/close/list) | ✅ |
 | E-BE-4b | today_route, day_briefing, customer_360, survey forms/submit | ✅ |
 | E-BE-4.7 | Upload ảnh `POST /admin/route/mobile/upload` (multipart, JWT, jimp) | ✅ |
+| E-BE-7 | `daily_kpi` + xác nhận idempotency create_order (hạ tầng api) | ✅ |

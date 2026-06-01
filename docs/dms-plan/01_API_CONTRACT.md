@@ -175,6 +175,8 @@ Giữ nguyên `bt.saleman/preview` và `bt.saleman/create_order` (xem `api_docum
 - Khi đơn thuộc một viếng thăm: sau khi tạo đơn thành công, App gọi `rt.visit/save_step` step=`order` với `order_client_uuid`.
 - **Tồn kho khi offline:** App dùng tồn snapshot từ bootstrap; BE vẫn kiểm `check_product_availability` lúc nhận đơn, trả cảnh báo nếu lệch.
 
+> **Xác nhận hiện thực (E-BE-7.1):** idempotency cho `create_order` được bảo đảm bởi **hạ tầng `Idempotency-Key` sẵn có của module `api`** (middleware bao `/api/v1/:model/:method`, cache theo `(scope, user, key)` 24h; gửi lại cùng key + cùng body → trả kết quả cũ, khác body → 409). App đặt `Idempotency-Key = <client_uuid>` của đơn. KHÔNG cần code mới ở module `route`; logic kiểm tồn/cảnh báo nằm trong `bt.saleman/create_order` (module btnet) — không sửa chéo trong phạm vi DMS.
+
 ---
 
 ## 7. Upload ảnh — `rt.mobile/upload` (endpoint riêng)

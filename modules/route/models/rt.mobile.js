@@ -5,6 +5,7 @@ const auth = require('../auth');
 const { buildRules } = require('../lib/settings');
 const { buildBootstrap, buildDelta } = require('../lib/sync');
 const { scheduledLines, shapeTodayPoint } = require('../lib/schedule');
+const { pathDistanceMeters } = require('../lib/geo');
 const { isAllowedMime, normalizeContext, buildFileId, MAX_EDGE } = require('../lib/upload');
 const Jimp = require('jimp');
 const crypto = require('crypto');
@@ -36,6 +37,63 @@ class RtMobile extends Model {
             day_briefing: auth.MOBILE,
             customer_360: auth.MOBILE,
             upload: auth.MOBILE,
+            daily_kpi: auth.MOBILE,
+        };
+    }
+
+    /**
+     * §10.2 — KPI cá nhân cuối ngày: doanh số/đơn/điểm thăm/độ phủ + target + quãng đường track.
+     * Body: { date }
+     */
+    async daily_kpi(arg) {
+        arg = arg || {};
+        const date = arg.date || moment().format('YYYY-MM-DD');
+        const start = moment(date).startOf('day').toDate();
+        const end = moment(date).endOf('day').toDate();
+
+        // Doanh số + số đơn (đơn của sale trong ngày, đã xác nhận trở lên)
+        const orderAgg = await this._safe(async () => {
+            const Order = this.db.getModel('sale.order');
+            const domains = [
+                ['created_by', '=', this.user.username],
+                ['created_at', '>=', start],
+                ['created_at', '<=', end],
+                ['status', '>=', Order.STATUS ? Order.STATUS.CONFIRMED : 2],
+                ['status', '<>', Order.STATUS ? Order.STATUS.CANCELED : 31],
+            ];
+            const rs = await Order.search(domains, {
+                fields: [
+                    { col: 'total_cost', func: 'SUM', as: 'revenue' },
+                    { col: 'id', func: 'COUNT', as: 'orders' },
+                ],
+                orderBy: [],
+            });
+            return { revenue: Number(rs[0] && rs[0].revenue) || 0, orders: parseInt(rs[0] && rs[0].orders) || 0 };
+        }, { revenue: 0, orders: 0 });
+
+        // Số điểm thăm hoàn tất + độ phủ so với điểm đến lịch hôm nay
+        const Visit = this.db.getModel('rt.visit');
+        const doneVisits = await Visit.search([['saleman', '=', this.user.id], ['status', '=', 2], ['checkin_at', '>=', start], ['checkin_at', '<=', end]]);
+        const visits = doneVisits.length;
+        const today = await this._safe(async () => this.today_route({ date }), { points: [] });
+        const scheduled = today.points.length;
+        const coverage_pct = scheduled > 0 ? Math.round((visits / scheduled) * 100) : 0;
+
+        // Quãng đường thực tế từ track GPS
+        const track_distance_m = await this._safe(async () => {
+            const Track = this.db.getModel('rt.track');
+            const pts = await Track.search([['saleman', '=', this.user.id], ['at', '>=', start], ['at', '<=', end]], { orderBy: 'at ASC' });
+            return pathDistanceMeters(pts);
+        }, 0);
+
+        const target = await this._kpi_target(date);
+        return {
+            revenue: orderAgg.revenue,
+            visits,
+            orders: orderAgg.orders,
+            coverage_pct,
+            target: { revenue: target.revenue, visits: target.visits },
+            track_distance_m,
         };
     }
 

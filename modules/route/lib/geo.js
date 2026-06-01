@@ -31,4 +31,18 @@ function isWithinRadius(distanceM, radiusM) {
     return distanceM <= radiusM;
 }
 
-module.exports = { haversineMeters, isWithinRadius };
+/**
+ * Tổng quãng đường (mét) qua chuỗi điểm GPS theo thứ tự — cộng haversine giữa các điểm liên tiếp.
+ * @param {Array<{lat:number,lng:number}>} points đã sắp theo thời gian
+ */
+function pathDistanceMeters(points) {
+    if (!Array.isArray(points) || points.length < 2) return 0;
+    let total = 0;
+    for (let i = 1; i < points.length; i++) {
+        const d = haversineMeters(points[i - 1].lat, points[i - 1].lng, points[i].lat, points[i].lng);
+        if (d) total += d;
+    }
+    return total;
+}
+
+module.exports = { haversineMeters, isWithinRadius, pathDistanceMeters };
