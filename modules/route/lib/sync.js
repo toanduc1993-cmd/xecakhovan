@@ -1,0 +1,135 @@
+/**
+ * Đồng bộ (sync) — logic thuần shaping payload theo Contract §1 (không phụ thuộc DB).
+ * sync_token = ISO của max(updated_at|created_at) trên toàn bộ record; rỗng → server_time.
+ */
+const moment = require('moment');
+
+function maxUpdatedAt(groups, serverTime) {
+    let max = null;
+    for (const arr of groups) {
+        if (!Array.isArray(arr)) continue;
+        for (const r of arr) {
+            const u = r && (r.updated_at || r.created_at);
+            if (!u) continue;
+            const t = moment(u);
+            if (t.isValid() && (!max || t.isAfter(max))) max = t;
+        }
+    }
+    return max ? max.toISOString() : serverTime;
+}
+
+function shapeRoute(r) {
+    return { id: r.id, code: r.code, name: r.name, area: r.area };
+}
+
+function shapeRouteLine(l) {
+    return {
+        id: l.id,
+        route: l.route,
+        customer: l.customer,
+        freq: l.freq,
+        weekdays: Array.isArray(l.weekdays) ? l.weekdays : [],
+        sequence: l.sequence,
+        active: l.active,
+    };
+}
+
+function pickLatLng(c, key) {
+    if (c[`address_${key}`] !== undefined && c[`address_${key}`] !== null) return c[`address_${key}`];
+    if (c[key] !== undefined && c[key] !== null) return c[key];
+    return null;
+}
+
+function shapeCustomer(c) {
+    let groups = [];
+    if (Array.isArray(c.groups)) groups = c.groups;
+    else if (c.meta && Array.isArray(c.meta.groups)) groups = c.meta.groups;
+    return {
+        id: c.id,
+        code: c.code,
+        name: c.name,
+        contact_number: c.contact_number || null,
+        address_text: c.address_raw || c.address_text || '',
+        lat: pickLatLng(c, 'lat'),
+        lng: pickLatLng(c, 'lng'),
+        groups,
+    };
+}
+
+function shapeProduct(p) {
+    return {
+        id: p.id,
+        code: p.code,
+        name: p.name,
+        list_price: p.list_price,
+        units: Array.isArray(p.units) ? p.units : [],
+    };
+}
+
+function shapeSurvey(s) {
+    let fields = [];
+    if (Array.isArray(s.fields)) fields = s.fields;
+    else if (s.fields && typeof s.fields === 'object') fields = s.fields;
+    return { id: s.id, name: s.name, fields };
+}
+
+/**
+ * Gom tombstone rows → { route_lines: [id...], customers: [id...] }.
+ */
+function shapeDeleted(tombstones) {
+    const deleted = { route_lines: [], customers: [] };
+    for (const t of tombstones || []) {
+        if (t.model === 'rt.route.line') deleted.route_lines.push(t.ref_id);
+        else if (t.model === 'wh.customer') deleted.customers.push(t.ref_id);
+    }
+    return deleted;
+}
+
+function buildBootstrap({ serverTime, rules, routes, route_lines, customers, products, surveys }) {
+    return {
+        server_time: serverTime,
+        sync_token: maxUpdatedAt([routes, route_lines, customers, products, surveys], serverTime),
+        rules,
+        routes: (routes || []).map(shapeRoute),
+        route_lines: (route_lines || []).map(shapeRouteLine),
+        customers: (customers || []).map(shapeCustomer),
+        products: (products || []).map(shapeProduct),
+        surveys: (surveys || []).map(shapeSurvey),
+    };
+}
+
+function buildDelta({ serverTime, sinceToken, changed = {}, tombstones = [], approvals = [] }) {
+    const groups = [changed.routes, changed.route_lines, changed.customers, changed.products, changed.surveys];
+    let token = maxUpdatedAt(groups, serverTime);
+    // token không bao giờ lùi trước con trỏ cũ
+    if (sinceToken && moment(sinceToken).isValid() && moment(sinceToken).isAfter(moment(token))) {
+        token = moment(sinceToken).toISOString();
+    }
+    const out = {
+        server_time: serverTime,
+        sync_token: token,
+        changed: {
+            routes: (changed.routes || []).map(shapeRoute),
+            route_lines: (changed.route_lines || []).map(shapeRouteLine),
+            customers: (changed.customers || []).map(shapeCustomer),
+            products: (changed.products || []).map(shapeProduct),
+            surveys: (changed.surveys || []).map(shapeSurvey),
+        },
+        deleted: shapeDeleted(tombstones),
+        approvals: approvals || [],
+    };
+    if (changed.rules) out.changed.rules = changed.rules;
+    return out;
+}
+
+module.exports = {
+    maxUpdatedAt,
+    shapeRoute,
+    shapeRouteLine,
+    shapeCustomer,
+    shapeProduct,
+    shapeSurvey,
+    shapeDeleted,
+    buildBootstrap,
+    buildDelta,
+};

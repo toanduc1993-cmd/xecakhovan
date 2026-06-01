@@ -36,10 +36,11 @@ describe('E-BE-2 · cấu trúc model rt.*', () => {
         });
     }
 
-    it('module route khai báo đúng 12 model (rt.mobile thêm ở E-BE-3)', () => {
+    it('module route khai báo đủ 14 model (12 bảng + rt.tombstone + rt.mobile)', () => {
         const root = require('../');
-        assert.equal(root.models.length, 12);
-        assert.ok(!root.models.includes('rt.mobile'));
+        assert.equal(root.models.length, 14);
+        assert.ok(root.models.includes('rt.mobile'));
+        assert.ok(root.models.includes('rt.tombstone'));
     });
 });
 

@@ -32,5 +32,5 @@ Sau khi thêm vào config + chạy migration (E-BE-2), menu **"Quản lý tuyế
 |---|---|---|
 | E-BE-1 | Scaffold module + auth | ✅ |
 | E-BE-2 | Model `rt.*` (12) + migrations + settings | ✅ |
-| E-BE-3 | Sync API | ⏳ |
+| E-BE-3 | Sync API (`sync_bootstrap`, `sync_delta`) + `rt.mobile`, `rt.tombstone` | ✅ |
 | E-BE-4 | Mobile API vận hành | ⏳ |

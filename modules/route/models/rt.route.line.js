@@ -43,6 +43,28 @@ class RtRouteLine extends Model {
         }
         return this._write(args, options);
     }
+
+    /**
+     * Ghi tombstone (rt_tombstone) khi xoá để sync_delta trả deleted.route_lines (Contract §1.2).
+     * Lấy id + route trước khi xoá để con trỏ delta của App lọc theo tuyến của sale.
+     */
+    async remove(domains, options) {
+        let rows = [];
+        try {
+            rows = await this.search(domains, { fields: ['id', 'route'] });
+        } catch (e) {
+            rows = [];
+        }
+        const result = await super.remove(domains, options);
+        if (rows.length) {
+            const Tomb = this.db.getModel('rt.tombstone');
+            const at = new Date();
+            for (const r of rows) {
+                await Tomb.write({ model: 'rt.route.line', ref_id: r.id, route: r.route, at });
+            }
+        }
+        return result;
+    }
 }
 
 module.exports = RtRouteLine;

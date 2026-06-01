@@ -71,6 +71,13 @@ Lấy thay đổi kể từ `sync_token` (gọi định kỳ/khi có mạng).
                    { "kind": "customer_draft", "ref_id": 4, "status": 2, "reason": "Thiếu ĐKKD" } ] }
   ```
 > `approvals` để App cập nhật trạng thái duyệt các yêu cầu đã gửi.
+>
+> **Ghi chú hiện thực BE (E-BE-3, shape không đổi):**
+> - `sync_token` = ISO của `max(updated_at)` trên các record trả về; không lùi trước con trỏ cũ App gửi lên.
+> - `changed.route_lines` bao gồm cả dòng `active=false` (xoá mềm) → App ẩn/bỏ điểm đó.
+> - `deleted.route_lines` lấy từ nhật ký xoá cứng (`rt_tombstone`, ghi khi admin xoá dòng tuyến), lọc theo tuyến của sale. `deleted.customers` hiện để rỗng (KH master thuộc warehouse core, ngoài phạm vi GĐ1).
+> - `changed.rules` luôn kèm rules hiện hành (App có thể bỏ qua nếu không đổi).
+> - Toàn bộ dữ liệu lọc theo sale đang đăng nhập (qua `rt.route.assignment`).
 
 ---
 

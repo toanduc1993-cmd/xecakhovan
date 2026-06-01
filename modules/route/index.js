@@ -11,7 +11,7 @@ const { DEFAULT_SETTINGS } = require('./lib/settings');
  * - id: route · prefix web: /admin/route · namespace model: rt.*
  * - Khuôn mẫu: modules/btnet/ (index.js, auth.js, models/, views/).
  * - models[] được nạp bởi core/module.js (require modules/route/models/<name>).
- *   rt.mobile (model "service" không bảng) bổ sung ở E-BE-3.
+ *   rt.tombstone (nhật ký xoá) + rt.mobile (service không bảng) phục vụ sync (E-BE-3).
  */
 const root = {
     id: 'route',
@@ -33,6 +33,8 @@ const root = {
         'rt.survey',
         'rt.survey.answer',
         'rt.alert',
+        'rt.tombstone',
+        'rt.mobile',
     ],
 };
 
