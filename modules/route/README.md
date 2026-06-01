@@ -1,0 +1,36 @@
+# Module "Quản lý tuyến" (`route`) — DMS / Đi tuyến
+
+> Backend cho tính năng đi tuyến (DMS). Namespace model: `rt.*` · prefix web: `/admin/route`.
+> Kế hoạch chi tiết: [`docs/dms-plan/`](../../docs/dms-plan/).
+
+## Đăng ký module (BẮT BUỘC khi deploy)
+
+Module được nạp qua `app.config.modules` (file `config/<env>.js`, vd `config/dev.js` —
+**gitignore**, mỗi môi trường tự giữ). Thêm `'route'` vào mảng `modules`, đặt **trước**
+module frontend (`website/frontend`):
+
+```js
+modules: [ 'system', /* ... */, 'btnet', 'sale', 'warehouse', 'route', 'website/frontend' ]
+```
+
+> Phụ thuộc model ngoài: `route` tham chiếu `wh.customer`, `user`, `res.party`,
+> `sale.customer.group`, `product`, `bt.target`, `sale.promo`. Các module tương ứng
+> (`warehouse`, `system`, `sale`, `btnet`) phải được nạp trong cùng cấu hình.
+
+Sau khi thêm vào config + chạy migration (E-BE-2), menu **"Quản lý tuyến"** xuất hiện ở admin.
+
+## Lưu ý kỹ thuật
+
+- **Ngôn ngữ:** repo thuần JavaScript (CommonJS). Module này dùng `.js` theo khuôn
+  `modules/btnet/` (đã được Tech Lead miễn rule AI-R01 cho repo `lilog1-prod`).
+- **Goong API:** key/cấu hình Goong (eRouting + bản đồ giám sát) lấy theo **config chung
+  từ Admin** (`res.setting`), KHÔNG hardcode — áp dụng ở E-BE-6 / E-BE-8.
+
+## Trạng thái Epic
+
+| Epic | Nội dung | Trạng thái |
+|---|---|---|
+| E-BE-1 | Scaffold module + auth | ✅ |
+| E-BE-2 | Model `rt.*` + migrations + settings | ⏳ |
+| E-BE-3 | Sync API | ⏳ |
+| E-BE-4 | Mobile API vận hành | ⏳ |
