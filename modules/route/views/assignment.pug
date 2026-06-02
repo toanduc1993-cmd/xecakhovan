@@ -55,8 +55,11 @@ block main
           .modal-footer
             button.btn.btn-default(type='button', data-dismiss='modal') Đóng
             button.btn.btn-primary(type='button', @click="save") Lưu lại
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
 block script
   include /components/searchBox
+  script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
   script.
     var templateModel = { id: '', route: '', saleman: '', shift: '', from_date: '', to_date: '' };
