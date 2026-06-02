@@ -107,7 +107,7 @@ block script
           var code = prompt('Mã tuyến mới khi sao chép từ ' + item.code + ':');
           if (!code) return;
           var vm = this;
-          this.$http.post('/api/v1/rt.route/copy', [{ id: item.id, code: code }]).then(function(res){
+          this.$http.post('#{url("common-model-execute")}', { model: 'rt.route', method: 'copy', args: [{ id: item.id, code: code }] }).then(function(res){
             toastr.success('Đã sao chép'); vm._read();
           }, function(res){ toastr.error((res.body && res.body.message) || 'failed'); });
         },

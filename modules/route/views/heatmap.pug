@@ -29,8 +29,8 @@ block script
     }
     function loadHeat(){
       // Lấy điểm viếng thăm có toạ độ check-in → nguồn cho heatmap layer
-      Vue.http.post('/api/v1/rt.visit/search', [[['checkin_lat','<>', null]], { fields: ['checkin_lat','checkin_lng'], limit: 100 }]).then(function(res){
-        var rows = (res.body && res.body.data) || [];
+      Vue.http.post('#{url("common-model-execute")}', { model: 'rt.visit', method: 'search', args: [[['checkin_lat','<>', null]], { fields: ['checkin_lat','checkin_lng'], limit: 100 }] }).then(function(res){
+        var rows = (res.body && res.body.result) || [];
         var features = rows.filter(function(r){ return r.checkin_lat != null; }).map(function(r){
           return { type: 'Feature', geometry: { type: 'Point', coordinates: [r.checkin_lng, r.checkin_lat] } };
         });

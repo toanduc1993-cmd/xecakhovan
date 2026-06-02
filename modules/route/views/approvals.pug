@@ -59,7 +59,7 @@ block script
       methods: {
         act: function(model, method, item, ref){
           var vm = this;
-          this.$http.post('/api/v1/' + model + '/' + method, [{ id: item.id }]).then(function(res){
+          this.$http.post('#{url("common-model-execute")}', { model: model, method: method, args: [{ id: item.id }] }).then(function(res){
             toastr.success('Đã ' + (method === 'approve' ? 'duyệt' : 'xử lý'));
             vm.$refs[ref].read();
           }, function(res){ toastr.error((res.body && res.body.message) || 'failed'); });
@@ -68,7 +68,7 @@ block script
           var reason = prompt('Lý do từ chối:');
           if (reason === null) return;
           var vm = this;
-          this.$http.post('/api/v1/' + model + '/reject', [{ id: item.id, reason: reason }]).then(function(res){
+          this.$http.post('#{url("common-model-execute")}', { model: model, method: 'reject', args: [{ id: item.id, reason: reason }] }).then(function(res){
             toastr.success('Đã từ chối'); vm.$refs[ref].read();
           }, function(res){ toastr.error((res.body && res.body.message) || 'failed'); });
         }

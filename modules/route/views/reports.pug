@@ -57,8 +57,10 @@ block script
       methods: {
         load: function(type){
           var vm = this;
-          this.$http.post('/api/v1/rt.report/' + type, [this.filter]).then(function(res){
+          this.$http.post('#{url("common-model-execute")}', { model: 'rt.report', method: type, args: [this.filter] }).then(function(res){
             vm.$set(vm.rows, type, (res.body && res.body.result) || []);
+          }, function(res){
+            toastr.error((res.body && res.body.message) || ('Lỗi tải báo cáo ' + type));
           });
         },
         loadAll: function(){ var vm = this; this.tabs.forEach(function(t){ vm.load(t.key); }); }
