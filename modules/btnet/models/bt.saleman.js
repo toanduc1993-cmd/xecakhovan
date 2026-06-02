@@ -36,7 +36,52 @@ class BtnetSaleman extends Model {
             routes: auth.VIEW,
             create_customer: auth.CREATE_ORDER,
             kpi_report: auth.VIEW,
+            // R-BE-7 (D7) — chấm công ca: alias mỏng sang rt.attendance + timesheet ASM
+            attendance_check_in: auth.CREATE_ORDER,
+            attendance_check_out: auth.CREATE_ORDER,
+            attendance_leave: auth.CREATE_ORDER,
+            timesheet: auth.VIEW,
         }
+    }
+
+    // ---- R-BE-7: Chấm công ca (D7) — TÁI DÙNG rt.attendance, không viết lại ----
+
+    /** Instance rt.attendance kèm context (this.user) để check_in/out/leave hoạt động đúng. */
+    _attendance() {
+        return this.db.getModel('rt.attendance', this.context || { user: this.user });
+    }
+
+    /** Alias mỏng — App có thể gọi bt.saleman/attendance_check_in thay vì rt.attendance/check_in. */
+    async attendance_check_in(arg) { return this._attendance().check_in(arg); }
+    async attendance_check_out(arg) { return this._attendance().check_out(arg); }
+    async attendance_leave(arg) { return this._attendance().leave(arg); }
+
+    /**
+     * R-BE-7.3 — Báo cáo chấm công đơn giản cho ASM theo kỳ.
+     * body [{start_date, end_date, saleman_id?}] → [{saleman, shifts, total_worked_minutes, leave_days}].
+     * Mặc định self; admin/bt_manage xem 1 CVKD (saleman_id) hoặc toàn bộ (không truyền saleman_id).
+     */
+    async timesheet(arg) {
+        arg = arg || {};
+        const { aggregateAttendance } = require('../../route/lib/reports');
+        const start = arg.start_date ? moment(arg.start_date).startOf('day').toDate() : moment().startOf('month').toDate();
+        const end = arg.end_date ? moment(arg.end_date).endOf('day').toDate() : moment().endOf('month').toDate();
+        const isManager = (this.user.admin === true) || this._user_can(auth.MANAGE.id);
+
+        const domains = [['check_in_at', '>=', start], ['check_in_at', '<=', end]];
+        if (arg.saleman_id) {
+            if (Number(arg.saleman_id) !== Number(this.user.id) && !isManager) {
+                throw new Error('Không có quyền xem chấm công của CVKD khác');
+            }
+            domains.push(['saleman', '=', arg.saleman_id]);
+        } else if (!isManager) {
+            // CVKD thường chỉ xem của mình; ASM/admin không truyền → xem toàn bộ trong kỳ
+            domains.push(['saleman', '=', this.user.id]);
+        }
+
+        const Att = this.db.getModel('rt.attendance');
+        const rows = await Att.search(domains, { limit: 100000, orderBy: 'check_in_at ASC' });
+        return aggregateAttendance(rows);
     }
 
     /**
