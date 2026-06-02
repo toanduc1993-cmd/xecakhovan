@@ -18,6 +18,10 @@ class WhCustomer extends Model {
             route: {datatype: DATATYPES.INTEGER, relationship: {model: 'tp.route'}, label: 'Tuyến giao hàng'},
             birthday: {datatype: DATATYPES.DATE, label: 'Ngày sinh'},
             established_at: {datatype: DATATYPES.DATE, label: 'Ngày thành lập'},
+            // Pilot DMS realign — phân nhóm thành viên + truy vết người tạo (K4)
+            nhom_member: {datatype: "VARCHAR(5)", label: 'Nhóm thành viên'},
+            member_sub_type: {datatype: "VARCHAR(20)", label: 'Phân loại nhóm'},
+            created_by_saleman: {datatype: DATATYPES.INTEGER, label: 'CVKD tạo', relationship: {model: 'user'}},
         }, db);
         this._query_search_fields = ['code', 'name', 'contact_number'];
     }

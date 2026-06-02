@@ -21,6 +21,7 @@ var root = {
         'bt.product',
         'bt.saleman',
         'bt.saleman.checkin',
+        'bt.saleman.route',
         'bt.report.001',
         'bt.report.002',
         'bt.report.003',
@@ -37,6 +38,12 @@ root.install = async function(db){
         {id: 'bt.saleman.sale_price', name: 'Bảng giá mặc định BTNET Saleman', description: '', category: 'bt.saleman', module: 'btnet',datatype:'number', _value: '0'},
         {id: 'bt.saleman.shipping_carrier', name: 'Đơn vị vận chuyển mặc định BTNET Saleman', description: '', category: 'bt.saleman', module: 'btnet',datatype:'number', _value: '0'},
         {id: 'bt.saleman.customer_group', name: 'Nhóm khách hàng BTNET Saleman', description: '', category: 'bt.saleman', module: 'btnet',datatype:'number', _value: '155'},
+        // Pilot DMS realign — tier KH (doanh số TB tháng trong cửa sổ ngày) + target KPI K1/K4
+        {id: 'bt.saleman.tier_window_days', name: 'Cửa sổ tính tier (ngày)', description: 'Số ngày gần nhất để tính doanh số → tier', category: 'bt.saleman', module: 'btnet', datatype: 'number', _value: '90'},
+        {id: 'bt.saleman.tier_a_monthly', name: 'Ngưỡng tier A (VND/tháng)', description: 'Doanh số TB tháng ≥ giá trị này → tier A', category: 'bt.saleman', module: 'btnet', datatype: 'number', _value: '5000000'},
+        {id: 'bt.saleman.tier_b_monthly', name: 'Ngưỡng tier B (VND/tháng)', description: 'Doanh số TB tháng ≥ giá trị này → tier B (còn lại C)', category: 'bt.saleman', module: 'btnet', datatype: 'number', _value: '1000000'},
+        {id: 'bt.saleman.kpi_k1_target', name: 'Target K1 — doanh số tháng (VND)', description: 'Mục tiêu doanh số tháng cho mỗi CVKD (KPI K1)', category: 'bt.saleman', module: 'btnet', datatype: 'number', _value: '14000000000'},
+        {id: 'bt.saleman.kpi_k4_target', name: 'Target K4 — thành viên mới', description: 'Mục tiêu số KH mới/tháng cho mỗi CVKD (KPI K4)', category: 'bt.saleman', module: 'btnet', datatype: 'number', _value: '15'},
     ]
     for(let setting of settings){
         await Setting.write(setting, {write_only: true});

@@ -3,6 +3,7 @@ const {DATATYPES, Model} = core.models;
 const utils = core.utils;
 const moment = require('moment');
 const { haversineMeters } = require('../../route/lib/geo');
+const { dowOf, dowLabel, classifyTier } = require('../lib/pilot');
 
 const auth = require('../auth');
 const required = true;
@@ -31,7 +32,202 @@ class BtnetSaleman extends Model {
             // Pilot DMS (realign)
             checkin: auth.CREATE_ORDER,
             checkin_history: auth.VIEW,
+            today_route: auth.VIEW,
+            routes: auth.VIEW,
+            create_customer: auth.CREATE_ORDER,
         }
+    }
+
+    // ---- Pilot helpers (R-BE-2/4) ----
+
+    async _tier_config() {
+        const Setting = this.db.getModel('res.setting');
+        return {
+            window_days: await Setting.readInt('bt.saleman.tier_window_days', 90),
+            a: await Setting.readInt('bt.saleman.tier_a_monthly', 5000000),
+            b: await Setting.readInt('bt.saleman.tier_b_monthly', 1000000),
+        };
+    }
+
+    /** Map {customer_id → tier} từ doanh số của CVKD này tới KH trong cửa sổ ngày. */
+    async _tier_map(customerIds) {
+        const map = {};
+        if (!customerIds.length) return map;
+        const cfg = await this._tier_config();
+        const rev = {};
+        try {
+            const Order = this.db.getModel('sale.order');
+            const since = moment().subtract(cfg.window_days, 'days').toDate();
+            const rows = await Order.search([
+                ['created_by', '=', this.user.username],
+                ['customer', 'IN', customerIds],
+                ['created_at', '>=', since],
+                ['status', '<>', Order.STATUS.CANCELED],
+                ['status', '>=', Order.STATUS.CONFIRMED],
+            ], {
+                fields: [{ col: 'customer', as: 'customer' }, { col: 'total_cost', func: 'SUM', as: 'revenue' }],
+                groupby: 'customer', orderBy: [],
+            });
+            for (const r of rows) rev[r.customer] = Number(r.revenue) || 0;
+        } catch (e) {
+            this.log.warn({ err: e.message }, 'tier_map order query fail → default C');
+        }
+        for (const id of customerIds) map[id] = classifyTier(rev[id] || 0, cfg.window_days, cfg.a, cfg.b);
+        return map;
+    }
+
+    async _customers_map(customerIds) {
+        const map = {};
+        if (!customerIds.length) return map;
+        const Customer = this.db.getModel('wh.customer');
+        const rows = await Customer.search([['id', 'IN', customerIds]], { includes: ['address'], fields: ['*', 'address.lat', 'address.lng'] });
+        for (const c of rows) map[c.id] = c;
+        return map;
+    }
+
+    /** Map {customer_id → {date,value}} đơn gần nhất của CVKD tới KH. */
+    async _last_order_map(customerIds) {
+        const map = {};
+        if (!customerIds.length) return map;
+        try {
+            const Order = this.db.getModel('sale.order');
+            const rows = await Order.search([
+                ['created_by', '=', this.user.username],
+                ['customer', 'IN', customerIds],
+                ['status', '<>', Order.STATUS.CANCELED],
+            ], { fields: ['customer', 'total_cost', 'created_at'], orderBy: 'created_at DESC' });
+            for (const o of rows) {
+                if (!map[o.customer]) map[o.customer] = { date: o.created_at, value: Number(o.total_cost) || 0 };
+            }
+        } catch (e) {
+            this.log.warn({ err: e.message }, 'last_order_map fail');
+        }
+        return map;
+    }
+
+    async _orders_today_set(customerIds, date) {
+        const set = new Set();
+        if (!customerIds.length) return set;
+        try {
+            const Order = this.db.getModel('sale.order');
+            const start = moment(date).startOf('day').toDate();
+            const end = moment(date).endOf('day').toDate();
+            const rows = await Order.search([
+                ['created_by', '=', this.user.username],
+                ['customer', 'IN', customerIds],
+                ['created_at', '>=', start], ['created_at', '<=', end],
+                ['status', '<>', Order.STATUS.CANCELED],
+            ], { fields: ['customer'] });
+            for (const o of rows) set.add(o.customer);
+        } catch (e) {
+            this.log.warn({ err: e.message }, 'orders_today_set fail');
+        }
+        return set;
+    }
+
+    async _checkins_today_set(customerIds, date) {
+        const set = new Set();
+        if (!customerIds.length) return set;
+        const Checkin = this.db.getModel('bt.saleman.checkin');
+        const start = moment(date).startOf('day').toDate();
+        const end = moment(date).endOf('day').toDate();
+        const rows = await Checkin.search([
+            ['saleman_id', '=', this.user.id],
+            ['customer_id', 'IN', customerIds],
+            ['checkin_at', '>=', start], ['checkin_at', '<=', end],
+        ], { fields: ['customer_id'] });
+        for (const r of rows) set.add(r.customer_id);
+        return set;
+    }
+
+    /**
+     * R-BE-2 (F2) — Danh sách KH cần thăm hôm nay theo tuyến. body [{date?}]
+     */
+    async today_route(arg) {
+        arg = arg || {};
+        const date = arg.date ? moment(arg.date) : moment();
+        const dow = dowOf(date);
+        const Route = this.db.getModel('bt.saleman.route');
+        const lines = await Route.search([['saleman_id', '=', this.user.id], ['day_of_week', '=', dow]], { orderBy: 'sequence ASC' });
+        const custIds = [...new Set(lines.map((l) => l.customer_id))];
+
+        const [custMap, tierMap, lastMap, orderSet, checkinSet] = await Promise.all([
+            this._customers_map(custIds),
+            this._tier_map(custIds),
+            this._last_order_map(custIds),
+            this._orders_today_set(custIds, date),
+            this._checkins_today_set(custIds, date),
+        ]);
+
+        const customers = lines.map((l) => {
+            const c = custMap[l.customer_id] || {};
+            const last = lastMap[l.customer_id];
+            return {
+                id: l.customer_id,
+                name: c.name,
+                code: c.code,
+                address_raw: c.address_raw || '',
+                contact_number: c.contact_number || null,
+                lat: (c.address_lat != null) ? c.address_lat : null,
+                lng: (c.address_lng != null) ? c.address_lng : null,
+                tier: tierMap[l.customer_id] || 'C',
+                last_order_date: last ? last.date : null,
+                last_order_value: last ? last.value : 0,
+                checkin_today: checkinSet.has(l.customer_id),
+                order_today: orderSet.has(l.customer_id),
+                sequence: l.sequence,
+            };
+        });
+
+        return {
+            route_name: `${this.user.name || 'CVKD'} - ${dowLabel(dow)}`,
+            day_of_week: dow,
+            customers,
+            total: customers.length,
+            visited: customers.filter((c) => c.checkin_today).length,
+        };
+    }
+
+    /**
+     * R-BE-2 (F2) — List tuyến T2–T7/CN của CVKD + số KH mỗi ngày. body [{}]
+     */
+    async routes() {
+        const Route = this.db.getModel('bt.saleman.route');
+        const rows = await Route.search([['saleman_id', '=', this.user.id]], {
+            fields: [{ col: 'day_of_week', as: 'day_of_week' }, { col: 'id', func: 'COUNT', as: 'customer_count' }],
+            groupby: 'day_of_week', orderBy: 'day_of_week ASC',
+        });
+        return rows.map((r) => ({
+            id: `${this.user.id}-${r.day_of_week}`,
+            name: dowLabel(r.day_of_week),
+            day_of_week: r.day_of_week,
+            customer_count: parseInt(r.customer_count) || 0,
+        }));
+    }
+
+    /**
+     * R-BE-4 (F4) — Tạo KH mới TRỰC TIẾP (không duyệt), gán nhóm N1–N4, set created_by_saleman (K4).
+     * body { name, contact_number, address_raw, nhom_member, member_sub_type, notes } → { id, code, name }
+     */
+    async create_customer(arg) {
+        arg = arg || {};
+        if (!arg.name) throw new Error('Thiếu tên cửa hàng');
+        if (!arg.contact_number) throw new Error('Thiếu số điện thoại');
+        const Customer = this.db.getModel('wh.customer');
+        const phone = String(arg.contact_number).trim();
+        const dup = await Customer.first([['contact_number', '=', phone]]);
+        if (dup) throw new Error(`Số điện thoại đã tồn tại ở KH: ${dup.code} - ${dup.name}`);
+        const rec = await Customer.write({
+            name: arg.name,
+            contact_number: phone,
+            address_raw: arg.address_raw,
+            notes: arg.notes || null,
+            nhom_member: arg.nhom_member || null,
+            member_sub_type: arg.member_sub_type || null,
+            created_by_saleman: this.user.id,
+        });
+        const full = rec.code ? rec : await Customer.findById(rec.id);
+        return { id: full.id, code: full.code, name: full.name };
     }
 
     /**
@@ -326,6 +522,11 @@ class BtnetSaleman extends Model {
                 fields: ['*', 'customer_group.name']
             });
             cust.groups = g.map(gg => gg.customer_group_name);
+        }
+        // Pilot R-BE-4.3 — gắn tier A/B/C (nhom_member/member_sub_type đã có sẵn trong field model)
+        const tierMap = await this._tier_map(customers.map(c => c.id));
+        for(let cust of customers){
+            cust.tier = tierMap[cust.id] || 'C';
         }
         return customers;
     }
