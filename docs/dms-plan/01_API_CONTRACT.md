@@ -45,7 +45,10 @@ Tải gói dữ liệu đầy đủ về máy lần đầu (sau đăng nhập).
     "rules": { "checkin_radius_m": 100, "allow_offline_order": true,
                "required_steps": ["checkin","stock_check","display_photo","checkout"],
                "min_minutes_at_point": 3, "max_minutes_at_point": 30,
-               "offroute_order_policy": "deny", "offroute_need_approval": true },
+               "offroute_order_policy": "deny", "offroute_need_approval": true,
+               "goong_enabled": true,
+               "goong_maptiles_key": "<KEY_MAPTILES_GOONG>",
+               "goong_style_url": "https://tiles.goong.io/assets/goong_map_web.json?api_key=<KEY_MAPTILES_GOONG>" },
     "routes": [ { "id": 12, "code": "T-HN-01", "name": "Tuyến Cầu Giấy", "area": "Hà Nội" } ],
     "route_lines": [ { "id": 101, "route": 12, "customer": 115, "freq": "F4",
                        "weekdays": [2,4], "sequence": 1 } ],
@@ -57,6 +60,7 @@ Tải gói dữ liệu đầy đủ về máy lần đầu (sau đăng nhập).
     "surveys": [ { "id": 3, "name": "Khảo sát trưng bày", "fields": [ ... ] } ]
   }
   ```
+> **Bản đồ Goong (D6):** `rules.goong_maptiles_key` là **Maptiles key** (render tile phía client — KHÔNG phải REST `api_key`), lấy từ Cấu hình Admin (`goong.maptiles_key`). `goong_style_url` tuỳ chọn (App tự dựng được nếu thiếu). Field này có ở **cả `sync_bootstrap` và `sync_delta`** (trong `changed.rules`) để đổi key không cần đăng nhập lại. Đặt trong `rules` (App đọc cả top-level lẫn `rules`).
 
 ### 1.2. `rt.mobile/sync_delta`
 Lấy thay đổi kể từ `sync_token` (gọi định kỳ/khi có mạng).

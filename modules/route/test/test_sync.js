@@ -72,7 +72,7 @@ const RtMobile = require('../models/rt.mobile');
 function makeMobile(fixtures) {
     const logger = { info() {}, debug() {}, warn() {}, error() {} };
     const models = {
-        'res.setting': { search: async () => fixtures.settings || [] },
+        'res.setting': { search: async () => fixtures.settings || [], readStr: async (id) => (id === 'goong.maptiles_key' ? 'MAPTILES_TEST' : id === 'goong.enabled' ? 'true' : null) },
         'rt.route.assignment': { search: async () => fixtures.assignments || [] },
         'rt.route': { search: async () => fixtures.routes || [] },
         'rt.route.line': { search: async () => fixtures.lines || [] },
@@ -122,6 +122,8 @@ describe('E-BE-3 · rt.mobile.sync_bootstrap (mock db)', () => {
         assert.equal(r.customers[0].lat, 21.03);
         assert.equal(r.products[0].units.length, 1);
         assert.equal(r.surveys[0].id, 3);
+        assert.equal(r.rules.goong_maptiles_key, 'MAPTILES_TEST');
+        assert.ok(r.rules.goong_style_url.indexOf('MAPTILES_TEST') >= 0);
     });
 });
 

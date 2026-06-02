@@ -196,7 +196,27 @@ class RtMobile extends Model {
         const rows = await Setting.search([['category', '=', 'route']]);
         const raw = {};
         for (const s of rows) raw[s.id] = s._value;
-        return buildRules(raw);
+        const rules = buildRules(raw);
+        // Goong Maptiles cho App render bản đồ (D6) — đổi key không cần đăng nhập lại.
+        // Dùng MAPTILES key (render tile client), KHÔNG phải REST api_key. Lấy từ Cấu hình Admin chung.
+        Object.assign(rules, await this._goong());
+        return rules;
+    }
+
+    /** Cấu hình bản đồ Goong cho client (maptiles key + style url). */
+    async _goong() {
+        try {
+            const Setting = this.db.getModel('res.setting');
+            let key = await Setting.readStr('goong.maptiles_key');
+            if (!key || key === '-') key = '';
+            const enabled = (await Setting.readStr('goong.enabled')) === 'true';
+            const out = { goong_enabled: enabled, goong_maptiles_key: key };
+            if (key) out.goong_style_url = `https://tiles.goong.io/assets/goong_map_web.json?api_key=${key}`;
+            return out;
+        } catch (e) {
+            if (this.log) this.log.warn({ err: e.message }, 'goong config read fail');
+            return { goong_enabled: false, goong_maptiles_key: '' };
+        }
     }
 
     /** Danh sách id tuyến mà sale đang đăng nhập được phân công. */
