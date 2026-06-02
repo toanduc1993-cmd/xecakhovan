@@ -1,6 +1,8 @@
 const core = require('template-core');
 const {DATATYPES, Model} = core.models;
 const utils = core.utils;
+const moment = require('moment');
+const { haversineMeters } = require('../../route/lib/geo');
 
 const auth = require('../auth');
 const required = true;
@@ -26,7 +28,73 @@ class BtnetSaleman extends Model {
             customers: auth.VIEW,
             report: auth.VIEW,
             read_order: auth.VIEW,
+            // Pilot DMS (realign)
+            checkin: auth.CREATE_ORDER,
+            checkin_history: auth.VIEW,
         }
+    }
+
+    /**
+     * R-BE-1 (F1) — Check-in GPS khi thăm KH. Idempotent theo client_uuid.
+     * body { customer_id, lat, lng, accuracy, checkin_type, note, timestamp, client_uuid }
+     * → { id, customer_id, distance_m, checkin_at }. checkin_type: customer | vnpost_xa.
+     */
+    async checkin(arg) {
+        arg = arg || {};
+        if (!arg.customer_id) throw new Error('Thiếu customer_id');
+        if (arg.lat == null || arg.lng == null) throw new Error('Thiếu toạ độ GPS');
+        const Checkin = this.db.getModel('bt.saleman.checkin');
+        if (arg.client_uuid) {
+            const existed = await Checkin.first([['client_uuid', '=', arg.client_uuid]]);
+            if (existed) {
+                return { id: existed.id, customer_id: existed.customer_id, distance_m: existed.distance_m, checkin_at: existed.checkin_at };
+            }
+        }
+        const checkin_type = arg.checkin_type === 'vnpost_xa' ? 'vnpost_xa' : 'customer';
+        const distance_m = await this._checkin_distance(arg.customer_id, arg.lat, arg.lng);
+        const at = arg.timestamp ? moment(arg.timestamp).toDate() : new Date();
+        const rec = await Checkin.write({
+            saleman_id: this.user.id,
+            customer_id: arg.customer_id,
+            lat: arg.lat,
+            lng: arg.lng,
+            accuracy_m: arg.accuracy,
+            distance_m,
+            checkin_type,
+            note: arg.note || null,
+            client_uuid: arg.client_uuid || null,
+            checkin_at: at,
+            synced_at: new Date(),
+        });
+        return { id: rec.id, customer_id: arg.customer_id, distance_m, checkin_at: moment(at).toISOString() };
+    }
+
+    /** Khoảng cách haversine GPS gửi ↔ toạ độ KH (res_address). Lỗi → null (không chặn check-in). */
+    async _checkin_distance(customerId, lat, lng) {
+        try {
+            const Customer = this.db.getModel('wh.customer');
+            const rows = await Customer.search([['id', '=', customerId]], { includes: ['address'], fields: ['*', 'address.lat', 'address.lng'] });
+            const c = rows[0];
+            if (!c) return null;
+            const clat = (c.address_lat != null) ? c.address_lat : (c.lat != null ? c.lat : null);
+            const clng = (c.address_lng != null) ? c.address_lng : (c.lng != null ? c.lng : null);
+            return haversineMeters(lat, lng, clat, clng);
+        } catch (e) {
+            this.log.warn({ err: e.message }, 'checkin distance fail');
+            return null;
+        }
+    }
+
+    /**
+     * R-BE-1 — Lịch sử check-in gần nhất (CustomerDetailScreen). body [{customer_id, limit:5}]
+     */
+    async checkin_history(arg) {
+        arg = arg || {};
+        const Checkin = this.db.getModel('bt.saleman.checkin');
+        const limit = (arg.limit && arg.limit > 0) ? Math.min(arg.limit, 50) : 5;
+        const domains = [['saleman_id', '=', this.user.id]];
+        if (arg.customer_id) domains.push(['customer_id', '=', arg.customer_id]);
+        return Checkin.search(domains, { orderBy: 'checkin_at DESC', limit });
     }
 
     async report(ds){
