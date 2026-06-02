@@ -137,6 +137,7 @@ const xlsxUpload = multer({ dest: '/tmp/route-xlsx' });
 rt.get('rt-route', '/', get({ folder: '.', file: 'route-list', auth: [p.VIEW] }));
 rt.get('rt-line', '/lines', get({ folder: '.', file: 'route-line', auth: [p.VIEW] }));
 rt.get('rt-assignment', '/assignments', get({ folder: '.', file: 'assignment', auth: [p.VIEW] }));
+rt.get('rt-attendance', '/attendance', get({ folder: '.', file: 'attendance', auth: [p.VIEW] }));
 rt.get('rt-audit', '/audit', controller.audit);
 rt.get('rt-approvals', '/approvals', get({ folder: '.', file: 'approvals', auth: [p.APPROVE] }));
 rt.get('rt-monitor', '/monitor', controller.monitor);
@@ -151,6 +152,7 @@ nav.register([
     { parent: 'root', id: 'rt-route', url: 'rt-route', text: 'Tuyến viếng thăm', p: p.VIEW },
     { parent: 'root', id: 'rt-line', url: 'rt-line', text: 'Điểm bán trong tuyến', p: p.VIEW },
     { parent: 'root', id: 'rt-assignment', url: 'rt-assignment', text: 'Phân công nhân sự', p: p.VIEW },
+    { parent: 'root', id: 'rt-attendance', url: 'rt-attendance', text: 'Chấm công', p: p.VIEW },
     { parent: 'root', id: 'rt-audit', url: 'rt-audit', text: 'Lịch sử thay đổi', p: p.VIEW },
     { parent: 'root', id: 'rt-approvals', url: 'rt-approvals', text: 'Phê duyệt', p: p.APPROVE },
     { parent: 'root', id: 'rt-monitor', url: 'rt-monitor', text: 'Giám sát real-time', p: p.MONITOR },

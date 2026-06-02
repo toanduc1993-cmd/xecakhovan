@@ -1,6 +1,7 @@
 const core = require('template-core');
 const { DATATYPES, Model } = core.models;
 const auth = require('../auth');
+const moment = require('moment');
 const { computeWorkedMinutes } = require('../lib/time');
 const required = true;
 
@@ -22,6 +23,7 @@ class RtAttendance extends Model {
             check_out_at: { datatype: DATATYPES.TIMESTAMPTZ, label: 'Giờ ra' },
             check_out_lat: { datatype: DATATYPES.FLOAT, label: 'Lat ra' },
             check_out_lng: { datatype: DATATYPES.FLOAT, label: 'Lng ra' },
+            check_out_photo: { datatype: DATATYPES.STRING, label: 'Selfie ra' },
             worked_minutes: { datatype: DATATYPES.INTEGER, label: 'Phút làm việc' },
             leave_type: { datatype: DATATYPES.SHORT_STRING, label: 'Loại nghỉ' },
             leave_from: { datatype: DATATYPES.TIMESTAMPTZ, label: 'Nghỉ từ' },
@@ -42,7 +44,26 @@ class RtAttendance extends Model {
             check_in: auth.MOBILE,
             check_out: auth.MOBILE,
             leave: auth.MOBILE,
+            detail: auth.VIEW,
         };
+    }
+
+    /**
+     * R-BE-7.3 — Chi tiết chấm công (cho màn Web Admin). Trả từng lượt + tên CVKD + ảnh selfie.
+     * arg { from, to, saleman? }. Mặc định tháng hiện tại.
+     */
+    async detail(arg) {
+        arg = arg || {};
+        const start = arg.from ? moment(arg.from).startOf('day').toDate() : moment().startOf('month').toDate();
+        const end = arg.to ? moment(arg.to).endOf('day').toDate() : moment().endOf('day').toDate();
+        const domains = [['check_in_at', '>=', start], ['check_in_at', '<=', end]];
+        if (arg.saleman) domains.push(['saleman', '=', arg.saleman]);
+        return this.search(domains, {
+            includes: ['saleman'],
+            fields: ['*', 'saleman.name'],
+            orderBy: 'check_in_at DESC',
+            limit: 1000,
+        });
     }
 
     /** Tìm bản ghi theo client_uuid (idempotency). */
@@ -96,6 +117,7 @@ class RtAttendance extends Model {
             check_out_at: at,
             check_out_lat: arg.lat,
             check_out_lng: arg.lng,
+            check_out_photo: arg.photo_id,
             worked_minutes: worked,
         });
         return { id: rec.id, shift_open: false, worked_minutes: worked };
