@@ -10,7 +10,7 @@
     "setup": "node scripts/setup.js",
     "test": "node --test modules/**/test/test_*.js",
     "test:coverage": "node --test --experimental-test-coverage --test-coverage-include='modules/**/*.js' --test-coverage-exclude='modules/**/test/**' --test-coverage-exclude='modules/**/views/**' --test-coverage-lines=80 --test-coverage-branches=70 --test-coverage-functions=80 modules/**/test/test_*.js",
-    "lint": "eslint modules/api/ modules/loyalty/lib/ modules/loyalty/test/ modules/warehouse/lib/ modules/warehouse/test/ modules/sale/lib/ modules/sale/test/ modules/system/test/ modules/route/ core/lib/ services/",
+    "lint": "eslint modules/api/ modules/loyalty/lib/ modules/loyalty/test/ modules/warehouse/lib/ modules/warehouse/test/ modules/sale/lib/ modules/sale/test/ modules/system/test/ modules/route/ modules/btnet/lib/ modules/btnet/test/ modules/btnet/scripts/ core/lib/ services/",
     "migrate": "node-pg-migrate up",
     "migrate:create": "node-pg-migrate create"
   },
