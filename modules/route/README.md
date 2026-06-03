@@ -1,4 +1,4 @@
-# Module "Quản lý tuyến" (`route`) — DMS / Đi tuyến
+# Module "Quản lý đi tuyến" (`route`) — DMS / Đi tuyến
 
 > Backend cho tính năng đi tuyến (DMS). Namespace model: `rt.*` · prefix web: `/admin/route`.
 > Kế hoạch chi tiết: [`docs/dms-plan/`](../../docs/dms-plan/).
@@ -17,7 +17,7 @@ modules: [ 'system', /* ... */, 'btnet', 'sale', 'warehouse', 'route', 'website/
 > `sale.customer.group`, `product`, `bt.target`, `sale.promo`. Các module tương ứng
 > (`warehouse`, `system`, `sale`, `btnet`) phải được nạp trong cùng cấu hình.
 
-Sau khi thêm vào config + chạy migration (E-BE-2), menu **"Quản lý tuyến"** xuất hiện ở admin.
+Sau khi thêm vào config + chạy migration (E-BE-2), menu **"Quản lý đi tuyến"** xuất hiện ở admin.
 
 ## Lưu ý kỹ thuật
 

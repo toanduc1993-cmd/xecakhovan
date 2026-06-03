@@ -20,6 +20,8 @@ class BtSalemanCheckin extends Model {
             distance_m: { datatype: DATATYPES.FLOAT, label: 'Khoảng cách tới KH (m)' },
             checkin_type: { datatype: DATATYPES.SHORT_STRING, required, default: "'customer'", label: 'Loại check-in' },
             note: { datatype: DATATYPES.TEXT, label: 'Ghi chú' },
+            photo_id: { datatype: DATATYPES.STRING, label: 'Ảnh check-in (file_id)' },
+            photo_taken_at: { datatype: DATATYPES.TIMESTAMPTZ, label: 'Thời điểm chụp ảnh' },
             client_uuid: { datatype: DATATYPES.STRING, unique: true, label: 'Client UUID' },
             checkin_at: { datatype: DATATYPES.TIMESTAMPTZ, label: 'Giờ check-in' },
             synced_at: { datatype: DATATYPES.TIMESTAMPTZ, label: 'Giờ đồng bộ' },

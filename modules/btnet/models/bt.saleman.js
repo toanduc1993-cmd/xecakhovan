@@ -391,8 +391,10 @@ class BtnetSaleman extends Model {
 
     /**
      * R-BE-1 (F1) — Check-in GPS khi thăm KH. Idempotent theo client_uuid.
-     * body { customer_id, lat, lng, accuracy, checkin_type, note, timestamp, client_uuid }
+     * body { customer_id, lat, lng, accuracy, checkin_type, note, timestamp, client_uuid,
+     *        photo_id (BẮT BUỘC theo D9), photo_taken_at }
      * → { id, customer_id, distance_m, checkin_at }. checkin_type: customer | vnpost_xa.
+     * (D9) Bắt buộc ảnh mới: từ chối nếu thiếu photo_id, hoặc ảnh quá cũ (chống ảnh chụp sẵn).
      */
     async checkin(arg) {
         arg = arg || {};
@@ -405,9 +407,21 @@ class BtnetSaleman extends Model {
                 return { id: existed.id, customer_id: existed.customer_id, distance_m: existed.distance_m, checkin_at: existed.checkin_at };
             }
         }
+        const at = arg.timestamp ? moment(arg.timestamp).toDate() : new Date();
+
+        // (D9) Bắt buộc ảnh mới chụp tại điểm bán
+        const photoCfg = await this._checkin_photo_config();
+        if (photoCfg.required) {
+            if (!arg.photo_id) throw new Error('Bắt buộc chụp ảnh điểm bán khi check-in');
+            if (!arg.photo_taken_at) throw new Error('Thiếu thời điểm chụp ảnh (photo_taken_at)');
+            const ageSec = Math.abs(moment(at).diff(moment(arg.photo_taken_at), 'seconds'));
+            if (ageSec > photoCfg.maxAgeSec) {
+                throw new Error(`Ảnh quá cũ (${ageSec}s > ${photoCfg.maxAgeSec}s) — phải chụp mới khi check-in`);
+            }
+        }
+
         const checkin_type = arg.checkin_type === 'vnpost_xa' ? 'vnpost_xa' : 'customer';
         const distance_m = await this._checkin_distance(arg.customer_id, arg.lat, arg.lng);
-        const at = arg.timestamp ? moment(arg.timestamp).toDate() : new Date();
         const rec = await Checkin.write({
             saleman_id: this.user.id,
             customer_id: arg.customer_id,
@@ -417,11 +431,26 @@ class BtnetSaleman extends Model {
             distance_m,
             checkin_type,
             note: arg.note || null,
+            photo_id: arg.photo_id || null,
+            photo_taken_at: arg.photo_taken_at || null,
             client_uuid: arg.client_uuid || null,
             checkin_at: at,
             synced_at: new Date(),
         });
         return { id: rec.id, customer_id: arg.customer_id, distance_m, checkin_at: moment(at).toISOString() };
+    }
+
+    /** (D9) Cấu hình ảnh check-in: bắt buộc? tuổi ảnh tối đa? — đọc route.* settings (default: bắt buộc, 180s). */
+    async _checkin_photo_config() {
+        try {
+            const Setting = this.db.getModel('res.setting');
+            const reqStr = await Setting.readStr('route.checkin_photo_required');
+            const required = (reqStr == null) ? true : (reqStr === 'true' || reqStr === '1');
+            const maxAgeSec = await Setting.readInt('route.checkin_photo_max_age_sec', 180);
+            return { required, maxAgeSec: maxAgeSec || 180 };
+        } catch (e) {
+            return { required: true, maxAgeSec: 180 };
+        }
     }
 
     /** Khoảng cách haversine GPS gửi ↔ toạ độ KH (res_address). Lỗi → null (không chặn check-in). */

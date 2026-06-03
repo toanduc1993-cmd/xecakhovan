@@ -46,6 +46,7 @@ Tải gói dữ liệu đầy đủ về máy lần đầu (sau đăng nhập).
                "required_steps": ["checkin","stock_check","display_photo","checkout"],
                "min_minutes_at_point": 3, "max_minutes_at_point": 30,
                "offroute_order_policy": "deny", "offroute_need_approval": true,
+               "checkin_photo_required": true, "checkin_photo_max_age_sec": 180, "checkin_camera_only": true,
                "goong_enabled": true,
                "goong_maptiles_key": "<KEY_MAPTILES_GOONG>",
                "goong_style_url": "https://tiles.goong.io/assets/goong_map_web.json?api_key=<KEY_MAPTILES_GOONG>" },

@@ -8,7 +8,7 @@ describe('E-BE-1 · module route scaffold', () => {
     it('manifest có đúng id/prefix/name/startpage', () => {
         assert.equal(root.id, 'route');
         assert.equal(root.prefix, '/admin/route');
-        assert.equal(root.name, 'Quản lý tuyến');
+        assert.equal(root.name, 'Quản lý đi tuyến');
         assert.equal(root.startpage, 'rt-route');
     });
 

@@ -9,7 +9,7 @@ const { DEFAULT_SETTINGS } = require('./lib/settings');
 const { MAX_BYTES } = require('./lib/upload');
 
 /**
- * Module "Quản lý tuyến" (DMS — đi tuyến).
+ * Module "Quản lý đi tuyến" (DMS — đi tuyến).
  *
  * - id: route · prefix web: /admin/route · namespace model: rt.*
  * - Khuôn mẫu: modules/btnet/ (index.js, auth.js, models/, views/).
@@ -19,7 +19,7 @@ const { MAX_BYTES } = require('./lib/upload');
 const root = {
     id: 'route',
     prefix: '/admin/route',
-    name: 'Quản lý tuyến',
+    name: 'Quản lý đi tuyến',
     permissions: p,
     startpage: 'rt-route',
     router: core.Router(),

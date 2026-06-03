@@ -54,8 +54,8 @@ describe('E-BE-2 · lib/validators', () => {
 });
 
 describe('E-BE-2 · lib/settings', () => {
-    it('có đủ 7 setting, id prefix route.', () => {
-        assert.equal(DEFAULT_SETTINGS.length, 7);
+    it('có đủ 10 setting, id prefix route.', () => {
+        assert.equal(DEFAULT_SETTINGS.length, 10);
         for (const s of DEFAULT_SETTINGS) assert.match(s.id, /^route\./);
     });
     it('buildRules default khớp Contract §1.1', () => {

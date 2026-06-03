@@ -10,6 +10,10 @@ const DEFAULT_SETTINGS = [
     { id: 'route.max_minutes_at_point', name: 'Thời gian tối đa tại điểm (phút)', datatype: 'number', _value: '30' },
     { id: 'route.offroute_order_policy', name: 'Chính sách đặt đơn ngoại tuyến (allow/deny)', datatype: 'string', _value: 'deny' },
     { id: 'route.offroute_need_approval', name: 'Đi ngoại tuyến cần duyệt', datatype: 'boolean', _value: 'true' },
+    // D9 — check-in điểm bán bắt buộc ảnh mới (chống ảnh chụp sẵn/chọn thư viện)
+    { id: 'route.checkin_photo_required', name: 'Check-in điểm bán bắt buộc ảnh', datatype: 'boolean', _value: 'true' },
+    { id: 'route.checkin_photo_max_age_sec', name: 'Ảnh check-in tối đa cũ (giây)', datatype: 'number', _value: '180' },
+    { id: 'route.checkin_camera_only', name: 'Chỉ cho chụp ảnh bằng camera (cờ App)', datatype: 'boolean', _value: 'true' },
 ];
 
 function parseBool(v) {
@@ -46,6 +50,9 @@ function buildRules(raw = {}) {
         max_minutes_at_point: parseInt(get('route.max_minutes_at_point'), 10),
         offroute_order_policy: String(get('route.offroute_order_policy') || 'deny'),
         offroute_need_approval: parseBool(get('route.offroute_need_approval')),
+        checkin_photo_required: parseBool(get('route.checkin_photo_required')),
+        checkin_photo_max_age_sec: parseInt(get('route.checkin_photo_max_age_sec'), 10),
+        checkin_camera_only: parseBool(get('route.checkin_camera_only')),
     };
 }
 
