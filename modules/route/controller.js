@@ -129,4 +129,51 @@ ctrl.audit = async function (req, res, next) {
     }
 };
 
+/** E-BE-8B/T-8B.3 — Xuất Excel báo cáo chấm công (lưới NV × ngày). aspose lazy-require. */
+ctrl.timesheet_export = async function (req, res, next) {
+    try {
+        req.required(auth.VIEW);
+        const Report = req.db.getModel('rt.timesheet', { user: req.user });
+        const data = await Report.report({ from_date: req.query.from, to_date: req.query.to, today_only: req.query.today === '1' });
+
+        const Cell = require('aspose.cells.node');
+        const wb = new Cell.Workbook();
+        const cells = wb.getWorksheets().get(0).getCells();
+        cells.get(0, 0).putValue('Nhân viên');
+        cells.get(0, 1).putValue('Chỉ tiêu');
+        data.days.forEach((d, i) => cells.get(0, 2 + i).putValue(d.date));
+        cells.get(0, 2 + data.days.length).putValue('Tổng');
+
+        const metrics = [['check_in_hm', 'Vào đầu'], ['check_out_hm', 'Ra cuối'], ['late_hm', 'Trễ'], ['early_hm', 'Sớm'], ['worked_hm', 'T.Giờ'], ['cong', 'Công']];
+        let row = 1;
+        for (const emp of data.employees) {
+            metrics.forEach(([key, label], mi) => {
+                cells.get(row, 0).putValue(mi === 0 ? `${emp.name} (${emp.department})` : '');
+                cells.get(row, 1).putValue(label);
+                data.days.forEach((d, i) => {
+                    const c = emp.cells[d.date];
+                    cells.get(row, 2 + i).putValue(c ? String(c[key] == null ? '' : c[key]) : '');
+                });
+                let tot = '';
+                if (key === 'worked_hm') tot = emp.total.worked_hm;
+                else if (key === 'late_hm') tot = emp.total.late_hm;
+                else if (key === 'early_hm') tot = emp.total.early_hm;
+                else if (key === 'cong') tot = emp.total.cong;
+                cells.get(row, 2 + data.days.length).putValue(String(tot));
+                row += 1;
+            });
+        }
+
+        const os = require('os');
+        const path = require('path');
+        const fs = require('fs');
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ts-'));
+        const file = path.join(dir, `timesheet-${data.from_date}_${data.to_date}.xlsx`);
+        wb.save(file, Cell.SaveFormat.XLSX);
+        res.download(file);
+    } catch (error) {
+        next(error);
+    }
+};
+
 module.exports = ctrl;

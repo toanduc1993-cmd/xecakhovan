@@ -1,0 +1,96 @@
+extends /layout
+block vars
+  - var title = "Báo cáo chấm công"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      h3.kt-subheader__title #{title}
+    .kt-subheader__toolbar
+      span.mr-2 Từ
+      input.form-control.mr-2(type="date", v-model="filter.from_date")
+      span.mr-2 Đến
+      input.form-control.mr-2(type="date", v-model="filter.to_date")
+      label.kt-checkbox.mr-3
+        input(type="checkbox", v-model="filter.today_only")
+        |  Chấm công hôm nay
+        span
+      button.btn.btn-brand.mr-2(@click="load") Xem
+      a.btn.btn-label-success(:href="exportUrl") Xuất Excel
+block main
+  .row
+    .col-md-12
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Kỳ {{data.from_date}} → {{data.to_date}} · {{data.employees.length}} nhân viên
+        .kt-portlet__body.kt-portlet__body--fit
+          .table-responsive
+            table.table.table-bordered.table-sm(style="font-size:12px;")
+              thead
+                tr
+                  th(rowspan="1", style="min-width:140px;") Nhân viên
+                  th(style="min-width:70px;") Chỉ tiêu
+                  th(v-for="d in data.days", :class="{'kt-bg-light-danger': d.weekend}", style="text-align:center;white-space:nowrap;") {{dayLabel(d)}}
+                  th(style="text-align:center;") Tổng
+              tbody(v-for="emp in data.employees")
+                tr(v-for="(mt, mi) in metrics", :class="{'border-top-bold': mi===0}")
+                  td(v-if="mi===0", :rowspan="6", style="vertical-align:top;")
+                    b {{emp.name}}
+                    br
+                    small.kt-font-muted {{emp.department}} · {{emp.shift_name}}
+                  td {{mt.label}}
+                  td(v-for="d in data.days", :class="cellClass(emp, d, mt)", style="text-align:center;") {{cell(emp, d.date, mt.key)}}
+                  td(style="text-align:center;") {{totalOf(emp, mt.key)}}
+              tbody(v-if="!data.employees.length")
+                tr: td(:colspan="data.days.length + 3") Không có dữ liệu chấm công trong kỳ.
+block script
+  script(src="/themes/metronic/app/components.js")
+  script.
+    var WD = ['', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        filter: { from_date: '', to_date: '', today_only: false },
+        data: { from_date: '', to_date: '', days: [], employees: [] },
+        metrics: [
+          { key: 'check_in_hm', label: 'Vào đầu' },
+          { key: 'check_out_hm', label: 'Ra cuối' },
+          { key: 'late_hm', label: 'Trễ' },
+          { key: 'early_hm', label: 'Sớm' },
+          { key: 'worked_hm', label: 'T.Giờ' },
+          { key: 'cong', label: 'Công' }
+        ]
+      },
+      computed: {
+        exportUrl: function(){
+          var q = 'from=' + (this.filter.from_date||'') + '&to=' + (this.filter.to_date||'') + '&today=' + (this.filter.today_only?'1':'0');
+          return '#{url("rt-timesheet-export")}?' + q;
+        }
+      },
+      methods: {
+        dayLabel: function(d){ return WD[d.weekday] + ' ' + d.date.slice(8,10) + '/' + d.date.slice(5,7); },
+        cell: function(emp, date, key){ var c = emp.cells[date]; return c ? (c[key] == null ? '' : c[key]) : ''; },
+        totalOf: function(emp, key){
+          if (key === 'worked_hm') return emp.total.worked_hm;
+          if (key === 'late_hm') return emp.total.late_hm;
+          if (key === 'early_hm') return emp.total.early_hm;
+          if (key === 'cong') return emp.total.cong;
+          return '';
+        },
+        cellClass: function(emp, d, mt){
+          var cls = {};
+          if (d.weekend) cls['kt-bg-light-danger'] = true;
+          var c = emp.cells[d.date];
+          if (c && mt.key === 'late_hm' && c.late_hm) cls['kt-font-danger'] = true;
+          if (c && mt.key === 'early_hm' && c.early_hm) cls['kt-font-warning'] = true;
+          return cls;
+        },
+        load: function(){
+          var vm = this;
+          this.$http.post('#{url("common-model-execute")}', { model: 'rt.timesheet', method: 'report', args: [this.filter] }).then(function(res){
+            if (res.body && res.body.result) vm.data = res.body.result;
+          }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải báo cáo chấm công'); });
+        }
+      },
+      created: function(){ this.load(); }
+    });
