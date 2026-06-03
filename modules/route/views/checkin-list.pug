@@ -29,6 +29,7 @@ block main
                   th Điểm bán
                   th Loại
                   th Thời điểm
+                  th Ảnh
                   th.text-right Khoảng cách (m)
                   th Vị trí
                   th Ghi chú
@@ -39,13 +40,17 @@ block main
                   td
                     span.kt-badge.kt-badge--inline(:class="r.checkin_type === 'vnpost_xa' ? 'kt-badge--primary' : 'kt-badge--success'") {{r.checkin_type === 'vnpost_xa' ? 'GĐ BĐ xã' : 'Điểm bán'}}
                   td {{fmt(r.checkin_at)}}
+                  td
+                    a(v-if="r.photo_id", :href="photo(r.photo_id)", target="_blank")
+                      img(:src="photo(r.photo_id)", style="width:48px;height:48px;object-fit:cover;border-radius:4px;", @error="onImgErr")
+                    span(v-else).kt-font-danger ✗ thiếu
                   td.text-right(:class="{'kt-font-danger': r.distance_m > 100}") {{r.distance_m == null ? '—' : Math.round(r.distance_m)}}
                   td
                     a(v-if="r.lat", :href="'https://www.google.com/maps?q=' + r.lat + ',' + r.lng", target="_blank") {{r.lat}}, {{r.lng}}
                     span(v-else) —
                   td {{r.note}}
                 tr(v-if="!rows.length")
-                  td(colspan="7") Không có check-in trong kỳ.
+                  td(colspan="8") Không có check-in trong kỳ.
 block script
   script(src="/themes/metronic/app/components.js")
   script.
@@ -54,6 +59,8 @@ block script
       data: { filter: { from: '', to: '', checkin_type: '' }, rows: [] },
       methods: {
         fmt: function(t){ return t ? moment(t).format('DD/MM/YYYY HH:mm') : '—'; },
+        photo: function(fid){ return fid ? ('/' + fid) : ''; },
+        onImgErr: function(e){ e.target.style.display = 'none'; if (e.target.parentNode) e.target.parentNode.insertAdjacentText('beforeend', '⚠ ảnh lỗi'); },
         load: function(){
           var vm = this;
           this.$http.post('#{url("common-model-execute")}', { model: 'bt.saleman.checkin', method: 'detail', args: [this.filter] }).then(function(res){
