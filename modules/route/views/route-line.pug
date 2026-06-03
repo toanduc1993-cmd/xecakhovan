@@ -35,7 +35,7 @@ block main
                         td(@click="edit(item)").cursor-pointer {{item.route}}
                         td(@click="edit(item)").cursor-pointer {{item.customer}}
                         td(@click="edit(item)").cursor-pointer {{item.freq}}
-                        td(@click="edit(item)").cursor-pointer {{(item.weekdays||[]).join(', ')}}
+                        td(@click="edit(item)").cursor-pointer {{Array.isArray(item.weekdays) ? item.weekdays.join(', ') : ''}}
                         td(@click="edit(item)").cursor-pointer.text-right {{item.sequence}}
     #form_modal.modal(data-backdrop='static', aria-hidden='false')
       .modal-dialog
@@ -91,7 +91,7 @@ block script
           var vm = this;
           this.$http.post('#{url("common-model-read")}', {model: this.modelId, id: item.id}).then(function(res){
             vm.modal.form = res.body.data;
-            vm.modal.weekdaysText = (vm.modal.form.weekdays || []).join(',');
+            vm.modal.weekdaysText = (Array.isArray(vm.modal.form.weekdays) ? vm.modal.form.weekdays : []).join(',');
             vm.modal.title = "Cập nhật điểm bán";
             $('#form_modal').modal('show');
           });
