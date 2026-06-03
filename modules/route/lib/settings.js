@@ -14,6 +14,7 @@ const DEFAULT_SETTINGS = [
     { id: 'route.checkin_photo_required', name: 'Check-in điểm bán bắt buộc ảnh', datatype: 'boolean', _value: 'true' },
     { id: 'route.checkin_photo_max_age_sec', name: 'Ảnh check-in tối đa cũ (giây)', datatype: 'number', _value: '180' },
     { id: 'route.checkin_camera_only', name: 'Chỉ cho chụp ảnh bằng camera (cờ App)', datatype: 'boolean', _value: 'true' },
+    { id: 'route.staff_online_threshold_min', name: 'Ngưỡng NV online (phút)', datatype: 'number', _value: '15' },
 ];
 
 function parseBool(v) {

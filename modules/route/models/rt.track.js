@@ -65,7 +65,7 @@ class RtTrack extends Model {
 
     /** Vị trí mới nhất của mỗi sale (dashboard giám sát). */
     async latest() {
-        return this.search([], { distinct_on: 'saleman', orderBy: 'saleman, at DESC' });
+        return this.search([], { distinct_on: 'saleman', orderBy: ['saleman', 'at', 'DESC'] });
     }
 
     /**

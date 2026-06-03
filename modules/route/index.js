@@ -41,6 +41,7 @@ const root = {
         'rt.report',
         'rt.shift',
         'rt.timesheet',
+        'rt.dashboard',
     ],
 };
 
@@ -136,6 +137,7 @@ function get(opts) {
 const controller = require('./controller');
 const xlsxUpload = multer({ dest: '/tmp/route-xlsx' });
 
+rt.get('rt-dashboard', '/dashboard', controller.dashboard);
 rt.get('rt-route', '/', get({ folder: '.', file: 'route-list', auth: [p.VIEW] }));
 rt.get('rt-line', '/lines', get({ folder: '.', file: 'route-line', auth: [p.VIEW] }));
 rt.get('rt-assignment', '/assignments', get({ folder: '.', file: 'assignment', auth: [p.VIEW] }));
@@ -154,6 +156,7 @@ rt.post('rt-line-import', '/lines/import', [xlsxUpload.single('file'), controlle
 rt.build(root.router);
 
 nav.register([
+    { parent: 'root', id: 'rt-dashboard', url: 'rt-dashboard', text: 'Dashboard', p: p.VIEW },
     { parent: 'root', id: 'rt-route', url: 'rt-route', text: 'Tuyến viếng thăm', p: p.VIEW },
     { parent: 'root', id: 'rt-line', url: 'rt-line', text: 'Điểm bán trong tuyến', p: p.VIEW },
     { parent: 'root', id: 'rt-assignment', url: 'rt-assignment', text: 'Phân công nhân sự', p: p.VIEW },

@@ -176,4 +176,17 @@ ctrl.timesheet_export = async function (req, res, next) {
     }
 };
 
+/** E-BE-8A — Dashboard tổng hợp (Goong maptiles key từ Cấu hình Admin). */
+ctrl.dashboard = async function (req, res, next) {
+    try {
+        req.required(auth.VIEW);
+        const Setting = req.db.getModel('res.setting', { user: req.user });
+        const goong_maptiles_key = (await Setting.readStr('goong.maptiles_key')) || '';
+        const goong_enabled = (await Setting.readStr('goong.enabled')) === 'true';
+        res.render('route:dashboard', { goong_maptiles_key, goong_enabled });
+    } catch (error) {
+        next(error);
+    }
+};
+
 module.exports = ctrl;
