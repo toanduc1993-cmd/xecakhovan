@@ -13,7 +13,7 @@ block main
           .kt-portlet__head-label
             h3.kt-portlet__head-title Đi ngoại tuyến (chờ duyệt)
         .kt-portlet__body
-          datasource(model="rt.offroute", :domains="[['status','=',0]]", ref="offDs")
+          datasource(model="rt.offroute", :domains="[['status','=',0]]", ref="offDs", :read-on-mount="true")
             template(v-slot:default="data")
               table.table.table-striped
                 thead: tr
@@ -35,7 +35,7 @@ block main
           .kt-portlet__head-label
             h3.kt-portlet__head-title KH mới / sửa thông tin (chờ duyệt)
         .kt-portlet__body
-          datasource(model="rt.customer.draft", :domains="[['status','=',0]]", ref="draftDs")
+          datasource(model="rt.customer.draft", :domains="[['status','=',0]]", ref="draftDs", :read-on-mount="true")
             template(v-slot:default="data")
               table.table.table-striped
                 thead: tr

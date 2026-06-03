@@ -19,7 +19,7 @@ block main
           .kt-portlet__head-label
             h3.kt-portlet__head-title Cảnh báo
         .kt-portlet__body
-          datasource(model="rt.alert", :domains="[['resolved','=',false]]", ref="alertDs")
+          datasource(model="rt.alert", :domains="[['resolved','=',false]]", ref="alertDs", :read-on-mount="true")
             template(v-slot:default="data")
               table.table.table-striped
                 thead: tr
