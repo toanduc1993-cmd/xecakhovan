@@ -65,6 +65,10 @@ describe('E-BE-2 · lib/settings', () => {
         assert.deepEqual(r.required_steps, ['checkin', 'checkout']);
         assert.equal(r.offroute_order_policy, 'deny');
         assert.equal(r.offroute_need_approval, true);
+        // FIX-BE-2: rules sync (sync_bootstrap) phải phơi cờ ép camera + ảnh check-in cho App
+        assert.equal(r.checkin_camera_only, true);
+        assert.equal(r.checkin_photo_required, true);
+        assert.equal(r.checkin_photo_max_age_sec, 180);
     });
     it('buildRules override giá trị thô từ res.setting', () => {
         const r = buildRules({ 'route.checkin_radius_m': '150', 'route.allow_offline_order': 'false' });

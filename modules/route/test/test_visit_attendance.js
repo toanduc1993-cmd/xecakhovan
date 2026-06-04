@@ -135,7 +135,7 @@ describe('E-BE-4 · rt.visit.open — kiểm bán kính server-side', () => {
         assert.equal(m._written.length, 0);
     });
 
-    it('QD-16 bridge: open ghi bt_saleman_checkin cùng client_uuid + photo + checkin_type', async () => {
+    it('QD-16 bridge: vnpost_xa qua visit_flow → ghi bt_saleman_checkin đúng loại (nguồn K5)', async () => {
         const m = makeVisit();
         await m.open(Object.assign({ client_uuid: 'vb', customer: 115, lat: 21.0377, lng: 105.7826, at: '2026-06-01T02:00:00Z', checkin_type: 'vnpost_xa' }, PHOTO));
         assert.equal(m._checkinStore.rows.length, 1);
@@ -143,8 +143,16 @@ describe('E-BE-4 · rt.visit.open — kiểm bán kính server-side', () => {
         assert.equal(ck.client_uuid, 'vb');
         assert.equal(ck.customer_id, 115);
         assert.equal(ck.saleman_id, 7);
+        // K5 = COUNT DISTINCT customer_id WHERE checkin_type='vnpost_xa' trong kỳ → bản ghi này đếm được
         assert.equal(ck.checkin_type, 'vnpost_xa');
+        assert.equal(ck.checkin_at, '2026-06-01T02:00:00Z');
         assert.equal(ck.photo_id, 'rt/2026/06/v.jpg');
+    });
+
+    it('QD-16 bridge: mặc định (không truyền checkin_type) → loại customer', async () => {
+        const m = makeVisit();
+        await m.open(Object.assign({ client_uuid: 'vc', customer: 116, lat: 21.0377, lng: 105.7826, at: '2026-06-01T02:00:00Z' }, PHOTO));
+        assert.equal(m._checkinStore.rows[0].checkin_type, 'customer');
     });
 
     it('gửi lại cùng client_uuid → trả visit cũ', async () => {
