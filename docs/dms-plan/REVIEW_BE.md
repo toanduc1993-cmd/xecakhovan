@@ -29,8 +29,8 @@
 | **F8 · rt.track/push** | **Đạt** | `rt.track.js:39-64` (batch, trả `{accepted}`); index `(saleman,at)` migration `..003`; `latest()` distinct_on | Giữ nguyên |
 | **F9 · required_steps mặc định** | **Đã sửa** | trước: 4 bước (`lib/settings.js:8`); pilot yêu cầu `["checkin","checkout"]` (QD-16) | **Đã fix** — commit `dc742e38` |
 | **F9 · rt.visit/close ép bước** | **Đạt** | `rt.visit.js:148-170` (chỉ ép bước trong `required_steps`; bước khác bỏ qua được) | Giữ nguyên |
-| **F9 · BRIDGE rt.visit/open → bt_saleman_checkin** | **THIẾU** | `rt.visit.js:81-122` chỉ ghi `rt_visit`; KHÔNG ghi `bt_saleman_checkin` (R-BE-9.1). Không tìm thấy bridge ở bất kỳ đâu (grep toàn `modules/route/`) | **Chờ Tech Lead** — feature mới, không tự build |
-| **F9 · QD-09 trong rt.visit/open** | **THIẾU** | `rt.visit.js:81-122` KHÔNG ép `photo_id`/`photo_taken_at` (R-BE-9.2); `rt_visit` cũng chưa có cột `photo_taken_at` | **Chờ Tech Lead** — feature mới |
+| **F9 · BRIDGE rt.visit/open → bt_saleman_checkin** | **Đã bổ sung (PA-A)** | `rt.visit.js` `_bridge_checkin()` ghi `bt_saleman_checkin` (cùng `client_uuid`, `checkin_type`, `photo_id`, idempotent, best-effort); test `test_visit_attendance.js` "QD-16 bridge" | **Đã implement** (Tech Lead duyệt PA-A) — commit `9e132e92` |
+| **F9 · QD-09 trong rt.visit/open** | **Đã bổ sung (PA-A)** | `rt.visit.js open()` gọi `assertCheckinPhoto` (validator chung `lib/checkin_photo.js`); migration `..007` thêm `photo_taken_at` vào `rt_visit`; test "QD-09: open thiếu ảnh → từ chối" | **Đã implement** — commit `9e132e92` |
 | **F9 · sync_bootstrap.rules** | **Đạt** | `lib/sync.js:88-99` + `lib/settings.js:40-58` trả `required_steps`, `checkin_*`, `checkin_camera_only` | Sau fix, rules trả `["checkin","checkout"]` |
 | **Chung · tên module "Quản lý đi tuyến"** | **Đạt** | `modules/route/index.js:22` `name:'Quản lý đi tuyến'`, id `route`, namespace `rt.*` | Giữ nguyên |
 | **Chung · rt.mobile/upload (≤5MB, jimp)** | **Đạt** | `index.js:91-114` (multer 5MB, JWT trước session); nén jimp `rt.mobile.js`; `MAX_BYTES` `lib/upload.js` | Đã thêm context `'checkin'` (fix) |
@@ -38,7 +38,9 @@
 | **Chung · phân quyền rt_*** | **Đạt** | `permissions()` mỗi model; `index.js:158-174` nav theo `p.VIEW/MANAGE/MONITOR/APPROVE` | Giữ nguyên |
 | **Chung · Giai đoạn 2 không lọt pilot** | **Đạt** | `rt.survey/offroute/alert/customer.draft` còn code nhưng không có lối vào pilot; App ẩn nav | Giữ nguyên |
 
-**Tổng:** Đạt **20** · Lệch **3** (F2 routes shape nhẹ, F3 kpi shape, F7 timesheet group-by-kênh) · Thiếu **2** (F9 bridge, F9 QD-09 trong visit) · Đã sửa **2** (required_steps, upload context).
+**Tổng (sau khi Tech Lead duyệt PA-A):** Đạt **20** · Lệch **3** (F2 routes shape nhẹ, F3 kpi shape, F7 timesheet group-by-kênh) · Thiếu **0** · Đã bổ sung/sửa **4** (F9 bridge + F9 QD-09 trong visit theo PA-A; required_steps; upload context).
+
+> **Quyết định Tech Lead (đợt 2):** (1) **F9 = PA-A** — bridge `rt.visit/open` ghi `bt_saleman_checkin` để giữ MỘT nguồn (đã implement). (2) Ép ảnh QD-09 dùng **validator chung** `lib/checkin_photo.js`. (3) F7 group-by-kênh **chờ mapping** `employee_id↔user` (không sửa code, giữ "Mặc định"). (4) Lệch shape API → **đồng bộ tài liệu, giữ code** (xem §2 là addendum hợp đồng chuẩn). (5) 20 test fail `modules/api`/`system` → **giao task riêng** fix trước cutover.
 
 ---
 
@@ -109,7 +111,7 @@
 - `rt.dashboard/order_locations` → `{ points:[{order_id,code,lat,lng,customer_name,total_cost}], total, with_coords, no_coords }`.
 - `rt.dashboard/staff_locations` → `{ staff:[{saleman,name,lat,lng,last_at,online,speed}], online, offline, threshold_min }`.
 - `rt.timesheet/report` req `{from_date,to_date,saleman?,today_only?}` → `{ from_date,to_date, days:[{date,weekday,weekend}], employees:[{saleman,name,department,shift_name,cells{date→{check_in_hm,check_out_hm,late_hm,early_hm,worked_hm,cong}|null}, total}] }`. ⚠ `department` hiện luôn "Mặc định" (chưa nối kênh DMS).
-- `rt.visit/open` req `{client_uuid*,customer,route_line,lat,lng,photo_id,at,is_offroute}` → `{id,status,in_radius,distance_m,required_steps}`. ⚠ **chưa** ép ảnh, **chưa** bridge sang `bt_saleman_checkin`.
+- `rt.visit/open` req `{client_uuid*,customer,route_line,lat,lng,photo_id,photo_taken_at,checkin_type,at,is_offroute}` → `{id,status,in_radius,distance_m,required_steps}`. **Ép ảnh QD-09** (photo_id + photo_taken_at ≤180s) khi `route.checkin_photo_required`; **bridge** ghi `bt_saleman_checkin` cùng `client_uuid` (idempotent) — K5/checkin_today/dashboard giữ MỘT nguồn.
 
 ---
 
@@ -118,7 +120,7 @@
 | Lệnh | Kết quả |
 |---|---|
 | `npm test` (toàn repo) | **465 pass / 20 fail / 485 total** |
-| → phạm vi DMS: `node --test modules/route/test/*.js modules/btnet/test/*.js` | **164 pass / 0 fail** ✅ |
+| → phạm vi DMS: `node --test modules/route/test/*.js modules/btnet/test/*.js` | **166 pass / 0 fail** ✅ (gồm 2 test mới F9 bridge/QD-09) |
 | `npm run lint` | **Sạch (exit 0, 0 cảnh báo)** ✅ |
 
 **20 fail = NGOÀI scope DMS, pre-existing:** thuộc `modules/api/test/test_authentication.js`, `test_api_handlers.js`, `modules/system/test/test_auth.js` (ctrl.search/write/read/delete, authentication.login/refreshToken, Auth LocalStrategy). Xác minh `git log main..DMS -- modules/api modules/system` = **rỗng** → nhánh DMS KHÔNG chạm các file này; lỗi có sẵn (môi trường JWT/mock của module api), **không do tính năng đi tuyến** và không chặn pilot. → Đề nghị Tech Lead xử lý riêng ngoài phạm vi rà soát này.
@@ -142,7 +144,8 @@
 
 | Commit | Nội dung |
 |---|---|
-| `dc742e38` | `fix(review): required_steps pilot mặc định checkin+checkout (F9/QD-16); thêm context 'checkin' cho rt.mobile/upload` — sửa `lib/settings.js`, `lib/upload.js` + cập nhật 2 assertion test (`test_lib.js`, `test_visit_attendance.js`). Test DMS 164/164 pass sau sửa. |
+| `dc742e38` | `fix(review): required_steps pilot mặc định checkin+checkout (F9/QD-16); thêm context 'checkin' cho rt.mobile/upload` — sửa `lib/settings.js`, `lib/upload.js` + 2 assertion test. |
+| `9e132e92` | `feat(route): F9/QD-16 bridge rt.visit/open → bt_saleman_checkin + ép ảnh QD-09 (validator chung)` — lib mới `checkin_photo.js`, migration `..007` (cột `photo_taken_at`), refactor `bt.saleman.js` + `rt.visit.js`, +2 test. Test DMS **166/166** pass, lint sạch. |
 
 ---
 
@@ -150,10 +153,12 @@
 
 **Tình trạng:** Backend pilot F1–F8 **đạt** so với v2.1; test DMS 164/164, lint sạch. Đã sửa 2 lỗi nhỏ (default setting + context upload).
 
-**Cần Tech Lead quyết (KHÔNG tự sửa vì là feature/nghiệp vụ):**
-1. **F9 BRIDGE (R-BE-9.1) — THIẾU:** `rt.visit/open` chưa ghi đồng thời `bt_saleman_checkin` (cùng `client_uuid`, `checkin_type`, `photo_id`). Hệ quả: nếu App dùng luồng 7 bước làm lối vào duy nhất, K5/`checkin_today`/dashboard sẽ **mất nguồn** (chỉ có bản ghi từ `bt.saleman/checkin`). Cần quyết: implement bridge (kèm cột `photo_taken_at` cho `rt_visit`) hay pilot vẫn dùng `bt.saleman/checkin` nhanh song song.
-2. **F9 QD-09 trong visit (R-BE-9.2) — THIẾU:** `rt.visit/open` chưa ép `photo_id`/`photo_taken_at` (camera-only, chống ảnh cũ). Cần quyết cùng (1).
-3. **F7 group theo Kênh — LỆCH:** timesheet/dashboard chưa nhóm theo `dms_employees`/`btd.dms.visits` do thiếu mapping `employee_id↔user` (QD-12). Cần cung cấp mapping.
-4. **Lệch shape App cần biết (đã ghi §2):** `routes.id` là string ghép + có `day_of_week`; `kpi_report.kN` là object (App đọc `.pct/.actual/.target`); `customers` filter nhóm truyền qua `domains`. Đề nghị xác nhận App build theo §2.
-5. **20 test fail ngoài scope** (`modules/api`, `modules/system`): pre-existing, không do DMS — đề nghị giao nhóm khác xử lý để `npm test` toàn repo xanh trước cutover.
-6. **Open items mục 4** (Goong key, target KPI, định nghĩa Doanh số/Doanh thu, nguồn DMS) cần chốt trước 30/06.
+**Đã xử lý theo quyết định Tech Lead (đợt 2):**
+1. ✅ **F9 BRIDGE (PA-A) — ĐÃ IMPLEMENT:** `rt.visit/open` ghi đồng thời `bt_saleman_checkin` (`_bridge_checkin`, idempotent theo `client_uuid`, best-effort). K5/`checkin_today`/dashboard giữ MỘT nguồn. Commit `9e132e92`.
+2. ✅ **F9 QD-09 — ĐÃ IMPLEMENT:** ép `photo_id` + `photo_taken_at` (≤180s) trong `rt.visit/open` qua **validator chung** `lib/checkin_photo.js` (dùng lại cho cả `bt.saleman/checkin`); migration `..007` thêm cột `photo_taken_at`.
+4. ✅ **Lệch shape API — ĐỒNG BỘ TÀI LIỆU:** §2 báo cáo này là **addendum hợp đồng chuẩn** (code = nguồn sự thật); App build theo §2. Không sửa code.
+
+**Còn cần Tech Lead / nhóm khác:**
+3. **F7 group theo Kênh:** chờ mapping `employee_id↔user` (QD-12) — giữ "Mặc định" tới khi có bảng map. Không sửa code.
+5. **20 test fail** (`modules/api`, `modules/system`): giao chủ module fix riêng để `npm test` toàn repo xanh trước cutover (ngoài nhánh review này).
+6. **Open items mục 4** (Goong key, target KPI, định nghĩa Doanh số/Doanh thu, nguồn `dms_visit_group`) cần chốt trước 30/06.
