@@ -91,6 +91,13 @@ block main
                     label Đơn vị vận chuyển
                     model-select(v-model="model.carrier", model="tp.carrier", method="list" label="name",) 
                   .form-group
+                    label
+                      div
+                        label.kt-checkbox.kt-checkbox--brand
+                          input.form-control(type="checkbox", v-model="model.is_express")
+                          | Đơn gấp
+                          span
+                  .form-group
                     label Ngày dự kiến
                     date-picker(v-model="model.planned_date")
                   .form-group

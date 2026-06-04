@@ -206,6 +206,11 @@ block main
                     label Đơn vị vận chuyển
                     model-select(v-model="model.shipping_carrier", model="tp.carrier", method="list" label="name",) 
                   .form-group 
+                    label.kt-checkbox.kt-checkbox--brand()
+                      input(type="checkbox", v-model="model.meta.is_express")
+                      | Giao gấp
+                      span 
+                  .form-group 
                     label Ghi chú 
                     textarea.form-control(type="text", v-model="model.shipping_notes")
                 #kt_tabs_4.tab-pane(role='tabpanel')

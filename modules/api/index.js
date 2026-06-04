@@ -77,11 +77,19 @@ const root = {
 
 const authentication = require('./authentication');
 const common = require('./api');
+<<<<<<< HEAD
 const { validateLogin, validateRefreshToken, validateExecute, validateExecute2Params, validateExecute2Body } = require('./schemas');
 const { validateBody, validateParams } = require('./validation');
 const { idempotency } = require('./idempotency');
 const { v1Adapter } = require('./v1_adapter');
 const { fail } = require('template-core/lib/response');
+=======
+const upload = require('./upload');
+rt.post('api-upload', '/upload',
+    [passport.authenticate(['jwt', 'basic'], { session: false, params: true }), upload.middleware, upload.handler]);
+rt.post('api-model-execute', '/execute', [passport.authenticate(['jwt', 'basic', 'authtoken'], { session: false, params: true }), common.execute]);
+rt.post('api-model-execute', '/:model/:method', [passport.authenticate(['jwt', 'basic'], { session: false, params: true }), common.execute2]);
+>>>>>>> shipapp
 
 // Login rate limit stays BEFORE auth — it's the gate against credential stuffing.
 // Keyed by IP (default) — at login time we don't have req.user yet.
