@@ -79,6 +79,7 @@ describe('E-BE-4 · rt.attendance.check_in/out/leave (idempotent)', () => {
 describe('E-BE-4 · rt.visit.open — kiểm bán kính server-side', () => {
     function makeVisit({ customer = { address_lat: 21.0376, address_lng: 105.7825 }, existing = null, steps = [] } = {}) {
         const stepStore = { rows: steps.slice() };
+        const checkinStore = { rows: [] };
         const models = {
             'res.setting': { search: async () => [] }, // dùng default radius 100, required_steps mặc định
             'wh.customer': { search: async () => (customer ? [customer] : []) },
@@ -86,6 +87,11 @@ describe('E-BE-4 · rt.visit.open — kiểm bán kính server-side', () => {
                 first: async (d) => stepStore.rows.find((s) => s.step === d.find((x) => x[0] === 'step')[2]) || null,
                 search: async () => stepStore.rows,
                 write: async (a) => { stepStore.rows.push(a); return a; },
+            },
+            // QD-16 bridge: rt.visit/open ghi sang bt_saleman_checkin
+            'bt.saleman.checkin': {
+                first: async (d) => checkinStore.rows.find((r) => r.client_uuid === d[0][2]) || null,
+                write: async (a) => { const rec = Object.assign({ id: checkinStore.rows.length + 1 }, a); checkinStore.rows.push(rec); return rec; },
             },
         };
         const m = new RtVisit(baseDb(models));
@@ -95,12 +101,16 @@ describe('E-BE-4 · rt.visit.open — kiểm bán kính server-side', () => {
         m._written = [];
         m.write = async (a) => { m._written.push(a); return Object.assign({ id: a.id || 501 }, a); };
         m._stepStore = stepStore;
+        m._checkinStore = checkinStore;
         return m;
     }
 
+    // ảnh hợp lệ (chụp đúng thời điểm check-in) — at == photo_taken_at → tuổi ảnh 0s
+    const PHOTO = { photo_id: 'rt/2026/06/v.jpg', photo_taken_at: '2026-06-01T02:00:00Z' };
+
     it('trong bán kính → tạo visit, in_radius=true, kèm required_steps', async () => {
         const m = makeVisit();
-        const r = await m.open({ client_uuid: 'v1', customer: 115, lat: 21.0377, lng: 105.7826, at: '2026-06-01T02:00:00Z' });
+        const r = await m.open(Object.assign({ client_uuid: 'v1', customer: 115, lat: 21.0377, lng: 105.7826, at: '2026-06-01T02:00:00Z' }, PHOTO));
         assert.equal(r.in_radius, true);
         assert.ok(r.distance_m <= 100);
         assert.deepEqual(r.required_steps, ['checkin', 'checkout']);
@@ -109,14 +119,32 @@ describe('E-BE-4 · rt.visit.open — kiểm bán kính server-side', () => {
 
     it('ngoài bán kính + không offroute → lỗi', async () => {
         const m = makeVisit({ customer: { address_lat: 21.10, address_lng: 105.90 } });
-        await assert.rejects(() => m.open({ client_uuid: 'v2', customer: 115, lat: 21.0377, lng: 105.7826 }), /Ngoài bán kính/);
+        await assert.rejects(() => m.open(Object.assign({ client_uuid: 'v2', customer: 115, lat: 21.0377, lng: 105.7826, at: '2026-06-01T02:00:00Z' }, PHOTO)), /Ngoài bán kính/);
     });
 
     it('ngoài bán kính nhưng is_offroute=true → cho phép', async () => {
         const m = makeVisit({ customer: { address_lat: 21.10, address_lng: 105.90 } });
-        const r = await m.open({ client_uuid: 'v3', customer: 115, lat: 21.0377, lng: 105.7826, is_offroute: true });
+        const r = await m.open(Object.assign({ client_uuid: 'v3', customer: 115, lat: 21.0377, lng: 105.7826, is_offroute: true, at: '2026-06-01T02:00:00Z' }, PHOTO));
         assert.equal(r.in_radius, false);
         assert.equal(m._written[0].is_offroute, true);
+    });
+
+    it('QD-09: open thiếu ảnh → từ chối', async () => {
+        const m = makeVisit();
+        await assert.rejects(() => m.open({ client_uuid: 'vp', customer: 115, lat: 21.0377, lng: 105.7826, at: '2026-06-01T02:00:00Z' }), /Bắt buộc chụp ảnh/);
+        assert.equal(m._written.length, 0);
+    });
+
+    it('QD-16 bridge: open ghi bt_saleman_checkin cùng client_uuid + photo + checkin_type', async () => {
+        const m = makeVisit();
+        await m.open(Object.assign({ client_uuid: 'vb', customer: 115, lat: 21.0377, lng: 105.7826, at: '2026-06-01T02:00:00Z', checkin_type: 'vnpost_xa' }, PHOTO));
+        assert.equal(m._checkinStore.rows.length, 1);
+        const ck = m._checkinStore.rows[0];
+        assert.equal(ck.client_uuid, 'vb');
+        assert.equal(ck.customer_id, 115);
+        assert.equal(ck.saleman_id, 7);
+        assert.equal(ck.checkin_type, 'vnpost_xa');
+        assert.equal(ck.photo_id, 'rt/2026/06/v.jpg');
     });
 
     it('gửi lại cùng client_uuid → trả visit cũ', async () => {

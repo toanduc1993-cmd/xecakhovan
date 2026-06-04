@@ -3,6 +3,7 @@ const {DATATYPES, Model} = core.models;
 const utils = core.utils;
 const moment = require('moment');
 const { haversineMeters } = require('../../route/lib/geo');
+const { assertCheckinPhoto } = require('../../route/lib/checkin_photo');
 const { dowOf, dowLabel, classifyTier } = require('../lib/pilot');
 
 const auth = require('../auth');
@@ -409,16 +410,9 @@ class BtnetSaleman extends Model {
         }
         const at = arg.timestamp ? moment(arg.timestamp).toDate() : new Date();
 
-        // (D9) Bắt buộc ảnh mới chụp tại điểm bán
+        // (D9/QD-09) Bắt buộc ảnh mới chụp tại điểm bán — validator dùng chung với rt.visit/open
         const photoCfg = await this._checkin_photo_config();
-        if (photoCfg.required) {
-            if (!arg.photo_id) throw new Error('Bắt buộc chụp ảnh điểm bán khi check-in');
-            if (!arg.photo_taken_at) throw new Error('Thiếu thời điểm chụp ảnh (photo_taken_at)');
-            const ageSec = Math.abs(moment(at).diff(moment(arg.photo_taken_at), 'seconds'));
-            if (ageSec > photoCfg.maxAgeSec) {
-                throw new Error(`Ảnh quá cũ (${ageSec}s > ${photoCfg.maxAgeSec}s) — phải chụp mới khi check-in`);
-            }
-        }
+        assertCheckinPhoto(photoCfg, { photo_id: arg.photo_id, photo_taken_at: arg.photo_taken_at, at });
 
         const checkin_type = arg.checkin_type === 'vnpost_xa' ? 'vnpost_xa' : 'customer';
         const distance_m = await this._checkin_distance(arg.customer_id, arg.lat, arg.lng);

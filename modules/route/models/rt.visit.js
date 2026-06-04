@@ -6,6 +6,7 @@ const { haversineMeters, isWithinRadius } = require('../lib/geo');
 const { isValidStep, missingRequiredSteps } = require('../lib/visit');
 const { computeDurationMinutes } = require('../lib/time');
 const { buildRules } = require('../lib/settings');
+const { assertCheckinPhoto } = require('../lib/checkin_photo');
 const required = true;
 
 /**
@@ -27,6 +28,7 @@ class RtVisit extends Model {
             checkin_at: { datatype: DATATYPES.TIMESTAMPTZ, label: 'Giờ check-in' },
             checkin_distance_m: { datatype: DATATYPES.FLOAT, label: 'Khoảng cách check-in (m)' },
             checkin_photo: { datatype: DATATYPES.STRING, label: 'Ảnh check-in' },
+            photo_taken_at: { datatype: DATATYPES.TIMESTAMPTZ, label: 'Thời điểm chụp ảnh check-in' },
             checkout_lat: { datatype: DATATYPES.FLOAT, label: 'Check-out Lat' },
             checkout_lng: { datatype: DATATYPES.FLOAT, label: 'Check-out Lng' },
             checkout_at: { datatype: DATATYPES.TIMESTAMPTZ, label: 'Giờ check-out' },
@@ -92,6 +94,11 @@ class RtVisit extends Model {
                 required_steps: rules.required_steps,
             };
         }
+        // QD-09 — bước check-in trong luồng ép ảnh mới (camera, chống ảnh cũ); cấu hình từ rules
+        assertCheckinPhoto(
+            { required: rules.checkin_photo_required, maxAgeSec: rules.checkin_photo_max_age_sec },
+            { photo_id: arg.photo_id, photo_taken_at: arg.photo_taken_at, at: arg.at }
+        );
         const isOffroute = arg.is_offroute === true;
         const cust = await this._customer_latlng(arg.customer);
         const distance = haversineMeters(arg.lat, arg.lng, cust.lat, cust.lng);
@@ -111,7 +118,10 @@ class RtVisit extends Model {
             checkin_at: arg.at || new Date(),
             checkin_distance_m: distance,
             checkin_photo: arg.photo_id,
+            photo_taken_at: arg.photo_taken_at || null,
         });
+        // QD-16 (R-BE-9.1) — Bridge: giữ MỘT nguồn bt_saleman_checkin cho K5/checkin_today/dashboard
+        await this._bridge_checkin(arg, distance);
         return {
             id: rec.id,
             status: this.STATUS.IN_PROGRESS,
@@ -119,6 +129,41 @@ class RtVisit extends Model {
             distance_m: distance,
             required_steps: rules.required_steps,
         };
+    }
+
+    /**
+     * QD-16 (R-BE-9.1) — Bridge viếng thăm → check-in điểm bán.
+     * Ghi 1 bản ghi bt_saleman_checkin (cùng client_uuid với visit) để K5/checkin_today/dashboard
+     * giữ MỘT nguồn. Idempotent theo client_uuid; K5 đếm DISTINCT customer nên không double-count.
+     * Best-effort: lỗi bridge → log, KHÔNG chặn mở viếng thăm (visit là bản ghi chính).
+     */
+    async _bridge_checkin(arg, distance) {
+        try {
+            const Checkin = this.db.getModel('bt.saleman.checkin');
+            if (arg.client_uuid) {
+                const existed = await Checkin.first([['client_uuid', '=', arg.client_uuid]]);
+                if (existed) return existed;
+            }
+            const checkin_type = arg.checkin_type === 'vnpost_xa' ? 'vnpost_xa' : 'customer';
+            return await Checkin.write({
+                saleman_id: this.user.id,
+                customer_id: arg.customer,
+                lat: arg.lat,
+                lng: arg.lng,
+                accuracy_m: arg.accuracy,
+                distance_m: distance,
+                checkin_type,
+                note: arg.note || null,
+                photo_id: arg.photo_id || null,
+                photo_taken_at: arg.photo_taken_at || null,
+                client_uuid: arg.client_uuid || null,
+                checkin_at: arg.at || new Date(),
+                synced_at: new Date(),
+            });
+        } catch (e) {
+            if (this.log) this.log.warn({ err: e.message }, 'bridge visit→bt_saleman_checkin failed');
+            return null;
+        }
     }
 
     /**
