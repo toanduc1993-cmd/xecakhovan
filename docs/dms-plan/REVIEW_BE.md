@@ -113,6 +113,35 @@
 - `rt.timesheet/report` req `{from_date,to_date,saleman?,today_only?}` → `{ from_date,to_date, days:[{date,weekday,weekend}], employees:[{saleman,name,department,shift_name,cells{date→{check_in_hm,check_out_hm,late_hm,early_hm,worked_hm,cong}|null}, total}] }`. ⚠ `department` hiện luôn "Mặc định" (chưa nối kênh DMS).
 - `rt.visit/open` req `{client_uuid*,customer,route_line,lat,lng,photo_id,photo_taken_at,checkin_type,at,is_offroute}` → `{id,status,in_radius,distance_m,required_steps}`. **Ép ảnh QD-09** (photo_id + photo_taken_at ≤180s) khi `route.checkin_photo_required`; **bridge** ghi `bt_saleman_checkin` cùng `client_uuid` (idempotent) — K5/checkin_today/dashboard giữ MỘT nguồn.
 
+### 2.12 `bt.saleman/preview` — `bt.saleman.js:537` (FIX-BE-1 · C4)
+> Tính trước đơn (giá, KM, combo, tồn) để App hiển thị **trước khi** tạo. KHÔNG ghi DB. Ghi theo CODE THỰC TẾ.
+- **Request** `data` (dự thảo đơn):
+  - `owner*` (id chủ hàng — dùng tính tồn), `id?` (id đơn nháp, cho check tồn), `customer?`, `discount_rate?`, `receivables?: [{ amount, ... }]`, `meta?`.
+  - `lines: [ { id?, product*, quantity*, unit*, price*, vat?, discount?, discount_rate?, issue_code?, promotion_status?, is_combo_item?, meta? } ]`. BE chỉ tính line có `quantity>0` và `is_combo_item !== true`.
+- **Response** = chính `data` đã làm giàu (BE ghi đè các field tính toán):
+  - `total_cost` (sau KM), `discount`, `total_receivable` (= total_cost + Σreceivables.amount − discount), `received` = 0.
+  - `meta.weight` = tổng khối lượng.
+  - `lines[]` mỗi dòng thêm: `product_code, product_name, qty_base, unit_display_name`; chuẩn hoá `issue_code` (3→1) + `promotion_status` (issue_code=1 → 3).
+  - `_promotion_lines` = các dòng KM sinh thêm (đã gộp vào `lines`).
+  - `lines[].combo_items[]` (khi SP là combo): `{ id, locked:true, _combo_index, _corelation, product, product_vat, product_code, product_name, product_weight, unit, unit_display_name, unit_precision, unit_rate, unit_factor, weight, quantity, qty_base, price, meta, product_salable:true, vat, discount:0, discount_rate }`.
+  - `availability` `{ [product_id]: { instock (đã trừ pending), pending:0, ... } }`.
+- **Lỗi (ném Error):** SP không `salable`; sai đơn vị tính; `discount > total_cost` → "Giá trị khuyến mại lớn hơn đơn hàng"; `total_receivable < 0` → "Giá trị đơn hàng nhỏ hơn 0".
+
+### 2.13 `bt.saleman/create_order` — `bt.saleman.js:792` (FIX-BE-1 · C4)
+> TẠO đơn bán thật (persist `sale.order`) + tự xác nhận. Idempotent qua **header Idempotency-Key** (đơn offline). Ghi theo CODE THỰC TẾ.
+- **Idempotency-Key (HEADER, không nằm trong body)** — middleware `modules/api/idempotency.js`:
+  - Định dạng `^[A-Za-z0-9_.:-]{8,128}$`; sai → **400 `INVALID_IDEMPOTENCY_KEY`**.
+  - Cần Redis; thiếu Redis → bỏ qua (không đảm bảo).
+  - Cùng key **+ cùng body** → replay response đã cache (header `Idempotent-Replay: true`).
+  - Cùng key **+ body khác** → **409 `IDEMPOTENCY_KEY_MISMATCH`**. TTL 24h; scope theo version (chỉ cache 2xx).
+- **Request** `order`:
+  - **Bắt buộc:** `customer*` (id KH), `owner*` (id chủ hàng), `sale_price*` (id bảng giá — BE có thể override theo setting `bt.saleman.sale_price.<owner>`), `lines: [ { product*, quantity*, price*, unit*, issue_code? } ]`.
+  - Tuỳ chọn: `address?` (mặc định `customer.address`), `mobile?` (mặc định `customer.contact_number`), `notes?`.
+  - ⚠ Field KM/giá ở line **bị BE ghi đè**: `discount=0, discount_rate=0, vat=0, promotion_status=0` — KM + tổng do `sale.order.write` tính lại server-side.
+- **Hành vi server:** set `status=1` → `Order.write` (áp KM nội bộ; `_set_cod_amount` → `cod_amount=total_receivable`; `_allow_expired_sale_price`) → check tồn (thiếu → xoá đơn + ném "Sản phẩm không đủ tồn để tạo đơn hàng") → `set_status(CONFIRMED=20)`. `payment_method=1` (COD), `payment_status=1`, `meta.channel='bt.saleman'`.
+- **Response** = bản ghi `sale.order` vừa tạo: `{ id, code (mã đơn, unique), customer, owner, status, total_cost, total_receivable, received(=0), cod_amount(=total_receivable), sale_price, shipping_name, shipping_address, shipping_mobile, shipping_carrier, payment_method(=1), payment_status(=1), meta, lines[] }`. ⚠ `status` trong object trả về = giá trị write (**1**); BE set `CONFIRMED(=20)` ở DB ngay sau đó → App coi đơn **đã xác nhận**.
+- **Lỗi:** thiếu field bắt buộc → `"<field> is required"`; không đủ tồn → "Sản phẩm không đủ tồn để tạo đơn hàng".
+
 ---
 
 ## 3. Kết quả test & lint
@@ -120,7 +149,7 @@
 | Lệnh | Kết quả |
 |---|---|
 | `npm test` (toàn repo) | **465 pass / 20 fail / 485 total** |
-| → phạm vi DMS: `node --test modules/route/test/*.js modules/btnet/test/*.js` | **166 pass / 0 fail** ✅ (gồm 2 test mới F9 bridge/QD-09) |
+| → phạm vi DMS: `node --test modules/route/test/*.js modules/btnet/test/*.js` | **167 pass / 0 fail** ✅ (gồm test F9 bridge/QD-09 + FIX-BE-2: vnpost_xa qua visit_flow, rules camera_only) |
 | `npm run lint` | **Sạch (exit 0, 0 cảnh báo)** ✅ |
 
 **20 fail = NGOÀI scope DMS, pre-existing:** thuộc `modules/api/test/test_authentication.js`, `test_api_handlers.js`, `modules/system/test/test_auth.js` (ctrl.search/write/read/delete, authentication.login/refreshToken, Auth LocalStrategy). Xác minh `git log main..DMS -- modules/api modules/system` = **rỗng** → nhánh DMS KHÔNG chạm các file này; lỗi có sẵn (môi trường JWT/mock của module api), **không do tính năng đi tuyến** và không chặn pilot. → Đề nghị Tech Lead xử lý riêng ngoài phạm vi rà soát này.
@@ -145,7 +174,9 @@
 | Commit | Nội dung |
 |---|---|
 | `dc742e38` | `fix(review): required_steps pilot mặc định checkin+checkout (F9/QD-16); thêm context 'checkin' cho rt.mobile/upload` — sửa `lib/settings.js`, `lib/upload.js` + 2 assertion test. |
-| `9e132e92` | `feat(route): F9/QD-16 bridge rt.visit/open → bt_saleman_checkin + ép ảnh QD-09 (validator chung)` — lib mới `checkin_photo.js`, migration `..007` (cột `photo_taken_at`), refactor `bt.saleman.js` + `rt.visit.js`, +2 test. Test DMS **166/166** pass, lint sạch. |
+| `9e132e92` | `feat(route): F9/QD-16 bridge rt.visit/open → bt_saleman_checkin + ép ảnh QD-09 (validator chung)` — lib mới `checkin_photo.js`, migration `..007` (cột `photo_taken_at`), refactor `bt.saleman.js` + `rt.visit.js`, +2 test. |
+| `994811d0` | `test(route): FIX-BE-2 verify` — xác nhận `rt.visit/open` truyền `checkin_type` sang `_bridge_checkin` (K5 đếm vnpost_xa qua visit_flow) + rules sync trả `checkin_camera_only`/`checkin_photo_*`. +2 test. **Không có bug** (bridge đã đúng). |
+| _(commit này)_ | `docs(review): addendum shape preview/create_order (FIX-BE-1)` — bổ sung §2.12 (preview) + §2.13 (create_order) + Idempotency-Key. |
 
 ---
 
