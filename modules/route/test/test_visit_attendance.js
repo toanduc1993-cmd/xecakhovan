@@ -103,7 +103,7 @@ describe('E-BE-4 · rt.visit.open — kiểm bán kính server-side', () => {
         const r = await m.open({ client_uuid: 'v1', customer: 115, lat: 21.0377, lng: 105.7826, at: '2026-06-01T02:00:00Z' });
         assert.equal(r.in_radius, true);
         assert.ok(r.distance_m <= 100);
-        assert.deepEqual(r.required_steps, ['checkin', 'stock_check', 'display_photo', 'checkout']);
+        assert.deepEqual(r.required_steps, ['checkin', 'checkout']);
         assert.equal(m._written[0].saleman, 7);
     });
 

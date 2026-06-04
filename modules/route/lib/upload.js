@@ -2,7 +2,7 @@
  * Upload ảnh hiện trường — hằng số + helper thuần (Contract §7). Xử lý ảnh (jimp) ở model.
  */
 const ALLOWED_MIME = ['image/jpeg', 'image/jpg', 'image/png'];
-const ALLOWED_CONTEXT = ['selfie', 'display', 'signboard', 'license', 'note'];
+const ALLOWED_CONTEXT = ['checkin', 'selfie', 'display', 'signboard', 'license', 'note'];
 const MAX_BYTES = 5 * 1024 * 1024; // 5 MB
 const MAX_EDGE = 1600; // px cạnh dài tối đa sau resize
 

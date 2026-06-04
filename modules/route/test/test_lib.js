@@ -62,7 +62,7 @@ describe('E-BE-2 · lib/settings', () => {
         const r = buildRules();
         assert.equal(r.checkin_radius_m, 100);
         assert.equal(r.allow_offline_order, true);
-        assert.deepEqual(r.required_steps, ['checkin', 'stock_check', 'display_photo', 'checkout']);
+        assert.deepEqual(r.required_steps, ['checkin', 'checkout']);
         assert.equal(r.offroute_order_policy, 'deny');
         assert.equal(r.offroute_need_approval, true);
     });

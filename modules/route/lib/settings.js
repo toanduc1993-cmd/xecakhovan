@@ -5,7 +5,8 @@
 const DEFAULT_SETTINGS = [
     { id: 'route.checkin_radius_m', name: 'Bán kính check-in cho phép (m)', datatype: 'number', _value: '100' },
     { id: 'route.allow_offline_order', name: 'Cho phép đặt đơn offline', datatype: 'boolean', _value: 'true' },
-    { id: 'route.required_steps', name: 'Các bước viếng thăm bắt buộc', datatype: 'json', _value: '["checkin","stock_check","display_photo","checkout"]' },
+    // F9/QD-16: pilot chỉ bắt buộc check-in + check-out; các bước khác TUỲ CHỌN (có nút Bỏ qua)
+    { id: 'route.required_steps', name: 'Các bước viếng thăm bắt buộc', datatype: 'json', _value: '["checkin","checkout"]' },
     { id: 'route.min_minutes_at_point', name: 'Thời gian tối thiểu tại điểm (phút)', datatype: 'number', _value: '3' },
     { id: 'route.max_minutes_at_point', name: 'Thời gian tối đa tại điểm (phút)', datatype: 'number', _value: '30' },
     { id: 'route.offroute_order_policy', name: 'Chính sách đặt đơn ngoại tuyến (allow/deny)', datatype: 'string', _value: 'deny' },
