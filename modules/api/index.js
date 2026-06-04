@@ -77,19 +77,12 @@ const root = {
 
 const authentication = require('./authentication');
 const common = require('./api');
-<<<<<<< HEAD
 const { validateLogin, validateRefreshToken, validateExecute, validateExecute2Params, validateExecute2Body } = require('./schemas');
 const { validateBody, validateParams } = require('./validation');
 const { idempotency } = require('./idempotency');
 const { v1Adapter } = require('./v1_adapter');
 const { fail } = require('template-core/lib/response');
-=======
 const upload = require('./upload');
-rt.post('api-upload', '/upload',
-    [passport.authenticate(['jwt', 'basic'], { session: false, params: true }), upload.middleware, upload.handler]);
-rt.post('api-model-execute', '/execute', [passport.authenticate(['jwt', 'basic', 'authtoken'], { session: false, params: true }), common.execute]);
-rt.post('api-model-execute', '/:model/:method', [passport.authenticate(['jwt', 'basic'], { session: false, params: true }), common.execute2]);
->>>>>>> shipapp
 
 // Login rate limit stays BEFORE auth — it's the gate against credential stuffing.
 // Keyed by IP (default) — at login time we don't have req.user yet.
@@ -155,6 +148,9 @@ v1Routes.post('api-v1-refresh-token', '/refresh-token', [validateBody(validateRe
 // Do not reorder without updating v1_adapter.js + idempotency.js notes.
 v1Routes.post('api-v1-model-execute', '/execute', [apiAuthFailureRateLimit, passport.authenticate(['jwt', 'basic', 'authtoken'], { session: false, params: true }), apiExecuteRateLimit, idempotency({ scope: 'v1-execute' }), validateBody(validateExecute), v1Adapter('execute'), common.execute]);
 v1Routes.post('api-v1-model-execute2', '/:model/:method', [apiAuthFailureRateLimit, passport.authenticate(['jwt', 'basic'], { session: false, params: true }), apiExecuteRateLimit, idempotency({ scope: 'v1-execute2' }), validateParams(validateExecute2Params), validateBody(validateExecute2Body), v1Adapter('execute2'), common.execute2]);
+v1Routes.post('api-upload', '/upload',
+    [passport.authenticate(['jwt', 'basic'], { session: false, params: true }), upload.middleware, upload.handler]);
+
 v1Routes.build(v1Router);
 root.router.use('/v1', v1Router);
 
