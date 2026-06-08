@@ -41,7 +41,16 @@ class RtRouteLine extends Model {
                 throw new Error('Điểm bán đã tồn tại trong tuyến này');
             }
         }
-        return this._write(args, options);
+        // Core _write chưa serialize JSONB → mảng JS bị pg gửi dạng Postgres array '{2}'
+        // gây lỗi "invalid input syntax for type json". Truyền chuỗi JSON cho cột weekdays.
+        const writeArgs = Array.isArray(args.weekdays)
+            ? Object.assign({}, args, { weekdays: JSON.stringify(args.weekdays) })
+            : args;
+        const result = await this._write(writeArgs, options);
+        if (result && typeof result.weekdays === 'string') {
+            try { result.weekdays = JSON.parse(result.weekdays); } catch (e) { /* giữ nguyên */ }
+        }
+        return result;
     }
 
     /**
