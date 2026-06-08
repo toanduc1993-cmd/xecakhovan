@@ -52,6 +52,18 @@ block script
       var st = s.online ? '<span style="color:#1dc9b7;font-weight:600">● ONLINE</span>' : '<span style="color:#a7abc3">○ offline</span>';
       return '<div style="font-size:13px"><b>' + name + '</b> · ' + st + '<br>Cập nhật: ' + fmtAt(s.last_at) + (s.speed != null ? '<br>Tốc độ: ' + Math.round(s.speed) + ' km/h' : '') + '</div>';
     }
+    // Marker tuỳ biến: chấm màu (online/offline) + NHÃN TÊN luôn hiển thị; click → popup chi tiết.
+    function markerEl(s){
+      var el = document.createElement('div');
+      el.style.cssText = 'display:flex;align-items:center;gap:4px;cursor:pointer';
+      var dot = document.createElement('span');
+      dot.style.cssText = 'flex:0 0 auto;width:14px;height:14px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 3px rgba(0,0,0,.4);background:' + (s.online ? '#1dc9b7' : '#a7abc3');
+      var label = document.createElement('span');
+      label.textContent = s.name || ('NV ' + s.saleman);
+      label.style.cssText = 'background:rgba(255,255,255,.92);padding:1px 6px;border-radius:4px;font-size:12px;font-weight:600;color:#333;white-space:nowrap;box-shadow:0 0 2px rgba(0,0,0,.3)';
+      el.appendChild(dot); el.appendChild(label);
+      return el;
+    }
     function refresh(){
       // rt.dashboard/staff_locations: kèm tên CVKD + online/offline (≤15 phút) + giờ cập nhật
       Vue.http.post('#{url("common-model-execute")}', { model: 'rt.dashboard', method: 'staff_locations', args: [{}] }).then(function(res){
@@ -60,7 +72,6 @@ block script
         if (!map) return;
         items.forEach(function(s){
           if (s.lat == null || s.lng == null) return;
-          var color = s.online ? '#1dc9b7' : '#a7abc3';
           var html = popupHtml(s);
           var ex = markers[s.saleman];
           if (ex && ex.online === s.online) {
@@ -68,9 +79,9 @@ block script
             ex.marker.getPopup().setHTML(html);
           } else {
             if (ex) ex.marker.remove();
-            var m = new goongjs.Marker({ color: color })
+            var m = new goongjs.Marker({ element: markerEl(s), anchor: 'left' })
               .setLngLat([s.lng, s.lat])
-              .setPopup(new goongjs.Popup({ offset: 24 }).setHTML(html))
+              .setPopup(new goongjs.Popup({ offset: 16 }).setHTML(html))
               .addTo(map);
             markers[s.saleman] = { marker: m, online: s.online };
           }
