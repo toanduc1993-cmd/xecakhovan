@@ -44,7 +44,7 @@ curl http://localhost:3403/health
 
 > **Lưu ý:** mở `http://localhost:3403/` (gốc) sẽ báo **404 "Not Found: /"** — đây là BÌNH THƯỜNG
 > vì cấu hình dev tối thiểu không nạp module trang chủ. Các điểm vào hợp lệ:
-> - **Đăng nhập Web Admin:** `http://localhost:3403/system/login` (đăng nhập xong vào menu "Quản lý tuyến").
+> - **Đăng nhập Web Admin:** `http://localhost:3403/system/login` (đăng nhập xong vào menu "Quản lý đi tuyến").
 > - **API cho App:** `http://localhost:3403/api/v1/...` (dùng curl/Postman + JWT, không mở bằng trình duyệt).
 > - **Health:** `http://localhost:3403/health`.
 
@@ -188,7 +188,7 @@ Một ngày làm việc của Sale:
 # 7. Web Admin (đăng nhập session tại **`/system/login`**, quyền tương ứng)
 
 > Đăng nhập web tại `http://localhost:3403/system/login` (vd `dmstest`/`dmstest123`). Sau khi đăng nhập,
-> truy cập các trang dưới đây hoặc dùng menu trái "Quản lý tuyến". Truy cập thẳng khi chưa đăng nhập
+> truy cập các trang dưới đây hoặc dùng menu trái "Quản lý đi tuyến". Truy cập thẳng khi chưa đăng nhập
 > sẽ tự chuyển về trang login.
 
 | Trang | URL | Quyền |

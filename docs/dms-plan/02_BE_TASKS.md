@@ -1,4 +1,4 @@
-# DMS – BE Tasks · Module "Quản lý tuyến" (`modules/route`)
+# DMS – BE Tasks · Module "Quản lý đi tuyến" (`modules/route`)
 
 > Repo: `lilog1-prod` · Nhánh: **DMS** · Khuôn mẫu copy: `modules/btnet/`
 > Đọc `00_OVERVIEW.md` + `01_API_CONTRACT.md` trước. Mỗi task có: Mục tiêu · File · Việc · DoD.
@@ -11,27 +11,27 @@ git branch --show-current                        # phải in: DMS
 
 ---
 
-# EPIC E-BE-1 — Scaffold module "Quản lý tuyến"  ·  Agent BE-A1
+# EPIC E-BE-1 — Scaffold module "Quản lý đi tuyến"  ·  Agent BE-A1
 
 ### T-BE-1.1 · Tạo bộ khung module
 - **File:** `modules/route/index.js`, `modules/route/auth.js`, `modules/route/models/` (rỗng), `modules/route/views/`, `modules/route/test/`
 - **Việc:** copy cấu trúc từ `modules/btnet/index.js`. Khai báo:
   ```js
-  var root = { id: 'route', prefix: '/admin/route', name: 'Quản lý tuyến',
+  var root = { id: 'route', prefix: '/admin/route', name: 'Quản lý đi tuyến',
     permissions: require('./auth'), startpage: 'rt-route', router: core.Router(),
     models: ['rt.route','rt.route.line','rt.route.assignment','rt.visit','rt.visit.step',
              'rt.attendance','rt.track','rt.offroute','rt.survey','rt.survey.answer',
              'rt.customer.draft','rt.alert','rt.mobile'] };
   ```
   Đăng ký module vào loader hệ thống (theo cách các module khác được nạp — kiểm `core/module.js`/`app.js`).
-- **DoD:** server `npm run dev` khởi động không lỗi; menu "Quản lý tuyến" xuất hiện ở admin (placeholder).
+- **DoD:** server `npm run dev` khởi động không lỗi; menu "Quản lý đi tuyến" xuất hiện ở admin (placeholder).
 
 ### T-BE-1.2 · Định nghĩa phân quyền
 - **File:** `modules/route/auth.js`
 - **Việc:** khai báo quyền, prefix `rt_`:
   ```js
   module.exports = {
-    VIEW:        { text: 'Truy cập Quản lý tuyến', id: 'rt_view' },
+    VIEW:        { text: 'Truy cập Quản lý đi tuyến', id: 'rt_view' },
     MANAGE:      { text: 'Quản trị tuyến',          id: 'rt_manage' },
     APPROVE:     { text: 'Duyệt (KH mới/ngoại tuyến/khảo sát)', id: 'rt_approve' },
     MONITOR:     { text: 'Giám sát real-time',       id: 'rt_monitor' },

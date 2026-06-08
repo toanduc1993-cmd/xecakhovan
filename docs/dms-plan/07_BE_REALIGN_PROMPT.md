@@ -17,6 +17,10 @@ Bạn là agent kỹ sư Backend tiếp tục dự án "Đi tuyến" trên hệ 
 - Theo đúng shape spec ở các bảng load-bearing: tạo `bt_saleman_checkin`, `bt_saleman_route`, và **mở rộng `wh_customer`**.
 - **Bỏ workflow duyệt khi tạo KH** (tạo trực tiếp để tính K4). Không dùng `rt.customer.draft` cho pilot.
 
+## Điều chỉnh mới (làm TRƯỚC tiên)
+- **(D8) Đổi tên module:** đổi tên hiển thị `'Quản lý tuyến'` → `'Quản lý đi tuyến'` trong `modules/route/index.js` (trường `name` + comment đầu file), `modules/route/auth.js`, `modules/route/README.md`, và **sửa assertion trong `modules/route/test/test_scaffold.js`** cho khớp. **GIỮ NGUYÊN** id `route` và namespace `rt.*`. Chạy `npm test` để `test_scaffold` pass.
+- **(D9) Check-in bắt buộc ảnh + chống ảnh cũ:** khi làm R-BE-1, `bt.saleman/checkin` phải có `photo_id` **required** (từ chối nếu thiếu) và `photo_taken_at` (từ chối nếu lệch > `route.checkin_photo_max_age_sec`, mặc định 180s, so với thời điểm check-in). Thêm settings `route.checkin_photo_required=true`, `route.checkin_photo_max_age_sec=180`, `route.checkin_camera_only=true`; thêm cột `photo_id`/`photo_taken_at` vào migration `bt_saleman_checkin`. Có test cho ca thiếu ảnh / ảnh quá cũ.
+
 ## Phạm vi của bạn — làm tuần tự theo cột mốc
 1. **R-BE-1 — F1 GPS Check-in (P0, hạn 07/06):**
    - Migration tạo bảng `bt_saleman_checkin` đúng schema spec (lat/lng DECIMAL(10,7), `checkin_type` default 'customer', accuracy_m, note, index `(saleman_id, checkin_at)`).

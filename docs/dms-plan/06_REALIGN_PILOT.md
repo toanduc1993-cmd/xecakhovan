@@ -5,7 +5,7 @@
 
 ## 1. Nguyên tắc hoà giải (đã thống nhất)
 
-1. **Spec lãnh đạo = phạm vi ưu tiên cho pilot.** Kế hoạch `rt.*` (module "Quản lý tuyến") trở thành tầm nhìn dài hạn, **giữ nguyên trên nhánh DMS** nhưng KHÔNG nằm trong pilot.
+1. **Spec lãnh đạo = phạm vi ưu tiên cho pilot.** Kế hoạch `rt.*` (module "Quản lý đi tuyến") trở thành tầm nhìn dài hạn, **giữ nguyên trên nhánh DMS** nhưng KHÔNG nằm trong pilot.
 2. **Adapter, không vứt code.** Endpoint App gọi theo spec là **`bt.saleman/*`** (module `btnet` sẵn có); bên trong **tái dùng logic + lib đã viết cho `rt.*`** (haversine, freq, time, settings…).
 3. **Theo đúng shape spec ở các điểm "load-bearing"** cho KPI và migration: bảng `bt_saleman_checkin`, `bt_saleman_route`, và **mở rộng `wh_customer`**. Đây là nơi K5/K4/F5 đọc dữ liệu.
 4. **Bỏ workflow duyệt khi tạo KH** (spec cần tạo nhanh để tính K4). `rt.customer.draft` để dành hậu pilot.
@@ -25,6 +25,8 @@
 | D5 | KPI | Build mới `bt.saleman/kpi_report` (K1–K5 có trọng số + verdict) |
 | D6 | Bản đồ | **GIỮ bản đồ trong pilot** ✅ (chốt): hiển thị điểm bán/tuyến trên bản đồ **Goong** (qua `maplibre_gl` — đã có trong pubspec). Chỉ đường deeplink Google Maps. *Lưu ý: tối ưu lộ trình eRouting vẫn gác sau pilot — chỉ giữ phần hiển thị bản đồ.* |
 | D7 | Chấm công ca | **GIỮ trong pilot** ✅ (yêu cầu bổ sung, NGOÀI spec lãnh đạo). **Tái dùng `rt.attendance` đã build+test — KHÔNG rebuild.** App đã gọi sẵn `rt.attendance/*`, chỉ cần hiện lại màn chấm công. Xem Epic R-BE-7 / R-APP-7 |
+| D8 | Tên module BE | **Đổi tên hiển thị → "Quản lý đi tuyến"** ✅ (id `route`, namespace `rt.*` GIỮ NGUYÊN). Cập nhật `index.js` + `auth.js` + `README.md` + `test/test_scaffold.js` |
+| D9 | Ảnh khi check-in điểm bán | **BẮT BUỘC chụp ảnh** mới cho mỗi lần check-in; **chỉ chụp bằng camera, KHÔNG cho chọn ảnh từ thư viện/máy**. BE từ chối check-in nếu thiếu ảnh hoặc ảnh quá cũ (chống ảnh chụp sẵn) |
 
 ---
 
@@ -35,8 +37,10 @@
 ## Epic R-BE-1 — F1 GPS Check-in  (P0 · hạn 07/06)
 - **R-BE-1.1** · Migration tạo bảng `bt_saleman_checkin` đúng schema spec (saleman_id, customer_id, lat/lng DECIMAL(10,7), accuracy_m, `checkin_type` default 'customer', note, checkin_at, synced_at) + index `(saleman_id, checkin_at)`.
 - **R-BE-1.2** · Method `bt.saleman/checkin`: validate; tính `distance_m` = haversine(GPS gửi, `res.address.lat/lng` của KH) — tái dùng hàm haversine đã có ở logic `rt.visit/open`; insert; **idempotent theo `client_uuid`**; nhận `checkin_type = customer | vnpost_xa`. Trả `{id, customer_id, distance_m, checkin_at}`.
+- **R-BE-1.2b** · **(D9) Ảnh bắt buộc:** `photo_id` là **required** trong body — từ chối check-in nếu thiếu (`{ok:false}`). Nhận thêm `photo_taken_at`; **từ chối nếu ảnh quá cũ** (lệch > `route.checkin_photo_max_age_sec`, mặc định 180s, so với thời điểm check-in) → chống ảnh chụp sẵn/chọn từ thư viện. Lưu `photo_id` (cột ảnh) vào `bt_saleman_checkin`.
+- **R-BE-1.2c** · Thêm settings: `route.checkin_photo_required=true`, `route.checkin_photo_max_age_sec=180`, `route.checkin_camera_only=true` (cờ App đọc để ép camera). Bổ sung cột `photo_id`/`photo_taken_at` vào migration `bt_saleman_checkin`.
 - **R-BE-1.3** · Lịch sử check-in: thêm vào `bt.saleman/read_order`-style hoặc method `bt.saleman/checkin_history` trả 5 lần gần nhất theo KH (cho CustomerDetailScreen).
-- **DoD:** test AC1–AC5 (đặc biệt AC5: K5 đếm đúng `checkin_type=vnpost_xa`/tháng); lint sạch.
+- **DoD:** test AC1–AC5 (đặc biệt AC5: K5 đếm đúng `checkin_type=vnpost_xa`/tháng) + **test từ chối check-in thiếu ảnh / ảnh quá cũ**; lint sạch.
 
 ## Epic R-BE-2 — F2 Route View  (P0 · hạn 20/06)
 - **R-BE-2.0** · Migration `bt_saleman_route` (saleman_id, customer_id, day_of_week, sequence) — nguồn tuyến cho today_route (nạp bởi F5). *(Ghi chú: spec F2 nói "không cần schema mới" nhưng F5 lại insert vào `bt_saleman_route` → ta dùng bảng này làm chuẩn.)*
@@ -75,6 +79,13 @@
 - **R-BE-7.3** · (Tuỳ chọn) Báo cáo chấm công đơn giản cho ASM theo kỳ (timesheet).
 - **DoD:** test luồng check-in → check-out tính đúng `worked_minutes`; gửi trùng `client_uuid` → 1 bản ghi.
 
+## Epic R-BE-9 — Viếng thăm 7 bước vào pilot (F9 · QD-16)  (P1 · 25/06)
+> `rt.visit`/`rt.visit.step` ĐÃ build + test — chỉ tích hợp, KHÔNG viết lại.
+- **R-BE-9.1** · **Bridge check-in:** khi `rt.visit/open` thành công, ghi đồng thời 1 bản ghi `bt_saleman_checkin` (kèm `checkin_type`, `photo_id`, cùng `client_uuid` — idempotent) + lưu liên kết visit↔checkin. K5/`checkin_today`/dashboard giữ MỘT nguồn (`bt_saleman_checkin`); K5 đếm DISTINCT customer nên không double-count.
+- **R-BE-9.2** · Áp QD-09 vào `rt.visit/open`: `photo_id` bắt buộc + `photo_taken_at` ≤ `route.checkin_photo_max_age_sec` (tái dùng validator của `bt.saleman/checkin`).
+- **R-BE-9.3** · Setting `route.required_steps` mặc định pilot = `["checkin","checkout"]`; `rt.visit/close` chỉ ép các bước trong setting; `sync_bootstrap.rules` trả đúng giá trị này cho App.
+- **DoD:** test open tạo đủ 2 bản ghi; từ chối thiếu ảnh/ảnh cũ; close thiếu bước bắt buộc bị chặn, bước tuỳ chọn bỏ qua được.
+
 ## Epic R-BE-6 — Test & chuẩn chất lượng
 - Bổ sung test ở `modules/btnet/test/` (hoặc `modules/route/test/`) cho 5 endpoint mới; đạt API integration ≥40%; lint sạch.
 
@@ -91,7 +102,8 @@
 ## Epic R-APP-1 — F1 GPS Check-in  (P0 · 07/06)
 - **R-APP-1.1** · Packages: `geolocator`, `permission_handler` đã có (bản mới hơn spec — giữ bản hiện tại, ghi chú cho Tech Lead).
 - **R-APP-1.2** · `CustomerDetailScreen`: nút "📍 Check-in tại đây"; xin quyền vị trí; lấy GPS (lat/lng/accuracy, loading 2–3s); chọn `checkin_type` (KH thường / **GĐ bưu điện xã** → vnpost_xa); POST `bt.saleman/checkin`; toast thành công.
-- **R-APP-1.3** · Edge cases: accuracy>100m → dialog "vẫn check-in?"; mất mạng → outbox queue sync sau; cho check-in lặp trong 30 phút.
+- **R-APP-1.2b** · **(D9) Ảnh bắt buộc, chỉ camera:** trước khi check-in, **bắt buộc chụp ảnh điểm bán bằng camera** — `_picker.pickImage(source: ImageSource.camera)`. **KHÔNG hiển thị tuỳ chọn chọn ảnh từ thư viện/máy** (không dùng `ImageSource.gallery`). Nút "Check-in" **disabled tới khi đã có ảnh chụp**. Upload ảnh vừa chụp qua `upload_service` (context=`checkin`) → lấy `photo_id`, gửi kèm `photo_taken_at` (thời điểm chụp) vào `bt.saleman/checkin`. *(Lưu ý: "không upload từ máy" = không cho chọn file/gallery; việc gửi ảnh vừa chụp lên server vẫn diễn ra bình thường.)*
+- **R-APP-1.3** · Edge cases: accuracy>100m → dialog "vẫn check-in?"; mất mạng → outbox queue sync sau (ảnh chụp lưu local + outbox, upload khi có mạng); cho check-in lặp trong 30 phút.
 - **R-APP-1.4** · Lịch sử check-in (5 gần nhất) trong CustomerDetailScreen.
 - **DoD:** widget test CheckIn + airplane-mode test; chạy thử iOS/Android.
 
@@ -117,6 +129,20 @@
 - **R-APP-7.2** · Offline qua outbox đã có; idempotent theo `client_uuid`.
 - **DoD:** check-in/out tạo bản ghi + đồng bộ; chạy thử thiết bị (GPS + ảnh).
 
+## Epic R-APP-8 — Tracking nền (un-park, phục vụ dashboard giám sát)  (P2 · D-Q3)
+> Đã chốt dashboard BE dùng vị trí real-time (08_BE_DASHBOARD_TIMESHEET, Q3). `rt.track/push` đã có ở code — **un-park + bật gửi định kỳ**.
+- **R-APP-8.1** · Khi ca đang mở (đã check-in chấm công), gửi vị trí định kỳ (vd mỗi 1–2 phút hoặc theo quãng đường) qua `rt.track/push` (batch); dừng khi check-out.
+- **R-APP-8.2** · Tối ưu pin (giãn tần suất khi đứng yên) + **xin quyền vị trí nền** + thông báo rõ cho NV (quyền riêng tư).
+- **DoD:** server nhận track khi đang ca; dừng sau check-out; test tiêu hao hợp lý.
+
+## Epic R-APP-9 — Viếng thăm 7 bước vào pilot (F9 · QD-16)  (P1 · 25/06)
+> `visit_flow_screen` + các bước ĐÃ build — un-hide + tích hợp, KHÔNG dựng lại.
+- **R-APP-9.1** · Un-hide luồng viếng thăm; nút "Check-in" tại điểm bán (Route View / CustomerDetail) mở **visit_flow 7 bước** — trở thành lối vào DUY NHẤT khi thăm điểm (thay check-in nhanh).
+- **R-APP-9.2** · Bước check-in trong luồng áp camera-only + ảnh bắt buộc (tái dùng logic D9 của `customer_checkin_card`); gửi `photo_taken_at`.
+- **R-APP-9.3** · Đọc `required_steps` từ `rules` (sync bootstrap); bước ngoài required hiển thị nút **"Bỏ qua"**; chặn check-out khi thiếu bước bắt buộc.
+- **R-APP-9.4** · Giữ thứ tự outbox `open → steps → order → close` (đã có); màn tổng kết khi close.
+- **DoD:** widget test ép bước bắt buộc + skip bước tuỳ chọn; test offline; chạy thử thiết bị.
+
 ## Epic R-APP-5 — Hỗ trợ cutover (F5)
 - **R-APP-5.1** · Kiểm App chạy đúng trên dữ liệu đã migrate (tuyến/nhóm/tier hiển thị đúng); checklist E2E happy path: login→route→checkin→order.
 
@@ -126,7 +152,9 @@
 ---
 
 ## 5. Danh sách GÁC sau pilot (giữ code, không nằm trong T6)
-`rt.visit` 7 bước · `rt.survey` khảo sát động · `rt.offroute` ngoại tuyến · `rt.track`/`rt.alert` giám sát real-time/heatmap · **eRouting/tối ưu lộ trình (Goong Distance Matrix)** · sinh trắc học · web admin dựng tuyến · workflow duyệt KH/`rt.customer.draft`.
+`rt.survey` khảo sát động · `rt.offroute` ngoại tuyến · `rt.alert` cảnh báo/heatmap · **eRouting/tối ưu lộ trình (Goong Distance Matrix)** · sinh trắc học · web admin dựng tuyến · workflow duyệt KH/`rt.customer.draft`.
+
+> *(Đã đưa VÀO pilot: `rt.attendance` (D7/QD-08) · `rt.track/push` (Q3/QD-14) · **`rt.visit` 7 bước (QD-16, F9 — xem R-BE-9/R-APP-9)**.)*
 
 > *(Chấm công ca `rt.attendance` ĐÃ chuyển vào pilot theo D7 — không còn nằm trong danh sách gác.)*
 
@@ -138,7 +166,7 @@
 
 | # | Endpoint | Method | Ghi chú shape |
 |---|---|---|---|
-| 1 | `bt.saleman/checkin` | POST | body `{customer_id,lat,lng,accuracy,checkin_type,note,timestamp,client_uuid}` → `{id,customer_id,distance_m,checkin_at}` |
+| 1 | `bt.saleman/checkin` | POST | body `{customer_id,lat,lng,accuracy,checkin_type,note,timestamp,client_uuid,`**`photo_id (BẮT BUỘC), photo_taken_at`**`}` → `{id,customer_id,distance_m,checkin_at}`. **BE từ chối nếu thiếu `photo_id` hoặc ảnh quá cũ (D9).** Ảnh phải chụp bằng camera lúc check-in |
 | 2 | `bt.saleman/checkin_history` | POST | `[{customer_id,limit:5}]` → list check-in gần nhất |
 | 3 | `bt.saleman/today_route` | POST/GET | → `{route_name,day_of_week,customers[],total,visited}` (xem F2) |
 | 4 | `bt.saleman/routes` | POST | → `[{id,name,customer_count}]` |

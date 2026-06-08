@@ -55,7 +55,7 @@ Quy ước:
 ┌─────────────────────────┐         HTTPS /api/v1 (JWT)         ┌──────────────────────────────┐
 │  App Sale (Flutter)     │  ───────────────────────────────►  │  Backend Lilog (Node.js)     │
 │                         │                                     │                              │
-│  UI: đi tuyến/viếng     │   POST /api/v1/:model/:method       │  Module mới: "Quản lý tuyến" │
+│  UI: đi tuyến/viếng     │   POST /api/v1/:model/:method       │  Module mới: "Quản lý đi tuyến" │
 │  thăm/chấm công         │                                     │  (modules/route, prefix rt.) │
 │                         │   ◄───────────────────────────────  │                              │
 │  Offline DB (drift)     │   {ok, message, result}             │  + Web Admin (Pug) cho QL    │
@@ -63,10 +63,10 @@ Quy ước:
 └─────────────────────────┘                                     └──────────────────────────────┘
 ```
 
-### 3.1. BE — module mới "Quản lý tuyến"
+### 3.1. BE — module mới "Quản lý đi tuyến"
 
 - **Thư mục:** `modules/route/`
-- **Tên hiển thị:** `Quản lý tuyến` · **id module:** `route` · **prefix web:** `/admin/route`
+- **Tên hiển thị:** `Quản lý đi tuyến` · **id module:** `route` · **prefix web:** `/admin/route`
 - **Namespace model:** tiền tố **`rt.`** (route) — KHÔNG dùng `tp.` (transport/giao hàng) hay `dms.` (đã thuộc integ-dms).
 - **Khuôn mẫu copy:** học theo `modules/btnet/` (cấu trúc `index.js`, `auth.js`, `models/`, `views/`, `filters.js`).
 - **Phơi API cho App:** dùng cơ chế sẵn có `POST /api/v1/:model/:method` (xác thực JWT). Thêm method vào model & whitelist là tự động có endpoint.

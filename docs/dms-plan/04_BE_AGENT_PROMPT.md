@@ -29,7 +29,7 @@ Bạn là agent kỹ sư **Backend** phụ trách toàn bộ phần BE của tí
 - **Báo cáo:** đưa hẳn về Lilog (nguồn sự thật). Import dữ liệu lịch sử từ DMS là **E-BE-10, chỉ làm ở phase cuối** sau khi tính năng hoàn thiện.
 
 ## 1. Module phải tạo
-Module mới tên hiển thị **"Quản lý tuyến"**, id `route`, thư mục `modules/route/`, prefix web `/admin/route`, namespace model tiền tố **`rt.`** (KHÔNG dùng `tp.` hay `dms.`).
+Module mới tên hiển thị **"Quản lý đi tuyến"**, id `route`, thư mục `modules/route/`, prefix web `/admin/route`, namespace model tiền tố **`rt.`** (KHÔNG dùng `tp.` hay `dms.`).
 
 ## 2. Thứ tự thực thi (làm tuần tự, mỗi Epic xong mới sang Epic kế)
 1. **E-BE-1** — Scaffold module + auth/phân quyền.
