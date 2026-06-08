@@ -46,14 +46,34 @@ block script
       goongjs.accessToken = MAPTILES_KEY;
       map = new goongjs.Map({ container: 'rt_map', style: 'https://tiles.goong.io/assets/goong_map_web.json', center: [105.85, 21.02], zoom: 11 });
     }
+    function fmtAt(t){ return (typeof moment !== 'undefined' && t) ? moment(t).format('DD/MM/YYYY HH:mm') : (t || '—'); }
+    function popupHtml(s){
+      var name = s.name || ('NV ' + s.saleman);
+      var st = s.online ? '<span style="color:#1dc9b7;font-weight:600">● ONLINE</span>' : '<span style="color:#a7abc3">○ offline</span>';
+      return '<div style="font-size:13px"><b>' + name + '</b> · ' + st + '<br>Cập nhật: ' + fmtAt(s.last_at) + (s.speed != null ? '<br>Tốc độ: ' + Math.round(s.speed) + ' km/h' : '') + '</div>';
+    }
     function refresh(){
-      Vue.http.post('#{url("common-model-execute")}', { model: 'rt.track', method: 'latest', args: [{}] }).then(function(res){
-        var items = (res.body && res.body.result) || [];
+      // rt.dashboard/staff_locations: kèm tên CVKD + online/offline (≤15 phút) + giờ cập nhật
+      Vue.http.post('#{url("common-model-execute")}', { model: 'rt.dashboard', method: 'staff_locations', args: [{}] }).then(function(res){
+        var r = (res.body && res.body.result) || {};
+        var items = r.staff || [];
         if (!map) return;
-        items.forEach(function(p){
-          if (p.lat == null || p.lng == null) return;
-          if (markers[p.saleman]) { markers[p.saleman].setLngLat([p.lng, p.lat]); }
-          else { markers[p.saleman] = new goongjs.Marker().setLngLat([p.lng, p.lat]).addTo(map); }
+        items.forEach(function(s){
+          if (s.lat == null || s.lng == null) return;
+          var color = s.online ? '#1dc9b7' : '#a7abc3';
+          var html = popupHtml(s);
+          var ex = markers[s.saleman];
+          if (ex && ex.online === s.online) {
+            ex.marker.setLngLat([s.lng, s.lat]);
+            ex.marker.getPopup().setHTML(html);
+          } else {
+            if (ex) ex.marker.remove();
+            var m = new goongjs.Marker({ color: color })
+              .setLngLat([s.lng, s.lat])
+              .setPopup(new goongjs.Popup({ offset: 24 }).setHTML(html))
+              .addTo(map);
+            markers[s.saleman] = { marker: m, online: s.online };
+          }
         });
       });
     }
