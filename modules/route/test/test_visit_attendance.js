@@ -146,6 +146,13 @@ describe('E-BE-4 · rt.visit.open — kiểm bán kính server-side', () => {
         assert.equal(m._written[0].is_offroute, true);
     });
 
+    it('KH thiếu toạ độ → distance null → cho check-in qua (không áp bán kính)', async () => {
+        const m = makeVisit({ customer: {} }); // wh.customer không có address_lat/lng
+        const r = await m.open(Object.assign({ client_uuid: 'vnocoord', customer: 115, lat: 21.0377, lng: 105.7826, at: '2026-06-01T02:00:00Z' }, PHOTO));
+        assert.equal(m._written.length, 1);   // visit vẫn được tạo, KHÔNG bị chặn "Ngoài bán kính"
+        assert.equal(r.distance_m, null);
+    });
+
     it('QD-09: open thiếu ảnh → từ chối', async () => {
         const m = makeVisit();
         await assert.rejects(() => m.open({ client_uuid: 'vp', customer: 115, lat: 21.0377, lng: 105.7826, at: '2026-06-01T02:00:00Z' }), /Bắt buộc chụp ảnh/);

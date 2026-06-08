@@ -103,8 +103,10 @@ class RtVisit extends Model {
         const cust = await this._customer_latlng(arg.customer);
         const distance = haversineMeters(arg.lat, arg.lng, cust.lat, cust.lng);
         const inRadius = isWithinRadius(distance, rules.checkin_radius_m);
-        if (!isOffroute && !inRadius) {
-            throw new Error(`Ngoài bán kính cho phép (${distance == null ? '?' : distance}m > ${rules.checkin_radius_m}m)`);
+        // KH chưa có toạ độ → distance null → KHÔNG áp bán kính (cho check-in qua),
+        // nhất quán với bt.saleman/checkin (chỉ ghi distance_m=null, không chặn). Geofence chỉ áp khi đo được.
+        if (!isOffroute && distance != null && !inRadius) {
+            throw new Error(`Ngoài bán kính cho phép (${distance}m > ${rules.checkin_radius_m}m)`);
         }
         const rec = await this.write({
             client_uuid: arg.client_uuid,
