@@ -51,18 +51,30 @@ class RtAttendance extends Model {
     /**
      * R-BE-7.3 — Chi tiết chấm công (cho màn Web Admin). Trả từng lượt + tên CVKD + ảnh selfie.
      * arg { from, to, saleman? }. Mặc định tháng hiện tại.
+     * Ca (type=shift) lọc theo check_in_at; Nghỉ (type=leave) có check_in_at NULL nên lọc theo
+     * khoảng nghỉ (leave_from/leave_to) giao với kỳ — tránh sót đơn xin nghỉ.
      */
     async detail(arg) {
         arg = arg || {};
         const start = arg.from ? moment(arg.from).startOf('day').toDate() : moment().startOf('month').toDate();
         const end = arg.to ? moment(arg.to).endOf('day').toDate() : moment().endOf('day').toDate();
-        const domains = [['check_in_at', '>=', start], ['check_in_at', '<=', end]];
-        if (arg.saleman) domains.push(['saleman', '=', arg.saleman]);
-        return this.search(domains, {
-            includes: ['saleman'],
-            fields: ['*', 'saleman.name'],
-            orderBy: 'check_in_at DESC',
-            limit: 1000,
+        const salemanDom = arg.saleman ? [['saleman', '=', arg.saleman]] : [];
+        const opts = { includes: ['saleman'], fields: ['*', 'saleman.name'], limit: 1000 };
+
+        const shifts = await this.search(
+            [['type', '=', 'shift'], ['check_in_at', '>=', start], ['check_in_at', '<=', end], ...salemanDom],
+            opts
+        );
+        // Nghỉ: leave_from <= cuối kỳ AND leave_to >= đầu kỳ (giao kỳ). App luôn gửi from/to khi xin nghỉ.
+        const leaves = await this.search(
+            [['type', '=', 'leave'], ['leave_from', '<=', end], ['leave_to', '>=', start], ...salemanDom],
+            opts
+        );
+
+        return [...shifts, ...leaves].sort((a, b) => {
+            const ta = moment(a.check_in_at || a.leave_from || a.created_at).valueOf();
+            const tb = moment(b.check_in_at || b.leave_from || b.created_at).valueOf();
+            return tb - ta;
         });
     }
 

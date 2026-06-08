@@ -73,6 +73,23 @@ describe('E-BE-4 · rt.attendance.check_in/out/leave (idempotent)', () => {
         assert.equal(m._written[0].type, 'leave');
         assert.equal(m._written[0].leave_type, 'sick');
     });
+
+    it('detail: gộp cả ca (check_in_at) lẫn nghỉ (leave_from/to) — không sót đơn nghỉ', async () => {
+        const m = new RtAttendance(baseDb());
+        m.context = { user: { id: 7 } };
+        const queriedTypes = [];
+        m.search = async (domains) => {
+            const type = domains.find((d) => d[0] === 'type')[2];
+            queriedTypes.push(type);
+            if (type === 'shift') return [{ id: 1, type: 'shift', check_in_at: '2026-06-08T04:00:00Z', saleman_name: 'A' }];
+            return [{ id: 3, type: 'leave', check_in_at: null, leave_from: '2026-06-08T00:00:00Z', leave_type: 'sick', saleman_name: 'A' }];
+        };
+        const rows = await m.detail({ from: '2026-06-01', to: '2026-06-30' });
+        assert.deepEqual(queriedTypes.sort(), ['leave', 'shift']); // có query riêng cho nghỉ
+        assert.equal(rows.length, 2);
+        assert.ok(rows.some((r) => r.type === 'leave'), 'phải gồm bản ghi nghỉ (check_in_at NULL)');
+        assert.ok(rows.some((r) => r.type === 'shift'));
+    });
 });
 
 // ---------------- rt.visit ----------------
