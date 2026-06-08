@@ -1,6 +1,6 @@
 extends /layout
 block vars
-  - var title = "Báo cáo đi tuyến"
+  - var title = "Báo cáo viếng thăm"
 block subheader
   #kt_subheader.kt-subheader.kt-grid__item
     .kt-subheader__main
@@ -8,62 +8,71 @@ block subheader
     .kt-subheader__toolbar
       input.form-control.mr-2(type="date", v-model="filter.from")
       input.form-control.mr-2(type="date", v-model="filter.to")
-      button.btn.btn-brand(@click="loadAll") Xem
+      select.form-control.mr-2(v-model="filter.checkin_type")
+        option(value="") Tất cả loại
+        option(value="customer") Điểm bán
+        option(value="vnpost_xa") GĐ bưu điện xã
+      button.btn.btn-brand.mr-2(@click="load") Xem
+      a.btn.btn-label-success(:href="exportUrl") Xuất Excel
 block main
   .row
     .col-md-12
-      ul.nav.nav-tabs(role="tablist")
-        li.nav-item(v-for="t in tabs")
-          a.nav-link(href="#", :class="{active: active===t.key}", @click.prevent="active=t.key") {{t.label}}
-      .kt-portlet.mt-3
+      .kt-portlet
         .kt-portlet__head
           .kt-portlet__head-label
-            h3.kt-portlet__head-title {{tabLabel}}
-          .kt-portlet__head-toolbar
-            a.btn.btn-sm.btn-label-success(:href="exportUrl") Xuất Excel
-        .kt-portlet__body
-          table.table.table-striped
-            thead: tr
-              th(v-for="col in columns") {{col}}
-            tbody
-              tr(v-for="(row,i) in rows[active] || []")
-                td(v-for="col in columns") {{row[col]}}
-              tr(v-if="!(rows[active] && rows[active].length)")
-                td(:colspan="columns.length") Không có dữ liệu.
+            h3.kt-portlet__head-title Lượt viếng thăm ({{rows.length}})
+        .kt-portlet__body.kt-portlet__body--fit
+          .kt-section__content.table-responsive
+            table.table.table-striped.table-hover
+              thead
+                tr
+                  th CVKD
+                  th Khách hàng
+                  th Loại
+                  th Thời điểm
+                  th Ảnh
+                  th.text-right Khoảng cách (m)
+                  th Vị trí
+                  th Ghi chú
+              tbody
+                tr(v-for="r in rows")
+                  td {{r.saleman_id_name || r.saleman_id}}
+                  td {{r.customer_id_code}} — {{r.customer_id_name}}
+                  td
+                    span.kt-badge.kt-badge--inline(:class="r.checkin_type === 'vnpost_xa' ? 'kt-badge--primary' : 'kt-badge--success'") {{r.checkin_type === 'vnpost_xa' ? 'GĐ BĐ xã' : 'Điểm bán'}}
+                  td {{fmt(r.checkin_at)}}
+                  td
+                    a(v-if="r.photo_id", :href="photo(r.photo_id)", target="_blank")
+                      img(:src="photo(r.photo_id)", style="width:48px;height:48px;object-fit:cover;border-radius:4px;", @error="onImgErr")
+                    span(v-else).kt-font-danger ✗ thiếu
+                  td.text-right(:class="{'kt-font-danger': r.distance_m > 100}") {{r.distance_m == null ? '—' : Math.round(r.distance_m)}}
+                  td
+                    a(v-if="r.lat", :href="'https://www.google.com/maps?q=' + r.lat + ',' + r.lng", target="_blank") {{r.lat}}, {{r.lng}}
+                    span(v-else) —
+                  td {{r.note}}
+                tr(v-if="!rows.length")
+                  td(colspan="8") Không có dữ liệu viếng thăm trong kỳ.
 block script
   script(src="/themes/metronic/app/components.js")
   script.
     var app = new Vue({
       el: '#vueapp',
-      data: {
-        active: 'attendance',
-        filter: { from: '', to: '' },
-        rows: { attendance: [], visits: [], sales: [], stock: [] },
-        tabs: [
-          { key: 'attendance', label: 'Chấm công' },
-          { key: 'visits', label: 'Viếng thăm' },
-          { key: 'sales', label: 'Tổng hợp bán hàng' },
-          { key: 'stock', label: 'Nhập xuất tồn' }
-        ]
-      },
+      data: { filter: { from: '', to: '', checkin_type: '' }, rows: [] },
       computed: {
-        tabLabel: function(){ var t = this.tabs.find(function(x){ return x.key === this.active; }.bind(this)); return t ? t.label : ''; },
-        columns: function(){ var r = (this.rows[this.active] || [])[0]; return r ? Object.keys(r) : ['saleman']; },
         exportUrl: function(){
-          var q = 'type=' + this.active + '&from=' + (this.filter.from||'') + '&to=' + (this.filter.to||'');
-          return '#{url("rt-report-export")}?' + q;
+          return '#{url("rt-report-export")}?from=' + (this.filter.from||'') + '&to=' + (this.filter.to||'') + '&checkin_type=' + (this.filter.checkin_type||'');
         }
       },
       methods: {
-        load: function(type){
+        fmt: function(t){ return t ? moment(t).format('DD/MM/YYYY HH:mm') : '—'; },
+        photo: function(fid){ return fid ? ('/' + fid) : ''; },
+        onImgErr: function(e){ e.target.style.display = 'none'; if (e.target.parentNode) e.target.parentNode.insertAdjacentText('beforeend', '⚠ ảnh lỗi'); },
+        load: function(){
           var vm = this;
-          this.$http.post('#{url("common-model-execute")}', { model: 'rt.report', method: type, args: [this.filter] }).then(function(res){
-            vm.$set(vm.rows, type, (res.body && res.body.result) || []);
-          }, function(res){
-            toastr.error((res.body && res.body.message) || ('Lỗi tải báo cáo ' + type));
-          });
-        },
-        loadAll: function(){ var vm = this; this.tabs.forEach(function(t){ vm.load(t.key); }); }
+          this.$http.post('#{url("common-model-execute")}', { model: 'bt.saleman.checkin', method: 'detail', args: [this.filter] }).then(function(res){
+            vm.rows = (res.body && res.body.result) || [];
+          }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải báo cáo viếng thăm'); });
+        }
       },
-      created: function(){ this.loadAll(); }
+      created: function(){ this.load(); }
     });

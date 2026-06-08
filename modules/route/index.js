@@ -173,7 +173,7 @@ nav.register([
     // "Báo cáo" = nhóm dropdown (url '#' → chỉ mở submenu, không điều hướng).
     // Cha PHẢI đăng ký trước con để build_pages (nav.js) gắn được addAsChild.
     { parent: 'root', id: 'rt-report-group', url: '#', text: 'Báo cáo', p: p.VIEW },
-    { parent: 'rt-report-group', id: 'rt-reports', url: 'rt-reports', text: 'Báo cáo tổng hợp', p: p.VIEW },
+    { parent: 'rt-report-group', id: 'rt-reports', url: 'rt-reports', text: 'Báo cáo viếng thăm', p: p.VIEW },
     { parent: 'rt-report-group', id: 'rt-timesheet', url: 'rt-timesheet', text: 'Báo cáo chấm công', p: p.VIEW },
 ]);
 

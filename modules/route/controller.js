@@ -75,18 +75,29 @@ ctrl.import_lines = async function (req, res, next) {
     }
 };
 
-/** E-BE-9 — Xuất 1 báo cáo (attendance|visits|sales|stock) ra Excel. */
+/** E-BE-9 — Xuất Báo cáo viếng thăm (check-in điểm bán) ra Excel. Nguồn: bt_saleman_checkin. */
 ctrl.export_report = async function (req, res, next) {
     try {
         req.required(auth.VIEW);
-        const type = String(req.query.type || 'visits');
-        if (!['attendance', 'visits', 'sales', 'stock'].includes(type)) throw new Error('Loại báo cáo không hợp lệ');
-        const filter = { from: req.query.from, to: req.query.to, saleman: req.query.saleman, created_by: req.query.created_by };
-        const Report = req.db.getModel('rt.report', { user: req.user });
-        const rows = await Report[type](filter);
-        const columns = rows.length ? Object.keys(rows[0]) : ['saleman'];
+        const Checkin = req.db.getModel('bt.saleman.checkin', { user: req.user });
+        const data = await Checkin.detail({
+            from: req.query.from, to: req.query.to,
+            checkin_type: req.query.checkin_type, saleman: req.query.saleman,
+        });
+        const rows = data.map((r) => ({
+            'CVKD': r.saleman_id_name || r.saleman_id,
+            'Mã KH': r.customer_id_code || '',
+            'Khách hàng': r.customer_id_name || '',
+            'Loại': r.checkin_type === 'vnpost_xa' ? 'GĐ bưu điện xã' : 'Điểm bán',
+            'Thời điểm': r.checkin_at ? moment(r.checkin_at).format('DD/MM/YYYY HH:mm') : '',
+            'Khoảng cách (m)': r.distance_m == null ? '' : Math.round(r.distance_m),
+            'Vĩ độ': r.lat == null ? '' : r.lat,
+            'Kinh độ': r.lng == null ? '' : r.lng,
+            'Ghi chú': r.note || '',
+        }));
+        const columns = ['CVKD', 'Mã KH', 'Khách hàng', 'Loại', 'Thời điểm', 'Khoảng cách (m)', 'Vĩ độ', 'Kinh độ', 'Ghi chú'];
         const Print = req.db.getModel('res.printable', { user: req.user });
-        Print.print_table_to_res(res, { columns }, rows, { format: 'xlsx', filename: `route-report-${type}` });
+        Print.print_table_to_res(res, { columns }, rows, { format: 'xlsx', filename: `bao-cao-vieng-tham-${moment().unix()}` });
     } catch (error) {
         next(error);
     }
