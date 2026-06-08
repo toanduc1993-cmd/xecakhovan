@@ -157,17 +157,22 @@ rt.build(root.router);
 
 nav.register([
     { parent: 'root', id: 'rt-dashboard', url: 'rt-dashboard', text: 'Dashboard', p: p.VIEW },
-    { parent: 'root', id: 'rt-route', url: 'rt-route', text: 'Tuyến viếng thăm', p: p.VIEW },
-    { parent: 'root', id: 'rt-line', url: 'rt-line', text: 'Điểm bán trong tuyến', p: p.VIEW },
-    { parent: 'root', id: 'rt-assignment', url: 'rt-assignment', text: 'Phân công nhân sự', p: p.VIEW },
+    // "Cài đặt" = nhóm dropdown gom Tuyến/Điểm bán/Phân công (cha đăng ký TRƯỚC con).
+    { parent: 'root', id: 'rt-settings-group', url: '#', text: 'Cài đặt', p: p.VIEW },
+    { parent: 'rt-settings-group', id: 'rt-route', url: 'rt-route', text: 'Tuyến viếng thăm', p: p.VIEW },
+    { parent: 'rt-settings-group', id: 'rt-line', url: 'rt-line', text: 'Điểm bán trong tuyến', p: p.VIEW },
+    { parent: 'rt-settings-group', id: 'rt-assignment', url: 'rt-assignment', text: 'Phân công nhân sự', p: p.VIEW },
     { parent: 'root', id: 'rt-attendance', url: 'rt-attendance', text: 'Chấm công', p: p.VIEW },
     { parent: 'root', id: 'rt-checkin', url: 'rt-checkin', text: 'Check-in điểm bán', p: p.VIEW },
-    { parent: 'root', id: 'rt-timesheet', url: 'rt-timesheet', text: 'Báo cáo chấm công', p: p.VIEW },
     { parent: 'root', id: 'rt-audit', url: 'rt-audit', text: 'Lịch sử thay đổi', p: p.VIEW },
     { parent: 'root', id: 'rt-approvals', url: 'rt-approvals', text: 'Phê duyệt', p: p.APPROVE },
     { parent: 'root', id: 'rt-monitor', url: 'rt-monitor', text: 'Giám sát real-time', p: p.MONITOR },
     { parent: 'root', id: 'rt-heatmap', url: 'rt-heatmap', text: 'Heatmap viếng thăm', p: p.MONITOR },
-    { parent: 'root', id: 'rt-reports', url: 'rt-reports', text: 'Báo cáo', p: p.VIEW },
+    // "Báo cáo" = nhóm dropdown (url '#' → chỉ mở submenu, không điều hướng).
+    // Cha PHẢI đăng ký trước con để build_pages (nav.js) gắn được addAsChild.
+    { parent: 'root', id: 'rt-report-group', url: '#', text: 'Báo cáo', p: p.VIEW },
+    { parent: 'rt-report-group', id: 'rt-reports', url: 'rt-reports', text: 'Báo cáo tổng hợp', p: p.VIEW },
+    { parent: 'rt-report-group', id: 'rt-timesheet', url: 'rt-timesheet', text: 'Báo cáo chấm công', p: p.VIEW },
 ]);
 
 module.exports = root;

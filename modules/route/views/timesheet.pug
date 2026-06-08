@@ -10,7 +10,7 @@ block subheader
       input.form-control.mr-2(type="date", v-model="filter.from_date")
       span.mr-2 Đến
       input.form-control.mr-2(type="date", v-model="filter.to_date")
-      label.kt-checkbox.mr-3
+      label.kt-checkbox.mr-3(style="white-space:nowrap;align-items:center;")
         input(type="checkbox", v-model="filter.today_only")
         |  Chấm công hôm nay
         span
