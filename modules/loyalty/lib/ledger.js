@@ -220,6 +220,7 @@ async function recompute_tier(db, member, point_type_id, isGlobal, customer_id) 
                     old_tier: existing[0].tier,
                     new_tier: nextTier,
                     reason: 'point_change',
+                    changed_at: new Date(),
                 });
             }
         }
@@ -232,6 +233,7 @@ async function recompute_tier(db, member, point_type_id, isGlobal, customer_id) 
                 old_tier: null,
                 new_tier: nextTier,
                 reason: 'point_change',
+                changed_at: new Date(),
             });
         }
     }

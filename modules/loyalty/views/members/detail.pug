@@ -34,6 +34,8 @@ block main
               th.text-right Số dư
               th.text-right Đang chờ
               th.text-right Khả dụng
+              if can_adjust
+                th
             tbody
               tr(v-for="b in balances")
                 td {{b.point_type_name}} {{b.is_global ? '(global)' : ''}}
@@ -44,6 +46,11 @@ block main
                 td.text-right.text-warning(v-if="b.pending > 0") {{b.pending | number}}
                 td.text-right(v-else) —
                 td.text-right.text-success {{b.available | number}}
+                if can_adjust
+                  td.text-right
+                    a(href="javascript:;", @click="adjust_balance(b)") Điều chỉnh
+  if can_adjust
+    include ./_adjust_modal
   datasource(model="loyalty.point.transaction", ref="txDatasource", :domains="txDomains", :options="txOptions", :read-on-mount="true")
     template(v-slot:default="data")
       .kt-portlet
@@ -72,17 +79,22 @@ block main
                     td.text-right {{t.balance_after | number}}
                     td {{t.program_name}}
                     td {{t.sale_order}}
-                    td {{t.reason}}
+                    td
+                      span {{reason_label(t.reason)}}
+                      div(v-if="t.meta && t.meta.note")
+                        small.text-muted {{t.meta.note}}
 
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
 block script
   script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/app/loyalty-adjust.js")
   script(src="/themes/metronic/vendors/custom/vue/common.js")
   script.
     var app = new Vue({
       el: '#vueapp',
+      mixins: (typeof LoyaltyAdjustMixin !== 'undefined') ? [LoyaltyAdjustMixin] : [],
       data: {
         memberId: 0,
         member: {},
@@ -169,6 +181,7 @@ block script
             vm.balances = balances.map(function(b){
               var pending = pendingMap[b.point_type] || 0;
               return {
+                point_type: b.point_type,
                 point_type_name: b.point_type_name,
                 is_global: b.point_type_owner == null,
                 balance: b.balance,
@@ -178,6 +191,30 @@ block script
               };
             });
           });
+        },
+        adjust_balance: function(b){
+          this.open_adjust({
+            owner: this.member.owner,
+            customer: this.member.customer,
+            point_type: b.point_type,
+            point_type_name: b.point_type_name,
+            customer_name: this.member.customer_name,
+          });
+        },
+        on_adjusted: function(){
+          this.load_balances();
+          if (this.$refs.txDatasource) this.$refs.txDatasource.read();
+        },
+        reason_label: function(reason){
+          var labels = {
+            program_award: 'Tích điểm chương trình',
+            manual_adjust: 'Điều chỉnh thủ công',
+            redeem: 'Tiêu điểm',
+            return_deduct: 'Trừ do trả hàng',
+            expiry_deduct: 'Hết hạn điểm',
+            inactivity_clear: 'Xóa do không hoạt động',
+          };
+          return labels[reason] || reason;
         },
       },
     });

@@ -30,6 +30,7 @@ const root = {
         'loyalty.tier.history.monthly',
         'loyalty.point.balance.monthly',
         'loyalty.member.points',
+        'loyalty.point.adjustment',
         'loyalty.reward.item',
         'loyalty.spend.policy',
         'loyalty.spend.policy.condition',
@@ -146,6 +147,7 @@ root.router.use(async function (req, res, next) {
 
 const controller = require('./controller');
 rt.get('loyalty-startpage', '/', controller.startpage);
+rt.get('loyalty-import', '/members/import', controller.importView);
 rt.get('loyalty-get', '/:folder/:file', controller.generic);
 rt.build(root.router);
 

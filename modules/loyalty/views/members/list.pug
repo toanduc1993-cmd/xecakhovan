@@ -14,6 +14,11 @@ block subheader
           :key="m.id",
           :class="mode === m.id ? 'btn-primary' : 'btn-outline-secondary'",
           @click="set_mode(m.id)") {{m.label}}
+    if can_adjust
+      .kt-subheader__toolbar
+        a.btn.btn-sm.btn-outline-brand(href=url('loyalty-import'))
+          i.flaticon-upload
+          | Import điểm
 
 block main
   .row
@@ -62,6 +67,10 @@ block main
                         td {{item.last_earn_at | date}}
                         td
                           a(:href="detail_url(item)") Chi tiết
+                          if can_adjust
+                            a.ml-2(href="javascript:;", @click="open_adjust(item)") Điều chỉnh
+  if can_adjust
+    include ./_adjust_modal
 
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
@@ -69,11 +78,13 @@ block script
   include /components/searchBox
   script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/app/loyalty-adjust.js")
   script(src="/themes/metronic/vendors/custom/vue/common.js")
   script.
     var STORAGE_KEY = 'loyalty.members.mode';
     var app = new Vue({
       el: '#vueapp',
+      mixins: (typeof LoyaltyAdjustMixin !== 'undefined') ? [LoyaltyAdjustMixin] : [],
       data: {
         modelId: '#{modelId}',
         domains: [],
@@ -111,6 +122,9 @@ block script
         },
         detail_url(item) {
           return '#{url("loyalty-get", {folder: "members", file: "detail"})}?id=' + item.member;
+        },
+        on_adjusted() {
+          if (this.$refs.datasource) this.$refs.datasource.read();
         },
       },
     });
