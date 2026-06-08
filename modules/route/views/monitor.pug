@@ -44,7 +44,7 @@ block script
     function initMap(){
       if (!GOONG_ENABLED || !MAPTILES_KEY || MAPTILES_KEY === '-') return;
       goongjs.accessToken = MAPTILES_KEY;
-      map = new goongjs.Map({ container: 'rt_map', center: [105.85, 21.02], zoom: 11 });
+      map = new goongjs.Map({ container: 'rt_map', style: 'https://tiles.goong.io/assets/goong_map_web.json', center: [105.85, 21.02], zoom: 11 });
     }
     function refresh(){
       Vue.http.post('#{url("common-model-execute")}', { model: 'rt.track', method: 'latest', args: [{}] }).then(function(res){

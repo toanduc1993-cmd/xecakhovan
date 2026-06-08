@@ -22,7 +22,7 @@ block script
     function initMap(){
       if (!MAPTILES_KEY || MAPTILES_KEY === '-') return;
       goongjs.accessToken = MAPTILES_KEY;
-      map = new goongjs.Map({ container: 'rt_heatmap', center: [105.85, 21.02], zoom: 11 });
+      map = new goongjs.Map({ container: 'rt_heatmap', style: 'https://tiles.goong.io/assets/goong_map_web.json', center: [105.85, 21.02], zoom: 11 });
       map.on('load', function(){
         loadHeat();
       });

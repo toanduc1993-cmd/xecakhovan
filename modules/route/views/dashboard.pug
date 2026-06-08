@@ -97,8 +97,8 @@ block script
         initMaps: function(){
           if (!GOONG_ENABLED || !MAPTILES_KEY || MAPTILES_KEY === '-') return;
           goongjs.accessToken = MAPTILES_KEY;
-          this.mapO = new goongjs.Map({ container: 'map_orders', center: [105.85, 21.02], zoom: 10 });
-          this.mapS = new goongjs.Map({ container: 'map_staff', center: [105.85, 21.02], zoom: 10 });
+          this.mapO = new goongjs.Map({ container: 'map_orders', style: 'https://tiles.goong.io/assets/goong_map_web.json', center: [105.85, 21.02], zoom: 10 });
+          this.mapS = new goongjs.Map({ container: 'map_staff', style: 'https://tiles.goong.io/assets/goong_map_web.json', center: [105.85, 21.02], zoom: 10 });
         }
       },
       created: function(){ this.reload(); },
