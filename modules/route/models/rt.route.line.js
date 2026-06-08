@@ -3,6 +3,7 @@ const { DATATYPES, Model } = core.models;
 const auth = require('../auth');
 const { isValidFreq, normalizeWeekdays } = require('../lib/freq');
 const { hasDuplicateCustomerInRoute } = require('../lib/validators');
+const { projectRouteLines } = require('../lib/route_bridge');
 const required = true;
 
 /**
@@ -50,7 +51,33 @@ class RtRouteLine extends Model {
         if (result && typeof result.weekdays === 'string') {
             try { result.weekdays = JSON.parse(result.weekdays); } catch (e) { /* giữ nguyên */ }
         }
+        await this.syncBtRoute(args.route);
         return result;
+    }
+
+    /**
+     * Bridge (b) — đồng bộ tuyến rt.* → pilot bt_saleman_route. Rebuild toàn tuyến theo routeId:
+     * (rt_route_line × CVKD phân công rt_route_assignment × ngày weekdays). Idempotent qua external_id.
+     * Best-effort: lỗi → log, KHÔNG chặn thao tác chính.
+     */
+    async syncBtRoute(routeId) {
+        if (routeId == null) return 0;
+        try {
+            const Assign = this.db.getModel('rt.route.assignment');
+            const assigns = await Assign.search([['route', '=', routeId]], { fields: ['saleman'] });
+            const salesmen = [...new Set(assigns.map((a) => a.saleman))];
+            const lines = await this.search([['route', '=', routeId]]);
+            const desired = projectRouteLines(lines, salesmen, routeId);
+            const BtRoute = this.db.getModel('bt.saleman.route');
+            await BtRoute.remove([['external_id', '=', `route:${routeId}`]]);
+            for (const row of desired) {
+                try { await BtRoute.write(row); } catch (e) { /* trùng unique (KH ở tuyến khác cùng ngày) → bỏ qua */ }
+            }
+            return desired.length;
+        } catch (e) {
+            if (this.log) this.log.warn({ err: e.message, routeId }, 'sync bt_saleman_route failed');
+            return 0;
+        }
     }
 
     /**
@@ -72,6 +99,9 @@ class RtRouteLine extends Model {
                 await Tomb.write({ model: 'rt.route.line', ref_id: r.id, route: r.route, at });
             }
         }
+        // Bridge (b): rebuild bt_saleman_route cho các tuyến vừa bị ảnh hưởng
+        const routeIds = [...new Set(rows.map((r) => r.route).filter((x) => x != null))];
+        for (const rid of routeIds) await this.syncBtRoute(rid);
         return result;
     }
 }

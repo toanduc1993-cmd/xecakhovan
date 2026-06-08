@@ -41,6 +41,8 @@ class RtRouteAssignment extends Model {
             { route: rec.route, saleman: rec.saleman, shift: rec.shift },
             rec.id
         );
+        // Bridge (b): phân công đổi → rebuild bt_saleman_route của tuyến
+        try { await this.db.getModel('rt.route.line').syncBtRoute(args.route != null ? args.route : rec.route); } catch (e) { /* best-effort */ }
         return rec;
     }
 
@@ -56,6 +58,12 @@ class RtRouteAssignment extends Model {
         for (const r of rows) {
             await this.db.log(this._actor(), 'Gỡ phân công tuyến', 'route.assignment', { route: r.route, saleman: r.saleman }, r.id);
         }
+        // Bridge (b): gỡ phân công → rebuild bt_saleman_route các tuyến ảnh hưởng
+        try {
+            const routeIds = [...new Set(rows.map((r) => r.route).filter((x) => x != null))];
+            const Line = this.db.getModel('rt.route.line');
+            for (const rid of routeIds) await Line.syncBtRoute(rid);
+        } catch (e) { /* best-effort */ }
         return result;
     }
 }

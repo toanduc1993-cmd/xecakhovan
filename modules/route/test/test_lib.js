@@ -5,6 +5,7 @@ const { FREQ, isValidFreq, freqPerMonth, normalizeWeekdays } = require('../lib/f
 const { diffMinutes, computeWorkedMinutes, computeDurationMinutes } = require('../lib/time');
 const { hasDuplicateCustomerInRoute } = require('../lib/validators');
 const { DEFAULT_SETTINGS, buildRules, parseBool, parseJson } = require('../lib/settings');
+const { daysOf, projectRouteLines, ALL_DAYS } = require('../lib/route_bridge');
 
 describe('E-BE-2 · lib/freq', () => {
     it('FREQ map đúng số lần/tháng', () => {
@@ -80,5 +81,38 @@ describe('E-BE-2 · lib/settings', () => {
         assert.equal(parseBool('0'), false);
         assert.deepEqual(parseJson('[1,2]', []), [1, 2]);
         assert.deepEqual(parseJson('not-json', ['fallback']), ['fallback']);
+    });
+});
+
+describe('Bridge (b) · lib/route_bridge', () => {
+    it('daysOf: trống/[0]/không-mảng → mọi ngày (2..8); có giá trị → đúng ngày', () => {
+        assert.deepEqual(daysOf([]), ALL_DAYS);
+        assert.deepEqual(daysOf([0]), ALL_DAYS);
+        assert.deepEqual(daysOf(null), ALL_DAYS);   // dữ liệu hỏng {} → coi như mọi ngày
+        assert.deepEqual(daysOf([4, 2, 2]), [2, 4]); // unique + sort, lọc 2..8
+        assert.deepEqual(daysOf([9, 1, 3]), [3]);    // loại giá trị ngoài 2..8
+    });
+
+    it('projectRouteLines: CVKD × điểm bán × ngày → bt_saleman_route', () => {
+        const rows = projectRouteLines(
+            [{ customer: 5, weekdays: [2, 4], sequence: 1 }, { customer: 6, weekdays: [], sequence: 2, active: false }],
+            [37],
+            9
+        );
+        // KH 5: T2 + T4 = 2 dòng; KH 6 active=false → bỏ
+        assert.equal(rows.length, 2);
+        assert.ok(rows.every((r) => r.saleman_id === 37 && r.customer_id === 5 && r.external_id === 'route:9'));
+        assert.deepEqual(rows.map((r) => r.day_of_week).sort(), [2, 4]);
+    });
+
+    it('projectRouteLines: weekdays trống → mọi ngày (7 dòng/CVKD/KH)', () => {
+        const rows = projectRouteLines([{ customer: 5, weekdays: [], sequence: 1 }], [37], 1);
+        assert.equal(rows.length, 7);
+    });
+
+    it('projectRouteLines: 2 CVKD → nhân đôi, không trùng', () => {
+        const rows = projectRouteLines([{ customer: 5, weekdays: [2], sequence: 1 }], [37, 38], 1);
+        assert.equal(rows.length, 2);
+        assert.deepEqual(rows.map((r) => r.saleman_id).sort(), [37, 38]);
     });
 });
