@@ -162,12 +162,14 @@ nav.register([
     { parent: 'rt-settings-group', id: 'rt-route', url: 'rt-route', text: 'Tuyến viếng thăm', p: p.VIEW },
     { parent: 'rt-settings-group', id: 'rt-line', url: 'rt-line', text: 'Điểm bán trong tuyến', p: p.VIEW },
     { parent: 'rt-settings-group', id: 'rt-assignment', url: 'rt-assignment', text: 'Phân công nhân sự', p: p.VIEW },
-    { parent: 'root', id: 'rt-attendance', url: 'rt-attendance', text: 'Chấm công', p: p.VIEW },
-    { parent: 'root', id: 'rt-checkin', url: 'rt-checkin', text: 'Check-in điểm bán', p: p.VIEW },
-    { parent: 'root', id: 'rt-audit', url: 'rt-audit', text: 'Lịch sử thay đổi', p: p.VIEW },
-    { parent: 'root', id: 'rt-approvals', url: 'rt-approvals', text: 'Phê duyệt', p: p.APPROVE },
-    { parent: 'root', id: 'rt-monitor', url: 'rt-monitor', text: 'Giám sát real-time', p: p.MONITOR },
-    { parent: 'root', id: 'rt-heatmap', url: 'rt-heatmap', text: 'Heatmap viếng thăm', p: p.MONITOR },
+    // "Theo dõi" = nhóm dropdown gom vận hành/giám sát (cha đăng ký TRƯỚC con).
+    { parent: 'root', id: 'rt-watch-group', url: '#', text: 'Theo dõi', p: p.VIEW },
+    { parent: 'rt-watch-group', id: 'rt-attendance', url: 'rt-attendance', text: 'Chấm công', p: p.VIEW },
+    { parent: 'rt-watch-group', id: 'rt-checkin', url: 'rt-checkin', text: 'Check-in điểm bán', p: p.VIEW },
+    { parent: 'rt-watch-group', id: 'rt-audit', url: 'rt-audit', text: 'Lịch sử thay đổi', p: p.VIEW },
+    { parent: 'rt-watch-group', id: 'rt-approvals', url: 'rt-approvals', text: 'Phê duyệt', p: p.APPROVE },
+    { parent: 'rt-watch-group', id: 'rt-monitor', url: 'rt-monitor', text: 'Giám sát real-time', p: p.MONITOR },
+    { parent: 'rt-watch-group', id: 'rt-heatmap', url: 'rt-heatmap', text: 'Heatmap viếng thăm', p: p.MONITOR },
     // "Báo cáo" = nhóm dropdown (url '#' → chỉ mở submenu, không điều hướng).
     // Cha PHẢI đăng ký trước con để build_pages (nav.js) gắn được addAsChild.
     { parent: 'root', id: 'rt-report-group', url: '#', text: 'Báo cáo', p: p.VIEW },
