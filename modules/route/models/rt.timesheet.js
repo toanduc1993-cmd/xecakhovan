@@ -2,7 +2,7 @@ const core = require('template-core');
 const { DATATYPES, Model } = core.models;
 const moment = require('moment');
 const auth = require('../auth');
-const { computeDayMetrics, daysInRange, formatHM } = require('../lib/timesheet');
+const { computeDayMetrics, daysInRange, formatHM, local, localDayStartUtc, localDayEndUtc, TZ_OFFSET_MIN } = require('../lib/timesheet');
 
 /**
  * rt.timesheet — Báo cáo chấm công tổng hợp (E-BE-8B). Model service (không bảng).
@@ -37,15 +37,17 @@ class RtTimesheet extends Model {
      */
     async report(arg) {
         arg = arg || {};
-        const from = arg.from_date ? moment(arg.from_date) : moment().startOf('month');
-        const to = arg.to_date ? moment(arg.to_date) : moment().endOf('day');
-        const days = daysInRange(from.format('YYYY-MM-DD'), to.format('YYYY-MM-DD'));
+        // Kỳ báo cáo tính theo GMT+7 (không lệ thuộc TZ container).
+        const nowLocal = moment().utcOffset(TZ_OFFSET_MIN);
+        const fromStr = arg.from_date || nowLocal.clone().startOf('month').format('YYYY-MM-DD');
+        const toStr = arg.to_date || nowLocal.clone().format('YYYY-MM-DD');
+        const days = daysInRange(fromStr, toStr);
         const { def, byDept } = await this._shifts();
 
         const Att = this.db.getModel('rt.attendance');
         const domains = [
-            ['check_in_at', '>=', from.startOf('day').toDate()],
-            ['check_in_at', '<=', to.endOf('day').toDate()],
+            ['check_in_at', '>=', localDayStartUtc(fromStr)],
+            ['check_in_at', '<=', localDayEndUtc(toStr)],
             ['type', '=', 'shift'],
         ];
         if (arg.saleman) domains.push(['saleman', '=', arg.saleman]);
@@ -55,11 +57,11 @@ class RtTimesheet extends Model {
         for (const r of rows) {
             const sid = r.saleman;
             if (!emps[sid]) emps[sid] = { saleman: sid, name: r.saleman_name || ('NV ' + sid), department: r.department || 'Mặc định', byDay: {} };
-            const day = moment(r.check_in_at).format('YYYY-MM-DD');
+            const day = local(r.check_in_at).format('YYYY-MM-DD');
             (emps[sid].byDay[day] = emps[sid].byDay[day] || []).push(r);
         }
 
-        const today = moment().format('YYYY-MM-DD');
+        const today = nowLocal.clone().format('YYYY-MM-DD');
         let employees = Object.values(emps).map((e) => {
             const shift = byDept[e.department] || def;
             const cells = {};
@@ -68,8 +70,8 @@ class RtTimesheet extends Model {
                 const m = computeDayMetrics(e.byDay[d.date], { start: shift.start_time, end: shift.end_time, workday_minutes: shift.workday_minutes });
                 if (m) {
                     cells[d.date] = {
-                        check_in_hm: m.check_in ? moment(m.check_in).format('HH:mm') : '',
-                        check_out_hm: m.check_out ? moment(m.check_out).format('HH:mm') : '',
+                        check_in_hm: m.check_in ? local(m.check_in).format('HH:mm') : '',
+                        check_out_hm: m.check_out ? local(m.check_out).format('HH:mm') : '',
                         late_hm: m.late_min ? formatHM(m.late_min) : '',
                         early_hm: m.early_min ? formatHM(m.early_min) : '',
                         worked_hm: formatHM(m.worked_min),
@@ -89,7 +91,7 @@ class RtTimesheet extends Model {
 
         if (arg.today_only) employees = employees.filter((e) => e.cells[today]);
 
-        return { from_date: from.format('YYYY-MM-DD'), to_date: to.format('YYYY-MM-DD'), days, employees };
+        return { from_date: fromStr, to_date: toStr, days, employees };
     }
 }
 

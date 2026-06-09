@@ -1,9 +1,28 @@
 /**
  * Tổng hợp chấm công (timesheet) — logic thuần (E-BE-8B). Không phụ thuộc DB.
  * Tính Vào đầu / Ra cuối / Trễ / Sớm / T.Giờ / Công theo ca làm việc.
- * Giờ trong ngày tính theo timezone máy chủ (config Asia/Ho_Chi_Minh).
+ * Giờ HIỂN THỊ luôn theo GMT+7 (Asia/Ho_Chi_Minh) — cố định bằng utcOffset,
+ * KHÔNG phụ thuộc TZ của container (Docker mặc định UTC sẽ làm lệch -7h).
  */
 const moment = require('moment');
+
+// GMT+7 (Asia/Ho_Chi_Minh) không có DST → offset cố định, an toàn không cần tzdata.
+const TZ_OFFSET_MIN = 420;
+
+/** moment của timestamp, ép về giờ địa phương GMT+7 để format/lấy giờ-phút. */
+function local(ts) {
+    return moment(ts).utcOffset(TZ_OFFSET_MIN);
+}
+
+/** Mốc đầu ngày 'YYYY-MM-DD' theo GMT+7 → Date (UTC instant) để query DB. */
+function localDayStartUtc(dateStr) {
+    return moment.utc(dateStr, 'YYYY-MM-DD').subtract(TZ_OFFSET_MIN, 'minutes').toDate();
+}
+
+/** Mốc cuối ngày 'YYYY-MM-DD' theo GMT+7 (23:59:59.999) → Date (UTC instant). */
+function localDayEndUtc(dateStr) {
+    return moment.utc(dateStr, 'YYYY-MM-DD').add(1, 'day').subtract(TZ_OFFSET_MIN, 'minutes').subtract(1, 'ms').toDate();
+}
 
 /** 'HH:mm' → số phút từ 00:00. */
 function hmToMin(hm) {
@@ -18,9 +37,9 @@ function formatHM(min) {
     return Math.floor(v / 60) + ':' + String(v % 60).padStart(2, '0');
 }
 
-/** phút trong ngày của 1 timestamp (giờ địa phương). */
+/** phút trong ngày của 1 timestamp (giờ địa phương GMT+7). */
 function minutesOfDay(ts) {
-    const m = moment(ts);
+    const m = local(ts);
     return m.hours() * 60 + m.minutes();
 }
 
@@ -74,4 +93,4 @@ function daysInRange(from, to) {
     return out;
 }
 
-module.exports = { hmToMin, formatHM, minutesOfDay, isWeekend, computeDayMetrics, daysInRange };
+module.exports = { hmToMin, formatHM, minutesOfDay, isWeekend, computeDayMetrics, daysInRange, local, localDayStartUtc, localDayEndUtc, TZ_OFFSET_MIN };
