@@ -142,6 +142,28 @@
 - **Response** = bản ghi `sale.order` vừa tạo: `{ id, code (mã đơn, unique), customer, owner, status, total_cost, total_receivable, received(=0), cod_amount(=total_receivable), sale_price, shipping_name, shipping_address, shipping_mobile, shipping_carrier, payment_method(=1), payment_status(=1), meta, lines[] }`. ⚠ `status` trong object trả về = giá trị write (**1**); BE set `CONFIRMED(=20)` ở DB ngay sau đó → App coi đơn **đã xác nhận**.
 - **Lỗi:** thiếu field bắt buộc → `"<field> is required"`; không đủ tồn → "Sản phẩm không đủ tồn để tạo đơn hàng".
 
+### 2.14 Giám sát real-time (Phase 1) — cho Web Admin + App quản lý/ASM
+> 3 endpoint dưới `rt.dashboard/*` (quyền **`rt_monitor`**). App pilot có thể gọi qua **alias `bt.saleman/monitor_*`** (quyền **`bt_manage`** — quản lý/ASM). Body args `[{}]` (không tham số). Mọi `last_at`/`at` là **UTC** (`...Z`) — App đổi GMT+7 khi hiển thị.
+
+**`rt.dashboard/monitor_board`** (alias `bt.saleman/monitor_board`) — bảng CVKD theo NGÀY:
+```
+{ staff: [ { saleman, name, lat, lng, last_at, speed, online(bool),
+             visit_plan, visit_done,      // Viếng thăm KH/TH: KH=điểm bán trong tuyến hôm nay; TH=check-in DISTINCT KH hôm nay
+             order_done, revenue_done } ], // Đơn (TH) + Doanh số (VND — chia 1e6 ra "triệu" khi hiển thị) hôm nay
+  online, offline, threshold_min }          // online = gửi vị trí ≤ threshold_min phút (mặc định 15)
+```
+> Phase 1: chỉ gồm CVKD ĐÃ có vị trí (`rt_track`). Danh sách đầy đủ + `% pin` = Phase 2.
+
+**`rt.dashboard/checkin_points`** (alias `bt.saleman/checkin_points`) — điểm check-in điểm bán hôm nay (marker/cluster):
+```
+[ { lat, lng, saleman, name, customer, checkin_type, at } ]
+```
+
+**`rt.dashboard/staff_locations`** (alias `bt.saleman/staff_locations`) — chỉ vị trí NV (subset của monitor_board; monitor_board đã đủ → thường KHÔNG cần gọi riêng):
+```
+{ staff: [ { saleman, name, lat, lng, last_at, online, speed } ], online, offline, threshold_min }
+```
+
 ---
 
 ## 3. Kết quả test & lint

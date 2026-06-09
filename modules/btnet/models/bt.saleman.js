@@ -42,8 +42,23 @@ class BtnetSaleman extends Model {
             attendance_check_out: auth.CREATE_ORDER,
             attendance_leave: auth.CREATE_ORDER,
             timesheet: auth.VIEW,
+            // Giám sát real-time (alias → rt.dashboard) — cho quản lý/ASM (bt_manage)
+            monitor_board: auth.MANAGE,
+            staff_locations: auth.MANAGE,
+            checkin_points: auth.MANAGE,
         }
     }
+
+    // ---- Giám sát real-time: alias mỏng sang rt.dashboard cho App quản lý/ASM ----
+
+    /** Instance rt.dashboard kèm context để App gọi bt.saleman/monitor_* thay vì rt.dashboard/*. */
+    _dashboard() {
+        return this.db.getModel('rt.dashboard', this.context || { user: this.user });
+    }
+
+    async monitor_board(arg) { return this._dashboard().monitor_board(arg); }
+    async staff_locations(arg) { return this._dashboard().staff_locations(arg); }
+    async checkin_points(arg) { return this._dashboard().checkin_points(arg); }
 
     // ---- R-BE-7: Chấm công ca (D7) — TÁI DÙNG rt.attendance, không viết lại ----
 
