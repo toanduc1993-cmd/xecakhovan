@@ -400,6 +400,7 @@ class BtnetSaleman extends Model {
         const phone = String(arg.contact_number).trim();
         const dup = await Customer.first([['contact_number', '=', phone]]);
         if (dup) throw new Error(`Số điện thoại đã tồn tại ở KH: ${dup.code} - ${dup.name}`);
+        const coords = await this._resolve_customer_coords(arg);
         const rec = await Customer.write({
             name: arg.name,
             contact_number: phone,
@@ -408,9 +409,38 @@ class BtnetSaleman extends Model {
             nhom_member: arg.nhom_member || null,
             member_sub_type: arg.member_sub_type || null,
             created_by_saleman: this.user.id,
+            lat: coords.lat,
+            lng: coords.lng,
         });
         const full = rec.code ? rec : await Customer.findById(rec.id);
-        return { id: full.id, code: full.code, name: full.name };
+        return { id: full.id, code: full.code, name: full.name, lat: coords.lat, lng: coords.lng };
+    }
+
+    /**
+     * Toạ độ điểm bán khi tạo KH (F4): ưu tiên lat/lng App gửi (GPS tại điểm bán),
+     * fallback geocode address_raw qua Goong. Lỗi/không có → {lat:null,lng:null} (KHÔNG chặn tạo KH).
+     */
+    async _resolve_customer_coords(arg) {
+        const lat = Number(arg.lat), lng = Number(arg.lng);
+        if (Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0 && lng !== 0) {
+            return { lat, lng };
+        }
+        const text = String(arg.address_raw || '').trim();
+        if (!text) return { lat: null, lng: null };
+        try {
+            const Setting = this.db.getModel('res.setting');
+            const apiKey = await Setting.readStr('goong.api_key');
+            if (!apiKey) return { lat: null, lng: null };
+            const GeocodingService = require('../../transport/lib/geocoding');
+            const geo = new GeocodingService(apiKey);
+            const coords = await geo.geocode(text);
+            if (coords && coords.lat != null && coords.lng != null) {
+                return { lat: Number(coords.lat), lng: Number(coords.lng) };
+            }
+        } catch (e) {
+            this.log.warn({ err: e.message }, 'create_customer geocode fail');
+        }
+        return { lat: null, lng: null };
     }
 
     /**

@@ -22,6 +22,9 @@ class WhCustomer extends Model {
             nhom_member: {datatype: "VARCHAR(5)", label: 'Nhóm thành viên'},
             member_sub_type: {datatype: "VARCHAR(20)", label: 'Phân loại nhóm'},
             created_by_saleman: {datatype: DATATYPES.INTEGER, label: 'CVKD tạo', relationship: {model: 'user'}},
+            // Toạ độ điểm bán cấp KH (KH tạo từ App có địa chỉ thô, không gắn res_address)
+            lat: {datatype: DATATYPES.FLOAT, label: 'Latitude'},
+            lng: {datatype: DATATYPES.FLOAT, label: 'Longitude'},
         }, db);
         this._query_search_fields = ['code', 'name', 'contact_number'];
     }
