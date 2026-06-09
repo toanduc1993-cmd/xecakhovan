@@ -33,6 +33,12 @@ class RtRouteAssignment extends Model {
     /** T-BE-5.2 — Ghi sys_log khi gán/đổi phân công (audit). */
     async write(args, options) {
         const isNew = !args.id;
+        // Đổi phân công (đổi route): cần lấy route CŨ trước khi ghi để rebuild luôn tuyến cũ,
+        // nếu không KH của tuyến cũ còn sót trong bt_saleman_route (today_route trả lẫn tuyến).
+        let oldRoute = null;
+        if (!isNew && args.id != null) {
+            try { const prev = await this.first([['id', '=', args.id]], { fields: ['route'] }); oldRoute = prev ? prev.route : null; } catch (e) { oldRoute = null; }
+        }
         const rec = await this._write(args, options);
         await this.db.log(
             this._actor(),
@@ -41,8 +47,13 @@ class RtRouteAssignment extends Model {
             { route: rec.route, saleman: rec.saleman, shift: rec.shift },
             rec.id
         );
-        // Bridge (b): phân công đổi → rebuild bt_saleman_route của tuyến
-        try { await this.db.getModel('rt.route.line').syncBtRoute(args.route != null ? args.route : rec.route); } catch (e) { /* best-effort */ }
+        // Bridge (b): rebuild CẢ tuyến mới lẫn tuyến cũ (khi đổi route) để dọn KH tuyến cũ.
+        try {
+            const Line = this.db.getModel('rt.route.line');
+            const newRoute = (args.route != null) ? args.route : rec.route;
+            const toSync = [...new Set([newRoute, oldRoute].filter((x) => x != null))];
+            for (const rid of toSync) await Line.syncBtRoute(rid);
+        } catch (e) { /* best-effort */ }
         return rec;
     }
 
