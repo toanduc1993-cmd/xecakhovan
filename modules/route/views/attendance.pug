@@ -60,7 +60,7 @@ block script
       data: { filter: { from: '', to: '' }, rows: [] },
       methods: {
         fmt: function(t){ return t ? moment(t).format('DD/MM/YYYY HH:mm') : '—'; },
-        photo: function(fid){ return fid ? ('/' + fid) : ''; },
+        photo: function(fid){ if(!fid) return ''; return (/^https?:\/\//.test(fid) || fid.charAt(0) === '/') ? fid : ('/' + fid); },
         load: function(){
           var vm = this;
           this.$http.post('#{url("common-model-execute")}', { model: 'rt.attendance', method: 'detail', args: [this.filter] }).then(function(res){
