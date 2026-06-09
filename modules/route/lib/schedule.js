@@ -36,6 +36,7 @@ function shapeTodayPoint(line, cust, meta = {}) {
         customer: line.customer,
         sequence: line.sequence,
         freq: line.freq,
+        name: cust.name ?? null,
         lat,
         lng,
         address_text: cust.address_text || '',

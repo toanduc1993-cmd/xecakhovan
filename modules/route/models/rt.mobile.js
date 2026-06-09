@@ -297,6 +297,7 @@ class RtMobile extends Model {
         const custById = {};
         for (const c of custRows) {
             custById[c.id] = {
+                name: c.name ?? null,
                 lat: c.address_lat ?? c.lat ?? null,
                 lng: c.address_lng ?? c.lng ?? null,
                 address_text: c.address_raw || '',
