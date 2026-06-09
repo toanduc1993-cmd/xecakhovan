@@ -1,5 +1,6 @@
 const core = require('template-core');
 const { DATATYPES, Model } = core.models;
+const moment = require('moment');
 const auth = require('../auth');
 const { metric, ranges, isOnline } = require('../lib/dashboard');
 
@@ -23,6 +24,8 @@ class RtDashboard extends Model {
             summary: auth.VIEW,
             order_locations: auth.VIEW,
             staff_locations: auth.MONITOR,
+            monitor_board: auth.MONITOR,
+            checkin_points: auth.MONITOR,
         };
     }
 
@@ -126,6 +129,98 @@ class RtDashboard extends Model {
             return { saleman: t.saleman, name: t.saleman_name || ('NV ' + t.saleman), lat: t.lat, lng: t.lng, last_at: t.at, online: on, speed: t.speed };
         });
         return { staff, online, offline: staff.length - online, threshold_min: thrMin };
+    }
+
+    /**
+     * §Phase 1 — Bảng giám sát CVKD theo ngày: vị trí + online + viếng thăm (KH/TH) + đơn (TH) + doanh số (TH).
+     * KH (kế hoạch) = số điểm bán trong tuyến hôm nay (bt_saleman_route theo thứ).
+     * TH (thực hiện) = check-in DISTINCT KH hôm nay (bt_saleman_checkin). Đơn/Doanh số = sale.order hôm nay.
+     * Phase 1: chỉ liệt kê CVKD ĐÃ có vị trí (rt_track). Danh sách đầy đủ + pin = Phase 2.
+     */
+    async monitor_board() {
+        const r = ranges();
+        const start = r.today.from;
+        const end = r.today.to;
+        const dow = moment().isoWeekday() + 1; // 2..8 (T2..CN), khớp bt_saleman_route
+
+        const Setting = this.db.getModel('res.setting');
+        const thrMin = await this._safe(() => Setting.readInt('route.staff_online_threshold_min', 15), 15);
+
+        const Track = this.db.getModel('rt.track');
+        const tracks = await this._safe(() => Track.search([], {
+            distinct_on: 'saleman', orderBy: ['saleman', 'at', 'DESC'],
+            includes: ['saleman'], fields: ['*', 'saleman.name'],
+        }), []);
+        const ids = [...new Set(tracks.map((t) => t.saleman))];
+
+        // TH viếng thăm: check-in distinct KH hôm nay / CVKD
+        const Checkin = this.db.getModel('bt.saleman.checkin');
+        const checkins = await this._safe(() => Checkin.search(
+            [['checkin_at', '>=', start], ['checkin_at', '<=', end]], { fields: ['saleman_id', 'customer_id'] }), []);
+        const visitDone = {};
+        for (const c of checkins) { (visitDone[c.saleman_id] = visitDone[c.saleman_id] || new Set()).add(c.customer_id); }
+
+        // KH viếng thăm: số điểm bán trong tuyến hôm nay / CVKD
+        const Route = this.db.getModel('bt.saleman.route');
+        const routes = await this._safe(() => Route.search([['day_of_week', '=', dow]], { fields: ['saleman_id', 'customer_id'] }), []);
+        const visitPlan = {};
+        for (const rt of routes) { visitPlan[rt.saleman_id] = (visitPlan[rt.saleman_id] || 0) + 1; }
+
+        // Đơn + doanh số hôm nay: sale.order theo created_by (username) → map id↔username
+        const User = this.db.getModel('user');
+        const users = ids.length ? await this._safe(() => User.search([['id', 'IN', ids]], { fields: ['id', 'username'] }), []) : [];
+        const id2user = {};
+        for (const u of users) id2user[u.id] = u.username;
+        const orderByUser = {};
+        await this._safe(async () => {
+            const Order = this.db.getModel('sale.order');
+            const usernames = Object.values(id2user);
+            if (!usernames.length) return;
+            const rows = await Order.search([
+                ['created_by', 'IN', usernames],
+                ['created_at', '>=', start], ['created_at', '<=', end],
+                ['status', '<>', Order.STATUS.CANCELED],
+            ], { fields: [{ col: 'created_by', as: 'created_by' }, { col: 'id', func: 'COUNT', as: 'orders' }, { col: 'total_cost', func: 'SUM', as: 'revenue' }], groupby: 'created_by', orderBy: [] });
+            for (const o of rows) orderByUser[o.created_by] = { orders: parseInt(o.orders) || 0, revenue: Number(o.revenue) || 0 };
+        });
+
+        const now = new Date();
+        let online = 0;
+        const staff = tracks.map((t) => {
+            const on = isOnline(t.at, thrMin * 60, now);
+            if (on) online += 1;
+            const ord = orderByUser[id2user[t.saleman]] || { orders: 0, revenue: 0 };
+            return {
+                saleman: t.saleman,
+                name: t.saleman_name || ('NV ' + t.saleman),
+                lat: t.lat, lng: t.lng, last_at: t.at, speed: t.speed, online: on,
+                visit_plan: visitPlan[t.saleman] || 0,
+                visit_done: visitDone[t.saleman] ? visitDone[t.saleman].size : 0,
+                order_done: ord.orders,
+                revenue_done: ord.revenue,
+            };
+        });
+        return { staff, online, offline: staff.length - online, threshold_min: thrMin };
+    }
+
+    /**
+     * §Phase 1 — Điểm check-in điểm bán hôm nay (cho marker/cluster bản đồ giám sát).
+     * Trả [{ lat, lng, saleman, name, customer, checkin_type, at }].
+     */
+    async checkin_points() {
+        const r = ranges();
+        return this._safe(async () => {
+            const Checkin = this.db.getModel('bt.saleman.checkin');
+            const rows = await Checkin.search(
+                [['checkin_at', '>=', r.today.from], ['checkin_at', '<=', r.today.to]],
+                { includes: ['saleman_id', 'customer_id'], fields: ['*', 'saleman_id.name', 'customer_id.name'], limit: 5000 });
+            return rows
+                .filter((x) => x.lat != null && x.lng != null)
+                .map((x) => ({
+                    lat: x.lat, lng: x.lng, saleman: x.saleman_id, name: x.saleman_id_name,
+                    customer: x.customer_id_name, checkin_type: x.checkin_type, at: x.checkin_at,
+                }));
+        }, []);
     }
 }
 
