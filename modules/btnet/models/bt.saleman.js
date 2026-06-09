@@ -7,6 +7,9 @@ const { assertCheckinPhoto } = require('../../route/lib/checkin_photo');
 const { dowOf, dowLabel, classifyTier } = require('../lib/pilot');
 
 const auth = require('../auth');
+// Quyền App đi tuyến dùng CHUNG của module route (route là chủ sở hữu dài hạn).
+// CVKD chỉ cần 1 quyền rtauth.MOBILE (rt_mobile); giám sát dùng rtauth.MONITOR (rt_monitor).
+const rtauth = require('../../route/auth');
 const required = true;
 const DISCOUNT_PRECISION = 3;
 
@@ -19,33 +22,38 @@ class BtnetSaleman extends Model {
     }
 
     permissions(){
+        // 2 nhóm user App đi tuyến (quyền gán linh hoạt vào role bất kỳ):
+        //  - CVKD  → rt_mobile (rtauth.MOBILE): đi tuyến, viếng thăm, chấm công, đơn hàng
+        //  - Giám sát → rt_monitor (rtauth.MONITOR): bảng giám sát real-time
+        // read/write/profile giữ quyền btnet cũ vì là màn quản trị saleman trên web admin.
         return {
             read: auth.VIEW.id,
             write: auth.MANAGE,
             profile: true,
-            create_order: auth.CREATE_ORDER,
-            cancel_order: auth.CREATE_ORDER,
-            preview: auth.CREATE_ORDER,
-            orders: auth.CREATE_ORDER,
-            customers: auth.VIEW,
-            report: auth.VIEW,
-            read_order: auth.VIEW,
-            // Pilot DMS (realign)
-            checkin: auth.CREATE_ORDER,
-            checkin_history: auth.VIEW,
-            today_route: auth.VIEW,
-            routes: auth.VIEW,
-            create_customer: auth.CREATE_ORDER,
-            kpi_report: auth.VIEW,
-            // R-BE-7 (D7) — chấm công ca: alias mỏng sang rt.attendance + timesheet ASM
-            attendance_check_in: auth.CREATE_ORDER,
-            attendance_check_out: auth.CREATE_ORDER,
-            attendance_leave: auth.CREATE_ORDER,
-            timesheet: auth.VIEW,
-            // Giám sát real-time (alias → rt.dashboard) — cho quản lý/ASM (bt_manage)
-            monitor_board: auth.MANAGE,
-            staff_locations: auth.MANAGE,
-            checkin_points: auth.MANAGE,
+            // App CVKD — đơn hàng
+            create_order: rtauth.MOBILE,
+            cancel_order: rtauth.MOBILE,
+            preview: rtauth.MOBILE,
+            orders: rtauth.MOBILE,
+            customers: rtauth.MOBILE,
+            report: rtauth.MOBILE,
+            read_order: rtauth.MOBILE,
+            // App CVKD — Pilot DMS (realign): check-in / tuyến / KH / KPI
+            checkin: rtauth.MOBILE,
+            checkin_history: rtauth.MOBILE,
+            today_route: rtauth.MOBILE,
+            routes: rtauth.MOBILE,
+            create_customer: rtauth.MOBILE,
+            kpi_report: rtauth.MOBILE,
+            // App CVKD — chấm công ca (alias → rt.attendance)
+            attendance_check_in: rtauth.MOBILE,
+            attendance_check_out: rtauth.MOBILE,
+            attendance_leave: rtauth.MOBILE,
+            // Giám sát real-time (alias → rt.dashboard) — cho quản lý/ASM
+            timesheet: rtauth.MONITOR,
+            monitor_board: rtauth.MONITOR,
+            staff_locations: rtauth.MONITOR,
+            checkin_points: rtauth.MONITOR,
         }
     }
 

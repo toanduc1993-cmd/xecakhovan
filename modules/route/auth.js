@@ -9,8 +9,8 @@ const arr = {
     VIEW:    { text: 'Truy cập Quản lý đi tuyến',                id: 'rt_view' },
     MANAGE:  { text: 'Quản trị tuyến',                        id: 'rt_manage' },
     APPROVE: { text: 'Duyệt (KH mới/ngoại tuyến/khảo sát)',   id: 'rt_approve' },
-    MONITOR: { text: 'Giám sát real-time',                    id: 'rt_monitor' },
-    MOBILE:  { text: 'Sale dùng app đi tuyến',                id: 'rt_mobile' },
+    MONITOR: { text: 'Giám sát real-time (App + Web)',        id: 'rt_monitor' },
+    MOBILE:  { text: 'App đi tuyến — CVKD (đi tuyến, viếng thăm, chấm công, đơn hàng)', id: 'rt_mobile' },
 };
 
 module.exports = arr;
