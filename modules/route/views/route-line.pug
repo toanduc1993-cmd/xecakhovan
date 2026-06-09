@@ -27,6 +27,7 @@ block main
                       tr.heading(role='row')
                         th Tuyến
                         th Điểm bán
+                        th Tên điểm bán
                         th Tần suất
                         th Thứ trong tuần
                         th.text-right Thứ tự
@@ -34,6 +35,7 @@ block main
                       tr(v-for="item in data.items")
                         td(@click="edit(item)").cursor-pointer {{item.route}}
                         td(@click="edit(item)").cursor-pointer {{item.customer}}
+                        td(@click="edit(item)").cursor-pointer {{item.customer_code}} {{item.customer_name ? '— ' + item.customer_name : ''}}
                         td(@click="edit(item)").cursor-pointer {{item.freq}}
                         td(@click="edit(item)").cursor-pointer {{Array.isArray(item.weekdays) ? item.weekdays.join(', ') : ''}}
                         td(@click="edit(item)").cursor-pointer.text-right {{item.sequence}}
@@ -73,7 +75,7 @@ block script
     var app = new Vue({
       el: '#vueapp',
       data: {
-        busy: false, options: {}, domains: [], routeFilter: '',
+        busy: false, options: { includes: ['customer'], fields: ['*', 'customer.name', 'customer.code'] }, domains: [], routeFilter: '',
         modelId: '#{modelId}',
         modal: { title: "", form: Object.assign({}, templateModel), weekdaysText: '' }
       },
