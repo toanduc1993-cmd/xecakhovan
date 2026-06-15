@@ -1,3 +1,4 @@
+// redeploy marker: 2026-06-15 — buộc rebuild để nạp fix save_step JSONB (toJsonObject/toJsonArray)
 const core = require('template-core'),
     NavigationBuilder = core.NavigationBuilder,
     RouteBuilder = core.RouteBuilder;
