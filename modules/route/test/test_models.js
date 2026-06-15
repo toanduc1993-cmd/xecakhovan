@@ -18,6 +18,7 @@ const SPEC = {
     'rt.track': { table: 'rt_track', cols: ['saleman', 'lat', 'lng', 'at', 'acc', 'speed'], unique: [] },
     'rt.offroute': { table: 'rt_offroute', cols: ['client_uuid', 'saleman', 'customer', 'reason', 'status', 'order_allowed', 'approver'], unique: ['client_uuid'] },
     'rt.customer.draft': { table: 'rt_customer_draft', cols: ['client_uuid', 'saleman', 'name', 'address_text', 'license_data', 'status', 'created_customer'], unique: ['client_uuid'] },
+    'rt.customer.ext': { table: 'rt_customer_ext', cols: ['customer', 'customer_type', 'status', 'delivery_address', 'area', 'contact_name', 'contact_title'], unique: ['customer'] },
     'rt.survey': { table: 'rt_survey', cols: ['name', 'active', 'fields'], unique: [] },
     'rt.survey.answer': { table: 'rt_survey_answer', cols: ['client_uuid', 'survey', 'saleman', 'visit', 'answers', 'market_stock', 'competitor', 'status'], unique: ['client_uuid'] },
     'rt.alert': { table: 'rt_alert', cols: ['saleman', 'type', 'info', 'at', 'resolved'], unique: [] },
@@ -36,9 +37,10 @@ describe('E-BE-2 · cấu trúc model rt.*', () => {
         });
     }
 
-    it('module route khai báo đủ 18 model (12 bảng + tombstone/mobile/report/shift/timesheet/dashboard)', () => {
+    it('module route khai báo đủ 19 model (13 bảng + tombstone/mobile/report/shift/timesheet/dashboard)', () => {
         const root = require('../');
-        assert.equal(root.models.length, 18);
+        assert.equal(root.models.length, 19);
+        assert.ok(root.models.includes('rt.customer.ext'));
         assert.ok(root.models.includes('rt.mobile'));
         assert.ok(root.models.includes('rt.tombstone'));
         assert.ok(root.models.includes('rt.report'));

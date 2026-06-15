@@ -33,6 +33,7 @@ const root = {
         'rt.track',
         'rt.offroute',
         'rt.customer.draft',
+        'rt.customer.ext',
         'rt.survey',
         'rt.survey.answer',
         'rt.alert',
@@ -139,6 +140,7 @@ const xlsxUpload = multer({ dest: '/tmp/route-xlsx' });
 
 rt.get('rt-dashboard', '/dashboard', controller.dashboard);
 rt.get('rt-route', '/', get({ folder: '.', file: 'route-list', auth: [p.VIEW] }));
+rt.get('rt-points', '/points', get({ folder: '.', file: 'points', auth: [p.VIEW] }));
 rt.get('rt-line', '/lines', get({ folder: '.', file: 'route-line', auth: [p.VIEW] }));
 rt.get('rt-assignment', '/assignments', get({ folder: '.', file: 'assignment', auth: [p.VIEW] }));
 rt.get('rt-attendance', '/attendance', get({ folder: '.', file: 'attendance', auth: [p.VIEW] }));
@@ -161,6 +163,7 @@ nav.register([
     // "Cài đặt" = nhóm dropdown gom Tuyến/Điểm bán/Phân công (cha đăng ký TRƯỚC con).
     { parent: 'root', id: 'rt-settings-group', url: '#', text: 'Cài đặt', p: p.VIEW },
     { parent: 'rt-settings-group', id: 'rt-route', url: 'rt-route', text: 'Tuyến viếng thăm', p: p.VIEW },
+    { parent: 'rt-settings-group', id: 'rt-points', url: 'rt-points', text: 'Quản lý điểm bán', p: p.VIEW },
     { parent: 'rt-settings-group', id: 'rt-line', url: 'rt-line', text: 'Điểm bán trong tuyến', p: p.VIEW },
     { parent: 'rt-settings-group', id: 'rt-assignment', url: 'rt-assignment', text: 'Phân công nhân sự', p: p.VIEW },
     // "Theo dõi" = nhóm dropdown gom vận hành/giám sát (cha đăng ký TRƯỚC con).

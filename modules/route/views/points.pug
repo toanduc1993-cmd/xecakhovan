@@ -1,0 +1,109 @@
+extends /layout
+block vars
+  - var title = "Quản lý điểm bán"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      h3.kt-subheader__title #{title}
+    .kt-subheader__toolbar
+      input.form-control.mr-2(type="text", v-model="filter.q", placeholder="Tìm mã / tên điểm bán", @keyup.enter="search")
+      button.btn.btn-brand(@click="search") Tìm
+block main
+  .row
+    .col-md-12
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Điểm bán ({{total}})
+        .kt-portlet__body.kt-portlet__body--fit
+          .kt-section__content.table-responsive
+            table.table.table-striped.table-hover
+              thead
+                tr
+                  th(v-for="col in columns") {{col}}
+                  th Sửa
+              tbody
+                tr(v-for="row in rows")
+                  td(v-for="col in columns") {{row[col]}}
+                  td
+                    button.btn.btn-sm.btn-label-primary(@click="edit(row)") Sửa
+                tr(v-if="!rows.length")
+                  td(:colspan="columns.length + 1") Không có dữ liệu điểm bán.
+        .kt-portlet__foot
+          .d-flex.align-items-center
+            span.mr-3 Tổng: {{total}}
+            button.btn.btn-secondary.btn-sm.mr-2(@click="prev", :disabled="offset <= 0") ‹ Trước
+            span Trang {{page}} / {{pages}}
+            button.btn.btn-secondary.btn-sm.ml-2(@click="next", :disabled="offset + limit >= total") Sau ›
+    #form_modal.modal(data-backdrop="static", aria-hidden="true")
+      .modal-dialog
+        .modal-content
+          .modal-header
+            h5.modal-title Cập nhật điểm bán: {{modal.code}} — {{modal.name}}
+            button.close(type="button", data-dismiss="modal", aria-hidden="true")
+          .modal-body
+            p.text-muted.mb-3 Mã/Tên/SĐT/Email + địa chỉ hành chính sửa ở màn Khách hàng. Tại đây chỉnh thông tin DMS của điểm bán.
+            .form-group
+              label Loại KH
+              input.form-control(type="text", v-model="modal.form.customer_type", placeholder="vd Phân phối")
+            .form-group
+              label Trạng thái
+              select.form-control(v-model="modal.form.status")
+                option(value="active") Đang hoạt động
+                option(value="inactive") Ngừng hoạt động
+            .form-group
+              label Khu vực
+              input.form-control(type="text", v-model="modal.form.area")
+            .form-group
+              label Người liên hệ
+              input.form-control(type="text", v-model="modal.form.contact_name")
+            .form-group
+              label Chức vụ
+              input.form-control(type="text", v-model="modal.form.contact_title")
+            .form-group
+              label Địa chỉ giao hàng
+              input.form-control(type="text", v-model="modal.form.delivery_address")
+          .modal-footer
+            button.btn.btn-default(type="button", data-dismiss="modal") Đóng
+            button.btn.btn-primary(type="button", @click="save") Lưu lại
+block script
+  script(src="/themes/metronic/app/components.js")
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        filter: { q: '' }, rows: [], total: 0, limit: 50, offset: 0,
+        columns: ['Mã KH','Khách hàng','Nhóm KH','Loại KH','Trạng thái','Phường/Xã','Quận/Huyện','Tỉnh/Thành phố','Địa chỉ','Địa chỉ giao hàng','Khu vực','Người liên hệ','Chức vụ','SĐT','Email','Mã tuyến'],
+        modal: { customer: null, code: '', name: '', form: { customer_type:'', status:'active', delivery_address:'', area:'', contact_name:'', contact_title:'' } }
+      },
+      computed: {
+        page: function(){ return Math.floor(this.offset / this.limit) + 1; },
+        pages: function(){ return Math.max(1, Math.ceil(this.total / this.limit)); }
+      },
+      methods: {
+        load: function(){
+          var vm = this;
+          this.$http.post('#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'points', args: [{ q: this.filter.q, limit: this.limit, offset: this.offset }] }).then(function(res){
+            var r = (res.body && res.body.result) || {};
+            vm.rows = r.rows || []; vm.total = r.total || 0;
+          }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải danh sách điểm bán'); });
+        },
+        search: function(){ this.offset = 0; this.load(); },
+        prev: function(){ if (this.offset > 0){ this.offset -= this.limit; this.load(); } },
+        next: function(){ if (this.offset + this.limit < this.total){ this.offset += this.limit; this.load(); } },
+        edit: function(row){
+          this.modal.customer = row.customer;
+          this.modal.code = row['Mã KH']; this.modal.name = row['Khách hàng'];
+          this.modal.form = Object.assign({ customer_type:'', status:'active', delivery_address:'', area:'', contact_name:'', contact_title:'' }, row._ext || {});
+          $('#form_modal').modal('show');
+        },
+        save: function(){
+          var vm = this;
+          var payload = Object.assign({ customer: this.modal.customer }, this.modal.form);
+          this.$http.post('#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'save', args: [payload] }).then(function(res){
+            $('#form_modal').modal('hide'); toastr.success((res.body && res.body.message) || 'Đã lưu'); vm.load();
+          }, function(res){ toastr.error((res.body && res.body.message) || 'Lưu thất bại'); });
+        }
+      },
+      created: function(){ this.load(); }
+    });
