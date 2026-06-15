@@ -2,7 +2,7 @@ const core = require('template-core');
 const { DATATYPES, Model } = core.models;
 const moment = require('moment');
 const auth = require('../auth');
-const { aggregateAttendance, aggregateVisits, summarizeSales } = require('../lib/reports');
+const { aggregateAttendance, aggregateVisits, summarizeSales, buildVisitDetailRows, photoIdOf } = require('../lib/reports');
 
 /**
  * rt.report — Model "service" báo cáo đi tuyến tại Lilog (E-BE-9, KHÔNG có bảng).
@@ -25,6 +25,7 @@ class RtReport extends Model {
             read: auth.VIEW.id,
             attendance: auth.VIEW,
             visits: auth.VIEW,
+            visit_detail: auth.VIEW,
             sales: auth.VIEW,
             stock: auth.VIEW,
         };
@@ -56,6 +57,73 @@ class RtReport extends Model {
         if (filter && filter.route_line) domains.push(['route_line', '=', filter.route_line]);
         const rows = await Visit.search(domains, { limit: 5000 });
         return aggregateVisits(rows);
+    }
+
+    /**
+     * Báo cáo CHI TIẾT viếng thăm — 1 dòng / 1 lượt (khớp form "Báo cáo đi tuyến").
+     * Nguồn rt.visit (đủ check-in/out, thời lượng, ảnh) — khác visits() (tổng hợp) và
+     * export_report controller (nguồn bt_saleman_checkin, chỉ check-in).
+     * filter { from, to, saleman?, route_line?, photo_base? } → mảng dòng theo VISIT_DETAIL_COLUMNS.
+     */
+    async visit_detail(filter) {
+        filter = filter || {};
+        const { from, to } = this._range(filter);
+        const Visit = this.db.getModel('rt.visit');
+        const domains = [['checkin_at', '>=', from], ['checkin_at', '<=', to]];
+        if (filter.saleman) domains.push(['saleman', '=', filter.saleman]);
+        if (filter.route_line) domains.push(['route_line', '=', filter.route_line]);
+        const visits = await Visit.search(domains, {
+            includes: ['saleman', 'customer'],
+            fields: ['*', 'saleman.name', 'customer.code', 'customer.name', 'customer.contact_number', 'customer.address_raw'],
+            orderBy: 'checkin_at ASC',
+            limit: 5000,
+        });
+        if (!visits.length) return [];
+
+        const visitIds = visits.map((v) => v.id);
+        const custIds = [...new Set(visits.map((v) => v.customer).filter((x) => x != null))];
+
+        const [displayPhotosByVisit, groupsByCustomer] = await Promise.all([
+            this._display_photos(visitIds),
+            this._customer_groups(custIds),
+        ]);
+
+        return buildVisitDetailRows(visits, { displayPhotosByVisit, groupsByCustomer, photoBase: filter.photo_base });
+    }
+
+    /** Gom ảnh trưng bày (rt.visit.step step=display_photo) theo visit → {visitId: [fileId..]}. */
+    async _display_photos(visitIds) {
+        const out = {};
+        if (!visitIds.length) return out;
+        const Step = this.db.getModel('rt.visit.step');
+        const steps = await Step.search([['visit', 'IN', visitIds], ['step', '=', 'display_photo']], { limit: 20000 });
+        for (const s of steps) {
+            const ph = (Array.isArray(s.photos) ? s.photos : []).map(photoIdOf).filter(Boolean);
+            out[s.visit] = (out[s.visit] || []).concat(ph);
+        }
+        return out;
+    }
+
+    /** Nhóm KH (sale.customer.group qua bảng member) → {customerId: 'Nhóm A, Nhóm B'}. Soft-fail. */
+    async _customer_groups(custIds) {
+        const out = {};
+        if (!custIds.length) return out;
+        try {
+            const Member = this.db.getModel('sale.customer.group.member');
+            const members = await Member.search([['customer', 'IN', custIds]], {
+                includes: ['customer_group'],
+                fields: ['*', 'customer_group.name'],
+                limit: 50000,
+            });
+            for (const m of members) {
+                const name = m.customer_group_name || '';
+                if (!name) continue;
+                out[m.customer] = out[m.customer] ? `${out[m.customer]}, ${name}` : name;
+            }
+        } catch (e) {
+            this.log.warn({ err: e.message }, 'rt.report.visit_detail nhóm KH soft-fail');
+        }
+        return out;
     }
 
     /** Tổng hợp bán hàng (thay summaryOrderSales). */

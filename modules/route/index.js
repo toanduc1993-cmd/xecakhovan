@@ -151,6 +151,7 @@ rt.get('rt-monitor', '/monitor', controller.monitor);
 rt.get('rt-heatmap', '/heatmap', controller.heatmap);
 rt.get('rt-reports', '/reports', get({ folder: '.', file: 'reports', auth: [p.VIEW] }));
 rt.get('rt-report-export', '/reports/export', controller.export_report);
+rt.get('rt-report-visit-detail-export', '/reports/visit-detail/export', controller.export_visit_detail);
 rt.get('rt-line-export', '/lines/export', controller.export_lines);
 rt.post('rt-line-import', '/lines/import', [xlsxUpload.single('file'), controller.import_lines]);
 rt.build(root.router);

@@ -134,6 +134,21 @@ describe('E-BE-4 · rt.visit.open — kiểm bán kính server-side', () => {
         assert.equal(m._written[0].saleman, 7);
     });
 
+    it('có địa chỉ reverse-geocode → cache vào meta.checkin_address', async () => {
+        const m = makeVisit();
+        m._reverse_checkin_address = async () => '16/113 Yên Hòa, Cầu Giấy, Hà Nội';
+        await m.open(Object.assign({ client_uuid: 'vgeo', customer: 115, lat: 21.0377, lng: 105.7826, at: '2026-06-01T02:00:00Z' }, PHOTO));
+        const metaWrite = m._written.find((w) => w.meta && w.meta.checkin_address);
+        assert.ok(metaWrite, 'phải có write cập nhật meta.checkin_address');
+        assert.equal(metaWrite.meta.checkin_address, '16/113 Yên Hòa, Cầu Giấy, Hà Nội');
+    });
+
+    it('không có goong.api_key → không reverse-geocode, không write meta', async () => {
+        const m = makeVisit(); // res.setting mock không có readStr → _reverse_checkin_address trả null
+        await m.open(Object.assign({ client_uuid: 'vnogeo', customer: 115, lat: 21.0377, lng: 105.7826, at: '2026-06-01T02:00:00Z' }, PHOTO));
+        assert.equal(m._written.length, 1); // chỉ write tạo visit, không write meta
+    });
+
     it('ngoài bán kính + không offroute → lỗi', async () => {
         const m = makeVisit({ customer: { address_lat: 21.10, address_lng: 105.90 } });
         await assert.rejects(() => m.open(Object.assign({ client_uuid: 'v2', customer: 115, lat: 21.0377, lng: 105.7826, at: '2026-06-01T02:00:00Z' }, PHOTO)), /Ngoài bán kính/);

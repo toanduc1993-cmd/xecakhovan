@@ -124,6 +124,16 @@ class RtVisit extends Model {
         });
         // QD-16 (R-BE-9.1) — Bridge: giữ MỘT nguồn bt_saleman_checkin cho K5/checkin_today/dashboard
         await this._bridge_checkin(arg, distance);
+        // Cache địa chỉ check-in (reverse-geocode Goong) vào meta để báo cáo khỏi geocode lại.
+        // Best-effort: không có key/lỗi → bỏ qua, KHÔNG chặn check-in.
+        const checkinAddress = await this._reverse_checkin_address(arg.lat, arg.lng);
+        if (checkinAddress) {
+            try {
+                await this.write({ id: rec.id, meta: Object.assign({}, rec.meta, { checkin_address: checkinAddress }) });
+            } catch (e) {
+                if (this.log) this.log.warn({ err: e.message }, 'cache checkin_address fail');
+            }
+        }
         return {
             id: rec.id,
             status: this.STATUS.IN_PROGRESS,
@@ -131,6 +141,26 @@ class RtVisit extends Model {
             distance_m: distance,
             required_steps: rules.required_steps,
         };
+    }
+
+    /**
+     * Reverse-geocode toạ độ check-in → địa chỉ chữ (Goong). Best-effort:
+     * không có goong.api_key (mặc định '-') hoặc lỗi → null (caller bỏ qua).
+     * Tái dùng GeocodingService dùng chung (giống bt.saleman._resolve_customer_coords).
+     */
+    async _reverse_checkin_address(lat, lng) {
+        if (lat == null || lng == null) return null;
+        try {
+            const Setting = this.db.getModel('res.setting');
+            const apiKey = await Setting.readStr('goong.api_key');
+            if (!apiKey || apiKey === '-') return null;
+            const GeocodingService = require('../../transport/lib/geocoding');
+            const geo = new GeocodingService(apiKey);
+            return await geo.reverseGeocode(lat, lng);
+        } catch (e) {
+            if (this.log) this.log.warn({ err: e.message }, 'reverse geocode checkin fail');
+            return null;
+        }
     }
 
     /**

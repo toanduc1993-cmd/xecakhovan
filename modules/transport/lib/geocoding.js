@@ -25,6 +25,25 @@ class GeocodingService {
         }
     }
 
+    /** Reverse geocode: toạ độ → địa chỉ chữ (formatted_address). null nếu không có. */
+    async reverseGeocode(lat, lng) {
+        if (lat == null || lng == null) return null;
+        try {
+            const qs = querystring.stringify({
+                latlng: `${lat},${lng}`,
+                api_key: this.apiKey
+            });
+            const result = await this._get('Geocode?' + qs);
+            if (result.status === 'OK' && result.results && result.results.length > 0) {
+                return result.results[0].formatted_address || null;
+            }
+            return null;
+        } catch (e) {
+            console.error('Goong Reverse Geocoding error:', e.message);
+            return null;
+        }
+    }
+
     async geocodeAddress(addressRecord) {
         let parts = [
             addressRecord.line1,

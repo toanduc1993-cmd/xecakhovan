@@ -13,7 +13,8 @@ block subheader
         option(value="customer") Điểm bán
         option(value="vnpost_xa") GĐ bưu điện xã
       button.btn.btn-brand.mr-2(@click="load") Xem
-      a.btn.btn-label-success(:href="exportUrl") Xuất Excel
+      a.btn.btn-label-success.mr-2(:href="exportUrl") Xuất Excel
+      a.btn.btn-label-primary(:href="exportDetailUrl", title="Báo cáo đầy đủ trường theo form đi tuyến: check-in/out, số giờ, nhóm KH, ảnh") Xuất chi tiết
 block main
   .row
     .col-md-12
@@ -61,6 +62,9 @@ block script
       computed: {
         exportUrl: function(){
           return '#{url("rt-report-export")}?from=' + (this.filter.from||'') + '&to=' + (this.filter.to||'') + '&checkin_type=' + (this.filter.checkin_type||'');
+        },
+        exportDetailUrl: function(){
+          return '#{url("rt-report-visit-detail-export")}?from=' + (this.filter.from||'') + '&to=' + (this.filter.to||'');
         }
       },
       methods: {

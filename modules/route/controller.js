@@ -6,6 +6,7 @@
 const moment = require('moment');
 const auth = require('./auth');
 const { COLUMNS, routeLineToRow, rowToRouteLine } = require('./lib/excel');
+const { VISIT_DETAIL_COLUMNS } = require('./lib/reports');
 
 const ctrl = {};
 
@@ -98,6 +99,33 @@ ctrl.export_report = async function (req, res, next) {
         const columns = ['CVKD', 'Mã KH', 'Khách hàng', 'Loại', 'Thời điểm', 'Khoảng cách (m)', 'Vĩ độ', 'Kinh độ', 'Ghi chú'];
         const Print = req.db.getModel('res.printable', { user: req.user });
         Print.print_table_to_res(res, { columns }, rows, { format: 'xlsx', filename: `bao-cao-vieng-tham-${moment().unix()}` });
+    } catch (error) {
+        next(error);
+    }
+};
+
+/**
+ * E-BE-9 — Xuất Báo cáo CHI TIẾT viếng thăm ra Excel (theo form "Báo cáo đi tuyến").
+ * Nguồn rt.visit (đủ check-in/out, thời lượng, ảnh trưng bày, nhóm KH). 19 cột; "Loại KH"
+ * và "Liên hệ" chừa trống (hệ thống chưa thu thập). Tái dùng res.printable.
+ */
+ctrl.export_visit_detail = async function (req, res, next) {
+    try {
+        req.required(auth.VIEW);
+        const Report = req.db.getModel('rt.report', { user: req.user });
+        const photo_base = `${req.protocol}://${req.get('host')}`;
+        const rows = await Report.visit_detail({
+            from: req.query.from, to: req.query.to,
+            saleman: req.query.saleman, route_line: req.query.route_line,
+            photo_base,
+        });
+        const Print = req.db.getModel('res.printable', { user: req.user });
+        Print.print_table_to_res(
+            res,
+            { columns: VISIT_DETAIL_COLUMNS },
+            rows,
+            { format: 'xlsx', filename: `bao-cao-vieng-tham-chi-tiet-${moment().unix()}` }
+        );
     } catch (error) {
         next(error);
     }
