@@ -58,8 +58,8 @@ describe('E-BE-8B · rt.timesheet.report', () => {
     it('tổng hợp 1 NV × 2 ngày: cells + totals đúng', async () => {
         const m = makeTimesheet({
             attendance: [
-                { saleman: 7, saleman_name: 'NV A', type: 'shift', check_in_at: '2026-06-02T08:15:00+07:00', check_out_at: '2026-06-02T16:30:00+07:00', worked_minutes: 495 },
-                { saleman: 7, saleman_name: 'NV A', type: 'shift', check_in_at: '2026-06-03T08:00:00+07:00', check_out_at: '2026-06-03T17:00:00+07:00', worked_minutes: 540 },
+                { saleman: 7, saleman_name: 'NV A', saleman_username: 'ASM_01', type: 'shift', check_in_at: '2026-06-02T08:15:00+07:00', check_out_at: '2026-06-02T16:30:00+07:00', worked_minutes: 495 },
+                { saleman: 7, saleman_name: 'NV A', saleman_username: 'ASM_01', type: 'shift', check_in_at: '2026-06-03T08:00:00+07:00', check_out_at: '2026-06-03T17:00:00+07:00', worked_minutes: 540 },
             ],
         });
         const r = await m.report({ from_date: '2026-06-02', to_date: '2026-06-03' });
@@ -67,6 +67,7 @@ describe('E-BE-8B · rt.timesheet.report', () => {
         assert.equal(r.employees.length, 1);
         const e = r.employees[0];
         assert.equal(e.name, 'NV A');
+        assert.equal(e.code, 'ASM_01'); // Mã NV = account.username
         assert.equal(e.cells['2026-06-02'].late_hm, '0:15');
         assert.equal(e.cells['2026-06-02'].worked_hm, '8:15');
         assert.equal(e.cells['2026-06-02'].cong, 1.03);

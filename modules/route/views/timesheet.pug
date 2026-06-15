@@ -28,21 +28,36 @@ block main
             table.table.table-bordered.table-sm(style="font-size:12px;")
               thead
                 tr
-                  th(rowspan="1", style="min-width:140px;") Nhân viên
-                  th(style="min-width:70px;") Chỉ tiêu
-                  th(v-for="d in data.days", :class="{'kt-bg-light-danger': d.weekend}", style="text-align:center;white-space:nowrap;") {{dayLabel(d)}}
-                  th(style="text-align:center;") Tổng
-              tbody(v-for="emp in data.employees")
+                  th(rowspan="2", style="text-align:center;") STT
+                  th(rowspan="2", style="min-width:90px;") Mã NV
+                  th(rowspan="2", style="min-width:140px;") Tên nhân viên
+                  th(rowspan="2", style="min-width:70px;") Chỉ tiêu
+                  th(v-for="d in data.days", :class="{'kt-bg-light-danger': d.weekend}", style="text-align:center;") {{d.date.slice(8,10)}}
+                  th(rowspan="2", style="text-align:center;") Ngày đi làm
+                  th(rowspan="2", style="text-align:center;") Trễ
+                  th(rowspan="2", style="text-align:center;") Sớm
+                  th(rowspan="2", style="text-align:center;") T.Giờ
+                  th(rowspan="2", style="text-align:center;") Ngày công
+                tr
+                  th(v-for="d in data.days", :class="{'kt-bg-light-danger': d.weekend}", style="text-align:center;") {{wd(d)}}
+              tbody(v-for="(emp, ei) in data.employees")
                 tr(v-for="(mt, mi) in metrics", :class="{'border-top-bold': mi===0}")
+                  td(v-if="mi===0", :rowspan="6", style="text-align:center;vertical-align:top;") {{ei + 1}}
+                  td(v-if="mi===0", :rowspan="6", style="vertical-align:top;") {{emp.code}}
                   td(v-if="mi===0", :rowspan="6", style="vertical-align:top;")
                     b {{emp.name}}
                     br
-                    small.kt-font-muted {{emp.department}} · {{emp.shift_name}}
+                    small.kt-font-muted {{emp.shift_name}}
                   td {{mt.label}}
                   td(v-for="d in data.days", :class="cellClass(emp, d, mt)", style="text-align:center;") {{cell(emp, d.date, mt.key)}}
-                  td(style="text-align:center;") {{totalOf(emp, mt.key)}}
+                  template(v-if="mi===0")
+                    td(:rowspan="6", style="text-align:center;vertical-align:top;") {{emp.total.days_present}}
+                    td(:rowspan="6", style="text-align:center;vertical-align:top;") {{emp.total.late_hm}}
+                    td(:rowspan="6", style="text-align:center;vertical-align:top;") {{emp.total.early_hm}}
+                    td(:rowspan="6", style="text-align:center;vertical-align:top;") {{emp.total.worked_hm}}
+                    td(:rowspan="6", style="text-align:center;vertical-align:top;") {{emp.total.cong}}
               tbody(v-if="!data.employees.length")
-                tr: td(:colspan="data.days.length + 3") Không có dữ liệu chấm công trong kỳ.
+                tr: td(:colspan="data.days.length + 9") Không có dữ liệu chấm công trong kỳ.
 block script
   script(src="/themes/metronic/app/components.js")
   script.
@@ -68,15 +83,8 @@ block script
         }
       },
       methods: {
-        dayLabel: function(d){ return WD[d.weekday] + ' ' + d.date.slice(8,10) + '/' + d.date.slice(5,7); },
+        wd: function(d){ return WD[d.weekday] || ''; },
         cell: function(emp, date, key){ var c = emp.cells[date]; return c ? (c[key] == null ? '' : c[key]) : ''; },
-        totalOf: function(emp, key){
-          if (key === 'worked_hm') return emp.total.worked_hm;
-          if (key === 'late_hm') return emp.total.late_hm;
-          if (key === 'early_hm') return emp.total.early_hm;
-          if (key === 'cong') return emp.total.cong;
-          return '';
-        },
         cellClass: function(emp, d, mt){
           var cls = {};
           if (d.weekend) cls['kt-bg-light-danger'] = true;

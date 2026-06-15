@@ -51,12 +51,12 @@ class RtTimesheet extends Model {
             ['type', '=', 'shift'],
         ];
         if (arg.saleman) domains.push(['saleman', '=', arg.saleman]);
-        const rows = await Att.search(domains, { includes: ['saleman'], fields: ['*', 'saleman.name'], orderBy: 'check_in_at ASC', limit: 100000 });
+        const rows = await Att.search(domains, { includes: ['saleman'], fields: ['*', 'saleman.name', 'saleman.username'], orderBy: 'check_in_at ASC', limit: 100000 });
 
         const emps = {};
         for (const r of rows) {
             const sid = r.saleman;
-            if (!emps[sid]) emps[sid] = { saleman: sid, name: r.saleman_name || ('NV ' + sid), department: r.department || 'Mặc định', byDay: {} };
+            if (!emps[sid]) emps[sid] = { saleman: sid, code: r.saleman_username || '', name: r.saleman_name || ('NV ' + sid), department: r.department || 'Mặc định', byDay: {} };
             const day = local(r.check_in_at).format('YYYY-MM-DD');
             (emps[sid].byDay[day] = emps[sid].byDay[day] || []).push(r);
         }
@@ -83,7 +83,7 @@ class RtTimesheet extends Model {
                 }
             }
             return {
-                saleman: e.saleman, name: e.name, department: e.department, shift_name: shift.name,
+                saleman: e.saleman, code: e.code, name: e.name, department: e.department, shift_name: shift.name,
                 cells,
                 total: { worked_hm: formatHM(tWorked), late_hm: formatHM(tLate), early_hm: formatHM(tEarly), cong: Math.round(tCong * 100) / 100, days_present: present },
             };

@@ -178,27 +178,43 @@ ctrl.timesheet_export = async function (req, res, next) {
         const Cell = require('aspose.cells.node');
         const wb = new Cell.Workbook();
         const cells = wb.getWorksheets().get(0).getCells();
-        cells.get(0, 0).putValue('Nhân viên');
-        cells.get(0, 1).putValue('Chỉ tiêu');
-        data.days.forEach((d, i) => cells.get(0, 2 + i).putValue(d.date));
-        cells.get(0, 2 + data.days.length).putValue('Tổng');
+        const WD = ['', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']; // isoWeekday 1..7 → nhãn VN
+        const nDays = data.days.length;
+        const sumStart = 4 + nDays;                   // cột bắt đầu khối tổng
+        const summary = ['Ngày đi làm', 'Trễ', 'Sớm', 'T.Giờ', 'Ngày công'];
+
+        // Header 2 dòng — tách cột Thứ và Ngày riêng (theo form).
+        cells.get(0, 0).putValue('STT');
+        cells.get(0, 1).putValue('Mã nhân viên');
+        cells.get(0, 2).putValue('Tên nhân viên');
+        cells.get(0, 3).putValue('Ngày');
+        cells.get(1, 3).putValue('Thứ');
+        data.days.forEach((d, i) => {
+            cells.get(0, 4 + i).putValue(d.date.slice(8, 10)); // số ngày (DD)
+            cells.get(1, 4 + i).putValue(WD[d.weekday] || ''); // thứ (T2..CN)
+        });
+        summary.forEach((label, i) => cells.get(0, sumStart + i).putValue(label));
 
         const metrics = [['check_in_hm', 'Vào đầu'], ['check_out_hm', 'Ra cuối'], ['late_hm', 'Trễ'], ['early_hm', 'Sớm'], ['worked_hm', 'T.Giờ'], ['cong', 'Công']];
-        let row = 1;
+        let row = 2;                                  // dữ liệu sau 2 dòng header
+        let stt = 0;
         for (const emp of data.employees) {
+            stt += 1;
             metrics.forEach(([key, label], mi) => {
-                cells.get(row, 0).putValue(mi === 0 ? `${emp.name} (${emp.department})` : '');
-                cells.get(row, 1).putValue(label);
+                cells.get(row, 0).putValue(mi === 0 ? String(stt) : '');
+                cells.get(row, 1).putValue(mi === 0 ? (emp.code || '') : '');
+                cells.get(row, 2).putValue(mi === 0 ? emp.name : '');
+                cells.get(row, 3).putValue(label);
                 data.days.forEach((d, i) => {
                     const c = emp.cells[d.date];
-                    cells.get(row, 2 + i).putValue(c ? String(c[key] == null ? '' : c[key]) : '');
+                    cells.get(row, 4 + i).putValue(c ? String(c[key] == null ? '' : c[key]) : '');
                 });
-                let tot = '';
-                if (key === 'worked_hm') tot = emp.total.worked_hm;
-                else if (key === 'late_hm') tot = emp.total.late_hm;
-                else if (key === 'early_hm') tot = emp.total.early_hm;
-                else if (key === 'cong') tot = emp.total.cong;
-                cells.get(row, 2 + data.days.length).putValue(String(tot));
+                if (mi === 0) { // khối tổng theo NV — điền ở dòng đầu
+                    const t = emp.total;
+                    [t.days_present, t.late_hm, t.early_hm, t.worked_hm, t.cong].forEach((v, i) => {
+                        cells.get(row, sumStart + i).putValue(String(v == null ? '' : v));
+                    });
+                }
                 row += 1;
             });
         }
