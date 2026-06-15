@@ -18,4 +18,37 @@ function missingRequiredSteps(requiredSteps, savedSteps) {
     return (requiredSteps || []).filter((s) => !done.has(s));
 }
 
-module.exports = { VISIT_STEPS, isValidStep, missingRequiredSteps };
+/**
+ * Chuẩn hoá value cho cột JSONB kiểu OBJECT (payload). Tránh lỗi Postgres
+ * "invalid input syntax for type json" khi App gửi chuỗi thay vì object.
+ * Object → giữ nguyên; chuỗi JSON-object → parse; còn lại → {}.
+ * (Framework base.js chỉ JSON.stringify khi typeof === 'object'; primitive lọt thẳng vào pg.)
+ */
+function toJsonObject(v) {
+    if (v && typeof v === 'object' && !Array.isArray(v)) return v;
+    if (typeof v === 'string' && v.trim()) {
+        try {
+            const p = JSON.parse(v);
+            if (p && typeof p === 'object' && !Array.isArray(p)) return p;
+        } catch (e) { /* không phải JSON hợp lệ → fallback {} */ }
+    }
+    return {};
+}
+
+/**
+ * Chuẩn hoá value cho cột JSONB kiểu ARRAY (photos).
+ * Array → giữ; chuỗi JSON-array → parse; chuỗi thường → [chuỗi]; còn lại → [].
+ */
+function toJsonArray(v) {
+    if (Array.isArray(v)) return v;
+    if (typeof v === 'string' && v.trim()) {
+        try {
+            const p = JSON.parse(v);
+            if (Array.isArray(p)) return p;
+        } catch (e) { /* không phải JSON array → coi như 1 phần tử */ }
+        return [v.trim()];
+    }
+    return [];
+}
+
+module.exports = { VISIT_STEPS, isValidStep, missingRequiredSteps, toJsonObject, toJsonArray };

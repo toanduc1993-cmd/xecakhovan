@@ -3,7 +3,7 @@ const { DATATYPES, Model } = core.models;
 const auth = require('../auth');
 const moment = require('moment');
 const { haversineMeters, isWithinRadius } = require('../lib/geo');
-const { isValidStep, missingRequiredSteps } = require('../lib/visit');
+const { isValidStep, missingRequiredSteps, toJsonObject, toJsonArray } = require('../lib/visit');
 const { computeDurationMinutes } = require('../lib/time');
 const { buildRules } = require('../lib/settings');
 const { assertCheckinPhoto } = require('../lib/checkin_photo');
@@ -207,11 +207,17 @@ class RtVisit extends Model {
         if (!isValidStep(arg.step)) throw new Error(`Bước "${arg.step}" không hợp lệ`);
         const Step = this.db.getModel('rt.visit.step');
         const existing = await Step.first([['visit', '=', arg.visit], ['step', '=', arg.step]]);
+        // Chuẩn hoá về JSON đúng kiểu trước khi ghi cột JSONB (chống "invalid input syntax for type json"
+        // khi App gửi chuỗi thay vì object/array). Log lại để chẩn đoán nếu App gửi sai shape.
+        if (this.log && (typeof arg.payload === 'string' || typeof arg.photo_ids === 'string')) {
+            this.log.warn({ step: arg.step, payload_type: typeof arg.payload, photo_ids_type: typeof arg.photo_ids },
+                'save_step nhận payload/photo_ids dạng chuỗi — đã chuẩn hoá (App nên gửi object/array theo contract §4.2)');
+        }
         const data = {
             visit: arg.visit,
             step: arg.step,
-            payload: arg.payload || {},
-            photos: arg.photo_ids || [],
+            payload: toJsonObject(arg.payload),
+            photos: toJsonArray(arg.photo_ids),
         };
         if (existing) data.id = existing.id;
         await Step.write(data);

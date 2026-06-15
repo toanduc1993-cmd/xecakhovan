@@ -6,6 +6,36 @@ const { diffMinutes, computeWorkedMinutes, computeDurationMinutes } = require('.
 const { hasDuplicateCustomerInRoute } = require('../lib/validators');
 const { DEFAULT_SETTINGS, buildRules, parseBool, parseJson } = require('../lib/settings');
 const { daysOf, projectRouteLines, ALL_DAYS } = require('../lib/route_bridge');
+const { toJsonObject, toJsonArray } = require('../lib/visit');
+
+describe('save_step · chuẩn hoá JSONB (chống invalid input syntax for type json)', () => {
+    it('toJsonObject: object giữ nguyên', () => {
+        assert.deepEqual(toJsonObject({ note: 'x' }), { note: 'x' });
+    });
+    it('toJsonObject: chuỗi JSON-object → parse', () => {
+        assert.deepEqual(toJsonObject('{"note":"x"}'), { note: 'x' });
+    });
+    it('toJsonObject: chuỗi thường / rỗng / null / số → {}', () => {
+        assert.deepEqual(toJsonObject('checkin xong'), {});
+        assert.deepEqual(toJsonObject(''), {});
+        assert.deepEqual(toJsonObject(null), {});
+        assert.deepEqual(toJsonObject(undefined), {});
+        assert.deepEqual(toJsonObject(5), {});
+        assert.deepEqual(toJsonObject('[1,2]'), {}); // array string không phải object
+    });
+    it('toJsonArray: array giữ nguyên', () => {
+        assert.deepEqual(toJsonArray(['a', 'b']), ['a', 'b']);
+    });
+    it('toJsonArray: chuỗi JSON-array → parse', () => {
+        assert.deepEqual(toJsonArray('["a","b"]'), ['a', 'b']);
+    });
+    it('toJsonArray: chuỗi thường → [chuỗi]; null/object → []', () => {
+        assert.deepEqual(toJsonArray('rt/2026/06/a.jpg'), ['rt/2026/06/a.jpg']);
+        assert.deepEqual(toJsonArray(''), []);
+        assert.deepEqual(toJsonArray(null), []);
+        assert.deepEqual(toJsonArray({ a: 1 }), []);
+    });
+});
 
 describe('E-BE-2 · lib/freq', () => {
     it('FREQ map đúng số lần/tháng', () => {
