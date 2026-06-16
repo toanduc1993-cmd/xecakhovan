@@ -213,11 +213,13 @@ class RtVisit extends Model {
             this.log.warn({ step: arg.step, payload_type: typeof arg.payload, photo_ids_type: typeof arg.photo_ids },
                 'save_step nhận payload/photo_ids dạng chuỗi — đã chuẩn hoá (App nên gửi object/array theo contract §4.2)');
         }
+        // Core _write KHÔNG serialize JSONB → mảng JS bị node-pg gửi dạng Postgres array '{...}'
+        // gây "invalid input syntax for type json". Stringify trước khi ghi (giống rt.route.line.weekdays).
         const data = {
             visit: arg.visit,
             step: arg.step,
-            payload: toJsonObject(arg.payload),
-            photos: toJsonArray(arg.photo_ids),
+            payload: JSON.stringify(toJsonObject(arg.payload)),
+            photos: JSON.stringify(toJsonArray(arg.photo_ids)),
         };
         if (existing) data.id = existing.id;
         await Step.write(data);
