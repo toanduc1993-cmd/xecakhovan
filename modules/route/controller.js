@@ -161,7 +161,9 @@ ctrl.audit = async function (req, res, next) {
     try {
         req.required(auth.VIEW);
         const Log = req.db.getModel('sys.log', { user: req.user });
-        const logs = await Log.search([['category', 'LIKE', 'route']], { orderBy: 'created_at DESC', limit: 200 });
+        // Giờ VN (UTC+7). VN không có DST nên utcOffset(7) là đủ — không cần moment-timezone.
+        const logs = (await Log.search([['category', 'LIKE', 'route']], { orderBy: 'created_at DESC', limit: 200 }))
+            .map((l) => Object.assign({}, l, { created_at_vi: moment(l.created_at).utcOffset(7).format('DD/MM/YYYY HH:mm:ss') }));
         res.render('route:audit', { logs });
     } catch (error) {
         next(error);
