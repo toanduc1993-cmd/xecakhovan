@@ -29,6 +29,26 @@ class RtRoute extends Model {
         };
     }
 
+    /**
+     * #5 — Khóa mã tuyến + chống trùng:
+     * - Tạo mới: kiểm trùng `code` chủ động → ném lỗi thân thiện (không để lộ lỗi unique thô Postgres).
+     * - Cập nhật: KHÔNG cho đổi `code` (bỏ qua field code trong payload).
+     */
+    async write(args, options) {
+        args = args || {};
+        const isNew = !args.id;
+        if (isNew) {
+            const code = String(args.code || '').trim();
+            if (!code) throw new Error('Thiếu mã tuyến');
+            const dup = await this.first([['code', '=', code]]);
+            if (dup) throw new Error(`Mã tuyến "${code}" đã tồn tại`);
+            return this._write(Object.assign({}, args, { code }), options);
+        }
+        // Update: không cho đổi mã — loại bỏ code khỏi payload để giữ nguyên giá trị gốc.
+        const { code, ...rest } = args;
+        return this._write(rest, options);
+    }
+
     /** Lấy ma trận khoảng cách Goong (tái dùng transport/lib/directions). Key từ Admin (goong.api_key). */
     async _distance_matrix(points) {
         const Setting = this.db.getModel('res.setting');

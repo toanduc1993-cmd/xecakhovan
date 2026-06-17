@@ -57,6 +57,37 @@ describe('E-BE-5 · rt.route.copy', () => {
     });
 });
 
+describe('#5 · rt.route.write khóa mã + chống trùng', () => {
+    it('tạo mới trùng code → lỗi thân thiện', async () => {
+        const m = new RtRoute(baseDb());
+        m.first = async () => ({ id: 1, code: 'T01' }); // đã tồn tại
+        await assert.rejects(() => m.write({ code: 'T01', name: 'X' }), /Mã tuyến "T01" đã tồn tại/);
+    });
+    it('tạo mới không trùng → ghi (trim code)', async () => {
+        const writes = [];
+        const m = new RtRoute(baseDb());
+        m.first = async () => null;
+        m._write = async (a) => { writes.push(a); return Object.assign({ id: 9 }, a); };
+        const r = await m.write({ code: '  T02 ', name: 'Tuyến 2' });
+        assert.equal(r.id, 9);
+        assert.equal(writes[0].code, 'T02');
+    });
+    it('tạo mới thiếu code → lỗi', async () => {
+        const m = new RtRoute(baseDb());
+        await assert.rejects(() => m.write({ name: 'X' }), /Thiếu mã tuyến/);
+    });
+    it('update → bỏ qua code (không cho đổi mã), không kiểm trùng', async () => {
+        const writes = [];
+        const m = new RtRoute(baseDb());
+        m.first = async () => { throw new Error('không được gọi kiểm trùng khi update'); };
+        m._write = async (a) => { writes.push(a); return Object.assign({ id: a.id }, a); };
+        await m.write({ id: 5, code: 'DOI_MA', name: 'Tên mới', active: false });
+        assert.ok(!('code' in writes[0]), 'code phải bị loại khỏi payload update');
+        assert.equal(writes[0].name, 'Tên mới');
+        assert.equal(writes[0].id, 5);
+    });
+});
+
 describe('E-BE-5 · rt.route.assignment audit (sys_log)', () => {
     it('write mới → log "Gán nhân sự tuyến"', async () => {
         const logs = [];
