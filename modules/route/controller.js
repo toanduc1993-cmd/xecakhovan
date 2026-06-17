@@ -244,4 +244,52 @@ ctrl.dashboard = async function (req, res, next) {
     }
 };
 
+/**
+ * B4 (13_DISPLAY_PHOTOS_GUIDE) — Màn admin quản lý "Loại ảnh viếng thăm".
+ * Đọc/ghi cùng setting route.display_photo_types (B1) → App tự nhận qua sync.rules.
+ */
+ctrl.display_photos = async function (req, res, next) {
+    try {
+        req.required(auth.MANAGE);
+        const Setting = req.db.getModel('res.setting', { user: req.user });
+        let types = [];
+        try { types = JSON.parse((await Setting.readStr('route.display_photo_types')) || '[]'); } catch (e) { types = []; }
+        if (!Array.isArray(types)) types = [];
+        res.render('route:display-photos', { types, saved: req.query.saved === '1', prefix: req.baseUrl });
+    } catch (error) {
+        next(error);
+    }
+};
+
+/** Lưu danh sách loại ảnh: validate key (a-z0-9_, không trùng/rỗng) rồi ghi đè setting (KHÔNG write_only). */
+ctrl.display_photos_save = async function (req, res, next) {
+    try {
+        req.required(auth.MANAGE);
+        let rows = [];
+        try { rows = JSON.parse(req.body.types_json || '[]'); } catch (e) { throw new Error('Dữ liệu không hợp lệ'); }
+        if (!Array.isArray(rows)) throw new Error('Dữ liệu không hợp lệ');
+        const seen = new Set();
+        const out = [];
+        for (const r of rows) {
+            const key = String((r && r.key) || '').trim().toLowerCase();
+            const label = String((r && r.label) || '').trim();
+            if (!key && !label) continue;            // bỏ dòng rỗng hoàn toàn
+            if (!key || !label) throw new Error('Mỗi loại ảnh phải có cả mã (key) và nhãn');
+            if (!/^[a-z0-9_]+$/.test(key)) throw new Error(`Key không hợp lệ (chỉ a-z, 0-9, _): ${key}`);
+            if (seen.has(key)) throw new Error(`Key trùng: ${key}`);
+            seen.add(key);
+            out.push({ key, label, required: !!(r && r.required) });
+        }
+        const Setting = req.db.getModel('res.setting', { user: req.user });
+        // Ghi đè giá trị sống (KHÔNG write_only) → base Model tự ghi sys_log (audit).
+        await Setting.write({
+            id: 'route.display_photo_types', _value: JSON.stringify(out),
+            category: 'route', module: 'route', datatype: 'json', name: 'Loại ảnh trưng bày cần chụp',
+        });
+        res.redirect(req.baseUrl + '/settings/display-photos?saved=1');
+    } catch (error) {
+        next(error);
+    }
+};
+
 module.exports = ctrl;
