@@ -123,5 +123,10 @@ block script
           e.target.value = '';
         },
         _read: function(){ this.$refs.datasource.read(); }
+      },
+      created: function(){
+        // #3 — drill-down từ danh sách tuyến: ?route=<id> → lọc sẵn theo tuyến (datasource read-on-mount).
+        var m = String(window.location.search).match(/[?&]route=(\d+)/);
+        if (m) { this.routeFilter = parseInt(m[1], 10); this.domains = [['route', '=', this.routeFilter]]; }
       }
     });

@@ -40,6 +40,7 @@ block main
                   td
                     span.kt-badge.kt-badge--inline.kt-badge--pill(:class="item.active ? 'kt-badge--success' : 'kt-badge--secondary'") {{item.active ? 'Đang dùng' : 'Đã khóa'}}
                   td
+                    a.btn.btn-sm.btn-label-primary.mr-2(:href="rtLineUrl + '?route=' + item.id") Xem điểm bán
                     button.btn.btn-sm.btn-clean(@click="copyRoute(item)") Sao chép
                 tr(v-if="!rows.length")
                   td(colspan="7") Không có dữ liệu tuyến.
@@ -83,6 +84,7 @@ block script
       data: {
         busy: false,
         filter: { q: '' }, rows: [], total: 0, limit: 50, offset: 0,
+        rtLineUrl: '#{url("rt-line")}',
         modelId: '#{modelId}',
         modal: { title: "", form: Object.assign({}, templateModel) }
       },
