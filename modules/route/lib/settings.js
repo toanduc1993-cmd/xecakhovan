@@ -16,6 +16,14 @@ const DEFAULT_SETTINGS = [
     { id: 'route.checkin_photo_max_age_sec', name: 'Ảnh check-in tối đa cũ (giây)', datatype: 'number', _value: '180' },
     { id: 'route.checkin_camera_only', name: 'Chỉ cho chụp ảnh bằng camera (cờ App)', datatype: 'boolean', _value: 'true' },
     { id: 'route.staff_online_threshold_min', name: 'Ngưỡng NV online (phút)', datatype: 'number', _value: '15' },
+    // B1 (13_DISPLAY_PHOTOS_GUIDE) — danh sách "loại ảnh trưng bày" cấu hình động; App đọc qua rules.rawJson.
+    { id: 'route.display_photo_types', name: 'Loại ảnh trưng bày cần chụp', datatype: 'json',
+        _value: JSON.stringify([
+            { key: 'storefront',       label: 'Ảnh trước cửa điểm bán (biển hiệu, toàn cảnh)', required: true },
+            { key: 'before_display',   label: 'Ảnh trước khi trưng bày',                       required: true },
+            { key: 'after_display',    label: 'Ảnh sau khi trưng bày',                         required: true },
+            { key: 'inventory_record', label: 'Ảnh biên bản kiểm kê hàng hóa',                 required: true },
+        ]) },
 ];
 
 function parseBool(v) {
@@ -55,6 +63,7 @@ function buildRules(raw = {}) {
         checkin_photo_required: parseBool(get('route.checkin_photo_required')),
         checkin_photo_max_age_sec: parseInt(get('route.checkin_photo_max_age_sec'), 10),
         checkin_camera_only: parseBool(get('route.checkin_camera_only')),
+        display_photo_types: parseJson(get('route.display_photo_types'), []),
     };
 }
 

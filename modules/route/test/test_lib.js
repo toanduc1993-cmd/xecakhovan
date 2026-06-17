@@ -85,8 +85,8 @@ describe('E-BE-2 · lib/validators', () => {
 });
 
 describe('E-BE-2 · lib/settings', () => {
-    it('có đủ 11 setting, id prefix route.', () => {
-        assert.equal(DEFAULT_SETTINGS.length, 11);
+    it('có đủ 12 setting, id prefix route.', () => {
+        assert.equal(DEFAULT_SETTINGS.length, 12);
         for (const s of DEFAULT_SETTINGS) assert.match(s.id, /^route\./);
     });
     it('buildRules default khớp Contract §1.1', () => {
@@ -105,6 +105,21 @@ describe('E-BE-2 · lib/settings', () => {
         const r = buildRules({ 'route.checkin_radius_m': '150', 'route.allow_offline_order': 'false' });
         assert.equal(r.checkin_radius_m, 150);
         assert.equal(r.allow_offline_order, false);
+    });
+    it('B1 · rules.display_photo_types mặc định đúng 4 loại (App đọc qua rawJson)', () => {
+        const r = buildRules();
+        assert.ok(Array.isArray(r.display_photo_types));
+        assert.equal(r.display_photo_types.length, 4);
+        assert.deepEqual(
+            r.display_photo_types.map((t) => t.key),
+            ['storefront', 'before_display', 'after_display', 'inventory_record']
+        );
+        assert.ok(r.display_photo_types.every((t) => t.required === true && typeof t.label === 'string'));
+    });
+    it('B1 · display_photo_types override từ raw setting (chuỗi JSON)', () => {
+        const raw = { 'route.display_photo_types': JSON.stringify([{ key: 'x', label: 'X', required: false }]) };
+        const r = buildRules(raw);
+        assert.deepEqual(r.display_photo_types, [{ key: 'x', label: 'X', required: false }]);
     });
     it('parseBool & parseJson chịu lỗi', () => {
         assert.equal(parseBool('true'), true);
