@@ -6,39 +6,50 @@ block subheader
   #kt_subheader.kt-subheader.kt-grid__item
     .kt-subheader__main
       button.btn.btn-label-success.btn-bold(@click="create") Tạo tuyến
-      search-box(model=modelId, v-model="domains", :search-fields='["code", "name", "area"]')
+      input.form-control.ml-3.mr-2(type="text", v-model="filter.q", placeholder="Tìm mã / tên / địa bàn", @keyup.enter="search", style="max-width:280px;")
+      button.btn.btn-brand(@click="search") Tìm
     .kt-subheader__toolbar
       .kt-subheader__wrapper
         a.btn.btn-label-brand.btn-bold(href=url('rt-line')) Điểm bán trong tuyến
 block main
   .row
     .col-md-12
-      .kt-portlet#table_main
+      .kt-portlet
         .kt-portlet__head
           .kt-portlet__head-label
-            h3.kt-portlet__head-title #{title}
+            h3.kt-portlet__head-title #{title} ({{total}})
         .kt-portlet__body.kt-portlet__body--fit
-          .kt-section
-            .kt-section__content.my-datatable.table-responsive
-              datasource(model=modelId, :domains="domains", ref="datasource", :options="options")
-                template(v-slot:default="data")
-                  table.table.table-striped.table-hover
-                    thead.my-datatable__head
-                      tr.heading(role='row')
-                        th Mã
-                        th Tên tuyến
-                        th Địa bàn
-                        th Đang dùng
-                        th
-                    tbody
-                      tr(v-for="item in data.items")
-                        td(@click="edit(item)").cursor-pointer {{item.code}}
-                        td(@click="edit(item)").cursor-pointer {{item.name}}
-                        td(@click="edit(item)").cursor-pointer {{item.area}}
-                        td {{item.active ? 'Có' : 'Không'}}
-                        td
-                          button.btn.btn-sm.btn-clean(@click="copyRoute(item)") Sao chép
-    #form_modal.modal(data-backdrop='static', aria-hidden='false')
+          .kt-section__content.table-responsive
+            table.table.table-striped.table-hover
+              thead
+                tr
+                  th Mã
+                  th Tên tuyến
+                  th Địa bàn
+                  th NV phụ trách
+                  th.text-right Số điểm bán
+                  th Trạng thái
+                  th Thao tác
+              tbody
+                tr(v-for="item in rows")
+                  td(@click="edit(item)").cursor-pointer {{item.code}}
+                  td(@click="edit(item)").cursor-pointer {{item.name}}
+                  td(@click="edit(item)").cursor-pointer {{item.area}}
+                  td {{item.saleman_names}}
+                  td.text-right {{item.point_count}}
+                  td
+                    span.kt-badge.kt-badge--inline.kt-badge--pill(:class="item.active ? 'kt-badge--success' : 'kt-badge--secondary'") {{item.active ? 'Đang dùng' : 'Đã khóa'}}
+                  td
+                    button.btn.btn-sm.btn-clean(@click="copyRoute(item)") Sao chép
+                tr(v-if="!rows.length")
+                  td(colspan="7") Không có dữ liệu tuyến.
+        .kt-portlet__foot
+          .d-flex.align-items-center
+            span.mr-3 Tổng: {{total}}
+            button.btn.btn-secondary.btn-sm.mr-2(@click="prev", :disabled="offset <= 0") ‹ Trước
+            span Trang {{page}} / {{pages}}
+            button.btn.btn-secondary.btn-sm.ml-2(@click="next", :disabled="offset + limit >= total") Sau ›
+    #form_modal.modal(data-backdrop='static', aria-hidden='true')
       .modal-dialog
         .modal-content
           .modal-header
@@ -63,11 +74,7 @@ block main
           .modal-footer
             button.btn.btn-default(type='button', data-dismiss='modal') Đóng
             button.btn.btn-primary(type='button', @click="save") Lưu lại
-block css
-  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
 block script
-  include /components/searchBox
-  script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
   script.
     var templateModel = { id: '', code: '', name: '', area: '', active: true };
@@ -75,17 +82,28 @@ block script
       el: '#vueapp',
       data: {
         busy: false,
-        options: {},
-        domains: [],
+        filter: { q: '' }, rows: [], total: 0, limit: 50, offset: 0,
         modelId: '#{modelId}',
         modal: { title: "", form: Object.assign({}, templateModel) }
       },
+      computed: {
+        page: function(){ return Math.floor(this.offset / this.limit) + 1; },
+        pages: function(){ return Math.max(1, Math.ceil(this.total / this.limit)); }
+      },
       methods: {
-        search: function(){ this._read(); },
-        remove: function(){ this.$refs.datasource.remove(); },
+        load: function(){
+          var vm = this;
+          this.$http.post('#{url("common-model-execute")}', { model: 'rt.route', method: 'list', args: [{ q: this.filter.q, limit: this.limit, offset: this.offset }] }).then(function(res){
+            var r = (res.body && res.body.result) || {};
+            vm.rows = r.rows || []; vm.total = r.total || 0;
+          }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải danh sách tuyến'); });
+        },
+        search: function(){ this.offset = 0; this.load(); },
+        prev: function(){ if (this.offset > 0){ this.offset -= this.limit; this.load(); } },
+        next: function(){ if (this.offset + this.limit < this.total){ this.offset += this.limit; this.load(); } },
         edit: function(item){
           var vm = this;
-          this.$http.post('#{url("common-model-read")}', {model: this.modelId, id: item.id}).then(function(res){
+          this.$http.post('#{url("common-model-read")}', { model: this.modelId, id: item.id }).then(function(res){
             vm.modal.form = res.body.data;
             vm.modal.title = "Cập nhật: " + vm.modal.form.name;
             $('#form_modal').modal('show');
@@ -96,8 +114,8 @@ block script
           var vm = this; this.busy = true;
           this.$http.post('#{url("common-model-write")}', { model: vm.modelId, args: vm.modal.form }).then(function(res){
             vm.busy = false; $('#form_modal').modal('hide');
-            toastr.success(res.body.message); vm._read();
-          }, function(res){ vm.busy = false; toastr.error(res.body.message || "failed"); });
+            toastr.success(res.body.message); vm.load();
+          }, function(res){ vm.busy = false; toastr.error((res.body && res.body.message) || "failed"); });
         },
         create: function(){
           this.modal.title = "Tạo tuyến";
@@ -109,9 +127,9 @@ block script
           if (!code) return;
           var vm = this;
           this.$http.post('#{url("common-model-execute")}', { model: 'rt.route', method: 'copy', args: [{ id: item.id, code: code }] }).then(function(res){
-            toastr.success('Đã sao chép'); vm._read();
+            toastr.success('Đã sao chép'); vm.load();
           }, function(res){ toastr.error((res.body && res.body.message) || 'failed'); });
-        },
-        _read: function(){ this.$refs.datasource.read(); }
-      }
+        }
+      },
+      created: function(){ this.load(); }
     });

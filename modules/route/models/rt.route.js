@@ -26,7 +26,81 @@ class RtRoute extends Model {
             write: auth.MANAGE,
             copy: auth.MANAGE,
             optimize: auth.MANAGE,
+            list: auth.VIEW,
         };
+    }
+
+    /**
+     * #1/#2/#4 — Danh sách tuyến enriched cho màn web admin (bám pattern rt.customer.ext.points).
+     * Mỗi row có saleman_names (NV phụ trách đang hiệu lực) + point_count (số điểm bán active) + active.
+     * arg { q?, limit?, offset? } → { rows, total, limit, offset }.
+     */
+    async list(arg) {
+        arg = arg || {};
+        const limit = Math.min(parseInt(arg.limit, 10) || 50, 200);
+        const offset = parseInt(arg.offset, 10) || 0;
+        const domains = [];
+        if (arg.q && String(arg.q).trim()) {
+            const q = `%${String(arg.q).trim()}%`;
+            domains.push('|', '|', ['code', 'ILIKE', q], ['name', 'ILIKE', q], ['area', 'ILIKE', q]);
+        }
+        const [routes, total] = await Promise.all([
+            this.search(domains, { orderBy: 'code ASC', limit, offset }),
+            this.count(domains),
+        ]);
+        if (!routes.length) return { rows: [], total: 0, limit, offset };
+
+        const ids = routes.map((r) => r.id);
+        const [salemen, counts] = await Promise.all([
+            this._salemen_by_route(ids),
+            this._point_count_by_route(ids),
+        ]);
+        const rows = routes.map((r) => ({
+            id: r.id, code: r.code, name: r.name, area: r.area, active: r.active,
+            saleman_names: (salemen[r.id] || []).join(', ') || '—',
+            point_count: counts[r.id] || 0,
+        }));
+        return { rows, total, limit, offset };
+    }
+
+    /**
+     * #1 — {routeId: [tên NV,...]} từ rt.route.assignment đang hiệu lực (to_date null hoặc ≥ hôm nay),
+     * include saleman.name. Soft-fail. Dedup tên theo từng tuyến, giữ thứ tự xuất hiện.
+     */
+    async _salemen_by_route(ids) {
+        const out = {};
+        if (!ids.length) return out;
+        try {
+            const Assign = this.db.getModel('rt.route.assignment');
+            const today = new Date().toISOString().slice(0, 10);
+            const rows = await Assign.search(
+                ['&', ['route', 'IN', ids], '|', ['to_date', '=', null], ['to_date', '>=', today]],
+                { includes: ['saleman'], fields: ['*', 'saleman.name'], limit: 100000 }
+            );
+            for (const a of rows) {
+                const name = a.saleman_name || '';
+                if (!name) continue;
+                if (!out[a.route]) out[a.route] = [];
+                if (!out[a.route].includes(name)) out[a.route].push(name);
+            }
+        } catch (e) {
+            if (this.log) this.log.warn({ err: e.message }, 'rt.route.list NV phụ trách soft-fail');
+        }
+        return out;
+    }
+
+    /** #2 — {routeId: số điểm bán active} từ rt.route.line (route IN ids, active). Soft-fail. */
+    async _point_count_by_route(ids) {
+        const out = {};
+        if (!ids.length) return out;
+        try {
+            const Line = this.db.getModel('rt.route.line');
+            const rows = await Line.search([['route', 'IN', ids], ['active', '=', true]], { fields: ['route'], limit: 100000 });
+            for (const l of rows) out[l.route] = (out[l.route] || 0) + 1;
+        } catch (e) {
+            if (this.log) this.log.warn({ err: e.message }, 'rt.route.list số điểm bán soft-fail');
+        }
+        return out;
     }
 
     /**

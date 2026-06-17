@@ -88,6 +88,40 @@ describe('#5 · rt.route.write khóa mã + chống trùng', () => {
     });
 });
 
+describe('#1/#2/#4 · rt.route.list enriched', () => {
+    it('rows có saleman_names (dedup) + point_count + active', async () => {
+        const routes = [
+            { id: 1, code: 'T01', name: 'Tuyến 1', area: 'HN', active: true },
+            { id: 2, code: 'T02', name: 'Tuyến 2', area: 'HCM', active: false },
+        ];
+        const m = new RtRoute(baseDb({
+            'rt.route.assignment': { search: async () => [
+                { route: 1, saleman_name: 'An' }, { route: 1, saleman_name: 'An' }, { route: 1, saleman_name: 'Bình' },
+            ] },
+            'rt.route.line': { search: async () => [{ route: 1 }, { route: 1 }, { route: 1 }] },
+        }));
+        m.context = { user: { id: 7 } };
+        m.search = async () => routes;
+        m.count = async () => 2;
+        const res = await m.list({ limit: 50, offset: 0 });
+        assert.equal(res.total, 2);
+        assert.equal(res.rows[0].saleman_names, 'An, Bình'); // dedup tên
+        assert.equal(res.rows[0].point_count, 3);
+        assert.equal(res.rows[0].active, true);
+        assert.equal(res.rows[1].saleman_names, '—');        // không có NV → '—'
+        assert.equal(res.rows[1].point_count, 0);
+        assert.equal(res.rows[1].active, false);
+    });
+    it('không có tuyến → rows [] total 0', async () => {
+        const m = new RtRoute(baseDb());
+        m.search = async () => [];
+        m.count = async () => 0;
+        const res = await m.list({});
+        assert.deepEqual(res.rows, []);
+        assert.equal(res.total, 0);
+    });
+});
+
 describe('E-BE-5 · rt.route.assignment audit (sys_log)', () => {
     it('write mới → log "Gán nhân sự tuyến"', async () => {
         const logs = [];
