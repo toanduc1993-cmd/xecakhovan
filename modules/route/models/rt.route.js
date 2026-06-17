@@ -119,7 +119,8 @@ class RtRoute extends Model {
             return this._write(Object.assign({}, args, { code }), options);
         }
         // Update: không cho đổi mã — loại bỏ code khỏi payload để giữ nguyên giá trị gốc.
-        const { code, ...rest } = args;
+        const rest = { ...args };
+        delete rest.code; // update: không cho đổi mã tuyến
         return this._write(rest, options);
     }
 
