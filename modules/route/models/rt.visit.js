@@ -243,6 +243,16 @@ class RtVisit extends Model {
         }
         const at = arg.at || new Date();
         const duration = computeDurationMinutes(visit.checkin_at, at);
+        // #12B — ép thời gian tối thiểu tại điểm. block: chặn (không đóng). warn: vẫn đóng + đính cảnh báo.
+        const min = rules.min_minutes_at_point || 0;
+        const enforce = rules.min_visit_enforce || 'warn';
+        let underMin = false;
+        if (min > 0 && duration < min) {
+            if (enforce === 'block') {
+                throw new Error(`Chưa đủ thời gian tối thiểu tại điểm (${duration}/${min} phút). Vui lòng ở lại đủ thời gian rồi check-out.`);
+            }
+            underMin = true;
+        }
         const rec = await this.write({
             id: visit.id,
             status: this.STATUS.DONE,
@@ -251,7 +261,12 @@ class RtVisit extends Model {
             checkout_at: at,
             duration_minutes: duration,
         });
-        return { id: rec.id, status: this.STATUS.DONE, duration_minutes: duration };
+        return {
+            id: rec.id,
+            status: this.STATUS.DONE,
+            duration_minutes: duration,
+            ...(underMin ? { warning: 'under_min', min_minutes: min } : {}),
+        };
     }
 
     /**

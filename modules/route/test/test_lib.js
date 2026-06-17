@@ -85,8 +85,8 @@ describe('E-BE-2 · lib/validators', () => {
 });
 
 describe('E-BE-2 · lib/settings', () => {
-    it('có đủ 12 setting, id prefix route.', () => {
-        assert.equal(DEFAULT_SETTINGS.length, 12);
+    it('có đủ 13 setting, id prefix route.', () => {
+        assert.equal(DEFAULT_SETTINGS.length, 13);
         for (const s of DEFAULT_SETTINGS) assert.match(s.id, /^route\./);
     });
     it('buildRules default khớp Contract §1.1', () => {
@@ -100,6 +100,13 @@ describe('E-BE-2 · lib/settings', () => {
         assert.equal(r.checkin_camera_only, true);
         assert.equal(r.checkin_photo_required, true);
         assert.equal(r.checkin_photo_max_age_sec, 180);
+        // #12A: chế độ ép thời gian tối thiểu (mặc định 'warn')
+        assert.equal(r.min_visit_enforce, 'warn');
+        assert.equal(r.min_minutes_at_point, 3);
+    });
+    it('#12A · min_visit_enforce override + fallback warn khi rỗng', () => {
+        assert.equal(buildRules({ 'route.min_visit_enforce': 'block' }).min_visit_enforce, 'block');
+        assert.equal(buildRules({ 'route.min_visit_enforce': '' }).min_visit_enforce, 'warn');
     });
     it('buildRules override giá trị thô từ res.setting', () => {
         const r = buildRules({ 'route.checkin_radius_m': '150', 'route.allow_offline_order': 'false' });

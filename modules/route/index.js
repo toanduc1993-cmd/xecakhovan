@@ -160,6 +160,9 @@ rt.post('rt-line-import', '/lines/import', [xlsxUpload.single('file'), controlle
 // B4 (13_DISPLAY_PHOTOS_GUIDE) — màn admin cấu hình "Loại ảnh viếng thăm" (route.display_photo_types).
 rt.get('rt-display-photos', '/settings/display-photos', controller.display_photos);
 rt.post('rt-display-photos-save', '/settings/display-photos', controller.display_photos_save);
+// #12A (15_FIX_8_12_GUIDE) — màn admin "Thời gian viếng thăm" (min/max phút + chế độ ép check-out).
+rt.get('rt-visit-time', '/settings/visit-time', controller.visit_time);
+rt.post('rt-visit-time-save', '/settings/visit-time', controller.visit_time_save);
 rt.build(root.router);
 
 nav.register([
@@ -171,6 +174,7 @@ nav.register([
     { parent: 'rt-settings-group', id: 'rt-line', url: 'rt-line', text: 'Điểm bán trong tuyến', p: p.VIEW },
     { parent: 'rt-settings-group', id: 'rt-assignment', url: 'rt-assignment', text: 'Phân công nhân sự', p: p.VIEW },
     { parent: 'rt-settings-group', id: 'rt-display-photos', url: 'rt-display-photos', text: 'Loại ảnh viếng thăm', p: p.MANAGE },
+    { parent: 'rt-settings-group', id: 'rt-visit-time', url: 'rt-visit-time', text: 'Thời gian viếng thăm', p: p.MANAGE },
     // "Theo dõi" = nhóm dropdown gom vận hành/giám sát (cha đăng ký TRƯỚC con).
     { parent: 'root', id: 'rt-watch-group', url: '#', text: 'Theo dõi', p: p.VIEW },
     { parent: 'rt-watch-group', id: 'rt-attendance', url: 'rt-attendance', text: 'Chấm công', p: p.VIEW },

@@ -16,6 +16,8 @@ const DEFAULT_SETTINGS = [
     { id: 'route.checkin_photo_max_age_sec', name: 'Ảnh check-in tối đa cũ (giây)', datatype: 'number', _value: '180' },
     { id: 'route.checkin_camera_only', name: 'Chỉ cho chụp ảnh bằng camera (cờ App)', datatype: 'boolean', _value: 'true' },
     { id: 'route.staff_online_threshold_min', name: 'Ngưỡng NV online (phút)', datatype: 'number', _value: '15' },
+    // #12A (15_FIX_8_12_GUIDE) — chế độ ép thời gian tối thiểu lúc check-out: 'warn' (cảnh báo) | 'block' (chặn).
+    { id: 'route.min_visit_enforce', name: 'Khi chưa đủ thời gian tối thiểu lúc check-out', datatype: 'string', _value: 'warn' },
     // B1 (13_DISPLAY_PHOTOS_GUIDE) — danh sách "loại ảnh trưng bày" cấu hình động; App đọc qua rules.rawJson.
     { id: 'route.display_photo_types', name: 'Loại ảnh trưng bày cần chụp', datatype: 'json',
         _value: JSON.stringify([
@@ -58,6 +60,7 @@ function buildRules(raw = {}) {
         required_steps: parseJson(get('route.required_steps'), ['checkin', 'checkout']),
         min_minutes_at_point: parseInt(get('route.min_minutes_at_point'), 10),
         max_minutes_at_point: parseInt(get('route.max_minutes_at_point'), 10),
+        min_visit_enforce: String(get('route.min_visit_enforce') || 'warn'),
         offroute_order_policy: String(get('route.offroute_order_policy') || 'deny'),
         offroute_need_approval: parseBool(get('route.offroute_need_approval')),
         checkin_photo_required: parseBool(get('route.checkin_photo_required')),

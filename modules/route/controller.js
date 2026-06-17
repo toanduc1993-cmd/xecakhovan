@@ -294,4 +294,42 @@ ctrl.display_photos_save = async function (req, res, next) {
     }
 };
 
+/**
+ * #12A (15_FIX_8_12_GUIDE) — Màn admin "Thời gian viếng thăm": tối thiểu/tối đa (phút) + chế độ
+ * khi chưa đủ tối thiểu lúc check-out (warn/block). Ghi vào res.setting → rt.visit.close áp dụng.
+ */
+ctrl.visit_time = async function (req, res, next) {
+    try {
+        req.required(auth.MANAGE);
+        const S = req.db.getModel('res.setting', { user: req.user });
+        res.render('route:visit-time', {
+            min: parseInt(await S.readStr('route.min_minutes_at_point'), 10) || 0,
+            max: parseInt(await S.readStr('route.max_minutes_at_point'), 10) || 0,
+            enforce: (await S.readStr('route.min_visit_enforce')) || 'warn',
+            saved: req.query.saved === '1',
+            prefix: req.baseUrl,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+/** Lưu thời gian viếng thăm: validate số≥0 + min≤max, enforce∈{warn,block}, ghi đè 3 setting. */
+ctrl.visit_time_save = async function (req, res, next) {
+    try {
+        req.required(auth.MANAGE);
+        const min = Math.max(0, parseInt(req.body.min, 10) || 0);
+        const max = Math.max(0, parseInt(req.body.max, 10) || 0);
+        if (max && min > max) throw new Error('Thời gian tối thiểu không được lớn hơn tối đa');
+        const enforce = req.body.enforce === 'block' ? 'block' : 'warn';
+        const S = req.db.getModel('res.setting', { user: req.user });
+        await S.write({ id: 'route.min_minutes_at_point', _value: String(min), category: 'route', module: 'route', datatype: 'number', name: 'Thời gian tối thiểu tại điểm (phút)' });
+        await S.write({ id: 'route.max_minutes_at_point', _value: String(max), category: 'route', module: 'route', datatype: 'number', name: 'Thời gian tối đa tại điểm (phút)' });
+        await S.write({ id: 'route.min_visit_enforce', _value: enforce, category: 'route', module: 'route', datatype: 'string', name: 'Khi chưa đủ thời gian tối thiểu lúc check-out' });
+        res.redirect(req.baseUrl + '/settings/visit-time?saved=1');
+    } catch (error) {
+        next(error);
+    }
+};
+
 module.exports = ctrl;

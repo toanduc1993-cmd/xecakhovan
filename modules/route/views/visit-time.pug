@@ -1,0 +1,40 @@
+extends /layout
+block vars
+  - var title = "Thời gian viếng thăm"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      h3.kt-subheader__title #{title}
+block main
+  .row
+    .col-md-8
+      if saved
+        .alert.alert-success(role="alert")
+          .alert-text Đã lưu cấu hình thời gian viếng thăm.
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Ràng buộc thời gian tại điểm bán
+        form(method="post" action=`${prefix}/settings/visit-time`)
+          .kt-portlet__body
+            .form-group
+              label Thời gian tối thiểu tại điểm (phút)
+              input.form-control(type="number" name="min" min="0" step="1" value=min)
+              span.form-text.text-muted Áp dụng khi check-out: nếu chưa đủ thời gian này thì cảnh báo hoặc chặn (theo chế độ bên dưới). 0 = không áp.
+            .form-group
+              label Thời gian tối đa tại điểm (phút)
+              input.form-control(type="number" name="max" min="0" step="1" value=max)
+              span.form-text.text-muted Dùng để tham chiếu/cảnh báo điểm dừng quá lâu. 0 = không giới hạn.
+            .form-group
+              label Khi chưa đủ thời gian tối thiểu lúc check-out
+              .kt-radio-list
+                label.kt-radio
+                  input(type="radio" name="enforce" value="warn" checked=(enforce !== 'block'))
+                  |  Chỉ cảnh báo (vẫn cho check-out)
+                  span
+                label.kt-radio
+                  input(type="radio" name="enforce" value="block" checked=(enforce === 'block'))
+                  |  Chặn check-out (bắt ở lại đủ thời gian)
+                  span
+          .kt-portlet__foot
+            button.btn.btn-primary(type="submit") Lưu cấu hình
