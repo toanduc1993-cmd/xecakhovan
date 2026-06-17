@@ -1,7 +1,7 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { POINT_COLUMNS, buildPointRows, statusLabel } = require('../lib/points');
+const { POINT_COLUMNS, buildPointRows, statusLabel, formatVN, formatLatLng } = require('../lib/points');
 const RtCustomerExt = require('../models/rt.customer.ext');
 
 const logger = { info() {}, debug() {}, warn() {}, error() {} };
@@ -24,10 +24,25 @@ describe('DMS điểm bán · lib/points', () => {
         assert.equal(statusLabel(''), '');
         assert.equal(statusLabel('vip'), 'vip');
     });
-    it('POINT_COLUMNS 16 cột, không có cột công nợ/thanh toán', () => {
-        assert.equal(POINT_COLUMNS.length, 16);
+    it('POINT_COLUMNS 21 cột (16 gốc + #9/#11), không có cột công nợ/thanh toán', () => {
+        assert.equal(POINT_COLUMNS.length, 21);
         assert.ok(!POINT_COLUMNS.includes('Hạn mức công nợ'));
         assert.ok(!POINT_COLUMNS.includes('Loại thanh toán'));
+        for (const c of ['Lần thăm gần nhất', 'Định vị', 'Ngày tạo', 'Cập nhật', 'Người cập nhật']) {
+            assert.ok(POINT_COLUMNS.includes(c), 'thiếu cột ' + c);
+        }
+    });
+    it('formatVN giờ VN UTC+7; rỗng/không hợp lệ → ""', () => {
+        assert.equal(formatVN('2026-06-17T00:30:00Z'), '17/06/2026 07:30:00');
+        assert.equal(formatVN(''), '');
+        assert.equal(formatVN(null), '');
+        assert.equal(formatVN('bad-date'), '');
+    });
+    it('formatLatLng "lat, lng" 6 số; thiếu/sai → ""', () => {
+        assert.equal(formatLatLng(21.0285, 105.8542), '21.028500, 105.854200');
+        assert.equal(formatLatLng(null, 105), '');
+        assert.equal(formatLatLng('', ''), '');
+        assert.equal(formatLatLng('x', 1), '');
     });
     it('buildPointRows ghép 16 cột + customer id + _ext', () => {
         const cust = { id: 5, code: 'KH001', name: 'Cửa hàng phonshop', contact_number: '09', email: 'a@b.c',
@@ -46,6 +61,21 @@ describe('DMS điểm bán · lib/points', () => {
         assert.equal(r['Mã tuyến'], 'TUYEN1');
         assert.equal(r['Người liên hệ'], 'Lê Tuấn Anh');
         assert.equal(r._ext.status, 'active');
+    });
+    it('#9/#11 · cột lịch sử + viếng thăm gần nhất + định vị (có check-in)', () => {
+        const cust = { id: 5, code: 'KH1', name: 'A', address_lat: 21.0285, address_lng: 105.8542,
+            created_at: '2026-06-01T02:00:00Z', updated_at: '2026-06-10T03:30:00Z' };
+        const [r] = buildPointRows([cust], { lastVisitByCustomer: { 5: '2026-06-15T01:15:00Z' } });
+        assert.equal(r['Lần thăm gần nhất'], '15/06/2026 08:15:00');
+        assert.equal(r['Định vị'], '21.028500, 105.854200');
+        assert.equal(r['Ngày tạo'], '01/06/2026 09:00:00');
+        assert.equal(r['Cập nhật'], '10/06/2026 10:30:00');
+        assert.equal(r['Người cập nhật'], '—');
+    });
+    it('#11 · KH chưa check-in → "Chưa thăm"; thiếu toạ độ → Định vị rỗng', () => {
+        const [r] = buildPointRows([{ id: 9, code: 'KH9', name: 'X' }], {});
+        assert.equal(r['Lần thăm gần nhất'], 'Chưa thăm');
+        assert.equal(r['Định vị'], '');
     });
     it('KH chưa có ext → cột DMS trống, _ext.status mặc định active', () => {
         const [r] = buildPointRows([{ id: 1, code: 'KH9', name: 'X', address_raw: 'HN' }], {});
@@ -72,6 +102,20 @@ describe('DMS điểm bán · rt.customer.ext.points + save', () => {
         assert.equal(res.rows[0]['Loại KH'], 'Phân phối');
         assert.equal(res.rows[0]['Nhóm KH'], 'mobiWork');
         assert.equal(res.rows[0]['Mã tuyến'], 'TUYEN1');
+    });
+    it('#11 · points lấy lần thăm gần nhất (MAX checkin_at) theo lô, order DESC giữ bản ghi đầu', async () => {
+        const customers = [{ id: 5, code: 'KH1', name: 'A', address_lat: 21.03, address_lng: 105.85 }];
+        const m = makeExt({
+            'wh.customer': { search: async () => customers, count: async () => 1 },
+            'bt.saleman.checkin': { search: async () => [
+                { customer_id: 5, checkin_at: '2026-06-15T01:15:00Z' }, // mới nhất (đã order DESC)
+                { customer_id: 5, checkin_at: '2026-06-10T01:00:00Z' },
+            ] },
+        });
+        m.search = async () => [];
+        const res = await m.points({});
+        assert.equal(res.rows[0]['Lần thăm gần nhất'], '15/06/2026 08:15:00');
+        assert.equal(res.rows[0]['Định vị'], '21.030000, 105.850000');
     });
     it('points rỗng → rows [] total 0', async () => {
         const m = makeExt({ 'wh.customer': { search: async () => [], count: async () => 0 } });

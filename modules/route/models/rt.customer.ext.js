@@ -70,7 +70,8 @@ class RtCustomerExt extends Model {
         }
         const opts = {
             includes: ['address'],
-            fields: ['*', 'address.ward', 'address.district', 'address.province', 'address.line1'],
+            // #11 — thêm lat/lng (res.address) cho cột "Định vị".
+            fields: ['*', 'address.ward', 'address.district', 'address.province', 'address.line1', 'address.lat', 'address.lng'],
             orderBy: 'code ASC', limit, offset,
         };
         const [customers, total] = await Promise.all([
@@ -80,13 +81,36 @@ class RtCustomerExt extends Model {
         if (!customers.length) return { rows: [], total: 0, limit, offset };
 
         const custIds = customers.map((c) => c.id);
-        const [extByCustomer, groupsByCustomer, routesByCustomer] = await Promise.all([
+        const [extByCustomer, groupsByCustomer, routesByCustomer, lastVisitByCustomer] = await Promise.all([
             this._ext_by_customer(custIds),
             this._customer_groups(custIds),
             this._routes_by_customer(custIds),
+            this._last_visit_by_customer(custIds),
         ]);
-        const rows = buildPointRows(customers, { extByCustomer, groupsByCustomer, routesByCustomer });
+        const rows = buildPointRows(customers, { extByCustomer, groupsByCustomer, routesByCustomer, lastVisitByCustomer });
         return { rows, total, limit, offset };
+    }
+
+    /**
+     * #11 — {customerId: checkin_at} lần check-in gần nhất mỗi KH (MAX) từ bt_saleman_checkin.
+     * Đọc theo lô custIds, order DESC rồi giữ bản ghi đầu mỗi KH. Soft-fail (cross-module).
+     */
+    async _last_visit_by_customer(custIds) {
+        const out = {};
+        if (!custIds.length) return out;
+        try {
+            const Checkin = this.db.getModel('bt.saleman.checkin');
+            const rows = await Checkin.search([['customer_id', 'IN', custIds]], {
+                fields: ['customer_id', 'checkin_at'], orderBy: 'checkin_at DESC', limit: 100000,
+            });
+            for (const r of rows) {
+                if (r.customer_id == null || r.checkin_at == null) continue;
+                if (!(r.customer_id in out)) out[r.customer_id] = r.checkin_at; // bản ghi đầu = mới nhất (đã order DESC)
+            }
+        } catch (e) {
+            this.log.warn({ err: e.message }, 'rt.customer.ext.points lần thăm gần nhất soft-fail');
+        }
+        return out;
     }
 
     /** {customerId: ext record} cho trang hiện tại. */

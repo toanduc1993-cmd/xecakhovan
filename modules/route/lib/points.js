@@ -1,7 +1,9 @@
 /**
- * Màn "Quản lý điểm bán" (DMS) — logic thuần ghép 16 cột từ wh.customer + res.address +
- * nhóm KH + tuyến + rt_customer_ext. DB query nằm ở model rt.customer.ext.points.
+ * Màn "Quản lý điểm bán" (DMS) — logic thuần ghép cột từ wh.customer + res.address +
+ * nhóm KH + tuyến + rt_customer_ext + lần thăm gần nhất. DB query nằm ở model rt.customer.ext.points.
  */
+
+const moment = require('moment');
 
 const STATUS_LABELS = { active: 'Đang hoạt động', inactive: 'Ngừng hoạt động' };
 
@@ -11,11 +13,27 @@ function statusLabel(s) {
     return STATUS_LABELS[s] || s;
 }
 
-/** 16 cột theo khach_hang.xlsx (đã bỏ Hạn mức công nợ / Loại+Hình thức thanh toán). */
+/** Datetime → chuỗi giờ VN (UTC+7). Rỗng/không hợp lệ → ''. */
+function formatVN(dt) {
+    if (!dt) return '';
+    const m = moment(dt);
+    return m.isValid() ? m.utcOffset(7).format('DD/MM/YYYY HH:mm:ss') : '';
+}
+
+/** Toạ độ → 'lat, lng' (6 chữ số thập phân) hoặc '' nếu thiếu. */
+function formatLatLng(lat, lng) {
+    if (lat == null || lng == null || lat === '' || lng === '') return '';
+    const a = Number(lat); const b = Number(lng);
+    if (Number.isNaN(a) || Number.isNaN(b)) return '';
+    return `${a.toFixed(6)}, ${b.toFixed(6)}`;
+}
+
+/** Cột theo khach_hang.xlsx (bỏ công nợ/thanh toán) + #9 lịch sử + #11 viếng thăm/định vị. */
 const POINT_COLUMNS = [
     'Mã KH', 'Khách hàng', 'Nhóm KH', 'Loại KH', 'Trạng thái',
     'Phường/Xã', 'Quận/Huyện', 'Tỉnh/Thành phố', 'Địa chỉ', 'Địa chỉ giao hàng',
     'Khu vực', 'Người liên hệ', 'Chức vụ', 'SĐT', 'Email', 'Mã tuyến',
+    'Lần thăm gần nhất', 'Định vị', 'Ngày tạo', 'Cập nhật', 'Người cập nhật',
 ];
 
 /**
@@ -24,14 +42,17 @@ const POINT_COLUMNS = [
  *   - extByCustomer {custId: rt_customer_ext record}
  *   - groupsByCustomer {custId: 'Nhóm A, Nhóm B'}
  *   - routesByCustomer {custId: 'TUYEN1, TUYEN2'}
- * @returns {object[]} mỗi dòng có 16 cột hiển thị + `customer` (id) + `_ext` (giá trị thô để sửa)
+ *   - lastVisitByCustomer {custId: checkin_at} — lần check-in gần nhất (MAX) theo KH (#11)
+ * @returns {object[]} mỗi dòng có các cột hiển thị + `customer` (id) + `_ext` (giá trị thô để sửa)
  */
 function buildPointRows(customers, ctx = {}) {
     const extBy = ctx.extByCustomer || {};
     const grpBy = ctx.groupsByCustomer || {};
     const rtBy = ctx.routesByCustomer || {};
+    const lastVisitBy = ctx.lastVisitByCustomer || {};
     return (customers || []).map((c) => {
         const ext = extBy[c.id] || {};
+        const lastVisit = lastVisitBy[c.id];
         return {
             customer: c.id,
             'Mã KH': c.code || '',
@@ -50,6 +71,13 @@ function buildPointRows(customers, ctx = {}) {
             'SĐT': c.contact_number || '',
             'Email': c.email || '',
             'Mã tuyến': rtBy[c.id] || '',
+            // #11 — viếng thăm gần nhất + định vị (toạ độ điểm bán từ res.address)
+            'Lần thăm gần nhất': lastVisit ? formatVN(lastVisit) : 'Chưa thăm',
+            'Định vị': formatLatLng(c.address_lat, c.address_lng),
+            // #9 — lịch sử tạo/sửa. 'Người cập nhật': wh.customer chưa có updated_by, sys.log nặng → '—'.
+            'Ngày tạo': formatVN(c.created_at),
+            'Cập nhật': formatVN(c.updated_at),
+            'Người cập nhật': '—',
             _ext: {
                 customer_type: ext.customer_type || '',
                 status: ext.status || 'active',
@@ -62,4 +90,4 @@ function buildPointRows(customers, ctx = {}) {
     });
 }
 
-module.exports = { POINT_COLUMNS, buildPointRows, statusLabel };
+module.exports = { POINT_COLUMNS, buildPointRows, statusLabel, formatVN, formatLatLng };

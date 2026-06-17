@@ -24,7 +24,10 @@ block main
                   th Sửa
               tbody
                 tr(v-for="row in rows")
-                  td(v-for="col in columns") {{row[col]}}
+                  template(v-for="col in columns")
+                    td(v-if="col === 'Định vị' && row[col]")
+                      a(:href="'https://www.google.com/maps?q=' + encodeURIComponent(row[col])", target="_blank", rel="noopener") {{row[col]}}
+                    td(v-else) {{row[col]}}
                   td
                     button.btn.btn-sm.btn-label-primary(@click="edit(row)") Sửa
                 tr(v-if="!rows.length")
@@ -73,7 +76,7 @@ block script
       el: '#vueapp',
       data: {
         filter: { q: '' }, rows: [], total: 0, limit: 50, offset: 0,
-        columns: ['Mã KH','Khách hàng','Nhóm KH','Loại KH','Trạng thái','Phường/Xã','Quận/Huyện','Tỉnh/Thành phố','Địa chỉ','Địa chỉ giao hàng','Khu vực','Người liên hệ','Chức vụ','SĐT','Email','Mã tuyến'],
+        columns: ['Mã KH','Khách hàng','Nhóm KH','Loại KH','Trạng thái','Phường/Xã','Quận/Huyện','Tỉnh/Thành phố','Địa chỉ','Địa chỉ giao hàng','Khu vực','Người liên hệ','Chức vụ','SĐT','Email','Mã tuyến','Lần thăm gần nhất','Định vị','Ngày tạo','Cập nhật','Người cập nhật'],
         modal: { customer: null, code: '', name: '', form: { customer_type:'', status:'active', delivery_address:'', area:'', contact_name:'', contact_title:'' } }
       },
       computed: {
