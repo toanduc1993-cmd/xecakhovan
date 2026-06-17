@@ -68,6 +68,17 @@ class RtCustomerExt extends Model {
             const q = `%${String(arg.q).trim()}%`;
             domains.push('|', ['code', 'ILIKE', q], ['name', 'ILIKE', q]);
         }
+        // #6 — lọc theo tình trạng gán tuyến (all|assigned|unassigned) ở mức truy vấn (trước phân trang).
+        const routeStatus = (arg.route_status === 'assigned' || arg.route_status === 'unassigned') ? arg.route_status : 'all';
+        if (routeStatus !== 'all') {
+            const assignedIds = await this._assigned_customer_ids();
+            if (routeStatus === 'assigned') {
+                if (!assignedIds.length) return { rows: [], total: 0, limit, offset }; // chưa KH nào gán tuyến
+                domains.push(['id', 'IN', assignedIds]);
+            } else if (assignedIds.length) {
+                domains.push('!', ['id', 'IN', assignedIds]); // unassigned = NOT IN (ORM không có 'NOT IN' → dùng '!')
+            }
+        }
         const opts = {
             includes: ['address'],
             // #11 — thêm lat/lng (res.address) cho cột "Định vị".
@@ -111,6 +122,17 @@ class RtCustomerExt extends Model {
             this.log.warn({ err: e.message }, 'rt.customer.ext.points lần thăm gần nhất soft-fail');
         }
         return out;
+    }
+
+    /**
+     * #6 — Tập DISTINCT customer có ít nhất 1 bản ghi trong rt.route.line (= đã gán tuyến).
+     * Số phần tử bị chặn bởi số điểm bán (không phải số dòng). Với dữ liệu RẤT lớn, có thể thay
+     * bằng IN_SUBQUERY (NOT EXISTS) để khỏi tải mảng id — hiện đủ cho quy mô pilot.
+     */
+    async _assigned_customer_ids() {
+        const Line = this.db.getModel('rt.route.line');
+        const rows = await Line.search([], { fields: ['customer'], limit: 100000 });
+        return [...new Set(rows.map((l) => l.customer).filter((x) => x != null))];
     }
 
     /** {customerId: ext record} cho trang hiện tại. */

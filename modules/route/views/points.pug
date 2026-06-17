@@ -7,6 +7,10 @@ block subheader
       h3.kt-subheader__title #{title}
     .kt-subheader__toolbar
       input.form-control.mr-2(type="text", v-model="filter.q", placeholder="Tìm mã / tên điểm bán", @keyup.enter="search")
+      select.form-control.mr-2(v-model="filter.route_status", @change="search", style="max-width:180px;")
+        option(value="all") Tất cả
+        option(value="assigned") Đã gán tuyến
+        option(value="unassigned") Chưa gán tuyến
       button.btn.btn-brand(@click="search") Tìm
 block main
   .row
@@ -75,7 +79,7 @@ block script
     var app = new Vue({
       el: '#vueapp',
       data: {
-        filter: { q: '' }, rows: [], total: 0, limit: 50, offset: 0,
+        filter: { q: '', route_status: 'all' }, rows: [], total: 0, limit: 50, offset: 0,
         columns: ['Mã KH','Khách hàng','Nhóm KH','Loại KH','Trạng thái','Phường/Xã','Quận/Huyện','Tỉnh/Thành phố','Địa chỉ','Địa chỉ giao hàng','Khu vực','Người liên hệ','Chức vụ','SĐT','Email','Mã tuyến','Lần thăm gần nhất','Định vị','Ngày tạo','Cập nhật','Người cập nhật'],
         modal: { customer: null, code: '', name: '', form: { customer_type:'', status:'active', delivery_address:'', area:'', contact_name:'', contact_title:'' } }
       },
@@ -86,7 +90,7 @@ block script
       methods: {
         load: function(){
           var vm = this;
-          this.$http.post('#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'points', args: [{ q: this.filter.q, limit: this.limit, offset: this.offset }] }).then(function(res){
+          this.$http.post('#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'points', args: [{ q: this.filter.q, route_status: this.filter.route_status, limit: this.limit, offset: this.offset }] }).then(function(res){
             var r = (res.body && res.body.result) || {};
             vm.rows = r.rows || []; vm.total = r.total || 0;
           }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải danh sách điểm bán'); });

@@ -117,6 +117,39 @@ describe('DMS điểm bán · rt.customer.ext.points + save', () => {
         assert.equal(res.rows[0]['Lần thăm gần nhất'], '15/06/2026 08:15:00');
         assert.equal(res.rows[0]['Định vị'], '21.030000, 105.850000');
     });
+    it('#6 · route_status=unassigned → domain NOT IN tập KH đã gán (dedup)', async () => {
+        let captured;
+        const m = makeExt({
+            'wh.customer': { search: async (d) => { captured = d; return [{ id: 9, code: 'KH9', name: 'X' }]; }, count: async () => 1 },
+            'rt.route.line': { search: async () => [{ customer: 5 }, { customer: 5 }, { customer: 7 }] },
+        });
+        m.search = async () => [];
+        const res = await m.points({ route_status: 'unassigned' });
+        assert.deepEqual(captured, ['!', ['id', 'IN', [5, 7]]]);
+        assert.equal(res.rows.length, 1);
+    });
+    it('#6 · route_status=assigned → domain IN tập KH đã gán', async () => {
+        let captured;
+        const m = makeExt({
+            'wh.customer': { search: async (d) => { captured = d; return [{ id: 5, code: 'KH5', name: 'A' }]; }, count: async () => 1 },
+            'rt.route.line': { search: async () => [{ customer: 5 }, { customer: 7 }] },
+        });
+        m.search = async () => [];
+        await m.points({ route_status: 'assigned' });
+        assert.deepEqual(captured, [['id', 'IN', [5, 7]]]);
+    });
+    it('#6 · assigned mà chưa KH nào gán → rows [] (không query wh.customer)', async () => {
+        let called = false;
+        const m = makeExt({
+            'wh.customer': { search: async () => { called = true; return []; }, count: async () => 0 },
+            'rt.route.line': { search: async () => [] },
+        });
+        m.search = async () => [];
+        const res = await m.points({ route_status: 'assigned' });
+        assert.deepEqual(res.rows, []);
+        assert.equal(res.total, 0);
+        assert.equal(called, false);
+    });
     it('points rỗng → rows [] total 0', async () => {
         const m = makeExt({ 'wh.customer': { search: async () => [], count: async () => 0 } });
         m.search = async () => [];
