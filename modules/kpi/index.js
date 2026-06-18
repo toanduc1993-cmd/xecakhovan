@@ -40,6 +40,9 @@ const root = {
         'kpi.assignment',
         'kpi.condition',
         'kpi.actual',
+        // Chỉ tiêu các kênh (chủ hàng) — target trước detail (relationship resolve theo thứ tự đăng ký).
+        'kpi.channel.target',
+        'kpi.channel.target.detail',
     ],
 };
 
@@ -116,6 +119,10 @@ rt.get('kpi-assign', '/assign', get({ file: 'assign', auth: [p.VIEW] }));
 rt.get('kpi-overview', '/overview', get({ file: 'overview', auth: [p.VIEW] }));
 rt.get('kpi-actual', '/actual', get({ file: 'actual', auth: [p.VIEW] }));
 rt.get('kpi-results', '/results', get({ file: 'results', auth: [p.VIEW] }));
+// Chỉ tiêu các kênh (chủ hàng) — màn quản lý cấu hình chỉ tiêu theo kênh.
+rt.get('kpi-channel-target', '/channel-target', get({ file: 'channel-target', auth: [p.VIEW] }));
+// Tiến độ thực đạt 1 chỉ tiêu kênh (drill-down theo ?id=) — nguồn mv_sale_gt_report scope owner.
+rt.get('kpi-channel-target-progress', '/channel-target/progress', get({ file: 'channel-target-progress', auth: [p.VIEW] }));
 rt.post('kpi-formula-test', '/formula/test', controller.formula_test);
 rt.post('kpi-actual-data', '/actual/data', controller.actual_data);
 rt.post('kpi-actual-preview', '/actual/preview', controller.actual_preview);
@@ -134,6 +141,9 @@ nav.register([
     { parent: 'kpi-salesman-group', id: 'kpi-overview', url: 'kpi-overview', text: 'Tổng hợp KPI đã gán', p: p.VIEW },
     { parent: 'kpi-salesman-group', id: 'kpi-actual', url: 'kpi-actual', text: 'Nhập thực đạt', p: p.VIEW },
     { parent: 'kpi-salesman-group', id: 'kpi-results', url: 'kpi-results', text: 'Kết quả KPI', p: p.VIEW },
+    // Nhóm "Chỉ tiêu các kênh" — cha trước con (addAsChild).
+    { parent: 'root', id: 'kpi-channel-group', url: '#', text: 'Chỉ tiêu các kênh', p: p.VIEW },
+    { parent: 'kpi-channel-group', id: 'kpi-channel-target', url: 'kpi-channel-target', text: 'Cài chỉ tiêu theo kênh', p: p.VIEW },
 ]);
 
 module.exports = root;
