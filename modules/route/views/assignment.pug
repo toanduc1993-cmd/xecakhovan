@@ -44,7 +44,7 @@ block main
               model-select(model="rt.route", v-model="modal.form.route", label="name")
             .form-group
               label Nhân viên
-              model-search(model="user", v-model="modal.form.saleman", label="name")
+              model-search(model="user", method="suggest", v-model="modal.form.saleman", label="name")
             .form-group
               label Ca
               input.form-control(type="text", v-model="modal.form.shift")
