@@ -156,6 +156,18 @@ ctrl.heatmap = async function (req, res, next) {
     }
 };
 
+/** #19/#20 — Màn "Quản lý điểm bán" + panel chi tiết (cần key bản đồ cho tab Thông tin chung). */
+ctrl.points = async function (req, res, next) {
+    try {
+        req.required(auth.VIEW);
+        const Setting = req.db.getModel('res.setting', { user: req.user });
+        const goong_maptiles_key = (await Setting.readStr('goong.maptiles_key')) || '';
+        res.render('route:points', { goong_maptiles_key });
+    } catch (error) {
+        next(error);
+    }
+};
+
 /** T-BE-5.4 — Trang lịch sử thay đổi tuyến (sys_log category route.*). */
 ctrl.audit = async function (req, res, next) {
     try {

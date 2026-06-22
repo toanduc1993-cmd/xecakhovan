@@ -90,4 +90,120 @@ function buildPointRows(customers, ctx = {}) {
     });
 }
 
-module.exports = { POINT_COLUMNS, buildPointRows, statusLabel, formatVN, formatLatLng };
+/* ===================== Panel chi tiết điểm bán (#19/#20) ===================== */
+
+/**
+ * Quy tắc field (19_CUSTOMER_DETAIL_PANEL_GUIDE §3):
+ * - Trường chung của KH → wh.customer.
+ * - Trường chỉ phục vụ đi tuyến → rt_customer_ext.
+ */
+const GENERAL_FIELDS = ['name', 'billing_name', 'email', 'contact_number', 'address_raw',
+    'notes', 'nhom_member', 'member_sub_type', 'tax_code', 'birthday', 'lat', 'lng'];
+const EXT_FIELDS = ['customer_type', 'status', 'delivery_address', 'area', 'contact_name', 'contact_title'];
+
+/** Nhãn hiển thị cho tab Lịch sử (gộp trường chung + ext). */
+const FIELD_LABELS = {
+    name: 'Tên', billing_name: 'Tên hóa đơn', email: 'Email', contact_number: 'SĐT',
+    address_raw: 'Địa chỉ', notes: 'Ghi chú', nhom_member: 'Nhóm thành viên',
+    member_sub_type: 'Phân loại nhóm', tax_code: 'Mã số thuế', birthday: 'Ngày sinh',
+    lat: 'Lat', lng: 'Lng',
+    customer_type: 'Loại KH', status: 'Trạng thái', delivery_address: 'Địa chỉ giao hàng',
+    area: 'Khu vực', contact_name: 'Người liên hệ', contact_title: 'Chức vụ',
+};
+
+/**
+ * Tách payload sửa của panel thành { general, ext } để ghi ĐÚNG NƠI theo field.
+ * Chỉ lấy các khoá có mặt trong arg (hasOwnProperty) — không bịa null cho field không gửi.
+ * @param {object} arg payload từ form panel
+ * @returns {{general: object, ext: object}}
+ */
+function splitCustomerFields(arg) {
+    const src = arg || {};
+    const general = {};
+    const ext = {};
+    for (const k of GENERAL_FIELDS) if (Object.prototype.hasOwnProperty.call(src, k)) general[k] = src[k];
+    for (const k of EXT_FIELDS) if (Object.prototype.hasOwnProperty.call(src, k)) ext[k] = src[k];
+    return { general, ext };
+}
+
+/** Chuẩn hoá giá trị để so sánh/hiển thị: null/undefined/'' → ''; còn lại → String. */
+function _norm(v) {
+    if (v == null || v === '') return '';
+    return String(v);
+}
+
+/** Hiển thị giá trị 1 trường theo nhãn (status đổi mã→nhãn). */
+function _displayValue(field, v) {
+    const s = _norm(v);
+    if (!s) return '';
+    return field === 'status' ? statusLabel(s) : s;
+}
+
+/**
+ * Tái dựng lịch sử thay đổi "cũ → mới" từ chuỗi snapshot sys_log.
+ *
+ * sys_log chỉ lưu GIÁ TRỊ MỚI (info = args đã ghi), KHÔNG lưu giá trị cũ. Vì vậy ta đi
+ * tuần tự theo thời gian, giữ "trạng thái hiện hành" của từng trường rồi suy ra cũ→mới.
+ * Trường info thuộc cả wh.customer (chung) lẫn rt_customer_ext (đi tuyến); tên trường
+ * không trùng nhau nên dùng CHUNG một bản đồ running.
+ *
+ * @param {object[]} logs sys_log của KH, SẮP XẾP TĂNG dần theo created_at. Mỗi log:
+ *        { id, username, action, info(object args đã ghi), created_at }
+ * @param {object[]} [edits] draft sửa của sale ĐÃ DUYỆT (làm giàu người gửi):
+ *        [{ approver(username), saleman_name, approved_at }]
+ * @returns {object[]} mỗi dòng (MỚI nhất trước): { time, user, sender|null, action, changes:[{field,label,old,new}] }
+ */
+function buildHistoryRows(logs, edits = []) {
+    const running = {};
+    const pendingEdits = (edits || []).map((e) => ({
+        approver: _norm(e.approver),
+        saleman_name: e.saleman_name || '',
+        at: e.approved_at ? moment(e.approved_at).valueOf() : null,
+        used: false,
+    }));
+    const rows = [];
+    for (const log of (logs || [])) {
+        const info = (log && log.info) || {};
+        const isCreate = String(log.action || '').indexOf('tạo') === 0;
+        const changes = [];
+        for (const field of Object.keys(FIELD_LABELS)) {
+            if (!Object.prototype.hasOwnProperty.call(info, field)) continue;
+            const oldV = _norm(running[field]);
+            const newV = _norm(info[field]);
+            if (oldV === newV) continue; // không đổi → bỏ qua
+            changes.push({
+                field,
+                label: FIELD_LABELS[field],
+                old: isCreate ? '' : _displayValue(field, running[field]),
+                new: _displayValue(field, info[field]),
+            });
+            running[field] = info[field];
+        }
+        if (!changes.length && !isCreate) continue; // bản ghi không đổi gì hiển thị được
+        // Làm giàu: nếu là cập nhật do duyệt yêu cầu sửa của sale → gắn người gửi.
+        let sender = null;
+        if (!isCreate) {
+            const t = log.created_at ? moment(log.created_at).valueOf() : null;
+            let best = null;
+            for (const e of pendingEdits) {
+                if (e.used || e.approver !== _norm(log.username)) continue;
+                if (t != null && e.at != null && Math.abs(t - e.at) > 5000) continue; // cùng thời điểm duyệt (±5s)
+                best = e; break;
+            }
+            if (best) { best.used = true; sender = best.saleman_name; }
+        }
+        rows.push({
+            time: formatVN(log.created_at),
+            user: log.username || '',
+            sender,
+            action: isCreate ? 'Khởi tạo' : 'Cập nhật',
+            changes,
+        });
+    }
+    return rows.reverse(); // mới nhất lên đầu
+}
+
+module.exports = {
+    POINT_COLUMNS, buildPointRows, statusLabel, formatVN, formatLatLng,
+    GENERAL_FIELDS, EXT_FIELDS, FIELD_LABELS, splitCustomerFields, buildHistoryRows,
+};

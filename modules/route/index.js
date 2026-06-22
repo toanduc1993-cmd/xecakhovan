@@ -141,7 +141,7 @@ const xlsxUpload = multer({ dest: '/tmp/route-xlsx' });
 
 rt.get('rt-dashboard', '/dashboard', controller.dashboard);
 rt.get('rt-route', '/', get({ folder: '.', file: 'route-list', auth: [p.VIEW] }));
-rt.get('rt-points', '/points', get({ folder: '.', file: 'points', auth: [p.VIEW] }));
+rt.get('rt-points', '/points', controller.points);
 rt.get('rt-line', '/lines', get({ folder: '.', file: 'route-line', auth: [p.VIEW] }));
 rt.get('rt-assignment', '/assignments', get({ folder: '.', file: 'assignment', auth: [p.VIEW] }));
 rt.get('rt-attendance', '/attendance', get({ folder: '.', file: 'attendance', auth: [p.VIEW] }));
