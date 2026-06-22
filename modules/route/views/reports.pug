@@ -51,7 +51,7 @@ block script
       },
       methods: {
         photo: function(fid){ if(!fid) return ''; return (/^https?:\/\//.test(fid) || fid.charAt(0) === '/') ? fid : ('/' + fid); },
-        photosOf: function(row){ return ['Ảnh 1','Ảnh 2','Ảnh 3','Ảnh 4'].map(function(k){ return row[k]; }).filter(Boolean); },
+        photosOf: function(row){ return (row.photos || []).filter(Boolean); },
         onImgErr: function(e){ e.target.style.display = 'none'; if (e.target.parentNode) e.target.parentNode.insertAdjacentText('beforeend', '⚠'); },
         load: function(){
           var vm = this;

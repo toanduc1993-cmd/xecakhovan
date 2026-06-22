@@ -6,7 +6,7 @@
 const moment = require('moment');
 const auth = require('./auth');
 const { COLUMNS, routeLineToRow, rowToRouteLine } = require('./lib/excel');
-const { VISIT_DETAIL_COLUMNS } = require('./lib/reports');
+const { visitDetailColumns } = require('./lib/reports');
 
 const ctrl = {};
 
@@ -122,7 +122,7 @@ ctrl.export_visit_detail = async function (req, res, next) {
         const Print = req.db.getModel('res.printable', { user: req.user });
         Print.print_table_to_res(
             res,
-            { columns: VISIT_DETAIL_COLUMNS },
+            { columns: visitDetailColumns(rows) },
             rows,
             { format: 'xlsx', filename: `bao-cao-vieng-tham-chi-tiet-${moment().unix()}` }
         );

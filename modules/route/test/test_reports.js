@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const {
     aggregateAttendance, aggregateVisits, summarizeSales,
     weekdayVn, hoursMinutes, photoIdOf, photoUrl,
-    VISIT_DETAIL_COLUMNS, buildVisitDetailRows,
+    VISIT_DETAIL_BASE_COLUMNS, visitDetailColumns, buildVisitDetailRows,
 } = require('../lib/reports');
 const RtReport = require('../models/rt.report');
 
@@ -143,9 +143,10 @@ describe('E-BE-9 · buildVisitDetailRows', () => {
         duration_minutes: 13, checkin_photo: 'rt/2026/06/ci.jpg',
         checkin_lat: 21.02, checkin_lng: 105.79,
     };
-    it('khoá dòng khớp đúng VISIT_DETAIL_COLUMNS (không có Loại KH/Liên hệ)', () => {
+    it('dòng gồm đủ 13 cột gốc + mảng photos (không có Loại KH/Liên hệ)', () => {
         const [r] = buildVisitDetailRows([visit], {});
-        assert.deepEqual(Object.keys(r), VISIT_DETAIL_COLUMNS);
+        for (const c of VISIT_DETAIL_BASE_COLUMNS) assert.ok(c in r, `thiếu cột ${c}`);
+        assert.ok(Array.isArray(r.photos));
         assert.ok(!('Loại KH' in r) && !('Liên hệ' in r));
     });
     it('điền trường KH + check-in/out + số giờ', () => {
@@ -157,16 +158,47 @@ describe('E-BE-9 · buildVisitDetailRows', () => {
         assert.equal(r['Số giờ'], '0:13');
         assert.equal(r['Ảnh 1'], 'http://h/rt/2026/06/ci.jpg');
     });
-    it('Nhóm KH lấy theo groupsByCustomer; ảnh 2-4 từ display photos', () => {
+    it('giờ Check in/out + Ngày/Thứ hiển thị theo GMT+7 (không lệch về UTC)', () => {
+        // checkin 01:09Z / checkout 01:22Z → GMT+7 = 08:09 / 08:22, ngày 01/06/2026 (T2).
+        const [r] = buildVisitDetailRows([visit], {});
+        assert.equal(r['Check in'], '08:09');
+        assert.equal(r['Check out'], '08:22');
+        assert.equal(r['Ngày'], '01/06/2026');
+        assert.equal(r['Thứ'], 'T2');
+        // Lượt cuối ngày theo GMT+7: 20:00Z = 03:00 hôm sau → phải sang ngày/thứ kế.
+        const late = { ...visit, checkin_at: '2026-06-01T20:00:00Z' };
+        const [rl] = buildVisitDetailRows([late], {});
+        assert.equal(rl['Check in'], '03:00');
+        assert.equal(rl['Ngày'], '02/06/2026');
+        assert.equal(rl['Thứ'], 'T3');
+    });
+    it('Nhóm KH lấy theo groupsByCustomer; ảnh trưng bày nối sau ảnh check-in', () => {
         const [r] = buildVisitDetailRows([visit], {
             groupsByCustomer: { 99: 'Rượu - Bán hàng trực tiếp' },
             displayPhotosByVisit: { 10: ['rt/d1.jpg', { file_id: 'rt/d2.jpg' }] },
             photoBase: 'http://h',
         });
         assert.equal(r['Nhóm KH'], 'Rượu - Bán hàng trực tiếp');
+        assert.deepEqual(r.photos, ['http://h/rt/2026/06/ci.jpg', 'http://h/rt/d1.jpg', 'http://h/rt/d2.jpg']);
         assert.equal(r['Ảnh 2'], 'http://h/rt/d1.jpg');
         assert.equal(r['Ảnh 3'], 'http://h/rt/d2.jpg');
-        assert.equal(r['Ảnh 4'], '');
+        assert.ok(!r['Ảnh 4']);
+    });
+    it('KHÔNG giới hạn 4 ảnh: check-in + 4 ảnh trưng bày → đủ 5 ảnh', () => {
+        const [r] = buildVisitDetailRows([visit], {
+            displayPhotosByVisit: { 10: ['rt/d1.jpg', 'rt/d2.jpg', 'rt/d3.jpg', 'rt/d4.jpg'] },
+            photoBase: 'http://h',
+        });
+        assert.equal(r.photos.length, 5);
+        assert.equal(r['Ảnh 5'], 'http://h/rt/d4.jpg');
+        // Cột Excel phải mở rộng tới Ảnh 5.
+        const cols = visitDetailColumns([r]);
+        assert.ok(cols.includes('Ảnh 5'));
+        assert.equal(cols[cols.length - 1], 'Ảnh 5');
+    });
+    it('visitDetailColumns: không ảnh → chỉ 13 cột gốc', () => {
+        const rows = buildVisitDetailRows([{ ...visit, checkin_photo: null }], {});
+        assert.deepEqual(visitDetailColumns(rows), VISIT_DETAIL_BASE_COLUMNS);
     });
     it('Địa chỉ checkin: ưu tiên meta.checkin_address, fallback toạ độ', () => {
         const [withMeta] = buildVisitDetailRows([{ ...visit, meta: { checkin_address: '16/113 Yên Hòa' } }], {});
