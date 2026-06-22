@@ -12,9 +12,17 @@ function isScheduledOn(line, date) {
     return days.includes(wd);
 }
 
-/** Lọc các dòng tuyến active & đến lịch trong ngày. */
-function scheduledLines(lines, date) {
-    return (lines || []).filter((l) => l.active !== false && isScheduledOn(l, date));
+/**
+ * Lọc các dòng tuyến active & đến lịch trong ngày.
+ * @param {Array} lines
+ * @param {string} date
+ * @param {Set<number>} [unlimitedRouteIds] id tuyến "Không giới hạn" → mọi line của tuyến đó
+ *        đến lịch MỌI ngày (bỏ qua weekdays cấp line).
+ */
+function scheduledLines(lines, date, unlimitedRouteIds) {
+    const unlimited = unlimitedRouteIds instanceof Set ? unlimitedRouteIds : null;
+    return (lines || []).filter((l) => l.active !== false
+        && ((unlimited && unlimited.has(l.route)) || isScheduledOn(l, date)));
 }
 
 /**

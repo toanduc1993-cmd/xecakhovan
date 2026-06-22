@@ -23,6 +23,7 @@ function makeMobile(fx) {
     const db = baseDb({
         'res.setting': { search: async () => [] },
         'rt.route.assignment': { search: async () => fx.assignments || [] },
+        'rt.route': { search: async () => fx.routes || [] },
         'rt.route.line': { search: async () => fx.lines || [] },
         'wh.customer': { search: async () => fx.customers || [] },
         'rt.visit': { search: async () => fx.visits || [] },
@@ -59,6 +60,24 @@ describe('E-BE-4 · rt.mobile.today_route (mock db)', () => {
         assert.equal(r.points[0].customer, 115);
         assert.equal(r.points[0].visited, true);
         assert.equal(r.optimized, false);
+    });
+
+    it('tuyến KHÔNG GIỚI HẠN → KH hiện mọi ngày (kể cả thứ không khai)', async () => {
+        const m = makeMobile({
+            assignments: [{ route: 12 }],
+            routes: [{ id: 12, unlimited: true }],
+            lines: [
+                { id: 101, route: 12, customer: 115, freq: 'F4', weekdays: [1], sequence: 1, active: true }, // Mon
+                { id: 102, route: 12, customer: 116, freq: 'F2', weekdays: [2], sequence: 2, active: true }, // Tue
+            ],
+            customers: [
+                { id: 115, address_raw: 'HN1', address_lat: 21.03, address_lng: 105.78 },
+                { id: 116, address_raw: 'HN2', address_lat: 21.04, address_lng: 105.79 },
+            ],
+        });
+        const r = await m.today_route({ date: '2026-06-01' }); // Monday — nhưng tuyến unlimited
+        assert.equal(r.points.length, 2); // cả KH 116 (khai T3) vẫn hiện
+        assert.deepEqual(r.points.map((p) => p.customer).sort(), [115, 116]);
     });
 
     it('không tuyến → rỗng', async () => {

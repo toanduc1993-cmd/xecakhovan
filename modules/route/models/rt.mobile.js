@@ -295,7 +295,14 @@ class RtMobile extends Model {
 
         const Line = this.db.getModel('rt.route.line');
         const lines = await Line.search([['route', 'IN', routeIds], ['active', '=', true]], { orderBy: 'sequence ASC' });
-        const scheduled = scheduledLines(lines, date);
+        // Tuyến "Không giới hạn" → KH hiện mọi ngày (bỏ lọc theo thứ). Soft-fail nếu thiếu model.
+        let unlimitedRouteIds = new Set();
+        try {
+            const Route = this.db.getModel('rt.route');
+            const routes = await Route.search([['id', 'IN', routeIds], ['unlimited', '=', true]], { fields: ['id'] });
+            unlimitedRouteIds = new Set(routes.map((r) => r.id));
+        } catch (e) { /* không có cờ → coi như không giới hạn rỗng */ }
+        const scheduled = scheduledLines(lines, date, unlimitedRouteIds);
         const customerIds = [...new Set(scheduled.map((l) => l.customer))];
 
         const custRows = await this._customers_by_ids(customerIds);

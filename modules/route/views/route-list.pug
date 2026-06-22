@@ -26,6 +26,8 @@ block main
                   th Mã
                   th Tên tuyến
                   th Địa bàn
+                  th Vùng/Nhóm
+                  th Ngày bắt đầu
                   th NV phụ trách
                   th.text-right Số điểm bán
                   th Trạng thái
@@ -33,8 +35,13 @@ block main
               tbody
                 tr(v-for="item in rows")
                   td(@click="edit(item)").cursor-pointer {{item.code}}
-                  td(@click="edit(item)").cursor-pointer {{item.name}}
+                  td(@click="edit(item)").cursor-pointer
+                    | {{item.name}}
+                    span.kt-badge.kt-badge--inline.kt-badge--warning.ml-2(v-if="item.unlimited") Không giới hạn
+                    span.kt-badge.kt-badge--inline.kt-badge--secondary.ml-2(v-else-if="item.visit_weekdays && item.visit_weekdays.length") {{weekdaysLabel(item.visit_weekdays)}}
                   td(@click="edit(item)").cursor-pointer {{item.area}}
+                  td {{item.region}}
+                  td {{fmtDate(item.start_date)}}
                   td {{item.saleman_names}}
                   td.text-right {{item.point_count}}
                   td
@@ -43,7 +50,7 @@ block main
                     a.btn.btn-sm.btn-label-primary.mr-2(:href="rtLineUrl + '?route=' + item.id") Xem điểm bán
                     button.btn.btn-sm.btn-clean(@click="copyRoute(item)") Sao chép
                 tr(v-if="!rows.length")
-                  td(colspan="7") Không có dữ liệu tuyến.
+                  td(colspan="9") Không có dữ liệu tuyến.
         .kt-portlet__foot
           .d-flex.align-items-center
             span.mr-3 Tổng: {{total}}
@@ -68,6 +75,25 @@ block main
               label Địa bàn
               input.form-control(type="text", v-model="modal.form.area")
             .form-group
+              label Vùng/Nhóm
+              input.form-control(type="text", v-model="modal.form.region", placeholder="vd Miền Bắc / Nhóm A")
+            .form-group
+              label.kt-checkbox
+                input(type="checkbox", v-model="modal.form.unlimited")
+                |  Không giới hạn (đi tuyến mọi ngày)
+                span
+            .form-group
+              label Ngày đi tuyến (thứ)
+              .kt-checkbox-inline
+                label.kt-checkbox(v-for="d in weekdayOpts", :key="d.v")
+                  input(type="checkbox", :value="d.v", v-model="modal.form.visit_weekdays", :disabled="modal.form.unlimited")
+                  |  {{d.t}}
+                  span
+              span.form-text.text-muted(v-if="modal.form.unlimited") Bỏ qua khi "Không giới hạn".
+            .form-group
+              label Ngày bắt đầu
+              input.form-control(type="date", v-model="modal.form.start_date")
+            .form-group
               label.kt-checkbox
                 input(type="checkbox", v-model="modal.form.active")
                 |  Đang dùng
@@ -78,7 +104,9 @@ block main
 block script
   script(src="/themes/metronic/app/components.js")
   script.
-    var templateModel = { id: '', code: '', name: '', area: '', active: true };
+    var WEEKDAY_OPTS = [{v:2,t:'T2'},{v:3,t:'T3'},{v:4,t:'T4'},{v:5,t:'T5'},{v:6,t:'T6'},{v:7,t:'T7'},{v:8,t:'CN'}];
+    var WEEKDAY_LABEL = {2:'T2',3:'T3',4:'T4',5:'T5',6:'T6',7:'T7',8:'CN'};
+    function newForm(){ return { id: '', code: '', name: '', area: '', region: '', unlimited: false, visit_weekdays: [], start_date: '', active: true }; }
     var app = new Vue({
       el: '#vueapp',
       data: {
@@ -86,13 +114,16 @@ block script
         filter: { q: '' }, rows: [], total: 0, limit: 50, offset: 0,
         rtLineUrl: '#{url("rt-line")}',
         modelId: '#{modelId}',
-        modal: { title: "", form: Object.assign({}, templateModel) }
+        weekdayOpts: WEEKDAY_OPTS,
+        modal: { title: "", form: newForm() }
       },
       computed: {
         page: function(){ return Math.floor(this.offset / this.limit) + 1; },
         pages: function(){ return Math.max(1, Math.ceil(this.total / this.limit)); }
       },
       methods: {
+        weekdaysLabel: function(arr){ return (arr || []).map(function(d){ return WEEKDAY_LABEL[d] || d; }).join(', '); },
+        fmtDate: function(s){ return s ? String(s).slice(0, 10) : ''; },
         load: function(){
           var vm = this;
           this.$http.post('#{url("common-model-execute")}', { model: 'rt.route', method: 'list', args: [{ q: this.filter.q, limit: this.limit, offset: this.offset }] }).then(function(res){
@@ -106,7 +137,13 @@ block script
         edit: function(item){
           var vm = this;
           this.$http.post('#{url("common-model-read")}', { model: this.modelId, id: item.id }).then(function(res){
-            vm.modal.form = res.body.data;
+            var f = res.body.data || {};
+            // Chuẩn hoá cho form: weekdays về mảng số, ngày về YYYY-MM-DD, unlimited boolean.
+            f.visit_weekdays = Array.isArray(f.visit_weekdays) ? f.visit_weekdays.map(Number) : [];
+            f.unlimited = !!f.unlimited;
+            f.region = f.region || '';
+            f.start_date = f.start_date ? String(f.start_date).slice(0, 10) : '';
+            vm.modal.form = f;
             vm.modal.title = "Cập nhật: " + vm.modal.form.name;
             $('#form_modal').modal('show');
           });
@@ -121,7 +158,7 @@ block script
         },
         create: function(){
           this.modal.title = "Tạo tuyến";
-          this.modal.form = Object.assign({}, templateModel);
+          this.modal.form = newForm();
           $('#form_modal').modal('show');
         },
         copyRoute: function(item){

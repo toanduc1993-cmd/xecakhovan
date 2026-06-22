@@ -65,6 +65,57 @@ describe('E-BE-8 · rt.route.optimize (stub Goong matrix)', () => {
     });
 });
 
+describe('Guide 22 · rt.route trường cấp tuyến + Không giới hạn', () => {
+    function makeRoute(models = {}) {
+        const m = new RtRoute(baseDb(models));
+        m.context = { user: { id: 7 } };
+        return m;
+    }
+
+    it('write mới: unlimited=true → bỏ qua visit_weekdays (lưu [])', async () => {
+        const writes = [];
+        const m = makeRoute({});
+        m.first = async () => null; // không trùng mã
+        m._write = async (a) => { writes.push(a); return { ...a }; };
+        const r = await m.write({ code: 'R1', name: 'Tuyến 1', unlimited: true, visit_weekdays: [2, 4] });
+        assert.equal(writes[0].unlimited, true);
+        assert.equal(writes[0].visit_weekdays, '[]'); // chuỗi JSON rỗng
+        assert.deepEqual(r.visit_weekdays, []);        // parse lại về mảng
+    });
+
+    it('write mới: visit_weekdays chuẩn hoá 2..8 + serialize JSON', async () => {
+        const writes = [];
+        const m = makeRoute({});
+        m.first = async () => null;
+        m._write = async (a) => { writes.push(a); return { ...a }; };
+        const r = await m.write({ code: 'R2', name: 'Tuyến 2', visit_weekdays: [4, 2, 8, 1, 2] });
+        assert.equal(writes[0].visit_weekdays, '[2,4,8]'); // loại 1, unique+sort
+        assert.deepEqual(r.visit_weekdays, [2, 4, 8]);
+    });
+
+    it('write cập nhật: đổi cờ unlimited → rebuild bt_saleman_route (syncBtRoute)', async () => {
+        let synced = null;
+        const m = makeRoute({ 'rt.route.line': { syncBtRoute: async (id) => { synced = id; } } });
+        m._write = async (a) => ({ ...a });
+        await m.write({ id: 5, unlimited: false, visit_weekdays: [2] });
+        assert.equal(synced, 5);
+    });
+
+    it('list: expose region/unlimited/visit_weekdays/start_date (unlimited→[])', async () => {
+        const m = makeRoute({});
+        m.search = async () => [{ id: 1, code: 'R1', name: 'T1', area: 'HN', active: true, region: 'Bắc', unlimited: true, visit_weekdays: [2, 4], start_date: '2026-06-01' }];
+        m.count = async () => 1;
+        m._salemen_by_route = async () => ({});
+        m._point_count_by_route = async () => ({ 1: 3 });
+        const res = await m.list({});
+        assert.equal(res.rows[0].region, 'Bắc');
+        assert.equal(res.rows[0].unlimited, true);
+        assert.deepEqual(res.rows[0].visit_weekdays, []); // unlimited bỏ qua thứ
+        assert.equal(res.rows[0].start_date, '2026-06-01');
+        assert.equal(res.rows[0].point_count, 3);
+    });
+});
+
 describe('E-BE-8 · rt.offroute workflow', () => {
     function make(policy, existing) {
         const m = new RtOffroute(baseDb({ 'res.setting': { readStr: async () => policy } }));

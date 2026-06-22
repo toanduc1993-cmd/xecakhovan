@@ -67,7 +67,9 @@ class RtRouteLine extends Model {
             const assigns = await Assign.search([['route', '=', routeId]], { fields: ['saleman'] });
             const salesmen = [...new Set(assigns.map((a) => a.saleman))];
             const lines = await this.search([['route', '=', routeId]]);
-            const desired = projectRouteLines(lines, salesmen, routeId);
+            // Tuyến "Không giới hạn" → chiếu mọi line thành mọi ngày (App thấy KH đúng tuyến mọi ngày).
+            const route = await this.db.getModel('rt.route').first([['id', '=', routeId]]);
+            const desired = projectRouteLines(lines, salesmen, routeId, !!(route && route.unlimited));
             const BtRoute = this.db.getModel('bt.saleman.route');
             await BtRoute.remove([['external_id', '=', `route:${routeId}`]]);
             for (const row of desired) {

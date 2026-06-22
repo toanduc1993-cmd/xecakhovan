@@ -15,18 +15,31 @@ function daysOf(weekdays) {
 }
 
 /**
+ * Chuẩn hoá visit_weekdays CẤP TUYẾN (rt_route.visit_weekdays): int[] 2..8, loại trùng/ngoài khoảng,
+ * sắp tăng. Trống hoặc chứa 0 (không giới hạn) → [] (lưu rỗng cho rõ "không giới hạn theo thứ").
+ */
+function normalizeVisitWeekdays(input) {
+    const arr = Array.isArray(input) ? input.map((d) => parseInt(d, 10)).filter((d) => Number.isInteger(d)) : [];
+    if (!arr.length || arr.includes(0)) return [];
+    return [...new Set(arr.filter((d) => d >= 2 && d <= 8))].sort((a, b) => a - b);
+}
+
+/**
  * @param {Array} lines  rt_route_line của tuyến [{customer, weekdays, sequence, active}]
  * @param {Array} salesmanIds  CVKD được phân công tuyến (rt_route_assignment.saleman)
  * @param {number} routeId  id tuyến (gắn external_id để rebuild idempotent)
+ * @param {boolean} [unlimited]  tuyến "Không giới hạn" → MỌI line chiếu thành mọi ngày (2..8),
+ *        bỏ qua weekdays cấp line. Để App pilot (bt_saleman_route) thấy KH mọi ngày = đúng tuyến.
  * @returns {Array} bản ghi bt_saleman_route mong muốn [{saleman_id, customer_id, day_of_week, sequence, external_id}]
  */
-function projectRouteLines(lines, salesmanIds, routeId) {
+function projectRouteLines(lines, salesmanIds, routeId, unlimited) {
     const out = [];
     const seen = new Set();
     for (const sid of salesmanIds || []) {
         for (const l of lines || []) {
             if (l.active === false || l.customer == null) continue;
-            for (const d of daysOf(l.weekdays)) {
+            const days = unlimited ? ALL_DAYS.slice() : daysOf(l.weekdays);
+            for (const d of days) {
                 const key = `${sid}|${l.customer}|${d}`;
                 if (seen.has(key)) continue;
                 seen.add(key);
@@ -43,4 +56,4 @@ function projectRouteLines(lines, salesmanIds, routeId) {
     return out;
 }
 
-module.exports = { ALL_DAYS, daysOf, projectRouteLines };
+module.exports = { ALL_DAYS, daysOf, normalizeVisitWeekdays, projectRouteLines };

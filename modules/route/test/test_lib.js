@@ -5,7 +5,7 @@ const { FREQ, isValidFreq, freqPerMonth, normalizeWeekdays } = require('../lib/f
 const { diffMinutes, computeWorkedMinutes, computeDurationMinutes } = require('../lib/time');
 const { hasDuplicateCustomerInRoute } = require('../lib/validators');
 const { DEFAULT_SETTINGS, buildRules, parseBool, parseJson } = require('../lib/settings');
-const { daysOf, projectRouteLines, ALL_DAYS } = require('../lib/route_bridge');
+const { daysOf, projectRouteLines, ALL_DAYS, normalizeVisitWeekdays } = require('../lib/route_bridge');
 const { toJsonObject, toJsonArray } = require('../lib/visit');
 
 describe('save_step · chuẩn hoá JSONB (chống invalid input syntax for type json)', () => {
@@ -166,5 +166,20 @@ describe('Bridge (b) · lib/route_bridge', () => {
         const rows = projectRouteLines([{ customer: 5, weekdays: [2], sequence: 1 }], [37, 38], 1);
         assert.equal(rows.length, 2);
         assert.deepEqual(rows.map((r) => r.saleman_id).sort(), [37, 38]);
+    });
+
+    it('projectRouteLines: tuyến KHÔNG GIỚI HẠN → mọi line chiếu mọi ngày, bỏ qua weekdays line', () => {
+        const rows = projectRouteLines([{ customer: 5, weekdays: [2], sequence: 1 }], [37], 9, true);
+        assert.equal(rows.length, 7); // 2..8 dù line chỉ khai T2
+        assert.deepEqual(rows.map((r) => r.day_of_week).sort((a, b) => a - b), ALL_DAYS);
+    });
+
+    it('normalizeVisitWeekdays: 2..8 unique+sort; [] hoặc chứa 0 → []; loại ngoài khoảng', () => {
+        assert.deepEqual(normalizeVisitWeekdays([4, 2, 2]), [2, 4]);
+        assert.deepEqual(normalizeVisitWeekdays([0, 3]), []);     // chứa 0 = không giới hạn
+        assert.deepEqual(normalizeVisitWeekdays([]), []);
+        assert.deepEqual(normalizeVisitWeekdays(null), []);
+        assert.deepEqual(normalizeVisitWeekdays([1, 9, 8, 5]), [5, 8]); // loại 1 và 9
+        assert.deepEqual(normalizeVisitWeekdays(['3', '5']), [3, 5]);   // ép số
     });
 });

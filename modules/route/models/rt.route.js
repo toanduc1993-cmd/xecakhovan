@@ -2,6 +2,7 @@ const core = require('template-core');
 const { DATATYPES, Model } = core.models;
 const auth = require('../auth');
 const { optimizeOrder } = require('../lib/tsp');
+const { normalizeVisitWeekdays } = require('../lib/route_bridge');
 const required = true;
 
 /**
@@ -16,8 +17,13 @@ class RtRoute extends Model {
             area: { datatype: DATATYPES.STRING, label: 'Địa bàn' },
             active: { datatype: DATATYPES.BOOLEAN, required, default: 'true', label: 'Đang dùng' },
             meta: { datatype: DATATYPES.JSONB, label: 'Meta' },
+            // Trường cấp tuyến (guide 22). Tần suất/thứ per điểm bán vẫn ở rt.route.line.
+            region: { datatype: 'VARCHAR(50)', label: 'Vùng/Nhóm' },
+            unlimited: { datatype: DATATYPES.BOOLEAN, required, default: 'false', label: 'Không giới hạn' },
+            visit_weekdays: { datatype: DATATYPES.JSONB, label: 'Ngày đi tuyến (thứ)' }, // int[] 2..8; []/[0] = không giới hạn
+            start_date: { datatype: DATATYPES.DATE, label: 'Ngày bắt đầu' },
         }, db);
-        this._query_search_fields = ['code', 'name', 'area'];
+        this._query_search_fields = ['code', 'name', 'area', 'region'];
     }
 
     permissions() {
@@ -57,6 +63,11 @@ class RtRoute extends Model {
         ]);
         const rows = routes.map((r) => ({
             id: r.id, code: r.code, name: r.name, area: r.area, active: r.active,
+            // Trường cấp tuyến (guide 22). unlimited=true → bỏ qua visit_weekdays khi hiển thị.
+            region: r.region || '',
+            unlimited: !!r.unlimited,
+            visit_weekdays: r.unlimited ? [] : (Array.isArray(r.visit_weekdays) ? r.visit_weekdays : []),
+            start_date: r.start_date || null,
             saleman_names: (salemen[r.id] || []).join(', ') || '—',
             point_count: counts[r.id] || 0,
         }));
@@ -111,17 +122,37 @@ class RtRoute extends Model {
     async write(args, options) {
         args = args || {};
         const isNew = !args.id;
+        // Chuẩn hoá trường cấp tuyến: unlimited=true → bỏ qua visit_weekdays (lưu []); chuẩn 2..8.
+        // Core chưa serialize JSONB → truyền chuỗi JSON cho cột visit_weekdays (như rt.route.line.weekdays).
+        const norm = { ...args };
+        if (Object.prototype.hasOwnProperty.call(norm, 'unlimited')) norm.unlimited = !!norm.unlimited;
+        if (norm.unlimited === true) {
+            norm.visit_weekdays = '[]';
+        } else if (Object.prototype.hasOwnProperty.call(norm, 'visit_weekdays')) {
+            norm.visit_weekdays = JSON.stringify(normalizeVisitWeekdays(norm.visit_weekdays));
+        }
+
+        let result;
         if (isNew) {
-            const code = String(args.code || '').trim();
+            const code = String(norm.code || '').trim();
             if (!code) throw new Error('Thiếu mã tuyến');
             const dup = await this.first([['code', '=', code]]);
             if (dup) throw new Error(`Mã tuyến "${code}" đã tồn tại`);
-            return this._write(Object.assign({}, args, { code }), options);
+            result = await this._write(Object.assign({}, norm, { code }), options);
+        } else {
+            // Update: không cho đổi mã — loại bỏ code khỏi payload để giữ nguyên giá trị gốc.
+            const rest = { ...norm };
+            delete rest.code; // update: không cho đổi mã tuyến
+            result = await this._write(rest, options);
+            // Cờ "Không giới hạn" đổi → rebuild bt_saleman_route (App pilot) để KH hiện đúng ngày.
+            if (Object.prototype.hasOwnProperty.call(args, 'unlimited') && args.id != null) {
+                try { await this.db.getModel('rt.route.line').syncBtRoute(args.id); } catch (e) { /* best-effort */ }
+            }
         }
-        // Update: không cho đổi mã — loại bỏ code khỏi payload để giữ nguyên giá trị gốc.
-        const rest = { ...args };
-        delete rest.code; // update: không cho đổi mã tuyến
-        return this._write(rest, options);
+        if (result && typeof result.visit_weekdays === 'string') {
+            try { result.visit_weekdays = JSON.parse(result.visit_weekdays); } catch (e) { /* giữ nguyên */ }
+        }
+        return result;
     }
 
     /** Lấy ma trận khoảng cách Goong (tái dùng transport/lib/directions). Key từ Admin (goong.api_key). */
@@ -192,6 +223,9 @@ class RtRoute extends Model {
             code: arg.code,
             name: arg.name || `${src.name} (copy)`,
             area: src.area,
+            region: src.region,
+            unlimited: src.unlimited,
+            visit_weekdays: Array.isArray(src.visit_weekdays) ? src.visit_weekdays : [],
             active: true,
         });
         const Line = this.db.getModel('rt.route.line');
