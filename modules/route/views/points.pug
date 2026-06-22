@@ -295,10 +295,13 @@ block script
         fmtVN: fmtVN,
         dayLabel: function(d){ var m = {2:'T2',3:'T3',4:'T4',5:'T5',6:'T6',7:'T7',8:'CN'}; return d ? (m[d] || '') : ''; },
         link: function(kind){
-          var id = this.detail ? this.detail.customer.id : '';
-          if (kind === 'orders') return '/admin/sale/orders?customer=' + id;
-          if (kind === 'liabilities') return '/admin/sale/liabilities/list?customer=' + id;
-          if (kind === 'price') return '/admin/sale/price?customer=' + id;
+          // Các controller lõi (sale.orders/sale.price, accounting lia.customers) hiện CHỈ render
+          // list, CHƯA đọc tham số lọc theo KH → mở thẳng màn, không gắn ?customer.
+          // TODO(#19): bổ sung filter theo customer ở controller.orders/price + lia.customers rồi
+          // truyền lại tham số (đúng tên controller đọc) để mở đúng KH.
+          if (kind === 'orders') return '/admin/sale/orders';
+          if (kind === 'liabilities') return '/accounting/liabilities/customers';
+          if (kind === 'price') return '/admin/sale/price';
           return '#';
         },
         load: function(){
