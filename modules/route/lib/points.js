@@ -203,7 +203,31 @@ function buildHistoryRows(logs, edits = []) {
     return rows.reverse(); // mới nhất lên đầu
 }
 
+/**
+ * Diff "cũ → mới" cho 1 yêu cầu SỬA KH chờ duyệt. license_data.changes CHỈ lưu giá trị MỚI,
+ * nên ghép với giá trị HIỆN HÀNH (current) để người duyệt thấy rõ thay đổi trước khi duyệt.
+ * @param {object} changes {field: newValue} — chỉ giá trị mới (từ draft).
+ * @param {object} current {field: value} — giá trị hiện hành gộp wh.customer + rt_customer_ext.
+ * @returns {object[]} [{field,label,old,new}] — CHỈ trường thực sự đổi; thứ tự theo FIELD_LABELS.
+ */
+function buildEditDiff(changes, current = {}) {
+    const src = changes || {};
+    const cur = current || {};
+    const out = [];
+    for (const field of Object.keys(FIELD_LABELS)) {
+        if (!Object.prototype.hasOwnProperty.call(src, field)) continue;
+        if (_norm(cur[field]) === _norm(src[field])) continue; // không đổi → bỏ qua
+        out.push({
+            field,
+            label: FIELD_LABELS[field],
+            old: _displayValue(field, cur[field]),
+            new: _displayValue(field, src[field]),
+        });
+    }
+    return out;
+}
+
 module.exports = {
     POINT_COLUMNS, buildPointRows, statusLabel, formatVN, formatLatLng,
-    GENERAL_FIELDS, EXT_FIELDS, FIELD_LABELS, splitCustomerFields, buildHistoryRows,
+    GENERAL_FIELDS, EXT_FIELDS, FIELD_LABELS, splitCustomerFields, buildHistoryRows, buildEditDiff,
 };

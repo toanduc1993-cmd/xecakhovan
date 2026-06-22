@@ -111,3 +111,58 @@ describe('DMS sửa KH chờ duyệt · rt.customer.draft.approve nhánh edit (B
         assert.equal(draftWrites.length, 0);
     });
 });
+
+/* ===================== BE-3 · pending() làm giàu diff cho người duyệt ===================== */
+describe('DMS hàng đợi duyệt · rt.customer.draft.pending (BE-3)', () => {
+    function makeDraft(drafts) {
+        const db = baseDb({
+            'wh.customer': { first: async (dom) => {
+                const id = dom[0][2];
+                return id === 5 ? { id: 5, code: 'KH005', name: 'Tạp hóa A', contact_number: '0900' } : null;
+            } },
+            'rt.customer.ext': { first: async (dom) => {
+                const cust = dom[0][2];
+                return cust === 5 ? { id: 9, customer: 5, area: 'CG', status: 'active' } : null;
+            } },
+            'user': { search: async () => [{ id: 7, username: 'asm01', name: 'CVKD Bình' }] },
+        });
+        const m = new RtCustomerDraft(db);
+        m.context = { user: { id: 11 } };
+        m.search = async () => drafts;
+        return m;
+    }
+
+    it('draft sửa → type edit + diff cũ→mới (ghép wh.customer + ext) + tên NV', async () => {
+        const m = makeDraft([
+            { id: 8, saleman: 7, license_data: { edit_for: 5, changes: { name: 'Tạp hóa A mở rộng', area: 'Cộng Hòa', contact_number: '0900' } } },
+        ]);
+        const [row] = await m.pending();
+        assert.equal(row.type, 'edit');
+        assert.equal(row.customer, 5);
+        assert.equal(row.customer_code, 'KH005');
+        assert.equal(row.saleman_name, 'CVKD Bình');
+        // contact_number không đổi (0900) → bỏ; còn name + area
+        assert.equal(row.diff.length, 2);
+        const name = row.diff.find((d) => d.field === 'name');
+        assert.deepEqual({ old: name.old, new: name.new }, { old: 'Tạp hóa A', new: 'Tạp hóa A mở rộng' });
+        const area = row.diff.find((d) => d.field === 'area');
+        assert.deepEqual({ old: area.old, new: area.new }, { old: 'CG', new: 'Cộng Hòa' });
+    });
+
+    it('draft KH mới → type new + tên/SĐT/địa chỉ', async () => {
+        const m = makeDraft([
+            { id: 12, saleman: 7, name: 'Cửa hàng Mới', contact_number: '0988', address_text: 'Số 1 HN', license_data: {} },
+        ]);
+        const [row] = await m.pending();
+        assert.equal(row.type, 'new');
+        assert.equal(row.name, 'Cửa hàng Mới');
+        assert.equal(row.contact_number, '0988');
+        assert.equal(row.address_text, 'Số 1 HN');
+        assert.ok(!('diff' in row));
+    });
+
+    it('không có draft chờ duyệt → []', async () => {
+        const m = makeDraft([]);
+        assert.deepEqual(await m.pending(), []);
+    });
+});

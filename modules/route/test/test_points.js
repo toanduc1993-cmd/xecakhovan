@@ -2,7 +2,7 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 
 const { POINT_COLUMNS, buildPointRows, statusLabel, formatVN, formatLatLng,
-    splitCustomerFields, buildHistoryRows } = require('../lib/points');
+    splitCustomerFields, buildHistoryRows, buildEditDiff } = require('../lib/points');
 const RtCustomerExt = require('../models/rt.customer.ext');
 
 const logger = { info() {}, debug() {}, warn() {}, error() {} };
@@ -350,5 +350,35 @@ describe('DMS panel chi tiết · rt.customer.ext.history', () => {
     it('thiếu customer → lỗi', async () => {
         const m = makeExt({});
         await assert.rejects(() => m.history({}), /Thiếu điểm bán/);
+    });
+});
+
+describe('DMS duyệt sửa KH · buildEditDiff (cũ → mới)', () => {
+    it('chỉ liệt kê trường thực sự đổi, kèm nhãn + cũ/mới; status đổi mã→nhãn', () => {
+        const current = { name: 'Tạp hóa A', contact_number: '0900', area: 'CG', status: 'active' };
+        const changes = { name: 'Tạp hóa A mở rộng', contact_number: '0900', area: 'Cộng Hòa', status: 'inactive' };
+        const diff = buildEditDiff(changes, current);
+        // contact_number không đổi → bỏ; còn name, area, status
+        assert.equal(diff.length, 3);
+        const byField = Object.fromEntries(diff.map((d) => [d.field, d]));
+        assert.deepEqual(
+            { label: byField.name.label, old: byField.name.old, new: byField.name.new },
+            { label: 'Tên', old: 'Tạp hóa A', new: 'Tạp hóa A mở rộng' }
+        );
+        assert.equal(byField.area.label, 'Khu vực');
+        assert.equal(byField.status.old, 'Đang hoạt động'); // mã → nhãn
+        assert.equal(byField.status.new, 'Ngừng hoạt động');
+        assert.ok(!byField.contact_number);
+    });
+    it('giá trị cũ rỗng (KH chưa có) → old = "", new hiển thị', () => {
+        const diff = buildEditDiff({ delivery_address: 'Kho B' }, {});
+        assert.equal(diff.length, 1);
+        assert.equal(diff[0].old, '');
+        assert.equal(diff[0].new, 'Kho B');
+        assert.equal(diff[0].label, 'Địa chỉ giao hàng');
+    });
+    it('changes rỗng hoặc không trường nào trong FIELD_LABELS → []', () => {
+        assert.deepEqual(buildEditDiff({}, { name: 'X' }), []);
+        assert.deepEqual(buildEditDiff({ unknown_field: 1 }, {}), []);
     });
 });

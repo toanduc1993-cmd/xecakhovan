@@ -33,35 +33,59 @@ block main
       .kt-portlet
         .kt-portlet__head
           .kt-portlet__head-label
-            h3.kt-portlet__head-title KH mới / sửa thông tin (chờ duyệt)
+            h3.kt-portlet__head-title KH mới / sửa thông tin (chờ duyệt) ({{drafts.length}})
         .kt-portlet__body
-          datasource(model="rt.customer.draft", :domains="[['status','=',0]]", ref="draftDs", :read-on-mount="true")
-            template(v-slot:default="data")
-              table.table.table-striped
+          .alert.alert-light(v-if="!drafts.length") Không có yêu cầu nào chờ duyệt.
+          .kt-widget-card(v-for="item in drafts", :key="item.id", style="border:1px solid #ebedf2;border-radius:4px;padding:12px;margin-bottom:10px;")
+            .d-flex.justify-content-between.align-items-start
+              div
+                span.kt-badge.kt-badge--inline.kt-badge--success(v-if="item.type==='new'") KH mới
+                span.kt-badge.kt-badge--inline.kt-badge--warning(v-else) Sửa KH
+                span.ml-2.kt-font-bold(v-if="item.type==='new'") {{item.name}}
+                span.ml-2.kt-font-bold(v-else) {{item.customer_code}} — {{item.customer_name || ('KH #' + item.customer)}}
+                .kt-font-sm.kt-font-muted(v-if="item.saleman_name") Người gửi: {{item.saleman_name}}
+              div.text-right(style="white-space:nowrap;")
+                button.btn.btn-sm.btn-success(@click="act('rt.customer.draft','approve',item,'draftDs')") Duyệt
+                button.btn.btn-sm.btn-danger.ml-1(@click="reject('rt.customer.draft',item,'draftDs')") Từ chối
+            //- KH mới: thông tin cơ bản
+            .mt-2(v-if="item.type==='new'", style="font-size:13px;")
+              div SĐT: {{item.contact_number || '—'}}
+              div Địa chỉ: {{item.address_text || '—'}}
+            //- Sửa KH: bảng thay đổi cũ → mới
+            .mt-2(v-else)
+              .kt-font-muted(v-if="!item.diff.length", style="font-size:13px;") (Không có trường nào thay đổi)
+              table.table.table-sm.mb-0(v-else, style="font-size:13px;")
                 thead: tr
-                  th Tên
-                  th SĐT
-                  th Địa chỉ
-                  th
+                  th Trường
+                  th Giá trị cũ
+                  th Giá trị mới
                 tbody
-                  tr(v-for="item in data.items")
-                    td {{item.name}}
-                    td {{item.contact_number}}
-                    td {{item.address_text}}
-                    td.text-right
-                      button.btn.btn-sm.btn-success(@click="act('rt.customer.draft','approve',item,'draftDs')") Duyệt
-                      button.btn.btn-sm.btn-danger.ml-1(@click="reject('rt.customer.draft',item,'draftDs')") Từ chối
+                  tr(v-for="c in item.diff", :key="c.field")
+                    td {{c.label}}
+                    td.kt-font-muted(style="text-decoration:line-through;") {{c.old || '—'}}
+                    td.kt-font-success.kt-font-bold {{c.new || '—'}}
 block script
   script(src="/themes/metronic/app/components.js")
   script.
     var app = new Vue({
       el: '#vueapp',
+      data: { drafts: [] },
       methods: {
+        loadDrafts: function(){
+          var vm = this;
+          this.$http.post('#{url("common-model-execute")}', { model: 'rt.customer.draft', method: 'pending', args: [] }).then(function(res){
+            vm.drafts = (res.body && res.body.result) || [];
+          }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải hàng đợi duyệt KH'); });
+        },
+        reload: function(ref){
+          if (ref === 'draftDs') { this.loadDrafts(); return; }
+          if (this.$refs[ref]) this.$refs[ref].read();
+        },
         act: function(model, method, item, ref){
           var vm = this;
           this.$http.post('#{url("common-model-execute")}', { model: model, method: method, args: [{ id: item.id }] }).then(function(res){
             toastr.success('Đã ' + (method === 'approve' ? 'duyệt' : 'xử lý'));
-            vm.$refs[ref].read();
+            vm.reload(ref);
           }, function(res){ toastr.error((res.body && res.body.message) || 'failed'); });
         },
         reject: function(model, item, ref){
@@ -69,8 +93,9 @@ block script
           if (reason === null) return;
           var vm = this;
           this.$http.post('#{url("common-model-execute")}', { model: model, method: 'reject', args: [{ id: item.id, reason: reason }] }).then(function(res){
-            toastr.success('Đã từ chối'); vm.$refs[ref].read();
+            toastr.success('Đã từ chối'); vm.reload(ref);
           }, function(res){ toastr.error((res.body && res.body.message) || 'failed'); });
         }
-      }
+      },
+      created: function(){ this.loadDrafts(); }
     });
