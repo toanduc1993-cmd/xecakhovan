@@ -5,6 +5,7 @@ const { optimizeOrder, routeDistance, twoOpt } = require('../lib/tsp');
 const RtRoute = require('../models/rt.route');
 const RtOffroute = require('../models/rt.offroute');
 const RtDraft = require('../models/rt.customer.draft');
+const RtCustomerExt = require('../models/rt.customer.ext');
 
 const logger = { info() {}, debug() {}, warn() {}, error() {} };
 function baseDb(models = {}) {
@@ -117,10 +118,15 @@ describe('E-BE-8 · rt.customer.draft.approve', () => {
         assert.equal(custWrites[0].meta.lat, 21);
         assert.equal(m._written[0].created_customer, 500);
     });
-    it('yêu cầu sửa (edit_for) → áp changes vào KH có sẵn', async () => {
+    it('yêu cầu sửa (edit_for) → áp changes qua save_full (trường chung vào wh.customer)', async () => {
         const custWrites = [];
-        const Cust = { write: async (a) => { custWrites.push(a); return a; } };
-        const m = new RtDraft(baseDb({ 'wh.customer': Cust }));
+        const Cust = { first: async () => null, write: async (a) => { custWrites.push(a); return a; } };
+        // RtCustomerExt thật: save_full tách trường chung → wh.customer (contact_number là trường chung).
+        const ext = new RtCustomerExt(baseDb({ 'wh.customer': Cust }));
+        ext.context = { user: { id: 7 } };
+        ext.first = async () => null;
+        ext.write = async () => ({ id: 1 });
+        const m = new RtDraft(baseDb({ 'wh.customer': Cust, 'rt.customer.ext': ext }));
         m.context = { user: { id: 7 } };
         m.findById = async () => ({ id: 5, license_data: { edit_for: 115, changes: { contact_number: '0999' } } });
         m._written = [];
@@ -129,5 +135,6 @@ describe('E-BE-8 · rt.customer.draft.approve', () => {
         assert.equal(r.customer, 115);
         assert.equal(custWrites[0].id, 115);
         assert.equal(custWrites[0].contact_number, '0999');
+        assert.equal(m._written[0].created_customer, 115);
     });
 });

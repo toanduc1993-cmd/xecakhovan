@@ -50,7 +50,10 @@ class RtCustomerDraft extends Model {
 
         if (editFor) {
             const changes = (draft.license_data && draft.license_data.changes) || {};
-            await Customer.write(Object.assign({ id: editFor }, changes));
+            // Tái dùng save_full: tự tách trường chung → wh.customer, trường đi tuyến → rt_customer_ext,
+            // chặn trùng SĐT. sys_log tự ghi old→new → hiện ở tab Lịch sử (kèm người gửi từ draft).
+            const Ext = this.db.getModel('rt.customer.ext', { user: this.user });
+            await Ext.save_full(Object.assign({ customer: editFor }, changes));
             const rec = await this.write({ id: draft.id, status: 1, approver: this.user.id, created_customer: editFor });
             return { id: rec.id, status: 1, customer: editFor };
         }

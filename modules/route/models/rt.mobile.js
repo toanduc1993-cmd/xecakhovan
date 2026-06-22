@@ -77,9 +77,14 @@ class RtMobile extends Model {
     async customer_request_edit(arg) {
         arg = arg || {};
         if (!arg.client_uuid) throw new Error('Thiếu client_uuid');
+        if (!arg.customer) throw new Error('Thiếu khách hàng');
         const Draft = this.db.getModel('rt.customer.draft');
         const existed = await Draft.first([['client_uuid', '=', arg.client_uuid]]);
         if (existed) return { id: existed.id, status: existed.status };
+        // BE-1 — phạm vi: chỉ được yêu cầu sửa KH thuộc tuyến của chính sale.
+        const Route = this.db.getModel('bt.saleman.route');
+        const inRoute = await Route.first([['saleman_id', '=', this.user.id], ['customer_id', '=', arg.customer]]);
+        if (!inRoute) throw new Error('Khách hàng không thuộc tuyến của bạn');
         const rec = await Draft.write({
             client_uuid: arg.client_uuid,
             saleman: this.user.id,
