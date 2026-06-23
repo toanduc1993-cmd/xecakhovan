@@ -32,8 +32,9 @@ class DirectionsService {
         });
 
         const result = await this._get('DistanceMatrix?' + qs);
-        if (result.status !== 'OK') {
-            throw new Error('Distance Matrix API error: ' + (result.status || 'unknown'));
+        // Goong có thể không trả `status` → chấp nhận khi có `rows` (tránh ném nhầm như Direction).
+        if (!result || !result.rows || !result.rows.length) {
+            throw new Error('Distance Matrix API error: ' + ((result && result.status) || 'no rows'));
         }
 
         // Parse matrix: rows[i].elements[j].distance.value
@@ -130,10 +131,11 @@ class DirectionsService {
         });
 
         const result = await this._get('Direction?' + qs);
-        if (result.status !== 'OK' || !result.routes || !result.routes.length) {
-            // Phơi nguyên văn phản hồi Goong (KHÔNG chứa api_key) để chẩn đoán shape/param.
-            const raw = JSON.stringify(result || {}).slice(0, 200);
-            throw new Error('Directions API error: ' + (result.status || 'no routes') + ' | resp=' + raw);
+        // Goong (drop-in Google) có thể KHÔNG trả field `status` → chỉ cần có `routes` là hợp lệ.
+        // (Trước đây ép `status === 'OK'` làm ném lỗi "no routes" dù routes hợp lệ.)
+        if (!result || !result.routes || !result.routes.length) {
+            const raw = JSON.stringify(result || {}).slice(0, 200); // phản hồi Goong, KHÔNG chứa api_key
+            throw new Error('Directions API error: ' + ((result && result.status) || 'no routes') + ' | resp=' + raw);
         }
 
         const route = result.routes[0];
