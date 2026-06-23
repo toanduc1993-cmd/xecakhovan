@@ -5,9 +5,10 @@ block vars
 block subheader
   #kt_subheader.kt-subheader.kt-grid__item
     .kt-subheader__main
-      button.btn.btn-label-success.btn-bold(@click="create") Tạo tuyến
-      input.form-control.ml-3.mr-2(type="text", v-model="filter.q", placeholder="Tìm mã / tên / địa bàn", @keyup.enter="search", style="max-width:280px;")
-      button.btn.btn-brand(@click="search") Tìm
+      .d-flex.align-items-center
+        button.btn.btn-label-success.btn-bold(@click="create") Tạo tuyến
+        input.form-control.ml-3.mr-2(type="text", v-model="filter.q", placeholder="Tìm mã / tên / địa bàn", @keyup.enter="search", style="max-width:280px;")
+        button.btn.btn-brand(@click="search") Tìm
     .kt-subheader__toolbar
       .kt-subheader__wrapper
         a.btn.btn-label-brand.btn-bold(href=url('rt-line')) Điểm bán trong tuyến
