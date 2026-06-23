@@ -215,17 +215,18 @@ describe('[Redemption redeem] rejects', () => {
         assert.equal(calls.record[0].status, 'failed');
     });
 
-    it('should remove draft order when total != 0 (guard)', async () => {
+    it('should cancel order when total != 0 (guard)', async () => {
         const { self, calls } = makeSelf({ order_total_override: 5000 });
         let awarded = false;
         ledger.award_points = async () => { awarded = true; return { id: 1 }; };
         await assert.rejects(
             () => redeem.redeem(self, { owner: 1, customer: 5, reward_item: 11 }),
             /tổng đơn về 0/);
-        assert.equal(calls.order_remove.length, 1);
+        // không trừ điểm; đơn bị hủy (không duyệt 20/30 vì guard chặn trước)
         assert.equal(awarded, false);
-        // không duyệt đơn khi guard fail
-        assert.equal(calls.set_status.length, 0);
+        assert.equal(calls.set_status.pop().target, 90);
+        assert.ok(!calls.set_status.some(s => s.target === 30));
+        assert.equal(calls.record[0].status, 'failed');
     });
 
     it('should reject when no owner access', async () => {

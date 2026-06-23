@@ -202,22 +202,22 @@ async function redeem(self, { owner, customer, reward_item, times } = {}) {
 
         // (3) tạo đơn DRAFT, tổng = 0 (đọc lại bản ghi đầy đủ để có total_receivable/code)
         const order = await _create_order(self, { owner, customer, item, qty, price, line_cost });
-
-        // guard tổng = 0
-        if (round(Number(order.total_receivable), 2) !== 0) {
-            const Order = db.getModel('sale.order', _privileged_ctx(self));
-            try { await Order.remove([['id', '=', order.id]]); } catch (e) { /* best-effort */ }
-            throw new Error('Không thể đưa tổng đơn về 0 (có thể do bảng giá/khuyến mãi). Vui lòng kiểm tra bảng giá redemption.');
-        }
-
-        // (4) duyệt đơn → APPROVED (khoá sửa số lượng/giá)
         const Order = db.getModel('sale.order', _privileged_ctx(self));
-        await Order.set_status(order.id, ORDER_CONFIRMED);
-        await Order.set_status(order.id, ORDER_APPROVED);
 
-        // (5) trừ điểm
-        let tx;
+        // Từ đây nếu lỗi → bù trừ: hoàn điểm (nếu đã trừ) + hủy đơn vừa tạo,
+        // tránh để đơn "mồ côi" hoặc mất điểm oan.
+        let tx = null;
         try {
+            // guard tổng = 0
+            if (round(Number(order.total_receivable), 2) !== 0) {
+                throw new Error('Không thể đưa tổng đơn về 0 (có thể do bảng giá/khuyến mãi). Vui lòng kiểm tra bảng giá redemption.');
+            }
+
+            // (4) duyệt đơn → APPROVED (khoá sửa số lượng/giá)
+            await Order.set_status(order.id, ORDER_CONFIRMED);
+            await Order.set_status(order.id, ORDER_APPROVED);
+
+            // (5) trừ điểm
             tx = await ledger.award_points(db, {
                 owner, customer, point_type: pt.id,
                 points: -point_cost,
@@ -226,34 +226,49 @@ async function redeem(self, { owner, customer, reward_item, times } = {}) {
                 event_ref: `redeem:order:${order.id}`,
                 meta: { reward_item: item.id, product: item.product, gift_value, redeemed_by: username },
             });
-        } catch (e) {
-            // bù trừ: huỷ đơn đã duyệt (total=0 nên không phát sinh tiền)
-            try { await Order.set_status(order.id, ORDER_CANCELED); } catch (e2) { /* best-effort */ }
-            await _record(db, {
+
+            // (6) ghi redemption
+            const rec = await _record(db, {
                 owner, member, customer, pt, item, qty, point_cost, gift_value,
-                point_tx: null, sale_order: order.id, policy: elig.policy_id,
-                status: 'failed', created_by: username, error: e.message,
+                point_tx: tx ? tx.id : null, sale_order: order.id, policy: elig.policy_id,
+                status: 'done', created_by: username,
             });
+
+            return {
+                redemption_id: rec.id,
+                sale_order_id: order.id,
+                order_code: order.code,
+                point_tx_id: tx ? tx.id : null,
+                times: n,
+                quantity: qty,
+                point_cost,
+                gift_value,
+            };
+        } catch (e) {
+            // hoàn điểm nếu đã trừ
+            if (tx) {
+                try {
+                    await ledger.award_points(db, {
+                        owner, customer, point_type: pt.id, points: point_cost,
+                        reason: REASONS.MANUAL_ADJUST, sale_order: order.id,
+                        event_ref: `redeem-compensate:order:${order.id}`,
+                        meta: { compensate_tx: tx.id, reason: 'redeem_failed' },
+                    });
+                } catch (e2) { /* best-effort */ }
+            }
+            // hủy đơn vừa tạo (total=0 nên không phát sinh tiền); nếu không hủy được thì xóa
+            try { await Order.set_status(order.id, ORDER_CANCELED); }
+            catch (e2) { try { await Order.remove([['id', '=', order.id]]); } catch (e3) { /* best-effort */ } }
+            // ghi failed (best-effort — có thể chính bảng redemption là nguyên nhân lỗi)
+            try {
+                await _record(db, {
+                    owner, member, customer, pt, item, qty, point_cost, gift_value,
+                    point_tx: null, sale_order: order.id, policy: elig.policy_id,
+                    status: 'failed', created_by: username, error: e.message,
+                });
+            } catch (e2) { /* best-effort */ }
             throw e;
         }
-
-        // (6) ghi redemption
-        const rec = await _record(db, {
-            owner, member, customer, pt, item, qty, point_cost, gift_value,
-            point_tx: tx ? tx.id : null, sale_order: order.id, policy: elig.policy_id,
-            status: 'done', created_by: username,
-        });
-
-        return {
-            redemption_id: rec.id,
-            sale_order_id: order.id,
-            order_code: order.code,
-            point_tx_id: tx ? tx.id : null,
-            times: n,
-            quantity: qty,
-            point_cost,
-            gift_value,
-        };
     } finally {
         if (lock) { try { await lock.unlock(); } catch (e) { /* ignore */ } }
     }

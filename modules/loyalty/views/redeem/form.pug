@@ -57,9 +57,9 @@ block main
                 td {{it.unit_name}}
                 td.text-center {{it.point_cost | number}} điểm / {{it.quantity | number}}
                 td.text-center
-                  input.form-control.form-control-sm.text-center(type="number", min="1", step="1", v-model.number="it.times", @input="fix_times(it)")
-                td.text-right {{(it.quantity * it.times) | number}}
-                td.text-right(:class="{'text-danger': !enough(it)}") {{(it.point_cost * it.times) | number}}
+                  input.form-control.form-control-sm.text-center(type="number", min="1", step="1", v-model.number="it.times", @blur="fix_times(it)")
+                td.text-right {{(it.quantity * times_of(it)) | number}}
+                td.text-right(:class="{'text-danger': !enough(it)}") {{(it.point_cost * times_of(it)) | number}}
                 td.text-right {{it.balance | number}}
                 td
                   button.btn.btn-sm.btn-primary(@click="do_redeem(it)", :disabled="busy || !enough(it)") Đổi
@@ -93,17 +93,26 @@ block script
             model: this.modelId, method: 'available_items',
             args: [{owner: this.owner, customer: this.customer, point_type: this.point_type || undefined}],
           }).then(res => {
+            if (!res.body.ok){
+              vm.items = [];
+              toastr.error(res.body.message || 'Lỗi tải danh sách quà');
+              return;
+            }
             vm.items = (res.body.result || []).map(function(x){ return Object.assign({times: 1}, x); });
           }).catch(body => {
             toastr.error((body.body && body.body.message) || 'Lỗi tải danh sách quà');
           });
         },
-        fix_times(it){
+        times_of(it){
           var n = parseInt(it.times);
-          it.times = (isFinite(n) && n > 0) ? n : 1;
+          return (isFinite(n) && n > 0) ? n : 1;
+        },
+        fix_times(it){
+          // chuẩn hóa khi rời ô (cho phép xóa trống để gõ số mới)
+          it.times = this.times_of(it);
         },
         enough(it){
-          return Number(it.balance) >= Number(it.point_cost) * Number(it.times || 1);
+          return Number(it.balance) >= Number(it.point_cost) * this.times_of(it);
         },
         do_redeem(it){
           var vm = this;
@@ -114,6 +123,10 @@ block script
             model: this.modelId, method: 'preview',
             args: [{owner: this.owner, customer: this.customer, reward_item: it.id, times: times}],
           }).then(res => {
+            if (!res.body.ok){
+              toastr.error(res.body.message || 'Lỗi kiểm tra');
+              return;
+            }
             var p = res.body.result || {};
             if (!p.value_per_point_ok){
               toastr.error('Loại điểm chưa cấu hình giá trị quy đổi (VNĐ/điểm)');
@@ -151,6 +164,11 @@ block script
             args: [{owner: this.owner, customer: this.customer, reward_item: it.id, times: times}],
           }).then(res => {
             vm.busy = false;
+            if (!res.body.ok){
+              toastr.error(res.body.message || 'Lỗi đổi quà');
+              vm.load_items();
+              return;
+            }
             var r = res.body.result || {};
             var orderUrl = vm.orderFormUrl + '?id=' + r.sale_order_id;
             Swal.fire({
