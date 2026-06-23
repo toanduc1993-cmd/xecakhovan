@@ -210,6 +210,12 @@ block main
                               span.kt-font-danger(v-if="!hasCoord(c)", style="font-size:11px;")  (chưa có toạ độ)
                             td {{c.contact_number}}
                     .col-md-8
+                      .mb-2(v-if="mapInfo.mode==='road'", style="font-size:13px;")
+                        span.kt-badge.kt-badge--inline.kt-badge--success.mr-2 Bám đường
+                        span Tổng lộ trình: {{(mapInfo.distance_m/1000).toFixed(1)}} km · {{Math.round(mapInfo.duration_s/60)}} phút
+                      .mb-2(v-else-if="mapInfo.mode==='straight'", style="font-size:13px;")
+                        span.kt-badge.kt-badge--inline.kt-badge--warning.mr-2 Nối thẳng
+                        span.kt-font-muted (đường nối thẳng, chưa bám đường{{mapInfo.note ? ' — ' + mapInfo.note : ''}})
                       #route_map(style="width:100%;height:380px;border-radius:4px;")
                       .kt-font-muted.mt-2(v-if="noCoordCount", style="font-size:12px;") {{noCoordCount}} điểm bán chưa có toạ độ — không vẽ trên lộ trình.
                 //- ===== Lịch sử KH =====
@@ -266,6 +272,7 @@ block script
         modal: { title: "", form: newForm() },
         mapKey: MAPTILES_KEY,
         panel: null, tab: 'general', map: null, markers: [],
+        mapInfo: { mode: '', distance_m: 0, duration_s: 0, note: '' },
         hist: { from: '', to: '', q: '', rows: [], loading: false, loaded: false }
       },
       computed: {
@@ -337,6 +344,7 @@ block script
             if (!vm.panel) { toastr.error('Không tải được chi tiết tuyến'); return; }
             vm.tab = 'general';
             vm.hist = { from: '', to: '', q: '', rows: [], loading: false, loaded: false };
+            vm.mapInfo = { mode: '', distance_m: 0, duration_s: 0, note: '' };
             $('#detail_modal').modal('show');
           }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải chi tiết tuyến'); });
         },
@@ -344,8 +352,15 @@ block script
         goTab: function(t){
           this.tab = t;
           var vm = this;
-          if (t === 'map') this.$nextTick(function(){ vm.drawRouteMap(); });
+          if (t === 'map') this.$nextTick(function(){ vm.loadDirections(); });
           if (t === 'history' && !this.hist.loaded) this.loadHistory();
+        },
+        loadDirections: function(){
+          if (!this.mapKey || !this.panel) return;
+          var vm = this;
+          this.$http.post('#{url("common-model-execute")}', { model: 'rt.route', method: 'route_directions', args: [{ route: this.panel.route.id }] }).then(function(res){
+            vm.drawRouteMap((res.body && res.body.result) || { ok: false, reason: 'api_error' });
+          }, function(){ vm.drawRouteMap({ ok: false, reason: 'api_error' }); });
         },
         editFromPanel: function(){
           var id = this.panel && this.panel.route.id;
@@ -365,21 +380,32 @@ block script
           if (!this.map || !this.hasCoord(c)) return;
           this.map.flyTo({ center: [Number(c.lng), Number(c.lat)], zoom: 16 });
         },
-        drawRouteMap: function(){
+        drawRouteMap: function(dir){
           if (!this.mapKey || !this.panel) return;
-          var pts = this.panel.customers.filter(this.hasCoord);
+          dir = dir || { ok: false };
+          var pts = this.panel.customers.filter(this.hasCoord); // theo seq — để đặt pin đánh số
           var el = document.getElementById('route_map');
-          if (!el || !pts.length) return;
+          if (!el || !pts.length) { this.mapInfo = { mode: '', distance_m: 0, duration_s: 0, note: '' }; return; }
+          // Đường vẽ: bám đường (coords BE trả) nếu ok; ngược lại nối thẳng theo seq (fallback).
+          var lineCoords, mode;
+          var noteMap = { not_enough_points: 'không đủ điểm', too_many: 'quá nhiều điểm', disabled: 'Goong tắt', api_error: 'lỗi dịch vụ' };
+          if (dir.ok && dir.coords && dir.coords.length >= 2){
+            lineCoords = dir.coords; mode = 'road';
+          } else {
+            lineCoords = pts.map(function(p){ return [Number(p.lng), Number(p.lat)]; }); mode = 'straight';
+          }
+          this.mapInfo = { mode: mode, distance_m: dir.total_distance_m || 0, duration_s: dir.total_duration_s || 0, note: mode === 'straight' ? (noteMap[dir.reason] || '') : '' };
           this.destroyMap();
           var vm = this;
           try {
             goongjs.accessToken = this.mapKey;
-            this.map = new goongjs.Map({ container: 'route_map', style: 'https://tiles.goong.io/assets/goong_map_web.json', center: [Number(pts[0].lng), Number(pts[0].lat)], zoom: 12 });
+            this.map = new goongjs.Map({ container: 'route_map', style: 'https://tiles.goong.io/assets/goong_map_web.json', center: lineCoords[0], zoom: 12 });
             this.map.on('load', function(){
-              var coords = pts.map(function(p){ return [Number(p.lng), Number(p.lat)]; });
-              if (coords.length >= 2){
-                vm.map.addSource('rt-line', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'LineString', coordinates: coords } } });
-                vm.map.addLayer({ id: 'rt-line', type: 'line', source: 'rt-line', paint: { 'line-color': '#5867dd', 'line-width': 3 } });
+              if (lineCoords.length >= 2){
+                var paint = { 'line-color': mode === 'road' ? '#0abb87' : '#5867dd', 'line-width': 4 };
+                if (mode !== 'road') paint['line-dasharray'] = [2, 2];
+                vm.map.addSource('rt-line', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'LineString', coordinates: lineCoords } } });
+                vm.map.addLayer({ id: 'rt-line', type: 'line', source: 'rt-line', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: paint });
               }
               vm.markers = [];
               pts.forEach(function(p, i){
@@ -392,7 +418,7 @@ block script
               });
               try {
                 var b = new goongjs.LngLatBounds();
-                coords.forEach(function(c){ b.extend(c); });
+                lineCoords.forEach(function(c){ b.extend(c); });
                 vm.map.fitBounds(b, { padding: 40, maxZoom: 15 });
               } catch (e) { /* noop */ }
               vm.map.resize();

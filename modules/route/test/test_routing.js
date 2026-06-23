@@ -287,3 +287,102 @@ describe('Guide 23 · rt.route.route_point_history (đọc sys.log)', () => {
         await assert.rejects(() => m.route_point_history({}), /Thiếu tuyến/);
     });
 });
+
+describe('Guide 23 (bám đường) · rt.route.route_directions (Goong proxy)', () => {
+    const SAMPLE = '_p~iF~ps|U_ulLnnqC_mqNvxq`@'; // mẫu Google → 3 điểm
+    function makeDir(opts) {
+        opts = opts || {};
+        const calls = { dir: 0 };
+        const m = new RtRoute(baseDb({
+            'res.setting': { readStr: async (k) => {
+                if (k === 'goong.enabled') return opts.enabled === false ? 'false' : 'true';
+                if (k === 'goong.api_key') return opts.apiKey !== undefined ? opts.apiKey : 'KEY123';
+                return '';
+            } },
+            'wh.customer': { search: async () => opts.custs || [] },
+        }));
+        m.context = { user: { id: 7 } };
+        m.__lp = opts.lp || [];
+        m._line_points = async () => m.__lp;
+        m._directions_service = () => ({ getDirections: async () => {
+            calls.dir++;
+            if (opts.apiError) throw new Error('boom');
+            return opts.dirResult || { overview_polyline: SAMPLE, total_distance: 1000, total_duration: 600 };
+        } });
+        return { m, calls };
+    }
+    const pt = (id, seq, lat, lng, customer) => ({ line: { id, sequence: seq, customer: customer || id }, lat, lng });
+
+    it('<2 điểm có toạ độ → ok:false not_enough_points (không gọi service)', async () => {
+        const { m, calls } = makeDir({ lp: [pt(1, 1, 21, 105)] });
+        const r = await m.route_directions({ route: 9 });
+        assert.equal(r.ok, false);
+        assert.equal(r.reason, 'not_enough_points');
+        assert.equal(calls.dir, 0);
+    });
+    it('ok: decode overview_polyline → coords [lng,lat] + km/phút', async () => {
+        const { m, calls } = makeDir({ lp: [pt(1, 1, 38.5, -120.2), pt(2, 2, 43.2, -126.4)] });
+        const r = await m.route_directions({ route: 9 });
+        assert.equal(r.ok, true);
+        assert.equal(r.coords.length, 3);
+        assert.deepEqual(r.coords[0], [-120.2, 38.5]);
+        assert.equal(r.total_distance_m, 1000);
+        assert.equal(r.total_duration_s, 600);
+        assert.equal(calls.dir, 1);
+    });
+    it('cache: gọi lần 2 cùng tuyến → KHÔNG gọi lại service', async () => {
+        const { m, calls } = makeDir({ lp: [pt(1, 1, 38.5, -120.2), pt(2, 2, 43.2, -126.4)] });
+        await m.route_directions({ route: 9 });
+        await m.route_directions({ route: 9 });
+        assert.equal(calls.dir, 1);
+    });
+    it('đổi seq → cache miss (gọi lại service)', async () => {
+        const { m, calls } = makeDir({ lp: [pt(1, 1, 38.5, -120.2), pt(2, 2, 43.2, -126.4)] });
+        await m.route_directions({ route: 9 });
+        m.__lp = [pt(1, 2, 38.5, -120.2), pt(2, 1, 43.2, -126.4)];
+        await m.route_directions({ route: 9 });
+        assert.equal(calls.dir, 2);
+    });
+    it('refresh=1 → bỏ qua cache', async () => {
+        const { m, calls } = makeDir({ lp: [pt(1, 1, 38.5, -120.2), pt(2, 2, 43.2, -126.4)] });
+        await m.route_directions({ route: 9 });
+        await m.route_directions({ route: 9, refresh: 1 });
+        assert.equal(calls.dir, 2);
+    });
+    it('API lỗi → ok:false api_error (KHÔNG ném)', async () => {
+        const { m } = makeDir({ apiError: true, lp: [pt(1, 1, 38.5, -120.2), pt(2, 2, 43.2, -126.4)] });
+        const r = await m.route_directions({ route: 9 });
+        assert.equal(r.ok, false);
+        assert.equal(r.reason, 'api_error');
+    });
+    it('Goong tắt → ok:false disabled (không gọi service)', async () => {
+        const { m, calls } = makeDir({ enabled: false, lp: [pt(1, 1, 38.5, -120.2), pt(2, 2, 43.2, -126.4)] });
+        const r = await m.route_directions({ route: 9 });
+        assert.equal(r.reason, 'disabled');
+        assert.equal(calls.dir, 0);
+    });
+    it('key "-" → ok:false disabled', async () => {
+        const { m } = makeDir({ apiKey: '-', lp: [pt(1, 1, 38.5, -120.2), pt(2, 2, 43.2, -126.4)] });
+        const r = await m.route_directions({ route: 9 });
+        assert.equal(r.reason, 'disabled');
+    });
+    it('>25 điểm → ok:false too_many (không gọi service)', async () => {
+        const lp = [];
+        for (let i = 1; i <= 26; i++) lp.push(pt(i, i, 21 + i * 0.01, 105 + i * 0.01));
+        const { m, calls } = makeDir({ lp });
+        const r = await m.route_directions({ route: 9 });
+        assert.equal(r.reason, 'too_many');
+        assert.equal(calls.dir, 0);
+    });
+    it('skipped: KH thiếu toạ độ trả mã KH', async () => {
+        const lp = [pt(1, 1, 38.5, -120.2), pt(2, 2, 43.2, -126.4), pt(3, 3, null, null, 99)];
+        const { m } = makeDir({ lp, custs: [{ id: 99, code: 'KH99' }] });
+        const r = await m.route_directions({ route: 9 });
+        assert.equal(r.ok, true);
+        assert.deepEqual(r.skipped, ['KH99']);
+    });
+    it('thiếu tuyến → lỗi', async () => {
+        const { m } = makeDir({});
+        await assert.rejects(() => m.route_directions({}), /Thiếu tuyến/);
+    });
+});

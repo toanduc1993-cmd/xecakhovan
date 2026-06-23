@@ -2,6 +2,7 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 
 const { FREQ, isValidFreq, freqPerMonth, normalizeWeekdays, freqToWeeks } = require('../lib/freq');
+const { decodePolyline } = require('../lib/polyline');
 const { diffMinutes, computeWorkedMinutes, computeDurationMinutes } = require('../lib/time');
 const { hasDuplicateCustomerInRoute } = require('../lib/validators');
 const { DEFAULT_SETTINGS, buildRules, parseBool, parseJson } = require('../lib/settings');
@@ -62,6 +63,22 @@ describe('E-BE-2 · lib/freq', () => {
         assert.deepEqual(freqToWeeks('F8'), [true, true, true, true]);
         assert.deepEqual(freqToWeeks('F3'), [false, false, false, false]);
         assert.deepEqual(freqToWeeks(''), [false, false, false, false]);
+    });
+});
+
+describe('Guide 23 (bám đường) · lib/polyline.decodePolyline', () => {
+    it('decode chuỗi mẫu Google → [lng,lat] đúng (precision 5)', () => {
+        // Mẫu chuẩn Google: (38.5,-120.2),(40.7,-120.95),(43.252,-126.453)
+        const coords = decodePolyline('_p~iF~ps|U_ulLnnqC_mqNvxq`@');
+        assert.equal(coords.length, 3);
+        assert.deepEqual(coords[0], [-120.2, 38.5]);   // [lng, lat]
+        assert.deepEqual(coords[1], [-120.95, 40.7]);
+        assert.deepEqual(coords[2], [-126.453, 43.252]);
+    });
+    it('rỗng/không hợp lệ → []', () => {
+        assert.deepEqual(decodePolyline(''), []);
+        assert.deepEqual(decodePolyline(null), []);
+        assert.deepEqual(decodePolyline(123), []);
     });
 });
 

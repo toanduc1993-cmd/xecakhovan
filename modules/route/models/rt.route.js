@@ -5,6 +5,7 @@ const { optimizeOrder } = require('../lib/tsp');
 const { normalizeVisitWeekdays } = require('../lib/route_bridge');
 const { freqToWeeks } = require('../lib/freq');
 const { buildRoutePointHistory } = require('../lib/route_history');
+const { decodePolyline } = require('../lib/polyline');
 const required = true;
 
 /**
@@ -37,6 +38,7 @@ class RtRoute extends Model {
             list: auth.VIEW,
             route_points: auth.VIEW,
             route_point_history: auth.VIEW,
+            route_directions: auth.VIEW,
         };
     }
 
@@ -334,6 +336,76 @@ class RtRoute extends Model {
         }
         const rows = buildRoutePointHistory(logs, { routeId, custById, from: arg.from || null, to: arg.to || null, q: arg.q || null });
         return { rows };
+    }
+
+    /**
+     * Tab "Bản đồ" — lộ trình BÁM ĐƯỜNG qua Goong Directions (BE proxy, KHÔNG lộ goong.api_key).
+     * Đọc điểm theo seq (_line_points), gọi Directions, decode overview_polyline → coords [lng,lat].
+     * Cache theo (route + line/seq/có-toạ-độ) trên this.db để tiết kiệm quota; arg.refresh bỏ cache.
+     * Mọi nhánh lỗi → { ok:false, reason, coords:[] } (client fallback nối thẳng) — KHÔNG ném.
+     * arg { route, refresh? }.
+     */
+    async route_directions(arg) {
+        arg = arg || {};
+        const routeId = parseInt(arg.route, 10);
+        if (!routeId) throw new Error('Thiếu tuyến');
+
+        const lp = await this._line_points(routeId);
+        const usable = lp.filter((x) => x.lat != null && x.lng != null);
+        const skipped = await this._skipped_codes(lp);
+
+        if (usable.length < 2) return { ok: false, reason: 'not_enough_points', coords: [], skipped };
+        const MAX_WAYPOINTS = 25; // ngưỡng an toàn Directions (origin + waypoints)
+        if (usable.length > MAX_WAYPOINTS) return { ok: false, reason: 'too_many', coords: [], skipped };
+
+        // Cache theo nội dung tuyến (line id + seq + có toạ độ). Đổi seq/thêm/bớt/điền toạ độ → miss.
+        const cacheKey = lp.map((x) => `${x.line.id}-${x.line.sequence}-${(x.lat != null && x.lng != null) ? 1 : 0}`).join(',');
+        const cache = this.db._rt_directions_cache || (this.db._rt_directions_cache = new Map());
+        if (!arg.refresh) {
+            const hit = cache.get(routeId);
+            if (hit && hit.key === cacheKey) return hit.payload;
+        }
+
+        // Key services chỉ đọc server-side — guard như _distance_matrix (chặn khi tắt/“-”).
+        const Setting = this.db.getModel('res.setting');
+        const enabled = await Setting.readStr('goong.enabled');
+        const apiKey = await Setting.readStr('goong.api_key');
+        if (enabled !== 'true' || !apiKey || apiKey === '-') return { ok: false, reason: 'disabled', coords: [], skipped };
+
+        try {
+            const ds = this._directions_service(apiKey);
+            const origin = { lat: usable[0].lat, lng: usable[0].lng };
+            const waypoints = usable.slice(1).map((x) => ({ lat: x.lat, lng: x.lng }));
+            const dir = await ds.getDirections(origin, waypoints);
+            const coords = decodePolyline(dir.overview_polyline || '', 5);
+            if (!coords.length) return { ok: false, reason: 'api_error', coords: [], skipped };
+            const payload = {
+                ok: true,
+                coords,
+                total_distance_m: dir.total_distance || 0,
+                total_duration_s: dir.total_duration || 0,
+                skipped,
+            };
+            cache.set(routeId, { key: cacheKey, payload });
+            return payload;
+        } catch (e) {
+            if (this.log) this.log.warn({ err: e.message, routeId }, 'rt.route.route_directions Goong lỗi');
+            return { ok: false, reason: 'api_error', coords: [], skipped };
+        }
+    }
+
+    /** Mã KH của các điểm thiếu toạ độ (cho client đánh dấu "chưa có toạ độ"). */
+    async _skipped_codes(lp) {
+        const ids = (lp || []).filter((x) => x.lat == null || x.lng == null).map((x) => x.line && x.line.customer).filter((x) => x != null);
+        if (!ids.length) return [];
+        const custs = await this.db.getModel('wh.customer').search([['id', 'IN', ids]], { fields: ['id', 'code'], limit: 100000 });
+        return custs.map((c) => c.code).filter(Boolean);
+    }
+
+    /** Seam tạo DirectionsService (override được trong test để mock Goong). */
+    _directions_service(apiKey) {
+        const DirectionsService = require('../../transport/lib/directions');
+        return new DirectionsService(apiKey);
     }
 
     /** {customerId: rt_customer_ext record} cho danh sách KH của tuyến. Soft-fail. */
