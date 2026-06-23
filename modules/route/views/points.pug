@@ -50,7 +50,7 @@ block main
         .modal-content(v-if="detail")
           .modal-header
             h5.modal-title Điểm bán: {{detail.customer.code}} — {{detail.customer.name}}
-            button.close(type="button", @click="closeDetail", aria-hidden="true") &times;
+            button.close(type="button", @click="closeDetail", aria-hidden="true")
           .modal-body
             .row
               //- Tab trái
