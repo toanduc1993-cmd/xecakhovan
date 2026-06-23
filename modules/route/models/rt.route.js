@@ -378,7 +378,7 @@ class RtRoute extends Model {
             const waypoints = usable.slice(1).map((x) => ({ lat: x.lat, lng: x.lng }));
             const dir = await ds.getDirections(origin, waypoints);
             const coords = decodePolyline(dir.overview_polyline || '', 5);
-            if (!coords.length) return { ok: false, reason: 'api_error', coords: [], skipped };
+            if (!coords.length) return { ok: false, reason: 'api_error', detail: 'Goong không trả lộ trình (overview_polyline rỗng)', coords: [], skipped };
             const payload = {
                 ok: true,
                 coords,
@@ -390,7 +390,8 @@ class RtRoute extends Model {
             return payload;
         } catch (e) {
             if (this.log) this.log.warn({ err: e.message, routeId }, 'rt.route.route_directions Goong lỗi');
-            return { ok: false, reason: 'api_error', coords: [], skipped };
+            // Phơi message lỗi (KHÔNG chứa api_key) để chẩn đoán: 401/403=key sai loại, 429=hết quota...
+            return { ok: false, reason: 'api_error', detail: String((e && e.message) || 'lỗi không xác định').slice(0, 200), coords: [], skipped };
         }
     }
 

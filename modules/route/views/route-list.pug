@@ -216,6 +216,7 @@ block main
                       .mb-2(v-else-if="mapInfo.mode==='straight'", style="font-size:13px;")
                         span.kt-badge.kt-badge--inline.kt-badge--warning.mr-2 Nối thẳng
                         span.kt-font-muted (đường nối thẳng, chưa bám đường{{mapInfo.note ? ' — ' + mapInfo.note : ''}})
+                        .kt-font-danger(v-if="isManager && mapInfo.detail", style="font-size:11px;") Chi tiết lỗi Goong: {{mapInfo.detail}}
                       #route_map(style="width:100%;height:380px;border-radius:4px;")
                       .kt-font-muted.mt-2(v-if="noCoordCount", style="font-size:12px;") {{noCoordCount}} điểm bán chưa có toạ độ — không vẽ trên lộ trình.
                 //- ===== Lịch sử KH =====
@@ -271,6 +272,7 @@ block script
         weekdayOpts: WEEKDAY_OPTS,
         modal: { title: "", form: newForm() },
         mapKey: MAPTILES_KEY,
+        isManager: #{is_manager ? 'true' : 'false'},
         panel: null, tab: 'general', map: null, markers: [],
         mapInfo: { mode: '', distance_m: 0, duration_s: 0, note: '' },
         hist: { from: '', to: '', q: '', rows: [], loading: false, loaded: false }
@@ -394,7 +396,7 @@ block script
           } else {
             lineCoords = pts.map(function(p){ return [Number(p.lng), Number(p.lat)]; }); mode = 'straight';
           }
-          this.mapInfo = { mode: mode, distance_m: dir.total_distance_m || 0, duration_s: dir.total_duration_s || 0, note: mode === 'straight' ? (noteMap[dir.reason] || '') : '' };
+          this.mapInfo = { mode: mode, distance_m: dir.total_distance_m || 0, duration_s: dir.total_duration_s || 0, note: mode === 'straight' ? (noteMap[dir.reason] || '') : '', detail: dir.detail || '' };
           this.destroyMap();
           var vm = this;
           try {

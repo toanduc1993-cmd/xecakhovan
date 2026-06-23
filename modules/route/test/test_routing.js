@@ -354,6 +354,7 @@ describe('Guide 23 (bám đường) · rt.route.route_directions (Goong proxy)',
         const r = await m.route_directions({ route: 9 });
         assert.equal(r.ok, false);
         assert.equal(r.reason, 'api_error');
+        assert.match(r.detail, /boom/); // phơi message lỗi để chẩn đoán
     });
     it('Goong tắt → ok:false disabled (không gọi service)', async () => {
         const { m, calls } = makeDir({ enabled: false, lp: [pt(1, 1, 38.5, -120.2), pt(2, 2, 43.2, -126.4)] });
