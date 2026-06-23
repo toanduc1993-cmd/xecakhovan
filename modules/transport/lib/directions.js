@@ -1,10 +1,18 @@
-const bent = require('bent');
+const axios = require('axios');
 const querystring = require('querystring');
+
+const GOONG_BASE = 'https://rsapi.goong.io/';
 
 class DirectionsService {
     constructor(apiKey) {
         this.apiKey = apiKey;
-        this._get = bent('https://rsapi.goong.io/', 'GET', 'json');
+        this.baseURL = GOONG_BASE;
+    }
+
+    /** GET JSON từ Goong REST (axios — axios ném lỗi khi status >= 400, giữ ngữ nghĩa cũ của bent). */
+    async _get(path) {
+        const res = await axios.get(this.baseURL + path, { timeout: 15000 });
+        return res.data;
     }
 
     /**
@@ -13,25 +21,25 @@ class DirectionsService {
      * @returns {Array} matrix[i][j] = distance in meters from point i to point j
      */
     async getDistanceMatrix(points) {
-        let origins = points.map(p => `${p.lat},${p.lng}`).join('|');
-        let destinations = origins; // same set
+        const origins = points.map(p => `${p.lat},${p.lng}`).join('|');
+        const destinations = origins; // same set
 
-        let qs = querystring.stringify({
+        const qs = querystring.stringify({
             origins: origins,
             destinations: destinations,
             vehicle: 'car',
             api_key: this.apiKey
         });
 
-        let result = await this._get('DistanceMatrix?' + qs);
+        const result = await this._get('DistanceMatrix?' + qs);
         if (result.status !== 'OK') {
             throw new Error('Distance Matrix API error: ' + (result.status || 'unknown'));
         }
 
         // Parse matrix: rows[i].elements[j].distance.value
-        let matrix = [];
-        for (let row of result.rows) {
-            let distances = row.elements.map(el => {
+        const matrix = [];
+        for (const row of result.rows) {
+            const distances = row.elements.map(el => {
                 return el.status === 'OK' ? el.distance.value : Infinity;
             });
             matrix.push(distances);
@@ -47,16 +55,16 @@ class DirectionsService {
      * @returns {Array} ordered indices of waypoints (excluding origin)
      */
     nearestNeighborOrder(matrix, originIdx, waypointIndices) {
-        let visited = new Set();
-        let order = [];
+        const visited = new Set();
+        const order = [];
         let current = originIdx;
 
         while (order.length < waypointIndices.length) {
             let bestDist = Infinity;
             let bestIdx = -1;
-            for (let idx of waypointIndices) {
+            for (const idx of waypointIndices) {
                 if (visited.has(idx)) continue;
-                let dist = matrix[current][idx];
+                const dist = matrix[current][idx];
                 if (dist < bestDist) {
                     bestDist = dist;
                     bestIdx = idx;
@@ -78,21 +86,21 @@ class DirectionsService {
      */
     async getOptimizedRoute(origin, waypoints) {
         // Build all points: [origin, ...waypoints]
-        let allPoints = [origin, ...waypoints];
+        const allPoints = [origin, ...waypoints];
 
         // Step 1: Get distance matrix
-        let matrix = await this.getDistanceMatrix(allPoints);
+        const matrix = await this.getDistanceMatrix(allPoints);
 
         // Step 2: Nearest-neighbor optimization (origin = index 0)
-        let waypointIndices = waypoints.map((_, i) => i + 1); // indices 1..n
-        let optimizedIndices = this.nearestNeighborOrder(matrix, 0, waypointIndices);
+        const waypointIndices = waypoints.map((_, i) => i + 1); // indices 1..n
+        const optimizedIndices = this.nearestNeighborOrder(matrix, 0, waypointIndices);
 
         // waypoint_order: map back to original waypoint indices (0-based)
-        let waypoint_order = optimizedIndices.map(idx => idx - 1);
+        const waypoint_order = optimizedIndices.map(idx => idx - 1);
 
         // Step 3: Get actual route via Directions API in optimized order
-        let orderedPoints = optimizedIndices.map(idx => allPoints[idx]);
-        let routeResult = await this.getDirections(origin, orderedPoints);
+        const orderedPoints = optimizedIndices.map(idx => allPoints[idx]);
+        const routeResult = await this.getDirections(origin, orderedPoints);
 
         return {
             waypoint_order: waypoint_order,
@@ -111,22 +119,22 @@ class DirectionsService {
      */
     async getDirections(origin, orderedWaypoints) {
         // Goong Directions: origin → destination (semicolon-separated for multiple stops)
-        let originStr = `${origin.lat},${origin.lng}`;
-        let destinationStr = orderedWaypoints.map(p => `${p.lat},${p.lng}`).join(';');
+        const originStr = `${origin.lat},${origin.lng}`;
+        const destinationStr = orderedWaypoints.map(p => `${p.lat},${p.lng}`).join(';');
 
-        let qs = querystring.stringify({
+        const qs = querystring.stringify({
             origin: originStr,
             destination: destinationStr,
             vehicle: 'car',
             api_key: this.apiKey
         });
 
-        let result = await this._get('Direction?' + qs);
+        const result = await this._get('Direction?' + qs);
         if (result.status !== 'OK' || !result.routes || !result.routes.length) {
             throw new Error('Directions API error: ' + (result.status || 'no routes'));
         }
 
-        let route = result.routes[0];
+        const route = result.routes[0];
         return {
             overview_polyline: route.overview_polyline ? route.overview_polyline.points : '',
             legs: route.legs.map(leg => ({
