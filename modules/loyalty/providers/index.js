@@ -1,12 +1,14 @@
 const registry = {
-    condition: {},
-    reward:    {},
-    trigger:   {},
+    condition:       {},
+    reward:          {},
+    trigger:         {},
+    spend_condition: {},
 };
 const meta = {
-    condition: {},
-    reward:    {},
-    trigger:   {},
+    condition:       {},
+    reward:          {},
+    trigger:         {},
+    spend_condition: {},
 };
 
 function register(kind, name, Class, info) {
@@ -65,6 +67,16 @@ register('reward', 'run_program',        require('./rewards/run_program'),
     { label: 'Chạy chương trình khác',   view: 'reward_run_program' });
 register('reward', 'combo_value_points', require('./rewards/combo_value_points'),
     { label: 'Theo giá trị hàng combo',  view: 'reward_combo_value' });
+
+// Spend (tiêu điểm) eligibility conditions — tái dùng customer_group/member_tier
+register('spend_condition', 'customer_group', require('./conditions/customer_group'),
+    { label: 'Thuộc nhóm khách hàng', view: 'cond_customer_group' });
+register('spend_condition', 'member_tier',    require('./conditions/member_tier'),
+    { label: 'Hạng thành viên',       view: 'cond_member_tier' });
+register('spend_condition', 'max_redemptions', require('./spend/max_redemptions'),
+    { label: 'Giới hạn số lần đổi',   view: 'spend_max_redemptions' });
+register('spend_condition', 'points_range',    require('./spend/points_range'),
+    { label: 'Giới hạn điểm/lần (min/max)', view: 'spend_points_range' });
 
 module.exports = {
     register,

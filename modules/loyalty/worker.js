@@ -1,6 +1,7 @@
 const { TRIGGERS, REASONS } = require('./models/const');
 const engine = require('./lib/engine');
 const ledger = require('./lib/ledger');
+const order_payment = require('./lib/order_payment');
 
 async function resolve_default_status(db) {
     try {
@@ -311,6 +312,11 @@ const root = {
         db.on('sale.order:update', (data) => {
             on_sale_order_update(db, data).catch(err => {
                 db.app.logger.error({ err: err.message, stack: err.stack }, 'loyalty worker crashed');
+            });
+            // tự hoàn điểm trừ-vào-đơn khi đơn bị hủy / dòng LYTTT001 bị xóa/sửa
+            order_payment.reconcile_order(db, data.id).catch(err => {
+                db.app.logger.error({ err: err.message, stack: err.stack, id: data.id },
+                    'loyalty order-payment reconcile crashed');
             });
         });
         db.on('sale.order.return:update', (data) => {

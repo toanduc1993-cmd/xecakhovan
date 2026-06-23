@@ -25,9 +25,11 @@ block subheader
           i.fa.fa-file-upload
         button.btn.btn-secondary(@click="dlreceivable_show")
           | Thu/Chi khác
+        button.btn.btn-warning(@click="dldeduct_show", v-if="can_deduct_points", title="Trừ điểm giảm thanh toán")
+          | Trừ điểm
 
         button.btn.btn-primary(@click="dlpay_show")
-          | Thanh toán 
+          | Thanh toán
 
         print-dialog(title="In đơn hàng", 
           model="sale.order", recordid=record, :category="print_category")
@@ -434,6 +436,7 @@ block main
   include ./dl-history
   include ./dl-split
   include ./dl-receivable
+  include ./dl-deduct-points
   include ./dl-pending
   include ./dl-payment
   dl-cancel-request(:order_id="model.id", ref="dl_cancel_request")
@@ -727,6 +730,13 @@ block script
           form: {category: '', amount: 0, reason: ''},
           categories: !{JSON.stringify(receivable_categories)}
         },
+        dldeduct: {
+          loading: false,
+          balances: [],
+          applied: [],
+          point_type: null,
+          points: 0,
+        },
         dlpayment: {amount: 0, notes: '', title: 'Thanh toán'},
         sale_price: {},
         dlpending: {rows: [], instocks: []},
@@ -758,6 +768,11 @@ block script
             start += '.' + this.model.owner;
           }
           return start;
+        },
+        can_deduct_points(){
+          return !!this.model.id
+            && [20, 30].includes(Number(this.model.status))
+            && !(Number(this.model.received) > 0);
         },
         total_discount(){
           return $fn.round(this.model.lines.reduce((prev, curr) => { return prev + curr.discount}, 0), 2);
@@ -997,6 +1012,85 @@ block script
             this.dlreceivable.form.amount = 0;
             this.dlreceivable.form.reason = '';
           }
+        },
+        dldeduct_show(){
+          if (!this.model.id){ toastr.warning('Vui lòng lưu đơn trước'); return; }
+          this.dldeduct.point_type = null;
+          this.dldeduct.points = 0;
+          this.dldeduct_load();
+          $('#dl_deduct_points').modal('show');
+        },
+        dldeduct_load(){
+          var vm = this;
+          this.dldeduct.loading = true;
+          var balP = this.execute('loyalty.redemption', 'customer_balances',
+            [{owner: this.model.owner, customer: this.model.customer}]);
+          var appP = this.execute('loyalty.redemption', 'order_payments',
+            [{order_id: this.model.id}]);
+          Promise.all([balP, appP]).then(function(res){
+            vm.dldeduct.balances = (res[0].body.result) || [];
+            vm.dldeduct.applied = (res[1].body.result) || [];
+            if (vm.dldeduct.balances.length && !vm.dldeduct.point_type){
+              vm.dldeduct.point_type = vm.dldeduct.balances[0].point_type;
+            }
+            vm.dldeduct.loading = false;
+          }).catch(function(body){
+            vm.dldeduct.loading = false;
+            toastr.error((body.body && body.body.message) || 'Lỗi tải số dư điểm');
+          });
+        },
+        dldeduct_selected(){
+          var vm = this;
+          return this.dldeduct.balances.find(function(b){ return b.point_type == vm.dldeduct.point_type; });
+        },
+        dldeduct_money(){
+          var b = this.dldeduct_selected();
+          if (!b) return 0;
+          return (Number(this.dldeduct.points) || 0) * Number(b.value_per_point);
+        },
+        dldeduct_apply(){
+          if (this.busy) return;
+          var b = this.dldeduct_selected();
+          var points = parseInt(this.dldeduct.points);
+          if (!b){ toastr.warning('Chọn loại điểm'); return; }
+          if (!(points > 0)){ toastr.warning('Nhập số điểm hợp lệ'); return; }
+          if (points > Number(b.available)){ toastr.warning('Số điểm vượt quá số dư'); return; }
+          if (this.dldeduct_money() > Number(this.model.total_receivable)){
+            toastr.warning('Số tiền trừ vượt quá tổng đơn'); return;
+          }
+          var vm = this;
+          this.busy = true;
+          this.execute('loyalty.redemption', 'apply_order_payment',
+            [{order_id: this.model.id, point_type: this.dldeduct.point_type, points: points}]).then(function(res){
+            vm.busy = false;
+            if (res.body.ok){
+              toastr.success('Đã trừ ' + points + ' điểm (giảm ' + $fn.format.money(res.body.result.money) + ')');
+              $('#dl_deduct_points').modal('hide');
+              vm._read();
+            }else{
+              toastr.error(res.body.message || 'Lỗi trừ điểm');
+            }
+          }).catch(function(body){
+            vm.busy = false;
+            toastr.error((body.body && body.body.message) || 'Lỗi trừ điểm');
+          });
+        },
+        dldeduct_refund(item){
+          if (this.busy) return;
+          var vm = this;
+          Swal.fire({title: 'Hoàn ' + item.points + ' điểm?', type: 'warning', showCancelButton: true})
+            .then(function(r){
+              if (!r.value) return;
+              vm.busy = true;
+              vm.execute('loyalty.redemption', 'refund_order_payment', [{redemption_id: item.id}]).then(function(res){
+                vm.busy = false;
+                if (res.body.ok){ toastr.success('Đã hoàn điểm'); vm.dldeduct_load(); vm._read(); }
+                else { toastr.error(res.body.message || 'Lỗi hoàn điểm'); }
+              }).catch(function(body){
+                vm.busy = false;
+                toastr.error((body.body && body.body.message) || 'Lỗi hoàn điểm');
+              });
+            });
         },
         dlsplit_show(order){
           if (!order){

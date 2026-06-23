@@ -11,11 +11,13 @@ const CONDITIONS_LOGIC = {
 };
 
 const REASONS = {
-    PROGRAM_AWARD:  'program_award',
-    MANUAL_ADJUST:  'manual_adjust',
-    REDEEM:         'redeem',
-    RETURN_DEDUCT:  'return_deduct',
-    EXPIRY_DEDUCT:  'expiry_deduct',
+    PROGRAM_AWARD:        'program_award',
+    MANUAL_ADJUST:        'manual_adjust',
+    REDEEM:               'redeem',
+    RETURN_DEDUCT:        'return_deduct',
+    EXPIRY_DEDUCT:        'expiry_deduct',
+    ORDER_PAYMENT:        'order_payment',
+    ORDER_PAYMENT_REFUND: 'order_payment_refund',
 };
 
 module.exports = {

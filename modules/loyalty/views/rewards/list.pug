@@ -1,0 +1,131 @@
+extends /layout
+block vars
+  - var title = 'Bảng quy đổi quà'
+  - var modelId = 'loyalty.reward.item'
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      button.btn.btn-label-success.btn-bold(@click="open_form(null)") Thêm quà
+      search-box(model=modelId, v-model="domains", :search-fields="['notes']", ref="searchbox")
+
+block main
+  datasource(model=modelId, ref="datasource", :domains="domains", :options="options")
+    template(v-slot:default="data")
+      .kt-portlet
+        .kt-portlet__body.kt-portlet__body--fit
+          table.table.table-striped.table-hover
+            thead.my-datatable__head
+              tr.heading
+                th Loại điểm
+                th.text-right Điểm đổi
+                th Mã hàng
+                th Tên hàng
+                th ĐVT
+                th.text-right Số lượng
+                th.text-right Giá trị quà
+                th Chủ hàng
+                th Active
+                th
+            tbody
+              tr(v-for="item in data.items")
+                td {{item.point_type_name}}
+                td.text-right {{item.point_cost | number}}
+                td {{item.product_code}}
+                td {{item.product_name}}
+                td {{item.unit_name}}
+                td.text-right {{item.quantity | number}}
+                td.text-right {{gift_value(item) | number}}
+                td {{item.owner_name}}
+                td {{item.active ? '✓' : ''}}
+                td
+                  button.btn.btn-sm.btn-primary(@click="open_form(item)") Sửa
+                  button.btn.btn-sm.btn-danger.ml-1(@click="remove(item)") Xóa
+
+  el-dialog(:visible.sync="dialog.open", :title="dialog.title", width="560px")
+    .form-group
+      label Chủ hàng
+      model-select(model="wh.storer", v-model="dialog.form.owner", label="name", default="only")
+    .form-group
+      label Loại điểm
+      model-select(model="loyalty.point.type", v-model="dialog.form.point_type", label="name")
+    .form-group
+      label Sản phẩm làm quà
+      model-search(model="product", v-model="dialog.form.product", label="display_name", @change="on_product_change")
+    .row
+      .col-md-6.form-group
+        label Đơn vị tính
+        model-select(model="product", :domains="dialog.form.product", method="get_units", label="name", v-model="dialog.form.unit")
+      .col-md-6.form-group
+        label Số lượng
+        input.form-control(type="number", v-model.number="dialog.form.quantity")
+    .form-group
+      label Số điểm cần đổi
+      input.form-control(type="number", v-model.number="dialog.form.point_cost")
+    .form-group
+      label Ghi chú
+      input.form-control(v-model="dialog.form.notes")
+    .form-group
+      label.kt-checkbox.kt-checkbox--brand
+        input(type="checkbox", v-model="dialog.form.active")
+        | Hoạt động
+        span
+    div(slot="footer")
+      button.btn.btn-secondary(@click="dialog.open = false") Hủy
+      button.btn.btn-primary.ml-2(@click="save") Lưu
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  include /components/searchBox
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script(src="/themes/metronic/vendors/custom/vue/common.js")
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        modelId: '#{modelId}',
+        domains: [],
+        options: {
+          includes: ['owner', 'point_type', 'product', 'unit'],
+          fields: ['*', 'owner.name', 'point_type.name', 'point_type.value_per_point',
+            'product.name', 'product.code', 'unit.name'],
+          orderBy: 'point_cost ASC',
+        },
+        dialog: {open: false, title: '', form: {active: true, quantity: 1}},
+      },
+      methods: {
+        gift_value(item){
+          return (Number(item.point_cost) || 0) * (Number(item.point_type_value_per_point) || 0);
+        },
+        on_product_change(){
+          // đổi sản phẩm → reset đơn vị để chọn lại theo SP mới
+          this.dialog.form.unit = null;
+        },
+        open_form(item){
+          this.dialog.form = item
+            ? {id: item.id, owner: item.owner, point_type: item.point_type, product: item.product,
+               unit: item.unit, quantity: Number(item.quantity), point_cost: Number(item.point_cost),
+               notes: item.notes, active: item.active}
+            : {active: true, quantity: 1};
+          this.dialog.title = item ? 'Sửa quà đổi' : 'Thêm quà đổi';
+          this.dialog.open = true;
+        },
+        save(){
+          var vm = this;
+          $fn.model.write(this.modelId, this.dialog.form).then(() => {
+            toastr.success('Đã lưu');
+            vm.dialog.open = false;
+            vm.$refs.datasource.read();
+          }).catch(body => {
+            toastr.error((body.responseJSON && body.responseJSON.message) || 'Lỗi');
+          });
+        },
+        remove(item){
+          if (!confirm('Xóa quà này?')) return;
+          var vm = this;
+          this.$http.post('#{url("common-model-delete")}', {model: vm.modelId, ids: [item.id]})
+            .then(() => { toastr.success('Đã xóa'); vm.$refs.datasource.read(); });
+        }
+      }
+    });

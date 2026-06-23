@@ -7,6 +7,10 @@ const arr = {
     MEMBER_VIEW:    { text: "Xem thành viên",              id: "loyalty_member_view" },
     ADJUST:         { text: "Điều chỉnh điểm thủ công",    id: "loyalty_adjust" },
     ALL_STORER:     { text: "Xem toàn bộ chủ hàng",        id: "loyalty_all_storer" },
+    REWARD_MANAGE:  { text: "Quản lý bảng quy đổi quà",    id: "loyalty_rewards" },
+    SPEND_POLICY:   { text: "Quản lý chính sách tiêu điểm", id: "loyalty_spend_policies" },
+    REDEEM:         { text: "Đổi quà",                     id: "loyalty_redeem" },
+    ORDER_PAYMENT:  { text: "Trừ điểm vào đơn hàng",       id: "loyalty_order_payment" },
 };
 
 module.exports = arr;
