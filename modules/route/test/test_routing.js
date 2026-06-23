@@ -382,6 +382,22 @@ describe('Guide 23 (bám đường) · rt.route.route_directions (Goong proxy)',
         assert.equal(r.ok, true);
         assert.deepEqual(r.skipped, ['KH99']);
     });
+    it('optimize=true: sắp lại thứ tự ghé (matrix + 2-opt), KHÔNG ghi sequence, trả order', async () => {
+        const { m, calls } = makeDir({ lp: [pt(1, 1, 0, 0), pt(2, 2, 0, 2), pt(3, 3, 0, 1)] });
+        // ma trận: điểm giữa (line 3) là index 2 → thứ tự tối ưu 0,2,1 → line ids [1,3,2]
+        m._distance_matrix = async () => ([[0, 2, 1], [2, 0, 1], [1, 1, 0]]);
+        const r = await m.route_directions({ route: 9, optimize: true });
+        assert.equal(r.ok, true);
+        assert.equal(r.optimized, true);
+        assert.deepEqual(r.order, [1, 3, 2]); // đổi thứ tự, KHÔNG đụng DB (chỉ trả về)
+        assert.equal(calls.dir, 1);
+    });
+    it('không optimize: order theo seq + optimized=false', async () => {
+        const { m } = makeDir({ lp: [pt(1, 1, 38.5, -120.2), pt(2, 2, 43.2, -126.4)] });
+        const r = await m.route_directions({ route: 9 });
+        assert.equal(r.optimized, false);
+        assert.deepEqual(r.order, [1, 2]);
+    });
     it('thiếu tuyến → lỗi', async () => {
         const { m } = makeDir({});
         await assert.rejects(() => m.route_directions({}), /Thiếu tuyến/);

@@ -203,12 +203,12 @@ block main
                             th Mã / Tên
                             th SĐT
                         tbody
-                          tr.cursor-pointer(v-for="c in panel.customers", :key="c.line_id", @click="focusPoint(c)", :class="{'kt-bg-light': !hasCoord(c)}")
-                            td.text-center {{c.seq == null ? '—' : c.seq}}
+                          tr.cursor-pointer(v-for="item in mapList", :key="item.c.line_id", @click="focusPoint(item.c)", :class="{'kt-bg-light': !item.coord}")
+                            td.text-center {{item.pos == null ? '—' : item.pos}}
                             td
-                              | {{c.code}} — {{c.name}}
-                              span.kt-font-danger(v-if="!hasCoord(c)", style="font-size:11px;")  (chưa có toạ độ)
-                            td {{c.contact_number}}
+                              | {{item.c.code}} — {{item.c.name}}
+                              span.kt-font-danger(v-if="!item.coord", style="font-size:11px;")  (chưa có toạ độ)
+                            td {{item.c.contact_number}}
                     .col-md-8
                       .mb-2(v-if="mapInfo.mode==='road'", style="font-size:13px;")
                         span.kt-badge.kt-badge--inline.kt-badge--success.mr-2 Bám đường
@@ -217,6 +217,13 @@ block main
                         span.kt-badge.kt-badge--inline.kt-badge--warning.mr-2 Nối thẳng
                         span.kt-font-muted (đường nối thẳng, chưa bám đường{{mapInfo.note ? ' — ' + mapInfo.note : ''}})
                         .kt-font-danger(v-if="isManager && mapInfo.detail", style="font-size:11px;") Chi tiết lỗi Goong: {{mapInfo.detail}}
+                      //- Xem trước / lưu thứ tự ghé tối ưu (không tự động — bấm mới chạy)
+                      .mb-2(v-if="mapInfo.mode==='road'")
+                        button.btn.btn-sm.btn-label-brand(v-if="!optOrder", @click="previewOptimize", :disabled="optBusy") {{optBusy ? 'Đang tính…' : 'Xem thứ tự tối ưu'}}
+                        template(v-else)
+                          span.kt-badge.kt-badge--inline.kt-badge--primary.mr-2 Đang xem thứ tự tối ưu (chưa lưu)
+                          button.btn.btn-sm.btn-label-success.mr-2(v-if="isManager", @click="saveOptimize", :disabled="optBusy") Lưu thứ tự này
+                          button.btn.btn-sm.btn-clean(@click="revertOrder", :disabled="optBusy") Quay lại thứ tự hiện tại
                       #route_map(style="width:100%;height:380px;border-radius:4px;")
                       .kt-font-muted.mt-2(v-if="noCoordCount", style="font-size:12px;") {{noCoordCount}} điểm bán chưa có toạ độ — không vẽ trên lộ trình.
                 //- ===== Lịch sử KH =====
@@ -275,6 +282,7 @@ block script
         isManager: #{is_manager ? 'true' : 'false'},
         panel: null, tab: 'general', map: null, markers: [],
         mapInfo: { mode: '', distance_m: 0, duration_s: 0, note: '' },
+        optOrder: null, optBusy: false,
         hist: { from: '', to: '', q: '', rows: [], loading: false, loaded: false }
       },
       computed: {
@@ -288,6 +296,21 @@ block script
           if (this.hist.to) p += '&to=' + this.hist.to;
           if (this.hist.q) p += '&q=' + encodeURIComponent(this.hist.q);
           return '#{url("rt-route-history-export")}?' + p;
+        },
+        mapList: function(){
+          if (!this.panel) return [];
+          var vm = this;
+          var withCoord = this.panel.customers.filter(function(c){ return vm.hasCoord(c); });
+          var noCoord = this.panel.customers.filter(function(c){ return !vm.hasCoord(c); });
+          var ordered = withCoord;
+          if (this.optOrder && this.optOrder.length){
+            var byLine = {};
+            withCoord.forEach(function(c){ byLine[c.line_id] = c; });
+            ordered = this.optOrder.map(function(id){ return byLine[id]; }).filter(Boolean);
+          }
+          var rows = ordered.map(function(c, i){ return { c: c, pos: i + 1, coord: true }; });
+          noCoord.forEach(function(c){ rows.push({ c: c, pos: null, coord: false }); });
+          return rows;
         }
       },
       methods: {
@@ -347,6 +370,7 @@ block script
             vm.tab = 'general';
             vm.hist = { from: '', to: '', q: '', rows: [], loading: false, loaded: false };
             vm.mapInfo = { mode: '', distance_m: 0, duration_s: 0, note: '' };
+            vm.optOrder = null; vm.optBusy = false;
             $('#detail_modal').modal('show');
           }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải chi tiết tuyến'); });
         },
@@ -357,12 +381,31 @@ block script
           if (t === 'map') this.$nextTick(function(){ vm.loadDirections(); });
           if (t === 'history' && !this.hist.loaded) this.loadHistory();
         },
-        loadDirections: function(){
+        loadDirections: function(optimize){
           if (!this.mapKey || !this.panel) return;
+          var vm = this; this.optBusy = true;
+          this.$http.post('#{url("common-model-execute")}', { model: 'rt.route', method: 'route_directions', args: [{ route: this.panel.route.id, optimize: !!optimize }] }).then(function(res){
+            vm.optBusy = false;
+            var d = (res.body && res.body.result) || { ok: false, reason: 'api_error' };
+            vm.optOrder = (optimize && d.ok && d.order) ? d.order : null;
+            vm.drawRouteMap(d);
+          }, function(){ vm.optBusy = false; vm.optOrder = null; vm.drawRouteMap({ ok: false, reason: 'api_error' }); });
+        },
+        previewOptimize: function(){ this.loadDirections(true); },
+        revertOrder: function(){ this.loadDirections(false); },
+        saveOptimize: function(){
           var vm = this;
-          this.$http.post('#{url("common-model-execute")}', { model: 'rt.route', method: 'route_directions', args: [{ route: this.panel.route.id }] }).then(function(res){
-            vm.drawRouteMap((res.body && res.body.result) || { ok: false, reason: 'api_error' });
-          }, function(){ vm.drawRouteMap({ ok: false, reason: 'api_error' }); });
+          if (!confirm('Lưu thứ tự ghé tối ưu này cho tuyến? Cột "Thứ tự VT" sẽ được cập nhật.')) return;
+          this.optBusy = true;
+          this.$http.post('#{url("common-model-execute")}', { model: 'rt.route', method: 'optimize', args: [{ route: this.panel.route.id }] }).then(function(){
+            toastr.success('Đã lưu thứ tự tối ưu');
+            // Tải lại panel (route_points) để lấy seq mới rồi vẽ lại theo thứ tự hiện tại.
+            vm.$http.post('#{url("common-model-execute")}', { model: 'rt.route', method: 'route_points', args: [{ route: vm.panel.route.id }] }).then(function(r2){
+              vm.panel = (r2.body && r2.body.result) || vm.panel;
+              vm.optOrder = null; vm.optBusy = false;
+              vm.$nextTick(function(){ vm.loadDirections(false); });
+            }, function(){ vm.optBusy = false; vm.optOrder = null; });
+          }, function(res){ vm.optBusy = false; toastr.error((res.body && res.body.message) || 'Lưu thất bại'); });
         },
         editFromPanel: function(){
           var id = this.panel && this.panel.route.id;
@@ -385,7 +428,8 @@ block script
         drawRouteMap: function(dir){
           if (!this.mapKey || !this.panel) return;
           dir = dir || { ok: false };
-          var pts = this.panel.customers.filter(this.hasCoord); // theo seq — để đặt pin đánh số
+          // Pin đánh số theo THỨ TỰ ĐANG XEM (optimized preview nếu có, ngược lại seq) — đồng bộ mapList.
+          var pts = this.mapList.filter(function(x){ return x.coord; }).map(function(x){ return x.c; });
           var el = document.getElementById('route_map');
           if (!el || !pts.length) { this.mapInfo = { mode: '', distance_m: 0, duration_s: 0, note: '' }; return; }
           // Đường vẽ: bám đường (coords BE trả) nếu ok; ngược lại nối thẳng theo seq (fallback).

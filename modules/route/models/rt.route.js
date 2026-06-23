@@ -358,11 +358,13 @@ class RtRoute extends Model {
         const MAX_WAYPOINTS = 25; // ngưỡng an toàn Directions (origin + waypoints)
         if (usable.length > MAX_WAYPOINTS) return { ok: false, reason: 'too_many', coords: [], skipped };
 
-        // Cache theo nội dung tuyến (line id + seq + có toạ độ). Đổi seq/thêm/bớt/điền toạ độ → miss.
-        const cacheKey = lp.map((x) => `${x.line.id}-${x.line.sequence}-${(x.lat != null && x.lng != null) ? 1 : 0}`).join(',');
+        // optimize=true → XEM TRƯỚC thứ tự ghé ngắn nhất (KHÔNG ghi sequence). Cache tách theo cờ.
+        const optimize = !!arg.optimize;
+        // Cache theo nội dung tuyến (line id + seq + có toạ độ) + cờ optimize. Đổi seq/thêm/bớt/toạ độ → miss.
+        const cacheKey = (optimize ? 'opt:' : '') + lp.map((x) => `${x.line.id}-${x.line.sequence}-${(x.lat != null && x.lng != null) ? 1 : 0}`).join(',');
         const cache = this.db._rt_directions_cache || (this.db._rt_directions_cache = new Map());
         if (!arg.refresh) {
-            const hit = cache.get(routeId);
+            const hit = cache.get(`${routeId}:${optimize ? 'opt' : 'cur'}`);
             if (hit && hit.key === cacheKey) return hit.payload;
         }
 
@@ -373,9 +375,16 @@ class RtRoute extends Model {
         if (enabled !== 'true' || !apiKey || apiKey === '-') return { ok: false, reason: 'disabled', coords: [], skipped };
 
         try {
+            // Thứ tự ghé: mặc định theo seq; optimize → Goong matrix + nearest-neighbor + 2-opt (KHÔNG lưu).
+            let ordered = usable;
+            if (optimize && usable.length >= 2) {
+                const matrix = await this._distance_matrix(usable.map((x) => ({ lat: x.lat, lng: x.lng })));
+                const { order } = optimizeOrder(matrix, usable.length);
+                ordered = order.map((i) => usable[i]);
+            }
             const ds = this._directions_service(apiKey);
-            const origin = { lat: usable[0].lat, lng: usable[0].lng };
-            const waypoints = usable.slice(1).map((x) => ({ lat: x.lat, lng: x.lng }));
+            const origin = { lat: ordered[0].lat, lng: ordered[0].lng };
+            const waypoints = ordered.slice(1).map((x) => ({ lat: x.lat, lng: x.lng }));
             const dir = await ds.getDirections(origin, waypoints);
             const coords = decodePolyline(dir.overview_polyline || '', 5);
             if (!coords.length) return { ok: false, reason: 'api_error', detail: 'Goong không trả lộ trình (overview_polyline rỗng)', coords: [], skipped };
@@ -385,8 +394,10 @@ class RtRoute extends Model {
                 total_distance_m: dir.total_distance || 0,
                 total_duration_s: dir.total_duration || 0,
                 skipped,
+                optimized: optimize,
+                order: ordered.map((x) => x.line.id), // thứ tự line (đánh số lại pin phía client)
             };
-            cache.set(routeId, { key: cacheKey, payload });
+            cache.set(`${routeId}:${optimize ? 'opt' : 'cur'}`, { key: cacheKey, payload });
             return payload;
         } catch (e) {
             if (this.log) this.log.warn({ err: e.message, routeId }, 'rt.route.route_directions Goong lỗi');
