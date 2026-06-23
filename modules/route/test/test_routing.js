@@ -2,6 +2,7 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 
 const { optimizeOrder, routeDistance, twoOpt } = require('../lib/tsp');
+const { buildRoutePointHistory } = require('../lib/route_history');
 const RtRoute = require('../models/rt.route');
 const RtOffroute = require('../models/rt.offroute');
 const RtDraft = require('../models/rt.customer.draft');
@@ -187,5 +188,102 @@ describe('E-BE-8 · rt.customer.draft.approve', () => {
         assert.equal(custWrites[0].id, 115);
         assert.equal(custWrites[0].contact_number, '0999');
         assert.equal(m._written[0].created_customer, 115);
+    });
+});
+
+describe('Guide 23 · rt.route.route_points (panel tuyến — tab Khách hàng/Bản đồ)', () => {
+    function makeRoute(models = {}) { const m = new RtRoute(baseDb(models)); m.context = { user: { id: 7 } }; return m; }
+    it('gộp line + customer + ext + nhóm + tần suất tuần W1-W4 + lat/lng', async () => {
+        const m = makeRoute({
+            'rt.route.line': { search: async () => [
+                { id: 11, route: 9, customer: 100, sequence: 2, freq: 'F2', weekdays: [4], active: true },
+                { id: 12, route: 9, customer: 101, sequence: 1, freq: 'F4', weekdays: [2], active: true },
+            ] },
+            'wh.customer': { search: async () => [
+                { id: 100, code: 'KH100', name: 'A', contact_number: '09', email: 'a@x', address_raw: 'HN', address_lat: 21.0, address_lng: 105.8 },
+                { id: 101, code: 'KH101', name: 'B', contact_number: '08', email: '', lat: 20.5, lng: 106.1 },
+            ] },
+            'rt.customer.ext': { search: async () => [{ customer: 100, customer_type: 'PP', area: 'CG', status: 'active' }] },
+            'sale.customer.group.member': { search: async () => [{ customer: 100, customer_group_name: 'Rượu' }] },
+            'rt.route.assignment': { search: async () => [] },
+        });
+        m.first = async () => ({ id: 9, code: 'R9', name: 'Tuyến 9', area: 'HN', region: 'MB', unlimited: false, visit_weekdays: [5], start_date: '2026-01-01', active: true });
+        const r = await m.route_points({ route: 9 });
+        assert.equal(r.route.code, 'R9');
+        assert.equal(r.route.region, 'MB');
+        assert.equal(r.route.point_count, 2);
+        const byCode = Object.fromEntries(r.customers.map((c) => [c.code, c]));
+        assert.deepEqual(byCode.KH100.weeks, [true, false, true, false]); // F2
+        assert.deepEqual(byCode.KH101.weeks, [true, true, true, true]);   // F4
+        assert.equal(byCode.KH100.customer_type, 'PP');
+        assert.equal(byCode.KH100.group, 'Rượu');
+        assert.equal(byCode.KH100.lat, 21.0);   // từ address_lat
+        assert.equal(byCode.KH101.lat, 20.5);   // từ customer.lat
+        assert.equal(byCode.KH100.seq, 2);
+    });
+    it('thiếu tuyến → lỗi', async () => {
+        const m = makeRoute({});
+        await assert.rejects(() => m.route_points({}), /Thiếu tuyến/);
+    });
+});
+
+describe('Guide 23 · lib/route_history.buildRoutePointHistory', () => {
+    const custById = { 100: { code: 'KH100', name: 'A' }, 101: { code: 'KH101', name: 'B' } };
+    it('Thêm từ log tạo (info.route), Xóa từ log delete (parse domains) + map KH; loại tuyến khác', () => {
+        const logs = [
+            { action: 'tạo mới', category: 'rt.route.line', objectid: 11, info: { route: 9, customer: 100 }, created_at: '2026-06-01T01:00:00Z', username: 'asm' },
+            { action: 'tạo mới', category: 'rt.route.line', objectid: 12, info: { route: 9, customer: 101 }, created_at: '2026-06-02T01:00:00Z', username: 'asm' },
+            { action: 'tạo mới', category: 'rt.route.line', objectid: 13, info: { route: 7, customer: 999 }, created_at: '2026-06-02T02:00:00Z', username: 'x' },
+            { action: 'xóa', category: 'rt.route.line.delete', objectid: 0, info: { domains: [['id', 'IN', [11]]] }, created_at: '2026-06-03T03:00:00Z', username: 'mgr' },
+        ];
+        const rows = buildRoutePointHistory(logs, { routeId: 9, custById });
+        assert.equal(rows.length, 3); // 2 thêm + 1 xóa (loại tuyến 7)
+        assert.equal(rows[0].hanh_dong, 'Xóa');   // mới nhất trước
+        assert.equal(rows[0].ma_kh, 'KH100');
+        assert.equal(rows[0].nguoi, 'mgr');
+        assert.equal(rows[2].hanh_dong, 'Thêm');
+        assert.equal(rows[2].ma_kh, 'KH100');
+        assert.equal(rows[0]['#'], 1);
+    });
+    it('lọc q theo mã/tên', () => {
+        const logs = [
+            { action: 'tạo mới', category: 'rt.route.line', objectid: 11, info: { route: 9, customer: 100 }, created_at: '2026-06-01T01:00:00Z', username: 'a' },
+            { action: 'tạo mới', category: 'rt.route.line', objectid: 12, info: { route: 9, customer: 101 }, created_at: '2026-06-02T01:00:00Z', username: 'a' },
+        ];
+        const rows = buildRoutePointHistory(logs, { routeId: 9, custById, q: 'KH101' });
+        assert.equal(rows.length, 1);
+        assert.equal(rows[0].ma_kh, 'KH101');
+    });
+    it('lọc theo kỳ from/to (ngày VN GMT+7)', () => {
+        const logs = [
+            { action: 'tạo mới', category: 'rt.route.line', objectid: 11, info: { route: 9, customer: 100 }, created_at: '2026-06-01T01:00:00Z', username: 'a' },
+            { action: 'tạo mới', category: 'rt.route.line', objectid: 12, info: { route: 9, customer: 101 }, created_at: '2026-06-10T01:00:00Z', username: 'a' },
+        ];
+        const rows = buildRoutePointHistory(logs, { routeId: 9, custById, from: '2026-06-05', to: '2026-06-30' });
+        assert.equal(rows.length, 1);
+        assert.equal(rows[0].ma_kh, 'KH101');
+    });
+});
+
+describe('Guide 23 · rt.route.route_point_history (đọc sys.log)', () => {
+    function makeRoute(models = {}) { const m = new RtRoute(baseDb(models)); m.context = { user: { id: 7 } }; return m; }
+    it('đọc sys.log + map customer + trả rows (mới nhất trước)', async () => {
+        const logs = [
+            { action: 'tạo mới', category: 'rt.route.line', objectid: 11, info: { route: 9, customer: 100 }, created_at: '2026-06-01T01:00:00Z', username: 'asm' },
+            { action: 'xóa', category: 'rt.route.line.delete', objectid: 0, info: { domains: [['id', 'IN', [11]]] }, created_at: '2026-06-03T03:00:00Z', username: 'mgr' },
+        ];
+        const m = makeRoute({
+            'sys.log': { search: async () => logs },
+            'wh.customer': { search: async () => [{ id: 100, code: 'KH100', name: 'A' }] },
+        });
+        const r = await m.route_point_history({ route: 9 });
+        assert.equal(r.rows.length, 2);
+        assert.equal(r.rows[0].hanh_dong, 'Xóa');
+        assert.equal(r.rows[0].ma_kh, 'KH100');
+        assert.equal(r.rows[1].hanh_dong, 'Thêm');
+    });
+    it('thiếu tuyến → lỗi', async () => {
+        const m = makeRoute({});
+        await assert.rejects(() => m.route_point_history({}), /Thiếu tuyến/);
     });
 });

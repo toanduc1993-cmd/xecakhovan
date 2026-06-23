@@ -3,6 +3,8 @@ const { DATATYPES, Model } = core.models;
 const auth = require('../auth');
 const { optimizeOrder } = require('../lib/tsp');
 const { normalizeVisitWeekdays } = require('../lib/route_bridge');
+const { freqToWeeks } = require('../lib/freq');
+const { buildRoutePointHistory } = require('../lib/route_history');
 const required = true;
 
 /**
@@ -33,6 +35,8 @@ class RtRoute extends Model {
             copy: auth.MANAGE,
             optimize: auth.MANAGE,
             list: auth.VIEW,
+            route_points: auth.VIEW,
+            route_point_history: auth.VIEW,
         };
     }
 
@@ -241,6 +245,129 @@ class RtRoute extends Model {
             });
         }
         return { id: newRoute.id, lines: lines.length };
+    }
+
+    /* ===================== Panel chi tiết tuyến (guide 23) ===================== */
+
+    /**
+     * Tab "Thông tin chung" + "Khách hàng" + "Bản đồ" panel tuyến. Trả header tuyến (gồm trường
+     * cấp tuyến guide 22) + danh sách KH gộp rt.route.line (seq/freq/weekday) + wh.customer +
+     * rt_customer_ext + nhóm KH, kèm tần suất tuần W1–W4 (freqToWeeks) và lat/lng cho bản đồ.
+     * arg { route }.
+     */
+    async route_points(arg) {
+        arg = arg || {};
+        const routeId = parseInt(arg.route, 10);
+        if (!routeId) throw new Error('Thiếu tuyến');
+        const route = await this.first([['id', '=', routeId]]);
+        if (!route) throw new Error('Không tìm thấy tuyến');
+
+        const Line = this.db.getModel('rt.route.line');
+        const lines = await Line.search([['route', '=', routeId], ['active', '=', true]], { orderBy: 'sequence ASC', limit: 100000 });
+        const custIds = [...new Set(lines.map((l) => l.customer).filter((x) => x != null))];
+
+        const Cust = this.db.getModel('wh.customer');
+        const [salemen, custs, extById, groups] = await Promise.all([
+            this._salemen_by_route([routeId]),
+            custIds.length ? Cust.search([['id', 'IN', custIds]], {
+                includes: ['address'],
+                fields: ['*', 'address.lat', 'address.lng', 'address.line1', 'address.ward', 'address.district', 'address.province'],
+                limit: 100000,
+            }) : [],
+            this._ext_by_customer(custIds),
+            this._groups_by_customer(custIds),
+        ]);
+        const custById = {};
+        for (const c of custs) custById[c.id] = c;
+
+        const customers = lines.map((l) => {
+            const c = custById[l.customer] || {};
+            const ext = extById[l.customer] || {};
+            const lat = c.lat != null ? c.lat : (c.address_lat != null ? c.address_lat : null);
+            const lng = c.lng != null ? c.lng : (c.address_lng != null ? c.address_lng : null);
+            const addr = c.address_raw || [c.address_line1, c.address_ward, c.address_district, c.address_province].filter(Boolean).join(', ');
+            return {
+                line_id: l.id, customer: l.customer, seq: l.sequence == null ? null : l.sequence,
+                code: c.code || '', name: c.name || '', contact_number: c.contact_number || '', email: c.email || '',
+                customer_type: ext.customer_type || '', area: ext.area || '', status: ext.status || '',
+                group: groups[l.customer] || '', address: addr,
+                freq: l.freq || '', weekday: Array.isArray(l.weekdays) ? l.weekdays : [],
+                weeks: freqToWeeks(l.freq),
+                lat: lat == null ? null : Number(lat), lng: lng == null ? null : Number(lng),
+            };
+        });
+
+        return {
+            route: {
+                id: route.id, code: route.code, name: route.name, area: route.area || '',
+                region: route.region || '', unlimited: !!route.unlimited,
+                visit_weekdays: route.unlimited ? [] : (Array.isArray(route.visit_weekdays) ? route.visit_weekdays : []),
+                start_date: route.start_date || null, active: !!route.active,
+                saleman_names: (salemen[routeId] || []).join(', ') || '—',
+                point_count: customers.length,
+            },
+            customers,
+        };
+    }
+
+    /**
+     * Tab "Lịch sử KH": nhật ký THÊM/BỚT điểm bán khỏi tuyến từ sys_log (rt.route.line +
+     * rt.route.line.delete). arg { route, from?, to?, q? } → { rows: [{#,ma_kh,ten_kh,ngay,nguoi,hanh_dong}] }.
+     */
+    async route_point_history(arg) {
+        arg = arg || {};
+        const routeId = parseInt(arg.route, 10);
+        if (!routeId) throw new Error('Thiếu tuyến');
+        const Log = this.db.getModel('sys.log');
+        const logs = await Log.search(
+            [['category', 'IN', ['rt.route.line', 'rt.route.line.delete']]],
+            { orderBy: 'created_at ASC', limit: 20000 }
+        );
+        // KH ứng viên: customer ở các log TẠO line thuộc tuyến này (mọi line từng ở tuyến đều có log tạo).
+        const custIds = [...new Set(logs
+            .filter((l) => String(l.action || '').indexOf('tạo') === 0 && l.info && Number(l.info.route) === routeId && l.info.customer != null)
+            .map((l) => l.info.customer))];
+        const custById = {};
+        if (custIds.length) {
+            const custs = await this.db.getModel('wh.customer').search([['id', 'IN', custIds]], { fields: ['id', 'code', 'name'], limit: 100000 });
+            for (const c of custs) custById[c.id] = { code: c.code, name: c.name };
+        }
+        const rows = buildRoutePointHistory(logs, { routeId, custById, from: arg.from || null, to: arg.to || null, q: arg.q || null });
+        return { rows };
+    }
+
+    /** {customerId: rt_customer_ext record} cho danh sách KH của tuyến. Soft-fail. */
+    async _ext_by_customer(custIds) {
+        const out = {};
+        if (!custIds.length) return out;
+        try {
+            const Ext = this.db.getModel('rt.customer.ext');
+            const rows = await Ext.search([['customer', 'IN', custIds]], { limit: 100000 });
+            for (const r of rows) out[r.customer] = r;
+        } catch (e) {
+            if (this.log) this.log.warn({ err: e.message }, 'rt.route.route_points ext soft-fail');
+        }
+        return out;
+    }
+
+    /** {customerId: 'Nhóm A, Nhóm B'} qua sale.customer.group. Soft-fail. */
+    async _groups_by_customer(custIds) {
+        const out = {};
+        if (!custIds.length) return out;
+        try {
+            const Member = this.db.getModel('sale.customer.group.member');
+            const members = await Member.search([['customer', 'IN', custIds]], {
+                includes: ['customer_group'], fields: ['*', 'customer_group.name'], limit: 100000,
+            });
+            for (const m of members) {
+                const name = m.customer_group_name || '';
+                if (!name) continue;
+                out[m.customer] = out[m.customer] ? `${out[m.customer]}, ${name}` : name;
+            }
+        } catch (e) {
+            if (this.log) this.log.warn({ err: e.message }, 'rt.route.route_points nhóm KH soft-fail');
+        }
+        return out;
     }
 }
 

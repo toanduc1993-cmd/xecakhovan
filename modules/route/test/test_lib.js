@@ -1,7 +1,7 @@
 const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 
-const { FREQ, isValidFreq, freqPerMonth, normalizeWeekdays } = require('../lib/freq');
+const { FREQ, isValidFreq, freqPerMonth, normalizeWeekdays, freqToWeeks } = require('../lib/freq');
 const { diffMinutes, computeWorkedMinutes, computeDurationMinutes } = require('../lib/time');
 const { hasDuplicateCustomerInRoute } = require('../lib/validators');
 const { DEFAULT_SETTINGS, buildRules, parseBool, parseJson } = require('../lib/settings');
@@ -54,6 +54,14 @@ describe('E-BE-2 · lib/freq', () => {
     });
     it('weekday 0 = không giới hạn → [0]', () => {
         assert.deepEqual(normalizeWeekdays([0, 2, 4]), [0]);
+    });
+    it('freqToWeeks: F1→tuần1, F2→tuần1&3, F4/F8→cả 4, lạ→none', () => {
+        assert.deepEqual(freqToWeeks('F1'), [true, false, false, false]);
+        assert.deepEqual(freqToWeeks('F2'), [true, false, true, false]);
+        assert.deepEqual(freqToWeeks('F4'), [true, true, true, true]);
+        assert.deepEqual(freqToWeeks('F8'), [true, true, true, true]);
+        assert.deepEqual(freqToWeeks('F3'), [false, false, false, false]);
+        assert.deepEqual(freqToWeeks(''), [false, false, false, false]);
     });
 });
 
