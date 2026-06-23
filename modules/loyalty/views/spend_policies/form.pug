@@ -86,25 +86,57 @@ block main
                   i.fa.fa-plus
                   | &ensp;Thêm điều kiện
 
+            //- --- Giới hạn áp dụng (applied) ---
+            .lp-section.mt-4
+              .lp-section__head
+                span.lp-section__title Giới hạn áp dụng (trần điểm/lần)
+              .lp-section__body
+                .lp-item(v-for="(l, i) in model.limits", :key="'l'+i", @click="open_limit(i)")
+                  .lp-item__index \#{{i + 1}}
+                  .lp-item__body
+                    span.lp-item__label {{limit_label(l.limit_provider)}}
+                    span.lp-item__desc(v-if="limit_describe(l)") &nbsp;—&nbsp;{{limit_describe(l)}}
+                    span.lp-item__notes(v-if="l.notes") &nbsp;·&nbsp;{{l.notes}}
+                  button.btn.btn-sm.btn-icon.btn-danger.lp-item__del(@click.stop="del_limit(i)", title="Xóa")
+                    i.fa.fa-times
+                .lp-add-btn(@click="add_limit")
+                  i.fa.fa-plus
+                  | &ensp;Thêm giới hạn
+
   transition(name="sp-slide")
     .sp-overlay(v-if="panel.open", @click.self="panel_cancel")
       .sp-panel(v-if="panel.item")
         .sp-header
-          span Điều kiện \#{{panel.index + 1}}
+          span(v-if="panel.kind==='condition'") Điều kiện \#{{panel.index + 1}}
+          span(v-else) Giới hạn \#{{panel.index + 1}}
           button.btn.btn-sm.btn-icon.btn-light(@click="panel_cancel")
             i.fa.fa-times
         .sp-type-row
-          .form-group.mb-0
-            label.mb-1 Loại điều kiện
-            el-select(v-model="panel.item.condition_provider", filterable, style="width:100%", @change="on_panel_type_change")
-              el-option(v-for="p in conditions", :key="p.id", :value="p.id", :label="p.label")
+          template(v-if="panel.kind==='condition'")
+            .form-group.mb-0
+              label.mb-1 Loại điều kiện
+              el-select(v-model="panel.item.condition_provider", filterable, style="width:100%", @change="on_panel_type_change")
+                el-option(v-for="p in conditions", :key="p.id", :value="p.id", :label="p.label")
+          template(v-else)
+            .form-group.mb-0
+              label.mb-1 Loại giới hạn
+              el-select(v-model="panel.item.limit_provider", filterable, style="width:100%", @change="on_panel_type_change")
+                el-option(v-for="p in limits_meta", :key="p.id", :value="p.id", :label="p.label")
         .sp-body
-          div(
-            v-if="condition_view(panel.item.condition_provider)"
-            :is="condition_view(panel.item.condition_provider)"
-            v-model="panel.item.config"
-          )
-          p.text-muted(v-else) Chọn loại điều kiện để cấu hình.
+          template(v-if="panel.kind==='condition'")
+            div(
+              v-if="condition_view(panel.item.condition_provider)"
+              :is="condition_view(panel.item.condition_provider)"
+              v-model="panel.item.config"
+            )
+            p.text-muted(v-else) Chọn loại điều kiện để cấu hình.
+          template(v-else)
+            div(
+              v-if="limit_view(panel.item.limit_provider)"
+              :is="limit_view(panel.item.limit_provider)"
+              v-model="panel.item.config"
+            )
+            p.text-muted(v-else) Chọn loại giới hạn để cấu hình.
         .sp-notes
           label.sp-notes__label Ghi chú
           input.form-control.form-control-sm(type="text", v-model="panel.item.notes",
@@ -128,6 +160,7 @@ block css
     .lp-item__index { font-weight: 600; color: #b5b5c3; min-width: 26px; font-size: 12px; }
     .lp-item__body { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .lp-item__label { font-weight: 500; color: #434349; font-size: 13px; }
+    .lp-item__desc { color: #74788d; font-size: 13px; }
     .lp-item__notes { color: #a0a0b0; font-size: 12px; font-style: italic; }
     .lp-item__del { opacity: 0; transition: opacity .15s; flex-shrink: 0; }
     .lp-item:hover .lp-item__del { opacity: 1; }
@@ -155,6 +188,9 @@ block script
   include ../programs/cond_member_tier
   include ./spend_max_redemptions
   include ./spend_points_range
+  include ./spend_limit_max_points
+  include ./spend_limit_tier_max_points
+  include ./spend_limit_order_value
   script.
     var app = new Vue({
       el: '#vueapp',
@@ -170,10 +206,12 @@ block script
           conditions_logic: 'AND',
           priority: 9,
           conditions: [],
+          limits: [],
           notes: '',
         },
         conditions: [],
-        panel: { open: false, index: -1, item: null },
+        limits_meta: [],
+        panel: { open: false, kind: 'condition', index: -1, item: null },
       },
       created(){
         const params = new URLSearchParams(window.location.search);
@@ -185,6 +223,7 @@ block script
           .then(res => {
             const r = res.body.result || {};
             vm.conditions = r.spend_condition || [];
+            vm.limits_meta = r.spend_limit || [];
           });
         if (this.recordId) this._read();
         document.addEventListener('keydown', function(e) {
@@ -199,11 +238,39 @@ block script
         condition_label(id){
           return (this.conditions.find(x => x.id === id) || {}).label || id || '—';
         },
+        limit_view(id){
+          const l = this.limits_meta.find(x => x.id === id);
+          return l ? l.view : null;
+        },
+        limit_label(id){
+          return (this.limits_meta.find(x => x.id === id) || {}).label || id || '—';
+        },
+        limit_describe(l){
+          const c = l.config || {};
+          if (l.limit_provider === 'max_points'){
+            return c.max_points ? (Number(c.max_points).toLocaleString('vi') + ' điểm/lần') : null;
+          }
+          if (l.limit_provider === 'tier_max_points'){
+            const parts = (c.by_tier || []).map(function(e){
+              return ((e.tier && e.tier.name) || 'Hạng') + '=' + Number(e.max_points).toLocaleString('vi');
+            });
+            if (c.default_max_points != null && c.default_max_points !== '') parts.push('Khác=' + Number(c.default_max_points).toLocaleString('vi'));
+            return parts.length ? parts.join(', ') : null;
+          }
+          if (l.limit_provider === 'order_value_percent'){
+            return c.percent ? ('≤ ' + c.percent + '% giá trị đơn') : null;
+          }
+          return null;
+        },
         open_condition(i){
-          this.panel = { open: true, index: i, item: JSON.parse(JSON.stringify(this.model.conditions[i])) };
+          this.panel = { open: true, kind: 'condition', index: i, item: JSON.parse(JSON.stringify(this.model.conditions[i])) };
+        },
+        open_limit(i){
+          this.panel = { open: true, kind: 'limit', index: i, item: JSON.parse(JSON.stringify(this.model.limits[i])) };
         },
         panel_save(){
-          this.$set(this.model.conditions, this.panel.index, this.panel.item);
+          const arr = this.panel.kind === 'condition' ? this.model.conditions : this.model.limits;
+          this.$set(arr, this.panel.index, this.panel.item);
           this.panel.open = false;
         },
         panel_cancel(){ this.panel.open = false; },
@@ -213,10 +280,16 @@ block script
           this.open_condition(this.model.conditions.length - 1);
         },
         del_condition(i){ this.model.conditions.splice(i, 1); },
+        add_limit(){
+          if (!this.model.limits) this.$set(this.model, 'limits', []);
+          this.model.limits.push({limit_provider: 'tier_max_points', config: {}, ordering: this.model.limits.length});
+          this.open_limit(this.model.limits.length - 1);
+        },
+        del_limit(i){ this.model.limits.splice(i, 1); },
         _read(){
           var self = this;
           $fn.model.read(this.modelId, this.recordId).then(res => {
-            self.model = Object.assign({conditions: []}, res.data);
+            self.model = Object.assign({conditions: [], limits: []}, res.data);
           });
         },
         async _save(){

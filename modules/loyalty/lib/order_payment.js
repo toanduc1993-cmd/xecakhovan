@@ -147,6 +147,7 @@ async function apply(db, { owner, customer, order_id, point_type, points, actor,
         const elig = await spend.check_eligibility(db, {
             owner, customer, member: member.id, point_type: pt.id,
             amount_points: points, spend_mode: 'order_payment',
+            order_total: total, value_per_point: vpp,
         });
         if (!elig.allowed) throw new Error(elig.reason || 'Không đủ điều kiện trừ điểm');
 

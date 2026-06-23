@@ -1,0 +1,20 @@
+script(type="text/x-template", id="spend_limit_order_value_tpl")
+  .form-group
+    label Tối đa % giá trị đơn
+    .input-group
+      input.form-control(type="number", min="0", max="100", v-model.number="config.percent", @input="onchange", placeholder="VD: 50")
+      .input-group-append: span.input-group-text %
+    small.text-muted Số tiền trừ bằng điểm không vượt quá % này của giá trị đơn. Chỉ áp dụng khi trừ điểm vào đơn.
+
+script.
+  Vue.component('spend_limit_order_value', {
+    template: '#spend_limit_order_value_tpl',
+    props: {value: {type: Object, default: () => ({})}},
+    data(){ return {config: Object.assign({percent: null}, this.value || {})}; },
+    watch: {
+      value(v){ this.config = Object.assign({percent: null}, v || {}); },
+    },
+    methods: {
+      onchange(){ this.$emit('input', this.config); },
+    },
+  });

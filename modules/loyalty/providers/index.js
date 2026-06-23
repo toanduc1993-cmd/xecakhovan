@@ -3,12 +3,14 @@ const registry = {
     reward:          {},
     trigger:         {},
     spend_condition: {},
+    spend_limit:     {},
 };
 const meta = {
     condition:       {},
     reward:          {},
     trigger:         {},
     spend_condition: {},
+    spend_limit:     {},
 };
 
 function register(kind, name, Class, info) {
@@ -77,6 +79,14 @@ register('spend_condition', 'max_redemptions', require('./spend/max_redemptions'
     { label: 'Giới hạn số lần đổi',   view: 'spend_max_redemptions' });
 register('spend_condition', 'points_range',    require('./spend/points_range'),
     { label: 'Giới hạn điểm/lần (min/max)', view: 'spend_points_range' });
+
+// Spend (tiêu điểm) — phần "áp dụng": tính mức trần điểm/lần (calculate → cap)
+register('spend_limit', 'max_points',      require('./spend/max_points'),
+    { label: 'Trần điểm/lần (cố định)', view: 'spend_limit_max_points' });
+register('spend_limit', 'tier_max_points', require('./spend/tier_max_points'),
+    { label: 'Trần điểm/lần theo hạng', view: 'spend_limit_tier_max_points' });
+register('spend_limit', 'order_value_percent', require('./spend/order_value_percent'),
+    { label: 'Trần theo % giá trị đơn', view: 'spend_limit_order_value' });
 
 module.exports = {
     register,

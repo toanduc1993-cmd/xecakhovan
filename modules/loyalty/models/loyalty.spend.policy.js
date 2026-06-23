@@ -40,6 +40,7 @@ class LoyaltySpendPolicy extends Model {
     async providers() {
         return {
             spend_condition: providers.describe('spend_condition'),
+            spend_limit:     providers.describe('spend_limit'),
         };
     }
 
@@ -57,6 +58,7 @@ class LoyaltySpendPolicy extends Model {
         }
 
         const Condition = this.db.getModel('loyalty.spend.policy.condition');
+        const Limit = this.db.getModel('loyalty.spend.policy.limit');
 
         const client = await this.pool.connect();
         try {
@@ -79,6 +81,26 @@ class LoyaltySpendPolicy extends Model {
                         config: c.config || {},
                         notes: c.notes || null,
                         ordering: c.ordering || 0,
+                    }, { _client: client });
+                }
+            }
+
+            if (Array.isArray(args.limits)) {
+                const existing = await Limit._search([['policy', '=', model.id]], { _client: client });
+                const incomingIds = new Set(args.limits.filter(l => l.id).map(l => l.id));
+                for (const e of existing) {
+                    if (!incomingIds.has(e.id)) {
+                        await Limit.remove([['id', '=', e.id]], { _client: client });
+                    }
+                }
+                for (const l of args.limits) {
+                    await Limit.write({
+                        id: l.id || undefined,
+                        policy: model.id,
+                        limit_provider: l.limit_provider,
+                        config: l.config || {},
+                        notes: l.notes || null,
+                        ordering: l.ordering || 0,
                     }, { _client: client });
                 }
             }
@@ -121,8 +143,10 @@ class LoyaltySpendPolicy extends Model {
     async read(domains, opts) {
         const records = await this.search(domains, opts);
         const Condition = this.db.getModel('loyalty.spend.policy.condition');
+        const Limit = this.db.getModel('loyalty.spend.policy.limit');
         for (const record of records) {
             record.conditions = await Condition.search([['policy', '=', record.id]], { orderBy: ['ordering', 'asc', 'id', 'asc'] });
+            record.limits = await Limit.search([['policy', '=', record.id]], { orderBy: ['ordering', 'asc', 'id', 'asc'] });
         }
         return records;
     }
