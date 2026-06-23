@@ -3,6 +3,7 @@ block vars
   - var title = 'Chi tiết thành viên'
   - var modelId = 'loyalty.member'
   - var txModelId = 'loyalty.point.transaction'
+  - var orderFormUrl = url('sale-orders-form')
 block subheader
   #kt_subheader.kt-subheader.kt-grid__item
     .kt-subheader__main
@@ -78,11 +79,17 @@ block main
                     td.text-right(:class="{'text-success': t.points > 0, 'text-danger': t.points < 0}") {{t.points | number}}
                     td.text-right {{t.balance_after | number}}
                     td {{t.program_name}}
-                    td {{t.sale_order}}
+                    td
+                      a(v-if="t.sale_order", :href="order_url(t.sale_order)", target="_blank", title="Mở đơn hàng") {{t.sale_order}}
+                      span(v-else) —
                     td
                       span {{reason_label(t.reason)}}
                       div(v-if="t.meta && t.meta.note")
                         small.text-muted {{t.meta.note}}
+                      div(v-if="t.meta && (t.meta.product_name || t.meta.gift_value)")
+                        small.text-muted
+                          span(v-if="t.meta.product_name") {{t.meta.product_name}}&nbsp;
+                          span(v-if="t.meta.gift_value") ({{t.meta.gift_value | number}}đ)
 
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
@@ -99,6 +106,7 @@ block script
         memberId: 0,
         member: {},
         balances: [],
+        orderFormUrl: '#{orderFormUrl}',
         txDomains: [],
         txOptions: {
           includes: ['point_type', 'program'],
@@ -205,11 +213,16 @@ block script
           this.load_balances();
           if (this.$refs.txDatasource) this.$refs.txDatasource.read();
         },
+        order_url: function(id){
+          return this.orderFormUrl + '?id=' + id;
+        },
         reason_label: function(reason){
           var labels = {
             program_award: 'Tích điểm chương trình',
             manual_adjust: 'Điều chỉnh thủ công',
-            redeem: 'Tiêu điểm',
+            redeem: 'Đổi quà',
+            order_payment: 'Trừ điểm vào đơn',
+            order_payment_refund: 'Hoàn điểm trừ đơn',
             return_deduct: 'Trừ do trả hàng',
             expiry_deduct: 'Hết hạn điểm',
             inactivity_clear: 'Xóa do không hoạt động',

@@ -217,6 +217,14 @@ async function redeem(self, { owner, customer, reward_item, times } = {}) {
             await Order.set_status(order.id, ORDER_CONFIRMED);
             await Order.set_status(order.id, ORDER_APPROVED);
 
+            // tên quà để hiển thị trong lịch sử giao dịch
+            let product_name = null;
+            try {
+                const Product = db.getModel('product', SYSTEM);
+                const prod = await Product.findById(item.product);
+                if (prod) product_name = prod.code ? (prod.code + '. ' + prod.name) : prod.name;
+            } catch (e) { /* tên quà là tuỳ chọn */ }
+
             // (5) trừ điểm
             tx = await ledger.award_points(db, {
                 owner, customer, point_type: pt.id,
@@ -224,7 +232,7 @@ async function redeem(self, { owner, customer, reward_item, times } = {}) {
                 reason: REASONS.REDEEM,
                 sale_order: order.id,
                 event_ref: `redeem:order:${order.id}`,
-                meta: { reward_item: item.id, product: item.product, gift_value, redeemed_by: username },
+                meta: { reward_item: item.id, product: item.product, product_name, quantity: qty, gift_value, redeemed_by: username },
             });
 
             // (6) ghi redemption
@@ -371,6 +379,7 @@ async function _record(db, {
         member: member.id,
         customer,
         point_type: pt.id,
+        mode: 'redeem',
         reward_item: item.id,
         product: item.product,
         quantity: qty,
