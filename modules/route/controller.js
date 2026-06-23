@@ -168,6 +168,42 @@ ctrl.points = async function (req, res, next) {
     }
 };
 
+/** Guide 22/23 — Màn "Quản lý tuyến" + panel chi tiết tuyến (cần goong key cho tab Bản đồ). */
+ctrl.route_list = async function (req, res, next) {
+    try {
+        req.required(auth.VIEW);
+        const Setting = req.db.getModel('res.setting', { user: req.user });
+        const goong_maptiles_key = (await Setting.readStr('goong.maptiles_key')) || '';
+        res.render('route:route-list', { goong_maptiles_key, is_manager: req.allowTo(auth.MANAGE) });
+    } catch (error) {
+        next(error);
+    }
+};
+
+/** Guide 23 — Xuất Excel lịch sử thêm/bớt KH của 1 tuyến (tab Lịch sử KH). */
+ctrl.export_route_history = async function (req, res, next) {
+    try {
+        req.required(auth.VIEW);
+        const Route = req.db.getModel('rt.route', { user: req.user });
+        const { rows } = await Route.route_point_history({
+            route: req.query.route, from: req.query.from, to: req.query.to, q: req.query.q,
+        });
+        const columns = ['STT', 'Mã KH', 'Khách hàng', 'Ngày', 'Người', 'Hành động'];
+        const exportRows = rows.map((r) => ({
+            STT: r['#'], 'Mã KH': r.ma_kh, 'Khách hàng': r.ten_kh, Ngày: r.ngay, Người: r.nguoi, 'Hành động': r.hanh_dong,
+        }));
+        const Print = req.db.getModel('res.printable', { user: req.user });
+        Print.print_table_to_res(
+            res,
+            { columns },
+            exportRows,
+            { format: 'xlsx', filename: `lich-su-kh-tuyen-${parseInt(req.query.route, 10) || 'all'}-${moment().unix()}` }
+        );
+    } catch (error) {
+        next(error);
+    }
+};
+
 /** T-BE-5.4 — Trang lịch sử thay đổi tuyến (sys_log category route.*). */
 ctrl.audit = async function (req, res, next) {
     try {

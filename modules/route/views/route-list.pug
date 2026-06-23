@@ -35,12 +35,12 @@ block main
                   th Thao tác
               tbody
                 tr(v-for="item in rows")
-                  td(@click="edit(item)").cursor-pointer {{item.code}}
-                  td(@click="edit(item)").cursor-pointer
+                  td(@click="openPanel(item)").cursor-pointer {{item.code}}
+                  td(@click="openPanel(item)").cursor-pointer
                     | {{item.name}}
                     span.kt-badge.kt-badge--inline.kt-badge--warning.ml-2(v-if="item.unlimited") Không giới hạn
                     span.kt-badge.kt-badge--inline.kt-badge--secondary.ml-2(v-else-if="item.visit_weekdays && item.visit_weekdays.length") {{weekdaysLabel(item.visit_weekdays)}}
-                  td(@click="edit(item)").cursor-pointer {{item.area}}
+                  td(@click="openPanel(item)").cursor-pointer {{item.area}}
                   td {{item.region}}
                   td {{fmtDate(item.start_date)}}
                   td {{item.saleman_names}}
@@ -102,9 +102,156 @@ block main
           .modal-footer
             button.btn.btn-default(type='button', data-dismiss='modal') Đóng
             button.btn.btn-primary(type='button', @click="save") Lưu lại
+    //- Panel chi tiết tuyến (guide 23) — 4 tab
+    #detail_modal.modal(data-backdrop="static", aria-hidden="true")
+      .modal-dialog.modal-xl(role="document")
+        .modal-content(v-if="panel")
+          .modal-header
+            h5.modal-title Tuyến: {{panel.route.code}} — {{panel.route.name}}
+            button.close(type="button", @click="closePanel", aria-hidden="true")
+          .modal-body
+            .row
+              .col-md-3
+                ul.nav.nav-pills.flex-column
+                  li.nav-item
+                    a.nav-link(href="javascript:;", :class="{active: tab==='general'}", @click="goTab('general')") Thông tin chung
+                  li.nav-item
+                    a.nav-link(href="javascript:;", :class="{active: tab==='customers'}", @click="goTab('customers')") Khách hàng ({{panel.customers.length}})
+                  li.nav-item
+                    a.nav-link(href="javascript:;", :class="{active: tab==='map'}", @click="goTab('map')") Bản đồ
+                  li.nav-item
+                    a.nav-link(href="javascript:;", :class="{active: tab==='history'}", @click="goTab('history')") Lịch sử KH
+              .col-md-9
+                //- ===== Thông tin chung =====
+                div(v-show="tab==='general'")
+                  table.table.table-sm
+                    tbody
+                      tr
+                        th(width="170") Mã tuyến
+                        td {{panel.route.code}}
+                      tr
+                        th Tên tuyến
+                        td {{panel.route.name}}
+                      tr
+                        th Địa bàn
+                        td {{panel.route.area || '—'}}
+                      tr
+                        th Vùng/Nhóm
+                        td {{panel.route.region || '—'}}
+                      tr
+                        th Ngày đi tuyến
+                        td
+                          span.kt-badge.kt-badge--inline.kt-badge--warning(v-if="panel.route.unlimited") Không giới hạn
+                          span(v-else-if="panel.route.visit_weekdays && panel.route.visit_weekdays.length") {{weekdaysLabel(panel.route.visit_weekdays)}}
+                          span(v-else) —
+                      tr
+                        th Ngày bắt đầu
+                        td {{fmtDate(panel.route.start_date) || '—'}}
+                      tr
+                        th Nhân viên
+                        td {{panel.route.saleman_names}}
+                      tr
+                        th Trạng thái
+                        td
+                          span.kt-badge.kt-badge--inline.kt-badge--pill(:class="panel.route.active ? 'kt-badge--success' : 'kt-badge--secondary'") {{panel.route.active ? 'Đang dùng' : 'Đã khóa'}}
+                      tr
+                        th Tổng số KH
+                        td {{panel.route.point_count}}
+                //- ===== Khách hàng =====
+                div(v-show="tab==='customers'", style="overflow-x:auto;")
+                  table.table.table-sm.table-striped(style="font-size:13px;white-space:nowrap;")
+                    thead
+                      tr
+                        th Mã
+                        th Tên
+                        th SĐT
+                        th Email
+                        th Loại KH
+                        th Nhóm KH
+                        th Khu vực
+                        th Địa chỉ
+                        th.text-center Thứ tự VT
+                        th.text-center W1
+                        th.text-center W2
+                        th.text-center W3
+                        th.text-center W4
+                    tbody
+                      tr(v-for="c in panel.customers", :key="c.line_id")
+                        td {{c.code}}
+                        td {{c.name}}
+                        td {{c.contact_number}}
+                        td {{c.email}}
+                        td {{c.customer_type}}
+                        td {{c.group}}
+                        td {{c.area}}
+                        td {{c.address}}
+                        td.text-center {{c.seq == null ? '—' : c.seq}}
+                        td.text-center(v-for="(w, wi) in c.weeks", :key="wi")
+                          span(v-if="w") ✓
+                          span.kt-font-muted(v-else) —
+                      tr(v-if="!panel.customers.length")
+                        td(colspan="13") Tuyến chưa có điểm bán.
+                //- ===== Bản đồ =====
+                div(v-show="tab==='map'")
+                  .alert.alert-light(v-if="!mapKey") Chưa cấu hình Goong (goong.maptiles_key) — không hiển thị bản đồ.
+                  .row(v-else)
+                    .col-md-4(style="max-height:380px;overflow-y:auto;")
+                      table.table.table-sm.table-hover(style="font-size:13px;")
+                        thead
+                          tr
+                            th Thứ tự
+                            th Mã / Tên
+                            th SĐT
+                        tbody
+                          tr.cursor-pointer(v-for="c in panel.customers", :key="c.line_id", @click="focusPoint(c)", :class="{'kt-bg-light': !hasCoord(c)}")
+                            td.text-center {{c.seq == null ? '—' : c.seq}}
+                            td
+                              | {{c.code}} — {{c.name}}
+                              span.kt-font-danger(v-if="!hasCoord(c)", style="font-size:11px;")  (chưa có toạ độ)
+                            td {{c.contact_number}}
+                    .col-md-8
+                      #route_map(style="width:100%;height:380px;border-radius:4px;")
+                      .kt-font-muted.mt-2(v-if="noCoordCount", style="font-size:12px;") {{noCoordCount}} điểm bán chưa có toạ độ — không vẽ trên lộ trình.
+                //- ===== Lịch sử KH =====
+                div(v-show="tab==='history'")
+                  .form-inline.mb-3
+                    span.mr-2 Từ
+                    input.form-control.form-control-sm.mr-2(type="date", v-model="hist.from")
+                    span.mr-2 đến
+                    input.form-control.form-control-sm.mr-2(type="date", v-model="hist.to")
+                    input.form-control.form-control-sm.mr-2(type="text", v-model="hist.q", placeholder="Tìm mã/tên KH", style="max-width:180px;")
+                    button.btn.btn-sm.btn-brand.mr-2(@click="loadHistory") Xem
+                    a.btn.btn-sm.btn-label-success(:href="historyExportUrl", target="_blank", rel="noopener") Xuất Excel
+                  .text-muted(v-if="hist.loading") Đang tải lịch sử…
+                  table.table.table-sm.table-striped(v-else)
+                    thead
+                      tr
+                        th(width="50") #
+                        th Mã KH
+                        th Khách hàng
+                        th(width="170") Ngày
+                        th Người
+                        th Hành động
+                    tbody
+                      tr(v-for="h in hist.rows", :key="h['#']")
+                        td {{h['#']}}
+                        td {{h.ma_kh}}
+                        td {{h.ten_kh}}
+                        td {{h.ngay}}
+                        td {{h.nguoi}}
+                        td
+                          span.kt-badge.kt-badge--inline(:class="h.hanh_dong==='Thêm' ? 'kt-badge--success' : 'kt-badge--danger'") {{h.hanh_dong}}
+                      tr(v-if="!hist.rows.length")
+                        td(colspan="6") Chưa có lịch sử thêm/bớt điểm bán.
+          .modal-footer
+            button.btn.btn-primary(type="button", @click="editFromPanel") Sửa
+            button.btn.btn-secondary(type="button", @click="closePanel") Đóng
 block script
+  link(href="https://cdn.jsdelivr.net/npm/@goongmaps/goong-js@1.0.9/dist/goong-js.css", rel="stylesheet")
+  script(src="https://cdn.jsdelivr.net/npm/@goongmaps/goong-js@1.0.9/dist/goong-js.js")
   script(src="/themes/metronic/app/components.js")
   script.
+    var MAPTILES_KEY = '#{goong_maptiles_key}';
     var WEEKDAY_OPTS = [{v:2,t:'T2'},{v:3,t:'T3'},{v:4,t:'T4'},{v:5,t:'T5'},{v:6,t:'T6'},{v:7,t:'T7'},{v:8,t:'CN'}];
     var WEEKDAY_LABEL = {2:'T2',3:'T3',4:'T4',5:'T5',6:'T6',7:'T7',8:'CN'};
     function newForm(){ return { id: '', code: '', name: '', area: '', region: '', unlimited: false, visit_weekdays: [], start_date: '', active: true }; }
@@ -116,11 +263,23 @@ block script
         rtLineUrl: '#{url("rt-line")}',
         modelId: '#{modelId}',
         weekdayOpts: WEEKDAY_OPTS,
-        modal: { title: "", form: newForm() }
+        modal: { title: "", form: newForm() },
+        mapKey: MAPTILES_KEY,
+        panel: null, tab: 'general', map: null, markers: [],
+        hist: { from: '', to: '', q: '', rows: [], loading: false, loaded: false }
       },
       computed: {
         page: function(){ return Math.floor(this.offset / this.limit) + 1; },
-        pages: function(){ return Math.max(1, Math.ceil(this.total / this.limit)); }
+        pages: function(){ return Math.max(1, Math.ceil(this.total / this.limit)); },
+        noCoordCount: function(){ if (!this.panel) return 0; return this.panel.customers.filter(function(c){ return c.lat == null || c.lng == null; }).length; },
+        historyExportUrl: function(){
+          if (!this.panel) return '#';
+          var p = 'route=' + this.panel.route.id;
+          if (this.hist.from) p += '&from=' + this.hist.from;
+          if (this.hist.to) p += '&to=' + this.hist.to;
+          if (this.hist.q) p += '&q=' + encodeURIComponent(this.hist.q);
+          return '#{url("rt-route-history-export")}?' + p;
+        }
       },
       methods: {
         weekdaysLabel: function(arr){ return (arr || []).map(function(d){ return WEEKDAY_LABEL[d] || d; }).join(', '); },
@@ -169,7 +328,78 @@ block script
           this.$http.post('#{url("common-model-execute")}', { model: 'rt.route', method: 'copy', args: [{ id: item.id, code: code }] }).then(function(res){
             toastr.success('Đã sao chép'); vm.load();
           }, function(res){ toastr.error((res.body && res.body.message) || 'failed'); });
-        }
+        },
+        // ===== Panel chi tiết tuyến (guide 23) =====
+        openPanel: function(item){
+          var vm = this;
+          this.$http.post('#{url("common-model-execute")}', { model: 'rt.route', method: 'route_points', args: [{ route: item.id }] }).then(function(res){
+            vm.panel = (res.body && res.body.result) || null;
+            if (!vm.panel) { toastr.error('Không tải được chi tiết tuyến'); return; }
+            vm.tab = 'general';
+            vm.hist = { from: '', to: '', q: '', rows: [], loading: false, loaded: false };
+            $('#detail_modal').modal('show');
+          }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải chi tiết tuyến'); });
+        },
+        closePanel: function(){ this.destroyMap(); $('#detail_modal').modal('hide'); this.panel = null; },
+        goTab: function(t){
+          this.tab = t;
+          var vm = this;
+          if (t === 'map') this.$nextTick(function(){ vm.drawRouteMap(); });
+          if (t === 'history' && !this.hist.loaded) this.loadHistory();
+        },
+        editFromPanel: function(){
+          var id = this.panel && this.panel.route.id;
+          this.closePanel();
+          if (id) this.edit({ id: id });
+        },
+        hasCoord: function(c){ return c.lat != null && c.lng != null && !isNaN(c.lat) && !isNaN(c.lng); },
+        loadHistory: function(){
+          if (!this.panel) return;
+          var vm = this; this.hist.loading = true;
+          this.$http.post('#{url("common-model-execute")}', { model: 'rt.route', method: 'route_point_history', args: [{ route: this.panel.route.id, from: this.hist.from || null, to: this.hist.to || null, q: this.hist.q || null }] }).then(function(res){
+            var r = (res.body && res.body.result) || {};
+            vm.hist.rows = r.rows || []; vm.hist.loaded = true; vm.hist.loading = false;
+          }, function(res){ vm.hist.loading = false; toastr.error((res.body && res.body.message) || 'Lỗi tải lịch sử'); });
+        },
+        focusPoint: function(c){
+          if (!this.map || !this.hasCoord(c)) return;
+          this.map.flyTo({ center: [Number(c.lng), Number(c.lat)], zoom: 16 });
+        },
+        drawRouteMap: function(){
+          if (!this.mapKey || !this.panel) return;
+          var pts = this.panel.customers.filter(this.hasCoord);
+          var el = document.getElementById('route_map');
+          if (!el || !pts.length) return;
+          this.destroyMap();
+          var vm = this;
+          try {
+            goongjs.accessToken = this.mapKey;
+            this.map = new goongjs.Map({ container: 'route_map', style: 'https://tiles.goong.io/assets/goong_map_web.json', center: [Number(pts[0].lng), Number(pts[0].lat)], zoom: 12 });
+            this.map.on('load', function(){
+              var coords = pts.map(function(p){ return [Number(p.lng), Number(p.lat)]; });
+              if (coords.length >= 2){
+                vm.map.addSource('rt-line', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'LineString', coordinates: coords } } });
+                vm.map.addLayer({ id: 'rt-line', type: 'line', source: 'rt-line', paint: { 'line-color': '#5867dd', 'line-width': 3 } });
+              }
+              vm.markers = [];
+              pts.forEach(function(p, i){
+                var d = document.createElement('div');
+                d.style.cssText = 'background:#5867dd;color:#fff;border-radius:50%;width:24px;height:24px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:bold;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);cursor:pointer;';
+                d.textContent = String(i + 1);
+                var mk = new goongjs.Marker({ element: d }).setLngLat([Number(p.lng), Number(p.lat)]).addTo(vm.map);
+                d.addEventListener('click', function(){ vm.focusPoint(p); });
+                vm.markers.push(mk);
+              });
+              try {
+                var b = new goongjs.LngLatBounds();
+                coords.forEach(function(c){ b.extend(c); });
+                vm.map.fitBounds(b, { padding: 40, maxZoom: 15 });
+              } catch (e) { /* noop */ }
+              vm.map.resize();
+            });
+          } catch (e) { /* lỗi bản đồ không chặn panel */ }
+        },
+        destroyMap: function(){ if (this.map){ try { this.map.remove(); } catch (e) {} this.map = null; this.markers = []; } }
       },
       created: function(){ this.load(); }
     });

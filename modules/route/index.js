@@ -140,7 +140,7 @@ const controller = require('./controller');
 const xlsxUpload = multer({ dest: '/tmp/route-xlsx' });
 
 rt.get('rt-dashboard', '/dashboard', controller.dashboard);
-rt.get('rt-route', '/', get({ folder: '.', file: 'route-list', auth: [p.VIEW] }));
+rt.get('rt-route', '/', controller.route_list);
 rt.get('rt-points', '/points', controller.points);
 rt.get('rt-line', '/lines', get({ folder: '.', file: 'route-line', auth: [p.VIEW] }));
 rt.get('rt-assignment', '/assignments', get({ folder: '.', file: 'assignment', auth: [p.VIEW] }));
@@ -156,6 +156,8 @@ rt.get('rt-reports', '/reports', get({ folder: '.', file: 'reports', auth: [p.VI
 rt.get('rt-report-export', '/reports/export', controller.export_report);
 rt.get('rt-report-visit-detail-export', '/reports/visit-detail/export', controller.export_visit_detail);
 rt.get('rt-line-export', '/lines/export', controller.export_lines);
+// Guide 23 — Xuất Excel lịch sử thêm/bớt KH của tuyến (tab Lịch sử KH panel tuyến).
+rt.get('rt-route-history-export', '/routes/history/export', controller.export_route_history);
 rt.post('rt-line-import', '/lines/import', [xlsxUpload.single('file'), controller.import_lines]);
 // B4 (13_DISPLAY_PHOTOS_GUIDE) — màn admin cấu hình "Loại ảnh viếng thăm" (route.display_photo_types).
 rt.get('rt-display-photos', '/settings/display-photos', controller.display_photos);
