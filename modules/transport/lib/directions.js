@@ -131,7 +131,9 @@ class DirectionsService {
 
         const result = await this._get('Direction?' + qs);
         if (result.status !== 'OK' || !result.routes || !result.routes.length) {
-            throw new Error('Directions API error: ' + (result.status || 'no routes'));
+            // Phơi nguyên văn phản hồi Goong (KHÔNG chứa api_key) để chẩn đoán shape/param.
+            const raw = JSON.stringify(result || {}).slice(0, 200);
+            throw new Error('Directions API error: ' + (result.status || 'no routes') + ' | resp=' + raw);
         }
 
         const route = result.routes[0];
