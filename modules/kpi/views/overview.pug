@@ -1,0 +1,90 @@
+extends /layout
+block vars
+  - var title = "Tổng hợp KPI đã gán"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      h3.kt-subheader__title #{title}
+    .kt-subheader__toolbar
+      span.mr-2 Kỳ
+      input.form-control.mr-2(type="month", v-model="filter.period", style="width:160px;")
+      .mr-2(style="min-width:220px;")
+        model-search(model="user", method="suggest", v-model="filter.saleman", label="name", placeholder="Tất cả NVKD")
+      button.btn.btn-brand.mr-2(@click="load") Xem
+      button.btn.btn-label-success.mr-2(@click="exportExcel") Xuất Excel
+      a.btn.btn-label-brand(href=url('kpi-assign')) Gán KPI
+block main
+  .row
+    .col-md-12
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Cấu hình KPI kỳ {{filter.period || '—'}} · {{items.length}} dòng
+        .kt-portlet__body.kt-portlet__body--fit
+          .table-responsive
+            table.table.table-striped.table-hover
+              thead.my-datatable__head
+                tr.heading
+                  th NVKD
+                  th Kỳ
+                  th KPI
+                  th(style="text-align:right;") Chỉ tiêu
+                  th Logic
+                  th(style="text-align:center;") Số điều kiện
+                  th Cách đánh giá
+                  th(style="text-align:right;") Trọng số
+              tbody
+                tr(v-for="item in items")
+                  td {{item.saleman_name}}
+                  td {{item.period}}
+                  td {{item.kpi_name}}
+                  td(style="text-align:right;") {{fmt(item.target)}} {{item.kpi_unit}}
+                  td {{item.logic === 'ANY' ? 'Đạt 1 trong các điều kiện (OR)' : 'Đạt tất cả điều kiện (AND)'}}
+                  td(style="text-align:center;") {{item.conditions.length}}
+                  td {{evalLabel(item)}}
+                  td(style="text-align:right;") {{item.weight == null ? 1 : item.weight}}
+                tr(v-if="!items.length && loaded")
+                  td(colspan="8") Chưa có KPI nào được gán trong kỳ này.
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  include _components
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        filter: { period: new Date().toISOString().slice(0, 7), saleman: '' },
+        items: [],
+        loaded: false,
+        evals: { BINARY: 'Đạt/Không đạt', PERCENT: '% + xếp loại', BOTH: 'Cả hai' }
+      },
+      methods: {
+        fmt: fmtVN,
+        evalLabel: function(item){
+          if (item.eval_method) return this.evals[item.eval_method] || item.eval_method;
+          return 'Theo loại KPI';
+        },
+        // §6b — xuất Excel mẫu chỉ tiêu theo bộ lọc đang chọn (kỳ bắt buộc, NVKD tuỳ chọn)
+        exportExcel: function(){
+          if (!this.filter.period) return toastr.error('Chọn kỳ trước khi xuất Excel');
+          if (this.loaded && !this.items.length) return toastr.error('Kỳ này chưa có KPI nào được gán — không có gì để xuất');
+          var u = '#{url("kpi-overview-export")}' + '?period=' + encodeURIComponent(this.filter.period);
+          if (this.filter.saleman) u += '&saleman=' + encodeURIComponent(this.filter.saleman);
+          window.location.href = u;
+        },
+        load: function(){
+          var vm = this;
+          var domains = [['period', '=', this.filter.period]];
+          if (this.filter.saleman) domains.push(['saleman', '=', this.filter.saleman]);
+          this.$http.post('#{url("common-model-execute")}', {
+            model: 'kpi.assignment', method: 'read', args: [domains]
+          }).then(function(res){
+            if (!res.body.ok) return toastr.error(res.body.message);
+            vm.items = res.body.result || []; vm.loaded = true;
+          }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải dữ liệu'); });
+        }
+      },
+      created: function(){ this.load(); }
+    });

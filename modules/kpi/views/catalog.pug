@@ -1,0 +1,184 @@
+extends /layout
+block vars
+  - var title = "Danh mục loại KPI"
+  - var modelId = "kpi.definition"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      if is_manager
+        button.btn.btn-label-success.btn-bold(@click="create") Thêm loại KPI
+      search-box(model=modelId, v-model="domains", :search-fields='["code", "name", "kpi_group"]')
+block main
+  .row
+    .col-md-12
+      .kt-portlet#table_main
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title #{title}
+        .kt-portlet__body.kt-portlet__body--fit
+          .kt-section
+            .kt-section__content.my-datatable.table-responsive
+              datasource(model=modelId, :domains="domains", ref="datasource", :options="options", :read-on-mount="true")
+                template(v-slot:default="data")
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th Mã
+                        th Tên
+                        th Nhóm
+                        th Đối tượng đo
+                        th Tổng hợp
+                        th Bộ lọc
+                        th Đơn vị
+                        th Nguồn
+                        th Cách đánh giá
+                        th Thang xếp loại
+                        th Đang dùng
+                        if is_manager
+                          th
+                    tbody
+                      tr(v-for="item in data.items")
+                        td(@click="edit(item)").cursor-pointer {{item.code}}
+                        td(@click="edit(item)").cursor-pointer {{item.name}}
+                        td(@click="edit(item)").cursor-pointer {{item.kpi_group}}
+                        td(@click="edit(item)").cursor-pointer {{labels.object[item.object] || item.object}}
+                        td(@click="edit(item)").cursor-pointer {{labels.agg[item.agg] || item.agg}}
+                        td(@click="edit(item)").cursor-pointer {{item.filter_scope}}
+                        td(@click="edit(item)").cursor-pointer {{item.unit}}
+                        td(@click="edit(item)").cursor-pointer
+                          span.kt-badge.kt-badge--inline.kt-badge--warning(v-if="item.source === 'auto'") auto
+                          span.kt-badge.kt-badge--inline.kt-badge--success(v-else) nhập tay
+                        td(@click="edit(item)").cursor-pointer {{labels.eval[item.eval_method] || item.eval_method}}
+                        td(@click="edit(item)").cursor-pointer {{item.grade_scale ? (item.grade_scale.length + ' khoảng riêng') : 'Thang chuẩn'}}
+                        td {{item.active ? 'Có' : 'Không'}}
+                        if is_manager
+                          td
+                            button.btn.btn-sm.btn-clean.kt-font-danger(@click="removeItem(item)") Xoá
+    if is_manager
+      #form_modal.modal(data-backdrop='static', aria-hidden='false')
+        .modal-dialog.modal-lg
+          .modal-content
+            .modal-header
+              h5.modal-title {{modal.title}}
+              button.close(type='button', data-dismiss='modal', aria-hidden='true')
+            .modal-body
+              .row
+                .col-md-4
+                  .form-group
+                    label Mã loại KPI *
+                    input.form-control(type="text", v-model="modal.form.code", placeholder="vd REVENUE_TOTAL", :disabled="!!modal.form.id")
+                .col-md-8
+                  .form-group
+                    label Tên *
+                    input.form-control(type="text", v-model="modal.form.name", placeholder="vd Doanh thu")
+              .row
+                .col-md-3
+                  .form-group
+                    label Nhóm chỉ số
+                    select.form-control(v-model="modal.form.kpi_group")
+                      option(value="") --
+                      option(v-for="g in groups", :value="g") {{g}}
+                .col-md-3
+                  .form-group
+                    label Đối tượng đo
+                    select.form-control(v-model="modal.form.object")
+                      option(value="") --
+                      option(v-for="(t, k) in labels.object", :value="k") {{t}}
+                .col-md-3
+                  .form-group
+                    label Phép tổng hợp
+                    select.form-control(v-model="modal.form.agg")
+                      option(value="") --
+                      option(v-for="(t, k) in labels.agg", :value="k") {{t}}
+                .col-md-3
+                  .form-group
+                    label Đơn vị tính
+                    input.form-control(type="text", v-model="modal.form.unit", placeholder="VNĐ / combo / %…")
+              .row
+                .col-md-4
+                  .form-group
+                    label Bộ lọc phạm vi
+                    input.form-control(type="text", v-model="modal.form.filter_scope", placeholder="vd KH mới, Hàng G20…")
+                .col-md-4
+                  .form-group
+                    label Nguồn thực đạt
+                    select.form-control(v-model="modal.form.source")
+                      option(value="manual") Nhập tay
+                      option(value="auto") Tự động (đợt sau)
+                .col-md-4
+                  .form-group
+                    label Cách đánh giá mặc định
+                    select.form-control(v-model="modal.form.eval_method")
+                      option(v-for="(t, k) in labels.eval", :value="k") {{t}}
+              .form-group
+                label Thang xếp loại mặc định của loại KPI
+                grade-scale-editor(v-model="modal.form.grade_scale")
+              .form-group
+                label.kt-checkbox
+                  input(type="checkbox", v-model="modal.form.active")
+                  |  Đang dùng
+                  span
+            .modal-footer
+              button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+              button.btn.btn-primary(type='button', @click="save") Lưu lại
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  include /components/searchBox
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  include _components
+  script.
+    var templateModel = {
+      id: '', code: '', name: '', kind: 'SALESMAN', kpi_group: '', object: '', agg: '',
+      filter_scope: '', unit: '', source: 'manual', eval_method: 'BOTH', grade_scale: null, active: true
+    };
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        options: {},
+        domains: [],
+        modelId: '#{modelId}',
+        groups: ['Khách hàng', 'Doanh thu', 'Sản phẩm', 'Nhóm sản phẩm'],
+        labels: {
+          object: { member: 'Thành viên/KH', revenue: 'Doanh thu', product_qty: 'SL sản phẩm', combo: 'Combo' },
+          agg: { count: 'Đếm', distinct: 'Đếm duy nhất', sum: 'Tổng', pct: 'Tỷ lệ %' },
+          eval: { BINARY: 'Đạt/Không đạt', PERCENT: '% + xếp loại', BOTH: 'Cả hai' }
+        },
+        modal: { title: '', form: Object.assign({}, templateModel) }
+      },
+      methods: {
+        edit: function(item){
+          var vm = this;
+          this.$http.post('#{url("common-model-read")}', { model: this.modelId, id: item.id }).then(function(res){
+            vm.modal.form = res.body.data;
+            vm.modal.title = 'Cập nhật: ' + vm.modal.form.name;
+            $('#form_modal').modal('show');
+          });
+        },
+        save: function(){
+          if (this.busy) return;
+          var vm = this; this.busy = true;
+          var args = Object.assign({}, this.modal.form);
+          args.grade_scale = normalizeGradeScale(args.grade_scale);
+          this.$http.post('#{url("common-model-write")}', { model: vm.modelId, args: args }).then(function(res){
+            vm.busy = false; $('#form_modal').modal('hide');
+            toastr.success(res.body.message); vm._read();
+          }, function(res){ vm.busy = false; toastr.error((res.body && res.body.message) || 'Lỗi lưu'); });
+        },
+        create: function(){
+          this.modal.title = 'Thêm loại KPI';
+          this.modal.form = Object.assign({}, templateModel);
+          $('#form_modal').modal('show');
+        },
+        removeItem: function(item){
+          if (!confirm('Xoá loại KPI "' + item.name + '"? (Loại đang được gán sẽ không xoá được)')) return;
+          var vm = this;
+          this.$http.post('#{url("common-model-delete")}', { model: this.modelId, ids: [item.id] }).then(function(res){
+            toastr.success('Đã xoá'); vm._read();
+          }, function(res){ toastr.error((res.body && res.body.message) || 'Không xoá được'); });
+        },
+        _read: function(){ this.$refs.datasource.read(); }
+      }
+    });

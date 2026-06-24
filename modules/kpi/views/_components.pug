@@ -1,0 +1,80 @@
+//- Component & helper dùng chung các màn kpi (include sau components.js, trước Vue app).
+//- grade-scale-editor: bảng nhỏ thêm/bớt khoảng thang xếp loại + dòng diễn giải mỗi khoảng.
+script.
+  function fmtVN(n){
+    var num = Number(n);
+    if (n === null || n === undefined || n === '' || isNaN(num)) return String(n == null ? '' : n);
+    var neg = num < 0 ? '-' : '';
+    var parts = String(Math.abs(num)).split('.');
+    return neg + parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (parts[1] ? ',' + parts[1] : '');
+  }
+  // Diễn giải 1 khoảng thang xếp loại: "Từ 80% đến dưới 100%: Đạt (hệ số 1)".
+  function gradeRowText(r){
+    var min = (r.min === '' || r.min == null) ? 0 : Number(r.min);
+    var maxTxt = (r.max === '' || r.max == null) ? '∞' : fmtVN(r.max) + '%';
+    var s = 'Từ ' + fmtVN(min) + '% đến dưới ' + maxTxt + ': ' + (r.label || '…');
+    if (r.score !== '' && r.score != null) s += ' (hệ số ' + r.score + ')';
+    return s;
+  }
+  // Chuẩn hoá rows editor → mảng grade_scale gửi server (bỏ field rỗng) hoặc null.
+  function normalizeGradeScale(rows){
+    if (!Array.isArray(rows) || !rows.length) return null;
+    return rows.map(function(r){
+      var o = { label: (r.label || '').trim() };
+      if (r.min !== '' && r.min != null) o.min = Number(r.min);
+      if (r.max !== '' && r.max != null) o.max = Number(r.max);
+      if (r.score !== '' && r.score != null) o.score = Number(r.score);
+      return o;
+    });
+  }
+  // Diễn giải điều kiện (hiển thị trực tiếp khi gõ ở màn ②; bản chính thức do server sinh).
+  function descCondVN(c, unit){
+    var OPS = { '>=': '≥', '>': '>', '=': '=', '<=': '≤' };
+    var label = c.label || c.metric || 'Điều kiện';
+    var sfx = unit ? ' ' + unit : '';
+    if (c.cond_type === 'formula') return 'Đạt khi: (' + (c.formula || '…') + ') ' + (OPS[c.operator] || '≥') + ' ' + fmtVN(c.threshold);
+    if (c.operator === 'between') return 'Đạt khi: ' + label + ' từ ' + fmtVN(c.threshold) + ' đến ' + fmtVN(c.threshold2) + sfx;
+    return 'Đạt khi: ' + label + ' ' + (OPS[c.operator] || '≥') + ' ' + fmtVN(c.threshold) + sfx;
+  }
+  Vue.component('grade-scale-editor', {
+    props: { value: { default: null }, disabled: { type: Boolean, default: false } },
+    computed: { enabled: function(){ return Array.isArray(this.value); } },
+    methods: {
+      toggle: function(e){
+        this.$emit('input', e.target.checked ? [
+          { min: 100, max: '', label: 'Vượt', score: '' },
+          { min: 80, max: 100, label: 'Đạt', score: '' },
+          { min: '', max: 80, label: 'Chưa đạt', score: '' }
+        ] : null);
+      },
+      add: function(){ this.$emit('input', this.value.concat([{ min: '', max: '', label: '', score: '' }])); },
+      del: function(i){
+        var v = this.value.slice(); v.splice(i, 1);
+        this.$emit('input', v.length ? v : null);
+      },
+      rowText: gradeRowText
+    },
+    template: [
+      '<div>',
+      ' <label class="kt-checkbox" v-if="!disabled">',
+      '  <input type="checkbox" :checked="enabled" @change="toggle"> Dùng thang xếp loại riêng (bỏ chọn = thang chuẩn)<span></span>',
+      ' </label>',
+      ' <table class="table table-sm table-bordered" v-if="enabled" style="margin-bottom:4px;">',
+      '  <thead><tr><th>Từ %</th><th>Đến dưới %</th><th>Nhãn</th><th>Hệ số</th><th v-if="!disabled"></th></tr></thead>',
+      '  <tbody>',
+      '   <tr v-for="(r, i) in value" :key="i">',
+      '    <td style="width:90px"><input type="number" class="form-control form-control-sm" v-model="r.min" :disabled="disabled" placeholder="0"></td>',
+      '    <td style="width:90px"><input type="number" class="form-control form-control-sm" v-model="r.max" :disabled="disabled" placeholder="∞"></td>',
+      '    <td><input type="text" class="form-control form-control-sm" v-model="r.label" :disabled="disabled" placeholder="vd Đạt"></td>',
+      '    <td style="width:90px"><input type="number" step="0.1" class="form-control form-control-sm" v-model="r.score" :disabled="disabled"></td>',
+      '    <td v-if="!disabled" style="width:30px"><button type="button" class="btn btn-sm btn-clean btn-icon" @click="del(i)" title="Bỏ khoảng">&times;</button></td>',
+      '   </tr>',
+      '  </tbody>',
+      ' </table>',
+      ' <div v-if="enabled">',
+      '  <div v-for="(r, i) in value" :key="\'t\' + i" class="kt-font-info" style="font-size:11px;">{{rowText(r)}}</div>',
+      '  <button type="button" class="btn btn-sm btn-label-brand" v-if="!disabled" @click="add" style="margin-top:4px;">+ Thêm khoảng</button>',
+      ' </div>',
+      '</div>'
+    ].join('')
+  });
