@@ -492,17 +492,23 @@ class WhInventory extends Model {
      * @returns 
      */
     async release(lines, opts){
-        let _client = await this.pool.connect();
+        const _client = await this.pool.connect();
         try {
             const Line = this.lines();
             const LineOut = this.db.getModel('wh.inventory.line.out');
 
             const History = this.db.getModel('wh.invt.history');
-            let history = {
+            const history = {
                 who: this.user.username, category: 'inventory.release', action: 'Nhả hàng tạm giữ', inventory: 0,
                 info: {lines: []}
             };
-
+            //check permission.
+            //check inventory of the first line to make sure user has permission to release.
+            if (lines[0] && lines[0].id){
+                const firstLine = await Line.findById(lines[0].id);
+                const inv = await this.findById(firstLine.inventory);
+                await this._ship_check_inv(inv, opts);
+            }
             await _client.query("BEGIN");
 
             for(let line of lines){

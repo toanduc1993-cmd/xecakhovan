@@ -153,6 +153,7 @@ v1Routes.post('api-v1-model-execute', '/execute', [apiAuthFailureRateLimit, pass
 // Upload nhiều ảnh hiện trường (field 'files') — đặt TRƯỚC catch-all /:model/:method.
 v1Routes.post('api-v1-upload', '/upload', [apiAuthFailureRateLimit, passport.authenticate(['jwt', 'basic'], { session: false }), apiUpload.middleware, apiUpload.handler]);
 v1Routes.post('api-v1-model-execute2', '/:model/:method', [apiAuthFailureRateLimit, passport.authenticate(['jwt', 'basic'], { session: false, params: true }), apiExecuteRateLimit, idempotency({ scope: 'v1-execute2' }), validateParams(validateExecute2Params), validateBody(validateExecute2Body), v1Adapter('execute2'), common.execute2]);
+
 v1Routes.build(v1Router);
 root.router.use('/v1', v1Router);
 

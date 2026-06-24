@@ -36,6 +36,16 @@ class TpCostVehicle extends Model {
         }
     }
 
+    async write(args, options) {
+        // _write base không stringify JSONB array — node-pg sẽ convert sang Postgres array gây lỗi "invalid input syntax for type json"
+        for (let f of ['labor', 'rental', 'fuel', 'toll', 'maintenance']) {
+            if (args[f] !== undefined && typeof args[f] === 'object' && args[f] !== null) {
+                args[f] = JSON.stringify(args[f]);
+            }
+        }
+        return super.write(args, options);
+    }
+
     calcCostArr(arr) {
         if (!arr || !Array.isArray(arr)) return 0;
         return arr.reduce((t, i) => t + (i.amount || 0), 0);

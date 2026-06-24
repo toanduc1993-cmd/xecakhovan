@@ -668,7 +668,8 @@ block script
           this.spendable.splice(i, 1);
         },
         dlspendable_add() {
-          if (this.dlspendable.form.amount > 0){
+          //Cho phép nhập số âm để giảm chi phí
+          if (this.dlspendable.form.amount != 0){
             if (!this.dlspendable.form.reason){
               let cat = this.dlspendable.categories.find(c => c.evalue == this.dlspendable.form.category);
               this.dlspendable.form.reason = cat.name;

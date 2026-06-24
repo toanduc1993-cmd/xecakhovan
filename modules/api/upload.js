@@ -1,100 +1,137 @@
-/**
- * POST /api/v1/upload (+ v2) — upload nhiều ảnh hiện trường cho App đi tuyến / POD.
- * Field 'files' (multipart/form-data, cho phép nhiều file). Resize ≤1920px cạnh dài, nén JPEG q80,
- * GIỮ EXIF (segment APP1: GPS/timestamp) cho ảnh JPEG bằng cách inject lại sau khi nén.
- * Trả MẢNG [{ url, safename, originalname, mimetype, size }]. Lưu public/attachments/xx/yy/.
- * Auth: JWT Bearer (passport). Không cần quyền riêng — dùng chung cho App đi tuyến + POD.
- */
+const path = require('path');
+const fs = require('fs-extra');
 const multer = require('multer');
 const Jimp = require('jimp');
-const fs = require('fs');
-const path = require('path');
-const crypto = require('crypto');
 
-const ALLOWED = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp'];
-const MAX_EDGE = 1920;
-const MAX_FILES = 10;
-const MAX_BYTES = 10 * 1024 * 1024; // 10 MB/file (trước nén)
+const {
+    MAX_SIZE,
+    MAX_FILES,
+    validateImageMime,
+    buildPublicUrl,
+} = require('template-core/lib/upload');
 
-const _multer = multer({
-    storage: multer.memoryStorage(),
-    limits: { files: MAX_FILES, fileSize: MAX_BYTES },
+const TMP_DIR = '/tmp/multer';
+
+const storage = multer.diskStorage({ destination: TMP_DIR });
+const middleware = multer({
+    storage,
+    limits: { fileSize: MAX_SIZE, files: MAX_FILES },
 }).array('files', MAX_FILES);
 
-/** Parse multipart; đổi lỗi multer (quá 10 file / quá 10MB) thành 400 thay vì 500. */
-function middleware(req, res, next) {
-    _multer(req, res, (err) => {
-        if (err) return res.status(400).json({ message: err.message || 'Upload lỗi' });
-        next();
-    });
-}
+const MAX_DIMENSION = 1920;
+const JPEG_QUALITY = 80;
 
-/** Lấy segment APP1 (EXIF) từ JPEG gốc để inject lại sau khi nén. null nếu không có / không phải JPEG. */
-function extractApp1(buf) {
-    if (!buf || buf.length < 4 || buf[0] !== 0xFF || buf[1] !== 0xD8) return null;
-    let off = 2;
-    while (off + 4 <= buf.length) {
-        if (buf[off] !== 0xFF) break;
-        const marker = buf[off + 1];
-        if (marker === 0xDA) break; // SOS — hết phần header, dừng
-        const len = buf.readUInt16BE(off + 2);
-        if (marker === 0xE1) return buf.slice(off, off + 2 + len);
-        off += 2 + len;
+function extractJpegApp1(buf) {
+    if (buf.length < 4 || buf[0] !== 0xFF || buf[1] !== 0xD8) return null;
+    let i = 2;
+    while (i < buf.length - 3) {
+        if (buf[i] !== 0xFF) return null;
+        const marker = buf[i + 1];
+        if (marker === 0xE1) {
+            const len = buf.readUInt16BE(i + 2);
+            return buf.slice(i, i + 2 + len);
+        }
+        if ((marker >= 0xE0 && marker <= 0xEF) || marker === 0xFE) {
+            const len = buf.readUInt16BE(i + 2);
+            i += 2 + len;
+        } else {
+            return null;
+        }
     }
     return null;
 }
 
-/** Chèn segment APP1 ngay sau SOI (FFD8) của ảnh JPEG đã nén. */
-function injectApp1(jpeg, app1) {
-    if (!app1) return jpeg;
-    return Buffer.concat([jpeg.slice(0, 2), app1, jpeg.slice(2)]);
-}
-
-/** Resize+nén JPEG q80, giữ EXIF cho JPEG. Lỗi (vd webp jimp không đọc được) → giữ nguyên gốc. */
-async function processImage(file) {
-    try {
-        const img = await Jimp.read(file.buffer);
-        if (img.bitmap.width > MAX_EDGE || img.bitmap.height > MAX_EDGE) img.scaleToFit(MAX_EDGE, MAX_EDGE);
-        img.quality(80);
-        let out = await img.getBufferAsync(Jimp.MIME_JPEG);
-        const mt = String(file.mimetype).toLowerCase();
-        if (mt === 'image/jpeg' || mt === 'image/jpg') out = injectApp1(out, extractApp1(file.buffer));
-        return { buffer: out, ext: '.jpg', mimetype: 'image/jpeg' };
-    } catch (e) {
-        const mt = String(file.mimetype).toLowerCase();
-        const ext = mt === 'image/png' ? '.png' : (mt === 'image/webp' ? '.webp' : '.jpg');
-        return { buffer: file.buffer, ext, mimetype: file.mimetype };
+function resetExifOrientation(app1Seg) {
+    const tiffStart = 10;
+    if (!app1Seg || app1Seg.length < tiffStart + 8) return app1Seg;
+    const seg = Buffer.from(app1Seg);
+    if (seg.toString('ascii', 2 + 2, tiffStart) !== 'Exif\0\0') return seg;
+    const bo = seg.toString('ascii', tiffStart, tiffStart + 2);
+    const isBE = bo === 'MM';
+    if (!isBE && bo !== 'II') return seg;
+    const u16 = off => isBE ? seg.readUInt16BE(off) : seg.readUInt16LE(off);
+    const u32 = off => isBE ? seg.readUInt32BE(off) : seg.readUInt32LE(off);
+    const wU16 = (off, v) => isBE ? seg.writeUInt16BE(v, off) : seg.writeUInt16LE(v, off);
+    if (u16(tiffStart + 2) !== 0x002A) return seg;
+    const ifd0 = tiffStart + u32(tiffStart + 4);
+    if (ifd0 + 2 > seg.length) return seg;
+    const count = u16(ifd0);
+    for (let i = 0; i < count; i++) {
+        const entry = ifd0 + 2 + i * 12;
+        if (entry + 12 > seg.length) break;
+        if (u16(entry) === 0x0112) {
+            wU16(entry + 8, 1);
+            wU16(entry + 10, 0);
+            break;
+        }
     }
+    return seg;
 }
 
-async function handler(req, res) {
+function injectJpegApp1(outBuf, app1Seg) {
+    if (!app1Seg || outBuf.length < 2 || outBuf[0] !== 0xFF || outBuf[1] !== 0xD8) return outBuf;
+    const normalized = resetExifOrientation(app1Seg);
+    return Buffer.concat([outBuf.slice(0, 2), normalized, outBuf.slice(2)]);
+}
+
+async function compressInPlace(file) {
+    const originalBuf = await fs.readFile(file.path);
+    const isJpeg = file.mimetype === 'image/jpeg';
+    const app1 = isJpeg ? extractJpegApp1(originalBuf) : null;
+
+    const image = await Jimp.read(originalBuf);
+    if (image.bitmap.width > MAX_DIMENSION || image.bitmap.height > MAX_DIMENSION) {
+        image.scaleToFit(MAX_DIMENSION, MAX_DIMENSION);
+    }
+    if (isJpeg) {
+        image.quality(JPEG_QUALITY);
+    }
+    let outBuf = await image.getBufferAsync(file.mimetype);
+    if (app1) {
+        outBuf = injectJpegApp1(outBuf, app1);
+    }
+    await fs.writeFile(file.path, outBuf);
+    file.size = outBuf.length;
+}
+
+async function moveToPublic(app, file) {
+    const { url, safename, relativeDir } = buildPublicUrl(file);
+    const destDir = path.join(app.app_dir, relativeDir);
+    await fs.ensureDir(destDir);
+    await fs.move(file.path, path.join(destDir, safename), { overwrite: true });
+    return { url, safename };
+}
+
+async function handler(req, res, next) {
+    const app = req.db.app;
     try {
         const files = req.files || [];
-        if (!files.length) return res.status(400).json({ message: 'Không có tệp nào được tải lên' });
-        const app = req.core;
-        const publicDir = (app.config && app.config.public_dir) || path.join(app.app_dir, 'public');
-        const out = [];
-        for (const f of files) {
-            if (!ALLOWED.includes(String(f.mimetype).toLowerCase())) {
-                return res.status(400).json({ message: 'Định dạng ảnh không hợp lệ. Chỉ chấp nhận JPEG, PNG, WebP.' });
-            }
-            const proc = await processImage(f);
-            const orig = f.originalname || 'image';
-            const origExt = path.extname(orig);
-            const base = orig.slice(0, orig.length - origExt.length).replace(/[^a-z0-9]/gi, '_').toLowerCase() || 'image';
-            const safename = base + proc.ext;
-            const hash = crypto.randomBytes(8).toString('hex');
-            const s1 = hash.substr(0, 2), s2 = hash.substr(2, 2);
-            const destDir = path.join(publicDir, 'attachments', s1, s2);
-            fs.mkdirSync(destDir, { recursive: true });
-            fs.writeFileSync(path.join(destDir, safename), proc.buffer);
-            out.push({ url: `/attachments/${s1}/${s2}/${safename}`, safename, originalname: orig, mimetype: proc.mimetype, size: proc.buffer.length });
+        if (!files.length) {
+            const e = new Error('Không có tệp nào được tải lên');
+            e.status = 400;
+            throw e;
         }
-        res.json(out);
+
+        const results = [];
+        for (const file of files) {
+            validateImageMime(file);
+            await compressInPlace(file);
+            const { url, safename } = await moveToPublic(app, file);
+            results.push({
+                url,
+                safename,
+                originalname: file.originalname,
+                mimetype: file.mimetype,
+                size: file.size,
+            });
+        }
+        res.json(results);
     } catch (e) {
-        if (req.core && req.core.logger) req.core.logger.error({ err: e.message }, 'api upload failed');
-        res.status(500).json({ message: e.message });
+        for (const file of req.files || []) {
+            fs.remove(file.path).catch(() => {});
+        }
+        res.status(e.status || 500).json({ message: e.message });
     }
 }
 
-module.exports = { middleware, handler, extractApp1, injectApp1, processImage };
+module.exports = { middleware, handler };

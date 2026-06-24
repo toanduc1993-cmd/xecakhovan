@@ -1716,7 +1716,7 @@ class SaleOrder extends Model {
                         size_w: 0,
                         size_d: 0,
                     }
-                })
+                });
                 await TpOrder.write({
                     pickup: source.address,
                     drop_point: order.shipping_address,
@@ -1730,6 +1730,7 @@ class SaleOrder extends Model {
                     receiver_phone: order.shipping_mobile,
                     owner: order.owner,
                     carrier: order.shipping_carrier,
+                    is_express: order.meta && order.meta.is_express,
                     lines
                 }, {_client});
             }
