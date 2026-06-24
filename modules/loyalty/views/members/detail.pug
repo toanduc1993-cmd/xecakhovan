@@ -134,68 +134,50 @@ block script
       methods: {
         load_balances: function(){
           var vm = this;
-          // Load balance per point_type
-          var balanceP = $fn.model.search({
-            model: '#{txModelId}',
+          // Số dư / Khả dụng / Hạng: DÙNG CHUNG nguồn với màn danh sách (vw_loyalty_member_points)
+          // để 2 màn luôn khớp. balance = số dư HIỆN TẠI (SUM điểm), không phải max(balance_after)/đỉnh.
+          var pointsP = $fn.model.search({
+            model: 'loyalty.member.points',
             domains: [['member', '=', vm.memberId]],
             options: {
-              fields: [
-                {col: 'point_type', func: 'max', as: 'point_type'},
-                {col: 'balance_after', func: 'max', as: 'balance'},
-                'point_type.name', 'point_type.owner',
-              ],
               includes: ['point_type'],
-              groupby: ['point_type', 'point_type.name', 'point_type.owner'],
+              fields: ['*', 'point_type.owner'],
               orderBy: false,
             },
             fetchall: true,
           }).catch(function(){ return { data: [] }; });
-          // Load member tiers per point_type
-          var tierP = $fn.model.search({
-            model: 'loyalty.member.tier',
-            domains: [['member', '=', vm.memberId]],
-            options: {
-              includes: ['point_type', 'tier'],
-              fields: ['*', 'point_type.name', 'tier.name'],
-            },
-            fetchall: true,
-          }).catch(function(){ return { data: [] }; });
-          // Load pending points per point_type
+          // Đang chờ (chưa tới hạn): SUM(remaining) với matures_at > now
           var pendingP = $fn.model.search({
             model: '#{txModelId}',
             domains: [
               ['member', '=', vm.memberId],
               ['matures_at', '>', new Date().toISOString()],
+              ['remaining', '>', 0],
             ],
             options: {
               fields: [
                 {col: 'point_type', func: 'max', as: 'point_type'},
-                {col: 'points', func: 'sum', as: 'pending'},
+                {col: 'remaining', func: 'sum', as: 'pending'},
               ],
               groupby: ['point_type'],
               orderBy: false,
             },
             fetchall: true,
           }).catch(function(){ return { data: [] }; });
-          Promise.all([balanceP, tierP, pendingP]).then(function(results){
-            var balances = results[0].data || [];
-            var tiers = results[1].data || [];
-            var pendings = results[2].data || [];
-            // Index tiers and pendings by point_type
-            var tierMap = {};
-            tiers.forEach(function(t){ tierMap[t.point_type] = t.tier_name; });
+          Promise.all([pointsP, pendingP]).then(function(results){
+            var rows = results[0].data || [];
+            var pendings = results[1].data || [];
             var pendingMap = {};
             pendings.forEach(function(p){ pendingMap[p.point_type] = Number(p.pending) || 0; });
-            vm.balances = balances.map(function(b){
-              var pending = pendingMap[b.point_type] || 0;
+            vm.balances = rows.map(function(r){
               return {
-                point_type: b.point_type,
-                point_type_name: b.point_type_name,
-                is_global: b.point_type_owner == null,
-                balance: b.balance,
-                pending: pending,
-                available: b.balance - pending,
-                tier_name: tierMap[b.point_type] || null,
+                point_type: r.point_type,
+                point_type_name: r.point_type_name,
+                is_global: r.point_type_owner == null,
+                balance: Number(r.balance),
+                pending: pendingMap[r.point_type] || 0,
+                available: Number(r.available),
+                tier_name: r.tier_name || null,
               };
             });
           });
