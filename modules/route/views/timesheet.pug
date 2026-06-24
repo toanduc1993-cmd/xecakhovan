@@ -1,0 +1,104 @@
+extends /layout
+block vars
+  - var title = "Báo cáo chấm công"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      h3.kt-subheader__title #{title}
+    .kt-subheader__toolbar
+      span.mr-2 Từ
+      input.form-control.mr-2(type="date", v-model="filter.from_date")
+      span.mr-2 Đến
+      input.form-control.mr-2(type="date", v-model="filter.to_date")
+      label.kt-checkbox.mr-3(style="white-space:nowrap;align-items:center;")
+        input(type="checkbox", v-model="filter.today_only")
+        |  Chấm công hôm nay
+        span
+      button.btn.btn-brand.mr-2(@click="load") Xem
+      a.btn.btn-label-success(:href="exportUrl") Xuất Excel
+block main
+  .row
+    .col-md-12
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Kỳ {{data.from_date}} → {{data.to_date}} · {{data.employees.length}} nhân viên
+        .kt-portlet__body.kt-portlet__body--fit
+          .table-responsive
+            table.table.table-bordered.table-sm(style="font-size:12px;")
+              thead
+                tr
+                  th(rowspan="2", style="text-align:center;") STT
+                  th(rowspan="2", style="min-width:90px;") Mã NV
+                  th(rowspan="2", style="min-width:140px;") Tên nhân viên
+                  th(rowspan="2", style="min-width:70px;") Chỉ tiêu
+                  th(v-for="d in data.days", :class="{'kt-bg-light-danger': d.weekend}", style="text-align:center;") {{d.date.slice(8,10)}}
+                  th(rowspan="2", style="text-align:center;") Ngày đi làm
+                  th(rowspan="2", style="text-align:center;") Trễ
+                  th(rowspan="2", style="text-align:center;") Sớm
+                  th(rowspan="2", style="text-align:center;") T.Giờ
+                  th(rowspan="2", style="text-align:center;") Ngày công
+                tr
+                  th(v-for="d in data.days", :class="{'kt-bg-light-danger': d.weekend}", style="text-align:center;") {{wd(d)}}
+              tbody(v-for="(emp, ei) in data.employees")
+                tr(v-for="(mt, mi) in metrics", :class="{'border-top-bold': mi===0}")
+                  td(v-if="mi===0", :rowspan="6", style="text-align:center;vertical-align:top;") {{ei + 1}}
+                  td(v-if="mi===0", :rowspan="6", style="vertical-align:top;") {{emp.code}}
+                  td(v-if="mi===0", :rowspan="6", style="vertical-align:top;")
+                    b {{emp.name}}
+                    br
+                    small.kt-font-muted {{emp.shift_name}}
+                  td {{mt.label}}
+                  td(v-for="d in data.days", :class="cellClass(emp, d, mt)", style="text-align:center;") {{cell(emp, d.date, mt.key)}}
+                  template(v-if="mi===0")
+                    td(:rowspan="6", style="text-align:center;vertical-align:top;") {{emp.total.days_present}}
+                    td(:rowspan="6", style="text-align:center;vertical-align:top;") {{emp.total.late_hm}}
+                    td(:rowspan="6", style="text-align:center;vertical-align:top;") {{emp.total.early_hm}}
+                    td(:rowspan="6", style="text-align:center;vertical-align:top;") {{emp.total.worked_hm}}
+                    td(:rowspan="6", style="text-align:center;vertical-align:top;") {{emp.total.cong}}
+              tbody(v-if="!data.employees.length")
+                tr: td(:colspan="data.days.length + 9") Không có dữ liệu chấm công trong kỳ.
+block script
+  script(src="/themes/metronic/app/components.js")
+  script.
+    var WD = ['', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        filter: { from_date: '', to_date: '', today_only: false },
+        data: { from_date: '', to_date: '', days: [], employees: [] },
+        metrics: [
+          { key: 'check_in_hm', label: 'Vào đầu' },
+          { key: 'check_out_hm', label: 'Ra cuối' },
+          { key: 'late_hm', label: 'Trễ' },
+          { key: 'early_hm', label: 'Sớm' },
+          { key: 'worked_hm', label: 'T.Giờ' },
+          { key: 'cong', label: 'Công' }
+        ]
+      },
+      computed: {
+        exportUrl: function(){
+          var q = 'from=' + (this.filter.from_date||'') + '&to=' + (this.filter.to_date||'') + '&today=' + (this.filter.today_only?'1':'0');
+          return '#{url("rt-timesheet-export")}?' + q;
+        }
+      },
+      methods: {
+        wd: function(d){ return WD[d.weekday] || ''; },
+        cell: function(emp, date, key){ var c = emp.cells[date]; return c ? (c[key] == null ? '' : c[key]) : ''; },
+        cellClass: function(emp, d, mt){
+          var cls = {};
+          if (d.weekend) cls['kt-bg-light-danger'] = true;
+          var c = emp.cells[d.date];
+          if (c && mt.key === 'late_hm' && c.late_hm) cls['kt-font-danger'] = true;
+          if (c && mt.key === 'early_hm' && c.early_hm) cls['kt-font-warning'] = true;
+          return cls;
+        },
+        load: function(){
+          var vm = this;
+          this.$http.post('#{url("common-model-execute")}', { model: 'rt.timesheet', method: 'report', args: [this.filter] }).then(function(res){
+            if (res.body && res.body.result) vm.data = res.body.result;
+          }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải báo cáo chấm công'); });
+        }
+      },
+      created: function(){ this.load(); }
+    });

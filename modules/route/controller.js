@@ -1,0 +1,383 @@
+/**
+ * Controller web-admin module route (E-BE-5): export/import điểm bán Excel.
+ * Mapping hàng ↔ record ở lib/excel (đã unit-test). aspose.cells.node lazy-require
+ * trong handler import để module vẫn nạp được nơi chưa cài aspose (vd dev macOS).
+ */
+const moment = require('moment');
+const auth = require('./auth');
+const { COLUMNS, routeLineToRow, rowToRouteLine } = require('./lib/excel');
+const { visitDetailColumns } = require('./lib/reports');
+
+const ctrl = {};
+
+/** T-BE-5.3 — Export điểm bán của 1 tuyến ra .xlsx (tái dùng res.printable). */
+ctrl.export_lines = async function (req, res, next) {
+    try {
+        req.required(auth.VIEW);
+        const routeId = parseInt(req.query.route || (req.body && req.body.route), 10);
+        const Line = req.db.getModel('rt.route.line', { user: req.user });
+        const Cust = req.db.getModel('wh.customer', { user: req.user });
+        const domains = Number.isInteger(routeId) ? [['route', '=', routeId]] : [];
+        const lines = await Line.search(domains, { orderBy: 'sequence ASC' });
+        const custIds = [...new Set(lines.map((l) => l.customer))];
+        const custs = custIds.length ? await Cust.search([['id', 'IN', custIds]]) : [];
+        const byId = {};
+        for (const c of custs) byId[c.id] = c;
+        const rows = lines.map((l) => routeLineToRow(l, byId[l.customer] || {}));
+        const Print = req.db.getModel('res.printable', { user: req.user });
+        Print.print_table_to_res(
+            res,
+            { columns: COLUMNS.map((c) => c.key) },
+            rows,
+            { format: 'xlsx', filename: `route-${Number.isInteger(routeId) ? routeId : 'all'}-${moment().unix()}` }
+        );
+    } catch (error) {
+        next(error);
+    }
+};
+
+/** T-BE-5.3 — Import điểm bán từ .xlsx vào 1 tuyến. Resolve customer theo mã. */
+ctrl.import_lines = async function (req, res, next) {
+    try {
+        req.required(auth.MANAGE);
+        const routeId = parseInt(req.body.route, 10);
+        if (!Number.isInteger(routeId)) throw new Error('Thiếu tuyến đích');
+        if (!req.file) throw new Error('Chưa chọn file Excel');
+
+        const Cell = require('aspose.cells.node');
+        const wb = new Cell.Workbook(req.file.path);
+        const cells = wb.getWorksheets().get(0).getCells();
+        const maxRow = cells.getMaxRow();
+        const order = ['customer_code', 'customer_name', 'freq', 'weekdays', 'sequence'];
+
+        const Cust = req.db.getModel('wh.customer', { user: req.user });
+        const Line = req.db.getModel('rt.route.line', { user: req.user });
+        let imported = 0;
+        const errors = [];
+        for (let i = 1; i <= maxRow; i++) {
+            const row = {};
+            for (let c = 0; c < order.length; c++) {
+                const cell = cells.checkCell(i, c);
+                row[order[c]] = cell.isNull() ? '' : cell.getValue();
+            }
+            if (!row.customer_code) continue;
+            try {
+                const cust = await Cust.first([['code', '=', String(row.customer_code).trim()]]);
+                if (!cust) throw new Error(`Không tìm thấy điểm bán mã ${row.customer_code}`);
+                await Line.write(rowToRouteLine(row, cust.id, routeId));
+                imported += 1;
+            } catch (e) {
+                errors.push({ row: i + 1, code: row.customer_code, message: e.message });
+            }
+        }
+        res.json({ ok: true, message: `Đã nhập ${imported} dòng`, result: { imported, errors } });
+    } catch (error) {
+        res.json({ ok: false, message: error.message });
+    }
+};
+
+/** E-BE-9 — Xuất Báo cáo viếng thăm (check-in điểm bán) ra Excel. Nguồn: bt_saleman_checkin. */
+ctrl.export_report = async function (req, res, next) {
+    try {
+        req.required(auth.VIEW);
+        const Checkin = req.db.getModel('bt.saleman.checkin', { user: req.user });
+        const data = await Checkin.detail({
+            from: req.query.from, to: req.query.to,
+            checkin_type: req.query.checkin_type, saleman: req.query.saleman,
+        });
+        const rows = data.map((r) => ({
+            'CVKD': r.saleman_id_name || r.saleman_id,
+            'Mã KH': r.customer_id_code || '',
+            'Khách hàng': r.customer_id_name || '',
+            'Loại': r.checkin_type === 'vnpost_xa' ? 'GĐ bưu điện xã' : 'Điểm bán',
+            'Thời điểm': r.checkin_at ? moment(r.checkin_at).format('DD/MM/YYYY HH:mm') : '',
+            'Khoảng cách (m)': r.distance_m == null ? '' : Math.round(r.distance_m),
+            'Vĩ độ': r.lat == null ? '' : r.lat,
+            'Kinh độ': r.lng == null ? '' : r.lng,
+            'Ghi chú': r.note || '',
+        }));
+        const columns = ['CVKD', 'Mã KH', 'Khách hàng', 'Loại', 'Thời điểm', 'Khoảng cách (m)', 'Vĩ độ', 'Kinh độ', 'Ghi chú'];
+        const Print = req.db.getModel('res.printable', { user: req.user });
+        Print.print_table_to_res(res, { columns }, rows, { format: 'xlsx', filename: `bao-cao-vieng-tham-${moment().unix()}` });
+    } catch (error) {
+        next(error);
+    }
+};
+
+/**
+ * E-BE-9 — Xuất Báo cáo CHI TIẾT viếng thăm ra Excel (theo form "Báo cáo đi tuyến").
+ * Nguồn rt.visit (đủ check-in/out, thời lượng, ảnh trưng bày, nhóm KH). 19 cột; "Loại KH"
+ * và "Liên hệ" chừa trống (hệ thống chưa thu thập). Tái dùng res.printable.
+ */
+ctrl.export_visit_detail = async function (req, res, next) {
+    try {
+        req.required(auth.VIEW);
+        const Report = req.db.getModel('rt.report', { user: req.user });
+        const photo_base = `${req.protocol}://${req.get('host')}`;
+        const rows = await Report.visit_detail({
+            from: req.query.from, to: req.query.to,
+            saleman: req.query.saleman, route_line: req.query.route_line,
+            photo_base,
+        });
+        const Print = req.db.getModel('res.printable', { user: req.user });
+        Print.print_table_to_res(
+            res,
+            { columns: visitDetailColumns(rows) },
+            rows,
+            { format: 'xlsx', filename: `bao-cao-vieng-tham-chi-tiet-${moment().unix()}` }
+        );
+    } catch (error) {
+        next(error);
+    }
+};
+
+/** E-BE-6.2 — Dashboard giám sát real-time (Goong). Key bản đồ lấy từ Cấu hình Admin chung. */
+ctrl.monitor = async function (req, res, next) {
+    try {
+        req.required(auth.MONITOR);
+        const Setting = req.db.getModel('res.setting', { user: req.user });
+        const goong_maptiles_key = (await Setting.readStr('goong.maptiles_key')) || '';
+        const goong_enabled = (await Setting.readStr('goong.enabled')) === 'true';
+        res.render('route:monitor', { goong_maptiles_key, goong_enabled });
+    } catch (error) {
+        next(error);
+    }
+};
+
+/** E-BE-6.3 — Heatmap mật độ viếng thăm. */
+ctrl.heatmap = async function (req, res, next) {
+    try {
+        req.required(auth.MONITOR);
+        const Setting = req.db.getModel('res.setting', { user: req.user });
+        const goong_maptiles_key = (await Setting.readStr('goong.maptiles_key')) || '';
+        res.render('route:heatmap', { goong_maptiles_key });
+    } catch (error) {
+        next(error);
+    }
+};
+
+/** #19/#20 — Màn "Quản lý điểm bán" + panel chi tiết (cần key bản đồ cho tab Thông tin chung). */
+ctrl.points = async function (req, res, next) {
+    try {
+        req.required(auth.VIEW);
+        const Setting = req.db.getModel('res.setting', { user: req.user });
+        const goong_maptiles_key = (await Setting.readStr('goong.maptiles_key')) || '';
+        res.render('route:points', { goong_maptiles_key });
+    } catch (error) {
+        next(error);
+    }
+};
+
+/** Guide 22/23 — Màn "Quản lý tuyến" + panel chi tiết tuyến (cần goong key cho tab Bản đồ). */
+ctrl.route_list = async function (req, res, next) {
+    try {
+        req.required(auth.VIEW);
+        const Setting = req.db.getModel('res.setting', { user: req.user });
+        const goong_maptiles_key = (await Setting.readStr('goong.maptiles_key')) || '';
+        res.render('route:route-list', { goong_maptiles_key, is_manager: req.allowTo(auth.MANAGE) });
+    } catch (error) {
+        next(error);
+    }
+};
+
+/** Guide 23 — Xuất Excel lịch sử thêm/bớt KH của 1 tuyến (tab Lịch sử KH). */
+ctrl.export_route_history = async function (req, res, next) {
+    try {
+        req.required(auth.VIEW);
+        const Route = req.db.getModel('rt.route', { user: req.user });
+        const { rows } = await Route.route_point_history({
+            route: req.query.route, from: req.query.from, to: req.query.to, q: req.query.q,
+        });
+        const columns = ['STT', 'Mã KH', 'Khách hàng', 'Ngày', 'Người', 'Hành động'];
+        const exportRows = rows.map((r) => ({
+            STT: r['#'], 'Mã KH': r.ma_kh, 'Khách hàng': r.ten_kh, Ngày: r.ngay, Người: r.nguoi, 'Hành động': r.hanh_dong,
+        }));
+        const Print = req.db.getModel('res.printable', { user: req.user });
+        Print.print_table_to_res(
+            res,
+            { columns },
+            exportRows,
+            { format: 'xlsx', filename: `lich-su-kh-tuyen-${parseInt(req.query.route, 10) || 'all'}-${moment().unix()}` }
+        );
+    } catch (error) {
+        next(error);
+    }
+};
+
+/** T-BE-5.4 — Trang lịch sử thay đổi tuyến (sys_log category route.*). */
+ctrl.audit = async function (req, res, next) {
+    try {
+        req.required(auth.VIEW);
+        const Log = req.db.getModel('sys.log', { user: req.user });
+        // Giờ VN (UTC+7). VN không có DST nên utcOffset(7) là đủ — không cần moment-timezone.
+        const logs = (await Log.search([['category', 'LIKE', 'route']], { orderBy: 'created_at DESC', limit: 200 }))
+            .map((l) => Object.assign({}, l, { created_at_vi: moment(l.created_at).utcOffset(7).format('DD/MM/YYYY HH:mm:ss') }));
+        res.render('route:audit', { logs });
+    } catch (error) {
+        next(error);
+    }
+};
+
+/** E-BE-8B/T-8B.3 — Xuất Excel báo cáo chấm công (lưới NV × ngày). aspose lazy-require. */
+ctrl.timesheet_export = async function (req, res, next) {
+    try {
+        req.required(auth.VIEW);
+        const Report = req.db.getModel('rt.timesheet', { user: req.user });
+        const data = await Report.report({ from_date: req.query.from, to_date: req.query.to, today_only: req.query.today === '1' });
+
+        const Cell = require('aspose.cells.node');
+        const wb = new Cell.Workbook();
+        const cells = wb.getWorksheets().get(0).getCells();
+        const WD = ['', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN']; // isoWeekday 1..7 → nhãn VN
+        const nDays = data.days.length;
+        const sumStart = 4 + nDays;                   // cột bắt đầu khối tổng
+        const summary = ['Ngày đi làm', 'Trễ', 'Sớm', 'T.Giờ', 'Ngày công'];
+
+        // Header 2 dòng — tách cột Thứ và Ngày riêng (theo form).
+        cells.get(0, 0).putValue('STT');
+        cells.get(0, 1).putValue('Mã nhân viên');
+        cells.get(0, 2).putValue('Tên nhân viên');
+        cells.get(0, 3).putValue('Ngày');
+        cells.get(1, 3).putValue('Thứ');
+        data.days.forEach((d, i) => {
+            cells.get(0, 4 + i).putValue(d.date.slice(8, 10)); // số ngày (DD)
+            cells.get(1, 4 + i).putValue(WD[d.weekday] || ''); // thứ (T2..CN)
+        });
+        summary.forEach((label, i) => cells.get(0, sumStart + i).putValue(label));
+
+        const metrics = [['check_in_hm', 'Vào đầu'], ['check_out_hm', 'Ra cuối'], ['late_hm', 'Trễ'], ['early_hm', 'Sớm'], ['worked_hm', 'T.Giờ'], ['cong', 'Công']];
+        let row = 2;                                  // dữ liệu sau 2 dòng header
+        let stt = 0;
+        for (const emp of data.employees) {
+            stt += 1;
+            metrics.forEach(([key, label], mi) => {
+                cells.get(row, 0).putValue(mi === 0 ? String(stt) : '');
+                cells.get(row, 1).putValue(mi === 0 ? (emp.code || '') : '');
+                cells.get(row, 2).putValue(mi === 0 ? emp.name : '');
+                cells.get(row, 3).putValue(label);
+                data.days.forEach((d, i) => {
+                    const c = emp.cells[d.date];
+                    cells.get(row, 4 + i).putValue(c ? String(c[key] == null ? '' : c[key]) : '');
+                });
+                if (mi === 0) { // khối tổng theo NV — điền ở dòng đầu
+                    const t = emp.total;
+                    [t.days_present, t.late_hm, t.early_hm, t.worked_hm, t.cong].forEach((v, i) => {
+                        cells.get(row, sumStart + i).putValue(String(v == null ? '' : v));
+                    });
+                }
+                row += 1;
+            });
+        }
+
+        const os = require('os');
+        const path = require('path');
+        const fs = require('fs');
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ts-'));
+        const file = path.join(dir, `timesheet-${data.from_date}_${data.to_date}.xlsx`);
+        wb.save(file, Cell.SaveFormat.XLSX);
+        res.download(file);
+    } catch (error) {
+        next(error);
+    }
+};
+
+/** E-BE-8A — Dashboard tổng hợp (Goong maptiles key từ Cấu hình Admin). */
+ctrl.dashboard = async function (req, res, next) {
+    try {
+        req.required(auth.VIEW);
+        const Setting = req.db.getModel('res.setting', { user: req.user });
+        const goong_maptiles_key = (await Setting.readStr('goong.maptiles_key')) || '';
+        const goong_enabled = (await Setting.readStr('goong.enabled')) === 'true';
+        res.render('route:dashboard', { goong_maptiles_key, goong_enabled });
+    } catch (error) {
+        next(error);
+    }
+};
+
+/**
+ * B4 (13_DISPLAY_PHOTOS_GUIDE) — Màn admin quản lý "Loại ảnh viếng thăm".
+ * Đọc/ghi cùng setting route.display_photo_types (B1) → App tự nhận qua sync.rules.
+ */
+ctrl.display_photos = async function (req, res, next) {
+    try {
+        req.required(auth.MANAGE);
+        const Setting = req.db.getModel('res.setting', { user: req.user });
+        let types = [];
+        try { types = JSON.parse((await Setting.readStr('route.display_photo_types')) || '[]'); } catch (e) { types = []; }
+        if (!Array.isArray(types)) types = [];
+        res.render('route:display-photos', { types, saved: req.query.saved === '1', prefix: req.baseUrl });
+    } catch (error) {
+        next(error);
+    }
+};
+
+/** Lưu danh sách loại ảnh: validate key (a-z0-9_, không trùng/rỗng) rồi ghi đè setting (KHÔNG write_only). */
+ctrl.display_photos_save = async function (req, res, next) {
+    try {
+        req.required(auth.MANAGE);
+        let rows = [];
+        try { rows = JSON.parse(req.body.types_json || '[]'); } catch (e) { throw new Error('Dữ liệu không hợp lệ'); }
+        if (!Array.isArray(rows)) throw new Error('Dữ liệu không hợp lệ');
+        const seen = new Set();
+        const out = [];
+        for (const r of rows) {
+            const key = String((r && r.key) || '').trim().toLowerCase();
+            const label = String((r && r.label) || '').trim();
+            if (!key && !label) continue;            // bỏ dòng rỗng hoàn toàn
+            if (!key || !label) throw new Error('Mỗi loại ảnh phải có cả mã (key) và nhãn');
+            if (!/^[a-z0-9_]+$/.test(key)) throw new Error(`Key không hợp lệ (chỉ a-z, 0-9, _): ${key}`);
+            if (seen.has(key)) throw new Error(`Key trùng: ${key}`);
+            seen.add(key);
+            out.push({ key, label, required: !!(r && r.required) });
+        }
+        const Setting = req.db.getModel('res.setting', { user: req.user });
+        // Ghi đè giá trị sống (KHÔNG write_only) → base Model tự ghi sys_log (audit).
+        await Setting.write({
+            id: 'route.display_photo_types', _value: JSON.stringify(out),
+            category: 'route', module: 'route', datatype: 'json', name: 'Loại ảnh trưng bày cần chụp',
+        });
+        res.redirect(req.baseUrl + '/settings/display-photos?saved=1');
+    } catch (error) {
+        next(error);
+    }
+};
+
+/**
+ * #12A (15_FIX_8_12_GUIDE) — Màn admin "Thời gian viếng thăm": tối thiểu/tối đa (phút) + chế độ
+ * khi chưa đủ tối thiểu lúc check-out (warn/block). Ghi vào res.setting → rt.visit.close áp dụng.
+ */
+ctrl.visit_time = async function (req, res, next) {
+    try {
+        req.required(auth.MANAGE);
+        const S = req.db.getModel('res.setting', { user: req.user });
+        res.render('route:visit-time', {
+            min: parseInt(await S.readStr('route.min_minutes_at_point'), 10) || 0,
+            max: parseInt(await S.readStr('route.max_minutes_at_point'), 10) || 0,
+            enforce: (await S.readStr('route.min_visit_enforce')) || 'warn',
+            saved: req.query.saved === '1',
+            prefix: req.baseUrl,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+/** Lưu thời gian viếng thăm: validate số≥0 + min≤max, enforce∈{warn,block}, ghi đè 3 setting. */
+ctrl.visit_time_save = async function (req, res, next) {
+    try {
+        req.required(auth.MANAGE);
+        const min = Math.max(0, parseInt(req.body.min, 10) || 0);
+        const max = Math.max(0, parseInt(req.body.max, 10) || 0);
+        if (max && min > max) throw new Error('Thời gian tối thiểu không được lớn hơn tối đa');
+        const enforce = req.body.enforce === 'block' ? 'block' : 'warn';
+        const S = req.db.getModel('res.setting', { user: req.user });
+        await S.write({ id: 'route.min_minutes_at_point', _value: String(min), category: 'route', module: 'route', datatype: 'number', name: 'Thời gian tối thiểu tại điểm (phút)' });
+        await S.write({ id: 'route.max_minutes_at_point', _value: String(max), category: 'route', module: 'route', datatype: 'number', name: 'Thời gian tối đa tại điểm (phút)' });
+        await S.write({ id: 'route.min_visit_enforce', _value: enforce, category: 'route', module: 'route', datatype: 'string', name: 'Khi chưa đủ thời gian tối thiểu lúc check-out' });
+        res.redirect(req.baseUrl + '/settings/visit-time?saved=1');
+    } catch (error) {
+        next(error);
+    }
+};
+
+module.exports = ctrl;

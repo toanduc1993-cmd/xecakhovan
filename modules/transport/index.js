@@ -47,7 +47,7 @@ root.install = async function(db){
     for(let e of enums){
         await Enum.write(e, {write_only: true});
     }
-    require('./seed-cost-dashboard')(db)
+    //require('./seed-cost-dashboard')(db)
 }
 /**
  * TODO: navigation are currently shared among all instances

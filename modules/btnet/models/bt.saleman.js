@@ -1,8 +1,15 @@
 const core = require('template-core');
 const {DATATYPES, Model} = core.models;
 const utils = core.utils;
+const moment = require('moment');
+const { haversineMeters } = require('../../route/lib/geo');
+const { assertCheckinPhoto } = require('../../route/lib/checkin_photo');
+const { dowOf, dowLabel, classifyTier } = require('../lib/pilot');
 
 const auth = require('../auth');
+// Quyền App đi tuyến dùng CHUNG của module route (route là chủ sở hữu dài hạn).
+// CVKD chỉ cần 1 quyền rtauth.MOBILE (rt_mobile); giám sát dùng rtauth.MONITOR (rt_monitor).
+const rtauth = require('../../route/auth');
 const required = true;
 const DISCOUNT_PRECISION = 3;
 
@@ -15,18 +22,519 @@ class BtnetSaleman extends Model {
     }
 
     permissions(){
+        // 2 nhóm user App đi tuyến (quyền gán linh hoạt vào role bất kỳ):
+        //  - CVKD  → rt_mobile (rtauth.MOBILE): đi tuyến, viếng thăm, chấm công, đơn hàng
+        //  - Giám sát → rt_monitor (rtauth.MONITOR): bảng giám sát real-time
+        // read/write/profile giữ quyền btnet cũ vì là màn quản trị saleman trên web admin.
         return {
             read: auth.VIEW.id,
             write: auth.MANAGE,
             profile: true,
-            create_order: auth.CREATE_ORDER,
-            cancel_order: auth.CREATE_ORDER,
-            preview: auth.CREATE_ORDER,
-            orders: auth.CREATE_ORDER,
-            customers: auth.VIEW,
-            report: auth.VIEW,
-            read_order: auth.VIEW,
+            // App CVKD — đơn hàng
+            create_order: rtauth.MOBILE,
+            cancel_order: rtauth.MOBILE,
+            preview: rtauth.MOBILE,
+            orders: rtauth.MOBILE,
+            customers: rtauth.MOBILE,
+            report: rtauth.MOBILE,
+            read_order: rtauth.MOBILE,
+            // App CVKD — Pilot DMS (realign): check-in / tuyến / KH / KPI
+            checkin: rtauth.MOBILE,
+            checkin_history: rtauth.MOBILE,
+            today_route: rtauth.MOBILE,
+            routes: rtauth.MOBILE,
+            create_customer: rtauth.MOBILE,
+            kpi_report: rtauth.MOBILE,
+            // App CVKD — chấm công ca (alias → rt.attendance)
+            attendance_check_in: rtauth.MOBILE,
+            attendance_check_out: rtauth.MOBILE,
+            attendance_leave: rtauth.MOBILE,
+            // Giám sát real-time (alias → rt.dashboard) — cho quản lý/ASM
+            timesheet: rtauth.MONITOR,
+            monitor_board: rtauth.MONITOR,
+            staff_locations: rtauth.MONITOR,
+            checkin_points: rtauth.MONITOR,
         }
+    }
+
+    // ---- Giám sát real-time: alias mỏng sang rt.dashboard cho App quản lý/ASM ----
+
+    /** Instance rt.dashboard kèm context để App gọi bt.saleman/monitor_* thay vì rt.dashboard/*. */
+    _dashboard() {
+        return this.db.getModel('rt.dashboard', this.context || { user: this.user });
+    }
+
+    async monitor_board(arg) { return this._dashboard().monitor_board(arg); }
+    async staff_locations(arg) { return this._dashboard().staff_locations(arg); }
+    async checkin_points(arg) { return this._dashboard().checkin_points(arg); }
+
+    // ---- R-BE-7: Chấm công ca (D7) — TÁI DÙNG rt.attendance, không viết lại ----
+
+    /** Instance rt.attendance kèm context (this.user) để check_in/out/leave hoạt động đúng. */
+    _attendance() {
+        return this.db.getModel('rt.attendance', this.context || { user: this.user });
+    }
+
+    /** Alias mỏng — App có thể gọi bt.saleman/attendance_check_in thay vì rt.attendance/check_in. */
+    async attendance_check_in(arg) { return this._attendance().check_in(arg); }
+    async attendance_check_out(arg) { return this._attendance().check_out(arg); }
+    async attendance_leave(arg) { return this._attendance().leave(arg); }
+
+    /**
+     * R-BE-7.3 — Báo cáo chấm công đơn giản cho ASM theo kỳ.
+     * body [{start_date, end_date, saleman_id?}] → [{saleman, shifts, total_worked_minutes, leave_days}].
+     * Mặc định self; admin/bt_manage xem 1 CVKD (saleman_id) hoặc toàn bộ (không truyền saleman_id).
+     */
+    async timesheet(arg) {
+        arg = arg || {};
+        const { aggregateAttendance } = require('../../route/lib/reports');
+        const start = arg.start_date ? moment(arg.start_date).startOf('day').toDate() : moment().startOf('month').toDate();
+        const end = arg.end_date ? moment(arg.end_date).endOf('day').toDate() : moment().endOf('month').toDate();
+        const isManager = (this.user.admin === true) || this._user_can(auth.MANAGE.id);
+
+        const domains = [['check_in_at', '>=', start], ['check_in_at', '<=', end]];
+        if (arg.saleman_id) {
+            if (Number(arg.saleman_id) !== Number(this.user.id) && !isManager) {
+                throw new Error('Không có quyền xem chấm công của CVKD khác');
+            }
+            domains.push(['saleman', '=', arg.saleman_id]);
+        } else if (!isManager) {
+            // CVKD thường chỉ xem của mình; ASM/admin không truyền → xem toàn bộ trong kỳ
+            domains.push(['saleman', '=', this.user.id]);
+        }
+
+        const Att = this.db.getModel('rt.attendance');
+        const rows = await Att.search(domains, { limit: 100000, orderBy: 'check_in_at ASC' });
+        return aggregateAttendance(rows);
+    }
+
+    /**
+     * R-BE-3 (F3) — KPI K1–K5 có trọng số + verdict. body [{start_date, end_date, saleman_id?}]
+     * ASM (admin/bt_manage) có thể truyền saleman_id để xem KPI của CVKD khác (AC5).
+     */
+    async kpi_report(arg) {
+        arg = arg || {};
+        const kpi = require('../lib/kpi');
+        const Setting = this.db.getModel('res.setting');
+        const start = arg.start_date ? moment(arg.start_date).startOf('day').toDate() : moment().startOf('month').toDate();
+        const end = arg.end_date ? moment(arg.end_date).endOf('day').toDate() : moment().endOf('month').toDate();
+
+        // Xác định CVKD mục tiêu (mặc định chính mình; ASM xem người khác cần quyền)
+        let targetId = this.user.id;
+        let targetUsername = this.user.username;
+        if (arg.saleman_id && Number(arg.saleman_id) !== Number(this.user.id)) {
+            if (!(this.user.admin === true || this._user_can(auth.MANAGE.id))) {
+                throw new Error('Không có quyền xem KPI của CVKD khác');
+            }
+            const User = this.db.getModel('user');
+            const u = await User.findById(arg.saleman_id);
+            targetId = u.id;
+            targetUsername = u.username;
+        }
+
+        const Order = this.db.getModel('sale.order');
+        const k1_target = await Setting.readInt('bt.saleman.kpi_k1_target', 0);
+        const k4_target = await Setting.readInt('bt.saleman.kpi_k4_target', 0);
+        const k5_target = await Setting.readInt('bt.saleman.kpi_k5_target_wards', 0);
+
+        // ---- K1: doanh số trong kỳ ----
+        const k1_actual = await this._safe_kpi(async () => {
+            const rows = await Order.search([
+                ['created_by', '=', targetUsername],
+                ['created_at', '>=', start], ['created_at', '<=', end],
+                ['status', '<>', Order.STATUS.CANCELED], ['status', '>=', Order.STATUS.CONFIRMED],
+            ], { fields: [{ col: 'total_cost', func: 'SUM', as: 'revenue' }], orderBy: [] });
+            return Number(rows[0] && rows[0].revenue) || 0;
+        }, 0);
+
+        // ---- K2: tỷ lệ KH active (có ≥1 đơn) trong tuyến ----
+        const routeCustomerIds = await this._safe_kpi(async () => {
+            const Route = this.db.getModel('bt.saleman.route');
+            const rows = await Route.search([['saleman_id', '=', targetId]], { fields: ['customer_id'] });
+            return [...new Set(rows.map((r) => r.customer_id))];
+        }, []);
+        const k2_total = routeCustomerIds.length;
+        const k2_actual = await this._safe_kpi(async () => {
+            if (!routeCustomerIds.length) return 0;
+            const rows = await Order.search([
+                ['created_by', '=', targetUsername], ['customer', 'IN', routeCustomerIds],
+                ['created_at', '>=', start], ['created_at', '<=', end],
+                ['status', '<>', Order.STATUS.CANCELED],
+            ], { fields: ['customer'] });
+            return new Set(rows.map((o) => o.customer)).size;
+        }, 0);
+
+        // ---- K3: combo penetration ----
+        const k3_total = await this._safe_kpi(async () => Order.count([
+            ['created_by', '=', targetUsername], ['created_at', '>=', start], ['created_at', '<=', end],
+            ['status', '<>', Order.STATUS.CANCELED],
+        ]), 0);
+        const k3_combo = await this._safe_kpi(async () => {
+            const r = await this.pool.query({
+                text: `SELECT COUNT(DISTINCT o.id) AS c FROM sale_order o
+                       JOIN sale_order_line l ON l.order_id = o.id
+                       JOIN product p ON l.product = p.id
+                       WHERE o.created_by = $1 AND o.created_at BETWEEN $2 AND $3
+                         AND o.status <> $4 AND p.is_combo = true`,
+                values: [targetUsername, start, end, Order.STATUS.CANCELED],
+            });
+            return parseInt(r.rows[0] && r.rows[0].c) || 0;
+        }, 0);
+
+        // ---- K4: thành viên mới (KH do CVKD tạo trong kỳ) ----
+        const k4_actual = await this._safe_kpi(async () => {
+            const Customer = this.db.getModel('wh.customer');
+            return Customer.count([
+                ['created_by_saleman', '=', targetId],
+                ['created_at', '>=', start], ['created_at', '<=', end],
+            ]);
+        }, 0);
+
+        // ---- K5: xã VNPost đã thăm (distinct KH checkin_type=vnpost_xa) ----
+        const k5_actual = await this._safe_kpi(async () => {
+            const Checkin = this.db.getModel('bt.saleman.checkin');
+            const rows = await Checkin.search([
+                ['saleman_id', '=', targetId], ['checkin_type', '=', 'vnpost_xa'],
+                ['checkin_at', '>=', start], ['checkin_at', '<=', end],
+            ], { fields: ['customer_id'] });
+            return new Set(rows.map((r) => r.customer_id)).size;
+        }, 0);
+
+        const k = {
+            k1: { label: 'Doanh số tháng', weight: kpi.WEIGHTS.k1, actual: k1_actual, target: k1_target, pct: kpi.pct(k1_actual, k1_target) },
+            k2: { label: 'Tỷ lệ KH active', weight: kpi.WEIGHTS.k2, actual_count: k2_actual, total_count: k2_total, pct: kpi.pct(k2_actual, k2_total) },
+            k3: { label: 'Combo penetration', weight: kpi.WEIGHTS.k3, combo_orders: k3_combo, total_orders: k3_total, pct: kpi.pct(k3_combo, k3_total) },
+            k4: { label: 'Thành viên mới', weight: kpi.WEIGHTS.k4, actual: k4_actual, target: k4_target, pct: kpi.pct(k4_actual, k4_target) },
+            k5: { label: 'VNPost xã visited', weight: kpi.WEIGHTS.k5, visited_wards: k5_actual, total_wards: k5_target, pct: kpi.pct(k5_actual, k5_target) },
+        };
+        k.total_score = kpi.totalScore(k);
+        k.verdict = kpi.verdict(k.total_score);
+        return k;
+    }
+
+    async _safe_kpi(fn, fallback) {
+        try {
+            return await fn();
+        } catch (e) {
+            this.log.warn({ err: e.message }, 'kpi sub-metric fail → fallback');
+            return fallback;
+        }
+    }
+
+    // ---- Pilot helpers (R-BE-2/4) ----
+
+    async _tier_config() {
+        const Setting = this.db.getModel('res.setting');
+        return {
+            window_days: await Setting.readInt('bt.saleman.tier_window_days', 90),
+            a: await Setting.readInt('bt.saleman.tier_a_monthly', 5000000),
+            b: await Setting.readInt('bt.saleman.tier_b_monthly', 1000000),
+        };
+    }
+
+    /** Map {customer_id → tier} từ doanh số của CVKD này tới KH trong cửa sổ ngày. */
+    async _tier_map(customerIds) {
+        const map = {};
+        if (!customerIds.length) return map;
+        const cfg = await this._tier_config();
+        const rev = {};
+        try {
+            const Order = this.db.getModel('sale.order');
+            const since = moment().subtract(cfg.window_days, 'days').toDate();
+            const rows = await Order.search([
+                ['created_by', '=', this.user.username],
+                ['customer', 'IN', customerIds],
+                ['created_at', '>=', since],
+                ['status', '<>', Order.STATUS.CANCELED],
+                ['status', '>=', Order.STATUS.CONFIRMED],
+            ], {
+                fields: [{ col: 'customer', as: 'customer' }, { col: 'total_cost', func: 'SUM', as: 'revenue' }],
+                groupby: 'customer', orderBy: [],
+            });
+            for (const r of rows) rev[r.customer] = Number(r.revenue) || 0;
+        } catch (e) {
+            this.log.warn({ err: e.message }, 'tier_map order query fail → default C');
+        }
+        for (const id of customerIds) map[id] = classifyTier(rev[id] || 0, cfg.window_days, cfg.a, cfg.b);
+        return map;
+    }
+
+    async _customers_map(customerIds) {
+        const map = {};
+        if (!customerIds.length) return map;
+        const Customer = this.db.getModel('wh.customer');
+        const rows = await Customer.search([['id', 'IN', customerIds]], { includes: ['address'], fields: ['*', 'address.lat', 'address.lng'] });
+        for (const c of rows) map[c.id] = c;
+        return map;
+    }
+
+    /** Map {customer_id → {date,value}} đơn gần nhất của CVKD tới KH. */
+    async _last_order_map(customerIds) {
+        const map = {};
+        if (!customerIds.length) return map;
+        try {
+            const Order = this.db.getModel('sale.order');
+            const rows = await Order.search([
+                ['created_by', '=', this.user.username],
+                ['customer', 'IN', customerIds],
+                ['status', '<>', Order.STATUS.CANCELED],
+            ], { fields: ['customer', 'total_cost', 'created_at'], orderBy: 'created_at DESC' });
+            for (const o of rows) {
+                if (!map[o.customer]) map[o.customer] = { date: o.created_at, value: Number(o.total_cost) || 0 };
+            }
+        } catch (e) {
+            this.log.warn({ err: e.message }, 'last_order_map fail');
+        }
+        return map;
+    }
+
+    async _orders_today_set(customerIds, date) {
+        const set = new Set();
+        if (!customerIds.length) return set;
+        try {
+            const Order = this.db.getModel('sale.order');
+            const start = moment(date).startOf('day').toDate();
+            const end = moment(date).endOf('day').toDate();
+            const rows = await Order.search([
+                ['created_by', '=', this.user.username],
+                ['customer', 'IN', customerIds],
+                ['created_at', '>=', start], ['created_at', '<=', end],
+                ['status', '<>', Order.STATUS.CANCELED],
+            ], { fields: ['customer'] });
+            for (const o of rows) set.add(o.customer);
+        } catch (e) {
+            this.log.warn({ err: e.message }, 'orders_today_set fail');
+        }
+        return set;
+    }
+
+    async _checkins_today_set(customerIds, date) {
+        const set = new Set();
+        if (!customerIds.length) return set;
+        const Checkin = this.db.getModel('bt.saleman.checkin');
+        const start = moment(date).startOf('day').toDate();
+        const end = moment(date).endOf('day').toDate();
+        const rows = await Checkin.search([
+            ['saleman_id', '=', this.user.id],
+            ['customer_id', 'IN', customerIds],
+            ['checkin_at', '>=', start], ['checkin_at', '<=', end],
+        ], { fields: ['customer_id'] });
+        for (const r of rows) set.add(r.customer_id);
+        return set;
+    }
+
+    /**
+     * R-BE-2 (F2) — Danh sách KH cần thăm hôm nay theo tuyến. body [{date?}]
+     */
+    async today_route(arg) {
+        arg = arg || {};
+        const date = arg.date ? moment(arg.date) : moment();
+        const dow = dowOf(date);
+        const Route = this.db.getModel('bt.saleman.route');
+        const lines = await Route.search([['saleman_id', '=', this.user.id], ['day_of_week', '=', dow]], { orderBy: 'sequence ASC' });
+        const custIds = [...new Set(lines.map((l) => l.customer_id))];
+
+        const [custMap, tierMap, lastMap, orderSet, checkinSet] = await Promise.all([
+            this._customers_map(custIds),
+            this._tier_map(custIds),
+            this._last_order_map(custIds),
+            this._orders_today_set(custIds, date),
+            this._checkins_today_set(custIds, date),
+        ]);
+
+        const customers = lines.map((l) => {
+            const c = custMap[l.customer_id] || {};
+            const last = lastMap[l.customer_id];
+            return {
+                id: l.customer_id,
+                name: c.name,
+                code: c.code,
+                address_raw: c.address_raw || '',
+                contact_number: c.contact_number || null,
+                lat: (c.address_lat != null) ? c.address_lat : (c.lat != null ? c.lat : null),
+                lng: (c.address_lng != null) ? c.address_lng : (c.lng != null ? c.lng : null),
+                tier: tierMap[l.customer_id] || 'C',
+                last_order_date: last ? last.date : null,
+                last_order_value: last ? last.value : 0,
+                checkin_today: checkinSet.has(l.customer_id),
+                order_today: orderSet.has(l.customer_id),
+                sequence: l.sequence,
+            };
+        });
+
+        return {
+            route_name: `${this.user.name || 'CVKD'} - ${dowLabel(dow)}`,
+            day_of_week: dow,
+            customers,
+            total: customers.length,
+            visited: customers.filter((c) => c.checkin_today).length,
+        };
+    }
+
+    /**
+     * R-BE-2 (F2) — List tuyến T2–T7/CN của CVKD + số KH mỗi ngày. body [{}]
+     */
+    async routes() {
+        const Route = this.db.getModel('bt.saleman.route');
+        const rows = await Route.search([['saleman_id', '=', this.user.id]], {
+            fields: [{ col: 'day_of_week', as: 'day_of_week' }, { col: 'id', func: 'COUNT', as: 'customer_count' }],
+            groupby: 'day_of_week', orderBy: 'day_of_week ASC',
+        });
+        return rows.map((r) => ({
+            id: `${this.user.id}-${r.day_of_week}`,
+            name: dowLabel(r.day_of_week),
+            day_of_week: r.day_of_week,
+            customer_count: parseInt(r.customer_count) || 0,
+        }));
+    }
+
+    /**
+     * R-BE-4 (F4) — Tạo KH mới TRỰC TIẾP (không duyệt), set created_by_saleman (K4).
+     * Realign (TechLead): nhóm thành viên quản lý ở sale_customer_group(.member) — KHÔNG set ở đây;
+     * toạ độ gắn ở res.address — App BẮT BUỘC gửi `ward_id` (theo core res.address) để dựng địa chỉ chuẩn.
+     * body { name, contact_number, ward_id, address_raw|line1, lat?, lng?, notes } → { id, code, name, lat, lng }
+     */
+    async create_customer(arg) {
+        arg = arg || {};
+        if (!arg.name) throw new Error('Thiếu tên cửa hàng');
+        if (!arg.contact_number) throw new Error('Thiếu số điện thoại');
+        const Customer = this.db.getModel('wh.customer');
+        const phone = String(arg.contact_number).trim();
+        const dup = await Customer.first([['contact_number', '=', phone]]);
+        if (dup) throw new Error(`Số điện thoại đã tồn tại ở KH: ${dup.code} - ${dup.name}`);
+        if (!arg.ward_id) throw new Error('Thiếu phường/xã (ward_id) — theo core, KH phải gắn địa chỉ hành chính');
+
+        // Dựng/khớp địa chỉ chuẩn từ ward_id (tự suy tỉnh/huyện) + lưu toạ độ TRÊN res.address.
+        const coords = await this._resolve_customer_coords(arg);
+        const Address = this.db.getModel('res.address');
+        const addr = await Address.find_or_create({ ward_id: arg.ward_id, line1: arg.line1 || arg.address_raw || '' });
+        if (coords.lat != null && coords.lng != null) {
+            await Address.write({ id: addr.id, lat: coords.lat, lng: coords.lng });
+        }
+
+        const rec = await Customer.write({
+            name: arg.name,
+            contact_number: phone,
+            address_raw: arg.address_raw,
+            address: addr.id,
+            notes: arg.notes || null,
+            created_by_saleman: this.user.id,
+        });
+        const full = rec.code ? rec : await Customer.findById(rec.id);
+        return { id: full.id, code: full.code, name: full.name, lat: coords.lat, lng: coords.lng };
+    }
+
+    /**
+     * Toạ độ điểm bán khi tạo KH (F4): ưu tiên lat/lng App gửi (GPS tại điểm bán),
+     * fallback geocode address_raw qua Goong. Lỗi/không có → {lat:null,lng:null} (KHÔNG chặn tạo KH).
+     */
+    async _resolve_customer_coords(arg) {
+        const lat = Number(arg.lat), lng = Number(arg.lng);
+        if (Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0 && lng !== 0) {
+            return { lat, lng };
+        }
+        const text = String(arg.address_raw || '').trim();
+        if (!text) return { lat: null, lng: null };
+        try {
+            const Setting = this.db.getModel('res.setting');
+            const apiKey = await Setting.readStr('goong.api_key');
+            if (!apiKey) return { lat: null, lng: null };
+            const GeocodingService = require('../../transport/lib/geocoding');
+            const geo = new GeocodingService(apiKey);
+            const coords = await geo.geocode(text);
+            if (coords && coords.lat != null && coords.lng != null) {
+                return { lat: Number(coords.lat), lng: Number(coords.lng) };
+            }
+        } catch (e) {
+            this.log.warn({ err: e.message }, 'create_customer geocode fail');
+        }
+        return { lat: null, lng: null };
+    }
+
+    /**
+     * R-BE-1 (F1) — Check-in GPS khi thăm KH. Idempotent theo client_uuid.
+     * body { customer_id, lat, lng, accuracy, checkin_type, note, timestamp, client_uuid,
+     *        photo_id (BẮT BUỘC theo D9), photo_taken_at }
+     * → { id, customer_id, distance_m, checkin_at }. checkin_type: customer | vnpost_xa.
+     * (D9) Bắt buộc ảnh mới: từ chối nếu thiếu photo_id, hoặc ảnh quá cũ (chống ảnh chụp sẵn).
+     */
+    async checkin(arg) {
+        arg = arg || {};
+        if (!arg.customer_id) throw new Error('Thiếu customer_id');
+        if (arg.lat == null || arg.lng == null) throw new Error('Thiếu toạ độ GPS');
+        const Checkin = this.db.getModel('bt.saleman.checkin');
+        if (arg.client_uuid) {
+            const existed = await Checkin.first([['client_uuid', '=', arg.client_uuid]]);
+            if (existed) {
+                return { id: existed.id, customer_id: existed.customer_id, distance_m: existed.distance_m, checkin_at: existed.checkin_at };
+            }
+        }
+        const at = arg.timestamp ? moment(arg.timestamp).toDate() : new Date();
+
+        // (D9/QD-09) Bắt buộc ảnh mới chụp tại điểm bán — validator dùng chung với rt.visit/open
+        const photoCfg = await this._checkin_photo_config();
+        assertCheckinPhoto(photoCfg, { photo_id: arg.photo_id, photo_taken_at: arg.photo_taken_at, at });
+
+        const checkin_type = arg.checkin_type === 'vnpost_xa' ? 'vnpost_xa' : 'customer';
+        const distance_m = await this._checkin_distance(arg.customer_id, arg.lat, arg.lng);
+        const rec = await Checkin.write({
+            saleman_id: this.user.id,
+            customer_id: arg.customer_id,
+            lat: arg.lat,
+            lng: arg.lng,
+            accuracy_m: arg.accuracy,
+            distance_m,
+            checkin_type,
+            note: arg.note || null,
+            photo_id: arg.photo_id || null,
+            photo_taken_at: arg.photo_taken_at || null,
+            client_uuid: arg.client_uuid || null,
+            checkin_at: at,
+            synced_at: new Date(),
+        });
+        return { id: rec.id, customer_id: arg.customer_id, distance_m, checkin_at: moment(at).toISOString() };
+    }
+
+    /** (D9) Cấu hình ảnh check-in: bắt buộc? tuổi ảnh tối đa? — đọc route.* settings (default: bắt buộc, 180s). */
+    async _checkin_photo_config() {
+        try {
+            const Setting = this.db.getModel('res.setting');
+            const reqStr = await Setting.readStr('route.checkin_photo_required');
+            const required = (reqStr == null) ? true : (reqStr === 'true' || reqStr === '1');
+            const maxAgeSec = await Setting.readInt('route.checkin_photo_max_age_sec', 180);
+            return { required, maxAgeSec: maxAgeSec || 180 };
+        } catch (e) {
+            return { required: true, maxAgeSec: 180 };
+        }
+    }
+
+    /** Khoảng cách haversine GPS gửi ↔ toạ độ KH (res_address). Lỗi → null (không chặn check-in). */
+    async _checkin_distance(customerId, lat, lng) {
+        try {
+            const Customer = this.db.getModel('wh.customer');
+            const rows = await Customer.search([['id', '=', customerId]], { includes: ['address'], fields: ['*', 'address.lat', 'address.lng'] });
+            const c = rows[0];
+            if (!c) return null;
+            // Toạ độ KH lấy từ res.address (lat/lng không còn trực tiếp trên wh_customer).
+            const clat = c.address_lat != null ? c.address_lat : null;
+            const clng = c.address_lng != null ? c.address_lng : null;
+            return haversineMeters(lat, lng, clat, clng);
+        } catch (e) {
+            this.log.warn({ err: e.message }, 'checkin distance fail');
+            return null;
+        }
+    }
+
+    /**
+     * R-BE-1 — Lịch sử check-in gần nhất (CustomerDetailScreen). body [{customer_id, limit:5}]
+     */
+    async checkin_history(arg) {
+        arg = arg || {};
+        const Checkin = this.db.getModel('bt.saleman.checkin');
+        const limit = (arg.limit && arg.limit > 0) ? Math.min(arg.limit, 50) : 5;
+        const domains = [['saleman_id', '=', this.user.id]];
+        if (arg.customer_id) domains.push(['customer_id', '=', arg.customer_id]);
+        return Checkin.search(domains, { orderBy: 'checkin_at DESC', limit });
     }
 
     async report(ds){
@@ -258,6 +766,11 @@ class BtnetSaleman extends Model {
                 fields: ['*', 'customer_group.name']
             });
             cust.groups = g.map(gg => gg.customer_group_name);
+        }
+        // Pilot R-BE-4.3 — gắn tier A/B/C; nhóm thành viên lấy từ sale_customer_group(.member) ở trên.
+        const tierMap = await this._tier_map(customers.map(c => c.id));
+        for(let cust of customers){
+            cust.tier = tierMap[cust.id] || 'C';
         }
         return customers;
     }

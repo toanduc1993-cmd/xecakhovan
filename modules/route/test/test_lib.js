@@ -1,0 +1,210 @@
+const { describe, it } = require('node:test');
+const assert = require('node:assert/strict');
+
+const { FREQ, isValidFreq, freqPerMonth, normalizeWeekdays, freqToWeeks } = require('../lib/freq');
+const { decodePolyline } = require('../lib/polyline');
+const { diffMinutes, computeWorkedMinutes, computeDurationMinutes } = require('../lib/time');
+const { hasDuplicateCustomerInRoute } = require('../lib/validators');
+const { DEFAULT_SETTINGS, buildRules, parseBool, parseJson } = require('../lib/settings');
+const { daysOf, projectRouteLines, ALL_DAYS, normalizeVisitWeekdays } = require('../lib/route_bridge');
+const { toJsonObject, toJsonArray } = require('../lib/visit');
+
+describe('save_step · chuẩn hoá JSONB (chống invalid input syntax for type json)', () => {
+    it('toJsonObject: object giữ nguyên', () => {
+        assert.deepEqual(toJsonObject({ note: 'x' }), { note: 'x' });
+    });
+    it('toJsonObject: chuỗi JSON-object → parse', () => {
+        assert.deepEqual(toJsonObject('{"note":"x"}'), { note: 'x' });
+    });
+    it('toJsonObject: chuỗi thường / rỗng / null / số → {}', () => {
+        assert.deepEqual(toJsonObject('checkin xong'), {});
+        assert.deepEqual(toJsonObject(''), {});
+        assert.deepEqual(toJsonObject(null), {});
+        assert.deepEqual(toJsonObject(undefined), {});
+        assert.deepEqual(toJsonObject(5), {});
+        assert.deepEqual(toJsonObject('[1,2]'), {}); // array string không phải object
+    });
+    it('toJsonArray: array giữ nguyên', () => {
+        assert.deepEqual(toJsonArray(['a', 'b']), ['a', 'b']);
+    });
+    it('toJsonArray: chuỗi JSON-array → parse', () => {
+        assert.deepEqual(toJsonArray('["a","b"]'), ['a', 'b']);
+    });
+    it('toJsonArray: chuỗi thường → [chuỗi]; null/object → []', () => {
+        assert.deepEqual(toJsonArray('rt/2026/06/a.jpg'), ['rt/2026/06/a.jpg']);
+        assert.deepEqual(toJsonArray(''), []);
+        assert.deepEqual(toJsonArray(null), []);
+        assert.deepEqual(toJsonArray({ a: 1 }), []);
+    });
+});
+
+describe('E-BE-2 · lib/freq', () => {
+    it('FREQ map đúng số lần/tháng', () => {
+        assert.deepEqual(FREQ, { F1: 1, F2: 2, F4: 4, F8: 8 });
+        assert.equal(freqPerMonth('F4'), 4);
+        assert.equal(freqPerMonth('F3'), 0);
+    });
+    it('isValidFreq nhận F1/F2/F4/F8, loại khác', () => {
+        for (const f of ['F1', 'F2', 'F4', 'F8']) assert.ok(isValidFreq(f));
+        for (const f of ['F3', 'f1', '', null, 'X']) assert.equal(isValidFreq(f), false);
+    });
+    it('normalizeWeekdays loại trùng, sắp xếp, chặn ngoài 0..7', () => {
+        assert.deepEqual(normalizeWeekdays([4, 2, 2, 4]), [2, 4]);
+        assert.deepEqual(normalizeWeekdays([8, 9, -1, 3]), [3]);
+        assert.deepEqual(normalizeWeekdays('x'), []);
+    });
+    it('weekday 0 = không giới hạn → [0]', () => {
+        assert.deepEqual(normalizeWeekdays([0, 2, 4]), [0]);
+    });
+    it('freqToWeeks: F1→tuần1, F2→tuần1&3, F4/F8→cả 4, lạ→none', () => {
+        assert.deepEqual(freqToWeeks('F1'), [true, false, false, false]);
+        assert.deepEqual(freqToWeeks('F2'), [true, false, true, false]);
+        assert.deepEqual(freqToWeeks('F4'), [true, true, true, true]);
+        assert.deepEqual(freqToWeeks('F8'), [true, true, true, true]);
+        assert.deepEqual(freqToWeeks('F3'), [false, false, false, false]);
+        assert.deepEqual(freqToWeeks(''), [false, false, false, false]);
+    });
+});
+
+describe('Guide 23 (bám đường) · lib/polyline.decodePolyline', () => {
+    it('decode chuỗi mẫu Google → [lng,lat] đúng (precision 5)', () => {
+        // Mẫu chuẩn Google: (38.5,-120.2),(40.7,-120.95),(43.252,-126.453)
+        const coords = decodePolyline('_p~iF~ps|U_ulLnnqC_mqNvxq`@');
+        assert.equal(coords.length, 3);
+        assert.deepEqual(coords[0], [-120.2, 38.5]);   // [lng, lat]
+        assert.deepEqual(coords[1], [-120.95, 40.7]);
+        assert.deepEqual(coords[2], [-126.453, 43.252]);
+    });
+    it('rỗng/không hợp lệ → []', () => {
+        assert.deepEqual(decodePolyline(''), []);
+        assert.deepEqual(decodePolyline(null), []);
+        assert.deepEqual(decodePolyline(123), []);
+    });
+});
+
+describe('E-BE-2 · lib/time', () => {
+    it('diffMinutes tính đúng', () => {
+        assert.equal(diffMinutes('2026-06-01T08:00:00Z', '2026-06-01T16:00:00Z'), 480);
+    });
+    it('thiếu/không hợp lệ/âm → 0', () => {
+        assert.equal(diffMinutes(null, '2026-06-01T16:00:00Z'), 0);
+        assert.equal(diffMinutes('2026-06-01T16:00:00Z', '2026-06-01T08:00:00Z'), 0);
+        assert.equal(diffMinutes('bad', 'worse'), 0);
+    });
+    it('worked & duration là cùng phép tính', () => {
+        assert.equal(computeWorkedMinutes, diffMinutes);
+        assert.equal(computeDurationMinutes, diffMinutes);
+    });
+});
+
+describe('E-BE-2 · lib/validators', () => {
+    it('phát hiện trùng customer trong tuyến', () => {
+        const lines = [{ id: 1, customer: 115 }, { id: 2, customer: 116 }];
+        assert.equal(hasDuplicateCustomerInRoute(lines, 115), true);
+        assert.equal(hasDuplicateCustomerInRoute(lines, 117), false);
+    });
+    it('bỏ qua chính dòng đang sửa (excludeId)', () => {
+        const lines = [{ id: 1, customer: 115 }];
+        assert.equal(hasDuplicateCustomerInRoute(lines, 115, 1), false);
+    });
+});
+
+describe('E-BE-2 · lib/settings', () => {
+    it('có đủ 13 setting, id prefix route.', () => {
+        assert.equal(DEFAULT_SETTINGS.length, 13);
+        for (const s of DEFAULT_SETTINGS) assert.match(s.id, /^route\./);
+    });
+    it('buildRules default khớp Contract §1.1', () => {
+        const r = buildRules();
+        assert.equal(r.checkin_radius_m, 100);
+        assert.equal(r.allow_offline_order, true);
+        assert.deepEqual(r.required_steps, ['checkin', 'checkout']);
+        assert.equal(r.offroute_order_policy, 'deny');
+        assert.equal(r.offroute_need_approval, true);
+        // FIX-BE-2: rules sync (sync_bootstrap) phải phơi cờ ép camera + ảnh check-in cho App
+        assert.equal(r.checkin_camera_only, true);
+        assert.equal(r.checkin_photo_required, true);
+        assert.equal(r.checkin_photo_max_age_sec, 180);
+        // #12A: chế độ ép thời gian tối thiểu (mặc định 'warn')
+        assert.equal(r.min_visit_enforce, 'warn');
+        assert.equal(r.min_minutes_at_point, 3);
+    });
+    it('#12A · min_visit_enforce override + fallback warn khi rỗng', () => {
+        assert.equal(buildRules({ 'route.min_visit_enforce': 'block' }).min_visit_enforce, 'block');
+        assert.equal(buildRules({ 'route.min_visit_enforce': '' }).min_visit_enforce, 'warn');
+    });
+    it('buildRules override giá trị thô từ res.setting', () => {
+        const r = buildRules({ 'route.checkin_radius_m': '150', 'route.allow_offline_order': 'false' });
+        assert.equal(r.checkin_radius_m, 150);
+        assert.equal(r.allow_offline_order, false);
+    });
+    it('B1 · rules.display_photo_types mặc định đúng 4 loại (App đọc qua rawJson)', () => {
+        const r = buildRules();
+        assert.ok(Array.isArray(r.display_photo_types));
+        assert.equal(r.display_photo_types.length, 4);
+        assert.deepEqual(
+            r.display_photo_types.map((t) => t.key),
+            ['storefront', 'before_display', 'after_display', 'inventory_record']
+        );
+        assert.ok(r.display_photo_types.every((t) => t.required === true && typeof t.label === 'string'));
+    });
+    it('B1 · display_photo_types override từ raw setting (chuỗi JSON)', () => {
+        const raw = { 'route.display_photo_types': JSON.stringify([{ key: 'x', label: 'X', required: false }]) };
+        const r = buildRules(raw);
+        assert.deepEqual(r.display_photo_types, [{ key: 'x', label: 'X', required: false }]);
+    });
+    it('parseBool & parseJson chịu lỗi', () => {
+        assert.equal(parseBool('true'), true);
+        assert.equal(parseBool('0'), false);
+        assert.deepEqual(parseJson('[1,2]', []), [1, 2]);
+        assert.deepEqual(parseJson('not-json', ['fallback']), ['fallback']);
+    });
+});
+
+describe('Bridge (b) · lib/route_bridge', () => {
+    it('daysOf: trống/[0]/không-mảng → mọi ngày (2..8); có giá trị → đúng ngày', () => {
+        assert.deepEqual(daysOf([]), ALL_DAYS);
+        assert.deepEqual(daysOf([0]), ALL_DAYS);
+        assert.deepEqual(daysOf(null), ALL_DAYS);   // dữ liệu hỏng {} → coi như mọi ngày
+        assert.deepEqual(daysOf([4, 2, 2]), [2, 4]); // unique + sort, lọc 2..8
+        assert.deepEqual(daysOf([9, 1, 3]), [3]);    // loại giá trị ngoài 2..8
+    });
+
+    it('projectRouteLines: CVKD × điểm bán × ngày → bt_saleman_route', () => {
+        const rows = projectRouteLines(
+            [{ customer: 5, weekdays: [2, 4], sequence: 1 }, { customer: 6, weekdays: [], sequence: 2, active: false }],
+            [37],
+            9
+        );
+        // KH 5: T2 + T4 = 2 dòng; KH 6 active=false → bỏ
+        assert.equal(rows.length, 2);
+        assert.ok(rows.every((r) => r.saleman_id === 37 && r.customer_id === 5 && r.external_id === 'route:9'));
+        assert.deepEqual(rows.map((r) => r.day_of_week).sort(), [2, 4]);
+    });
+
+    it('projectRouteLines: weekdays trống → mọi ngày (7 dòng/CVKD/KH)', () => {
+        const rows = projectRouteLines([{ customer: 5, weekdays: [], sequence: 1 }], [37], 1);
+        assert.equal(rows.length, 7);
+    });
+
+    it('projectRouteLines: 2 CVKD → nhân đôi, không trùng', () => {
+        const rows = projectRouteLines([{ customer: 5, weekdays: [2], sequence: 1 }], [37, 38], 1);
+        assert.equal(rows.length, 2);
+        assert.deepEqual(rows.map((r) => r.saleman_id).sort(), [37, 38]);
+    });
+
+    it('projectRouteLines: tuyến KHÔNG GIỚI HẠN → mọi line chiếu mọi ngày, bỏ qua weekdays line', () => {
+        const rows = projectRouteLines([{ customer: 5, weekdays: [2], sequence: 1 }], [37], 9, true);
+        assert.equal(rows.length, 7); // 2..8 dù line chỉ khai T2
+        assert.deepEqual(rows.map((r) => r.day_of_week).sort((a, b) => a - b), ALL_DAYS);
+    });
+
+    it('normalizeVisitWeekdays: 2..8 unique+sort; [] hoặc chứa 0 → []; loại ngoài khoảng', () => {
+        assert.deepEqual(normalizeVisitWeekdays([4, 2, 2]), [2, 4]);
+        assert.deepEqual(normalizeVisitWeekdays([0, 3]), []);     // chứa 0 = không giới hạn
+        assert.deepEqual(normalizeVisitWeekdays([]), []);
+        assert.deepEqual(normalizeVisitWeekdays(null), []);
+        assert.deepEqual(normalizeVisitWeekdays([1, 9, 8, 5]), [5, 8]); // loại 1 và 9
+        assert.deepEqual(normalizeVisitWeekdays(['3', '5']), [3, 5]);   // ép số
+    });
+});

@@ -1,0 +1,376 @@
+const core = require('template-core');
+const { DATATYPES, Model } = core.models;
+const auth = require('../auth');
+const { buildPointRows, splitCustomerFields, buildHistoryRows } = require('../lib/points');
+const required = true;
+
+/**
+ * rt.customer.ext — Hồ sơ điểm bán mở rộng (1-1 với wh.customer) cho màn "Quản lý điểm bán" DMS.
+ * Giữ các trường KHÔNG có trên wh.customer (theo khach_hang.xlsx): loại KH, trạng thái,
+ * địa chỉ giao hàng, khu vực, người liên hệ, chức vụ. Tách riêng để không đụng model dùng chung.
+ * Các trường còn lại của màn lấy từ wh.customer/res.address/sale.customer.group/rt.route (method points).
+ */
+class RtCustomerExt extends Model {
+    constructor(db) {
+        super('rt_customer_ext', {
+            id: { pk: true, datatype: DATATYPES.SERIAL, label: 'ID' },
+            customer: { datatype: DATATYPES.INTEGER, required, unique: true, label: 'Điểm bán', relationship: { model: 'wh.customer', ondelete: 'CASCADE' } },
+            customer_type: { datatype: DATATYPES.SHORT_STRING, label: 'Loại KH' },
+            status: { datatype: DATATYPES.SHORT_STRING, required, default: "'active'", label: 'Trạng thái' },
+            delivery_address: { datatype: DATATYPES.STRING_LONG, label: 'Địa chỉ giao hàng' },
+            area: { datatype: DATATYPES.SHORT_STRING, label: 'Khu vực' },
+            contact_name: { datatype: DATATYPES.STRING, label: 'Người liên hệ' },
+            contact_title: { datatype: DATATYPES.SHORT_STRING, label: 'Chức vụ' },
+        }, db);
+    }
+
+    permissions() {
+        return {
+            read: auth.VIEW.id,
+            write: auth.MANAGE,
+            save: auth.MANAGE,
+            save_full: auth.MANAGE,
+            points: auth.VIEW,
+            detail: auth.VIEW,
+            history: auth.VIEW,
+        };
+    }
+
+    /** Upsert hồ sơ ext theo customer (1-1). Dùng cho form sửa của màn điểm bán. */
+    async save(arg) {
+        arg = arg || {};
+        if (!arg.customer) throw new Error('Thiếu điểm bán');
+        const existing = await this.first([['customer', '=', arg.customer]]);
+        const data = {
+            customer: arg.customer,
+            customer_type: arg.customer_type == null ? null : arg.customer_type,
+            status: arg.status || 'active',
+            delivery_address: arg.delivery_address == null ? null : arg.delivery_address,
+            area: arg.area == null ? null : arg.area,
+            contact_name: arg.contact_name == null ? null : arg.contact_name,
+            contact_title: arg.contact_title == null ? null : arg.contact_title,
+        };
+        if (existing) data.id = existing.id;
+        const rec = await this.write(data);
+        return { id: rec.id, customer: arg.customer };
+    }
+
+    /* ===================== Panel chi tiết điểm bán (#19/#20) ===================== */
+
+    /**
+     * detail({ customer }) — gộp dữ liệu cho panel chi tiết:
+     * wh.customer (trường chung) + res.address (+lat/lng) + rt_customer_ext + nhóm KH +
+     * tuyến đang gán (rt.route.line + bt_saleman_route) + N viếng thăm gần nhất (bt.saleman.checkin).
+     */
+    async detail(arg) {
+        arg = arg || {};
+        const customer = parseInt(arg.customer, 10);
+        if (!customer) throw new Error('Thiếu điểm bán');
+        const Cust = this.db.getModel('wh.customer');
+        const [c] = await Cust.search([['id', '=', customer]], {
+            includes: ['address'],
+            fields: ['*', 'address.ward', 'address.district', 'address.province', 'address.line1', 'address.lat', 'address.lng'],
+            limit: 1,
+        });
+        if (!c) throw new Error('Không tìm thấy điểm bán');
+
+        const [ext, groups, routes, visits] = await Promise.all([
+            this.first([['customer', '=', customer]]),
+            this._customer_groups([customer]),
+            this._assigned_routes(customer),
+            this._recent_visits(customer, parseInt(arg.visits_limit, 10) || 20),
+        ]);
+
+        // Toạ độ điểm bán lấy từ res.address (lat/lng không còn trực tiếp trên wh_customer).
+        const lat = c.address_lat;
+        const lng = c.address_lng;
+
+        return {
+            customer: {
+                id: c.id, code: c.code || '', name: c.name || '', billing_name: c.billing_name || '',
+                email: c.email || '', contact_number: c.contact_number || '', address_raw: c.address_raw || '',
+                tax_code: c.tax_code || '', notes: c.notes || '', birthday: c.birthday || '',
+                lat: lat == null ? '' : lat, lng: lng == null ? '' : lng,
+                created_at: c.created_at, updated_at: c.updated_at,
+                address: {
+                    ward: c.address_ward || '', district: c.address_district || '',
+                    province: c.address_province || '', line1: c.address_line1 || '',
+                },
+            },
+            ext: {
+                customer_type: (ext && ext.customer_type) || '',
+                status: (ext && ext.status) || 'active',
+                delivery_address: (ext && ext.delivery_address) || '',
+                area: (ext && ext.area) || '',
+                contact_name: (ext && ext.contact_name) || '',
+                contact_title: (ext && ext.contact_title) || '',
+            },
+            groups: groups[customer] || '',
+            routes,
+            visits,
+        };
+    }
+
+    /**
+     * save_full(arg) — sửa trực tiếp (quyền MANAGE), ghi ĐÚNG NƠI theo field:
+     * trường chung → wh.customer.write; trường đi tuyến → rt_customer_ext (upsert). sys_log tự audit.
+     * Chặn trùng SĐT (contact_number) với KH khác.
+     */
+    async save_full(arg) {
+        arg = arg || {};
+        const customer = parseInt(arg.customer, 10);
+        if (!customer) throw new Error('Thiếu điểm bán');
+        const { general, ext } = splitCustomerFields(arg);
+
+        // Chặn trùng SĐT (trừ chính nó).
+        if (general.contact_number) {
+            const Cust = this.db.getModel('wh.customer');
+            const dup = await Cust.first([['contact_number', '=', general.contact_number], ['id', '<>', customer]]);
+            if (dup) throw new Error(`Trùng SĐT với điểm bán: ${dup.code || ''} ${dup.name || ''}`.trim());
+        }
+
+        // Trường chung → wh.customer (chỉ khi có field gửi lên).
+        if (Object.keys(general).length) {
+            const Cust = this.db.getModel('wh.customer');
+            await Cust.write(Object.assign({ id: customer }, general));
+        }
+
+        // Trường đi tuyến → rt_customer_ext (upsert, chỉ ghi đè field gửi lên).
+        if (Object.keys(ext).length) {
+            const existing = await this.first([['customer', '=', customer]]);
+            const data = Object.assign({ customer, status: 'active' }, existing || {}, ext, { customer });
+            if (existing) data.id = existing.id;
+            await this.write(data);
+        }
+        return { customer };
+    }
+
+    /**
+     * history({ customer }) — tab Lịch sử: đọc sys_log của wh.customer (objectid=customer) +
+     * rt_customer_ext (objectid=ext.id), tái dựng cũ→mới qua chuỗi snapshot. Làm giàu: nếu thay đổi
+     * đến từ yêu cầu sửa của sale (approved rt.customer.draft, license_data.edit_for=customer) → kèm người gửi.
+     */
+    async history(arg) {
+        arg = arg || {};
+        const customer = parseInt(arg.customer, 10);
+        if (!customer) throw new Error('Thiếu điểm bán');
+        const Log = this.db.getModel('sys.log');
+        const ext = await this.first([['customer', '=', customer]]);
+
+        const queries = [Log.search([['category', '=', 'wh.customer'], ['objectid', '=', customer]], { orderBy: 'created_at ASC', limit: 500 })];
+        if (ext) queries.push(Log.search([['category', '=', 'rt.customer.ext'], ['objectid', '=', ext.id]], { orderBy: 'created_at ASC', limit: 500 }));
+        const logSets = await Promise.all(queries);
+        const logs = [].concat(...logSets).sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+
+        const edits = await this._edit_requests(customer);
+        return { rows: buildHistoryRows(logs, edits) };
+    }
+
+    /** Yêu cầu SỬA của sale đã duyệt (cho enrichment người gửi). Soft-fail. */
+    async _edit_requests(customer) {
+        try {
+            const Draft = this.db.getModel('rt.customer.draft');
+            const drafts = await Draft.search([['created_customer', '=', customer], ['status', '=', 1]], { limit: 200 });
+            const editDrafts = drafts.filter((d) => d.license_data && d.license_data.edit_for);
+            if (!editDrafts.length) return [];
+            const userIds = [...new Set([].concat(...editDrafts.map((d) => [d.approver, d.saleman])).filter((x) => x != null))];
+            const User = this.db.getModel('user');
+            const users = await User.search([['id', 'IN', userIds]], { fields: ['id', 'username', 'name'], limit: 1000 });
+            const byId = {};
+            for (const u of users) byId[u.id] = u;
+            return editDrafts.map((d) => ({
+                approver: (byId[d.approver] && byId[d.approver].username) || '',
+                saleman_name: (byId[d.saleman] && (byId[d.saleman].name || byId[d.saleman].username)) || '',
+                approved_at: d.updated_at,
+            }));
+        } catch (e) {
+            this.log.warn({ err: e.message }, 'rt.customer.ext.history yêu cầu sửa soft-fail');
+            return [];
+        }
+    }
+
+    /**
+     * Tuyến đang gán cho KH: rt.route.line (mã/tên tuyến DMS) + bt_saleman_route (NV + thứ pilot). Soft-fail.
+     * @returns {{code,name,staff,day_of_week}[]}
+     */
+    async _assigned_routes(customer) {
+        const out = [];
+        try {
+            const Line = this.db.getModel('rt.route.line');
+            const lines = await Line.search([['customer', '=', customer]], {
+                includes: ['route'], fields: ['*', 'route.code', 'route.name'], limit: 1000,
+            });
+            for (const l of lines) {
+                if (!l.route_code) continue;
+                out.push({ code: l.route_code, name: l.route_name || '', staff: '', day_of_week: null });
+            }
+        } catch (e) {
+            this.log.warn({ err: e.message }, 'rt.customer.ext.detail tuyến (rt.route.line) soft-fail');
+        }
+        try {
+            const Sroute = this.db.getModel('bt.saleman.route');
+            const srs = await Sroute.search([['customer_id', '=', customer]], {
+                includes: ['saleman_id'], fields: ['*', 'saleman_id.name'], orderBy: 'day_of_week ASC', limit: 1000,
+            });
+            for (const s of srs) {
+                out.push({ code: s.external_id || '', name: '', staff: s.saleman_id_name || '', day_of_week: s.day_of_week });
+            }
+        } catch (e) {
+            this.log.warn({ err: e.message }, 'rt.customer.ext.detail tuyến (bt_saleman_route) soft-fail');
+        }
+        return out;
+    }
+
+    /** N viếng thăm gần nhất (bt.saleman.checkin) theo KH: giờ + NV + loại. Soft-fail. */
+    async _recent_visits(customer, limit) {
+        try {
+            const Checkin = this.db.getModel('bt.saleman.checkin');
+            const rows = await Checkin.search([['customer_id', '=', customer]], {
+                includes: ['saleman_id'], fields: ['*', 'saleman_id.name'],
+                orderBy: 'checkin_at DESC', limit: Math.min(limit || 20, 200),
+            });
+            return rows.map((r) => ({
+                checkin_at: r.checkin_at, staff: r.saleman_id_name || '',
+                checkin_type: r.checkin_type || '', note: r.note || '',
+            }));
+        } catch (e) {
+            this.log.warn({ err: e.message }, 'rt.customer.ext.detail viếng thăm soft-fail');
+            return [];
+        }
+    }
+
+    /**
+     * Danh sách điểm bán (màn "Quản lý điểm bán") — phân trang + ghép 16 cột từ:
+     * wh.customer + res.address + sale.customer.group + rt.route (qua rt.route.line) + rt_customer_ext.
+     * arg { q?, limit?, offset? } → { rows, total, limit, offset }.
+     */
+    async points(arg) {
+        arg = arg || {};
+        const limit = Math.min(parseInt(arg.limit, 10) || 50, 200);
+        const offset = parseInt(arg.offset, 10) || 0;
+        const Cust = this.db.getModel('wh.customer');
+
+        const domains = [];
+        if (arg.q && String(arg.q).trim()) {
+            const q = `%${String(arg.q).trim()}%`;
+            domains.push('|', ['code', 'ILIKE', q], ['name', 'ILIKE', q]);
+        }
+        // #6 — lọc theo tình trạng gán tuyến (all|assigned|unassigned) ở mức truy vấn (trước phân trang).
+        const routeStatus = (arg.route_status === 'assigned' || arg.route_status === 'unassigned') ? arg.route_status : 'all';
+        if (routeStatus !== 'all') {
+            const assignedIds = await this._assigned_customer_ids();
+            if (routeStatus === 'assigned') {
+                if (!assignedIds.length) return { rows: [], total: 0, limit, offset }; // chưa KH nào gán tuyến
+                domains.push(['id', 'IN', assignedIds]);
+            } else if (assignedIds.length) {
+                domains.push('!', ['id', 'IN', assignedIds]); // unassigned = NOT IN (ORM không có 'NOT IN' → dùng '!')
+            }
+        }
+        const opts = {
+            includes: ['address'],
+            // #11 — thêm lat/lng (res.address) cho cột "Định vị".
+            fields: ['*', 'address.ward', 'address.district', 'address.province', 'address.line1', 'address.lat', 'address.lng'],
+            orderBy: 'code ASC', limit, offset,
+        };
+        const [customers, total] = await Promise.all([
+            Cust.search(domains, opts),
+            Cust.count(domains),
+        ]);
+        if (!customers.length) return { rows: [], total: 0, limit, offset };
+
+        const custIds = customers.map((c) => c.id);
+        const [extByCustomer, groupsByCustomer, routesByCustomer, lastVisitByCustomer] = await Promise.all([
+            this._ext_by_customer(custIds),
+            this._customer_groups(custIds),
+            this._routes_by_customer(custIds),
+            this._last_visit_by_customer(custIds),
+        ]);
+        const rows = buildPointRows(customers, { extByCustomer, groupsByCustomer, routesByCustomer, lastVisitByCustomer });
+        return { rows, total, limit, offset };
+    }
+
+    /**
+     * #11 — {customerId: checkin_at} lần check-in gần nhất mỗi KH (MAX) từ bt_saleman_checkin.
+     * Đọc theo lô custIds, order DESC rồi giữ bản ghi đầu mỗi KH. Soft-fail (cross-module).
+     */
+    async _last_visit_by_customer(custIds) {
+        const out = {};
+        if (!custIds.length) return out;
+        try {
+            const Checkin = this.db.getModel('bt.saleman.checkin');
+            const rows = await Checkin.search([['customer_id', 'IN', custIds]], {
+                fields: ['customer_id', 'checkin_at'], orderBy: 'checkin_at DESC', limit: 100000,
+            });
+            for (const r of rows) {
+                if (r.customer_id == null || r.checkin_at == null) continue;
+                if (!(r.customer_id in out)) out[r.customer_id] = r.checkin_at; // bản ghi đầu = mới nhất (đã order DESC)
+            }
+        } catch (e) {
+            this.log.warn({ err: e.message }, 'rt.customer.ext.points lần thăm gần nhất soft-fail');
+        }
+        return out;
+    }
+
+    /**
+     * #6 — Tập DISTINCT customer có ít nhất 1 bản ghi trong rt.route.line (= đã gán tuyến).
+     * Số phần tử bị chặn bởi số điểm bán (không phải số dòng). Với dữ liệu RẤT lớn, có thể thay
+     * bằng IN_SUBQUERY (NOT EXISTS) để khỏi tải mảng id — hiện đủ cho quy mô pilot.
+     */
+    async _assigned_customer_ids() {
+        const Line = this.db.getModel('rt.route.line');
+        const rows = await Line.search([], { fields: ['customer'], limit: 100000 });
+        return [...new Set(rows.map((l) => l.customer).filter((x) => x != null))];
+    }
+
+    /** {customerId: ext record} cho trang hiện tại. */
+    async _ext_by_customer(custIds) {
+        const out = {};
+        if (!custIds.length) return out;
+        const rows = await this.search([['customer', 'IN', custIds]], { limit: 100000 });
+        for (const r of rows) out[r.customer] = r;
+        return out;
+    }
+
+    /** {customerId: 'Nhóm A, Nhóm B'} qua sale.customer.group. Soft-fail. */
+    async _customer_groups(custIds) {
+        const out = {};
+        if (!custIds.length) return out;
+        try {
+            const Member = this.db.getModel('sale.customer.group.member');
+            const members = await Member.search([['customer', 'IN', custIds]], {
+                includes: ['customer_group'], fields: ['*', 'customer_group.name'], limit: 100000,
+            });
+            for (const m of members) {
+                const name = m.customer_group_name || '';
+                if (!name) continue;
+                out[m.customer] = out[m.customer] ? `${out[m.customer]}, ${name}` : name;
+            }
+        } catch (e) {
+            this.log.warn({ err: e.message }, 'rt.customer.ext.points nhóm KH soft-fail');
+        }
+        return out;
+    }
+
+    /** {customerId: 'TUYEN1, TUYEN2'} mã tuyến DMS (rt.route) qua rt.route.line. Soft-fail. */
+    async _routes_by_customer(custIds) {
+        const out = {};
+        if (!custIds.length) return out;
+        try {
+            const Line = this.db.getModel('rt.route.line');
+            const lines = await Line.search([['customer', 'IN', custIds]], {
+                includes: ['route'], fields: ['*', 'route.code'], limit: 100000,
+            });
+            for (const l of lines) {
+                const code = l.route_code || '';
+                if (!code) continue;
+                const cur = out[l.customer] ? out[l.customer].split(', ') : [];
+                if (!cur.includes(code)) { cur.push(code); out[l.customer] = cur.join(', '); }
+            }
+        } catch (e) {
+            this.log.warn({ err: e.message }, 'rt.customer.ext.points mã tuyến soft-fail');
+        }
+        return out;
+    }
+}
+
+module.exports = RtCustomerExt;

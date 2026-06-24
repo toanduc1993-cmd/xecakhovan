@@ -1,0 +1,64 @@
+extends /layout
+block vars
+  - var title = "Báo cáo viếng thăm"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      h3.kt-subheader__title #{title}
+    .kt-subheader__toolbar
+      input.form-control.mr-2(type="date", v-model="filter.from")
+      input.form-control.mr-2(type="date", v-model="filter.to")
+      button.btn.btn-brand.mr-2(@click="load") Xem
+      a.btn.btn-label-success(:href="exportUrl") Xuất Excel
+block main
+  .row
+    .col-md-12
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Lượt viếng thăm ({{rows.length}})
+        .kt-portlet__body.kt-portlet__body--fit
+          .kt-section__content.table-responsive
+            table.table.table-striped.table-hover(style="font-size:13px;white-space:nowrap;")
+              thead
+                tr
+                  th(v-for="c in cols") {{c}}
+                  th Ảnh
+              tbody
+                tr(v-for="row in rows")
+                  td(v-for="c in cols") {{row[c]}}
+                  td
+                    template(v-for="(fid, i) in photosOf(row)")
+                      a(:href="photo(fid)", target="_blank", style="margin-right:4px;")
+                        img(:src="photo(fid)", style="width:40px;height:40px;object-fit:cover;border-radius:4px;", @error="onImgErr")
+                    span(v-if="!photosOf(row).length").kt-font-muted —
+                tr(v-if="!rows.length")
+                  td(:colspan="cols.length + 1") Không có dữ liệu viếng thăm trong kỳ.
+block script
+  script(src="/themes/metronic/app/components.js")
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        filter: { from: '', to: '' },
+        rows: [],
+        cols: ['STT','Nhân viên','Ngày','Thứ','Mã KH','Tên KH','Nhóm KH','SĐT','Địa chỉ','Check in','Check out','Số giờ','Địa chỉ checkin']
+      },
+      computed: {
+        exportUrl: function(){
+          return '#{url("rt-report-visit-detail-export")}?from=' + (this.filter.from||'') + '&to=' + (this.filter.to||'');
+        }
+      },
+      methods: {
+        photo: function(fid){ if(!fid) return ''; return (/^https?:\/\//.test(fid) || fid.charAt(0) === '/') ? fid : ('/' + fid); },
+        photosOf: function(row){ return (row.photos || []).filter(Boolean); },
+        onImgErr: function(e){ e.target.style.display = 'none'; if (e.target.parentNode) e.target.parentNode.insertAdjacentText('beforeend', '⚠'); },
+        load: function(){
+          var vm = this;
+          this.$http.post('#{url("common-model-execute")}', { model: 'rt.report', method: 'visit_detail', args: [this.filter] }).then(function(res){
+            vm.rows = (res.body && res.body.result) || [];
+          }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải báo cáo viếng thăm'); });
+        }
+      },
+      created: function(){ this.load(); }
+    });

@@ -1,0 +1,132 @@
+extends /layout
+block vars
+  - var title = "Điểm bán trong tuyến"
+  - var modelId = "rt.route.line"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      button.btn.btn-label-success.btn-bold(@click="create") Thêm điểm bán
+      span.ml-3 Tuyến:
+      model-select.ml-2(model="rt.route", v-model="routeFilter", label="name", @input="onRoute")
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        a.btn.btn-label-brand.btn-bold(:href="exportUrl") Xuất Excel
+        button.btn.btn-label-warning.btn-bold.ml-2(@click="$refs.xlsx.click()") Nhập Excel
+        input(ref="xlsx", type="file", accept=".xlsx,.xls", style="display:none", @change="doImport")
+block main
+  .row
+    .col-md-12
+      .kt-portlet#table_main
+        .kt-portlet__body.kt-portlet__body--fit
+          .kt-section
+            .kt-section__content.my-datatable.table-responsive
+              datasource(model=modelId, :domains="domains", ref="datasource", :options="options", :read-on-mount="true")
+                template(v-slot:default="data")
+                  table.table.table-striped.table-hover
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th Tuyến
+                        th Điểm bán
+                        th Tên điểm bán
+                        th Tần suất
+                        th Thứ trong tuần
+                        th.text-right Thứ tự
+                    tbody
+                      tr(v-for="item in data.items")
+                        td(@click="edit(item)").cursor-pointer {{item.route}}
+                        td(@click="edit(item)").cursor-pointer {{item.customer}}
+                        td(@click="edit(item)").cursor-pointer {{item.customer_code}} {{item.customer_name ? '— ' + item.customer_name : ''}}
+                        td(@click="edit(item)").cursor-pointer {{item.freq}}
+                        td(@click="edit(item)").cursor-pointer {{Array.isArray(item.weekdays) ? item.weekdays.join(', ') : ''}}
+                        td(@click="edit(item)").cursor-pointer.text-right {{item.sequence}}
+    #form_modal.modal(data-backdrop='static', aria-hidden='false')
+      .modal-dialog
+        .modal-content
+          .modal-header
+            h5.modal-title {{modal.title}}
+            button.close(type='button', data-dismiss='modal', aria-hidden='true')
+          .modal-body
+            .form-group
+              label Tuyến
+              model-select(model="rt.route", v-model="modal.form.route", label="name")
+            .form-group
+              label Điểm bán
+              model-search(model="wh.customer", v-model="modal.form.customer", label="name")
+            .form-group
+              label Tần suất (F1/F2/F4/F8)
+              input.form-control(type="text", v-model="modal.form.freq")
+            .form-group
+              label Thứ trong tuần (vd 2,4 — 0/để trống = mọi ngày)
+              input.form-control(type="text", v-model="modal.weekdaysText")
+            .form-group
+              label Thứ tự
+              input.form-control(type="number", v-model.number="modal.form.sequence")
+          .modal-footer
+            button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+            button.btn.btn-primary(type='button', @click="save") Lưu lại
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  include /components/searchBox
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script.
+    var templateModel = { id: '', route: '', customer: '', freq: '', weekdays: [], sequence: 0, active: true };
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false, options: { includes: ['customer'], fields: ['*', 'customer.name', 'customer.code'] }, domains: [], routeFilter: '',
+        modelId: '#{modelId}',
+        modal: { title: "", form: Object.assign({}, templateModel), weekdaysText: '' }
+      },
+      computed: {
+        exportUrl: function(){ return '#{url("rt-line-export")}' + (this.routeFilter ? ('?route=' + this.routeFilter) : ''); }
+      },
+      methods: {
+        parseWeekdays: function(text){
+          if (!text) return [];
+          return String(text).split(/[ ,;]+/).filter(Boolean).map(function(s){ return parseInt(s, 10); }).filter(function(n){ return !isNaN(n); });
+        },
+        onRoute: function(){ this.domains = this.routeFilter ? [['route','=', this.routeFilter]] : []; this._read(); },
+        remove: function(){ this.$refs.datasource.remove(); },
+        edit: function(item){
+          var vm = this;
+          this.$http.post('#{url("common-model-read")}', {model: this.modelId, id: item.id}).then(function(res){
+            vm.modal.form = res.body.data;
+            vm.modal.weekdaysText = (Array.isArray(vm.modal.form.weekdays) ? vm.modal.form.weekdays : []).join(',');
+            vm.modal.title = "Cập nhật điểm bán";
+            $('#form_modal').modal('show');
+          });
+        },
+        save: function(){
+          if (this.busy) return;
+          var vm = this; this.busy = true;
+          vm.modal.form.weekdays = vm.parseWeekdays(vm.modal.weekdaysText);
+          this.$http.post('#{url("common-model-write")}', { model: vm.modelId, args: vm.modal.form }).then(function(res){
+            vm.busy = false; $('#form_modal').modal('hide'); toastr.success(res.body.message); vm._read();
+          }, function(res){ vm.busy = false; toastr.error(res.body.message || "failed"); });
+        },
+        create: function(){
+          this.modal.title = "Thêm điểm bán";
+          this.modal.form = Object.assign({}, templateModel, { route: this.routeFilter });
+          this.modal.weekdaysText = '';
+          $('#form_modal').modal('show');
+        },
+        doImport: function(e){
+          var file = e.target.files[0]; if (!file) return;
+          if (!this.routeFilter) { toastr.error('Chọn tuyến đích trước khi nhập'); return; }
+          var vm = this; var fd = new FormData();
+          fd.append('file', file); fd.append('route', this.routeFilter);
+          this.$http.post('#{url("rt-line-import")}', fd).then(function(res){
+            toastr.success(res.body.message); vm._read();
+          }, function(res){ toastr.error((res.body && res.body.message) || 'failed'); });
+          e.target.value = '';
+        },
+        _read: function(){ this.$refs.datasource.read(); }
+      },
+      created: function(){
+        // #3 — drill-down từ danh sách tuyến: ?route=<id> → lọc sẵn theo tuyến (datasource read-on-mount).
+        var m = String(window.location.search).match(/[?&]route=(\d+)/);
+        if (m) { this.routeFilter = parseInt(m[1], 10); this.domains = [['route', '=', this.routeFilter]]; }
+      }
+    });

@@ -40,9 +40,13 @@ ctrl.settings = async function (req, res, next) {
     try {
         req.core.logger.debug({method: req.method}, 'settings request');
         if (req.body && req.body.id){
+            // Gate bằng quyền "Cài đặt" (model_settings_write) — quyền chuẩn cho lưu setting.
+            // Trước đây dùng `${item.module}_manage` (id quyền không tồn tại: transport→tp_manage,
+            // route→rt_manage...) nên chỉ admin lưu được → fix để đúng quyền + cấp được cho role.
+            req.required(ACTIONS.SETTINGS);
             let setting = req.db.getModel('res.setting');
             let item = await setting.findById(req.body.id);
-            req.required(`${item.module}_manage`);
+            if (!item) throw new Error(`Setting không tồn tại: ${req.body.id}`);
             let rs = await setting.write({id: req.body.id, _value: req.body.value});
             res.json({ok: true, message: 'Thành công', result: rs});
         }else{

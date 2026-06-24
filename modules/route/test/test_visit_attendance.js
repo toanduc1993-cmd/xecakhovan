@@ -1,0 +1,248 @@
+const { describe, it } = require('node:test');
+const assert = require('node:assert/strict');
+
+const RtAttendance = require('../models/rt.attendance');
+const RtVisit = require('../models/rt.visit');
+
+const logger = { info() {}, debug() {}, warn() {}, error() {} };
+function baseDb(models = {}) {
+    return {
+        pool: {},
+        app: { logger, getContext: () => ({}) },
+        getModel: (n) => {
+            if (!models[n]) throw new Error('no model ' + n);
+            const mm = models[n];
+            if (!mm.columns) mm.columns = [];
+            if (!mm.tableName) mm.tableName = n.replace(/\./g, '_');
+            return mm;
+        },
+    };
+}
+
+// ---------------- rt.attendance ----------------
+describe('E-BE-4 · rt.attendance.check_in/out/leave (idempotent)', () => {
+    function makeAtt({ existing = null, openShift = null } = {}) {
+        const m = new RtAttendance(baseDb());
+        m.context = { user: { id: 7 } };
+        m.search = async () => (existing ? [existing] : []);
+        m.first = async () => openShift;
+        m._written = [];
+        m.write = async (a) => { m._written.push(a); return Object.assign({ id: a.id || 88 }, a); };
+        return m;
+    }
+
+    it('check_in mới → shift_open=true, ghi saleman=7 type shift', async () => {
+        const m = makeAtt();
+        const r = await m.check_in({ client_uuid: 'u1', lat: 21, lng: 105, at: '2026-06-01T01:00:00Z' });
+        assert.equal(r.shift_open, true);
+        assert.equal(m._written[0].saleman, 7);
+        assert.equal(m._written[0].type, 'shift');
+    });
+
+    it('check_in gửi lại cùng uuid → không tạo bản ghi mới', async () => {
+        const m = makeAtt({ existing: { id: 88, check_out_at: null } });
+        const r = await m.check_in({ client_uuid: 'u1' });
+        assert.equal(r.id, 88);
+        assert.equal(r.shift_open, true);
+        assert.equal(m._written.length, 0);
+    });
+
+    it('check_out đóng ca mở → tính worked_minutes', async () => {
+        const m = makeAtt({ openShift: { id: 88, check_in_at: '2026-06-01T01:00:00Z', check_out_at: null } });
+        const r = await m.check_out({ at: '2026-06-01T09:00:00Z' });
+        assert.equal(r.shift_open, false);
+        assert.equal(r.worked_minutes, 480);
+    });
+
+    it('check_out idempotent: ca đã đóng → trả lại, không ghi', async () => {
+        const m = makeAtt({ openShift: { id: 88, check_in_at: '2026-06-01T01:00:00Z', check_out_at: '2026-06-01T09:00:00Z', worked_minutes: 480 } });
+        const r = await m.check_out({ at: '2026-06-01T10:00:00Z' });
+        assert.equal(r.worked_minutes, 480);
+        assert.equal(m._written.length, 0);
+    });
+
+    it('check_out khi chưa có ca → lỗi', async () => {
+        const m = makeAtt({ openShift: null });
+        await assert.rejects(() => m.check_out({}), /Chưa có ca/);
+    });
+
+    it('leave tạo bản ghi chờ duyệt status=0', async () => {
+        const m = makeAtt();
+        const r = await m.leave({ client_uuid: 'L1', type: 'sick', from: '2026-06-02', to: '2026-06-02', reason: 'ốm' });
+        assert.equal(r.status, 0);
+        assert.equal(m._written[0].type, 'leave');
+        assert.equal(m._written[0].leave_type, 'sick');
+    });
+
+    it('detail: gộp cả ca (check_in_at) lẫn nghỉ (leave_from/to) — không sót đơn nghỉ', async () => {
+        const m = new RtAttendance(baseDb());
+        m.context = { user: { id: 7 } };
+        const queriedTypes = [];
+        m.search = async (domains) => {
+            const type = domains.find((d) => d[0] === 'type')[2];
+            queriedTypes.push(type);
+            if (type === 'shift') return [{ id: 1, type: 'shift', check_in_at: '2026-06-08T04:00:00Z', saleman_name: 'A' }];
+            return [{ id: 3, type: 'leave', check_in_at: null, leave_from: '2026-06-08T00:00:00Z', leave_type: 'sick', saleman_name: 'A' }];
+        };
+        const rows = await m.detail({ from: '2026-06-01', to: '2026-06-30' });
+        assert.deepEqual(queriedTypes.sort(), ['leave', 'shift']); // có query riêng cho nghỉ
+        assert.equal(rows.length, 2);
+        assert.ok(rows.some((r) => r.type === 'leave'), 'phải gồm bản ghi nghỉ (check_in_at NULL)');
+        assert.ok(rows.some((r) => r.type === 'shift'));
+    });
+});
+
+// ---------------- rt.visit ----------------
+describe('E-BE-4 · rt.visit.open — kiểm bán kính server-side', () => {
+    function makeVisit({ customer = { address_lat: 21.0376, address_lng: 105.7825 }, existing = null, steps = [] } = {}) {
+        const stepStore = { rows: steps.slice() };
+        const checkinStore = { rows: [] };
+        const models = {
+            'res.setting': { search: async () => [] }, // dùng default radius 100, required_steps mặc định
+            'wh.customer': { search: async () => (customer ? [customer] : []) },
+            'rt.visit.step': {
+                first: async (d) => stepStore.rows.find((s) => s.step === d.find((x) => x[0] === 'step')[2]) || null,
+                search: async () => stepStore.rows,
+                write: async (a) => { stepStore.rows.push(a); return a; },
+            },
+            // QD-16 bridge: rt.visit/open ghi sang bt_saleman_checkin
+            'bt.saleman.checkin': {
+                first: async (d) => checkinStore.rows.find((r) => r.client_uuid === d[0][2]) || null,
+                write: async (a) => { const rec = Object.assign({ id: checkinStore.rows.length + 1 }, a); checkinStore.rows.push(rec); return rec; },
+            },
+        };
+        const m = new RtVisit(baseDb(models));
+        m.context = { user: { id: 7 } };
+        m.search = async () => (existing ? [existing] : []);
+        m.findById = async () => existing;
+        m._written = [];
+        m.write = async (a) => { m._written.push(a); return Object.assign({ id: a.id || 501 }, a); };
+        m._stepStore = stepStore;
+        m._checkinStore = checkinStore;
+        return m;
+    }
+
+    // ảnh hợp lệ (chụp đúng thời điểm check-in) — at == photo_taken_at → tuổi ảnh 0s
+    const PHOTO = { photo_id: 'rt/2026/06/v.jpg', photo_taken_at: '2026-06-01T02:00:00Z' };
+
+    it('trong bán kính → tạo visit, in_radius=true, kèm required_steps', async () => {
+        const m = makeVisit();
+        const r = await m.open(Object.assign({ client_uuid: 'v1', customer: 115, lat: 21.0377, lng: 105.7826, at: '2026-06-01T02:00:00Z' }, PHOTO));
+        assert.equal(r.in_radius, true);
+        assert.ok(r.distance_m <= 100);
+        assert.deepEqual(r.required_steps, ['checkin', 'checkout']);
+        assert.equal(m._written[0].saleman, 7);
+    });
+
+    it('có địa chỉ reverse-geocode → cache vào meta.checkin_address', async () => {
+        const m = makeVisit();
+        m._reverse_checkin_address = async () => '16/113 Yên Hòa, Cầu Giấy, Hà Nội';
+        await m.open(Object.assign({ client_uuid: 'vgeo', customer: 115, lat: 21.0377, lng: 105.7826, at: '2026-06-01T02:00:00Z' }, PHOTO));
+        const metaWrite = m._written.find((w) => w.meta && w.meta.checkin_address);
+        assert.ok(metaWrite, 'phải có write cập nhật meta.checkin_address');
+        assert.equal(metaWrite.meta.checkin_address, '16/113 Yên Hòa, Cầu Giấy, Hà Nội');
+    });
+
+    it('không có goong.api_key → không reverse-geocode, không write meta', async () => {
+        const m = makeVisit(); // res.setting mock không có readStr → _reverse_checkin_address trả null
+        await m.open(Object.assign({ client_uuid: 'vnogeo', customer: 115, lat: 21.0377, lng: 105.7826, at: '2026-06-01T02:00:00Z' }, PHOTO));
+        assert.equal(m._written.length, 1); // chỉ write tạo visit, không write meta
+    });
+
+    it('ngoài bán kính + không offroute → lỗi', async () => {
+        const m = makeVisit({ customer: { address_lat: 21.10, address_lng: 105.90 } });
+        await assert.rejects(() => m.open(Object.assign({ client_uuid: 'v2', customer: 115, lat: 21.0377, lng: 105.7826, at: '2026-06-01T02:00:00Z' }, PHOTO)), /Ngoài bán kính/);
+    });
+
+    it('ngoài bán kính nhưng is_offroute=true → cho phép', async () => {
+        const m = makeVisit({ customer: { address_lat: 21.10, address_lng: 105.90 } });
+        const r = await m.open(Object.assign({ client_uuid: 'v3', customer: 115, lat: 21.0377, lng: 105.7826, is_offroute: true, at: '2026-06-01T02:00:00Z' }, PHOTO));
+        assert.equal(r.in_radius, false);
+        assert.equal(m._written[0].is_offroute, true);
+    });
+
+    it('KH thiếu toạ độ → distance null → cho check-in qua (không áp bán kính)', async () => {
+        const m = makeVisit({ customer: {} }); // wh.customer không có address_lat/lng
+        const r = await m.open(Object.assign({ client_uuid: 'vnocoord', customer: 115, lat: 21.0377, lng: 105.7826, at: '2026-06-01T02:00:00Z' }, PHOTO));
+        assert.equal(m._written.length, 1);   // visit vẫn được tạo, KHÔNG bị chặn "Ngoài bán kính"
+        assert.equal(r.distance_m, null);
+    });
+
+    it('QD-09: open thiếu ảnh → từ chối', async () => {
+        const m = makeVisit();
+        await assert.rejects(() => m.open({ client_uuid: 'vp', customer: 115, lat: 21.0377, lng: 105.7826, at: '2026-06-01T02:00:00Z' }), /Bắt buộc chụp ảnh/);
+        assert.equal(m._written.length, 0);
+    });
+
+    it('QD-16 bridge: vnpost_xa qua visit_flow → ghi bt_saleman_checkin đúng loại (nguồn K5)', async () => {
+        const m = makeVisit();
+        await m.open(Object.assign({ client_uuid: 'vb', customer: 115, lat: 21.0377, lng: 105.7826, at: '2026-06-01T02:00:00Z', checkin_type: 'vnpost_xa' }, PHOTO));
+        assert.equal(m._checkinStore.rows.length, 1);
+        const ck = m._checkinStore.rows[0];
+        assert.equal(ck.client_uuid, 'vb');
+        assert.equal(ck.customer_id, 115);
+        assert.equal(ck.saleman_id, 7);
+        // K5 = COUNT DISTINCT customer_id WHERE checkin_type='vnpost_xa' trong kỳ → bản ghi này đếm được
+        assert.equal(ck.checkin_type, 'vnpost_xa');
+        assert.equal(ck.checkin_at, '2026-06-01T02:00:00Z');
+        assert.equal(ck.photo_id, 'rt/2026/06/v.jpg');
+    });
+
+    it('QD-16 bridge: mặc định (không truyền checkin_type) → loại customer', async () => {
+        const m = makeVisit();
+        await m.open(Object.assign({ client_uuid: 'vc', customer: 116, lat: 21.0377, lng: 105.7826, at: '2026-06-01T02:00:00Z' }, PHOTO));
+        assert.equal(m._checkinStore.rows[0].checkin_type, 'customer');
+    });
+
+    it('gửi lại cùng client_uuid → trả visit cũ', async () => {
+        const m = makeVisit({ existing: { id: 501, status: 1, checkin_distance_m: 35 } });
+        const r = await m.open({ client_uuid: 'v1', customer: 115, lat: 21, lng: 105 });
+        assert.equal(r.id, 501);
+        assert.equal(r.in_radius, true);
+        assert.equal(m._written.length, 0);
+    });
+});
+
+describe('E-BE-4 · rt.visit.save_step + close', () => {
+    function makeVisit(steps) {
+        const stepStore = { rows: steps.slice() };
+        const models = {
+            'res.setting': { search: async () => [] },
+            'wh.customer': { search: async () => [] },
+            'rt.visit.step': {
+                first: async (d) => stepStore.rows.find((s) => s.step === d.find((x) => x[0] === 'step')[2]) || null,
+                search: async () => stepStore.rows,
+                write: async (a) => { stepStore.rows.push(a); return a; },
+            },
+        };
+        const m = new RtVisit(baseDb(models));
+        m.context = { user: { id: 7 } };
+        m.findById = async () => ({ id: 501, checkin_at: '2026-06-01T02:00:00Z' });
+        m._written = [];
+        m.write = async (a) => { m._written.push(a); return Object.assign({ id: 501 }, a); };
+        return m;
+    }
+
+    it('save_step từ chối bước không hợp lệ', async () => {
+        const m = makeVisit([]);
+        await assert.rejects(() => m.save_step({ visit: 501, step: 'abc' }), /không hợp lệ/);
+    });
+
+    it('save_step hợp lệ → ok', async () => {
+        const m = makeVisit([]);
+        const r = await m.save_step({ visit: 501, step: 'stock_check', payload: { items: [] } });
+        assert.deepEqual(r, { ok: true });
+    });
+
+    it('close thiếu bước bắt buộc → lỗi', async () => {
+        const m = makeVisit([{ step: 'checkin' }, { step: 'stock_check' }]);
+        await assert.rejects(() => m.close({ visit: 501, at: '2026-06-01T02:12:00Z' }), /Thiếu bước/);
+    });
+
+    it('close đủ bước → status 2 + duration', async () => {
+        const m = makeVisit([{ step: 'checkin' }, { step: 'stock_check' }, { step: 'display_photo' }, { step: 'checkout' }]);
+        const r = await m.close({ visit: 501, at: '2026-06-01T02:12:00Z' });
+        assert.equal(r.status, 2);
+        assert.equal(r.duration_minutes, 12);
+    });
+});
