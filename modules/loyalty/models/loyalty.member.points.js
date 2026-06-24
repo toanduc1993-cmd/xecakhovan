@@ -44,63 +44,77 @@ class LoyaltyMemberPoints extends Model {
     async _drop() {}
 
     async init() {
+        // Biểu thức tổng hợp dùng chung cho 2 mức khoá (member / customer).
+        const aggExpr = (alias = 't') => `
+            SUM(CASE WHEN ${alias}.points > 0 THEN ${alias}.points ELSE 0 END)::NUMERIC      AS lifetime_earned,
+            SUM(CASE WHEN ${alias}.points < 0 THEN ABS(${alias}.points) ELSE 0 END)::NUMERIC AS lifetime_spent,
+            SUM(${alias}.points)::NUMERIC                                                     AS balance,
+            COALESCE(SUM(
+                CASE
+                    WHEN ${alias}.remaining > 0
+                         AND (${alias}.matures_at IS NULL OR ${alias}.matures_at <= NOW())
+                         AND (${alias}.expires_at IS NULL OR ${alias}.expires_at > NOW())
+                    THEN ${alias}.remaining
+                    ELSE 0
+                END
+            ), 0)::NUMERIC                                                                     AS available,
+            GREATEST(0, SUM(CASE
+                    WHEN ${alias}.created_at >= DATE_TRUNC('year', NOW())
+                         AND ${alias}.reason IN ('program_award', 'manual_adjust', 'return_deduct')
+                    THEN ${alias}.points
+                    ELSE 0
+                END))::NUMERIC                                                                  AS ytd_earned,
+            MAX(CASE WHEN ${alias}.points > 0 THEN ${alias}.created_at ELSE NULL END)          AS last_earn_at`;
+
+        // Điểm GLOBAL (point_type.owner IS NULL) thuộc về KHÁCH HÀNG, không theo chủ hàng:
+        // ledger duy trì balance_after/remaining theo customer (FEFO xuyên chủ hàng) và
+        // available_balance() khi tiêu điểm cũng khoá theo customer. Nên với điểm global
+        // phải tổng hợp theo customer để list/detail KHỚP số điểm thực tiêu được.
+        // Điểm theo chủ hàng (owner-specific) vẫn tổng hợp theo member.
         const sql = `
             DROP VIEW IF EXISTS ${this.tableName};
             CREATE VIEW ${this.tableName} AS
-            WITH agg AS (
-                SELECT
-                    t.member,
-                    t.owner,
-                    t.customer,
-                    t.point_type,
-                    SUM(CASE WHEN t.points > 0 THEN t.points ELSE 0 END)::NUMERIC      AS lifetime_earned,
-                    SUM(CASE WHEN t.points < 0 THEN ABS(t.points) ELSE 0 END)::NUMERIC AS lifetime_spent,
-                    SUM(t.points)::NUMERIC                                             AS balance,
-                    COALESCE(SUM(
-                        CASE
-                            WHEN t.remaining > 0
-                                 AND (t.matures_at IS NULL OR t.matures_at <= NOW())
-                                 AND (t.expires_at IS NULL OR t.expires_at > NOW())
-                            THEN t.remaining
-                            ELSE 0
-                        END
-                    ), 0)::NUMERIC                                                     AS available,
-                    GREATEST(0, SUM(CASE
-                            WHEN t.created_at >= DATE_TRUNC('year', NOW())
-                                 AND t.reason IN ('program_award', 'manual_adjust', 'return_deduct')
-                            THEN t.points
-                            ELSE 0
-                        END))::NUMERIC                                                  AS ytd_earned,
-                    MAX(CASE WHEN t.points > 0 THEN t.created_at ELSE NULL END)        AS last_earn_at
+            WITH agg_member AS (
+                SELECT t.member, t.point_type, ${aggExpr('t')}
                 FROM loyalty_point_transaction t
-                GROUP BY t.member, t.owner, t.customer, t.point_type
+                GROUP BY t.member, t.point_type
+            ),
+            agg_customer AS (
+                SELECT t.customer, t.point_type, ${aggExpr('t')}
+                FROM loyalty_point_transaction t
+                GROUP BY t.customer, t.point_type
+            ),
+            member_pt AS (
+                SELECT DISTINCT member, point_type FROM loyalty_point_transaction
             )
             SELECT
-                ROW_NUMBER() OVER (ORDER BY a.member, a.point_type)         AS id,
-                a.member,
-                a.owner,
+                ROW_NUMBER() OVER (ORDER BY mp.member, mp.point_type)       AS id,
+                mp.member,
+                lm.owner,
                 s.name                                                       AS owner_name,
-                a.customer,
+                lm.customer,
                 c.code                                                       AS customer_code,
                 c.name                                                       AS customer_name,
-                a.point_type,
+                mp.point_type,
                 pt.name                                                      AS point_type_name,
                 mt.tier                                                      AS tier,
                 tr.name                                                      AS tier_name,
                 lm.joined_at                                                 AS joined_at,
-                a.lifetime_earned,
-                a.lifetime_spent,
-                a.balance,
-                a.available,
-                a.ytd_earned,
-                a.last_earn_at
-            FROM agg a
-            JOIN loyalty_member lm ON lm.id = a.member
-            JOIN loyalty_point_type pt ON pt.id = a.point_type
-            LEFT JOIN wh_customer c ON c.id = a.customer
-            LEFT JOIN wh_storer s ON s.id = a.owner
+                CASE WHEN pt.owner IS NULL THEN ac.lifetime_earned ELSE am.lifetime_earned END AS lifetime_earned,
+                CASE WHEN pt.owner IS NULL THEN ac.lifetime_spent  ELSE am.lifetime_spent  END AS lifetime_spent,
+                CASE WHEN pt.owner IS NULL THEN ac.balance         ELSE am.balance         END AS balance,
+                CASE WHEN pt.owner IS NULL THEN ac.available       ELSE am.available       END AS available,
+                CASE WHEN pt.owner IS NULL THEN ac.ytd_earned      ELSE am.ytd_earned      END AS ytd_earned,
+                CASE WHEN pt.owner IS NULL THEN ac.last_earn_at    ELSE am.last_earn_at    END AS last_earn_at
+            FROM member_pt mp
+            JOIN loyalty_member lm ON lm.id = mp.member
+            JOIN loyalty_point_type pt ON pt.id = mp.point_type
+            LEFT JOIN agg_member   am ON am.member = mp.member     AND am.point_type = mp.point_type
+            LEFT JOIN agg_customer ac ON ac.customer = lm.customer AND ac.point_type = mp.point_type
+            LEFT JOIN wh_customer c ON c.id = lm.customer
+            LEFT JOIN wh_storer s ON s.id = lm.owner
             LEFT JOIN loyalty_member_tier mt
-                   ON mt.member = a.member AND mt.point_type = a.point_type
+                   ON mt.member = mp.member AND mt.point_type = mp.point_type
             LEFT JOIN loyalty_tier tr ON tr.id = mt.tier
         `;
         return this.pool.query(sql);
