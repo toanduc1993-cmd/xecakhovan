@@ -93,9 +93,6 @@ block main
                           th Trạng thái
                           td {{statusLabel(detail.ext.status)}}
                         tr
-                          th Nhóm thành viên
-                          td {{detail.customer.nhom_member}} {{detail.customer.member_sub_type ? '— ' + detail.customer.member_sub_type : ''}}
-                        tr
                           th Địa chỉ
                           td {{detail.customer.address_raw || addressText}}
                         tr
@@ -143,13 +140,6 @@ block main
                         select.form-control(v-model="form.status")
                           option(value="active") Đang hoạt động
                           option(value="inactive") Ngừng hoạt động
-                    .form-row
-                      .form-group.col-md-6
-                        label Nhóm thành viên
-                        input.form-control(type="text", v-model="form.nhom_member")
-                      .form-group.col-md-6
-                        label Phân loại nhóm
-                        input.form-control(type="text", v-model="form.member_sub_type")
                     .form-group
                       label Địa chỉ
                       input.form-control(type="text", v-model="form.address_raw")
@@ -177,13 +167,6 @@ block main
                       .form-group.col-md-6
                         label Email
                         input.form-control(type="text", v-model="form.email")
-                    .form-row
-                      .form-group.col-md-6
-                        label Latitude
-                        input.form-control(type="text", v-model="form.lat")
-                      .form-group.col-md-6
-                        label Longitude
-                        input.form-control(type="text", v-model="form.lng")
                     .form-group
                       label Ghi chú
                       textarea.form-control(rows="2", v-model="form.notes")
@@ -260,7 +243,7 @@ block script
   script.
     var MAPTILES_KEY = '#{goong_maptiles_key}';
     var STATUS_LABELS = { active: 'Đang hoạt động', inactive: 'Ngừng hoạt động' };
-    var GENERAL_FIELDS = ['name','billing_name','email','contact_number','address_raw','notes','nhom_member','member_sub_type','tax_code','lat','lng'];
+    var GENERAL_FIELDS = ['name','billing_name','email','contact_number','address_raw','notes','tax_code'];
     var EXT_FIELDS = ['customer_type','status','delivery_address','area','contact_name','contact_title'];
     function pad(n){ return (n < 10 ? '0' : '') + n; }
     function fmtVN(s){
@@ -341,8 +324,7 @@ block script
           var c = this.detail.customer, e = this.detail.ext;
           this.form = {
             name: c.name, billing_name: c.billing_name, email: c.email, contact_number: c.contact_number,
-            address_raw: c.address_raw, notes: c.notes, nhom_member: c.nhom_member, member_sub_type: c.member_sub_type,
-            tax_code: c.tax_code, lat: c.lat, lng: c.lng,
+            address_raw: c.address_raw, notes: c.notes, tax_code: c.tax_code,
             customer_type: e.customer_type, status: e.status, delivery_address: e.delivery_address,
             area: e.area, contact_name: e.contact_name, contact_title: e.contact_title
           };

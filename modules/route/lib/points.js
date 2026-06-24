@@ -98,15 +98,13 @@ function buildPointRows(customers, ctx = {}) {
  * - Trường chỉ phục vụ đi tuyến → rt_customer_ext.
  */
 const GENERAL_FIELDS = ['name', 'billing_name', 'email', 'contact_number', 'address_raw',
-    'notes', 'nhom_member', 'member_sub_type', 'tax_code', 'birthday', 'lat', 'lng'];
+    'notes', 'tax_code', 'birthday'];
 const EXT_FIELDS = ['customer_type', 'status', 'delivery_address', 'area', 'contact_name', 'contact_title'];
 
 /** Nhãn hiển thị cho tab Lịch sử (gộp trường chung + ext). */
 const FIELD_LABELS = {
     name: 'Tên', billing_name: 'Tên hóa đơn', email: 'Email', contact_number: 'SĐT',
-    address_raw: 'Địa chỉ', notes: 'Ghi chú', nhom_member: 'Nhóm thành viên',
-    member_sub_type: 'Phân loại nhóm', tax_code: 'Mã số thuế', birthday: 'Ngày sinh',
-    lat: 'Lat', lng: 'Lng',
+    address_raw: 'Địa chỉ', notes: 'Ghi chú', tax_code: 'Mã số thuế', birthday: 'Ngày sinh',
     customer_type: 'Loại KH', status: 'Trạng thái', delivery_address: 'Địa chỉ giao hàng',
     area: 'Khu vực', contact_name: 'Người liên hệ', contact_title: 'Chức vụ',
 };

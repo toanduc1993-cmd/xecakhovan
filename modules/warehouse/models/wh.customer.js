@@ -18,13 +18,9 @@ class WhCustomer extends Model {
             route: {datatype: DATATYPES.INTEGER, relationship: {model: 'tp.route'}, label: 'Tuyến giao hàng'},
             birthday: {datatype: DATATYPES.DATE, label: 'Ngày sinh'},
             established_at: {datatype: DATATYPES.DATE, label: 'Ngày thành lập'},
-            // Pilot DMS realign — phân nhóm thành viên + truy vết người tạo (K4)
-            nhom_member: {datatype: "VARCHAR(5)", label: 'Nhóm thành viên'},
-            member_sub_type: {datatype: "VARCHAR(20)", label: 'Phân loại nhóm'},
+            // Pilot DMS — truy vết người tạo (K4). Nhóm thành viên quản lý ở sale_customer_group(.member);
+            // toạ độ điểm bán gắn ở res.address (không để trực tiếp trên customer) — realign theo TechLead.
             created_by_saleman: {datatype: DATATYPES.INTEGER, label: 'CVKD tạo', relationship: {model: 'user'}},
-            // Toạ độ điểm bán cấp KH (KH tạo từ App có địa chỉ thô, không gắn res_address)
-            lat: {datatype: DATATYPES.FLOAT, label: 'Latitude'},
-            lng: {datatype: DATATYPES.FLOAT, label: 'Longitude'},
         }, db);
         this._query_search_fields = ['code', 'name', 'contact_number'];
     }

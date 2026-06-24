@@ -5,11 +5,10 @@
  * ⚠️ KHÔNG chạy --apply khi chưa có xác nhận Tech Lead + nguồn DMS thật.
  *
  * Bước:
- *  1) Map nhóm thành viên: wh_customer.nhom_member theo tên nhóm KH
- *     (VINmart/AEON/MM Mega → N1, NPP → N2, còn lại → N3). Lưu ý: schema thật KHÔNG có
- *     cột wh_customer.groups (spec dùng mảng) — ta đọc nhóm qua sale.customer.group.member.
- *  2) Import route assignments → bt_saleman_route (idempotent theo unique
- *     saleman_id+customer_id+day_of_week). Đối soát kỳ vọng (mặc định 1743).
+ *  - Import route assignments → bt_saleman_route (idempotent theo unique
+ *    saleman_id+customer_id+day_of_week). Đối soát kỳ vọng (mặc định 1743).
+ * Lưu ý: nhóm thành viên quản lý ở sale_customer_group(.member) — KHÔNG còn cột
+ * wh_customer.nhom_member (realign TechLead) nên bỏ bước sync nhóm cũ.
  *
  * Nguồn DMS (dms_lilog_customer / dms_visit_group) hiện CHƯA có model trong integ-dms
  * → adapter loadDmsRouteAssignments() ném lỗi cho tới khi Tech Lead cung cấp nguồn/mapping.
@@ -17,17 +16,6 @@
  * Chạy: node scripts/run.js btnet/import-dms [--apply] [--expect=1743]
  */
 const yargs = require('yargs');
-
-const N1_GROUPS = ['VINmart', 'AEON', 'MM Mega'];
-const N2_GROUPS = ['NPP'];
-
-/** Phân nhóm theo danh sách tên nhóm KH. */
-function classifyMember(groupNames) {
-    const names = groupNames || [];
-    if (names.some((g) => N1_GROUPS.includes(g))) return 'N1';
-    if (names.some((g) => N2_GROUPS.includes(g))) return 'N2';
-    return 'N3';
-}
 
 /**
  * Nạp route assignments từ nguồn DMS. CHƯA cấu hình → ném lỗi rõ ràng.
@@ -46,22 +34,9 @@ async function loadDmsRouteAssignments(db) {
 }
 
 async function migrate(db, { apply, expect }) {
-    const report = { mode: apply ? 'APPLY' : 'DRY-RUN', nhom_updated: 0, routes_upserted: 0, expected: expect, discrepancies: [] };
+    const report = { mode: apply ? 'APPLY' : 'DRY-RUN', routes_upserted: 0, expected: expect, discrepancies: [] };
 
-    // ---- Bước 1: nhóm thành viên ----
-    const Customer = db.getModel('wh.customer');
-    const GroupMember = db.getModel('sale.customer.group.member');
-    const custs = await Customer.search([], { fields: ['id', 'nhom_member'], limit: 100000 });
-    for (const c of custs) {
-        const gms = await GroupMember.search([['customer', '=', c.id]], { includes: ['customer_group'], fields: ['*', 'customer_group.name'] });
-        const nhom = classifyMember(gms.map((g) => g.customer_group_name));
-        if (c.nhom_member !== nhom) {
-            report.nhom_updated += 1;
-            if (apply) await Customer.write({ id: c.id, nhom_member: nhom });
-        }
-    }
-
-    // ---- Bước 2: route assignments ----
+    // ---- Import route assignments ----
     const assignments = await loadDmsRouteAssignments(db);
     const Route = db.getModel('bt.saleman.route');
     for (const a of assignments) {
@@ -98,4 +73,4 @@ function execute(context) {
         });
 }
 
-module.exports = { execute, classifyMember, loadDmsRouteAssignments, migrate };
+module.exports = { execute, loadDmsRouteAssignments, migrate };

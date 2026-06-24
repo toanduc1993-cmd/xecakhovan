@@ -181,10 +181,10 @@ describe('DMS panel chi tiết · splitCustomerFields (#19/#20)', () => {
     it('tách trường chung → general, trường đi tuyến → ext; chỉ lấy khoá có mặt', () => {
         const { general, ext } = splitCustomerFields({
             name: 'Cửa hàng A', contact_number: '0900', email: 'a@b.c', tax_code: '123',
-            nhom_member: 'M1', customer_type: 'Phân phối', status: 'inactive', area: 'CG',
+            customer_type: 'Phân phối', status: 'inactive', area: 'CG',
             contact_name: 'Anh', contact_title: 'NV', delivery_address: 'Duy Tân',
         });
-        assert.deepEqual(general, { name: 'Cửa hàng A', contact_number: '0900', email: 'a@b.c', tax_code: '123', nhom_member: 'M1' });
+        assert.deepEqual(general, { name: 'Cửa hàng A', contact_number: '0900', email: 'a@b.c', tax_code: '123' });
         assert.deepEqual(ext, { customer_type: 'Phân phối', status: 'inactive', area: 'CG', contact_name: 'Anh', contact_title: 'NV', delivery_address: 'Duy Tân' });
     });
     it('khoá không gửi không bị bịa; khoá lạ bị bỏ', () => {
@@ -281,8 +281,8 @@ describe('DMS panel chi tiết · rt.customer.ext.save_full', () => {
 });
 
 describe('DMS panel chi tiết · rt.customer.ext.detail', () => {
-    it('gộp wh.customer + ext + nhóm + tuyến + viếng thăm; toạ độ ưu tiên cấp KH', async () => {
-        const cust = { id: 5, code: 'KH001', name: 'A', email: 'a@b', contact_number: '09', lat: 21.1, lng: 105.5,
+    it('gộp wh.customer + ext + nhóm + tuyến + viếng thăm; toạ độ từ res.address', async () => {
+        const cust = { id: 5, code: 'KH001', name: 'A', email: 'a@b', contact_number: '09',
             address_ward: 'Mễ Trì', address_district: 'NTL', address_province: 'HN', address_line1: '14', address_lat: 20, address_lng: 100,
             created_at: '2026-06-01T00:00:00Z' };
         const m = makeExt({
@@ -295,7 +295,7 @@ describe('DMS panel chi tiết · rt.customer.ext.detail', () => {
         m.first = async () => ({ id: 3, customer: 5, customer_type: 'Phân phối', status: 'active', area: 'CG' });
         const d = await m.detail({ customer: 5 });
         assert.equal(d.customer.code, 'KH001');
-        assert.equal(d.customer.lat, 21.1); // ưu tiên cấp KH
+        assert.equal(d.customer.lat, 20); // toạ độ từ res.address
         assert.equal(d.customer.address.ward, 'Mễ Trì');
         assert.equal(d.ext.customer_type, 'Phân phối');
         assert.equal(d.groups, 'mobiWork');

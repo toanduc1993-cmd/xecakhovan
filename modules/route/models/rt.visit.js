@@ -68,7 +68,8 @@ class RtVisit extends Model {
         });
         const c = rows[0];
         if (!c) return { lat: null, lng: null };
-        return { lat: c.address_lat ?? c.lat ?? null, lng: c.address_lng ?? c.lng ?? null };
+        // Toạ độ KH lấy từ res.address (lat/lng không còn trực tiếp trên wh_customer).
+        return { lat: c.address_lat ?? null, lng: c.address_lng ?? null };
     }
 
     async _by_uuid(clientUuid) {

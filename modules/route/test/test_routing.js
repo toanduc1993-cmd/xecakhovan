@@ -201,7 +201,7 @@ describe('Guide 23 · rt.route.route_points (panel tuyến — tab Khách hàng/
             ] },
             'wh.customer': { search: async () => [
                 { id: 100, code: 'KH100', name: 'A', contact_number: '09', email: 'a@x', address_raw: 'HN', address_lat: 21.0, address_lng: 105.8 },
-                { id: 101, code: 'KH101', name: 'B', contact_number: '08', email: '', lat: 20.5, lng: 106.1 },
+                { id: 101, code: 'KH101', name: 'B', contact_number: '08', email: '', address_lat: 20.5, address_lng: 106.1 },
             ] },
             'rt.customer.ext': { search: async () => [{ customer: 100, customer_type: 'PP', area: 'CG', status: 'active' }] },
             'sale.customer.group.member': { search: async () => [{ customer: 100, customer_group_name: 'Rượu' }] },
@@ -218,7 +218,7 @@ describe('Guide 23 · rt.route.route_points (panel tuyến — tab Khách hàng/
         assert.equal(byCode.KH100.customer_type, 'PP');
         assert.equal(byCode.KH100.group, 'Rượu');
         assert.equal(byCode.KH100.lat, 21.0);   // từ address_lat
-        assert.equal(byCode.KH101.lat, 20.5);   // từ customer.lat
+        assert.equal(byCode.KH101.lat, 20.5);   // từ address_lat
         assert.equal(byCode.KH100.seq, 2);
     });
     it('thiếu tuyến → lỗi', async () => {

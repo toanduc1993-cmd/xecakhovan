@@ -389,8 +389,10 @@ class BtnetSaleman extends Model {
     }
 
     /**
-     * R-BE-4 (F4) — Tạo KH mới TRỰC TIẾP (không duyệt), gán nhóm N1–N4, set created_by_saleman (K4).
-     * body { name, contact_number, address_raw, nhom_member, member_sub_type, notes } → { id, code, name }
+     * R-BE-4 (F4) — Tạo KH mới TRỰC TIẾP (không duyệt), set created_by_saleman (K4).
+     * Realign (TechLead): nhóm thành viên quản lý ở sale_customer_group(.member) — KHÔNG set ở đây;
+     * toạ độ gắn ở res.address — App BẮT BUỘC gửi `ward_id` (theo core res.address) để dựng địa chỉ chuẩn.
+     * body { name, contact_number, ward_id, address_raw|line1, lat?, lng?, notes } → { id, code, name, lat, lng }
      */
     async create_customer(arg) {
         arg = arg || {};
@@ -400,17 +402,23 @@ class BtnetSaleman extends Model {
         const phone = String(arg.contact_number).trim();
         const dup = await Customer.first([['contact_number', '=', phone]]);
         if (dup) throw new Error(`Số điện thoại đã tồn tại ở KH: ${dup.code} - ${dup.name}`);
+        if (!arg.ward_id) throw new Error('Thiếu phường/xã (ward_id) — theo core, KH phải gắn địa chỉ hành chính');
+
+        // Dựng/khớp địa chỉ chuẩn từ ward_id (tự suy tỉnh/huyện) + lưu toạ độ TRÊN res.address.
         const coords = await this._resolve_customer_coords(arg);
+        const Address = this.db.getModel('res.address');
+        const addr = await Address.find_or_create({ ward_id: arg.ward_id, line1: arg.line1 || arg.address_raw || '' });
+        if (coords.lat != null && coords.lng != null) {
+            await Address.write({ id: addr.id, lat: coords.lat, lng: coords.lng });
+        }
+
         const rec = await Customer.write({
             name: arg.name,
             contact_number: phone,
             address_raw: arg.address_raw,
+            address: addr.id,
             notes: arg.notes || null,
-            nhom_member: arg.nhom_member || null,
-            member_sub_type: arg.member_sub_type || null,
             created_by_saleman: this.user.id,
-            lat: coords.lat,
-            lng: coords.lng,
         });
         const full = rec.code ? rec : await Customer.findById(rec.id);
         return { id: full.id, code: full.code, name: full.name, lat: coords.lat, lng: coords.lng };
@@ -507,8 +515,9 @@ class BtnetSaleman extends Model {
             const rows = await Customer.search([['id', '=', customerId]], { includes: ['address'], fields: ['*', 'address.lat', 'address.lng'] });
             const c = rows[0];
             if (!c) return null;
-            const clat = (c.address_lat != null) ? c.address_lat : (c.lat != null ? c.lat : null);
-            const clng = (c.address_lng != null) ? c.address_lng : (c.lng != null ? c.lng : null);
+            // Toạ độ KH lấy từ res.address (lat/lng không còn trực tiếp trên wh_customer).
+            const clat = c.address_lat != null ? c.address_lat : null;
+            const clng = c.address_lng != null ? c.address_lng : null;
             return haversineMeters(lat, lng, clat, clng);
         } catch (e) {
             this.log.warn({ err: e.message }, 'checkin distance fail');
@@ -758,7 +767,7 @@ class BtnetSaleman extends Model {
             });
             cust.groups = g.map(gg => gg.customer_group_name);
         }
-        // Pilot R-BE-4.3 — gắn tier A/B/C (nhom_member/member_sub_type đã có sẵn trong field model)
+        // Pilot R-BE-4.3 — gắn tier A/B/C; nhóm thành viên lấy từ sale_customer_group(.member) ở trên.
         const tierMap = await this._tier_map(customers.map(c => c.id));
         for(let cust of customers){
             cust.tier = tierMap[cust.id] || 'C';

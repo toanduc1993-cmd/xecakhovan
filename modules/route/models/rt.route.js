@@ -184,7 +184,8 @@ class RtRoute extends Model {
         for (const c of custs) byId[c.id] = c;
         return lines.map((l) => {
             const c = byId[l.customer] || {};
-            return { line: l, lat: c.address_lat ?? c.lat ?? null, lng: c.address_lng ?? c.lng ?? null };
+            // Toạ độ KH từ res.address (lat/lng không còn trực tiếp trên wh_customer).
+            return { line: l, lat: c.address_lat ?? null, lng: c.address_lng ?? null };
         });
     }
 
@@ -285,8 +286,8 @@ class RtRoute extends Model {
         const customers = lines.map((l) => {
             const c = custById[l.customer] || {};
             const ext = extById[l.customer] || {};
-            const lat = c.lat != null ? c.lat : (c.address_lat != null ? c.address_lat : null);
-            const lng = c.lng != null ? c.lng : (c.address_lng != null ? c.address_lng : null);
+            const lat = c.address_lat != null ? c.address_lat : null; // toạ độ từ res.address
+            const lng = c.address_lng != null ? c.address_lng : null;
             const addr = c.address_raw || [c.address_line1, c.address_ward, c.address_district, c.address_province].filter(Boolean).join(', ');
             return {
                 line_id: l.id, customer: l.customer, seq: l.sequence == null ? null : l.sequence,

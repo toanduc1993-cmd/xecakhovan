@@ -81,16 +81,15 @@ class RtCustomerExt extends Model {
             this._recent_visits(customer, parseInt(arg.visits_limit, 10) || 20),
         ]);
 
-        // Toạ độ ưu tiên cấp KH (App) → cấp địa chỉ hành chính (res.address).
-        const lat = c.lat != null ? c.lat : c.address_lat;
-        const lng = c.lng != null ? c.lng : c.address_lng;
+        // Toạ độ điểm bán lấy từ res.address (lat/lng không còn trực tiếp trên wh_customer).
+        const lat = c.address_lat;
+        const lng = c.address_lng;
 
         return {
             customer: {
                 id: c.id, code: c.code || '', name: c.name || '', billing_name: c.billing_name || '',
                 email: c.email || '', contact_number: c.contact_number || '', address_raw: c.address_raw || '',
-                tax_code: c.tax_code || '', notes: c.notes || '', nhom_member: c.nhom_member || '',
-                member_sub_type: c.member_sub_type || '', birthday: c.birthday || '',
+                tax_code: c.tax_code || '', notes: c.notes || '', birthday: c.birthday || '',
                 lat: lat == null ? '' : lat, lng: lng == null ? '' : lng,
                 created_at: c.created_at, updated_at: c.updated_at,
                 address: {

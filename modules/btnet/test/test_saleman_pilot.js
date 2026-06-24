@@ -43,6 +43,10 @@ function makeSaleman(fx = {}) {
         },
         'bt.saleman.checkin': { search: async () => fx.checkins || [] },
         'sale.customer.group.member': { search: async () => [] },
+        'res.address': {
+            find_or_create: async (a) => { fx._addr = a; return { id: 99 }; },
+            write: async (a) => { fx._addrWrite = a; return a; },
+        },
     };
     const db = {
         pool: {}, app: { logger },
@@ -100,13 +104,19 @@ describe('R-BE-2 · bt.saleman.routes', () => {
 });
 
 describe('R-BE-4 · bt.saleman.create_customer', () => {
-    it('tạo trực tiếp, set created_by_saleman + nhom_member, trả {id,code,name}', async () => {
+    it('tạo trực tiếp: set created_by_saleman + gắn res.address (từ ward_id); KHÔNG set nhom_member', async () => {
         const m = makeSaleman({ newCode: 'KH001850', newName: 'Tạp hoá Minh Hiền' });
-        const r = await m.create_customer({ name: 'Tạp hoá Minh Hiền', contact_number: '0979578211', address_raw: 'Mạn Lạn', nhom_member: 'N3', member_sub_type: 'GT' });
+        const r = await m.create_customer({ name: 'Tạp hoá Minh Hiền', contact_number: '0979578211', ward_id: 4567, address_raw: 'Mạn Lạn' });
         assert.equal(r.id, 1850);
         assert.equal(m._fx._written.created_by_saleman, 7);
-        assert.equal(m._fx._written.nhom_member, 'N3');
-        assert.equal(m._fx._written.member_sub_type, 'GT');
+        assert.equal(m._fx._written.address, 99);            // gắn res.address
+        assert.equal(m._fx._addr.ward_id, 4567);             // dựng địa chỉ từ ward_id
+        assert.ok(!('nhom_member' in m._fx._written));        // realign: KHÔNG còn set nhom_member
+        assert.ok(!('lat' in m._fx._written));                // toạ độ ở res.address, không ở customer
+    });
+    it('thiếu ward_id → lỗi (theo core res.address)', async () => {
+        const m = makeSaleman({});
+        await assert.rejects(() => m.create_customer({ name: 'A', contact_number: '09' }), /ward_id|phường/);
     });
     it('thiếu name/phone → lỗi', async () => {
         const m = makeSaleman({});
