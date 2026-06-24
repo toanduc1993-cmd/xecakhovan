@@ -1,0 +1,160 @@
+extends /layout
+block vars
+  - var title = "Kết quả KPI"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      h3.kt-subheader__title #{title}
+    .kt-subheader__toolbar
+      span.mr-2 Kỳ
+      input.form-control.mr-2(type="month", v-model="period", style="width:160px;")
+      button.btn.btn-brand.mr-2(@click="load", :disabled="!period") Xem
+      a.btn.btn-label-success(:href="exportUrl") Xuất Excel
+block main
+  .row
+    .col-md-12
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Xếp hạng KPI kỳ {{period || '—'}} · {{rows.length}} NVKD
+        .kt-portlet__body.kt-portlet__body--fit
+          .table-responsive
+            table.table.table-striped.table-hover
+              thead.my-datatable__head
+                tr.heading
+                  th(style="width:50px;text-align:center;") Hạng
+                  th NVKD
+                  th(style="text-align:center;") Số KPI
+                  th(style="text-align:center;") Đạt
+                  th Trạng thái số liệu
+                  th(style="text-align:right;") Điểm tổng (%)
+                  th Xếp loại tổng
+              tbody
+                tr.cursor-pointer(v-for="(r, i) in rows", :key="r.saleman", @click="openScorecard(r)", :class="rowClass(r)")
+                  td(style="text-align:center;") {{i + 1}}
+                  td
+                    b {{r.saleman_name || r.saleman}}
+                  td(style="text-align:center;") {{r.kpi_count}}
+                  td(style="text-align:center;") {{r.passed_count}}/{{r.kpi_count}}
+                  td
+                    span.kt-font-success(v-if="!r.missing") đủ số liệu
+                    span.kt-font-warning(v-else) ⚠ thiếu {{r.missing}}/{{r.kpi_count}} KPI
+                  td(style="text-align:right;")
+                    b {{r.total_pct === null ? '—' : r.total_pct + '%'}}
+                  td
+                    span.kt-badge.kt-badge--inline(:class="gradeBadge(r.grade)") {{r.grade || 'Chưa chấm'}}
+                tr(v-if="!rows.length && loaded")
+                  td(colspan="7") Kỳ này chưa có KPI nào được gán.
+    //- ===== Scorecard chi tiết (mức 2) =====
+    #scorecard_modal.modal(data-backdrop='static', aria-hidden='false')
+      .modal-dialog.modal-xl(style="max-width:980px;")
+        .modal-content(v-if="card")
+          .modal-header
+            h5.modal-title
+              | Scorecard: {{card.saleman_name}} · kỳ {{card.period}}
+            button.close(type='button', data-dismiss='modal', aria-hidden='true')
+          .modal-body
+            .row.text-center.mb-3
+              .col-md-3
+                .kt-font-muted Điểm tổng
+                h3 {{card.summary.total_pct === null ? '—' : card.summary.total_pct + '%'}}
+              .col-md-3
+                .kt-font-muted Xếp loại
+                h3: span.kt-badge.kt-badge--inline(:class="gradeBadge(card.summary.grade)") {{card.summary.grade || 'Chưa chấm'}}
+              .col-md-3
+                .kt-font-muted KPI đạt
+                h3 {{card.summary.passed_count}}/{{card.summary.total}}
+              .col-md-3
+                .kt-font-muted Thiếu số liệu
+                h3(:class="card.summary.missing ? 'kt-font-warning' : ''") {{card.summary.missing}}/{{card.summary.total}}
+            .kt-portlet.kt-portlet--bordered(v-for="it in card.items", :key="it.assignment", style="margin-bottom:8px;")
+              .kt-portlet__body(style="padding:12px;")
+                .row
+                  .col-md-4
+                    b {{it.kpi_name}}
+                    .kt-font-muted(style="font-size:11px;")
+                      | Chỉ tiêu: {{fmt(it.target)}} {{it.unit}} · trọng số {{it.weight == null ? 1 : it.weight}} ·
+                      | {{it.source === 'auto' ? 'auto' : 'nhập tay'}}
+                  .col-md-3
+                    template(v-if="!it.result.missing")
+                      | Thực đạt:
+                      b.ml-1 {{it.actual && it.actual.value != null ? fmt(it.actual.value) : '—'}} {{it.unit}}
+                      .kt-font-muted(style="font-size:11px;", v-if="it.actual && it.actual.source_type === 'override'") đã ghi đè
+                    template(v-else)
+                      span.kt-font-warning ⚠ Chưa có số liệu —
+                      a(:href="actualUrl") nhập tại màn Thực đạt
+                  .col-md-3
+                    template(v-if="it.result.pct !== null")
+                      .progress(style="height:14px;margin-bottom:2px;")
+                        .progress-bar(:class="barClass(it.result)", role="progressbar", :style="{width: Math.min(it.result.pct, 100) + '%'}") {{it.result.pct}}%
+                    span.kt-badge.kt-badge--inline.mr-1(v-if="it.result.grade", :class="gradeBadge(it.result.grade)") {{it.result.grade}}
+                    span(v-if="it.result.passed !== null", :class="it.result.passed ? 'kt-font-success' : 'kt-font-danger'")
+                      | {{it.result.passed ? '✓ Đạt' : '✗ Không đạt'}}
+                  .col-md-2(style="text-align:right;")
+                    button.btn.btn-sm.btn-clean(v-if="it.result.conditions.length", @click="it._open = !it._open")
+                      | {{it._open ? 'Thu gọn' : 'Điều kiện (' + it.result.conditions.length + ')'}}
+                .row(v-if="it._open")
+                  .col-md-12
+                    .kt-bg-light(style="padding:8px;border-radius:4px;margin-top:6px;")
+                      div(v-for="(c, ci) in it.result.conditions", :key="ci", style="padding:2px 0;")
+                        span(:class="c.passed ? 'kt-font-success' : 'kt-font-danger'") {{c.passed ? '✓' : '✗'}}
+                        span.ml-2 {{c.text}}
+                        span.kt-font-muted.ml-2(v-if="c.value !== null") (thực tế: {{fmt(c.value)}})
+                      .kt-font-muted(style="font-size:11px;margin-top:4px;") Logic: {{it.logic === 'ANY' ? 'đạt 1 trong các điều kiện (OR)' : 'đạt tất cả điều kiện (AND)'}}
+          .modal-footer
+            button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  include _components
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        period: new Date().toISOString().slice(0, 7),
+        rows: [], loaded: false, card: null
+      },
+      computed: {
+        exportUrl: function(){ return '#{url("kpi-results-export")}?period=' + (this.period || ''); },
+        actualUrl: function(){ return '#{url("kpi-actual")}'; }
+      },
+      methods: {
+        fmt: fmtVN,
+        gradeBadge: function(g){
+          if (!g) return 'kt-badge--dark';
+          if (g === 'Chưa đạt') return 'kt-badge--danger';
+          if (g === 'Đạt') return 'kt-badge--primary';
+          return 'kt-badge--success';
+        },
+        barClass: function(r){
+          if (r.pct >= 100) return 'kt-bg-success';
+          if (r.pct >= 80) return 'kt-bg-primary';
+          return 'kt-bg-danger';
+        },
+        rowClass: function(r){
+          if (r.total_pct === null) return '';
+          if (r.grade === 'Chưa đạt') return 'kt-bg-light-danger';
+          if (r.grade && r.grade !== 'Đạt') return 'kt-bg-light-success';
+          return '';
+        },
+        load: function(){
+          var vm = this;
+          this.$http.post('#{url("kpi-results-data")}', { period: this.period }).then(function(res){
+            if (!res.body.ok) return toastr.error(res.body.message);
+            vm.rows = res.body.result.rows || []; vm.loaded = true;
+          }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải dữ liệu'); });
+        },
+        openScorecard: function(r){
+          var vm = this;
+          this.$http.post('#{url("kpi-results-scorecard")}', { period: this.period, saleman: r.saleman }).then(function(res){
+            if (!res.body.ok) return toastr.error(res.body.message);
+            res.body.result.items.forEach(function(it){ it._open = false; });
+            vm.card = res.body.result;
+            vm.$nextTick(function(){ $('#scorecard_modal').modal('show'); });
+          });
+        }
+      },
+      created: function(){ this.load(); }
+    });

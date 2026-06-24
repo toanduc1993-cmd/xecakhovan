@@ -1,0 +1,252 @@
+extends /layout
+block vars
+  - var title = "Gán KPI cho NVKD"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      h3.kt-subheader__title #{title}
+    .kt-subheader__toolbar
+      .mr-2(style="min-width:240px;")
+        model-search(model="user", method="suggest", v-model="saleman", label="name", placeholder="Chọn NVKD…")
+      span.mr-2 Kỳ
+      input.form-control.mr-2(type="month", v-model="period", style="width:160px;")
+      button.btn.btn-brand.mr-2(@click="load", :disabled="!saleman || !period") Tải KPI đã gán
+      if is_manager
+        button.btn.btn-label-success.btn-bold(@click="add", :disabled="!saleman || !period") + Thêm KPI
+block main
+  .row
+    .col-md-12
+      .alert.alert-secondary(v-if="!loaded") Chọn nhân viên kinh doanh và kỳ, sau đó bấm "Tải KPI đã gán".
+      .alert.alert-light(v-if="loaded && !blocks.length") Kỳ {{period}} chưa gán KPI nào cho nhân viên này. Bấm "+ Thêm KPI".
+      .kt-portlet(v-for="(b, bi) in blocks", :key="b.key")
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title
+              | {{kpiName(b.form.kpi) || 'KPI mới'}}
+              small.ml-2(v-if="b.form.id") #gán {{b.form.id}}
+          .kt-portlet__head-toolbar(v-if="is_manager")
+            button.btn.btn-sm.btn-primary.mr-2(@click="save(b)", :disabled="b.busy") {{b.form.id ? 'Lưu thay đổi' : 'Lưu KPI'}}
+            button.btn.btn-sm.btn-clean.kt-font-danger(@click="removeBlock(b, bi)") Xoá
+        .kt-portlet__body
+          .row
+            .col-md-3
+              .form-group
+                label Loại KPI *
+                model-select(model="kpi.definition", v-model="b.form.kpi", label="name", :disabled="!is_manager")
+            .col-md-2
+              .form-group
+                label Chỉ tiêu * {{unitOf(b) ? '(' + unitOf(b) + ')' : ''}}
+                input.form-control(type="number", v-model="b.form.target", :disabled="!is_manager")
+                .kt-font-info(style="font-size:11px;") {{fmt(b.form.target)}}
+            .col-md-1
+              .form-group
+                label Trọng số
+                input.form-control(type="number", step="0.1", v-model="b.form.weight", :disabled="!is_manager")
+            .col-md-3
+              .form-group
+                label Cách đánh giá
+                select.form-control(v-model="b.form.eval_method", :disabled="!is_manager")
+                  option(value="") Theo loại KPI
+                  option(value="BINARY") Đạt/Không đạt
+                  option(value="PERCENT") % + xếp loại
+                  option(value="BOTH") Cả hai
+            .col-md-3
+              .form-group
+                label Logic đạt (giữa các điều kiện)
+                select.form-control(v-model="b.form.logic", :disabled="!is_manager")
+                  option(value="ALL") Đạt TẤT CẢ điều kiện (AND)
+                  option(value="ANY") Đạt 1 trong các điều kiện (OR)
+          .form-group
+            grade-scale-editor(v-model="b.form.grade_scale", :disabled="!is_manager")
+          //- ===== Khối điều kiện động =====
+          .kt-separator.kt-separator--border-dashed.kt-separator--space-sm
+          h6 Điều kiện đạt ({{b.form.conditions.length}})
+          .kpi-cond(v-for="(c, ci) in b.form.conditions", :key="ci", style="border:1px solid #ebedf2;border-radius:4px;padding:10px;margin-bottom:8px;")
+            .row
+              .col-md-2
+                .form-group.mb-0
+                  label Kiểu
+                  select.form-control.form-control-sm(v-model="c.cond_type", :disabled="!is_manager")
+                    option(value="compare") So sánh ngưỡng
+                    option(value="formula") Công thức
+              .col-md-3
+                .form-group.mb-0
+                  label Tên điều kiện
+                  input.form-control.form-control-sm(type="text", v-model="c.label", placeholder="vd Sàn doanh số combo", :disabled="!is_manager")
+              .col-md-2(v-if="c.cond_type !== 'formula'")
+                .form-group.mb-0
+                  label Mã chỉ số (metric)
+                  input.form-control.form-control-sm(type="text", v-model="c.metric", placeholder="vd DS_COMBO (trống = tổng)", :disabled="!is_manager")
+              .col-md-2
+                .form-group.mb-0
+                  label Toán tử
+                  select.form-control.form-control-sm(v-model="c.operator", :disabled="!is_manager")
+                    option(value=">=") ≥
+                    option(value=">") >
+                    option(value="=") =
+                    option(value="<=") ≤
+                    option(value="between") trong khoảng
+              .col-md-2
+                .form-group.mb-0
+                  label Ngưỡng
+                  input.form-control.form-control-sm(type="number", v-model="c.threshold", :disabled="!is_manager")
+              .col-md-2(v-if="c.operator === 'between'")
+                .form-group.mb-0
+                  label Đến (cận trên)
+                  input.form-control.form-control-sm(type="number", v-model="c.threshold2", :disabled="!is_manager")
+              .col-md-1(v-if="is_manager")
+                label &nbsp;
+                button.btn.btn-sm.btn-clean.btn-icon.kt-font-danger(@click="b.form.conditions.splice(ci, 1)", title="Bỏ điều kiện", style="display:block;") &times;
+            .row(v-if="c.cond_type === 'formula'")
+              .col-md-9
+                .form-group.mb-0
+                  label Biểu thức (biến: mã metric + target + actual; hàm min/max/abs/round)
+                  textarea.form-control.form-control-sm(rows="2", v-model="c.formula", placeholder="vd DS_COMBO / actual * 100", :disabled="!is_manager")
+              .col-md-3
+                label &nbsp;
+                button.btn.btn-sm.btn-label-info(@click="testFormula(c)", style="display:block;") ▶ Chạy thử
+            .row(v-if="c.cond_type === 'formula' && c._test")
+              .col-md-12
+                .kt-bg-light(style="padding:8px;border-radius:4px;margin-top:6px;")
+                  .form-inline
+                    span.mr-2.kt-font-bold Giá trị giả:
+                    span.mr-2(v-for="v in c._test.vars")
+                      | {{v}} =
+                      input.form-control.form-control-sm.ml-1(type="number", v-model="c._test.values[v]", style="width:110px;")
+                    button.btn.btn-sm.btn-info(@click="runFormula(c)") Tính
+                  .mt-1(v-if="c._test.value !== null")
+                    | Kết quả:
+                    b.ml-1 {{fmt(c._test.value)}}
+                    span.ml-2(:class="c._test.passed ? 'kt-font-success' : 'kt-font-danger'") {{c._test.passed ? '→ ĐẠT điều kiện' : '→ KHÔNG đạt điều kiện'}}
+                  .mt-1.kt-font-danger(v-if="c._test.error") {{c._test.error}}
+            .kt-font-info(style="font-size:12px;margin-top:6px;") {{desc(c, b)}}
+          button.btn.btn-sm.btn-label-brand(v-if="is_manager", @click="addCond(b)") + Thêm điều kiện
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  include _components
+  script.
+    function newCond(){
+      return { cond_type: 'compare', label: '', metric: '', operator: '>=', threshold: '', threshold2: '', formula: '', _test: null };
+    }
+    function newBlock(form){
+      return {
+        key: 'b' + Math.random().toString(36).slice(2),
+        busy: false,
+        form: Object.assign({ id: '', kpi: '', target: '', weight: 1, eval_method: '', logic: 'ALL', grade_scale: null, conditions: [] }, form || {})
+      };
+    }
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        // is_manager bơm từ server (req.allowTo kpi_manage) — PHẢI có trong data,
+        // không thì Vue production ném ReferenceError khi render v-if/:disabled.
+        is_manager: #{is_manager ? 'true' : 'false'},
+        saleman: '', period: new Date().toISOString().slice(0, 7),
+        loaded: false, blocks: [], catalog: []
+      },
+      methods: {
+        fmt: fmtVN,
+        kpiName: function(id){
+          var d = this.catalog.find(function(x){ return x.id == id; });
+          return d ? d.name : '';
+        },
+        unitOf: function(b){
+          var d = this.catalog.find(function(x){ return x.id == b.form.kpi; });
+          return d ? (d.unit || '') : '';
+        },
+        desc: function(c, b){ return descCondVN(c, c.cond_type === 'compare' && !c.metric ? this.unitOf(b) : ''); },
+        load: function(){
+          var vm = this;
+          this.$http.post('#{url("common-model-execute")}', {
+            model: 'kpi.assignment', method: 'read',
+            args: [[['saleman', '=', this.saleman], ['period', '=', this.period]]]
+          }).then(function(res){
+            if (!res.body.ok) return toastr.error(res.body.message);
+            vm.blocks = (res.body.result || []).map(function(a){
+              (a.conditions || []).forEach(function(c){ c._test = null; });
+              return newBlock({
+                id: a.id, kpi: a.kpi, target: a.target, weight: a.weight,
+                eval_method: a.eval_method || '', logic: a.logic || 'ALL',
+                grade_scale: a.grade_scale || null, conditions: a.conditions || []
+              });
+            });
+            vm.loaded = true;
+          }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải dữ liệu'); });
+        },
+        add: function(){
+          this.loaded = true;
+          this.blocks.push(newBlock({ conditions: [newCond()] }));
+        },
+        addCond: function(b){ b.form.conditions.push(newCond()); },
+        save: function(b){
+          if (b.busy) return;
+          var vm = this; b.busy = true;
+          var args = {
+            saleman: this.saleman, period: this.period,
+            kpi: b.form.kpi, target: b.form.target, weight: b.form.weight,
+            eval_method: b.form.eval_method || null, logic: b.form.logic,
+            grade_scale: normalizeGradeScale(b.form.grade_scale),
+            conditions: b.form.conditions.map(function(c){
+              var o = { label: c.label, cond_type: c.cond_type, operator: c.operator, threshold: c.threshold };
+              if (c.id) o.id = c.id;
+              if (c.cond_type === 'formula') o.formula = c.formula;
+              else o.metric = c.metric || null;
+              if (c.operator === 'between') o.threshold2 = c.threshold2;
+              return o;
+            })
+          };
+          if (b.form.id) args.id = b.form.id;
+          this.$http.post('#{url("common-model-write")}', { model: 'kpi.assignment', args: args }).then(function(res){
+            b.busy = false; toastr.success(res.body.message); vm.load();
+          }, function(res){
+            b.busy = false; toastr.error((res.body && res.body.message) || 'Lỗi lưu — kiểm tra lại cấu hình');
+          });
+        },
+        removeBlock: function(b, bi){
+          var vm = this;
+          if (!b.form.id) { this.blocks.splice(bi, 1); return; }
+          if (!confirm('Xoá KPI này khỏi kỳ ' + this.period + '? Điều kiện và thực đạt kèm theo sẽ bị xoá.')) return;
+          this.$http.post('#{url("common-model-delete")}', { model: 'kpi.assignment', ids: [b.form.id] }).then(function(){
+            toastr.success('Đã xoá'); vm.load();
+          }, function(res){ toastr.error((res.body && res.body.message) || 'Không xoá được'); });
+        },
+        testFormula: function(c){
+          var vm = this;
+          this.$http.post('#{url("kpi-formula-test")}', { formula: c.formula }).then(function(res){
+            if (!res.body.ok) { vm.$set(c, '_test', { vars: [], values: {}, value: null, passed: null, error: res.body.message }); return; }
+            var values = {};
+            res.body.result.vars.forEach(function(v){ values[v] = ''; });
+            vm.$set(c, '_test', { vars: res.body.result.vars, values: values, value: null, passed: null, error: '' });
+            if (!res.body.result.vars.length) vm.runFormula(c);
+          });
+        },
+        runFormula: function(c){
+          var vm = this;
+          var vars = {};
+          c._test.vars.forEach(function(v){ vars[v] = Number(c._test.values[v] || 0); });
+          this.$http.post('#{url("kpi-formula-test")}', { formula: c.formula, vars: vars }).then(function(res){
+            if (!res.body.ok) { c._test.error = res.body.message; c._test.value = null; c._test.passed = null; return; }
+            c._test.error = '';
+            c._test.value = res.body.result.value;
+            var t = Number(c.threshold), t2 = Number(c.threshold2), v = res.body.result.value;
+            switch (c.operator) {
+              case '>': c._test.passed = v > t; break;
+              case '=': c._test.passed = v === t; break;
+              case '<=': c._test.passed = v <= t; break;
+              case 'between': c._test.passed = v >= t && v <= t2; break;
+              default: c._test.passed = v >= t;
+            }
+          });
+        },
+        loadCatalog: function(){
+          var vm = this;
+          this.$http.post('#{url("common-model-search")}', { model: 'kpi.definition', fetchall: true, domains: [['active', '=', true]] }).then(function(res){
+            vm.catalog = res.body.data || [];
+          });
+        }
+      },
+      created: function(){ this.loadCatalog(); }
+    });
