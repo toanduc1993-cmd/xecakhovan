@@ -8,6 +8,7 @@ const moment = require('moment');
 const auth = require('./auth');
 const results = require('./lib/results');
 const excel_export = require('./lib/excel_export');
+const channel_report = require('./lib/channel_report');
 
 const ctrl = {};
 
@@ -116,6 +117,34 @@ ctrl.results_export = async function (req, res, next) {
             filename: `theo-doi-kpi-${req.query.period || ''}-${moment().unix()}`,
         });
     } catch (e) {
+        next(e);
+    }
+};
+
+/** Báo cáo chỉ tiêu doanh số theo nhóm thành viên (ma trận) cho web. */
+ctrl.channel_report_data = async function (req, res) {
+    try {
+        req.required(auth.VIEW);
+        const r = await channel_report.build_matrix(req.db, { period: req.body.period });
+        res.json({ ok: true, result: r });
+    } catch (e) {
+        res.json({ ok: false, message: e.message });
+    }
+};
+
+/** Xuất Excel báo cáo chỉ tiêu doanh số theo nhóm thành viên (ma trận như mẫu). */
+ctrl.channel_report_export = async function (req, res, next) {
+    try {
+        req.required(auth.VIEW);
+        const buffer = await channel_report.build_workbook(req.db, { period: req.query.period });
+        const filename = `chi-tieu-kenh-${req.query.period}-${moment().unix()}.xlsx`;
+        res.setHeader('Content-Type', 'application/vnd.ms-excel');
+        res.setHeader('Content-disposition', 'attachment;filename=' + filename);
+        res.end(buffer);
+    } catch (e) {
+        if (e.status) {
+            return res.status(e.status).json({ ok: false, message: e.message });
+        }
         next(e);
     }
 };

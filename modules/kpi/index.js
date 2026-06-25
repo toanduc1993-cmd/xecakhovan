@@ -152,6 +152,8 @@ rt.post('kpi-results-data', '/results/data', controller.results_data);
 rt.post('kpi-results-scorecard', '/results/scorecard', controller.results_scorecard);
 rt.get('kpi-results-export', '/results/export', controller.results_export);
 rt.get('kpi-overview-export', '/overview/export', controller.overview_export);
+rt.post('kpi-channel-report-data', '/channel-report/data', controller.channel_report_data);
+rt.get('kpi-channel-report-export', '/channel-report/export', controller.channel_report_export);
 rt.build(root.router);
 
 nav.register([
