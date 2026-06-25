@@ -68,6 +68,65 @@ async function _reward_lines(db, item) {
     return [];
 }
 
+/**
+ * Giá 1 đơn vị của sản phẩm như đơn hàng thường:
+ *  base_price = giá trong bảng giá (sale.price.item) nếu có, ngược lại list_price của sản phẩm.
+ *  price/đơn vị = base_price × factor (đơn vị khác cơ bản), giống com-row-edit (đơn hàng).
+ * @returns {Promise<{ok:boolean, price?:number, base_price?:number, factor?:number}>}
+ */
+async function _resolve_unit_price(db, sale_price_id, product_id, unit_id) {
+    const Product = db.getModel('product', SYSTEM);
+    const unitRow = await Product.check_unit(product_id, unit_id);
+    if (!unitRow) return { ok: false };
+
+    let base_price = null;
+    if (sale_price_id) {
+        const SalePriceItem = db.getModel('sale.price.item', SYSTEM);
+        const spi = await SalePriceItem.first([['sale_price', '=', sale_price_id], ['product', '=', product_id]]);
+        if (spi && spi.price != null) base_price = parseFloat(spi.price) || 0;
+    }
+    if (base_price == null) {
+        const prod = await Product.findById(product_id);
+        base_price = parseFloat(prod && prod.list_price) || 0;
+    }
+    const factor = parseFloat(unitRow.unit_factor) || 1;
+    const price = factor !== 1 ? round(base_price * factor, 2) : base_price;
+    return { ok: true, price, base_price, factor };
+}
+
+/**
+ * Dựng các dòng đơn (giá thật từ bảng giá/sản phẩm) cho 1 quà × times.
+ * @returns {Promise<{comboLines, lines, gift_value}>}
+ */
+async function _priced_lines(db, sale_price_id, reward, times) {
+    const Product = db.getModel('product', SYSTEM);
+    const comboLines = await _reward_lines(db, reward);
+    if (!comboLines.length) throw new Error('Quà chưa cấu hình sản phẩm');
+
+    const lines = [];
+    let gift_value = 0;
+    for (const l of comboLines) {
+        const qty = (parseFloat(l.quantity) || 0) * times;
+        if (!(qty > 0)) continue;
+        let unit = l.unit;
+        if (!unit) {
+            const prod = await Product.findById(l.product);
+            unit = prod && prod.default_uom;
+        }
+        if (!unit) throw new Error('Sản phẩm quà chưa có đơn vị tính');
+        const pr = await _resolve_unit_price(db, sale_price_id, l.product, unit);
+        if (!pr.ok) throw new Error('Sản phẩm quà chọn sai đơn vị tính');
+        const line_cost = round(pr.price * qty, 2);
+        gift_value += line_cost;
+        lines.push({
+            product: l.product, unit, quantity: qty, price: pr.price,
+            discount: 0, vat: 0, issue_code: ISSUE_SALE, promotion_status: 0,
+        });
+    }
+    if (!lines.length) throw new Error('Không có sản phẩm để đổi');
+    return { comboLines, lines, gift_value: round(gift_value, 2) };
+}
+
 /** Chuẩn hoá đầu vào → danh sách { reward_item, times } (tương thích lời gọi cũ 1 quà). */
 function _normalize_items(args) {
     let items = Array.isArray(args.items) ? args.items : null;
@@ -193,7 +252,6 @@ async function preview(self, args = {}) {
 
     const db = self.db;
     const { rewards, pt, vpp, total_point_cost } = await _load_batch(self, owner, itemsIn);
-    const total_gift_value = round(total_point_cost * vpp, 2);
 
     const Member = db.getModel('loyalty.member', SYSTEM);
     const member = await Member.first([['owner', '=', owner], ['customer', '=', customer]]);
@@ -204,11 +262,21 @@ async function preview(self, args = {}) {
         point_type: pt.id, amount_points: total_point_cost, spend_mode: 'redeem',
     });
 
+    // Giá trị quà = giá thật từ bảng giá/sản phẩm (như đơn hàng). Best-effort:
+    // nếu chưa cấu hình bảng giá phù hợp → để null, redeem sẽ báo lỗi rõ.
+    let total_gift_value = null;
     const lines = [];
+    let sale_price = null;
+    try { sale_price = await _resolve_sale_price(self, owner); } catch (e) { sale_price = null; }
+    let gv = 0, gv_ok = true;
     for (const r of rewards) {
-        const cl = await _reward_lines(db, r.reward);
-        for (const l of cl) lines.push({ product: l.product, quantity: (parseFloat(l.quantity) || 0) * r.times });
+        try {
+            const pl = await _priced_lines(db, sale_price, r.reward, r.times);
+            gv += pl.gift_value;
+            for (const ln of pl.lines) lines.push({ product: ln.product, quantity: ln.quantity, price: ln.price });
+        } catch (e) { gv_ok = false; }
     }
+    if (sale_price && gv_ok) total_gift_value = round(gv, 2);
 
     return {
         count: rewards.length,
@@ -219,7 +287,7 @@ async function preview(self, args = {}) {
         enough: balance >= total_point_cost,
         eligible: elig.allowed,
         reason: elig.reason,
-        value_per_point_ok: vpp > 0,
+        value_per_point_ok: true, // giá lấy từ bảng giá/sản phẩm, không phụ thuộc VNĐ/điểm
         lines,
     };
 }
@@ -239,8 +307,7 @@ async function redeem(self, args = {}) {
     const db = self.db;
     const username = (self.user && self.user.username) || 'system';
 
-    const { rewards, pt, vpp, total_point_cost } = await _load_batch(self, owner, itemsIn);
-    if (!(vpp > 0)) throw new Error('Loại điểm chưa cấu hình giá trị quy đổi (VNĐ/điểm)');
+    const { rewards, pt, total_point_cost } = await _load_batch(self, owner, itemsIn);
     if (!(total_point_cost > 0)) throw new Error('Tổng điểm đổi không hợp lệ');
 
     const Member = db.getModel('loyalty.member', SYSTEM);
@@ -261,40 +328,23 @@ async function redeem(self, args = {}) {
         const balance = await _balance_for(self, member, pt, customer);
         if (balance < total_point_cost) throw new Error('Số dư điểm không đủ');
 
-        // (2) dựng dòng đơn: mỗi quà × times → các dòng SP; giá chia đều theo đơn vị
-        const Product = db.getModel('product', SYSTEM);
+        // (2) dựng dòng đơn: giá SP lấy từ bảng giá / list_price như đơn hàng thường
+        const sale_price = await _resolve_sale_price(self, owner);
         const lines = [];
         for (const r of rewards) {
-            const comboLines = await _reward_lines(db, r.reward);
-            if (!comboLines.length) throw new Error('Quà chưa cấu hình sản phẩm');
-            const gv = round(r.point_cost * vpp, 2);                  // giá trị quà này (tổng)
-            const totalQty = comboLines.reduce((s, l) => s + (parseFloat(l.quantity) || 0) * r.times, 0);
-            const per_unit = totalQty > 0 ? gv / totalQty : 0;
-            for (const l of comboLines) {
-                const qty = (parseFloat(l.quantity) || 0) * r.times;
-                if (!(qty > 0)) continue;
-                let unit = l.unit;
-                if (!unit) {
-                    const prod = await Product.findById(l.product);
-                    unit = prod && prod.default_uom;
-                }
-                if (!unit) throw new Error('Sản phẩm quà chưa có đơn vị tính');
-                lines.push({
-                    product: l.product, unit, quantity: qty, price: per_unit,
-                    discount: 0, vat: 0, issue_code: ISSUE_SALE, promotion_status: 0,
-                });
-            }
-            r.gift_value = gv;
-            r.total_qty = totalQty;
-            r.product = comboLines.length === 1 ? comboLines[0].product : null;
-            r.line_products = comboLines.map(l => ({ product: l.product, quantity: (parseFloat(l.quantity) || 0) * r.times }));
+            const pl = await _priced_lines(db, sale_price, r.reward, r.times);
+            for (const ln of pl.lines) lines.push(ln);
+            r.gift_value = pl.gift_value;
+            r.total_qty = pl.lines.reduce((s, ln) => s + ln.quantity, 0);
+            r.product = pl.comboLines.length === 1 ? pl.comboLines[0].product : null;
+            r.line_products = pl.comboLines.map(l => ({ product: l.product, quantity: (parseFloat(l.quantity) || 0) * r.times }));
         }
         if (!lines.length) throw new Error('Không có sản phẩm để đổi');
         const total_line_cost = round(lines.reduce((s, l) => s + round(l.price * l.quantity, 2), 0), 2);
 
-        // (3) tạo đơn (1 đơn, nhiều dòng), tổng = 0
+        // (3) tạo đơn (1 đơn, nhiều dòng), tổng = 0 (chi khác bù trừ giá trị quà)
         order = await _create_order(self, {
-            owner, customer, lines, line_cost: total_line_cost,
+            owner, customer, sale_price, lines, line_cost: total_line_cost,
             note: `Đổi quà loyalty (${rewards.length} quà)`,
         });
         Order = db.getModel('sale.order', _privileged_ctx(self));
@@ -369,7 +419,7 @@ async function redeem(self, args = {}) {
     }
 }
 
-async function _create_order(self, { owner, customer, lines, line_cost, note }) {
+async function _create_order(self, { owner, customer, sale_price, lines, line_cost, note }) {
     const db = self.db;
     const orderCtx = _privileged_ctx(self);
     const Order = db.getModel('sale.order', orderCtx);
@@ -378,7 +428,7 @@ async function _create_order(self, { owner, customer, lines, line_cost, note }) 
     const cust = await Customer.findById(customer);
     if (!cust) throw new Error('Không tìm thấy khách hàng');
 
-    const sale_price = await _resolve_sale_price(self, owner);
+    if (!sale_price) sale_price = await _resolve_sale_price(self, owner);
 
     const rs = await Order.write({
         owner,

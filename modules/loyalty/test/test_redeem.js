@@ -32,6 +32,9 @@ function makeSelf(opts = {}) {
         owner: 1,
         rewards: { 11: { id: 11, owner: 1, product: 50, unit: 7, quantity: 2, point_cost: 100, point_type: 3, active: true } },
         comboLines: {},
+        // giá SP lấy như đơn hàng: bảng giá (priceItems) ưu tiên, fallback list_price.
+        products: { 50: { id: 50, default_uom: 7, list_price: 50000 }, 60: { id: 60, default_uom: 7, list_price: 25000 } },
+        priceItems: {}, // product_id -> giá bảng giá (nếu có)
         point_type: { id: 3, owner: 1, value_per_point: 1000 },
         member: { id: 999, owner: 1, customer: 5 },
         balance: 1000000,
@@ -89,7 +92,16 @@ function makeSelf(opts = {}) {
                 case 'loyalty.point.transaction': return { available_balance: async () => o.balance };
                 case 'sale.order': return saleOrderModel;
                 case 'wh.customer': return { findById: async () => o.customer };
-                case 'product': return { findById: async () => ({ id: 50, default_uom: 7 }) };
+                case 'product': return {
+                    findById: async (id) => o.products[id] || { id, default_uom: 7, list_price: 0 },
+                    check_unit: async () => ({ unit_factor: 1, unit_rate: 1 }),
+                };
+                case 'sale.price.item': return {
+                    first: async (domains) => {
+                        const pid = _val(domains, 'product', '=');
+                        return o.priceItems[pid] != null ? { product: pid, price: o.priceItems[pid] } : null;
+                    },
+                };
                 case 'res.setting': return { readStr: async () => '' };
                 case 'sale.price': return {
                     first: async () => null,
@@ -146,6 +158,16 @@ describe('[Redeem] quà 1 sản phẩm (legacy)', () => {
         assert.equal(res.total_gift_value, 200000);
         assert.equal(calls.order_write[0].lines[0].quantity, 4);
         assert.equal(award[0].points, -200);
+    });
+
+    it('giá lấy từ BẢNG GIÁ khi có (ưu tiên hơn list_price)', async () => {
+        const { self, calls } = makeSelf({ priceItems: { 50: 40000 } }); // bảng giá 40k < list_price 50k
+        captureAward();
+        const res = await redeem.redeem(self, { owner: 1, customer: 5, reward_item: 11 });
+        // price 40000 (bảng giá) × qty 2 = 80000
+        assert.equal(calls.order_write[0].lines[0].price, 40000);
+        assert.equal(res.total_gift_value, 80000);
+        assert.equal(calls.order_write[0].receivables[0].amount, -80000);
     });
 });
 
@@ -244,10 +266,12 @@ describe('[Redeem] đổi nhiều quà 1 lần (batch)', () => {
 });
 
 describe('[Redeem] rejects & compensation', () => {
-    it('point_type thiếu value_per_point → reject', async () => {
+    it('vpp=0 vẫn đổi được — giá lấy từ bảng giá/sản phẩm, không phụ thuộc VNĐ/điểm', async () => {
         const { self, calls } = makeSelf({ point_type: { id: 3, owner: 1, value_per_point: 0 } });
-        await assert.rejects(() => redeem.redeem(self, { owner: 1, customer: 5, reward_item: 11 }), /giá trị quy đổi/);
-        assert.equal(calls.order_write.length, 0);
+        captureAward();
+        const res = await redeem.redeem(self, { owner: 1, customer: 5, reward_item: 11 });
+        assert.equal(res.total_gift_value, 100000); // 50000 (list_price) × 2
+        assert.equal(calls.order_write.length, 1);
     });
 
     it('eligibility fail → reject (không trừ)', async () => {
