@@ -32,6 +32,7 @@ const root = {
         'loyalty.member.points',
         'loyalty.point.adjustment',
         'loyalty.reward.item',
+        'loyalty.reward.item.product',
         'loyalty.spend.policy',
         'loyalty.spend.policy.condition',
         'loyalty.spend.policy.limit',

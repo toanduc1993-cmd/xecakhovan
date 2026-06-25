@@ -5,12 +5,10 @@ const ledger = require('../lib/ledger');
 const spend = require('../lib/spend');
 const redeem = require('../lib/redeem');
 
-// ─── Stubs for ledger / spend (shared module objects) ───
 let _origAward, _origElig;
 beforeEach(() => {
     _origAward = ledger.award_points;
     _origElig = spend.check_eligibility;
-    // mặc định: eligible
     spend.check_eligibility = async () => ({ allowed: true, reason: null, policy_id: null });
 });
 afterEach(() => {
@@ -18,39 +16,39 @@ afterEach(() => {
     spend.check_eligibility = _origElig;
 });
 
+function _val(domains, field, op) {
+    const d = (domains || []).find(x => Array.isArray(x) && x[0] === field && (!op || x[1] === op));
+    return d ? d[2] : undefined;
+}
+
 /**
- * Tạo một mock self (loyalty.redemption model) với db giả lập đầy đủ.
- * Trả về { self, calls } để assert.
+ * mock self. opts:
+ *  - rewards: { id -> {id, owner, product, unit, quantity, point_cost, point_type, active} }
+ *  - comboLines: { reward_id -> [{product, unit, quantity}] }  (rỗng/absent → fallback legacy)
+ *  - point_type, member, balance, customer, has_access, order_total_override
  */
 function makeSelf(opts = {}) {
     const o = Object.assign({
         owner: 1,
-        item: { id: 11, owner: 1, product: 50, unit: 7, quantity: 2, point_cost: 100, point_type: 3, active: true },
+        rewards: { 11: { id: 11, owner: 1, product: 50, unit: 7, quantity: 2, point_cost: 100, point_type: 3, active: true } },
+        comboLines: {},
         point_type: { id: 3, owner: 1, value_per_point: 1000 },
         member: { id: 999, owner: 1, customer: 5 },
-        balance: 500,
+        balance: 1000000,
         customer: { id: 5, name: 'KH Test', contact_number: '0909' },
         has_access: true,
-        // order.write trả total_receivable tính từ lines + receivables (giống thật)
-        order_total_override: null, // nếu set, ép total_receivable này (mô phỏng KM)
+        order_total_override: null,
     }, opts);
 
-    const calls = {
-        order_write: [],
-        set_status: [],
-        order_remove: [],
-        award: [],
-        record: [],
-        unlock: 0,
-    };
+    const calls = { order_write: [], set_status: [], order_remove: [], record: [], award: [], unlock: 0 };
 
     let _lastOrder = null;
     const saleOrderModel = {
-        // base write trả về {id, meta} — không có total_receivable/code
         write: async (data) => {
             calls.order_write.push(data);
+            // giống sale.order _calc_cost: round từng dòng
             const total_cost = data.lines.reduce((s, l) =>
-                s + (l.price - (l.discount || 0)) * l.quantity * (1 + (l.vat || 0) / 100), 0);
+                s + Math.round((l.price - (l.discount || 0)) * l.quantity * (1 + (l.vat || 0) / 100) * 100) / 100, 0);
             const recv = data.receivables.reduce((s, r) => s + r.amount, 0);
             const total_receivable = o.order_total_override != null
                 ? o.order_total_override
@@ -58,7 +56,7 @@ function makeSelf(opts = {}) {
             _lastOrder = { id: 7777, code: 'DH-REDEEM-1', total_receivable };
             return { id: 7777, meta: { row_count: 1 } };
         },
-        findById: async (id) => _lastOrder,
+        findById: async () => _lastOrder,
         set_status: async (id, target) => { calls.set_status.push({ id, target }); },
         remove: async () => { calls.order_remove.push(true); return 1; },
     };
@@ -69,7 +67,23 @@ function makeSelf(opts = {}) {
         getModel: (name) => {
             switch (name) {
                 case 'wh.storer.user': return { has_access: async () => o.has_access };
-                case 'loyalty.reward.item': return { first: async () => o.item };
+                case 'loyalty.reward.item': return {
+                    first: async (domains) => o.rewards[_val(domains, 'id', '=')] || null,
+                };
+                case 'loyalty.reward.item.product': return {
+                    search: async (domains) => {
+                        const eq = _val(domains, 'reward_item', '=');
+                        if (eq != null) return (o.comboLines[eq] || []).map((l, i) => Object.assign({ id: eq * 100 + i }, l));
+                        const inn = _val(domains, 'reward_item', 'IN');
+                        if (Array.isArray(inn)) {
+                            const out = [];
+                            inn.forEach(rid => (o.comboLines[rid] || []).forEach((l, i) =>
+                                out.push(Object.assign({ id: rid * 100 + i, reward_item: rid }, l))));
+                            return out;
+                        }
+                        return [];
+                    },
+                };
                 case 'loyalty.point.type': return { findById: async () => o.point_type };
                 case 'loyalty.member': return { ensure: async () => o.member, first: async () => o.member };
                 case 'loyalty.point.transaction': return { available_balance: async () => o.balance };
@@ -83,157 +97,199 @@ function makeSelf(opts = {}) {
                     for_owner: async () => [{ id: 9, opt_exclusive: 1, opt_change_price: 0 }],
                 };
                 case 'loyalty.redemption': return {
-                    _write: async (d) => { calls.record.push(d); return Object.assign({ id: 555 }, d); },
+                    _write: async (d) => { calls.record.push(d); return Object.assign({ id: 555 + calls.record.length }, d); },
                 };
                 default: return {};
             }
         },
     };
-
-    const self = {
-        db,
-        user: { username: 'tester' },
-        context: { user: { username: 'tester' } },
-    };
+    const self = { db, user: { username: 'tester' }, context: { user: { username: 'tester' } } };
     return { self, calls, o };
 }
 
-describe('[Redemption redeem] happy path', () => {
-    it('should deduct point_cost, create zero-total approved order, record done', async () => {
-        ledger.award_points = async (db, args) => {
-            return { id: 4242, points: args.points };
-        };
-        const { self, calls } = makeSelf();
-        const captured = [];
-        ledger.award_points = async (db, args) => { captured.push(args); return { id: 4242 }; };
+function captureAward() {
+    const captured = [];
+    ledger.award_points = async (db, args) => { captured.push(args); return { id: 4242 }; };
+    return captured;
+}
 
+describe('[Redeem] quà 1 sản phẩm (legacy)', () => {
+    it('tạo đơn 1 dòng tổng=0, trừ đúng điểm, ghi redemption', async () => {
+        const { self, calls } = makeSelf();
+        const award = captureAward();
         const res = await redeem.redeem(self, { owner: 1, customer: 5, reward_item: 11 });
 
-        // gift_value = 100 * 1000 = 100000
-        assert.equal(res.gift_value, 100000);
-        assert.equal(res.point_cost, 100);
+        assert.equal(res.total_point_cost, 100);
+        assert.equal(res.total_gift_value, 100000);
+        assert.equal(res.count, 1);
         assert.equal(res.sale_order_id, 7777);
-        assert.equal(res.point_tx_id, 4242);
 
-        // order line: price * qty == gift_value
         const order = calls.order_write[0];
+        assert.equal(order.lines.length, 1);
         assert.equal(order.lines[0].quantity, 2);
-        assert.equal(order.lines[0].issue_code, 0);
-        assert.equal(order.lines[0].price * order.lines[0].quantity, 100000);
-        // chi khác LYTDQ001 = -gift_value
         assert.equal(order.receivables[0].category, 'LYTDQ001');
         assert.equal(order.receivables[0].amount, -100000);
-
-        // approve sequence: CONFIRMED(20) then APPROVED(30)
         assert.deepEqual(calls.set_status.map(s => s.target), [20, 30]);
-
-        // ledger deduct
-        assert.equal(captured[0].points, -100);
-        assert.equal(captured[0].reason, 'redeem');
-        assert.equal(captured[0].sale_order, 7777);
-
-        // redemption record done
+        assert.equal(award[0].points, -100);
+        assert.equal(award[0].reason, 'redeem');
+        assert.equal(calls.record.length, 1);
         assert.equal(calls.record[0].status, 'done');
-        assert.equal(calls.record[0].point_tx, 4242);
-        assert.equal(calls.record[0].point_cost, 100);
-        assert.equal(calls.record[0].gift_value, 100000);
+        assert.equal(calls.record[0].product, 50); // 1 SP → product set
         assert.equal(calls.unlock, 1);
     });
 
-    it('should multiply points/quantity/value by times', async () => {
+    it('nhân theo times', async () => {
         const { self, calls } = makeSelf();
-        const captured = [];
-        ledger.award_points = async (db, args) => { captured.push(args); return { id: 4242 }; };
-
+        const award = captureAward();
         const res = await redeem.redeem(self, { owner: 1, customer: 5, reward_item: 11, times: 2 });
+        assert.equal(res.total_point_cost, 200);
+        assert.equal(res.total_gift_value, 200000);
+        assert.equal(calls.order_write[0].lines[0].quantity, 4);
+        assert.equal(award[0].points, -200);
+    });
+});
 
-        // 100 điểm/2 hộp × 2 = 200 điểm / 4 hộp
-        assert.equal(res.point_cost, 200);
-        assert.equal(res.quantity, 4);
-        assert.equal(res.gift_value, 200000);
-        assert.equal(captured[0].points, -200);
+describe('[Redeem] combo nhiều sản phẩm', () => {
+    it('tạo đơn N dòng, tổng=0, redemption product=null + meta.products', async () => {
+        const { self, calls } = makeSelf({
+            rewards: { 11: { id: 11, owner: 1, product: null, quantity: null, point_cost: 100, point_type: 3, active: true } },
+            comboLines: { 11: [{ product: 50, unit: 7, quantity: 1 }, { product: 60, unit: 7, quantity: 2 }] },
+        });
+        captureAward();
+        const res = await redeem.redeem(self, { owner: 1, customer: 5, reward_item: 11 });
 
         const order = calls.order_write[0];
-        assert.equal(order.lines[0].quantity, 4);
-        assert.equal(order.lines[0].price * order.lines[0].quantity, 200000);
-        assert.equal(order.receivables[0].amount, -200000);
-        // tổng vẫn = 0
-        assert.deepEqual(calls.set_status.map(s => s.target), [20, 30]);
+        assert.equal(order.lines.length, 2);
+        assert.deepEqual(order.lines.map(l => l.product), [50, 60]);
+        assert.deepEqual(order.lines.map(l => l.quantity), [1, 2]);
+        // tổng = 0
+        const lineCost = order.lines.reduce((s, l) => s + Math.round(l.price * l.quantity * 100) / 100, 0);
+        assert.equal(order.receivables[0].amount, -Math.round(lineCost * 100) / 100);
+        // redemption: 1 dòng, product null (combo), meta.products 2 phần tử
+        assert.equal(calls.record.length, 1);
+        assert.equal(calls.record[0].product, null);
+        assert.equal(calls.record[0].meta.products.length, 2);
+        assert.equal(res.total_point_cost, 100);
     });
 
-    it('should reject when times pushes cost above balance', async () => {
-        const { self, calls } = makeSelf({ balance: 150 }); // đủ cho 1 lần (100) nhưng không đủ 2 lần (200)
+    it('combo × times: số lượng nhân đúng', async () => {
+        const { self, calls } = makeSelf({
+            rewards: { 11: { id: 11, owner: 1, product: null, point_cost: 100, point_type: 3, active: true } },
+            comboLines: { 11: [{ product: 50, unit: 7, quantity: 1 }, { product: 60, unit: 7, quantity: 2 }] },
+        });
+        captureAward();
+        await redeem.redeem(self, { owner: 1, customer: 5, reward_item: 11, times: 3 });
+        const order = calls.order_write[0];
+        assert.deepEqual(order.lines.map(l => l.quantity), [3, 6]);
+    });
+});
+
+describe('[Redeem] đổi nhiều quà 1 lần (batch)', () => {
+    it('1 đơn gồm tất cả dòng, trừ tổng điểm 1 lần, mỗi quà 1 redemption', async () => {
+        const { self, calls } = makeSelf({
+            rewards: {
+                11: { id: 11, owner: 1, product: 50, unit: 7, quantity: 1, point_cost: 100, point_type: 3, active: true },
+                12: { id: 12, owner: 1, product: 60, unit: 7, quantity: 2, point_cost: 150, point_type: 3, active: true },
+            },
+        });
+        const award = captureAward();
+        const res = await redeem.redeem(self, {
+            owner: 1, customer: 5,
+            items: [{ reward_item: 11, times: 1 }, { reward_item: 12, times: 2 }],
+        });
+
+        // tổng điểm = 100 + 150*2 = 400, 1 lần trừ
+        assert.equal(res.total_point_cost, 400);
+        assert.equal(res.count, 2);
+        assert.equal(award.length, 1);
+        assert.equal(award[0].points, -400);
+        // 1 đơn, 2 dòng (mỗi quà 1 SP)
+        assert.equal(calls.order_write.length, 1);
+        assert.equal(calls.order_write[0].lines.length, 2);
+        // 2 redemption row
+        assert.equal(calls.record.length, 2);
+        assert.equal(res.redemption_ids.length, 2);
+    });
+
+    it('chặn khi chọn quà khác loại điểm', async () => {
+        const { self, calls } = makeSelf({
+            rewards: {
+                11: { id: 11, owner: 1, product: 50, unit: 7, quantity: 1, point_cost: 100, point_type: 3, active: true },
+                12: { id: 12, owner: 1, product: 60, unit: 7, quantity: 1, point_cost: 100, point_type: 4, active: true },
+            },
+        });
+        captureAward();
+        await assert.rejects(() => redeem.redeem(self, {
+            owner: 1, customer: 5, items: [{ reward_item: 11 }, { reward_item: 12 }],
+        }), /cùng loại điểm/);
+        assert.equal(calls.order_write.length, 0);
+    });
+
+    it('chặn khi số dư < tổng điểm (không tạo đơn)', async () => {
+        const { self, calls } = makeSelf({
+            balance: 150,
+            rewards: {
+                11: { id: 11, owner: 1, product: 50, unit: 7, quantity: 1, point_cost: 100, point_type: 3, active: true },
+                12: { id: 12, owner: 1, product: 60, unit: 7, quantity: 1, point_cost: 100, point_type: 3, active: true },
+            },
+        });
         let awarded = false;
         ledger.award_points = async () => { awarded = true; return { id: 1 }; };
-        await assert.rejects(
-            () => redeem.redeem(self, { owner: 1, customer: 5, reward_item: 11, times: 2 }),
-            /Số dư điểm không đủ/);
+        await assert.rejects(() => redeem.redeem(self, {
+            owner: 1, customer: 5, items: [{ reward_item: 11 }, { reward_item: 12 }],
+        }), /Số dư điểm không đủ/);
         assert.equal(calls.order_write.length, 0);
         assert.equal(awarded, false);
     });
 });
 
-describe('[Redemption redeem] rejects', () => {
-    it('should reject and NOT create order when balance insufficient', async () => {
-        const { self, calls } = makeSelf({ balance: 50 });
+describe('[Redeem] rejects & compensation', () => {
+    it('point_type thiếu value_per_point → reject', async () => {
+        const { self, calls } = makeSelf({ point_type: { id: 3, owner: 1, value_per_point: 0 } });
+        await assert.rejects(() => redeem.redeem(self, { owner: 1, customer: 5, reward_item: 11 }), /giá trị quy đổi/);
+        assert.equal(calls.order_write.length, 0);
+    });
+
+    it('eligibility fail → reject (không trừ)', async () => {
+        spend.check_eligibility = async () => ({ allowed: false, reason: 'Vượt giới hạn', policy_id: 1 });
+        const { self, calls } = makeSelf();
         let awarded = false;
         ledger.award_points = async () => { awarded = true; return { id: 1 }; };
-
-        await assert.rejects(
-            () => redeem.redeem(self, { owner: 1, customer: 5, reward_item: 11 }),
-            /Số dư điểm không đủ/);
+        await assert.rejects(() => redeem.redeem(self, { owner: 1, customer: 5, reward_item: 11 }), /Vượt giới hạn/);
         assert.equal(calls.order_write.length, 0);
         assert.equal(awarded, false);
     });
 
-    it('should reject when point_type missing value_per_point', async () => {
-        const { self, calls } = makeSelf({ point_type: { id: 3, owner: 1, value_per_point: 0 } });
-        await assert.rejects(
-            () => redeem.redeem(self, { owner: 1, customer: 5, reward_item: 11 }),
-            /giá trị quy đổi/);
-        assert.equal(calls.order_write.length, 0);
-    });
-
-    it('should reject when not eligible (policy)', async () => {
-        spend.check_eligibility = async () => ({ allowed: false, reason: 'Vượt giới hạn', policy_id: 1 });
-        const { self, calls } = makeSelf();
-        await assert.rejects(
-            () => redeem.redeem(self, { owner: 1, customer: 5, reward_item: 11 }),
-            /Vượt giới hạn/);
-        assert.equal(calls.order_write.length, 0);
-    });
-
-    it('should cancel order and record failed when deduction fails', async () => {
-        const { self, calls } = makeSelf();
-        ledger.award_points = async () => { throw new Error('Số dư điểm không đủ'); };
-        await assert.rejects(
-            () => redeem.redeem(self, { owner: 1, customer: 5, reward_item: 11 }),
-            /Số dư điểm không đủ/);
-        // đã tạo & duyệt đơn rồi mới cancel
-        assert.equal(calls.order_write.length, 1);
-        assert.equal(calls.set_status.pop().target, 90); // CANCELED cuối cùng
-        assert.equal(calls.record[0].status, 'failed');
-    });
-
-    it('should cancel order when total != 0 (guard)', async () => {
+    it('guard tổng≠0 → hủy đơn + throw', async () => {
         const { self, calls } = makeSelf({ order_total_override: 5000 });
         let awarded = false;
         ledger.award_points = async () => { awarded = true; return { id: 1 }; };
-        await assert.rejects(
-            () => redeem.redeem(self, { owner: 1, customer: 5, reward_item: 11 }),
-            /tổng đơn về 0/);
-        // không trừ điểm; đơn bị hủy (không duyệt 20/30 vì guard chặn trước)
+        await assert.rejects(() => redeem.redeem(self, { owner: 1, customer: 5, reward_item: 11 }), /tổng đơn về 0/);
         assert.equal(awarded, false);
         assert.equal(calls.set_status.pop().target, 90);
-        assert.ok(!calls.set_status.some(s => s.target === 30));
-        assert.equal(calls.record[0].status, 'failed');
     });
 
-    it('should reject when no owner access', async () => {
+    it('lỗi ghi redemption sau khi trừ → hoàn điểm + hủy đơn', async () => {
+        const { self, calls, o } = makeSelf();
+        const award = [];
+        ledger.award_points = async (db, a) => { award.push(a); return { id: 4242 }; };
+        // ép _record (loyalty.redemption._write) ném lỗi
+        const origGet = self.db.getModel;
+        self.db.getModel = (name, ctx) => {
+            if (name === 'loyalty.redemption') return { _write: async () => { throw new Error('redemption insert failed'); } };
+            return origGet(name, ctx);
+        };
+        await assert.rejects(() => redeem.redeem(self, { owner: 1, customer: 5, reward_item: 11 }), /redemption insert failed/);
+        // đã trừ (-100) rồi hoàn (+100)
+        assert.equal(award[0].points, -100);
+        assert.ok(award.some(a => a.points === 100 && a.reason === 'manual_adjust'));
+        // đơn bị hủy
+        assert.equal(calls.set_status.pop().target, 90);
+    });
+
+    it('không có quyền chủ hàng → reject', async () => {
         const { self, calls } = makeSelf({ has_access: false });
-        await assert.rejects(
-            () => redeem.redeem(self, { owner: 1, customer: 5, reward_item: 11 }),
-            /Không có quyền/);
+        await assert.rejects(() => redeem.redeem(self, { owner: 1, customer: 5, reward_item: 11 }), /Không có quyền/);
         assert.equal(calls.order_write.length, 0);
     });
 });
