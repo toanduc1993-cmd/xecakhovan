@@ -29,98 +29,91 @@ block main
             button.btn.btn-sm.btn-clean.kt-font-danger(@click="removeBlock(b, bi)") Xoá
         .kt-portlet__body
           .row
-            .col-md-3
+            .col-md-4
               .form-group
                 label Loại KPI *
                 model-select(model="kpi.definition", v-model="b.form.kpi", label="name", :disabled="!is_manager")
-            .col-md-2
+            .col-md-3
               .form-group
                 label Chỉ tiêu * {{unitOf(b) ? '(' + unitOf(b) + ')' : ''}}
-                input.form-control(type="number", v-model="b.form.target", :disabled="!is_manager")
-                .kt-font-info(style="font-size:11px;") {{fmt(b.form.target)}}
-            .col-md-1
+                input.form-control(v-if="!isSpecial(b)", type="number", v-model="b.form.target", :disabled="!is_manager")
+                input.form-control(v-else, type="number", :value="specialTarget(b)", readonly, disabled)
+                .kt-font-info(style="font-size:11px;") {{fmt(isSpecial(b) ? specialTarget(b) : b.form.target)}}
+                .kt-font-muted(v-if="isSpecial(b)", style="font-size:11px;") = tổng cấu hình bên dưới
+            .col-md-2
               .form-group
-                label Trọng số
-                input.form-control(type="number", step="0.1", v-model="b.form.weight", :disabled="!is_manager")
+                label Nguồn thực đạt
+                select.form-control(v-model="b.form.source", :disabled="!is_manager")
+                  option(value="manual") Nhập tay
+                  option(value="auto") Tự động
             .col-md-3
               .form-group
-                label Cách đánh giá
-                select.form-control(v-model="b.form.eval_method", :disabled="!is_manager")
-                  option(value="") Theo loại KPI
-                  option(value="BINARY") Đạt/Không đạt
-                  option(value="PERCENT") % + xếp loại
-                  option(value="BOTH") Cả hai
-            .col-md-3
-              .form-group
-                label Logic đạt (giữa các điều kiện)
-                select.form-control(v-model="b.form.logic", :disabled="!is_manager")
-                  option(value="ALL") Đạt TẤT CẢ điều kiện (AND)
-                  option(value="ANY") Đạt 1 trong các điều kiện (OR)
-          .form-group
-            grade-scale-editor(v-model="b.form.grade_scale", :disabled="!is_manager")
-          //- ===== Khối điều kiện động =====
-          .kt-separator.kt-separator--border-dashed.kt-separator--space-sm
-          h6 Điều kiện đạt ({{b.form.conditions.length}})
-          .kpi-cond(v-for="(c, ci) in b.form.conditions", :key="ci", style="border:1px solid #ebedf2;border-radius:4px;padding:10px;margin-bottom:8px;")
+                label Ghi chú
+                input.form-control(type="text", v-model="b.form.note", :disabled="!is_manager", placeholder="tuỳ chọn")
+          //- ===== Khối Combo trọng điểm =====
+          div(v-if="objectOf(b) === 'combo'")
+            .kt-separator.kt-separator--border-dashed.kt-separator--space-sm
+            h6 Combo trọng điểm ({{b.form.combos.length}})
+            table.table.table-sm(style="max-width:680px;")
+              thead
+                tr
+                  th Combo
+                  th(style="width:140px;") Số lượng
+                  th(v-if="is_manager", style="width:40px;")
+              tbody
+                tr(v-for="(c, ci) in b.form.combos", :key="ci")
+                  td
+                    select.form-control.form-control-sm(v-model.number="c.product", :disabled="!is_manager")
+                      option(value="") -- chọn combo --
+                      option(v-for="p in comboList", :value="p.id") {{p.code}} — {{p.name}}
+                  td
+                    input.form-control.form-control-sm(type="number", min="1", v-model.number="c.qty", :disabled="!is_manager")
+                  td(v-if="is_manager")
+                    button.btn.btn-sm.btn-clean.btn-icon.kt-font-danger(@click="b.form.combos.splice(ci, 1)", title="Bỏ") &times;
+            button.btn.btn-sm.btn-label-brand(v-if="is_manager", @click="b.form.combos.push({ product: '', qty: 1 })") + Thêm combo
+          //- ===== Khối Doanh số theo loại hàng =====
+          div(v-if="objectOf(b) === 'revenue_collected'")
+            .kt-separator.kt-separator--border-dashed.kt-separator--space-sm
+            h6 Doanh số theo loại hàng ({{b.form.revenue_lines.length}})
+            table.table.table-sm(style="max-width:680px;")
+              thead
+                tr
+                  th Loại hàng
+                  th(style="width:200px;") Chỉ tiêu (VNĐ)
+                  th(v-if="is_manager", style="width:40px;")
+              tbody
+                tr(v-for="(l, li) in b.form.revenue_lines", :key="li")
+                  td
+                    select.form-control.form-control-sm(v-model="l.key", :disabled="!is_manager")
+                      option(value="") -- chọn loại --
+                      option(v-for="o in revenueOpts", :value="o.key") {{o.label}}
+                  td
+                    input.form-control.form-control-sm(type="number", min="0", v-model.number="l.target", :disabled="!is_manager")
+                  td(v-if="is_manager")
+                    button.btn.btn-sm.btn-clean.btn-icon.kt-font-danger(@click="b.form.revenue_lines.splice(li, 1)", title="Bỏ") &times;
+            button.btn.btn-sm.btn-label-brand(v-if="is_manager", @click="b.form.revenue_lines.push({ key: '', target: 0 })") + Thêm loại hàng
+          //- ===== Khối Doanh số kênh (tham chiếu chỉ tiêu kênh) =====
+          div(v-if="objectOf(b) === 'channel_revenue'")
+            .kt-separator.kt-separator--border-dashed.kt-separator--space-sm
+            h6 Tham chiếu chỉ tiêu kênh
             .row
-              .col-md-2
-                .form-group.mb-0
-                  label Kiểu
-                  select.form-control.form-control-sm(v-model="c.cond_type", :disabled="!is_manager")
-                    option(value="compare") So sánh ngưỡng
-                    option(value="formula") Công thức
+              .col-md-6
+                .form-group
+                  label Chỉ tiêu kênh
+                  select.form-control(v-model.number="b.form.channel.target_id", @change="onPickChannel(b)", :disabled="!is_manager")
+                    option(value="") -- chọn chỉ tiêu kênh --
+                    option(v-for="ct in channelTargets", :value="ct.id") {{ct.name}} ({{fmt(ct.amount)}})
+                  .kt-font-info(v-if="b.form.channel_amount !== '' && b.form.channel_amount != null", style="font-size:11px;") Tổng chỉ tiêu kênh: {{fmt(b.form.channel_amount)}} VNĐ
               .col-md-3
-                .form-group.mb-0
-                  label Tên điều kiện
-                  input.form-control.form-control-sm(type="text", v-model="c.label", placeholder="vd Sàn doanh số combo", :disabled="!is_manager")
-              .col-md-2(v-if="c.cond_type !== 'formula'")
-                .form-group.mb-0
-                  label Mã chỉ số (metric)
-                  input.form-control.form-control-sm(type="text", v-model="c.metric", placeholder="vd DS_COMBO (trống = tổng)", :disabled="!is_manager")
-              .col-md-2
-                .form-group.mb-0
-                  label Toán tử
-                  select.form-control.form-control-sm(v-model="c.operator", :disabled="!is_manager")
-                    option(value=">=") ≥
-                    option(value=">") >
-                    option(value="=") =
-                    option(value="<=") ≤
-                    option(value="between") trong khoảng
-              .col-md-2
-                .form-group.mb-0
-                  label Ngưỡng
-                  input.form-control.form-control-sm(type="number", v-model="c.threshold", :disabled="!is_manager")
-              .col-md-2(v-if="c.operator === 'between'")
-                .form-group.mb-0
-                  label Đến (cận trên)
-                  input.form-control.form-control-sm(type="number", v-model="c.threshold2", :disabled="!is_manager")
-              .col-md-1(v-if="is_manager")
-                label &nbsp;
-                button.btn.btn-sm.btn-clean.btn-icon.kt-font-danger(@click="b.form.conditions.splice(ci, 1)", title="Bỏ điều kiện", style="display:block;") &times;
-            .row(v-if="c.cond_type === 'formula'")
-              .col-md-9
-                .form-group.mb-0
-                  label Biểu thức (biến: mã metric + target + actual; hàm min/max/abs/round)
-                  textarea.form-control.form-control-sm(rows="2", v-model="c.formula", placeholder="vd DS_COMBO / actual * 100", :disabled="!is_manager")
+                .form-group
+                  label G20 (%)
+                  input.form-control(type="number", min="0", max="100", v-model.number="b.form.channel.ratio.oem", :disabled="!is_manager")
               .col-md-3
-                label &nbsp;
-                button.btn.btn-sm.btn-label-info(@click="testFormula(c)", style="display:block;") ▶ Chạy thử
-            .row(v-if="c.cond_type === 'formula' && c._test")
-              .col-md-12
-                .kt-bg-light(style="padding:8px;border-radius:4px;margin-top:6px;")
-                  .form-inline
-                    span.mr-2.kt-font-bold Giá trị giả:
-                    span.mr-2(v-for="v in c._test.vars")
-                      | {{v}} =
-                      input.form-control.form-control-sm.ml-1(type="number", v-model="c._test.values[v]", style="width:110px;")
-                    button.btn.btn-sm.btn-info(@click="runFormula(c)") Tính
-                  .mt-1(v-if="c._test.value !== null")
-                    | Kết quả:
-                    b.ml-1 {{fmt(c._test.value)}}
-                    span.ml-2(:class="c._test.passed ? 'kt-font-success' : 'kt-font-danger'") {{c._test.passed ? '→ ĐẠT điều kiện' : '→ KHÔNG đạt điều kiện'}}
-                  .mt-1.kt-font-danger(v-if="c._test.error") {{c._test.error}}
-            .kt-font-info(style="font-size:12px;margin-top:6px;") {{desc(c, b)}}
-          button.btn.btn-sm.btn-label-brand(v-if="is_manager", @click="addCond(b)") + Thêm điều kiện
+                .form-group
+                  label Phân phối (%)
+                  input.form-control(type="number", min="0", max="100", v-model.number="b.form.channel.ratio.khac", :disabled="!is_manager")
+            .kt-font-danger(v-if="!channelRatioOk(b)", style="font-size:11px;") Tổng 2 tỉ lệ (G20 + Phân phối) phải = 100%.
+            .kt-font-muted(style="font-size:11px;") Chỉ tiêu G20 = {{fmt((Number(b.form.channel_amount)||0) * (Number(b.form.channel.ratio.oem)||0) / 100)}} · Phân phối = {{fmt((Number(b.form.channel_amount)||0) * (Number(b.form.channel.ratio.khac)||0) / 100)}} VNĐ
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
 block script
@@ -128,14 +121,21 @@ block script
   script(src="/themes/metronic/app/components.js")
   include _components
   script.
-    function newCond(){
-      return { cond_type: 'compare', label: '', metric: '', operator: '>=', threshold: '', threshold2: '', formula: '', _test: null };
-    }
+    var REVENUE_OPTS = [
+      { key: 'combo', label: 'Combo' },
+      { key: 'bac_thang', label: 'Bậc thang' },
+      { key: 'oem', label: 'G20' },
+      { key: 'khac', label: 'Phân phối' }
+    ];
     function newBlock(form){
       return {
         key: 'b' + Math.random().toString(36).slice(2),
         busy: false,
-        form: Object.assign({ id: '', kpi: '', target: '', weight: 1, eval_method: '', logic: 'ALL', grade_scale: null, conditions: [] }, form || {})
+        form: Object.assign({
+          id: '', kpi: '', target: '', source: 'manual', note: '',
+          combos: [], revenue_lines: [],
+          channel: { target_id: '', ratio: { oem: 20, khac: 80 } }, channel_amount: ''
+        }, form || {})
       };
     }
     var app = new Vue({
@@ -145,7 +145,8 @@ block script
         // không thì Vue production ném ReferenceError khi render v-if/:disabled.
         is_manager: #{is_manager ? 'true' : 'false'},
         saleman: '', period: new Date().toISOString().slice(0, 7),
-        loaded: false, blocks: [], catalog: []
+        loaded: false, blocks: [], catalog: [], comboList: [], channelTargets: [],
+        revenueOpts: REVENUE_OPTS
       },
       methods: {
         fmt: fmtVN,
@@ -157,7 +158,28 @@ block script
           var d = this.catalog.find(function(x){ return x.id == b.form.kpi; });
           return d ? (d.unit || '') : '';
         },
-        desc: function(c, b){ return descCondVN(c, c.cond_type === 'compare' && !c.metric ? this.unitOf(b) : ''); },
+        objectOf: function(b){
+          var d = this.catalog.find(function(x){ return x.id == b.form.kpi; });
+          return d ? (d.object || '') : '';
+        },
+        isSpecial: function(b){
+          var o = this.objectOf(b);
+          return o === 'combo' || o === 'revenue_collected' || o === 'channel_revenue';
+        },
+        specialTarget: function(b){
+          var o = this.objectOf(b);
+          if (o === 'combo') return b.form.combos.reduce(function(s, c){ return s + (Number(c.qty) || 0); }, 0);
+          if (o === 'revenue_collected') return b.form.revenue_lines.reduce(function(s, l){ return s + (Number(l.target) || 0); }, 0);
+          if (o === 'channel_revenue') return Number(b.form.channel_amount) || 0;
+          return Number(b.form.target) || 0;
+        },
+        onPickChannel: function(b){
+          var ct = this.channelTargets.find(function(x){ return x.id == b.form.channel.target_id; });
+          b.form.channel_amount = ct ? (Number(ct.amount) || 0) : '';
+        },
+        channelRatioOk: function(b){
+          return (Number(b.form.channel.ratio.oem) || 0) + (Number(b.form.channel.ratio.khac) || 0) === 100;
+        },
         load: function(){
           var vm = this;
           this.$http.post('#{url("common-model-execute")}', {
@@ -166,11 +188,15 @@ block script
           }).then(function(res){
             if (!res.body.ok) return toastr.error(res.body.message);
             vm.blocks = (res.body.result || []).map(function(a){
-              (a.conditions || []).forEach(function(c){ c._test = null; });
+              var meta = a.meta || {};
+              var ch = meta.channel || {};
               return newBlock({
-                id: a.id, kpi: a.kpi, target: a.target, weight: a.weight,
-                eval_method: a.eval_method || '', logic: a.logic || 'ALL',
-                grade_scale: a.grade_scale || null, conditions: a.conditions || []
+                id: a.id, kpi: a.kpi, target: a.target,
+                source: a.source || 'manual', note: a.note || '',
+                combos: Array.isArray(meta.combos) ? meta.combos : [],
+                revenue_lines: Array.isArray(meta.revenue_lines) ? meta.revenue_lines : [],
+                channel: { target_id: ch.target_id || '', ratio: { oem: (ch.ratio && ch.ratio.oem != null) ? ch.ratio.oem : 20, khac: (ch.ratio && ch.ratio.khac != null) ? ch.ratio.khac : 80 } },
+                channel_amount: ch.target_id ? a.target : ''
               });
             });
             vm.loaded = true;
@@ -178,26 +204,31 @@ block script
         },
         add: function(){
           this.loaded = true;
-          this.blocks.push(newBlock({ conditions: [newCond()] }));
+          this.blocks.push(newBlock({}));
         },
-        addCond: function(b){ b.form.conditions.push(newCond()); },
         save: function(b){
           if (b.busy) return;
           var vm = this; b.busy = true;
+          var o = this.objectOf(b);
           var args = {
             saleman: this.saleman, period: this.period,
-            kpi: b.form.kpi, target: b.form.target, weight: b.form.weight,
-            eval_method: b.form.eval_method || null, logic: b.form.logic,
-            grade_scale: normalizeGradeScale(b.form.grade_scale),
-            conditions: b.form.conditions.map(function(c){
-              var o = { label: c.label, cond_type: c.cond_type, operator: c.operator, threshold: c.threshold };
-              if (c.id) o.id = c.id;
-              if (c.cond_type === 'formula') o.formula = c.formula;
-              else o.metric = c.metric || null;
-              if (c.operator === 'between') o.threshold2 = c.threshold2;
-              return o;
-            })
+            kpi: b.form.kpi,
+            source: b.form.source || 'manual', note: b.form.note || null
           };
+          if (o === 'combo') {
+            args.meta = { combos: b.form.combos };
+            args.target = this.specialTarget(b);
+          } else if (o === 'revenue_collected') {
+            args.meta = { revenue_lines: b.form.revenue_lines };
+            args.target = this.specialTarget(b);
+          } else if (o === 'channel_revenue') {
+            if (!b.form.channel.target_id) { b.busy = false; return toastr.error('Chọn chỉ tiêu kênh trước khi lưu'); }
+            if (!this.channelRatioOk(b)) { b.busy = false; return toastr.error('Tổng 2 tỉ lệ G20 + Phân phối phải = 100%'); }
+            args.meta = { channel: { target_id: b.form.channel.target_id, ratio: { oem: Number(b.form.channel.ratio.oem) || 0, khac: Number(b.form.channel.ratio.khac) || 0 } } };
+            args.target = this.specialTarget(b);
+          } else {
+            args.target = b.form.target;
+          }
           if (b.form.id) args.id = b.form.id;
           this.$http.post('#{url("common-model-write")}', { model: 'kpi.assignment', args: args }).then(function(res){
             b.busy = false; toastr.success(res.body.message); vm.load();
@@ -208,45 +239,29 @@ block script
         removeBlock: function(b, bi){
           var vm = this;
           if (!b.form.id) { this.blocks.splice(bi, 1); return; }
-          if (!confirm('Xoá KPI này khỏi kỳ ' + this.period + '? Điều kiện và thực đạt kèm theo sẽ bị xoá.')) return;
+          if (!confirm('Xoá KPI này khỏi kỳ ' + this.period + '? Thực đạt kèm theo sẽ bị xoá.')) return;
           this.$http.post('#{url("common-model-delete")}', { model: 'kpi.assignment', ids: [b.form.id] }).then(function(){
             toastr.success('Đã xoá'); vm.load();
           }, function(res){ toastr.error((res.body && res.body.message) || 'Không xoá được'); });
-        },
-        testFormula: function(c){
-          var vm = this;
-          this.$http.post('#{url("kpi-formula-test")}', { formula: c.formula }).then(function(res){
-            if (!res.body.ok) { vm.$set(c, '_test', { vars: [], values: {}, value: null, passed: null, error: res.body.message }); return; }
-            var values = {};
-            res.body.result.vars.forEach(function(v){ values[v] = ''; });
-            vm.$set(c, '_test', { vars: res.body.result.vars, values: values, value: null, passed: null, error: '' });
-            if (!res.body.result.vars.length) vm.runFormula(c);
-          });
-        },
-        runFormula: function(c){
-          var vm = this;
-          var vars = {};
-          c._test.vars.forEach(function(v){ vars[v] = Number(c._test.values[v] || 0); });
-          this.$http.post('#{url("kpi-formula-test")}', { formula: c.formula, vars: vars }).then(function(res){
-            if (!res.body.ok) { c._test.error = res.body.message; c._test.value = null; c._test.passed = null; return; }
-            c._test.error = '';
-            c._test.value = res.body.result.value;
-            var t = Number(c.threshold), t2 = Number(c.threshold2), v = res.body.result.value;
-            switch (c.operator) {
-              case '>': c._test.passed = v > t; break;
-              case '=': c._test.passed = v === t; break;
-              case '<=': c._test.passed = v <= t; break;
-              case 'between': c._test.passed = v >= t && v <= t2; break;
-              default: c._test.passed = v >= t;
-            }
-          });
         },
         loadCatalog: function(){
           var vm = this;
           this.$http.post('#{url("common-model-search")}', { model: 'kpi.definition', fetchall: true, domains: [['active', '=', true]] }).then(function(res){
             vm.catalog = res.body.data || [];
           });
+        },
+        loadCombos: function(){
+          var vm = this;
+          this.$http.post('#{url("common-model-search")}', { model: 'product', fetchall: true, domains: [['is_combo', '=', true]] }).then(function(res){
+            vm.comboList = res.body.data || [];
+          });
+        },
+        loadChannelTargets: function(){
+          var vm = this;
+          this.$http.post('#{url("common-model-search")}', { model: 'kpi.channel.target', fetchall: true, domains: [] }).then(function(res){
+            vm.channelTargets = res.body.data || [];
+          });
         }
       },
-      created: function(){ this.loadCatalog(); }
+      created: function(){ this.loadCatalog(); this.loadCombos(); this.loadChannelTargets(); }
     });

@@ -29,22 +29,58 @@ block main
                   th Kỳ
                   th KPI
                   th(style="text-align:right;") Chỉ tiêu
-                  th Logic
-                  th(style="text-align:center;") Số điều kiện
-                  th Cách đánh giá
-                  th(style="text-align:right;") Trọng số
+                  th Nguồn
               tbody
                 tr(v-for="item in items")
                   td {{item.saleman_name}}
                   td {{item.period}}
                   td {{item.kpi_name}}
                   td(style="text-align:right;") {{fmt(item.target)}} {{item.kpi_unit}}
-                  td {{item.logic === 'ANY' ? 'Đạt 1 trong các điều kiện (OR)' : 'Đạt tất cả điều kiện (AND)'}}
-                  td(style="text-align:center;") {{item.conditions.length}}
-                  td {{evalLabel(item)}}
-                  td(style="text-align:right;") {{item.weight == null ? 1 : item.weight}}
+                  td
+                    span.kt-badge.kt-badge--inline.kt-badge--warning(v-if="item.source === 'auto'") tự động
+                    span.kt-badge.kt-badge--inline.kt-badge--success(v-else) nhập tay
                 tr(v-if="!items.length && loaded")
-                  td(colspan="8") Chưa có KPI nào được gán trong kỳ này.
+                  td(colspan="5") Chưa có KPI nào được gán trong kỳ này.
+      //- ===== Ma trận CHỈ TIÊU doanh số theo nhóm thành viên (KPI 'Doanh số kênh') =====
+      .kt-portlet(v-if="channelReport.rows.length")
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Chỉ tiêu doanh số theo nhóm thành viên — kỳ {{filter.period || '—'}}
+          .kt-portlet__head-toolbar
+            button.btn.btn-sm.btn-label-info(@click="exportChannel") Xuất Excel chỉ tiêu kênh
+        .kt-portlet__body.kt-portlet__body--fit
+          .table-responsive
+            table.table.table-bordered(style="font-size:12px;white-space:nowrap;")
+              thead.my-datatable__head
+                tr.heading
+                  th(rowspan="2", style="vertical-align:middle;") STT
+                  th(rowspan="2", style="vertical-align:middle;") Khu vực
+                  th(rowspan="2", style="vertical-align:middle;") Nhân viên
+                  th(rowspan="2", style="vertical-align:middle;") Chức vụ
+                  th.text-center(colspan="3") TỔNG CÁC NHÓM THÀNH VIÊN
+                  th.text-center(colspan="3", v-for="g in channelReport.groups", :key="g.id") {{g.name}}
+                tr.heading
+                  th.text-right Tổng cộng
+                  th.text-right G20 ({{channelReport.ratio.oem}}%)
+                  th.text-right Phân phối ({{channelReport.ratio.khac}}%)
+                  template(v-for="g in channelReport.groups")
+                    th.text-right Tổng cộng
+                    th.text-right G20
+                    th.text-right Phân phối
+              tbody
+                tr(v-for="(r, i) in channelReport.rows", :key="r.saleman")
+                  td.text-center {{i + 1}}
+                  td
+                  td {{r.saleman_name || r.saleman}}
+                  td
+                  td.text-right {{fmt(r.total.tong)}}
+                  td.text-right {{fmt(r.total.g20)}}
+                  td.text-right {{fmt(r.total.khac)}}
+                  template(v-for="g in channelReport.groups")
+                    td.text-right {{r.byGroup[g.id] ? fmt(r.byGroup[g.id].tong) : '—'}}
+                    td.text-right {{r.byGroup[g.id] ? fmt(r.byGroup[g.id].g20) : '—'}}
+                    td.text-right {{r.byGroup[g.id] ? fmt(r.byGroup[g.id].khac) : '—'}}
+          .kt-font-muted.p-3(style="font-size:11px;") Cột "Khu vực"/"Chức vụ" để trống — điền tay trên Excel. Đây là CHỈ TIÊU (số kế toán thực thu); báo cáo thực đạt/% là báo cáo riêng.
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
 block script
@@ -58,13 +94,19 @@ block script
         filter: { period: new Date().toISOString().slice(0, 7), saleman: '' },
         items: [],
         loaded: false,
-        evals: { BINARY: 'Đạt/Không đạt', PERCENT: '% + xếp loại', BOTH: 'Cả hai' }
+        channelReport: { groups: [], rows: [], ratio: { oem: 20, khac: 80 } }
       },
       methods: {
         fmt: fmtVN,
-        evalLabel: function(item){
-          if (item.eval_method) return this.evals[item.eval_method] || item.eval_method;
-          return 'Theo loại KPI';
+        exportChannel: function(){
+          if (!this.filter.period) return toastr.error('Chọn kỳ trước khi xuất Excel');
+          window.location.href = '#{url("kpi-channel-report-export")}' + '?period=' + encodeURIComponent(this.filter.period);
+        },
+        loadChannelReport: function(){
+          var vm = this;
+          this.$http.post('#{url("kpi-channel-report-data")}', { period: this.filter.period }).then(function(res){
+            if (res.body.ok) vm.channelReport = res.body.result || { groups: [], rows: [], ratio: { oem: 20, khac: 80 } };
+          });
         },
         // §6b — xuất Excel mẫu chỉ tiêu theo bộ lọc đang chọn (kỳ bắt buộc, NVKD tuỳ chọn)
         exportExcel: function(){
@@ -84,6 +126,7 @@ block script
             if (!res.body.ok) return toastr.error(res.body.message);
             vm.items = res.body.result || []; vm.loaded = true;
           }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải dữ liệu'); });
+          this.loadChannelReport();
         }
       },
       created: function(){ this.load(); }

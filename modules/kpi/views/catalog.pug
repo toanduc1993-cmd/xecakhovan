@@ -30,9 +30,7 @@ block main
                         th Tổng hợp
                         th Bộ lọc
                         th Đơn vị
-                        th Nguồn
-                        th Cách đánh giá
-                        th Thang xếp loại
+                        th Nguồn mặc định
                         th Đang dùng
                         if is_manager
                           th
@@ -46,10 +44,8 @@ block main
                         td(@click="edit(item)").cursor-pointer {{item.filter_scope}}
                         td(@click="edit(item)").cursor-pointer {{item.unit}}
                         td(@click="edit(item)").cursor-pointer
-                          span.kt-badge.kt-badge--inline.kt-badge--warning(v-if="item.source === 'auto'") auto
+                          span.kt-badge.kt-badge--inline.kt-badge--warning(v-if="item.source === 'auto'") tự động
                           span.kt-badge.kt-badge--inline.kt-badge--success(v-else) nhập tay
-                        td(@click="edit(item)").cursor-pointer {{labels.eval[item.eval_method] || item.eval_method}}
-                        td(@click="edit(item)").cursor-pointer {{item.grade_scale ? (item.grade_scale.length + ' khoảng riêng') : 'Thang chuẩn'}}
                         td {{item.active ? 'Có' : 'Không'}}
                         if is_manager
                           td
@@ -95,24 +91,17 @@ block main
                     label Đơn vị tính
                     input.form-control(type="text", v-model="modal.form.unit", placeholder="VNĐ / combo / %…")
               .row
-                .col-md-4
+                .col-md-6
                   .form-group
                     label Bộ lọc phạm vi
                     input.form-control(type="text", v-model="modal.form.filter_scope", placeholder="vd KH mới, Hàng G20…")
-                .col-md-4
+                .col-md-6
                   .form-group
-                    label Nguồn thực đạt
+                    label Nguồn thực đạt mặc định
                     select.form-control(v-model="modal.form.source")
                       option(value="manual") Nhập tay
-                      option(value="auto") Tự động (đợt sau)
-                .col-md-4
-                  .form-group
-                    label Cách đánh giá mặc định
-                    select.form-control(v-model="modal.form.eval_method")
-                      option(v-for="(t, k) in labels.eval", :value="k") {{t}}
-              .form-group
-                label Thang xếp loại mặc định của loại KPI
-                grade-scale-editor(v-model="modal.form.grade_scale")
+                      option(value="auto") Tự động
+                    .kt-font-info(style="font-size:11px;") Mặc định cho mỗi kỳ gán; có thể đổi nhập tay/tự động khi gán theo từng kỳ.
               .form-group
                 label.kt-checkbox
                   input(type="checkbox", v-model="modal.form.active")
@@ -131,7 +120,7 @@ block script
   script.
     var templateModel = {
       id: '', code: '', name: '', kind: 'SALESMAN', kpi_group: '', object: '', agg: '',
-      filter_scope: '', unit: '', source: 'manual', eval_method: 'BOTH', grade_scale: null, active: true
+      filter_scope: '', unit: '', source: 'manual', active: true
     };
     var app = new Vue({
       el: '#vueapp',
@@ -142,9 +131,8 @@ block script
         modelId: '#{modelId}',
         groups: ['Khách hàng', 'Doanh thu', 'Sản phẩm', 'Nhóm sản phẩm'],
         labels: {
-          object: { member: 'Thành viên/KH', revenue: 'Doanh thu', product_qty: 'SL sản phẩm', combo: 'Combo' },
-          agg: { count: 'Đếm', distinct: 'Đếm duy nhất', sum: 'Tổng', pct: 'Tỷ lệ %' },
-          eval: { BINARY: 'Đạt/Không đạt', PERCENT: '% + xếp loại', BOTH: 'Cả hai' }
+          object: { member: 'Thành viên/KH', revenue: 'Doanh thu', revenue_collected: 'Doanh số thực thu (theo loại hàng)', channel_revenue: 'Doanh số kênh (tham chiếu chỉ tiêu kênh)', product_qty: 'SL sản phẩm', combo: 'Combo' },
+          agg: { count: 'Đếm', distinct: 'Đếm duy nhất', sum: 'Tổng', pct: 'Tỷ lệ %' }
         },
         modal: { title: '', form: Object.assign({}, templateModel) }
       },
@@ -161,7 +149,6 @@ block script
           if (this.busy) return;
           var vm = this; this.busy = true;
           var args = Object.assign({}, this.modal.form);
-          args.grade_scale = normalizeGradeScale(args.grade_scale);
           this.$http.post('#{url("common-model-write")}', { model: vm.modelId, args: args }).then(function(res){
             vm.busy = false; $('#form_modal').modal('hide');
             toastr.success(res.body.message); vm._read();

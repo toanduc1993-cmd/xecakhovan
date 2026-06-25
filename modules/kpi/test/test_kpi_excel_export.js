@@ -6,36 +6,27 @@ const {
 } = require('../lib/excel_export');
 
 // ---------------------------------------------------------------------------
-// Fixture §6b: 2 NVKD × 2 loại KPI, loại "Doanh thu" có 2 điều kiện sàn theo
-// metric (DS_COMBO, DS_BAC_THANG) + 1 điều kiện formula (→ cột "Điều kiện khác").
-// Cấu trúc record đúng như kpi.assignment.read() trả về cho màn ③.
+// Fixture §6b (sau khi rút gọn): 2 NVKD × 2 loại KPI. Mỗi loại KPI chỉ còn cột
+// "Chỉ tiêu" (target) + cột "Ghi chú". Cấu trúc record đúng như kpi.assignment.read()
+// trả về cho màn ③ (đã bỏ conditions/weight).
 // ---------------------------------------------------------------------------
 function fixture() {
     return [
         {
             id: 101, saleman: 1, saleman_name: 'Nguyễn Văn An', kpi: 11, kpi_name: 'Doanh thu',
-            kpi_unit: 'VNĐ', period: '2026-05', target: 1300000000, weight: 2, logic: 'ALL',
-            note: 'Ưu tiên combo',
-            conditions: [
-                { id: 1, label: 'Sàn DS hàng Combo', cond_type: 'compare', metric: 'DS_COMBO', operator: '>=', threshold: 250000000 },
-                { id: 2, label: 'Sàn DS bậc thang', cond_type: 'compare', metric: 'DS_BAC_THANG', operator: '>=', threshold: 1000000000 },
-                { id: 3, label: 'Tỷ lệ combo', cond_type: 'formula', formula: 'DS_COMBO / target * 100', operator: '>=', threshold: 20 },
-            ],
+            kpi_unit: 'VNĐ', period: '2026-05', target: 1300000000, source: 'manual', note: 'Ưu tiên combo',
         },
         {
             id: 102, saleman: 2, saleman_name: 'Trần Thị Bình', kpi: 11, kpi_name: 'Doanh thu',
-            kpi_unit: 'VNĐ', period: '2026-05', target: 900000000, weight: 1, logic: 'ALL', note: '',
-            conditions: [
-                { id: 4, label: 'Sàn DS hàng Combo', cond_type: 'compare', metric: 'DS_COMBO', operator: '>=', threshold: 200000000 },
-            ],
+            kpi_unit: 'VNĐ', period: '2026-05', target: 900000000, source: 'manual', note: '',
         },
         {
             id: 103, saleman: 1, saleman_name: 'Nguyễn Văn An', kpi: 12, kpi_name: 'Số khách hàng mua lại',
-            kpi_unit: 'thành viên', period: '2026-05', target: 5, weight: 1, note: '', conditions: [],
+            kpi_unit: 'thành viên', period: '2026-05', target: 5, source: 'manual', note: '',
         },
         {
             id: 104, saleman: 2, saleman_name: 'Trần Thị Bình', kpi: 12, kpi_name: 'Số khách hàng mua lại',
-            kpi_unit: 'thành viên', period: '2026-05', target: 3, weight: 1, note: 'Theo dõi tháng đầu', conditions: [],
+            kpi_unit: 'thành viên', period: '2026-05', target: 3, source: 'manual', note: 'Theo dõi tháng đầu',
         },
     ];
 }
@@ -103,44 +94,26 @@ function ids(layout) {
     return layout.columns.map((c) => c.id);
 }
 
-describe('excel_export · build_layout — cột & header 2 tầng (§6b)', () => {
+describe('excel_export · build_layout — cột & header 2 tầng (§6b, đã rút gọn)', () => {
     const layout = build_layout(fixture(), '2026-05');
 
     it('tiêu đề + tên sheet theo kỳ MM/YYYY', () => {
         assert.equal(layout.title, 'CHỈ TIÊU KPI NHÂN VIÊN KINH DOANH THÁNG 05/2026');
         assert.equal(layout.sheet_name, 'Chỉ tiêu 05-2026');
     });
-    it('đủ 9 cột đúng thứ tự: cố định + nhóm KPI + Trọng số + Ghi chú', () => {
-        assert.deepEqual(ids(layout), [
-            'stt', 'name',
-            'target:11', 'metric:11:DS_COMBO', 'metric:11:DS_BAC_THANG', 'other:11',
-            'target:12',
-            'weight', 'note',
-        ]);
+    it('5 cột: cố định + 1 cột Chỉ tiêu mỗi loại KPI + Ghi chú', () => {
+        assert.deepEqual(ids(layout), ['stt', 'name', 'target:11', 'target:12', 'note']);
     });
-    it('nhãn cột con: Chỉ tiêu + "label phổ biến nhất (toán tử)" + Điều kiện khác', () => {
+    it('nhãn cột con: STT, Nhân viên, Chỉ tiêu ×2, Ghi chú', () => {
         assert.deepEqual(layout.columns.map((c) => c.label), [
-            'STT', 'Nhân viên',
-            'Chỉ tiêu', 'Sàn DS hàng Combo (≥)', 'Sàn DS bậc thang (≥)', 'Điều kiện khác',
-            'Chỉ tiêu',
-            'Trọng số', 'Ghi chú',
+            'STT', 'Nhân viên', 'Chỉ tiêu', 'Chỉ tiêu', 'Ghi chú',
         ]);
     });
-    it('header tầng 1: mỗi loại KPI một nhóm merge ngang, kèm đơn vị', () => {
+    it('header tầng 1: mỗi loại KPI một nhóm (span 1), kèm đơn vị', () => {
         assert.deepEqual(layout.groups, [
-            { label: 'Doanh thu (VNĐ)', from: 2, span: 4 },
-            { label: 'Số khách hàng mua lại (thành viên)', from: 6, span: 1 },
+            { label: 'Doanh thu (VNĐ)', from: 2, span: 1 },
+            { label: 'Số khách hàng mua lại (thành viên)', from: 3, span: 1 },
         ]);
-    });
-    it('có weight ≠ 1 → giữ cột Trọng số', () => {
-        assert.equal(layout.has_weight, true);
-    });
-    it('mọi weight = 1 → bỏ cột Trọng số (§6b "đơn giản")', () => {
-        const all1 = fixture().map((a) => Object.assign({}, a, { weight: 1 }));
-        const l2 = build_layout(all1, '2026-05');
-        assert.equal(l2.has_weight, false);
-        assert.ok(!ids(l2).includes('weight'));
-        assert.equal(l2.columns.length, 8);
     });
 });
 
@@ -154,32 +127,21 @@ describe('excel_export · build_layout — dòng dữ liệu & dòng tổng', ()
         assert.equal(layout.rows[0].cells.stt, 1);
         assert.equal(layout.rows[1].cells.stt, 2);
     });
-    it('ô = target/ngưỡng của từng người', () => {
+    it('ô = target của từng loại KPI', () => {
         const an = layout.rows[0].cells;
         assert.equal(an['target:11'], 1300000000);
-        assert.equal(an['metric:11:DS_COMBO'], 250000000);
-        assert.equal(an['metric:11:DS_BAC_THANG'], 1000000000);
         assert.equal(an['target:12'], 5);
-    });
-    it('điều kiện formula (không metric) → chuỗi diễn giải ở "Điều kiện khác"', () => {
-        assert.equal(layout.rows[0].cells['other:11'], 'Đạt khi: (DS_COMBO / target * 100) ≥ 20');
-        assert.equal(layout.rows[1].cells['other:11'], undefined);
-    });
-    it('người không có điều kiện/loại KPI tương ứng → ô trống', () => {
         const binh = layout.rows[1].cells;
-        assert.equal(binh['metric:11:DS_COMBO'], 200000000);
-        assert.equal(binh['metric:11:DS_BAC_THANG'], undefined);
+        assert.equal(binh['target:11'], 900000000);
+        assert.equal(binh['target:12'], 3);
     });
-    it('Trọng số gộp dạng "Tên KPI: w"; Ghi chú gộp note', () => {
-        assert.equal(layout.rows[0].cells.weight, 'Doanh thu: 2\nSố khách hàng mua lại: 1');
+    it('Ghi chú gộp note của người đó', () => {
         assert.equal(layout.rows[0].cells.note, 'Ưu tiên combo');
         assert.equal(layout.rows[1].cells.note, 'Theo dõi tháng đầu');
     });
-    it('dòng Tổng cộng các cột số (chỉ tiêu + ngưỡng)', () => {
+    it('dòng Tổng cộng các cột Chỉ tiêu', () => {
         assert.deepEqual(layout.total, {
             'target:11': 2200000000,
-            'metric:11:DS_COMBO': 450000000,
-            'metric:11:DS_BAC_THANG': 1000000000,
             'target:12': 8,
         });
     });
@@ -206,42 +168,37 @@ describe('excel_export · render — lưới ô qua FakeCell (API aspose đã đ
     it('tên sheet + dòng 1 tiêu đề merge toàn bảng, đậm, căn giữa', () => {
         assert.equal(wb.getWorksheets().get(0).name, 'Chỉ tiêu 05-2026');
         assert.equal(val(0, 0), 'CHỈ TIÊU KPI NHÂN VIÊN KINH DOANH THÁNG 05/2026');
-        assert.ok(hasMerge([0, 0, 1, 9]));
+        assert.ok(hasMerge([0, 0, 1, 5]));
         assert.equal(style(0, 0).font.bold, true);
         assert.equal(style(0, 0).h_align, Cell.TextAlignmentType.Center);
     });
-    it('header 2 tầng: cột cố định merge dọc, nhóm KPI merge ngang', () => {
+    it('header 2 tầng: cột cố định merge dọc, nhóm KPI ở tầng 1', () => {
         assert.equal(val(1, 0), 'STT');
         assert.equal(val(1, 1), 'Nhân viên');
         assert.ok(hasMerge([1, 0, 2, 1]));
         assert.ok(hasMerge([1, 1, 2, 1]));
         assert.equal(val(1, 2), 'Doanh thu (VNĐ)');
-        assert.ok(hasMerge([1, 2, 1, 4]));
-        assert.equal(val(1, 6), 'Số khách hàng mua lại (thành viên)');
+        assert.equal(val(1, 3), 'Số khách hàng mua lại (thành viên)');
         assert.equal(val(2, 2), 'Chỉ tiêu');
-        assert.equal(val(2, 3), 'Sàn DS hàng Combo (≥)');
-        assert.equal(val(2, 4), 'Sàn DS bậc thang (≥)');
-        assert.equal(val(2, 5), 'Điều kiện khác');
-        assert.ok(hasMerge([1, 7, 2, 1])); // Trọng số
-        assert.ok(hasMerge([1, 8, 2, 1])); // Ghi chú
+        assert.equal(val(2, 3), 'Chỉ tiêu');
+        assert.ok(hasMerge([1, 4, 2, 1])); // Ghi chú merge dọc
         assert.equal(style(1, 0).font.bold, true);
-        assert.equal(style(2, 3).borders.length, 4);
+        assert.equal(style(2, 2).borders.length, 4);
     });
-    it('dòng dữ liệu: số giữ kiểu number + định dạng "#,##0" (phân tách hàng nghìn)', () => {
+    it('dòng dữ liệu: số giữ kiểu number + định dạng "#,##0"', () => {
         assert.equal(val(3, 1), 'Nguyễn Văn An');
         assert.equal(val(3, 2), 1300000000);
         assert.equal(typeof val(3, 2), 'number');
         assert.equal(style(3, 2).custom, '#,##0');
+        assert.equal(val(3, 3), 5);
         assert.equal(val(4, 2), 900000000);
-        assert.equal(val(4, 4), undefined); // Bình không có sàn DS bậc thang
-        assert.ok(style(4, 4), 'ô trống vẫn phải có style (border)');
+        assert.equal(val(4, 3), 3);
     });
     it('dòng Tổng: nhãn merge 2 cột cố định + tổng các cột số, in đậm', () => {
         assert.equal(val(5, 0), 'Tổng');
         assert.ok(hasMerge([5, 0, 1, 2]));
         assert.equal(val(5, 2), 2200000000);
-        assert.equal(val(5, 3), 450000000);
-        assert.equal(val(5, 6), 8);
+        assert.equal(val(5, 3), 8);
         assert.equal(style(5, 2).font.bold, true);
         assert.equal(style(5, 2).custom, '#,##0');
     });
@@ -249,13 +206,12 @@ describe('excel_export · render — lưới ô qua FakeCell (API aspose đã đ
         assert.equal(val(6, 0), undefined);
         assert.equal(val(7, 0), undefined);
         assert.equal(val(8, 0), 'Đề xuất & phê duyệt bởi');
-        assert.ok(hasMerge([8, 0, 1, 9]));
+        assert.ok(hasMerge([8, 0, 1, 5]));
         assert.equal(val(9, 0), 'Người lập');
-        assert.equal(val(9, 3), 'Quản lý duyệt');
-        assert.equal(val(9, 6), 'Phòng ban phối hợp');
-        assert.ok(hasMerge([9, 0, 1, 3]));
-        assert.ok(hasMerge([9, 3, 1, 3]));
-        assert.ok(hasMerge([9, 6, 1, 3]));
+        assert.equal(val(9, 2), 'Quản lý duyệt');
+        assert.equal(val(9, 3), 'Phòng ban phối hợp');
+        assert.ok(hasMerge([9, 0, 1, 2]));
+        assert.ok(hasMerge([9, 3, 1, 2]));
     });
 });
 
@@ -323,7 +279,7 @@ describe('excel_export · build_assignment_workbook', () => {
                 (e) => e.status === 501 && /aspose/.test(e.message),
             );
         });
-    it('aspose thật (Linux x64): mở lại workbook — số dòng, header gộp, giá trị ô, dòng tổng',
+    it('aspose thật (Linux x64): mở lại workbook — số dòng, header, giá trị ô, dòng tổng',
         { skip: Real ? false : 'aspose.cells.node là stub trên máy này (chỉ chạy Linux x64)' },
         async () => {
             const buf = await build_assignment_workbook(fakeDb(fixture()), { period: '2026-05' });
@@ -332,7 +288,7 @@ describe('excel_export · build_assignment_workbook', () => {
             const cells = ws.getCells();
             assert.equal(cells.get(0, 0).getValue(), 'CHỈ TIÊU KPI NHÂN VIÊN KINH DOANH THÁNG 05/2026');
             assert.equal(cells.get(1, 2).getValue(), 'Doanh thu (VNĐ)');
-            assert.equal(cells.get(2, 3).getValue(), 'Sàn DS hàng Combo (≥)');
+            assert.equal(cells.get(2, 2).getValue(), 'Chỉ tiêu');
             assert.equal(cells.get(3, 1).getValue(), 'Nguyễn Văn An');
             assert.equal(Number(cells.get(3, 2).getValue()), 1300000000);
             assert.equal(cells.get(5, 0).getValue(), 'Tổng');

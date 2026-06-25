@@ -1,35 +1,16 @@
 /**
- * Controller module kpi — endpoint dữ liệu cho màn ②④⑤ + export Excel.
+ * Controller module kpi — endpoint dữ liệu cho màn ④⑤ + export Excel.
  * Render màn tĩnh nằm ở index.js (helper get(), theo khuôn modules/route).
+ *
+ * Sau khi rút gọn KPI NVKD: đánh giá chỉ còn % đạt (bỏ điều kiện/công thức/xếp loại).
  */
 const moment = require('moment');
 const auth = require('./auth');
 const results = require('./lib/results');
-const kpi_formula = require('./lib/kpi_formula');
 const excel_export = require('./lib/excel_export');
+const channel_report = require('./lib/channel_report');
 
 const ctrl = {};
-
-/**
- * §6.2 — "Chạy thử" công thức ở màn ②. Dùng CHÍNH lib/kpi_formula phía server
- * (không port parser sang JS client — tránh 2 bản parser lệch nhau; mỗi lần
- * chạy thử chỉ 1 request nhỏ). Không gửi vars → trả danh sách biến của công
- * thức để UI sinh ô nhập; có vars → trả giá trị tính được.
- */
-ctrl.formula_test = async function (req, res) {
-    try {
-        req.required(auth.VIEW);
-        const body = req.body || {};
-        const parsed = kpi_formula.parse(String(body.formula || ''));
-        if (!body.vars) {
-            return res.json({ ok: true, result: { vars: parsed.vars } });
-        }
-        const value = kpi_formula.evaluate(parsed, body.vars);
-        res.json({ ok: true, result: { vars: parsed.vars, value } });
-    } catch (e) {
-        res.json({ ok: false, message: e.message });
-    }
-};
 
 /** §6.4 — dữ liệu lưới nhập thực đạt theo kỳ (+ lọc NVKD). */
 ctrl.actual_data = async function (req, res) {
@@ -42,16 +23,37 @@ ctrl.actual_data = async function (req, res) {
     }
 };
 
-/** §6.4 — preview %/xếp loại ngay khi gõ (chưa lưu). */
+/** §6.4 — preview % ngay khi gõ (chưa lưu). */
 ctrl.actual_preview = async function (req, res) {
     try {
         req.required(auth.VIEW);
         const r = await results.preview(req.db, {
             assignment: req.body.assignment,
             value: req.body.value,
-            value_detail: req.body.value_detail,
         });
         res.json({ ok: true, result: r });
+    } catch (e) {
+        res.json({ ok: false, message: e.message });
+    }
+};
+
+/** §6.4 — "Tính tự động" thực đạt cho các KPI nguồn auto của kỳ (kpi_manage). */
+ctrl.actual_compute = async function (req, res) {
+    try {
+        req.required(auth.MANAGE);
+        const r = await results.compute_period(req.db, {
+            period: req.body.period,
+            saleman: req.body.saleman,
+            user: req.user,
+        });
+        const parts = [`Đã tính ${r.computed} dòng`];
+        if (r.skipped_override) {
+            parts.push(`bỏ qua ${r.skipped_override} dòng (đã khoá/ghi đè)`);
+        }
+        if (r.skipped) {
+            parts.push(`bỏ qua ${r.skipped} dòng (không có hàm tự động)`);
+        }
+        res.json({ ok: true, message: parts.join(' · '), result: r });
     } catch (e) {
         res.json({ ok: false, message: e.message });
     }
@@ -72,7 +74,7 @@ ctrl.actual_lock = async function (req, res) {
     }
 };
 
-/** §6.5 mức 1 — bảng xếp hạng theo kỳ. */
+/** §6.5 — Theo dõi % thực đạt theo kỳ (mỗi NVKD × KPI một dòng). */
 ctrl.results_data = async function (req, res) {
     try {
         req.required(auth.VIEW);
@@ -83,7 +85,7 @@ ctrl.results_data = async function (req, res) {
     }
 };
 
-/** §6.5 mức 2 — scorecard 1 NVKD. */
+/** §6.5 mức 2 — danh sách KPI + % của 1 NVKD. */
 ctrl.results_scorecard = async function (req, res) {
     try {
         req.required(auth.VIEW);
@@ -94,27 +96,55 @@ ctrl.results_scorecard = async function (req, res) {
     }
 };
 
-/** §6.5 — xuất Excel bảng kết quả (tái dùng res.printable như route export). */
+/** §6.5 — xuất Excel bảng theo dõi % thực đạt (tái dùng res.printable như route export). */
 ctrl.results_export = async function (req, res, next) {
     try {
         req.required(auth.VIEW);
         const { rows } = await results.by_saleman(req.db, { period: req.query.period });
-        const data = rows.map((r, i) => ({
-            'Hạng': i + 1,
+        const data = rows.map((r) => ({
             'Nhân viên': r.saleman_name || r.saleman,
-            'Số KPI gán': r.kpi_count,
-            'Số KPI đạt': r.passed_count,
-            'Thiếu số liệu': r.missing ? `${r.missing}/${r.kpi_count}` : '',
-            'Điểm tổng (%)': r.total_pct === null ? '' : r.total_pct,
-            'Xếp loại': r.grade || '',
+            'KPI': r.kpi_name,
+            'Chỉ tiêu': r.target === null ? '' : r.target,
+            'Thực đạt': r.actual_value === null ? '' : r.actual_value,
+            '% đạt': r.pct === null ? '' : r.pct,
+            'Nguồn': r.source === 'auto' ? 'Tự động' : 'Nhập tay',
+            'Trạng thái': r.missing ? 'Thiếu số liệu' : 'Đủ số liệu',
         }));
-        const columns = ['Hạng', 'Nhân viên', 'Số KPI gán', 'Số KPI đạt', 'Thiếu số liệu', 'Điểm tổng (%)', 'Xếp loại'];
+        const columns = ['Nhân viên', 'KPI', 'Chỉ tiêu', 'Thực đạt', '% đạt', 'Nguồn', 'Trạng thái'];
         const Print = req.db.getModel('res.printable', { user: req.user });
         Print.print_table_to_res(res, { columns }, data, {
             format: 'xlsx',
-            filename: `ket-qua-kpi-${req.query.period || ''}-${moment().unix()}`,
+            filename: `theo-doi-kpi-${req.query.period || ''}-${moment().unix()}`,
         });
     } catch (e) {
+        next(e);
+    }
+};
+
+/** Báo cáo chỉ tiêu doanh số theo nhóm thành viên (ma trận) cho web. */
+ctrl.channel_report_data = async function (req, res) {
+    try {
+        req.required(auth.VIEW);
+        const r = await channel_report.build_matrix(req.db, { period: req.body.period });
+        res.json({ ok: true, result: r });
+    } catch (e) {
+        res.json({ ok: false, message: e.message });
+    }
+};
+
+/** Xuất Excel báo cáo chỉ tiêu doanh số theo nhóm thành viên (ma trận như mẫu). */
+ctrl.channel_report_export = async function (req, res, next) {
+    try {
+        req.required(auth.VIEW);
+        const buffer = await channel_report.build_workbook(req.db, { period: req.query.period });
+        const filename = `chi-tieu-kenh-${req.query.period}-${moment().unix()}.xlsx`;
+        res.setHeader('Content-Type', 'application/vnd.ms-excel');
+        res.setHeader('Content-disposition', 'attachment;filename=' + filename);
+        res.end(buffer);
+    } catch (e) {
+        if (e.status) {
+            return res.status(e.status).json({ ok: false, message: e.message });
+        }
         next(e);
     }
 };
