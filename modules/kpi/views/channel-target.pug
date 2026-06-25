@@ -55,6 +55,7 @@ block main
                         th Đến ngày
                         th.text-right Giá trị
                         th Tiến độ
+                        th Thao tác
                     tbody
                       tr(v-for="item in data.items", :class="{'table-primary': item.selected}")
                         td
@@ -68,6 +69,11 @@ block main
                         td(@click="edit(item)").cursor-pointer.text-right {{$fn.format.number(item.amount)}}
                         td
                           a.btn.btn-sm.btn-label-info(:href="progressUrl + '?id=' + item.id") Tiến độ
+                        td
+                          button.btn.btn-sm.btn-clean.btn-icon.mr-1(v-if="is_manager", @click="edit(item)", title="Sửa")
+                            i.la.la-edit
+                          button.btn.btn-sm.btn-clean.btn-icon.kt-font-danger(v-if="is_manager", @click="removeItem(item)", title="Xoá")
+                            i.la.la-trash
     //-
     #form_modal.modal(data-backdrop='static', aria-hidden='false')
       .modal-dialog.modal-xl
@@ -219,6 +225,13 @@ block script
         },
         remove: function(){
           this.$refs.datasource.remove();
+        },
+        removeItem: function(item){
+          if (!confirm('Xoá chỉ tiêu kênh "' + (item.name || item.owner_name || ('#' + item.id)) + '"? Toàn bộ phân bổ chi tiết kèm theo sẽ bị xoá.')) return;
+          var vm = this;
+          this.$http.post('#{url("common-model-delete")}', { model: this.modelId, ids: [item.id] }).then(function(res){
+            toastr.success('Đã xoá'); vm._read();
+          }, function(res){ toastr.error((res.body && res.body.message) || 'Không xoá được'); });
         },
         edit: function(item){
           this.$http.post('#{url("common-model-read")}', {model: this.modelId, id: item.id}).then(function(res){
