@@ -80,6 +80,7 @@ class RtCustomerExt extends Model {
      * Trùng Mã KH → BỎ QUA (không ghi đè). Resolve địa chỉ → res.address (find_or_create);
      * không resolve được → vẫn tạo KH, chỉ thiếu địa chỉ hành chính (đếm unresolved_address).
      * Tạo wh.customer (code/name/SĐT/email/address_raw/meta) + rt_customer_ext (loại/trạng thái/…).
+     * KH import được gắn nhóm "DMS import" + meta.dms_import.source='dms_backup' để dễ tách báo cáo.
      */
     async import_points(arg) {
         const rows = (arg && arg.rows) || [];
@@ -91,6 +92,16 @@ class RtCustomerExt extends Model {
         for (const e of pr.rows) {
             ctx.provinces[normalizeAdmin(e.name)] = e.id;
         }
+
+        // Nhãn KH đến từ backup DMS: nhóm "DMS import" (find-or-create) — hiện ở cột Nhóm KH +
+        // lọc được trong báo cáo, KHÔNG đụng customer_type (giữ Loại KH thật).
+        const Group = this.db.getModel('sale.customer.group');
+        let dmsGroup = await Group.first([['code', '=', 'DMS_IMPORT']]);
+        if (!dmsGroup) {
+            dmsGroup = await Group.write({ code: 'DMS_IMPORT', name: 'DMS import' });
+        }
+        const dmsGroupId = dmsGroup.id;
+        const now = new Date();
 
         let created = 0;
         let skipped = 0;
@@ -118,9 +129,11 @@ class RtCustomerExt extends Model {
                     contact_number: p.contact_number || null,
                     email: p.email || null,
                     address_raw: p.line1 || null,
+                    // Đánh dấu nguồn DMS: nhóm "DMS import" + meta.dms_import (giữ Hạn mức/thanh toán).
+                    groups: [{ id: dmsGroupId }],
+                    meta: { dms_import: Object.assign({ source: 'dms_backup', imported_at: now }, (p.meta && p.meta.dms_import) || {}) },
                 };
                 if (addressId) custArgs.address = addressId;
-                if (p.meta) custArgs.meta = p.meta;
                 const cust = await Cust.write(custArgs);
 
                 await this.write({
