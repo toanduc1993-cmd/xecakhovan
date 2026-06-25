@@ -92,6 +92,28 @@ block main
                   td(v-if="is_manager")
                     button.btn.btn-sm.btn-clean.btn-icon.kt-font-danger(@click="b.form.revenue_lines.splice(li, 1)", title="Bỏ") &times;
             button.btn.btn-sm.btn-label-brand(v-if="is_manager", @click="b.form.revenue_lines.push({ key: '', target: 0 })") + Thêm loại hàng
+          //- ===== Khối Doanh số kênh (tham chiếu chỉ tiêu kênh) =====
+          div(v-if="objectOf(b) === 'channel_revenue'")
+            .kt-separator.kt-separator--border-dashed.kt-separator--space-sm
+            h6 Tham chiếu chỉ tiêu kênh
+            .row
+              .col-md-6
+                .form-group
+                  label Chỉ tiêu kênh
+                  select.form-control(v-model.number="b.form.channel.target_id", @change="onPickChannel(b)", :disabled="!is_manager")
+                    option(value="") -- chọn chỉ tiêu kênh --
+                    option(v-for="ct in channelTargets", :value="ct.id") {{ct.name}} ({{fmt(ct.amount)}})
+                  .kt-font-info(v-if="b.form.channel_amount !== '' && b.form.channel_amount != null", style="font-size:11px;") Tổng chỉ tiêu kênh: {{fmt(b.form.channel_amount)}} VNĐ
+              .col-md-3
+                .form-group
+                  label G20 (%)
+                  input.form-control(type="number", min="0", max="100", v-model.number="b.form.channel.ratio.oem", :disabled="!is_manager")
+              .col-md-3
+                .form-group
+                  label Phân phối (%)
+                  input.form-control(type="number", min="0", max="100", v-model.number="b.form.channel.ratio.khac", :disabled="!is_manager")
+            .kt-font-danger(v-if="!channelRatioOk(b)", style="font-size:11px;") Tổng 2 tỉ lệ (G20 + Phân phối) phải = 100%.
+            .kt-font-muted(style="font-size:11px;") Chỉ tiêu G20 = {{fmt((Number(b.form.channel_amount)||0) * (Number(b.form.channel.ratio.oem)||0) / 100)}} · Phân phối = {{fmt((Number(b.form.channel_amount)||0) * (Number(b.form.channel.ratio.khac)||0) / 100)}} VNĐ
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
 block script
@@ -109,7 +131,11 @@ block script
       return {
         key: 'b' + Math.random().toString(36).slice(2),
         busy: false,
-        form: Object.assign({ id: '', kpi: '', target: '', source: 'manual', note: '', combos: [], revenue_lines: [] }, form || {})
+        form: Object.assign({
+          id: '', kpi: '', target: '', source: 'manual', note: '',
+          combos: [], revenue_lines: [],
+          channel: { target_id: '', ratio: { oem: 20, khac: 80 } }, channel_amount: ''
+        }, form || {})
       };
     }
     var app = new Vue({
@@ -119,7 +145,7 @@ block script
         // không thì Vue production ném ReferenceError khi render v-if/:disabled.
         is_manager: #{is_manager ? 'true' : 'false'},
         saleman: '', period: new Date().toISOString().slice(0, 7),
-        loaded: false, blocks: [], catalog: [], comboList: [],
+        loaded: false, blocks: [], catalog: [], comboList: [], channelTargets: [],
         revenueOpts: REVENUE_OPTS
       },
       methods: {
@@ -138,13 +164,21 @@ block script
         },
         isSpecial: function(b){
           var o = this.objectOf(b);
-          return o === 'combo' || o === 'revenue_collected';
+          return o === 'combo' || o === 'revenue_collected' || o === 'channel_revenue';
         },
         specialTarget: function(b){
           var o = this.objectOf(b);
           if (o === 'combo') return b.form.combos.reduce(function(s, c){ return s + (Number(c.qty) || 0); }, 0);
           if (o === 'revenue_collected') return b.form.revenue_lines.reduce(function(s, l){ return s + (Number(l.target) || 0); }, 0);
+          if (o === 'channel_revenue') return Number(b.form.channel_amount) || 0;
           return Number(b.form.target) || 0;
+        },
+        onPickChannel: function(b){
+          var ct = this.channelTargets.find(function(x){ return x.id == b.form.channel.target_id; });
+          b.form.channel_amount = ct ? (Number(ct.amount) || 0) : '';
+        },
+        channelRatioOk: function(b){
+          return (Number(b.form.channel.ratio.oem) || 0) + (Number(b.form.channel.ratio.khac) || 0) === 100;
         },
         load: function(){
           var vm = this;
@@ -155,11 +189,14 @@ block script
             if (!res.body.ok) return toastr.error(res.body.message);
             vm.blocks = (res.body.result || []).map(function(a){
               var meta = a.meta || {};
+              var ch = meta.channel || {};
               return newBlock({
                 id: a.id, kpi: a.kpi, target: a.target,
                 source: a.source || 'manual', note: a.note || '',
                 combos: Array.isArray(meta.combos) ? meta.combos : [],
-                revenue_lines: Array.isArray(meta.revenue_lines) ? meta.revenue_lines : []
+                revenue_lines: Array.isArray(meta.revenue_lines) ? meta.revenue_lines : [],
+                channel: { target_id: ch.target_id || '', ratio: { oem: (ch.ratio && ch.ratio.oem != null) ? ch.ratio.oem : 20, khac: (ch.ratio && ch.ratio.khac != null) ? ch.ratio.khac : 80 } },
+                channel_amount: ch.target_id ? a.target : ''
               });
             });
             vm.loaded = true;
@@ -183,6 +220,11 @@ block script
             args.target = this.specialTarget(b);
           } else if (o === 'revenue_collected') {
             args.meta = { revenue_lines: b.form.revenue_lines };
+            args.target = this.specialTarget(b);
+          } else if (o === 'channel_revenue') {
+            if (!b.form.channel.target_id) { b.busy = false; return toastr.error('Chọn chỉ tiêu kênh trước khi lưu'); }
+            if (!this.channelRatioOk(b)) { b.busy = false; return toastr.error('Tổng 2 tỉ lệ G20 + Phân phối phải = 100%'); }
+            args.meta = { channel: { target_id: b.form.channel.target_id, ratio: { oem: Number(b.form.channel.ratio.oem) || 0, khac: Number(b.form.channel.ratio.khac) || 0 } } };
             args.target = this.specialTarget(b);
           } else {
             args.target = b.form.target;
@@ -213,7 +255,13 @@ block script
           this.$http.post('#{url("common-model-search")}', { model: 'product', fetchall: true, domains: [['is_combo', '=', true]] }).then(function(res){
             vm.comboList = res.body.data || [];
           });
+        },
+        loadChannelTargets: function(){
+          var vm = this;
+          this.$http.post('#{url("common-model-search")}', { model: 'kpi.channel.target', fetchall: true, domains: [] }).then(function(res){
+            vm.channelTargets = res.body.data || [];
+          });
         }
       },
-      created: function(){ this.loadCatalog(); this.loadCombos(); }
+      created: function(){ this.loadCatalog(); this.loadCombos(); this.loadChannelTargets(); }
     });

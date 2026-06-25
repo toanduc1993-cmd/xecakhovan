@@ -15,6 +15,7 @@ const SEED_DEFINITIONS = [
     { code: 'COMBO_KEY', name: 'Số lượng Combo trọng điểm', kind: 'SALESMAN', kpi_group: 'Sản phẩm', object: 'combo', agg: 'sum', unit: 'combo', source: 'auto' },
     { code: 'REVENUE_COLLECTED', name: 'Doanh số', kind: 'SALESMAN', kpi_group: 'Doanh thu', object: 'revenue_collected', agg: 'sum', unit: 'VNĐ', source: 'auto' },
     { code: 'CUST_NEW_QUALIFIED', name: 'Khách hàng mới', kind: 'SALESMAN', kpi_group: 'Khách hàng', object: 'member', agg: 'count', unit: 'khách hàng', source: 'manual' },
+    { code: 'CHANNEL_REVENUE', name: 'Doanh số kênh (giám đốc)', kind: 'SALESMAN', kpi_group: 'Doanh thu', object: 'channel_revenue', agg: 'sum', unit: 'VNĐ', source: 'auto' },
 ];
 
 /**

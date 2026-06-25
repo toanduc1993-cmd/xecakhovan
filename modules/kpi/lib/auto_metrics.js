@@ -112,10 +112,49 @@ async function REVENUE_COLLECTED(db, ctx) {
     return { value, lines };
 }
 
+/**
+ * KPI "Doanh số kênh" (gán cho giám đốc kênh) — tham chiếu 1 chỉ tiêu kênh (kpi.channel.target).
+ * Chỉ tiêu loại hàng suy theo tỉ lệ (mặc định G20 20% / Phân phối 80%) trên TỔNG chỉ tiêu kênh.
+ * Thực đạt = doanh số TOÀN KÊNH theo thực thu kế toán (vw_bt_collection_detail lọc theo owner của
+ * chỉ tiêu kênh) — KHÁC KPI cá nhân: KHÔNG lọc support/created_by.
+ * cfg = assignment.meta.channel = { target_id, ratio: { oem, khac } }.
+ */
+async function CHANNEL_REVENUE(db, ctx) {
+    const cfg = ctx.assignment && ctx.assignment.meta && ctx.assignment.meta.channel;
+    if (!cfg || !cfg.target_id) {
+        return { value: 0, lines: [] };
+    }
+    const ct = (await db.getModel('kpi.channel.target').search([['id', '=', cfg.target_id]], { fields: ['id', 'owner', 'amount'] }))[0];
+    if (!ct || !ct.owner) {
+        return { value: 0, lines: [] };
+    }
+    const total = Number(ct.amount) || 0;
+    const rOem = Number(cfg.ratio && cfg.ratio.oem) || 0;
+    const rKhac = Number(cfg.ratio && cfg.ratio.khac) || 0;
+    const r = await db.pool.query({
+        text: `SELECT COALESCE(SUM(thu_oem),0) AS oem, COALESCE(SUM(thu_khac),0) AS khac
+               FROM vw_bt_collection_detail
+               WHERE owner = $1 AND effective_date >= $2 AND effective_date <= $3`,
+        values: [ct.owner, ctx.start, ctx.end],
+    });
+    const row = r.rows[0] || {};
+    const actOem = Number(row.oem) || 0;
+    const actKhac = Number(row.khac) || 0;
+    const tgtOem = (total * rOem) / 100;
+    const tgtKhac = (total * rKhac) / 100;
+    const pct = (a, t) => (t > 0 ? Math.round((a / t) * 1000) / 10 : 0);
+    const lines = [
+        { key: 'oem', label: 'Hàng G20', target: tgtOem, actual: actOem, pct: pct(actOem, tgtOem) },
+        { key: 'khac', label: 'Hàng Phân phối', target: tgtKhac, actual: actKhac, pct: pct(actKhac, tgtKhac) },
+    ];
+    return { value: actOem + actKhac, lines };
+}
+
 const METRICS = {
     CUST_REPEAT,
     COMBO_KEY,
     REVENUE_COLLECTED,
+    CHANNEL_REVENUE,
 };
 
 /**

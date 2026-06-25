@@ -91,6 +91,42 @@ describe('auto_metrics · REVENUE_COLLECTED', () => {
     });
 });
 
+describe('auto_metrics · CHANNEL_REVENUE (tham chiếu chỉ tiêu kênh, cả kênh theo owner)', () => {
+    function channelDb(ct, rows, cap) {
+        return {
+            pool: { query: async (q) => { if (cap) cap.push(q); return { rows: rows || [{}] }; } },
+            getModel: (name) => {
+                assert.equal(name, 'kpi.channel.target');
+                return { search: async () => (ct ? [ct] : []) };
+            },
+        };
+    }
+    it('không có cfg.channel → {value:0, lines:[]}', async () => {
+        const r = await METRICS.CHANNEL_REVENUE({ getModel: () => assert.fail('không nên gọi') }, { assignment: { meta: {} }, start: START, end: END });
+        assert.deepEqual(r, { value: 0, lines: [] });
+    });
+    it('chỉ tiêu kênh không tồn tại → {value:0, lines:[]}', async () => {
+        const r = await METRICS.CHANNEL_REVENUE(channelDb(null), { assignment: { meta: { channel: { target_id: 5, ratio: { oem: 20, khac: 80 } } } }, start: START, end: END });
+        assert.deepEqual(r, { value: 0, lines: [] });
+    });
+    it('target loại hàng = amount×tỉ lệ; value = oem+khac; lọc theo owner (KHÔNG support/created_by)', async () => {
+        const cap = [];
+        const ct = { id: 5, owner: 7, amount: 1000000000 };
+        const r = await METRICS.CHANNEL_REVENUE(
+            channelDb(ct, [{ oem: 150000000, khac: 700000000 }], cap),
+            { assignment: { meta: { channel: { target_id: 5, ratio: { oem: 20, khac: 80 } } } }, start: START, end: END }
+        );
+        assert.equal(r.value, 850000000);
+        assert.deepEqual(r.lines, [
+            { key: 'oem', label: 'Hàng G20', target: 200000000, actual: 150000000, pct: 75 },
+            { key: 'khac', label: 'Hàng Phân phối', target: 800000000, actual: 700000000, pct: 87.5 },
+        ]);
+        assert.deepEqual(cap[0].values, [7, START, END]);
+        assert.match(cap[0].text, /WHERE owner = \$1/);
+        assert.doesNotMatch(cap[0].text, /support|created_by/);
+    });
+});
+
 describe('auto_metrics · REFERENCES.CUST_NEW_QUALIFIED (số tham chiếu KPI nhập tay)', () => {
     it('thiếu cả username & party_id → {value:0, label}, không truy vấn', async () => {
         const cap = [];
