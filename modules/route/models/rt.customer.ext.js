@@ -2,6 +2,7 @@ const core = require('template-core');
 const { DATATYPES, Model } = core.models;
 const auth = require('../auth');
 const { buildPointRows, splitCustomerFields, buildHistoryRows } = require('../lib/points');
+const { normalizeAdmin } = require('../lib/import_points');
 const required = true;
 
 /**
@@ -33,7 +34,110 @@ class RtCustomerExt extends Model {
             points: auth.VIEW,
             detail: auth.VIEW,
             history: auth.VIEW,
+            import_points: auth.MANAGE,
         };
+    }
+
+    /* ===================== Import backup DMS (điểm bán) ===================== */
+
+    /** Lazy-load + cache các entity con của 1 parent (kèm tên đã chuẩn hoá để so khớp). */
+    async _entity_children(ctx, parentId) {
+        if (!ctx.children[parentId]) {
+            const r = await this.pool.query('SELECT id, name FROM res_address_entity WHERE parent = $1', [parentId]);
+            ctx.children[parentId] = r.rows.map((e) => ({ id: e.id, _norm: normalizeAdmin(e.name) }));
+        }
+        return ctx.children[parentId];
+    }
+
+    /**
+     * Resolve ward_id từ tên Tỉnh/Quận/Phường (backup DMS) qua res_address_entity.
+     * Khớp theo tên đã bỏ prefix + bỏ dấu. Thử Phường thẳng dưới Tỉnh (2 cấp), nếu không
+     * có thì qua Quận/Huyện (3 cấp). Không khớp → null.
+     */
+    async _resolve_ward_id(ctx, p) {
+        const np = normalizeAdmin(p.province);
+        const nw = normalizeAdmin(p.ward);
+        if (!np || !nw) return null;
+        const provId = ctx.provinces[np];
+        if (!provId) return null;
+        const lvl2 = await this._entity_children(ctx, provId);
+        const direct = lvl2.find((e) => e._norm === nw);
+        if (direct) return direct.id;
+        const nd = normalizeAdmin(p.district);
+        if (nd) {
+            const dist = lvl2.find((e) => e._norm === nd);
+            if (dist) {
+                const lvl3 = await this._entity_children(ctx, dist.id);
+                const w = lvl3.find((e) => e._norm === nw);
+                if (w) return w.id;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * import_points({ rows }) — tạo điểm bán mới từ backup DMS (đã map qua lib/import_points).
+     * Trùng Mã KH → BỎ QUA (không ghi đè). Resolve địa chỉ → res.address (find_or_create);
+     * không resolve được → vẫn tạo KH, chỉ thiếu địa chỉ hành chính (đếm unresolved_address).
+     * Tạo wh.customer (code/name/SĐT/email/address_raw/meta) + rt_customer_ext (loại/trạng thái/…).
+     */
+    async import_points(arg) {
+        const rows = (arg && arg.rows) || [];
+        const Cust = this.db.getModel('wh.customer', this.user ? { user: this.user } : undefined);
+        const Address = this.db.getModel('res.address');
+
+        const ctx = { provinces: {}, children: {} };
+        const pr = await this.pool.query("SELECT id, name FROM res_address_entity WHERE parent IS NULL");
+        for (const e of pr.rows) {
+            ctx.provinces[normalizeAdmin(e.name)] = e.id;
+        }
+
+        let created = 0;
+        let skipped = 0;
+        let unresolved = 0;
+        const errors = [];
+        for (let i = 0; i < rows.length; i++) {
+            const p = rows[i];
+            try {
+                if (!p || !p.code) continue;
+                const exist = await Cust.first([['code', '=', p.code]]);
+                if (exist) { skipped += 1; continue; }
+
+                let addressId = null;
+                const wardId = await this._resolve_ward_id(ctx, p);
+                if (wardId) {
+                    const addr = await Address.find_or_create({ ward_id: wardId, line1: p.line1 || '' });
+                    addressId = addr.id;
+                } else {
+                    unresolved += 1;
+                }
+
+                const custArgs = {
+                    code: p.code,
+                    name: p.name || p.code,
+                    contact_number: p.contact_number || null,
+                    email: p.email || null,
+                    address_raw: p.line1 || null,
+                };
+                if (addressId) custArgs.address = addressId;
+                if (p.meta) custArgs.meta = p.meta;
+                const cust = await Cust.write(custArgs);
+
+                await this.write({
+                    customer: cust.id,
+                    customer_type: p.customer_type || null,
+                    status: p.status || 'active',
+                    delivery_address: p.delivery_address || null,
+                    area: p.area || null,
+                    contact_name: p.contact_name || null,
+                    contact_title: p.contact_title || null,
+                });
+                created += 1;
+            } catch (e) {
+                errors.push({ row: i + 2, code: p && p.code, message: e.message });
+            }
+        }
+        return { total: rows.length, created, skipped, unresolved_address: unresolved, errors };
     }
 
     /** Upsert hồ sơ ext theo customer (1-1). Dùng cho form sửa của màn điểm bán. */

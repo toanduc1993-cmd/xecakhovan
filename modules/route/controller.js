@@ -7,6 +7,7 @@ const moment = require('moment');
 const auth = require('./auth');
 const { COLUMNS, routeLineToRow, rowToRouteLine } = require('./lib/excel');
 const { visitDetailColumns } = require('./lib/reports');
+const importPoints = require('./lib/import_points');
 
 const ctrl = {};
 
@@ -71,6 +72,52 @@ ctrl.import_lines = async function (req, res, next) {
             }
         }
         res.json({ ok: true, message: `Đã nhập ${imported} dòng`, result: { imported, errors } });
+    } catch (error) {
+        res.json({ ok: false, message: error.message });
+    }
+};
+
+/** Import backup DMS (điểm bán) từ .xlsx — tạo điểm bán mới, trùng Mã KH thì bỏ qua. */
+ctrl.import_points = async function (req, res) {
+    try {
+        req.required(auth.MANAGE);
+        if (!req.file) throw new Error('Chưa chọn file Excel');
+
+        const Cell = require('aspose.cells.node');
+        const wb = new Cell.Workbook(req.file.path);
+        const cells = wb.getWorksheets().get(0).getCells();
+        const maxRow = cells.getMaxRow();
+        const maxCol = cells.getMaxColumn();
+
+        // Dòng 0 = header → map tên cột → chỉ số cột.
+        const headerIdx = {};
+        for (let c = 0; c <= maxCol; c++) {
+            const cell = cells.checkCell(0, c);
+            const h = cell.isNull() ? '' : String(cell.getValue()).trim();
+            if (h) headerIdx[h] = c;
+        }
+        for (const h of importPoints.REQUIRED_HEADERS) {
+            if (!(h in headerIdx)) throw new Error(`File không đúng định dạng backup DMS — thiếu cột "${h}"`);
+        }
+
+        const points = [];
+        for (let i = 1; i <= maxRow; i++) {
+            const rowObj = {};
+            for (const [h, c] of Object.entries(headerIdx)) {
+                const cell = cells.checkCell(i, c);
+                rowObj[h] = cell.isNull() ? '' : cell.getValue();
+            }
+            const rec = importPoints.mapRecord(rowObj);
+            if (rec) points.push(rec);
+        }
+        if (!points.length) throw new Error('Không có dòng điểm bán hợp lệ trong file');
+
+        const Ext = req.db.getModel('rt.customer.ext', { user: req.user });
+        const result = await Ext.import_points({ rows: points });
+        const msg = `Đã nhập ${result.created} điểm bán mới · bỏ qua ${result.skipped} (trùng mã)`
+            + (result.unresolved_address ? ` · ${result.unresolved_address} thiếu địa chỉ hành chính` : '')
+            + (result.errors.length ? ` · ${result.errors.length} lỗi` : '');
+        res.json({ ok: true, message: msg, result });
     } catch (error) {
         res.json({ ok: false, message: error.message });
     }
@@ -162,7 +209,7 @@ ctrl.points = async function (req, res, next) {
         req.required(auth.VIEW);
         const Setting = req.db.getModel('res.setting', { user: req.user });
         const goong_maptiles_key = (await Setting.readStr('goong.maptiles_key')) || '';
-        res.render('route:points', { goong_maptiles_key });
+        res.render('route:points', { goong_maptiles_key, is_manager: req.allowTo(auth.MANAGE) });
     } catch (error) {
         next(error);
     }

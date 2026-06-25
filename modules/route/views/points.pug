@@ -11,7 +11,10 @@ block subheader
         option(value="all") Tất cả
         option(value="assigned") Đã gán tuyến
         option(value="unassigned") Chưa gán tuyến
-      button.btn.btn-brand(@click="search") Tìm
+      button.btn.btn-brand.mr-2(@click="search") Tìm
+      if is_manager
+        button.btn.btn-label-warning.btn-bold(@click="$refs.importFile.click()", :disabled="importing") {{importing ? 'Đang import…' : 'Import'}}
+        input(ref="importFile", type="file", accept=".xlsx,.xls", style="display:none", @change="doImport")
 block main
   .row
     .col-md-12
@@ -259,7 +262,7 @@ block script
         columns: ['Mã KH','Khách hàng','Nhóm KH','Loại KH','Trạng thái','Phường/Xã','Quận/Huyện','Tỉnh/Thành phố','Địa chỉ','Địa chỉ giao hàng','Khu vực','Người liên hệ','Chức vụ','SĐT','Email','Mã tuyến','Lần thăm gần nhất','Định vị','Ngày tạo','Cập nhật','Người cập nhật'],
         detail: null, tab: 'general', editing: false, form: {},
         history: [], historyLoaded: false, historyLoading: false,
-        map: null,
+        map: null, importing: false,
       },
       computed: {
         page: function(){ return Math.floor(this.offset / this.limit) + 1; },
@@ -295,6 +298,19 @@ block script
           }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải danh sách điểm bán'); });
         },
         search: function(){ this.offset = 0; this.load(); },
+        doImport: function(e){
+          var file = e.target.files[0]; if (!file) return;
+          if (!confirm('Import điểm bán từ file backup DMS "' + file.name + '"? Điểm bán trùng Mã KH sẽ được bỏ qua.')) { e.target.value = ''; return; }
+          var vm = this; var fd = new FormData(); fd.append('file', file);
+          this.importing = true;
+          this.$http.post('#{url("rt-points-import")}', fd).then(function(res){
+            vm.importing = false;
+            if (!res.body.ok) return toastr.error(res.body.message || 'Import thất bại');
+            toastr.success(res.body.message);
+            vm.offset = 0; vm.load();
+          }, function(res){ vm.importing = false; toastr.error((res.body && res.body.message) || 'Import thất bại'); });
+          e.target.value = '';
+        },
         prev: function(){ if (this.offset > 0){ this.offset -= this.limit; this.load(); } },
         next: function(){ if (this.offset + this.limit < this.total){ this.offset += this.limit; this.load(); } },
         openDetail: function(row){
