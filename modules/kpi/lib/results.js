@@ -1,33 +1,16 @@
 /**
- * lib/results.js — Gom assignment + actual theo kỳ rồi chấm điểm (§6.5 thiết kế).
+ * lib/results.js — Gom assignment + actual theo kỳ rồi tính % đạt (sau khi rút gọn).
  * Tầng DB-aware duy nhất của phần kết quả: lắp ráp dữ liệu cho kpi_eval (thuần),
- * phục vụ màn ④ (lưới nhập + preview) và màn ⑤ (xếp hạng + scorecard + export).
+ * phục vụ màn ④ (lưới nhập + preview) và màn ⑤ (theo dõi % thực đạt).
+ *
+ * Đã bỏ: summarize/điểm tổng/xếp hạng theo điểm, điều kiện, thang xếp loại.
  */
 const kpi_eval = require('./kpi_eval');
-
-/** Đọc settings §8 từ res.setting (category 'kpi'); thiếu/hỏng → default của lib. */
-async function load_settings(db) {
-    let raw = {};
-    try {
-        raw = await db.getModel('res.setting').read_to_object('kpi');
-    } catch (e) {
-        raw = {};
-    }
-    const score_cap = parseFloat(raw['kpi.score_cap']) || kpi_eval.DEFAULT_SCORE_CAP;
-    let scale = raw['kpi.overall_grade_scale'];
-    if (typeof scale === 'string') {
-        try {
-            scale = JSON.parse(scale);
-        } catch (e) {
-            scale = null;
-        }
-    }
-    return { score_cap, overall_grade_scale: scale || kpi_eval.DEFAULT_GRADE_SCALE };
-}
+const auto_metrics = require('./auto_metrics');
 
 /**
- * Tải assignment của kỳ (kèm conditions/actual/tên hiển thị từ kpi.assignment.read),
- * gắn definition (fallback eval_method/grade_scale/unit/source) + result = evaluate().
+ * Tải assignment của kỳ (kèm actual + tên hiển thị từ kpi.assignment.read),
+ * gắn definition (cho unit) + result = evaluate() ({missing, pct}).
  */
 async function collect(db, { period, saleman }) {
     if (!period) {
@@ -52,97 +35,121 @@ async function collect(db, { period, saleman }) {
     return assignments;
 }
 
-/** Màn ⑤ mức 1 — mỗi dòng 1 NVKD, sắp theo điểm tổng giảm dần (thiếu số liệu xuống cuối). */
-async function by_saleman(db, { period }) {
-    const [assignments, settings] = await Promise.all([collect(db, { period }), load_settings(db)]);
-    const groups = {};
-    for (const a of assignments) {
-        if (!groups[a.saleman]) {
-            groups[a.saleman] = { saleman: a.saleman, saleman_name: a.saleman_name, results: [] };
-        }
-        groups[a.saleman].results.push(a.result);
-    }
-    const rows = Object.values(groups).map((g) => {
-        const s = kpi_eval.summarize(g.results, settings);
-        return {
-            saleman: g.saleman,
-            saleman_name: g.saleman_name,
-            kpi_count: s.total,
-            passed_count: s.passed_count,
-            missing: s.missing,
-            total_pct: s.total_pct,
-            grade: s.grade,
-            score: s.score,
-        };
-    });
-    rows.sort((a, b) => (b.total_pct === null ? -1 : b.total_pct) - (a.total_pct === null ? -1 : a.total_pct));
-    return { period, rows, settings };
+/** Nguồn thực đạt của một assignment (theo kỳ): assignment.source → definition.source → manual. */
+function sourceOf(a) {
+    return a.source || (a.definition && a.definition.source) || 'manual';
 }
 
-/** Màn ⑤ mức 2 — scorecard 1 NVKD: từng KPI + điều kiện ✓/✗ + tổng. */
+/** Đơn vị hiển thị của một assignment: kpi_unit (join) → definition.unit → ''. */
+function unitOf(a) {
+    return a.kpi_unit || (a.definition && a.definition.unit) || '';
+}
+
+/**
+ * Màn ⑤ — Theo dõi % thực đạt: mỗi NVKD × KPI một dòng, sắp theo tên NVKD rồi KPI.
+ * Mỗi dòng: saleman, saleman_name, kpi, kpi_name, unit, target, actual_value, pct,
+ * missing, source.
+ */
+async function by_saleman(db, { period }) {
+    const assignments = await collect(db, { period });
+    const rows = assignments.map((a) => ({
+        saleman: a.saleman,
+        saleman_name: a.saleman_name,
+        kpi: a.kpi,
+        kpi_name: a.kpi_name,
+        unit: unitOf(a),
+        target: a.target,
+        actual_value: a.actual && a.actual.value != null ? a.actual.value : null,
+        pct: a.result.missing ? null : a.result.pct,
+        missing: a.result.missing,
+        source: sourceOf(a),
+        // Breakdown theo loại hàng (KPI Doanh số auto) — null nếu KPI thường.
+        lines: (a.actual && a.actual.meta && a.actual.meta.lines) || null,
+    }));
+    rows.sort((x, y) =>
+        String(x.saleman_name || '').localeCompare(String(y.saleman_name || ''), 'vi')
+        || String(x.kpi_name || '').localeCompare(String(y.kpi_name || ''), 'vi'));
+    return { period, rows };
+}
+
+/**
+ * Màn ⑤ mức 2 — 1 NVKD xem các KPI + % đạt (không điểm tổng, không điều kiện).
+ * Mỗi item: assignment, kpi, kpi_name, unit, target, actual, pct, missing, source.
+ */
 async function scorecard(db, { period, saleman }) {
     if (!saleman) {
         throw new Error('Thiếu nhân viên (saleman)');
     }
-    const [assignments, settings] = await Promise.all([collect(db, { period, saleman }), load_settings(db)]);
-    const summary = kpi_eval.summarize(assignments.map((a) => a.result), settings);
+    const assignments = await collect(db, { period, saleman });
     const items = assignments.map((a) => ({
         assignment: a.id,
         kpi: a.kpi,
         kpi_name: a.kpi_name,
-        unit: a.kpi_unit || a.definition.unit || '',
+        unit: unitOf(a),
         target: a.target,
-        weight: a.weight,
-        logic: a.logic || 'ALL',
-        source: a.definition.source || 'manual',
         actual: a.actual,
-        result: a.result,
+        pct: a.result.missing ? null : a.result.pct,
+        missing: a.result.missing,
+        source: sourceOf(a),
     }));
     return {
         period,
         saleman,
         saleman_name: assignments.length ? assignments[0].saleman_name : '',
-        summary,
         items,
     };
 }
 
 /**
- * Màn ④ — lưới nhập thực đạt: mỗi dòng 1 assignment, metrics = mã metric duy nhất
- * từ các điều kiện compare/formula của assignment (không có → nhập value tổng).
+ * Màn ④ — lưới nhập thực đạt: mỗi dòng 1 assignment. Nguồn lấy theo kỳ (assignment.source).
  */
 async function grid(db, { period, saleman }) {
     const assignments = await collect(db, { period, saleman });
-    return assignments.map((a) => ({
-        assignment: a.id,
-        saleman: a.saleman,
-        saleman_name: a.saleman_name,
-        kpi_name: a.kpi_name,
-        unit: a.kpi_unit || a.definition.unit || '',
-        target: a.target,
-        source: a.definition.source || 'manual',
-        metrics: [...new Set((a.conditions || []).map((c) => c.metric).filter((m) => m))],
-        actual: a.actual,
-        locked: !!(a.actual && a.actual.locked),
-        result: a.result,
-    }));
+    const { start, end } = auto_metrics.period_range(period);
+    const rows = [];
+    for (const a of assignments) {
+        const row = {
+            assignment: a.id,
+            saleman: a.saleman,
+            saleman_name: a.saleman_name,
+            kpi_name: a.kpi_name,
+            unit: unitOf(a),
+            target: a.target,
+            source: sourceOf(a),
+            actual: a.actual,
+            locked: !!(a.actual && a.actual.locked),
+            result: a.result,
+            // Số tham chiếu tự động cho KPI nhập tay (chỉ hiển thị, không ghi actual).
+            reference: null,
+        };
+        if (a.definition && a.definition.code && auto_metrics.REFERENCES[a.definition.code]) {
+            try {
+                row.reference = await auto_metrics.reference(db, {
+                    definition: a.definition, assignment: a, salemanId: a.saleman, start, end,
+                });
+            } catch (e) {
+                // Thiếu bảng nguồn / lỗi truy vấn → vẫn giữ layout (nhãn) + đánh dấu chưa tính được.
+                const meta = auto_metrics.REFERENCE_META[a.definition.code] || {};
+                row.reference = Object.assign({ value: null, unavailable: true }, meta);
+            }
+        }
+        rows.push(row);
+    }
+    return rows;
 }
 
-/** Màn ④ — preview %/xếp loại cho số liệu đang gõ (chưa lưu). */
-async function preview(db, { assignment, value, value_detail }) {
+/** Màn ④ — preview % cho số liệu đang gõ (chưa lưu). */
+async function preview(db, { assignment, value }) {
     const list = await db.getModel('kpi.assignment').read([['kpi_assignment.id', '=', assignment]]);
     if (!list.length) {
         throw new Error('Phân công KPI không tồn tại');
     }
-    const a = list[0];
-    a.definition = (await db.getModel('kpi.definition').first([['id', '=', a.kpi]])) || {};
-    return kpi_eval.evaluate(a, { value, value_detail });
+    return kpi_eval.evaluate(list[0], { value });
 }
 
 /**
- * Màn ④ — Khoá/Mở khoá toàn kỳ (§6.4): upsert kpi_actual.locked cho MỌI assignment
- * của kỳ (assignment chưa có actual → tạo bản ghi chỉ có locked, vẫn tính "thiếu
- * số liệu" khi chấm). Bỏ qua bản ghi đã ở đúng trạng thái.
+ * Màn ④ — Khoá/Mở khoá toàn kỳ: upsert kpi_actual.locked cho MỌI assignment của kỳ
+ * (assignment chưa có actual → tạo bản ghi chỉ có locked). Bỏ qua bản ghi đã đúng trạng thái.
  */
 async function lock(db, { period, locked, user }) {
     const Assignment = db.getModel('kpi.assignment');
@@ -160,4 +167,59 @@ async function lock(db, { period, locked, user }) {
     return { total: assignments.length, changed };
 }
 
-module.exports = { load_settings, collect, by_saleman, scorecard, grid, preview, lock };
+/**
+ * "Tính tự động" — tính & ghi thực đạt cho các assignment source='auto' của kỳ.
+ * BỎ QUA dòng đã khoá hoặc đã bị quản lý ghi đè tay (source_type='override') — không đạp lên.
+ * Mỗi dòng tính an toàn (lỗi 1 dòng không chặn dòng khác). Ghi với system_compute:true để
+ * kpi.actual.write KHÔNG ép override/note (đây là máy tính, không phải ghi đè tay).
+ *
+ * Trả { total, computed, skipped, skipped_override }:
+ * - computed: số dòng đã tính & ghi.
+ * - skipped: loại KPI chưa có hàm tự động (compute=null) hoặc lỗi tính.
+ * - skipped_override: bỏ qua vì kỳ đã khoá hoặc đã ghi đè tay.
+ */
+async function compute_period(db, { period, saleman, user }) {
+    if (!period) {
+        throw new Error('Thiếu kỳ (period)');
+    }
+    const { start, end } = auto_metrics.period_range(period);
+    const assignments = await collect(db, { period, saleman });
+    const Actual = db.getModel('kpi.actual', user ? { user } : undefined);
+    let computed = 0;
+    let skipped = 0;
+    let skipped_override = 0;
+    for (const a of assignments) {
+        if (a.source !== 'auto') {
+            continue;
+        }
+        if (a.actual && (a.actual.locked || a.actual.source_type === 'override')) {
+            skipped_override += 1;
+            continue;
+        }
+        let val;
+        try {
+            val = await auto_metrics.compute(db, {
+                definition: a.definition, assignment: a, salemanId: a.saleman, start, end,
+            });
+        } catch (e) {
+            skipped += 1;
+            continue;
+        }
+        if (val === null) {
+            skipped += 1;
+            continue;
+        }
+        const args = { assignment: a.id, value: undefined, source_type: 'auto', computed_at: new Date() };
+        if (val && typeof val === 'object') {
+            args.value = val.value;
+            args.meta = { lines: val.lines };
+        } else {
+            args.value = val;
+        }
+        await Actual.write(args, { system_compute: true });
+        computed += 1;
+    }
+    return { total: assignments.length, computed, skipped, skipped_override };
+}
+
+module.exports = { collect, by_saleman, scorecard, grid, preview, lock, compute_period };

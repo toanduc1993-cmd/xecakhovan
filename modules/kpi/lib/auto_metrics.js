@@ -1,0 +1,219 @@
+/**
+ * lib/auto_metrics.js — Registry hàm tính thực đạt TỰ ĐỘNG cho Danh mục KPI (KPI NVKD).
+ *
+ * Mỗi loại KPI (theo kpi.definition.code) có một hàm tính số thực đạt từ dữ liệu hệ thống.
+ * Khi kpi.assignment.source='auto', lib/results.compute_period() gọi compute() rồi ghi
+ * kpi.actual (source_type='auto'). Job lập lịch định kỳ là ĐỢT SAU — vòng này chạy theo nút.
+ *
+ * - METRICS[code](db, ctx) → Number | { value, lines } (lines cho KPI nhiều loại).
+ *   ctx = { salemanId, username, party_id, assignment, start: Date, end: Date }.
+ * - compute(db, {definition, assignment, salemanId, start, end}) → số | {value,lines} | null.
+ *   null = loại KPI chưa có hàm tự động.
+ *
+ * Quy ước gắn NVKD cho một đơn — đơn thuộc NVKD nếu:
+ *   created_by = username (đơn App đi tuyến do NVKD lên) HOẶC support = party_id
+ *   (đơn admin lên thẳng hệ thống rồi gán NVKD qua cột "Phụ trách").
+ * Mọi truy vấn tham số hoá $1..$n (KHÔNG nối chuỗi).
+ */
+const moment = require('moment');
+
+/** Nhãn loại hàng cho KPI Doanh số (map nhóm hệ thống: G20=oem, Phân phối=khac). */
+const REVENUE_LABELS = { combo: 'Combo', bac_thang: 'Bậc thang', oem: 'G20', khac: 'Phân phối' };
+
+/**
+ * KPI #1 — Số lượng khách hàng mua lại.
+ * KH đã là thành viên (có đơn ĐÃ THANH TOÁN trước kỳ, toàn hệ thống, không huỷ) VÀ trong kỳ
+ * có ≥1 đơn của NVKD (created_by hoặc support), đã thanh toán (payment_status=80), không huỷ.
+ */
+async function CUST_REPEAT(db, ctx) {
+    if (!ctx.username && !ctx.party_id) {
+        return 0;
+    }
+    const r = await db.pool.query({
+        text: `SELECT COUNT(DISTINCT o.customer) AS c
+               FROM sale_order o
+               WHERE (o.created_by = $1 OR o.support = $2)
+                 AND o.payment_status = 80
+                 AND o.status <> 90
+                 AND o.created_at >= $3 AND o.created_at <= $4
+                 AND EXISTS (
+                   SELECT 1 FROM sale_order p
+                   WHERE p.customer = o.customer
+                     AND p.status <> 90
+                     AND p.payment_status = 80
+                     AND p.created_at < $3
+                 )`,
+        values: [ctx.username, ctx.party_id, ctx.start, ctx.end],
+    });
+    return parseInt(r.rows[0] && r.rows[0].c, 10) || 0;
+}
+
+/**
+ * KPI #2 — Số lượng Combo trọng điểm. Cấu hình combo ở assignment.meta.combos =
+ * [{ product, qty }]. Tổng SL các combo đã chọn bán ra trong kỳ (đơn đã thanh toán).
+ */
+async function COMBO_KEY(db, ctx) {
+    const combos = (ctx.assignment && ctx.assignment.meta && ctx.assignment.meta.combos) || [];
+    const ids = combos.map((c) => Number(c.product)).filter(Boolean);
+    if ((!ctx.username && !ctx.party_id) || !ids.length) {
+        return 0;
+    }
+    const r = await db.pool.query({
+        text: `SELECT COALESCE(SUM(l.quantity), 0) AS c
+               FROM sale_order o
+               JOIN sale_order_line l ON l.order_id = o.id
+               WHERE (o.created_by = $1 OR o.support = $2)
+                 AND o.payment_status = 80
+                 AND o.status <> 90
+                 AND o.created_at >= $3 AND o.created_at <= $4
+                 AND l.product = ANY($5::int[])`,
+        values: [ctx.username, ctx.party_id, ctx.start, ctx.end, ids],
+    });
+    return Number(r.rows[0] && r.rows[0].c) || 0;
+}
+
+/**
+ * KPI #3 — Doanh số (theo loại hàng, tính theo thực thu kế toán).
+ * Cấu hình ở assignment.meta.revenue_lines = [{ key, target }] (key ∈ combo/bac_thang/oem/khac).
+ * Nguồn: vw_bt_collection_detail (tiền THỰC THU phân bổ theo loại hàng, theo effective_date),
+ * JOIN sale_order qua sale_order_id để gắn NVKD theo created_by/support (đồng bộ KPI khác).
+ * Trả { value, lines } — value = Σ thực thu các loại đã chọn; lines = % từng loại.
+ */
+async function REVENUE_COLLECTED(db, ctx) {
+    const cfg = (ctx.assignment && ctx.assignment.meta && ctx.assignment.meta.revenue_lines) || [];
+    if ((!ctx.username && !ctx.party_id) || !cfg.length) {
+        return { value: 0, lines: [] };
+    }
+    const r = await db.pool.query({
+        text: `SELECT COALESCE(SUM(v.thu_combo),0) AS combo,
+                      COALESCE(SUM(v.thu_bac_thang),0) AS bac_thang,
+                      COALESCE(SUM(v.thu_oem),0) AS oem,
+                      COALESCE(SUM(v.thu_khac),0) AS khac
+               FROM vw_bt_collection_detail v
+               JOIN sale_order so ON so.id = v.sale_order_id
+               WHERE (so.created_by = $1 OR so.support = $2)
+                 AND v.effective_date >= $3 AND v.effective_date <= $4`,
+        values: [ctx.username, ctx.party_id, ctx.start, ctx.end],
+    });
+    const row = r.rows[0] || {};
+    let value = 0;
+    const lines = cfg.map((c) => {
+        const actual = Number(row[c.key]) || 0;
+        const target = Number(c.target) || 0;
+        value += actual;
+        return {
+            key: c.key,
+            label: REVENUE_LABELS[c.key] || c.key,
+            target,
+            actual,
+            pct: target > 0 ? Math.round((actual / target) * 1000) / 10 : 0,
+        };
+    });
+    return { value, lines };
+}
+
+const METRICS = {
+    CUST_REPEAT,
+    COMBO_KEY,
+    REVENUE_COLLECTED,
+};
+
+/**
+ * REFERENCES — "số tham chiếu tự động" cho KPI NHẬP TAY. KHÁC METRICS (ghi thẳng actual):
+ * reference CHỈ tính để HIỂN THỊ cạnh ô nhập (gợi ý/trần), KHÔNG ghi kpi.actual.
+ * REFERENCES[code](db, ctx) → { value: Number, label: String }.
+ */
+
+/**
+ * KPI "Khách hàng mới" — số THAM CHIẾU (điều kiện A, tự động): khách mới (do NVKD tạo trong kỳ)
+ * có ≥1 đơn CHỨA COMBO đã thanh toán. Số CHỐT (điều kiện B: check-in + ảnh) do người nhập tay.
+ * Lưu ý 2 id khác nhau: wh_customer.created_by_saleman = account id (salemanId);
+ * đơn combo gắn NVKD theo (sale_order.support = party_id OR created_by = username) — bắt cả
+ * đơn App (created_by) lẫn đơn back-office gán phụ trách (support), đồng bộ KPI #1/#2/#3.
+ */
+// Nhãn của số tham chiếu (tách riêng để khi query lỗi/thiếu nguồn vẫn hiện được layout).
+// label = nhãn số tự động (điều kiện A); input_label = nhãn ô nhập tay (điều kiện B).
+const REFERENCE_META = {
+    CUST_NEW_QUALIFIED: { label: 'Khách hàng mới đã mua combo và thanh toán', input_label: 'Sale đã check-in' },
+};
+
+async function CUST_NEW_QUALIFIED(db, ctx) {
+    const meta = REFERENCE_META.CUST_NEW_QUALIFIED;
+    if (!ctx.username && !ctx.party_id) {
+        return Object.assign({ value: 0 }, meta);
+    }
+    const r = await db.pool.query({
+        text: `SELECT COUNT(DISTINCT c.id) AS c
+               FROM wh_customer c
+               WHERE c.created_by_saleman = $1
+                 AND c.created_at >= $2 AND c.created_at <= $3
+                 AND EXISTS (
+                   SELECT 1 FROM sale_order o
+                   JOIN sale_order_line l ON l.order_id = o.id
+                   JOIN product p ON p.id = l.product
+                   WHERE o.customer = c.id
+                     AND (o.support = $4 OR o.created_by = $5)
+                     AND o.payment_status = 80
+                     AND o.status <> 90
+                     AND p.is_combo = true
+                 )`,
+        values: [ctx.salemanId, ctx.start, ctx.end, ctx.party_id, ctx.username],
+    });
+    return Object.assign({ value: Number(r.rows[0] && r.rows[0].c) || 0 }, meta);
+}
+
+const REFERENCES = {
+    CUST_NEW_QUALIFIED,
+};
+
+/** period 'YYYY-MM' → { start, end } (đầu/cuối tháng). */
+function period_range(period) {
+    const start = moment(period, 'YYYY-MM').startOf('month').toDate();
+    const end = moment(period, 'YYYY-MM').endOf('month').toDate();
+    return { start, end };
+}
+
+/**
+ * Tính thực đạt tự động cho 1 assignment. Trả null nếu loại KPI chưa có hàm tự động.
+ */
+async function compute(db, { definition, assignment, salemanId, start, end }) {
+    if (!definition || !definition.code || !METRICS[definition.code]) {
+        return null;
+    }
+    const acc = await db.getModel('user').first([['id', '=', salemanId]], { fields: ['id', 'username', 'party_id'] });
+    if (!acc) {
+        return 0;
+    }
+    return METRICS[definition.code](db, {
+        salemanId,
+        username: acc.username,
+        party_id: acc.party_id,
+        assignment,
+        start,
+        end,
+    });
+}
+
+/**
+ * Tính SỐ THAM CHIẾU cho 1 assignment (KPI manual). Trả null nếu loại KPI không có reference.
+ * { value, label } — chỉ để hiển thị, KHÔNG ghi kpi.actual.
+ */
+async function reference(db, { definition, assignment, salemanId, start, end }) {
+    if (!definition || !definition.code || !REFERENCES[definition.code]) {
+        return null;
+    }
+    const acc = await db.getModel('user').first([['id', '=', salemanId]], { fields: ['id', 'username', 'party_id'] });
+    if (!acc) {
+        return { value: 0, label: '' };
+    }
+    return REFERENCES[definition.code](db, {
+        salemanId,
+        username: acc.username,
+        party_id: acc.party_id,
+        assignment,
+        start,
+        end,
+    });
+}
+
+module.exports = { METRICS, compute, REFERENCES, REFERENCE_META, reference, period_range, REVENUE_LABELS };

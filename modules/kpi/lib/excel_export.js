@@ -1,20 +1,16 @@
 /**
  * lib/excel_export.js — Xuất Excel "mẫu chỉ tiêu" từ màn ③ (§6b docs/kpi-module-design.md).
  *
+ * Sau khi rút gọn KPI NVKD: mỗi loại KPI chỉ còn cột "Chỉ tiêu" (target), thêm cột
+ * "Ghi chú". Đã bỏ cột metric/điều kiện/trọng số (không còn điều kiện đạt/trọng số).
+ *
  * Tách 2 tầng để test được trên môi trường KHÔNG có aspose thật (macOS dev dùng
  * stub local, gói thật chỉ chạy Linux x64 — xem packages/aspose.cells.node):
  *   - build_layout(assignments, period): THUẦN, không DB/aspose — tính toàn bộ lưới
  *     (tiêu đề, header 2 tầng, dòng theo NVKD, dòng Tổng, khối ký).
  *   - render(Cell, layout): vẽ layout lên Workbook aspose (merge + style + '#,##0').
- *   - build_assignment_workbook(db, {period, saleman}): query như màn ③
- *     (kpi.assignment.read) → layout → render → Buffer xlsx.
- *
- * API aspose dùng ở đây đã đối chiếu packages/aspose.cells.node/types.d.ts
- * (Workbook/Cells.merge/createStyle/Style.setCustom/setBorder/save→Uint8Array).
+ *   - build_assignment_workbook(db, {period, saleman}): query như màn ③ → layout → Buffer xlsx.
  */
-const kpi_eval = require('./kpi_eval');
-
-const OP_SYMBOL = { '>=': '≥', '>': '>', '=': '=', '<=': '≤', between: 'từ–đến' };
 
 /** Nạp aspose.cells.node; trả null nếu thiếu gói hoặc đang là stub local (macOS). */
 function load_aspose() {
@@ -50,9 +46,8 @@ function num(v) {
 }
 
 /**
- * Gom loại KPI xuất hiện trong kỳ (thứ tự id tăng — ổn định giữa các lần xuất):
- * metrics = HỢP metric của các điều kiện compare, nhãn cột = label phổ biến nhất
- * của metric + (toán tử); has_other = có điều kiện không metric (compare tổng/formula).
+ * Gom loại KPI xuất hiện trong kỳ (thứ tự id tăng — ổn định giữa các lần xuất).
+ * Mỗi loại KPI = một cột "Chỉ tiêu"; nhãn nhóm = "Tên KPI (đơn vị)".
  */
 function collect_groups(assignments) {
     const byKpi = new Map();
@@ -62,68 +57,18 @@ function collect_groups(assignments) {
             byKpi.set(a.kpi, {
                 kpi: a.kpi,
                 label: unit ? `${a.kpi_name} (${unit})` : `${a.kpi_name}`,
-                metrics: [],          // [{metric, label}] theo thứ tự xuất hiện
-                label_count: {},      // metric -> {label -> {count, operator}}
-                has_other: false,
             });
         }
-        const g = byKpi.get(a.kpi);
-        for (const c of a.conditions || []) {
-            const is_metric = c.metric && (c.cond_type || 'compare') === 'compare';
-            if (!is_metric) {
-                g.has_other = true;
-                continue;
-            }
-            if (!g.metrics.find((mt) => mt.metric === c.metric)) {
-                g.metrics.push({ metric: c.metric, label: '' });
-            }
-            const counts = g.label_count[c.metric] = g.label_count[c.metric] || {};
-            const label = c.label || c.metric;
-            counts[label] = counts[label] || { count: 0, operator: c.operator };
-            counts[label].count += 1;
-        }
     }
-    const groups = [...byKpi.values()].sort((x, y) => x.kpi - y.kpi);
-    for (const g of groups) {
-        for (const mt of g.metrics) {
-            // label phổ biến nhất; hoà → label gặp trước (thứ tự chèn của object)
-            const entries = Object.entries(g.label_count[mt.metric]);
-            entries.sort((x, y) => y[1].count - x[1].count);
-            const [label, info] = entries[0];
-            mt.label = `${label} (${OP_SYMBOL[info.operator] || '≥'})`;
-        }
-        delete g.label_count;
-    }
-    return groups;
+    return [...byKpi.values()].sort((x, y) => x.kpi - y.kpi);
 }
 
-/** Một dòng NVKD: ô = target/ngưỡng; điều kiện không metric → chuỗi diễn giải. */
-function person_cells(person, has_weight) {
+/** Một dòng NVKD: ô = target của từng loại KPI; gộp Ghi chú. */
+function person_cells(person) {
     const cells = { name: person.name };
     const items = [...person.assignments].sort((x, y) => x.kpi - y.kpi);
     for (const a of items) {
         cells[`target:${a.kpi}`] = num(a.target);
-        const others = [];
-        for (const c of a.conditions || []) {
-            const type = c.cond_type || 'compare';
-            if (c.metric && type === 'compare') {
-                cells[`metric:${a.kpi}:${c.metric}`] = c.operator === 'between'
-                    ? `${kpi_eval.fmt(num(c.threshold))} – ${kpi_eval.fmt(num(c.threshold2))}`
-                    : num(c.threshold);
-            } else {
-                const label = c.label || c.metric || 'Điều kiện';
-                others.push(kpi_eval.describe(label, Object.assign({}, c, { cond_type: type }),
-                    type === 'compare' ? (a.kpi_unit || '') : ''));
-            }
-        }
-        if (others.length) {
-            cells[`other:${a.kpi}`] = others.join('\n');
-        }
-    }
-    if (has_weight) {
-        cells.weight = items.length > 1
-            ? items.map((a) => `${a.kpi_name}: ${a.weight == null ? 1 : Number(a.weight)}`).join('\n')
-            : Number(items[0].weight == null ? 1 : items[0].weight);
     }
     const notes = items.map((a) => a.note).filter((s) => s && String(s).trim());
     if (notes.length) {
@@ -135,7 +80,7 @@ function person_cells(person, has_weight) {
 /**
  * §6b — tính lưới xuất Excel (thuần). Trả về:
  * { sheet_name, title, columns[], groups[{label,from,span}], rows[{cells}],
- *   total{colId:sum}, has_weight, sign{heading, boxes[3]} }
+ *   total{colId:sum}, sign{heading, boxes[3]} }
  */
 function build_layout(assignments, period) {
     const { year, month } = parse_period(period);
@@ -149,17 +94,7 @@ function build_layout(assignments, period) {
     for (const g of groups_raw) {
         const from = columns.length;
         columns.push({ id: `target:${g.kpi}`, label: 'Chỉ tiêu', numeric: true, width: 16 });
-        for (const mt of g.metrics) {
-            columns.push({ id: `metric:${g.kpi}:${mt.metric}`, label: mt.label, numeric: true, width: 16 });
-        }
-        if (g.has_other) {
-            columns.push({ id: `other:${g.kpi}`, label: 'Điều kiện khác', width: 32 });
-        }
         groups.push({ label: g.label, from, span: columns.length - from });
-    }
-    const has_weight = assignments.some((a) => a.weight != null && Number(a.weight) !== 1);
-    if (has_weight) {
-        columns.push({ id: 'weight', label: 'Trọng số', width: 20 });
     }
     columns.push({ id: 'note', label: 'Ghi chú', width: 26 });
 
@@ -173,9 +108,9 @@ function build_layout(assignments, period) {
     }
     const people = [...bySaleman.values()]
         .sort((x, y) => String(x.name).localeCompare(String(y.name), 'vi') || x.saleman - y.saleman);
-    const rows = people.map((p, i) => ({ cells: Object.assign({ stt: i + 1 }, person_cells(p, has_weight)) }));
+    const rows = people.map((p, i) => ({ cells: Object.assign({ stt: i + 1 }, person_cells(p)) }));
 
-    // Dòng Tổng: cộng các ô SỐ của cột numeric (giá trị between dạng chuỗi bỏ qua)
+    // Dòng Tổng: cộng các ô SỐ của cột numeric
     const total = {};
     for (const col of columns) {
         if (!col.numeric) {
@@ -201,7 +136,6 @@ function build_layout(assignments, period) {
         groups,
         rows,
         total,
-        has_weight,
         sign: { heading: 'Đề xuất & phê duyệt bởi', boxes: ['Người lập', 'Quản lý duyệt', 'Phòng ban phối hợp'] },
     };
 }
@@ -251,10 +185,8 @@ function make_styles(Cell, wb) {
 }
 
 /**
- * Các builder khối — kiến trúc LẮP GHÉP KHỐI theo §6b ("Yêu cầu kiến trúc cho
- * builder"): mỗi khối nhận (ctx, startRow, layout) và TRẢ VỀ row kế tiếp, để
- * phase sau chèn khối "Phần I — chỉ tiêu khu vực/kênh" lên trên mà không sửa
- * khối cũ. ctx = { cells, st (styles), put, ncols }.
+ * Các builder khối — kiến trúc LẮP GHÉP KHỐI theo §6b: mỗi khối nhận (ctx, startRow,
+ * layout) và TRẢ VỀ row kế tiếp. ctx = { cells, st (styles), put, ncols }.
  */
 
 /** Khối tiêu đề: 1 dòng merge toàn bảng. */
@@ -265,7 +197,7 @@ function render_title(ctx, startRow, layout) {
     return startRow + 1;
 }
 
-/** Khối "Phần II — KPI từng người": header 2 tầng + mỗi NVKD 1 dòng + dòng Tổng. */
+/** Khối "KPI từng người": header 2 tầng + mỗi NVKD 1 dòng + dòng Tổng. */
 function render_assignment_table(ctx, startRow, layout) {
     const { cells, st, put } = ctx;
     const r_head1 = startRow, r_head2 = startRow + 1, r_data = startRow + 2;
@@ -287,8 +219,7 @@ function render_assignment_table(ctx, startRow, layout) {
         }
     }
 
-    // Dòng dữ liệu — cột số giữ kiểu number, format '#,##0' (cột chữ như Trọng số
-    // gộp/Ghi chú dùng style text dù giá trị đơn lẻ là number, tránh ép làm tròn)
+    // Dòng dữ liệu — cột số giữ kiểu number, format '#,##0'
     layout.rows.forEach((row, i) => {
         layout.columns.forEach((col, c) => {
             const v = row.cells[col.id];
@@ -349,9 +280,8 @@ function render(Cell, layout) {
 }
 
 /**
- * §6b — builder chính: query đúng dữ liệu màn ③ (kpi.assignment.read kèm
- * conditions + tên hiển thị, KHÔNG thêm bảng) → Buffer xlsx.
- * opts._cell: chỉ dùng cho test (tiêm fake aspose).
+ * §6b — builder chính: query đúng dữ liệu màn ③ (kpi.assignment.read kèm tên hiển
+ * thị) → Buffer xlsx. opts._cell: chỉ dùng cho test (tiêm fake aspose).
  */
 async function build_assignment_workbook(db, { period, saleman, _cell } = {}) {
     if (!period) {

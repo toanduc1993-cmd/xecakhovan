@@ -6,14 +6,15 @@ const p = require('./auth');
 const { DEFAULT_SETTINGS } = require('./lib/settings');
 
 /**
- * Seed danh mục loại KPI mẫu (§7 thiết kế) — kind SALESMAN, nguồn manual,
- * grade_scale để NULL (thang chuẩn nằm ở setting kpi.overall_grade_scale,
- * không gắn cứng vào definition). Idempotent theo `code`.
+ * Seed danh mục loại KPI mẫu (§7 thiết kế) — kind SALESMAN, nguồn mặc định manual.
+ * Sau khi rút gọn KPI NVKD: đánh giá chỉ còn % đạt (không thang xếp loại).
+ * Idempotent theo `code`.
  */
 const SEED_DEFINITIONS = [
-    { code: 'REVENUE_TOTAL', name: 'Doanh thu', kind: 'SALESMAN', kpi_group: 'Doanh thu', object: 'revenue', agg: 'sum', unit: 'VNĐ', source: 'manual', eval_method: 'BOTH' },
-    { code: 'CUST_REPEAT', name: 'Số khách hàng mua lại', kind: 'SALESMAN', kpi_group: 'Khách hàng', object: 'member', agg: 'count', unit: 'thành viên', source: 'manual', eval_method: 'BOTH' },
-    { code: 'COMBO_KEY', name: 'Số combo trọng điểm', kind: 'SALESMAN', kpi_group: 'Sản phẩm', object: 'combo', agg: 'count', unit: 'combo', source: 'manual', eval_method: 'BOTH' },
+    { code: 'CUST_REPEAT', name: 'Số lượng khách hàng mua lại', kind: 'SALESMAN', kpi_group: 'Khách hàng', object: 'member', agg: 'distinct', unit: 'khách hàng', source: 'auto' },
+    { code: 'COMBO_KEY', name: 'Số lượng Combo trọng điểm', kind: 'SALESMAN', kpi_group: 'Sản phẩm', object: 'combo', agg: 'sum', unit: 'combo', source: 'auto' },
+    { code: 'REVENUE_COLLECTED', name: 'Doanh số', kind: 'SALESMAN', kpi_group: 'Doanh thu', object: 'revenue_collected', agg: 'sum', unit: 'VNĐ', source: 'auto' },
+    { code: 'CUST_NEW_QUALIFIED', name: 'Khách hàng mới', kind: 'SALESMAN', kpi_group: 'Khách hàng', object: 'member', agg: 'count', unit: 'khách hàng', source: 'manual' },
 ];
 
 /**
@@ -25,8 +26,8 @@ const SEED_DEFINITIONS = [
  * - startpage 'kpi-catalog' (màn ① Danh mục loại KPI) đăng ký ở bước 7 —
  *   trước đó url() trả về '#' nên menu cấp app vẫn hiện mà không vỡ điều hướng.
  * - models[] được nạp bởi core/module.js. Thứ tự QUAN TRỌNG: definition trước
- *   assignment, assignment trước condition/actual — db.register khởi tạo tức
- *   thời, relationship chỉ resolve được khi model tham chiếu đã đăng ký.
+ *   assignment, assignment trước actual — db.register khởi tạo tức thời,
+ *   relationship chỉ resolve được khi model tham chiếu đã đăng ký.
  */
 const root = {
     id: 'kpi',
@@ -38,7 +39,6 @@ const root = {
     models: [
         'kpi.definition',
         'kpi.assignment',
-        'kpi.condition',
         'kpi.actual',
         // Chỉ tiêu các kênh (chủ hàng) — target trước detail (relationship resolve theo thứ tự đăng ký).
         'kpi.channel.target',
@@ -50,7 +50,7 @@ const root = {
  * §7 + §8 — seed settings (write_only: đã có thì giữ nguyên) + danh mục KPI mẫu
  * (idempotent theo code). Chạy mỗi lần boot (init) và qua `node scripts/setup.js install`.
  */
-root.install = async function (db) {
+async function seed_settings(db) {
     const Setting = db.getModel('res.setting');
     for (const s of DEFAULT_SETTINGS) {
         await Setting.write(
@@ -58,10 +58,16 @@ root.install = async function (db) {
             { write_only: true }
         );
     }
+}
+
+async function seed_definitions(db) {
     const Definition = db.getModel('kpi.definition');
     for (const d of SEED_DEFINITIONS) {
         const existing = await Definition.first([['code', '=', d.code]], { fields: ['id'] });
-        if (!existing) {
+        if (existing) {
+            // Trùng code → cập nhật loại KPI hệ thống về đúng cấu hình seed (vd source='auto').
+            await Definition.write(Object.assign({ id: existing.id }, d));
+        } else {
             try {
                 await Definition.write(Object.assign({}, d));
             } catch (e) {
@@ -73,12 +79,26 @@ root.install = async function (db) {
             }
         }
     }
+}
+
+root.install = async function (db) {
+    await seed_settings(db);
+    await seed_definitions(db);
 };
 
 root.init = function (app) {
-    root.install(app.db).catch((e) => {
-        // Không chặn app boot khi DB chưa migrate bảng kpi_* (chạy lại qua setup install).
-        app.logger.warn({ err: e.message, module: 'kpi' }, 'kpi install failed');
+    // QUAN TRỌNG: core/module.js gọi init() TRƯỚC khi register các model kpi.* của module
+    // → ở init chỉ seed được settings (res.setting là core model, đã có). Danh mục KPI seed
+    // ở hook loaded() (chạy sau khi mọi model đã register).
+    seed_settings(app.db).catch((e) => {
+        app.logger.warn({ err: e.message, module: 'kpi' }, 'kpi settings seed failed');
+    });
+};
+
+root.loaded = function (app) {
+    // loaded() chạy SAU khi tất cả model (gồm kpi.definition) đã register → seed danh mục an toàn.
+    seed_definitions(app.db).catch((e) => {
+        app.logger.warn({ err: e.message, module: 'kpi' }, 'kpi definitions seed failed');
     });
 };
 
@@ -123,9 +143,9 @@ rt.get('kpi-results', '/results', get({ file: 'results', auth: [p.VIEW] }));
 rt.get('kpi-channel-target', '/channel-target', get({ file: 'channel-target', auth: [p.VIEW] }));
 // Tiến độ thực đạt 1 chỉ tiêu kênh (drill-down theo ?id=) — nguồn mv_sale_gt_report scope owner.
 rt.get('kpi-channel-target-progress', '/channel-target/progress', get({ file: 'channel-target-progress', auth: [p.VIEW] }));
-rt.post('kpi-formula-test', '/formula/test', controller.formula_test);
 rt.post('kpi-actual-data', '/actual/data', controller.actual_data);
 rt.post('kpi-actual-preview', '/actual/preview', controller.actual_preview);
+rt.post('kpi-actual-compute', '/actual/compute', controller.actual_compute);
 rt.post('kpi-actual-lock', '/actual/lock', controller.actual_lock);
 rt.post('kpi-results-data', '/results/data', controller.results_data);
 rt.post('kpi-results-scorecard', '/results/scorecard', controller.results_scorecard);

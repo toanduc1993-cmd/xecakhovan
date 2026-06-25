@@ -12,6 +12,7 @@ block subheader
         model-search(model="user", method="suggest", v-model="saleman", label="name", placeholder="Tất cả NVKD")
       button.btn.btn-brand.mr-2(@click="load", :disabled="!period") Xem
       if is_manager
+        button.btn.btn-label-info.mr-2(@click="compute", :disabled="busy || !rows.length") ⚙ Tính tự động
         button.btn.btn-success.mr-2(@click="saveAll", :disabled="busy || !rows.length") Lưu tất cả
         button.btn.btn-label-danger(v-if="!allLocked", @click="lockPeriod(true)", :disabled="!rows.length") 🔒 Khoá kỳ
         button.btn.btn-label-warning(v-else, @click="lockPeriod(false)") Mở khoá kỳ
@@ -32,9 +33,9 @@ block main
                   th KPI
                   th(style="text-align:right;") Chỉ tiêu
                   th Nguồn
-                  th(style="min-width:280px;") Thực đạt
+                  th(style="min-width:220px;") Thực đạt
                   th Ghi chú
-                  th(style="min-width:170px;") Preview
+                  th(style="min-width:120px;") Preview
               tbody
                 tr(v-for="r in rows", :key="r.assignment")
                   td {{r.saleman_name}}
@@ -43,26 +44,50 @@ block main
                     .kt-font-muted(style="font-size:11px;") {{r.unit}}
                   td(style="text-align:right;") {{fmt(r.target)}}
                   td
-                    span.kt-badge.kt-badge--inline.kt-badge--warning(v-if="r.source === 'auto'") auto
+                    span.kt-badge.kt-badge--inline.kt-badge--warning(v-if="r.source === 'auto'") tự động
                     span.kt-badge.kt-badge--inline.kt-badge--success(v-else) nhập tay
                     .kt-font-muted(style="font-size:11px;", v-if="r.actual && r.actual.source_type === 'override'") đã ghi đè
                   td
-                    .form-inline.mb-1
-                      span.mr-1(style="font-size:11px;") Tổng:
-                      input.form-control.form-control-sm(type="number", v-model="r.form.value", :disabled="!canEdit(r)", style="width:140px;")
-                      button.btn.btn-sm.btn-label-warning.ml-1(v-if="is_manager && r.source === 'auto' && !r.override && !r.locked", @click="enableOverride(r)") Ghi đè
-                    .form-inline.mb-1(v-for="m in r.metrics", :key="m")
-                      span.mr-1(style="font-size:11px;") {{m}}:
-                      input.form-control.form-control-sm(type="number", v-model="r.form.value_detail[m]", :disabled="!canEdit(r)", style="width:140px;")
+                    //- KPI có số tham chiếu tự động (vd "Khách hàng mới"): tách rõ A (tự động) + B (nhập tay)
+                    template(v-if="r.reference")
+                      .mb-1(style="font-size:13px;")
+                        span.kt-badge.kt-badge--inline.kt-badge--warning.mr-1 tự động
+                        | {{r.reference.label}}:
+                        b.ml-1(v-if="r.reference.value !== null") {{fmt(r.reference.value)}} {{r.unit}}
+                        span.kt-font-muted.ml-1(v-else) — chưa tính được (thiếu dữ liệu nguồn)
+                      .form-inline
+                        span.mr-2(style="font-size:13px;") {{r.reference.input_label || 'Nhập tay'}}:
+                        input.form-control.form-control-sm(type="number", v-model="r.form.value", :disabled="!canEdit(r)", style="width:130px;")
+                        span.ml-1.kt-font-muted(style="font-size:11px;") {{r.unit}}
+                        span.kt-badge.kt-badge--inline.kt-badge--danger.ml-2(v-if="r.reference.value !== null && r.form.value !== '' && r.form.value != null && Number(r.form.value) > r.reference.value") vượt số tự động
+                    //- KPI thường: chỉ ô nhập (+ Ghi đè nếu nguồn auto)
+                    template(v-else)
+                      .form-inline
+                        input.form-control.form-control-sm(type="number", v-model="r.form.value", :disabled="!canEdit(r)", style="width:160px;")
+                        span.ml-1.kt-font-muted(style="font-size:11px;") {{r.unit}}
+                        button.btn.btn-sm.btn-label-warning.ml-1(v-if="is_manager && r.source === 'auto' && !r.override && !r.locked", @click="enableOverride(r)") Ghi đè
+                    //- Breakdown theo loại hàng (KPI Doanh số auto)
+                    table.table.table-sm.mt-2(v-if="r.actual && r.actual.meta && r.actual.meta.lines && r.actual.meta.lines.length", style="font-size:11px;max-width:360px;margin-bottom:0;")
+                      thead
+                        tr
+                          th Loại hàng
+                          th.text-right Chỉ tiêu
+                          th.text-right Thực thu
+                          th.text-right %
+                      tbody
+                        tr(v-for="ln in r.actual.meta.lines", :key="ln.key")
+                          td {{ln.label}}
+                          td.text-right {{fmt(ln.target)}}
+                          td.text-right {{fmt(ln.actual)}}
+                          td.text-right {{ln.pct}}%
                   td
                     input.form-control.form-control-sm(type="text", v-model="r.form.note", :disabled="!canEdit(r)",
                       :placeholder="r.source === 'auto' ? 'Bắt buộc: lý do ghi đè' : ''")
                   td
                     button.btn.btn-sm.btn-clean.btn-icon(@click="preview(r)", title="Tính thử %") ↻
-                    template(v-if="r.preview")
-                      span(v-if="r.preview.pct !== null") {{r.preview.pct}}%
-                      span.ml-1.kt-font-bold(v-if="r.preview.grade", :class="gradeClass(r.preview.grade)") {{r.preview.grade}}
-                      span.ml-1(v-if="r.preview.passed !== null", :class="r.preview.passed ? 'kt-font-success' : 'kt-font-danger'") {{r.preview.passed ? '✓ Đạt' : '✗ Không đạt'}}
+                    template(v-if="r.preview && r.preview.pct !== null")
+                      b.ml-1 {{r.preview.pct}}%
+                    span.ml-1.kt-font-muted(v-else-if="r.preview && r.preview.missing", style="font-size:11px;") chưa có số
                 tr(v-if="!rows.length && loaded")
                   td(colspan="7") Kỳ này chưa có KPI nào được gán. Sang màn "Gán KPI cho NVKD" trước.
 block css
@@ -86,12 +111,6 @@ block script
       },
       methods: {
         fmt: fmtVN,
-        gradeClass: function(g){
-          if (!g) return '';
-          if (g === 'Chưa đạt') return 'kt-font-danger';
-          if (g === 'Đạt') return 'kt-font-primary';
-          return 'kt-font-success';
-        },
         canEdit: function(r){
           if (!this.is_manager) return false;
           if (r.locked) return false;
@@ -99,17 +118,23 @@ block script
           return true;
         },
         enableOverride: function(r){ r.override = true; },
+        compute: function(){
+          var vm = this;
+          if (!confirm('Tính tự động thực đạt cho kỳ ' + this.period + '? (Bỏ qua các dòng đã khoá hoặc đã ghi đè tay)')) return;
+          this.busy = true;
+          this.$http.post('#{url("kpi-actual-compute")}', { period: this.period, saleman: this.saleman || undefined }).then(function(res){
+            vm.busy = false;
+            if (!res.body.ok) return toastr.error(res.body.message);
+            toastr.success(res.body.message); vm.load();
+          }, function(res){ vm.busy = false; toastr.error((res.body && res.body.message) || 'Lỗi tính tự động'); });
+        },
         load: function(){
           var vm = this;
           this.$http.post('#{url("kpi-actual-data")}', { period: this.period, saleman: this.saleman || undefined }).then(function(res){
             if (!res.body.ok) return toastr.error(res.body.message);
             vm.rows = (res.body.result || []).map(function(r){
-              var detail = (r.actual && r.actual.value_detail) || {};
-              var vd = {};
-              r.metrics.forEach(function(m){ vd[m] = detail[m] == null ? '' : detail[m]; });
               r.form = {
                 value: r.actual && r.actual.value != null ? r.actual.value : '',
-                value_detail: vd,
                 note: (r.actual && r.actual.note) || ''
               };
               r.override = false;
@@ -120,22 +145,15 @@ block script
           }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải dữ liệu'); });
         },
         _payload: function(r){
-          var vd = {};
-          var has = false;
-          r.metrics.forEach(function(m){
-            if (r.form.value_detail[m] !== '' && r.form.value_detail[m] != null) { vd[m] = Number(r.form.value_detail[m]); has = true; }
-          });
           return {
             assignment: r.assignment,
             value: r.form.value === '' || r.form.value == null ? null : Number(r.form.value),
-            value_detail: has ? vd : null,
             note: r.form.note || null
           };
         },
         preview: function(r){
           var vm = this;
-          var p = this._payload(r);
-          this.$http.post('#{url("kpi-actual-preview")}', p).then(function(res){
+          this.$http.post('#{url("kpi-actual-preview")}', { assignment: r.assignment, value: this._payload(r).value }).then(function(res){
             if (!res.body.ok) return toastr.error(res.body.message);
             vm.$set(r, 'preview', res.body.result);
           });
