@@ -5,56 +5,79 @@
  */
 const moment = require('moment');
 const auth = require('./auth');
-const { COLUMNS, HINT_ROW, isHintRow, toLabelRows, routeLineToRow, rowToRouteLine } = require('./lib/excel');
+const { routeLineToRow, rowToRouteLine } = require('./lib/excel');
+const lineTemplate = require('./lib/line_template');
 const { visitDetailColumns } = require('./lib/reports');
 const importPoints = require('./lib/import_points');
 
 const ctrl = {};
 
-/** T-BE-5.3 — Export điểm bán của 1 tuyến ra .xlsx (tái dùng res.printable). */
+/** T-BE-5.3 — Export điểm bán ra .xlsx có border + dòng hướng dẫn (lib/line_template). */
 ctrl.export_lines = async function (req, res, next) {
     try {
         req.required(auth.VIEW);
         const routeId = parseInt(req.query.route || (req.body && req.body.route), 10);
         const Line = req.db.getModel('rt.route.line', { user: req.user });
         const Cust = req.db.getModel('wh.customer', { user: req.user });
+        const Route = req.db.getModel('rt.route', { user: req.user });
         const domains = Number.isInteger(routeId) ? [['route', '=', routeId]] : [];
         const lines = await Line.search(domains, { orderBy: 'sequence ASC' });
         const custIds = [...new Set(lines.map((l) => l.customer))];
-        const custs = custIds.length ? await Cust.search([['id', 'IN', custIds]]) : [];
-        const byId = {};
-        for (const c of custs) byId[c.id] = c;
-        const dataRows = lines.map((l) => routeLineToRow(l, byId[l.customer] || {}));
-        // Chèn dòng HƯỚNG DẪN ngay dưới header + remap sang nhãn cột (print_table_to_res map theo tên cột).
-        const rows = toLabelRows([HINT_ROW, ...dataRows]);
-        const Print = req.db.getModel('res.printable', { user: req.user });
-        Print.print_table_to_res(
-            res,
-            { columns: COLUMNS.map((c) => c.label) },
-            rows,
-            { format: 'xlsx', filename: `route-${Number.isInteger(routeId) ? routeId : 'all'}-${moment().unix()}` }
-        );
+        const routeIds = [...new Set(lines.map((l) => l.route))];
+        const [custs, routes] = await Promise.all([
+            custIds.length ? Cust.search([['id', 'IN', custIds]]) : [],
+            routeIds.length ? Route.search([['id', 'IN', routeIds]], { fields: ['id', 'code'] }) : [],
+        ]);
+        const custById = {};
+        for (const c of custs) custById[c.id] = c;
+        const codeById = {};
+        for (const r of routes) codeById[r.id] = r.code;
+        const rows = lines.map((l) => routeLineToRow(l, custById[l.customer] || {}, codeById[l.route] || ''));
+        const buffer = lineTemplate.build_buffer(rows);
+        if (!buffer) {
+            return res.status(501).json({ ok: false, message: 'Xuất Excel cần thư viện aspose.cells.node (chỉ chạy trên server Linux).' });
+        }
+        const filename = `diem-ban-tuyen-${Number.isInteger(routeId) ? routeId : 'all'}-${moment().unix()}.xlsx`;
+        res.setHeader('Content-Type', 'application/vnd.ms-excel');
+        res.setHeader('Content-disposition', 'attachment;filename=' + filename);
+        res.end(buffer);
     } catch (error) {
         next(error);
     }
 };
 
-/** T-BE-5.3 — Import điểm bán từ .xlsx vào 1 tuyến. Resolve customer theo mã. */
+/**
+ * T-BE-5.3 — Import điểm bán từ .xlsx. Cột "Mã tuyến" cho phép up vào NHIỀU tuyến 1 lần:
+ * mỗi dòng resolve tuyến theo route_code; để trống → dùng tuyến đang chọn (req.body.route).
+ * Dòng hướng dẫn ở cuối có customer_code rỗng nên tự bị bỏ qua.
+ */
 ctrl.import_lines = async function (req, res, next) {
     try {
         req.required(auth.MANAGE);
-        const routeId = parseInt(req.body.route, 10);
-        if (!Number.isInteger(routeId)) throw new Error('Thiếu tuyến đích');
         if (!req.file) throw new Error('Chưa chọn file Excel');
+        const dRoute = parseInt(req.body.route, 10);
+        const defaultRouteId = Number.isInteger(dRoute) ? dRoute : null; // tuyến mặc định (tuỳ chọn)
 
         const Cell = require('aspose.cells.node');
         const wb = new Cell.Workbook(req.file.path);
         const cells = wb.getWorksheets().get(0).getCells();
         const maxRow = cells.getMaxRow();
-        const order = ['customer_code', 'customer_name', 'freq', 'weekdays', 'sequence'];
+        const order = ['route_code', 'customer_code', 'customer_name', 'freq', 'weekdays', 'sequence'];
 
         const Cust = req.db.getModel('wh.customer', { user: req.user });
         const Line = req.db.getModel('rt.route.line', { user: req.user });
+        const Route = req.db.getModel('rt.route', { user: req.user });
+        const routeCache = {}; // code → id (giảm query lặp)
+        const resolveRoute = async (code) => {
+            const rc = String(code || '').trim();
+            if (!rc) return defaultRouteId;
+            if (routeCache[rc] === undefined) {
+                const r = await Route.first([['code', '=', rc]]);
+                routeCache[rc] = r ? r.id : null;
+            }
+            return routeCache[rc];
+        };
+
         let imported = 0;
         const errors = [];
         for (let i = 1; i <= maxRow; i++) {
@@ -63,11 +86,17 @@ ctrl.import_lines = async function (req, res, next) {
                 const cell = cells.checkCell(i, c);
                 row[order[c]] = cell.isNull() ? '' : cell.getValue();
             }
-            if (!row.customer_code || isHintRow(row.customer_code)) continue; // bỏ qua dòng trống + dòng hướng dẫn
+            if (!row.customer_code) continue; // dòng trống / dòng hướng dẫn (customer_code rỗng) → bỏ qua
             try {
+                const rid = await resolveRoute(row.route_code);
+                if (!rid) {
+                    throw new Error(row.route_code
+                        ? `Không tìm thấy tuyến mã ${row.route_code}`
+                        : 'Dòng thiếu "Mã tuyến" và chưa chọn tuyến đích khi upload');
+                }
                 const cust = await Cust.first([['code', '=', String(row.customer_code).trim()]]);
                 if (!cust) throw new Error(`Không tìm thấy điểm bán mã ${row.customer_code}`);
-                await Line.write(rowToRouteLine(row, cust.id, routeId));
+                await Line.write(rowToRouteLine(row, cust.id, rid));
                 imported += 1;
             } catch (e) {
                 errors.push({ row: i + 1, code: row.customer_code, message: e.message });

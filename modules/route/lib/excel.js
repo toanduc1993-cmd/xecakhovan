@@ -1,46 +1,35 @@
 /**
  * Import/Export điểm bán trong tuyến qua Excel — logic mapping thuần (Contract: T-BE-5.3).
- * Phần đọc/ghi file .xlsx (aspose.cells.node) nằm ở controller; ở đây chỉ map hàng ↔ record.
+ * Tạo file .xlsx có border + dòng hướng dẫn ở cuối: xem lib/line_template.js.
+ * Cột "Mã tuyến" cho phép thêm điểm bán vào NHIỀU tuyến trong 1 lần upload.
  */
 const { isValidFreq, normalizeWeekdays } = require('./freq');
 
 const COLUMNS = [
-    { key: 'customer_code', label: 'Mã điểm bán (bắt buộc)' },
-    { key: 'customer_name', label: 'Tên điểm bán (tham khảo, không bắt buộc)' },
-    { key: 'freq', label: 'Tần suất/tháng (F1=1, F2=2, F4=4, F8=8 lần)' },
-    { key: 'weekdays', label: 'Thứ ghé (2=T2…7=T7, 8=CN; cách nhau dấu phẩy, vd 2,4; để trống = mọi ngày)' },
-    { key: 'sequence', label: 'Thứ tự ghé (số)' },
+    { key: 'route_code', label: 'Mã tuyến (để trống = tuyến đang chọn)', width: 26 },
+    { key: 'customer_code', label: 'Mã điểm bán (bắt buộc)', width: 22 },
+    { key: 'customer_name', label: 'Tên điểm bán (tham khảo)', width: 28 },
+    { key: 'freq', label: 'Tần suất/tháng (F1=1, F2=2, F4=4, F8=8)', width: 20 },
+    { key: 'weekdays', label: 'Thứ ghé (2=T2…8=CN, cách nhau dấu phẩy)', width: 24 },
+    { key: 'sequence', label: 'Thứ tự ghé (số)', width: 14 },
 ];
 
-// Dòng HƯỚNG DẪN chèn ngay dưới header khi export — mỗi ô là chú thích + ví dụ cho cột đó,
-// để người dùng đọc hiểu cần điền gì. Import sẽ BỎ QUA dòng này (customer_code bắt đầu bằng "VD:").
-const HINT_ROW = {
-    customer_code: 'VD: KH012312 — bắt buộc, là mã điểm bán đã có trong hệ thống',
-    customer_name: 'VD: Tạp hoá Minh Hiền — không bắt buộc, chỉ để dễ đọc',
-    freq: 'VD: F4 — số lần ghé/tháng: F1=1, F2=2, F4=4, F8=8 (để trống nếu không đặt)',
-    weekdays: 'VD: 2,4 — thứ ghé: 2=T2, 3=T3 … 7=T7, 8=CN; nhiều thứ cách nhau dấu phẩy; để trống = mọi ngày',
-    sequence: 'VD: 1 — thứ tự ghé trong tuyến (số nguyên)',
-};
+// Chú thích từng trường — IN Ở CUỐI bảng (dưới dữ liệu) để người dùng đọc & làm theo.
+const NOTES = [
+    'HƯỚNG DẪN ĐIỀN (xoá phần này trước khi không cần):',
+    '• Mã tuyến: mã tuyến cần thêm điểm bán. Có thể điền NHIỀU tuyến khác nhau trong cùng 1 file. Để trống = dùng tuyến đang chọn lúc upload.',
+    '• Mã điểm bán: BẮT BUỘC — mã điểm bán ĐÃ CÓ trong hệ thống (vd: KH012312).',
+    '• Tên điểm bán: không bắt buộc, chỉ để dễ đọc/đối chiếu.',
+    '• Tần suất: số lần ghé trong tháng — F1=1, F2=2, F4=4, F8=8 lần. Để trống nếu không đặt.',
+    '• Thứ ghé: 2=T2, 3=T3 … 7=T7, 8=CN; nhiều thứ cách nhau dấu phẩy (vd: 2,4). Để trống = mọi ngày.',
+    '• Thứ tự ghé: số nguyên — thứ tự ghé điểm trong tuyến.',
+];
 
-/** Dòng có phải dòng hướng dẫn/ví dụ không (để import bỏ qua, không coi là dữ liệu). */
-function isHintRow(code) {
-    const s = String(code == null ? '' : code).trim().toLowerCase();
-    return s.startsWith('vd:') || s.startsWith('ví dụ');
-}
-
-/** Map mảng hàng (keyed theo COLUMNS.key) → hàng keyed theo NHÃN (để print_table_to_res ghi đúng cột). */
-function toLabelRows(rows) {
-    return (rows || []).map((r) => {
-        const out = {};
-        for (const c of COLUMNS) out[c.label] = (r[c.key] == null ? '' : r[c.key]);
-        return out;
-    });
-}
-
-/** Record dòng tuyến (đã join customer) → 1 hàng excel. */
-function routeLineToRow(line, customer = {}) {
+/** Record dòng tuyến (đã join customer + mã tuyến) → 1 hàng excel (keyed theo COLUMNS.key). */
+function routeLineToRow(line, customer = {}, routeCode = '') {
     const wd = Array.isArray(line.weekdays) ? line.weekdays : [];
     return {
+        route_code: routeCode || '',
         customer_code: customer.code || '',
         customer_name: customer.name || '',
         freq: line.freq || '',
@@ -49,7 +38,7 @@ function routeLineToRow(line, customer = {}) {
     };
 }
 
-/** Parse ô weekdays "2,4" → [2,4] (chuẩn hoá qua normalizeWeekdays). */
+/** Parse ô weekdays "2,4" → [2,4] (chuẩn hoá qua normalizeWeekdays; nhận 2..8, 8=CN). */
 function parseWeekdaysCell(cell) {
     if (cell === null || cell === undefined || cell === '') return [];
     const parts = String(cell).split(/[,;\s]+/).filter(Boolean).map((s) => parseInt(s, 10));
@@ -57,10 +46,10 @@ function parseWeekdaysCell(cell) {
 }
 
 /**
- * 1 hàng excel + id customer đã resolve → payload rt.route.line. Ném lỗi nếu freq sai.
+ * 1 hàng excel + id customer + id route đã resolve → payload rt.route.line. Ném lỗi nếu freq sai.
  * @param {object} row { freq, weekdays, sequence }
  * @param {number} customerId id wh.customer (resolve từ customer_code ở controller)
- * @param {number} routeId
+ * @param {number} routeId    id rt.route (resolve từ route_code, hoặc tuyến đang chọn)
  */
 function rowToRouteLine(row, customerId, routeId) {
     if (row.freq && !isValidFreq(row.freq)) {
@@ -77,4 +66,4 @@ function rowToRouteLine(row, customerId, routeId) {
     };
 }
 
-module.exports = { COLUMNS, HINT_ROW, isHintRow, toLabelRows, routeLineToRow, parseWeekdaysCell, rowToRouteLine };
+module.exports = { COLUMNS, NOTES, routeLineToRow, parseWeekdaysCell, rowToRouteLine };
