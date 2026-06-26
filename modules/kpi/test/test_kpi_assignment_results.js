@@ -1,0 +1,83 @@
+const { describe, it } = require('node:test');
+const assert = require('node:assert/strict');
+
+const KpiAssignment = require('../models/kpi.assignment');
+const results = require('../lib/results');
+
+// db tối giản cho model: getModel trả stub có columns/tableName (base Model resolve quan hệ).
+function makeModel(cap) {
+    const stub = { columns: ['id'], tableName: 't', first: async () => null, search: async () => [] };
+    const logger = { warn() {}, error() {}, info() {}, debug() {} };
+    const db = { getModel: () => stub, app: { logger }, log() {} };
+    const m = new KpiAssignment(db);
+    m._write = async (args) => { if (cap) cap.w = args; return args; };
+    return m;
+}
+
+describe('kpi.assignment.write · combo 2 chế độ', () => {
+    it('per_combo: target = TỔNG số lượng từng combo', async () => {
+        const cap = {};
+        await makeModel(cap).write({ source: 'auto', meta: { combo_mode: 'per_combo', combos: [{ product: 1, qty: 3 }, { product: 2, qty: 2 }] } });
+        assert.equal(cap.w.target, 5);
+    });
+    it('total: target = combo_total (bỏ qua qty từng combo)', async () => {
+        const cap = {};
+        await makeModel(cap).write({ source: 'auto', meta: { combo_mode: 'total', combo_total: 100, combos: [{ product: 1 }, { product: 2 }] } });
+        assert.equal(cap.w.target, 100);
+        assert.equal(cap.w.meta.combo_mode, 'total');
+    });
+    it('mặc định không khai mode → per_combo', async () => {
+        const cap = {};
+        await makeModel(cap).write({ source: 'auto', meta: { combos: [{ product: 1, qty: 4 }] } });
+        assert.equal(cap.w.meta.combo_mode, 'per_combo');
+        assert.equal(cap.w.target, 4);
+    });
+    it('per_combo qty ≤ 0 → lỗi', async () => {
+        await assert.rejects(() => makeModel().write({ source: 'auto', meta: { combo_mode: 'per_combo', combos: [{ product: 1, qty: 0 }] } }), /số lượng từng combo/);
+    });
+    it('total combo_total ≤ 0 → lỗi', async () => {
+        await assert.rejects(() => makeModel().write({ source: 'auto', meta: { combo_mode: 'total', combo_total: 0, combos: [{ product: 1 }] } }), /Tổng số lượng/);
+    });
+    it('combo trùng → lỗi', async () => {
+        await assert.rejects(() => makeModel().write({ source: 'auto', meta: { combo_mode: 'total', combo_total: 10, combos: [{ product: 1 }, { product: 1 }] } }), /trùng/);
+    });
+    it('danh sách combo rỗng → lỗi', async () => {
+        await assert.rejects(() => makeModel().write({ source: 'auto', meta: { combo_mode: 'per_combo', combos: [] } }), /ít nhất 1 combo/);
+    });
+});
+
+describe('results.by_saleman · tính LIVE cho KPI auto chưa có số chốt', () => {
+    function db({ assignments, defs, rows }) {
+        return {
+            getModel: (n) => {
+                if (n === 'kpi.assignment') return { read: async () => assignments };
+                if (n === 'kpi.definition') return { search: async () => defs };
+                if (n === 'user') return { first: async () => ({ id: 7, username: 'nv1', party_id: 12 }) };
+                return { search: async () => [] };
+            },
+            pool: { query: async () => ({ rows: rows || [{}] }) },
+        };
+    }
+    it('auto + chưa có actual → actual_value LIVE + live=true + pct đúng', async () => {
+        const d = db({
+            assignments: [{ id: 1, saleman: 7, saleman_name: 'A', kpi: 10, kpi_name: 'Combo', target: 10, source: 'auto', actual: null, meta: { combos: [{ product: 101, qty: 1 }] } }],
+            defs: [{ id: 10, code: 'COMBO_KEY', source: 'auto' }],
+            rows: [{ c: 6 }],
+        });
+        const r = await results.by_saleman(d, { period: '2026-06' });
+        assert.equal(r.rows[0].actual_value, 6);
+        assert.equal(r.rows[0].live, true);
+        assert.equal(r.rows[0].missing, false);
+        assert.equal(r.rows[0].pct, 60);
+    });
+    it('đã có actual chốt → giữ nguyên, KHÔNG live', async () => {
+        const d = db({
+            assignments: [{ id: 1, saleman: 7, saleman_name: 'A', kpi: 10, kpi_name: 'Combo', target: 10, source: 'auto', actual: { value: 8 } }],
+            defs: [{ id: 10, code: 'COMBO_KEY', source: 'auto' }],
+            rows: [{ c: 6 }],
+        });
+        const r = await results.by_saleman(d, { period: '2026-06' });
+        assert.equal(r.rows[0].actual_value, 8);
+        assert.equal(r.rows[0].live, false);
+    });
+});
