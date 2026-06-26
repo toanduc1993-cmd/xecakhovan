@@ -27,7 +27,21 @@ function makeSaleman(fx = {}) {
     const ORDER_STATUS = { CONFIRMED: 2, CANCELED: 31 };
     const models = {
         'res.setting': { readInt: async (id, def) => (fx.settings && fx.settings[id] != null ? fx.settings[id] : def) },
-        'bt.saleman.route': { search: async () => fx.routeLines || [] },
+        // Nguồn tuyến: đọc thẳng rt.* (assignment hiệu lực × route × line).
+        // Mock tôn trọng filter route IN [ids] + active để mô phỏng query thật.
+        'rt.route.assignment': { search: async () => fx.assigns || [] },
+        'rt.route': {
+            search: async (dom) => {
+                const ids = ((dom || []).find((d) => d[0] === 'id' && d[1] === 'IN') || [])[2];
+                return (fx.routes || []).filter((r) => !ids || ids.includes(r.id));
+            },
+        },
+        'rt.route.line': {
+            search: async (dom) => {
+                const ids = ((dom || []).find((d) => d[0] === 'route' && d[1] === 'IN') || [])[2];
+                return (fx.lines || []).filter((l) => (!ids || ids.includes(l.route)) && l.active !== false);
+            },
+        },
         'wh.customer': {
             search: async () => fx.customers || [],
             first: async (d) => (fx.existingPhone && d[0][2] === fx.existingPhone) ? { code: 'KH0001', name: 'Trùng' } : null,
@@ -61,7 +75,12 @@ function makeSaleman(fx = {}) {
 describe('R-BE-2 · bt.saleman.today_route', () => {
     it('trả shape spec: route_name, day_of_week, customers[tier/checkin_today/order_today/sequence], total, visited', async () => {
         const m = makeSaleman({
-            routeLines: [{ customer_id: 115, sequence: 1 }, { customer_id: 116, sequence: 2 }],
+            assigns: [{ route: 10, from_date: null, to_date: null }],
+            routes: [{ id: 10, unlimited: false, visit_weekdays: [], active: true }],
+            lines: [
+                { route: 10, customer: 115, weekdays: [], sequence: 1, active: true },
+                { route: 10, customer: 116, weekdays: [], sequence: 2, active: true },
+            ],
             customers: [
                 { id: 115, name: 'Yến Linh', code: 'KH100014', address_raw: 'Hạ Hòa', contact_number: '097', address_lat: 21, address_lng: 105 },
                 { id: 116, name: 'Minh Hiền', code: 'KH100015', address_raw: 'Thanh Ba' },
@@ -83,23 +102,55 @@ describe('R-BE-2 · bt.saleman.today_route', () => {
         assert.equal(c116.checkin_today, false);
     });
     it('không có tuyến hôm nay → rỗng', async () => {
-        const m = makeSaleman({ routeLines: [] });
+        const m = makeSaleman({ assigns: [] });
         const r = await m.today_route({ date: '2026-06-01' });
         assert.deepEqual(r.customers, []);
         assert.equal(r.total, 0);
     });
+    it('chiếu ngày + khử trùng + tôn trọng from/to_date (đọc thẳng rt.*)', async () => {
+        const m = makeSaleman({
+            assigns: [
+                { route: 10, from_date: null, to_date: null },
+                { route: 11, from_date: '2026-07-01', to_date: null }, // chưa hiệu lực 2026-06-01 → bỏ
+            ],
+            routes: [
+                { id: 10, unlimited: false, visit_weekdays: [], active: true },
+                { id: 11, unlimited: false, visit_weekdays: [], active: true },
+            ],
+            lines: [
+                { route: 10, customer: 201, weekdays: [2, 4], sequence: 5, active: true }, // T2 áp dụng
+                { route: 10, customer: 202, weekdays: [3], sequence: 2, active: true },     // chỉ T3 → bỏ
+                { route: 10, customer: 201, weekdays: [2], sequence: 1, active: true },     // trùng 201 → giữ seq nhỏ (1)
+                { route: 11, customer: 999, weekdays: [], sequence: 1, active: true },      // tuyến chưa hiệu lực → bỏ
+            ],
+            customers: [{ id: 201, name: 'A', code: 'KH201' }],
+        });
+        const r = await m.today_route({ date: '2026-06-01' }); // Monday → dow 2
+        assert.deepEqual(r.customers.map((c) => c.id), [201]); // 202 (chỉ T3) + 999 (chưa hiệu lực) bị loại
+        assert.equal(r.customers[0].sequence, 1);              // khử trùng giữ sequence nhỏ nhất
+    });
 });
 
 describe('R-BE-2 · bt.saleman.routes', () => {
-    it('list theo day_of_week + customer_count', async () => {
-        const m = makeSaleman({});
-        m.db.getModel('bt.saleman.route').search = async () => [
-            { day_of_week: 2, customer_count: '32' }, { day_of_week: 3, customer_count: '27' },
-        ];
+    it('đếm KH distinct theo từng ngày từ rt.* (chỉ ngày có KH), shape id ${user}-${dow}', async () => {
+        const m = makeSaleman({
+            assigns: [{ route: 10, from_date: null, to_date: null }],
+            routes: [{ id: 10, unlimited: false, visit_weekdays: [], active: true }],
+            lines: [
+                { route: 10, customer: 1, weekdays: [2, 4], sequence: 1, active: true },
+                { route: 10, customer: 2, weekdays: [2], sequence: 2, active: true },
+                { route: 10, customer: 3, weekdays: [3], sequence: 3, active: true },
+            ],
+        });
         const r = await m.routes();
-        assert.equal(r[0].name, 'T2');
-        assert.equal(r[0].customer_count, 32);
-        assert.equal(r[1].customer_count, 27);
+        const byDay = {};
+        for (const x of r) byDay[x.day_of_week] = x;
+        assert.equal(byDay[2].customer_count, 2); // KH 1,2
+        assert.equal(byDay[2].name, 'T2');
+        assert.equal(byDay[2].id, '7-2');
+        assert.equal(byDay[3].customer_count, 1); // KH 3
+        assert.equal(byDay[4].customer_count, 1); // KH 1
+        assert.ok(!byDay[5]); // ngày không có KH → không xuất hiện
     });
 });
 

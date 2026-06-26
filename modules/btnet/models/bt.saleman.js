@@ -4,6 +4,7 @@ const utils = core.utils;
 const moment = require('moment');
 const { haversineMeters } = require('../../route/lib/geo');
 const { assertCheckinPhoto } = require('../../route/lib/checkin_photo');
+const { selectLinesForDay, countByDay } = require('../../route/lib/route_bridge');
 const { dowOf, dowLabel, classifyTier } = require('../lib/pilot');
 
 const auth = require('../auth');
@@ -326,13 +327,35 @@ class BtnetSaleman extends Model {
     /**
      * R-BE-2 (F2) — Danh sách KH cần thăm hôm nay theo tuyến. body [{date?}]
      */
+    /**
+     * Đọc thẳng rt.* — tuyến của CVKD HIỆU LỰC vào `date`:
+     * rt.route.assignment (saleman=this.user, from_date≤date≤to_date) → rt.route (unlimited/
+     * visit_weekdays/active) + rt.route.line (active). Trả { routeById, lines } cho lib chiếu ngày.
+     * Nguồn sự thật DUY NHẤT — KHÔNG còn đọc bt_saleman_route.
+     */
+    async _rt_route_context(date) {
+        const d = moment(date).startOf('day');
+        const Assign = this.db.getModel('rt.route.assignment');
+        const assigns = await Assign.search([['saleman', '=', this.user.id]], { fields: ['route', 'from_date', 'to_date'] });
+        const effective = assigns.filter((a) =>
+            (a.from_date == null || !moment(a.from_date).startOf('day').isAfter(d))
+            && (a.to_date == null || !moment(a.to_date).startOf('day').isBefore(d)));
+        const routeIds = [...new Set(effective.map((a) => a.route).filter((x) => x != null))];
+        if (!routeIds.length) return { routeById: {}, lines: [] };
+        const routes = await this.db.getModel('rt.route').search([['id', 'IN', routeIds]], { fields: ['id', 'unlimited', 'visit_weekdays', 'active'] });
+        const routeById = {};
+        for (const r of routes) routeById[r.id] = r;
+        const lines = await this.db.getModel('rt.route.line').search([['route', 'IN', routeIds], ['active', '=', true]], { fields: ['route', 'customer', 'weekdays', 'sequence', 'active'] });
+        return { routeById, lines };
+    }
+
     async today_route(arg) {
         arg = arg || {};
         const date = arg.date ? moment(arg.date) : moment();
         const dow = dowOf(date);
-        const Route = this.db.getModel('bt.saleman.route');
-        const lines = await Route.search([['saleman_id', '=', this.user.id], ['day_of_week', '=', dow]], { orderBy: 'sequence ASC' });
-        const custIds = [...new Set(lines.map((l) => l.customer_id))];
+        const { routeById, lines } = await this._rt_route_context(date);
+        const selected = selectLinesForDay(routeById, lines, dow);
+        const custIds = selected.map((s) => s.customer);
 
         const [custMap, tierMap, lastMap, orderSet, checkinSet] = await Promise.all([
             this._customers_map(custIds),
@@ -342,23 +365,23 @@ class BtnetSaleman extends Model {
             this._checkins_today_set(custIds, date),
         ]);
 
-        const customers = lines.map((l) => {
-            const c = custMap[l.customer_id] || {};
-            const last = lastMap[l.customer_id];
+        const customers = selected.map((s) => {
+            const c = custMap[s.customer] || {};
+            const last = lastMap[s.customer];
             return {
-                id: l.customer_id,
+                id: s.customer,
                 name: c.name,
                 code: c.code,
                 address_raw: c.address_raw || '',
                 contact_number: c.contact_number || null,
                 lat: (c.address_lat != null) ? c.address_lat : (c.lat != null ? c.lat : null),
                 lng: (c.address_lng != null) ? c.address_lng : (c.lng != null ? c.lng : null),
-                tier: tierMap[l.customer_id] || 'C',
+                tier: tierMap[s.customer] || 'C',
                 last_order_date: last ? last.date : null,
                 last_order_value: last ? last.value : 0,
-                checkin_today: checkinSet.has(l.customer_id),
-                order_today: orderSet.has(l.customer_id),
-                sequence: l.sequence,
+                checkin_today: checkinSet.has(s.customer),
+                order_today: orderSet.has(s.customer),
+                sequence: s.sequence,
             };
         });
 
@@ -373,19 +396,19 @@ class BtnetSaleman extends Model {
 
     /**
      * R-BE-2 (F2) — List tuyến T2–T7/CN của CVKD + số KH mỗi ngày. body [{}]
+     * Đọc thẳng rt.* (hiệu lực hôm nay), đếm KH distinct theo từng ngày 2..8. Shape giữ nguyên
+     * (id = `${user.id}-${dow}`) để App không phải đổi.
      */
     async routes() {
-        const Route = this.db.getModel('bt.saleman.route');
-        const rows = await Route.search([['saleman_id', '=', this.user.id]], {
-            fields: [{ col: 'day_of_week', as: 'day_of_week' }, { col: 'id', func: 'COUNT', as: 'customer_count' }],
-            groupby: 'day_of_week', orderBy: 'day_of_week ASC',
-        });
-        return rows.map((r) => ({
-            id: `${this.user.id}-${r.day_of_week}`,
-            name: dowLabel(r.day_of_week),
-            day_of_week: r.day_of_week,
-            customer_count: parseInt(r.customer_count) || 0,
-        }));
+        const { routeById, lines } = await this._rt_route_context(moment());
+        const counts = countByDay(routeById, lines);
+        return Object.keys(counts).map(Number).filter((dow) => counts[dow] > 0).sort((a, b) => a - b)
+            .map((dow) => ({
+                id: `${this.user.id}-${dow}`,
+                name: dowLabel(dow),
+                day_of_week: dow,
+                customer_count: counts[dow],
+            }));
     }
 
     /**
