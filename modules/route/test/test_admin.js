@@ -16,11 +16,12 @@ function baseDb(models = {}, logSink) {
 }
 
 describe('E-BE-5 · lib/excel', () => {
-    it('COLUMNS đủ 5 cột', () => {
-        assert.deepEqual(COLUMNS.map((c) => c.key), ['customer_code', 'customer_name', 'freq', 'weekdays', 'sequence']);
+    it('COLUMNS đủ 6 cột (có Mã tuyến đầu tiên)', () => {
+        assert.deepEqual(COLUMNS.map((c) => c.key), ['route_code', 'customer_code', 'customer_name', 'freq', 'weekdays', 'sequence']);
     });
-    it('routeLineToRow ghép code/name + weekdays nối chuỗi', () => {
-        const row = routeLineToRow({ freq: 'F4', weekdays: [2, 4], sequence: 1 }, { code: 'KH1', name: 'A' });
+    it('routeLineToRow ghép code/name + mã tuyến + weekdays nối chuỗi', () => {
+        const row = routeLineToRow({ freq: 'F4', weekdays: [2, 4], sequence: 1 }, { code: 'KH1', name: 'A' }, 'TUYEN01');
+        assert.equal(row.route_code, 'TUYEN01');
         assert.equal(row.customer_code, 'KH1');
         assert.equal(row.weekdays, '2,4');
     });

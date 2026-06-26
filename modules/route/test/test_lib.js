@@ -48,9 +48,10 @@ describe('E-BE-2 · lib/freq', () => {
         for (const f of ['F1', 'F2', 'F4', 'F8']) assert.ok(isValidFreq(f));
         for (const f of ['F3', 'f1', '', null, 'X']) assert.equal(isValidFreq(f), false);
     });
-    it('normalizeWeekdays loại trùng, sắp xếp, chặn ngoài 0..7', () => {
+    it('normalizeWeekdays loại trùng, sắp xếp, chặn ngoài 0..8; CHẤP NHẬN 8=CN', () => {
         assert.deepEqual(normalizeWeekdays([4, 2, 2, 4]), [2, 4]);
-        assert.deepEqual(normalizeWeekdays([8, 9, -1, 3]), [3]);
+        assert.deepEqual(normalizeWeekdays([8, 9, -1, 3]), [3, 8]); // 8=CN giữ lại; 9/-1 loại
+        assert.deepEqual(normalizeWeekdays([2, 4, 8]), [2, 4, 8]);  // T2,T4,CN
         assert.deepEqual(normalizeWeekdays('x'), []);
     });
     it('weekday 0 = không giới hạn → [0]', () => {
@@ -206,5 +207,83 @@ describe('Bridge (b) · lib/route_bridge', () => {
         assert.deepEqual(normalizeVisitWeekdays(null), []);
         assert.deepEqual(normalizeVisitWeekdays([1, 9, 8, 5]), [5, 8]); // loại 1 và 9
         assert.deepEqual(normalizeVisitWeekdays(['3', '5']), [3, 5]);   // ép số
+    });
+});
+
+describe('Mẫu import điểm bán · lib/excel', () => {
+    const ex = require('../lib/excel');
+    it('parseWeekdaysCell nhận CN(8) + bỏ trống/ngoài khoảng', () => {
+        assert.deepEqual(ex.parseWeekdaysCell('2,4'), [2, 4]);
+        assert.deepEqual(ex.parseWeekdaysCell('2,4,8'), [2, 4, 8]); // CN không còn bị rớt
+        assert.deepEqual(ex.parseWeekdaysCell('8'), [8]);
+        assert.deepEqual(ex.parseWeekdaysCell('0'), [0]);            // không giới hạn
+        assert.deepEqual(ex.parseWeekdaysCell(''), []);
+    });
+    it('cột đầu là Mã tuyến (route_code) — để up nhiều tuyến', () => {
+        assert.equal(ex.COLUMNS[0].key, 'route_code');
+        assert.match(ex.COLUMNS[0].label, /tuyến/i);
+    });
+    it('routeLineToRow gắn route_code + weekdays nối dấu phẩy', () => {
+        const r = ex.routeLineToRow({ freq: 'F4', weekdays: [2, 4], sequence: 3 }, { code: 'KH1', name: 'A' }, 'TUYEN01');
+        assert.equal(r.route_code, 'TUYEN01');
+        assert.equal(r.customer_code, 'KH1');
+        assert.equal(r.weekdays, '2,4');
+        assert.equal(r.sequence, 3);
+    });
+    it('NOTES có chú thích cho từng trường (in ở cuối bảng)', () => {
+        assert.ok(ex.NOTES.length >= 6);
+        assert.ok(ex.NOTES.join(' ').includes('Mã tuyến'));
+        assert.ok(ex.NOTES.join(' ').includes('F1=1'));
+        assert.ok(ex.NOTES.join(' ').includes('8=CN'));
+    });
+});
+
+describe('Mẫu import điểm bán · lib/line_template (border + hướng dẫn cuối bảng)', () => {
+    const tpl = require('../lib/line_template');
+    const { COLUMNS, NOTES } = require('../lib/excel');
+    // Fake aspose: ghi lại value + có gọi setBorder không, theo từng ô (r,c).
+    function fakeCell() {
+        const grid = new Map();
+        const merges = [];
+        const k = (r, c) => `${r},${c}`;
+        const mkStyle = () => ({ _border: false,
+            getFont: () => ({ setIsBold() {}, setSize() {}, setColor() {} }),
+            setHorizontalAlignment() {}, setVerticalAlignment() {}, setIsTextWrapped() {},
+            setBorder() { this._border = true; }, setForegroundColor() {}, setPattern() {} });
+        const cells = {
+            get(r, c) { const s = grid.get(k(r, c)) || {}; grid.set(k(r, c), s); return { putValue(v) { s.value = v; }, setStyle(st) { s.style = st; } }; },
+            setColumnWidth() {}, setRowHeight() {}, merge(r, c, nr, nc) { merges.push([r, c, nr, nc]); },
+        };
+        const ws = { setName() {}, getCells: () => cells };
+        const Cell = {
+            Workbook: class { getWorksheets() { return { get: () => ws }; } createStyle() { return mkStyle(); } save() { return Buffer.from('xlsx'); } },
+            TextAlignmentType: { Center: 1 },
+            BorderType: { TopBorder: 1, BottomBorder: 2, LeftBorder: 3, RightBorder: 4 },
+            CellBorderType: { Thin: 1 }, Color: { Black: 0, Gray: 1, fromArgb: () => 2 },
+            BackgroundType: { Solid: 1 }, SaveFormat: { Xlsx: 1 },
+        };
+        return { Cell, grid, merges, k };
+    }
+    it('render: header có đủ nhãn cột (gồm Mã tuyến) + có border', () => {
+        const fk = fakeCell();
+        tpl.render(fk.Cell, [{ route_code: 'T1', customer_code: 'KH1', customer_name: 'A', freq: 'F4', weekdays: '2,4', sequence: 1 }]);
+        COLUMNS.forEach((c, j) => assert.equal(fk.grid.get(fk.k(0, j)).value, c.label));
+        assert.equal(fk.grid.get(fk.k(0, 0)).style._border, true); // header có border
+        // dữ liệu ở dòng 1
+        assert.equal(fk.grid.get(fk.k(1, 0)).value, 'T1');
+        assert.equal(fk.grid.get(fk.k(1, 1)).value, 'KH1');
+    });
+    it('render: khối HƯỚNG DẪN in Ở CUỐI (sau dữ liệu + 1 dòng trống)', () => {
+        const fk = fakeCell();
+        const rows = [{ customer_code: 'KH1' }, { customer_code: 'KH2' }];
+        tpl.render(fk.Cell, rows);
+        const noteStart = rows.length + 2; // 2 data + 1 gap
+        assert.equal(fk.grid.get(fk.k(noteStart, 0)).value, NOTES[0]);
+        assert.equal(fk.grid.get(fk.k(noteStart + 1, 0)).value, NOTES[1]);
+    });
+    it('build_buffer: không có aspose (macOS) → null; có _cell tiêm → Buffer', () => {
+        assert.equal(tpl.build_buffer([]), null);
+        const fk = fakeCell();
+        assert.ok(Buffer.isBuffer(tpl.build_buffer([{ customer_code: 'KH1' }], { _cell: fk.Cell })));
     });
 });

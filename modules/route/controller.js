@@ -5,54 +5,79 @@
  */
 const moment = require('moment');
 const auth = require('./auth');
-const { COLUMNS, routeLineToRow, rowToRouteLine } = require('./lib/excel');
+const { routeLineToRow, rowToRouteLine } = require('./lib/excel');
+const lineTemplate = require('./lib/line_template');
 const { visitDetailColumns } = require('./lib/reports');
 const importPoints = require('./lib/import_points');
 
 const ctrl = {};
 
-/** T-BE-5.3 — Export điểm bán của 1 tuyến ra .xlsx (tái dùng res.printable). */
+/** T-BE-5.3 — Export điểm bán ra .xlsx có border + dòng hướng dẫn (lib/line_template). */
 ctrl.export_lines = async function (req, res, next) {
     try {
         req.required(auth.VIEW);
         const routeId = parseInt(req.query.route || (req.body && req.body.route), 10);
         const Line = req.db.getModel('rt.route.line', { user: req.user });
         const Cust = req.db.getModel('wh.customer', { user: req.user });
+        const Route = req.db.getModel('rt.route', { user: req.user });
         const domains = Number.isInteger(routeId) ? [['route', '=', routeId]] : [];
         const lines = await Line.search(domains, { orderBy: 'sequence ASC' });
         const custIds = [...new Set(lines.map((l) => l.customer))];
-        const custs = custIds.length ? await Cust.search([['id', 'IN', custIds]]) : [];
-        const byId = {};
-        for (const c of custs) byId[c.id] = c;
-        const rows = lines.map((l) => routeLineToRow(l, byId[l.customer] || {}));
-        const Print = req.db.getModel('res.printable', { user: req.user });
-        Print.print_table_to_res(
-            res,
-            { columns: COLUMNS.map((c) => c.key) },
-            rows,
-            { format: 'xlsx', filename: `route-${Number.isInteger(routeId) ? routeId : 'all'}-${moment().unix()}` }
-        );
+        const routeIds = [...new Set(lines.map((l) => l.route))];
+        const [custs, routes] = await Promise.all([
+            custIds.length ? Cust.search([['id', 'IN', custIds]]) : [],
+            routeIds.length ? Route.search([['id', 'IN', routeIds]], { fields: ['id', 'code'] }) : [],
+        ]);
+        const custById = {};
+        for (const c of custs) custById[c.id] = c;
+        const codeById = {};
+        for (const r of routes) codeById[r.id] = r.code;
+        const rows = lines.map((l) => routeLineToRow(l, custById[l.customer] || {}, codeById[l.route] || ''));
+        const buffer = lineTemplate.build_buffer(rows);
+        if (!buffer) {
+            return res.status(501).json({ ok: false, message: 'Xuất Excel cần thư viện aspose.cells.node (chỉ chạy trên server Linux).' });
+        }
+        const filename = `diem-ban-tuyen-${Number.isInteger(routeId) ? routeId : 'all'}-${moment().unix()}.xlsx`;
+        res.setHeader('Content-Type', 'application/vnd.ms-excel');
+        res.setHeader('Content-disposition', 'attachment;filename=' + filename);
+        res.end(buffer);
     } catch (error) {
         next(error);
     }
 };
 
-/** T-BE-5.3 — Import điểm bán từ .xlsx vào 1 tuyến. Resolve customer theo mã. */
+/**
+ * T-BE-5.3 — Import điểm bán từ .xlsx. Cột "Mã tuyến" cho phép up vào NHIỀU tuyến 1 lần:
+ * mỗi dòng resolve tuyến theo route_code; để trống → dùng tuyến đang chọn (req.body.route).
+ * Dòng hướng dẫn ở cuối có customer_code rỗng nên tự bị bỏ qua.
+ */
 ctrl.import_lines = async function (req, res, next) {
     try {
         req.required(auth.MANAGE);
-        const routeId = parseInt(req.body.route, 10);
-        if (!Number.isInteger(routeId)) throw new Error('Thiếu tuyến đích');
         if (!req.file) throw new Error('Chưa chọn file Excel');
+        const dRoute = parseInt(req.body.route, 10);
+        const defaultRouteId = Number.isInteger(dRoute) ? dRoute : null; // tuyến mặc định (tuỳ chọn)
 
         const Cell = require('aspose.cells.node');
         const wb = new Cell.Workbook(req.file.path);
         const cells = wb.getWorksheets().get(0).getCells();
         const maxRow = cells.getMaxRow();
-        const order = ['customer_code', 'customer_name', 'freq', 'weekdays', 'sequence'];
+        const order = ['route_code', 'customer_code', 'customer_name', 'freq', 'weekdays', 'sequence'];
 
         const Cust = req.db.getModel('wh.customer', { user: req.user });
         const Line = req.db.getModel('rt.route.line', { user: req.user });
+        const Route = req.db.getModel('rt.route', { user: req.user });
+        const routeCache = {}; // code → id (giảm query lặp)
+        const resolveRoute = async (code) => {
+            const rc = String(code || '').trim();
+            if (!rc) return defaultRouteId;
+            if (routeCache[rc] === undefined) {
+                const r = await Route.first([['code', '=', rc]]);
+                routeCache[rc] = r ? r.id : null;
+            }
+            return routeCache[rc];
+        };
+
         let imported = 0;
         const errors = [];
         for (let i = 1; i <= maxRow; i++) {
@@ -61,11 +86,17 @@ ctrl.import_lines = async function (req, res, next) {
                 const cell = cells.checkCell(i, c);
                 row[order[c]] = cell.isNull() ? '' : cell.getValue();
             }
-            if (!row.customer_code) continue;
+            if (!row.customer_code) continue; // dòng trống / dòng hướng dẫn (customer_code rỗng) → bỏ qua
             try {
+                const rid = await resolveRoute(row.route_code);
+                if (!rid) {
+                    throw new Error(row.route_code
+                        ? `Không tìm thấy tuyến mã ${row.route_code}`
+                        : 'Dòng thiếu "Mã tuyến" và chưa chọn tuyến đích khi upload');
+                }
                 const cust = await Cust.first([['code', '=', String(row.customer_code).trim()]]);
                 if (!cust) throw new Error(`Không tìm thấy điểm bán mã ${row.customer_code}`);
-                await Line.write(rowToRouteLine(row, cust.id, routeId));
+                await Line.write(rowToRouteLine(row, cust.id, rid));
                 imported += 1;
             } catch (e) {
                 errors.push({ row: i + 1, code: row.customer_code, message: e.message });
@@ -384,6 +415,57 @@ ctrl.display_photos_save = async function (req, res, next) {
             category: 'route', module: 'route', datatype: 'json', name: 'Loại ảnh trưng bày cần chụp',
         });
         res.redirect(req.baseUrl + '/settings/display-photos?saved=1');
+    } catch (error) {
+        next(error);
+    }
+};
+
+/**
+ * Màn admin "Phân khúc KH" — gom nhóm thực (sale_customer_group) vào 4 rổ N1–N4 cho App Đi tuyến.
+ * Lưu res.setting 'bt.saleman.segments'; bt.saleman.customer_groups/customers đọc. "Khác" tự suy.
+ */
+ctrl.customer_segments = async function (req, res, next) {
+    try {
+        req.required(auth.MANAGE);
+        const { BUCKET_KEYS, parseSegments } = require('../btnet/lib/segments');
+        const Setting = req.db.getModel('res.setting', { user: req.user });
+        const cfg = parseSegments(await Setting.readStr('bt.saleman.segments'));
+        const Group = req.db.getModel('sale.customer.group', { user: req.user });
+        const groups = await Group.search([], { fields: ['id', 'code', 'name'], orderBy: 'code ASC', limit: 100000 });
+        // map mã nhóm → rổ đã gán (ref cấu hình có thể là mã HOẶC id) để view tích sẵn radio.
+        const codeBucket = {};
+        for (const k of BUCKET_KEYS) {
+            const refset = new Set((cfg[k] || []).map(String));
+            for (const g of groups) {
+                if (refset.has(String(g.code)) || refset.has(String(g.id))) codeBucket[g.code] = k;
+            }
+        }
+        res.render('route:customer-segments', {
+            buckets: BUCKET_KEYS, groups, codeBucket,
+            saved: req.query.saved === '1', prefix: req.baseUrl,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+ctrl.customer_segments_save = async function (req, res, next) {
+    try {
+        req.required(auth.MANAGE);
+        const { BUCKET_KEYS } = require('../btnet/lib/segments');
+        let data = {};
+        try { data = JSON.parse(req.body.segments_json || '{}'); } catch (e) { throw new Error('Dữ liệu không hợp lệ'); }
+        const out = {};
+        for (const k of BUCKET_KEYS) {
+            const arr = Array.isArray(data[k]) ? data[k] : [];
+            out[k] = [...new Set(arr.map((s) => String(s).trim()).filter(Boolean))];
+        }
+        const Setting = req.db.getModel('res.setting', { user: req.user });
+        await Setting.write({
+            id: 'bt.saleman.segments', _value: JSON.stringify(out),
+            category: 'btnet', module: 'btnet', datatype: 'json', name: 'Phân khúc KH (N1–N4) cho App Đi tuyến',
+        });
+        res.redirect(req.baseUrl + '/settings/customer-segments?saved=1');
     } catch (error) {
         next(error);
     }

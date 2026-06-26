@@ -5,8 +5,9 @@
  * ⚠️ KHÔNG chạy --apply khi chưa có xác nhận Tech Lead + nguồn DMS thật.
  *
  * Bước:
- *  - Import route assignments → bt_saleman_route (idempotent theo unique
- *    saleman_id+customer_id+day_of_week). Đối soát kỳ vọng (mặc định 1743).
+ *  - Import route assignments → rt.* (rt_route + rt_route_assignment + rt_route_line)
+ *    qua seeder dùng chung route_seed (idempotent). Đối soát kỳ vọng (mặc định 1743 dòng phẳng).
+ *    rt.* là NGUỒN SỰ THẬT (App today_route/routes đọc thẳng) — KHÔNG ghi bt_saleman_route nữa.
  * Lưu ý: nhóm thành viên quản lý ở sale_customer_group(.member) — KHÔNG còn cột
  * wh_customer.nhom_member (realign TechLead) nên bỏ bước sync nhóm cũ.
  *
@@ -16,6 +17,7 @@
  * Chạy: node scripts/run.js btnet/import-dms [--apply] [--expect=1743]
  */
 const yargs = require('yargs');
+const { seedRtFromFlat } = require('../../route/lib/route_seed');
 
 /**
  * Nạp route assignments từ nguồn DMS. CHƯA cấu hình → ném lỗi rõ ràng.
@@ -34,27 +36,14 @@ async function loadDmsRouteAssignments(db) {
 }
 
 async function migrate(db, { apply, expect }) {
-    const report = { mode: apply ? 'APPLY' : 'DRY-RUN', routes_upserted: 0, expected: expect, discrepancies: [] };
-
-    // ---- Import route assignments ----
+    // ---- Import route assignments → rt.* (seeder dùng chung, idempotent) ----
     const assignments = await loadDmsRouteAssignments(db);
-    const Route = db.getModel('bt.saleman.route');
-    for (const a of assignments) {
-        if (apply) {
-            // idempotent: bỏ qua nếu đã có (unique saleman+customer+day)
-            const existed = await Route.first([
-                ['saleman_id', '=', a.saleman_id], ['customer_id', '=', a.customer_id], ['day_of_week', '=', a.day_of_week],
-            ]);
-            if (!existed) {
-                await Route.write({ saleman_id: a.saleman_id, customer_id: a.customer_id, day_of_week: a.day_of_week, sequence: a.sequence, external_id: a.external_id });
-            }
-        }
-        report.routes_upserted += 1;
-    }
-
-    // ---- Đối soát ----
-    if (report.routes_upserted !== expect) {
-        report.discrepancies.push(`Route assignments = ${report.routes_upserted}, kỳ vọng ${expect}`);
+    const report = await seedRtFromFlat(db, assignments, { apply, prefix: 'SM-', namePrefix: 'Tuyến CVKD' });
+    report.expected = expect;
+    report.discrepancies = [];
+    // ---- Đối soát: số DÒNG phẳng từ DMS so kỳ vọng ----
+    if (report.rows_in !== expect) {
+        report.discrepancies.push(`DMS dòng phẳng = ${report.rows_in}, kỳ vọng ${expect}`);
     }
     return report;
 }

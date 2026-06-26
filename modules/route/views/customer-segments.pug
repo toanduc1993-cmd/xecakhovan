@@ -1,0 +1,66 @@
+extends /layout
+block vars
+  - var title = "Phân khúc khách hàng (N1–N4)"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      h3.kt-subheader__title #{title}
+block main
+  .row
+    .col-md-12
+      if saved
+        .alert.alert-success(role="alert")
+          .alert-text Đã lưu cấu hình phân khúc khách hàng.
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Gom nhóm khách hàng thực vào 4 phân khúc N1–N4
+        form(method="post" action=`${prefix}/settings/customer-segments` onsubmit="return collectSegments()")
+          .kt-portlet__body
+            p.text-muted
+              | App Đi tuyến chỉ hiển thị 5 chip lọc: <b>N1, N2, N3, N4</b> và <b>Khác</b>.
+              | Mỗi nhóm khách hàng thực dưới đây gán vào 1 phân khúc; nhóm KHÔNG gán vào N1–N4 sẽ thuộc <b>Khác</b>.
+            .form-group
+              input.form-control#seg-search(type="text" placeholder="Tìm theo mã hoặc tên nhóm..." onkeyup="filterSeg(this.value)" style="max-width:360px;")
+            .table-responsive(style="max-height:60vh; overflow:auto;")
+              table.table.table-bordered.table-hover#seg-tbl
+                thead.thead-light(style="position:sticky; top:0; background:#fff; z-index:1;")
+                  tr
+                    th(style="min-width:160px;") Mã nhóm
+                    th Tên nhóm
+                    th.text-center(style="width:60px;") N1
+                    th.text-center(style="width:60px;") N2
+                    th.text-center(style="width:60px;") N3
+                    th.text-center(style="width:60px;") N4
+                    th.text-center(style="width:70px;") Khác
+                tbody
+                  each g in groups
+                    tr(data-code=g.code data-search=`${(g.code||'').toLowerCase()} ${(g.name||'').toLowerCase()}`)
+                      td: code #{g.code}
+                      td #{g.name}
+                      each b in buckets
+                        td.text-center: input(type="radio" name=`seg_${g.id}` value=b checked=(codeBucket[g.code] === b))
+                      td.text-center: input(type="radio" name=`seg_${g.id}` value="" checked=!codeBucket[g.code])
+          .kt-portlet__foot
+            input(type="hidden" name="segments_json" id="seg-json")
+            button.btn.btn-primary(type="submit") Lưu cấu hình
+            span.text-muted.ml-3 Tổng số nhóm: #{groups.length}
+  script.
+    function collectSegments() {
+      var out = { N1: [], N2: [], N3: [], N4: [] };
+      document.querySelectorAll('#seg-tbl tbody tr').forEach(function (tr) {
+        var code = tr.getAttribute('data-code');
+        var checked = tr.querySelector('input[type=radio]:checked');
+        var b = checked ? checked.value : '';
+        if (b && out[b]) out[b].push(code);
+      });
+      document.getElementById('seg-json').value = JSON.stringify(out);
+      return true;
+    }
+    function filterSeg(q) {
+      q = (q || '').toLowerCase().trim();
+      document.querySelectorAll('#seg-tbl tbody tr').forEach(function (tr) {
+        var t = tr.getAttribute('data-search') || '';
+        tr.style.display = (!q || t.indexOf(q) >= 0) ? '' : 'none';
+      });
+    }
