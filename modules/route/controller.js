@@ -5,7 +5,7 @@
  */
 const moment = require('moment');
 const auth = require('./auth');
-const { COLUMNS, routeLineToRow, rowToRouteLine } = require('./lib/excel');
+const { COLUMNS, HINT_ROW, isHintRow, toLabelRows, routeLineToRow, rowToRouteLine } = require('./lib/excel');
 const { visitDetailColumns } = require('./lib/reports');
 const importPoints = require('./lib/import_points');
 
@@ -24,11 +24,13 @@ ctrl.export_lines = async function (req, res, next) {
         const custs = custIds.length ? await Cust.search([['id', 'IN', custIds]]) : [];
         const byId = {};
         for (const c of custs) byId[c.id] = c;
-        const rows = lines.map((l) => routeLineToRow(l, byId[l.customer] || {}));
+        const dataRows = lines.map((l) => routeLineToRow(l, byId[l.customer] || {}));
+        // Chèn dòng HƯỚNG DẪN ngay dưới header + remap sang nhãn cột (print_table_to_res map theo tên cột).
+        const rows = toLabelRows([HINT_ROW, ...dataRows]);
         const Print = req.db.getModel('res.printable', { user: req.user });
         Print.print_table_to_res(
             res,
-            { columns: COLUMNS.map((c) => c.key) },
+            { columns: COLUMNS.map((c) => c.label) },
             rows,
             { format: 'xlsx', filename: `route-${Number.isInteger(routeId) ? routeId : 'all'}-${moment().unix()}` }
         );
@@ -61,7 +63,7 @@ ctrl.import_lines = async function (req, res, next) {
                 const cell = cells.checkCell(i, c);
                 row[order[c]] = cell.isNull() ? '' : cell.getValue();
             }
-            if (!row.customer_code) continue;
+            if (!row.customer_code || isHintRow(row.customer_code)) continue; // bỏ qua dòng trống + dòng hướng dẫn
             try {
                 const cust = await Cust.first([['code', '=', String(row.customer_code).trim()]]);
                 if (!cust) throw new Error(`Không tìm thấy điểm bán mã ${row.customer_code}`);

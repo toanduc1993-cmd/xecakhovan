@@ -48,9 +48,10 @@ describe('E-BE-2 · lib/freq', () => {
         for (const f of ['F1', 'F2', 'F4', 'F8']) assert.ok(isValidFreq(f));
         for (const f of ['F3', 'f1', '', null, 'X']) assert.equal(isValidFreq(f), false);
     });
-    it('normalizeWeekdays loại trùng, sắp xếp, chặn ngoài 0..7', () => {
+    it('normalizeWeekdays loại trùng, sắp xếp, chặn ngoài 0..8; CHẤP NHẬN 8=CN', () => {
         assert.deepEqual(normalizeWeekdays([4, 2, 2, 4]), [2, 4]);
-        assert.deepEqual(normalizeWeekdays([8, 9, -1, 3]), [3]);
+        assert.deepEqual(normalizeWeekdays([8, 9, -1, 3]), [3, 8]); // 8=CN giữ lại; 9/-1 loại
+        assert.deepEqual(normalizeWeekdays([2, 4, 8]), [2, 4, 8]);  // T2,T4,CN
         assert.deepEqual(normalizeWeekdays('x'), []);
     });
     it('weekday 0 = không giới hạn → [0]', () => {
@@ -206,5 +207,33 @@ describe('Bridge (b) · lib/route_bridge', () => {
         assert.deepEqual(normalizeVisitWeekdays(null), []);
         assert.deepEqual(normalizeVisitWeekdays([1, 9, 8, 5]), [5, 8]); // loại 1 và 9
         assert.deepEqual(normalizeVisitWeekdays(['3', '5']), [3, 5]);   // ép số
+    });
+});
+
+describe('Mẫu import điểm bán · lib/excel (header VN + dòng hướng dẫn)', () => {
+    const ex = require('../lib/excel');
+    it('parseWeekdaysCell nhận CN(8) + bỏ trống/ngoài khoảng', () => {
+        assert.deepEqual(ex.parseWeekdaysCell('2,4'), [2, 4]);
+        assert.deepEqual(ex.parseWeekdaysCell('2,4,8'), [2, 4, 8]); // CN không còn bị rớt
+        assert.deepEqual(ex.parseWeekdaysCell('8'), [8]);
+        assert.deepEqual(ex.parseWeekdaysCell('0'), [0]);            // không giới hạn
+        assert.deepEqual(ex.parseWeekdaysCell(''), []);
+    });
+    it('isHintRow nhận diện dòng hướng dẫn (VD:) để import bỏ qua', () => {
+        assert.equal(ex.isHintRow('VD: KH012312 — ...'), true);
+        assert.equal(ex.isHintRow('Ví dụ ...'), true);
+        assert.equal(ex.isHintRow('KH012312'), false); // mã thật → KHÔNG bỏ
+        assert.equal(ex.isHintRow(''), false);
+    });
+    it('toLabelRows map hàng theo NHÃN cột (để print ghi đúng header VN)', () => {
+        const rows = ex.toLabelRows([{ customer_code: 'KH1', customer_name: 'A', freq: 'F4', weekdays: '2,4', sequence: 1 }]);
+        const labels = ex.COLUMNS.map((c) => c.label);
+        assert.deepEqual(Object.keys(rows[0]), labels);
+        assert.equal(rows[0][labels[0]], 'KH1');
+        assert.equal(rows[0][labels[4]], 1);
+    });
+    it('HINT_ROW có chú thích cho cả 5 trường + customer_code là "VD:" (bị import bỏ)', () => {
+        for (const c of ex.COLUMNS) assert.ok(String(ex.HINT_ROW[c.key]).length > 0, `thiếu hint cho ${c.key}`);
+        assert.equal(ex.isHintRow(ex.HINT_ROW.customer_code), true);
     });
 });
