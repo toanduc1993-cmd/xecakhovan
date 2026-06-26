@@ -246,14 +246,49 @@ class RtMobile extends Model {
             fields: ['id', 'code', 'name', 'list_price'],
         });
         if (!rows.length) return [];
-        const Units = this.db.getModel('product.units');
         const ids = rows.map((r) => r.id);
+        // Giá ĐỒNG NHẤT với luồng đặt đơn (bt.product): lấy theo BẢNG GIÁ của sale
+        // (chọn theo chủ hàng/storer). Fallback list_price nếu chưa cấu hình / bảng giá thiếu SP.
+        const priceMap = await this._sale_price_map(ids);
+        const Units = this.db.getModel('product.units');
         const unitRows = await Units.search([['product', 'IN', ids]]);
         const byProduct = {};
         for (const u of unitRows) {
             (byProduct[u.product] = byProduct[u.product] || []).push({ unit: u.unit, barcode: u.barcode });
         }
-        return rows.map((r) => Object.assign({}, r, { units: byProduct[r.id] || [] }));
+        return rows.map((r) => Object.assign({}, r, {
+            list_price: (priceMap[r.id] != null) ? priceMap[r.id] : r.list_price,
+            units: byProduct[r.id] || [],
+        }));
+    }
+
+    /**
+     * Map { productId: giá theo bảng giá } cho sale hiện tại — ĐỒNG NHẤT bt.saleman:
+     * bảng giá = setting bt.saleman.sale_price, override theo chủ hàng (storer) đầu tiên
+     * (bt.saleman.sale_price.<storerId>). Chưa cấu hình / lỗi → trả {} (App dùng list_price).
+     */
+    async _sale_price_map(productIds) {
+        try {
+            const ctx = this.context || { user: this.user };
+            const Setting = this.db.getModel('res.setting', ctx);
+            let salePrice = await Setting.readInt('bt.saleman.sale_price', 0);
+            const StorerUser = this.db.getModel('wh.storer.user', ctx);
+            const storers = await StorerUser.mine();
+            if (storers.length > 0) {
+                salePrice = await Setting.readInt('bt.saleman.sale_price.' + storers[0].id, salePrice);
+            }
+            if (!salePrice) return {};
+            const Item = this.db.getModel('sale.price.item');
+            const items = await Item.search([['sale_price', '=', salePrice], ['product', 'IN', productIds]], {
+                fields: ['product', 'price'],
+            });
+            const map = {};
+            for (const it of items) map[it.product] = it.price;
+            return map;
+        } catch (e) {
+            if (this.log) this.log.warn({ err: e.message }, 'rt.mobile bảng giá soft-fail → dùng list_price');
+            return {};
+        }
     }
 
     async _active_surveys(sinceToken) {
