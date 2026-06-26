@@ -298,11 +298,13 @@ describe('R-BE-4 · bt.saleman.customers — lọc theo PHÂN KHÚC (segment N1�
         const f = cap().d.find((x) => Array.isArray(x) && x[0] === 'wh_customer.id' && x[1] === 'IN');
         assert.deepEqual(f[2].sort(), [101, 102]);
     });
-    it('segment KHAC → id NOT IN [KH thuộc N1∪N2]', async () => {
+    it('segment KHAC → NOT (id IN [KH thuộc N1∪N2]) qua toán tử "!" (ORM không có NOT IN)', async () => {
         const { run, cap } = setup('KHAC');
         await run();
-        const f = cap().d.find((x) => Array.isArray(x) && x[0] === 'wh_customer.id' && x[1] === 'NOT IN');
-        assert.ok(f, 'có domain id NOT IN');
+        const d = cap().d;
+        assert.ok(d.includes('!'), 'có toán tử phủ định !');
+        const f = d.find((x) => Array.isArray(x) && x[0] === 'wh_customer.id' && x[1] === 'IN');
+        assert.ok(f, 'có domain id IN (bị ! bọc → NOT IN)');
         assert.deepEqual(f[2].sort(), [100, 101, 102]); // loại KH của N1+N2, còn lại (KH103) = Khác
     });
     it('segment N3 (rổ rỗng) → không KH nào khớp (id = -1)', async () => {

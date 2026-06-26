@@ -792,8 +792,9 @@ class BtnetSaleman extends Model {
         if (segment) {
             const custIds = await this._segment_customer_ids(segment);
             if (segment === OTHER_KEY) {
-                // Khác: phần bù. Có KH trong N1–N4 → loại ra; không có ai → mọi KH đều "Khác".
-                if (custIds.length) domains.push(['wh_customer.id', 'NOT IN', custIds]);
+                // Khác = phần bù: NOT (id IN N1–N4). ORM không có 'NOT IN' → dùng toán tử phủ định '!'
+                // bọc IN → (NOT id = ANY(...)). Không có ai trong N1–N4 → mọi KH đều "Khác".
+                if (custIds.length) { domains.push('!'); domains.push(['wh_customer.id', 'IN', custIds]); }
             } else {
                 // N1–N4: rổ rỗng (chưa cấu hình / không có KH) → không KH nào khớp.
                 domains.push(custIds.length ? ['wh_customer.id', 'IN', custIds] : ['wh_customer.id', '=', -1]);
