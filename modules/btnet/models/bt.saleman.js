@@ -812,20 +812,25 @@ class BtnetSaleman extends Model {
     }
 
     /**
-     * Danh mục Nhóm KH cho App render chip lọc ĐỘNG (thay hardcode N3 GT/N4/Rượu).
-     * Trả [{id, code, name}] từ sale.customer.group, sắp theo tên. args [{ q?, limit? }].
-     * App lọc danh sách bằng cách truyền lại id qua customers(opts.group_id).
+     * Danh mục Nhóm KH PHÂN KHÚC cho App render chip lọc ĐỘNG (thay hardcode N3 GT/N4/Rượu).
+     * sale_customer_group là rổ trộn (~115: kênh, NPP con, BĐT tỉnh...) nên KHÔNG đổ hết — chỉ trả
+     * các nhóm phân khúc theo danh sách CODE cấu hình ở res.setting 'bt.saleman.segment_groups'
+     * (admin chỉnh được). Mặc định: kênh cấp 1 (GT/MT/KA/NB) + loại sỉ BTNET.
+     * Trả [{id, code, name}] theo đúng thứ tự cấu hình. args [{}].
      */
-    async customer_groups(arg){
-        arg = arg || {};
+    async customer_groups(){
+        const Settings = this.db.getModel('res.setting');
+        // Kênh cấp 1 + loại sỉ — phân khúc thật, loại BĐT tỉnh/NPP con khỏi chip.
+        const DEFAULT_CODES = 'GT,MT,KA,NB,BTNETMC,BTNETSIBUON';
+        let raw = await Settings.readStr('bt.saleman.segment_groups');
+        if (!raw || raw === '-') raw = DEFAULT_CODES;
+        const codes = String(raw).split(',').map(s => s.trim()).filter(Boolean);
+        if (!codes.length) return [];
         const Group = this.db.getModel('sale.customer.group');
-        const domains = [];
-        if (arg.q && String(arg.q).trim()){
-            const q = `%${String(arg.q).trim()}%`;
-            domains.push('|', ['code', 'ILIKE', q], ['name', 'ILIKE', q]);
-        }
-        const limit = Math.min(parseInt(arg.limit, 10) || 200, 200);
-        const rows = await Group.search(domains, { fields: ['id', 'code', 'name'], orderBy: 'name ASC', limit });
+        const rows = await Group.search([['code', 'IN', codes]], { fields: ['id', 'code', 'name'], limit: 200 });
+        // Sắp theo thứ tự trong cấu hình để chip hiển thị đúng ý admin.
+        const order = new Map(codes.map((c, i) => [c, i]));
+        rows.sort((a, b) => (order.has(a.code) ? order.get(a.code) : 999) - (order.has(b.code) ? order.get(b.code) : 999));
         return rows.map(g => ({ id: g.id, code: g.code, name: g.name }));
     }
 

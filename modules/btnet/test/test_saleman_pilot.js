@@ -26,7 +26,10 @@ const logger = { warn() {}, debug() {}, info() {}, error() {} };
 function makeSaleman(fx = {}) {
     const ORDER_STATUS = { CONFIRMED: 2, CANCELED: 31 };
     const models = {
-        'res.setting': { readInt: async (id, def) => (fx.settings && fx.settings[id] != null ? fx.settings[id] : def) },
+        'res.setting': {
+            readInt: async (id, def) => (fx.settings && fx.settings[id] != null ? fx.settings[id] : def),
+            readStr: async (id) => (fx.settingsStr && fx.settingsStr[id] != null ? fx.settingsStr[id] : null),
+        },
         // Nguồn tuyến: đọc thẳng rt.* (assignment hiệu lực × route × line).
         // Mock tôn trọng filter route IN [ids] + active để mô phỏng query thật.
         'rt.route.assignment': { search: async () => fx.assigns || [] },
@@ -58,7 +61,14 @@ function makeSaleman(fx = {}) {
         'bt.saleman.checkin': { search: async () => fx.checkins || [] },
         'sale.customer.group.member': { search: async () => fx.groupMembers || [] },
         // columns/tableName cần cho base Model resolve quan hệ field customer_group → sale.customer.group.
-        'sale.customer.group': { search: async () => fx.groups || [], columns: ['id', 'code', 'name'], tableName: 'sale_customer_group' },
+        // search tôn trọng filter ['code','IN',codes] để mô phỏng lọc phân khúc.
+        'sale.customer.group': {
+            search: async (dom) => {
+                const codes = ((dom || []).find((x) => x[0] === 'code' && x[1] === 'IN') || [])[2];
+                return (fx.groups || []).filter((g) => !codes || codes.includes(g.code));
+            },
+            columns: ['id', 'code', 'name'], tableName: 'sale_customer_group',
+        },
         'res.address': {
             find_or_create: async (a) => { fx._addr = a; return { id: 99 }; },
             write: async (a) => { fx._addrWrite = a; return a; },
@@ -232,18 +242,27 @@ describe('R-BE-4 · bt.saleman.customers — lọc nhóm KH + group_list', () =>
     });
 });
 
-describe('R-BE-4 · bt.saleman.customer_groups', () => {
-    it('trả [{id, code, name}] cho App render chip động', async () => {
-        const m = makeSaleman({
-            groups: [
-                { id: 9, code: 'KTT', name: 'Kênh truyền thống' },
-                { id: 5, code: 'GTTH', name: 'GT - Tiệm tạp hóa' },
-            ],
-        });
-        const r = await m.customer_groups({});
-        assert.deepEqual(r, [
-            { id: 9, code: 'KTT', name: 'Kênh truyền thống' },
-            { id: 5, code: 'GTTH', name: 'GT - Tiệm tạp hóa' },
-        ]);
+describe('R-BE-4 · bt.saleman.customer_groups (chỉ phân khúc, KHÔNG đổ hết)', () => {
+    // Rổ trộn: kênh GT/MT/KA/NB + sỉ BTNET + BĐT tỉnh (000010) + NPP con (GT_NPP_DNI).
+    const allGroups = [
+        { id: 1, code: 'GT', name: 'Kênh truyền thống' },
+        { id: 2, code: 'MT', name: 'Kênh siêu thị' },
+        { id: 3, code: 'KA', name: 'Key Account' },
+        { id: 4, code: 'NB', name: 'Kênh nội bộ' },
+        { id: 5, code: 'BTNETMC', name: 'BTNET- Sỉ cá nhân' },
+        { id: 6, code: 'BTNETSIBUON', name: 'BTNET- Sỉ Buôn' },
+        { id: 7, code: '000010', name: 'BĐTP Hà Nội' },     // tỉnh — KHÔNG phải chip
+        { id: 8, code: 'GT_NPP_DNI', name: 'GT_NPP_Đồng Nai' }, // NPP con — KHÔNG phải chip
+    ];
+    it('mặc định: chỉ trả kênh cấp 1 + sỉ (GT/MT/KA/NB/BTNETMC/BTNETSIBUON), loại BĐT tỉnh/NPP con', async () => {
+        const m = makeSaleman({ groups: allGroups });
+        const r = await m.customer_groups();
+        assert.deepEqual(r.map((g) => g.code), ['GT', 'MT', 'KA', 'NB', 'BTNETMC', 'BTNETSIBUON']);
+        assert.ok(!r.some((g) => g.code === '000010' || g.code === 'GT_NPP_DNI')); // loại nhóm tỉnh/NPP
+    });
+    it('theo cấu hình res.setting bt.saleman.segment_groups + giữ ĐÚNG thứ tự cấu hình', async () => {
+        const m = makeSaleman({ groups: allGroups, settingsStr: { 'bt.saleman.segment_groups': 'KA, GT' } });
+        const r = await m.customer_groups();
+        assert.deepEqual(r.map((g) => g.code), ['KA', 'GT']); // đúng thứ tự cấu hình, không phải id/name
     });
 });
