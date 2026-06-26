@@ -390,6 +390,57 @@ ctrl.display_photos_save = async function (req, res, next) {
 };
 
 /**
+ * Màn admin "Phân khúc KH" — gom nhóm thực (sale_customer_group) vào 4 rổ N1–N4 cho App Đi tuyến.
+ * Lưu res.setting 'bt.saleman.segments'; bt.saleman.customer_groups/customers đọc. "Khác" tự suy.
+ */
+ctrl.customer_segments = async function (req, res, next) {
+    try {
+        req.required(auth.MANAGE);
+        const { BUCKET_KEYS, parseSegments } = require('../btnet/lib/segments');
+        const Setting = req.db.getModel('res.setting', { user: req.user });
+        const cfg = parseSegments(await Setting.readStr('bt.saleman.segments'));
+        const Group = req.db.getModel('sale.customer.group', { user: req.user });
+        const groups = await Group.search([], { fields: ['id', 'code', 'name'], orderBy: 'code ASC', limit: 100000 });
+        // map mã nhóm → rổ đã gán (ref cấu hình có thể là mã HOẶC id) để view tích sẵn radio.
+        const codeBucket = {};
+        for (const k of BUCKET_KEYS) {
+            const refset = new Set((cfg[k] || []).map(String));
+            for (const g of groups) {
+                if (refset.has(String(g.code)) || refset.has(String(g.id))) codeBucket[g.code] = k;
+            }
+        }
+        res.render('route:customer-segments', {
+            buckets: BUCKET_KEYS, groups, codeBucket,
+            saved: req.query.saved === '1', prefix: req.baseUrl,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+ctrl.customer_segments_save = async function (req, res, next) {
+    try {
+        req.required(auth.MANAGE);
+        const { BUCKET_KEYS } = require('../btnet/lib/segments');
+        let data = {};
+        try { data = JSON.parse(req.body.segments_json || '{}'); } catch (e) { throw new Error('Dữ liệu không hợp lệ'); }
+        const out = {};
+        for (const k of BUCKET_KEYS) {
+            const arr = Array.isArray(data[k]) ? data[k] : [];
+            out[k] = [...new Set(arr.map((s) => String(s).trim()).filter(Boolean))];
+        }
+        const Setting = req.db.getModel('res.setting', { user: req.user });
+        await Setting.write({
+            id: 'bt.saleman.segments', _value: JSON.stringify(out),
+            category: 'btnet', module: 'btnet', datatype: 'json', name: 'Phân khúc KH (N1–N4) cho App Đi tuyến',
+        });
+        res.redirect(req.baseUrl + '/settings/customer-segments?saved=1');
+    } catch (error) {
+        next(error);
+    }
+};
+
+/**
  * #12A (15_FIX_8_12_GUIDE) — Màn admin "Thời gian viếng thăm": tối thiểu/tối đa (phút) + chế độ
  * khi chưa đủ tối thiểu lúc check-out (warn/block). Ghi vào res.setting → rt.visit.close áp dụng.
  */

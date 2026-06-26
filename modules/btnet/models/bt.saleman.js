@@ -6,6 +6,7 @@ const { haversineMeters } = require('../../route/lib/geo');
 const { assertCheckinPhoto } = require('../../route/lib/checkin_photo');
 const { selectLinesForDay, countByDay } = require('../../route/lib/route_bridge');
 const { dowOf, dowLabel, classifyTier } = require('../lib/pilot');
+const { BUCKET_KEYS, OTHER_KEY, parseSegments, splitRefs, allBucketRefs, bucketCatalog } = require('../lib/segments');
 
 const auth = require('../auth');
 // Quyền App đi tuyến dùng CHUNG của module route (route là chủ sở hữu dài hạn).
@@ -784,6 +785,20 @@ class BtnetSaleman extends Model {
             opts.joins.push({to: 'sale.customer.group.member', by: 'id', column: 'customer', as: alias});
             domains.push([`${alias}.customer_group`, '=', gid]);
         });
+        // Lọc theo PHÂN KHÚC (chip App N1–N4 / Khác): gom nhóm thực vào rổ cố định.
+        // N1–N4 → KH thuộc BẤT KỲ nhóm nào trong rổ; KHAC → KH KHÔNG thuộc nhóm nào của N1–N4.
+        const segment = opts.segment ? String(opts.segment).trim().toUpperCase() : '';
+        delete opts.segment; // tham số lọc nội bộ — không đẩy xuống wh.customer.search
+        if (segment) {
+            const custIds = await this._segment_customer_ids(segment);
+            if (segment === OTHER_KEY) {
+                // Khác: phần bù. Có KH trong N1–N4 → loại ra; không có ai → mọi KH đều "Khác".
+                if (custIds.length) domains.push(['wh_customer.id', 'NOT IN', custIds]);
+            } else {
+                // N1–N4: rổ rỗng (chưa cấu hình / không có KH) → không KH nào khớp.
+                domains.push(custIds.length ? ['wh_customer.id', 'IN', custIds] : ['wh_customer.id', '=', -1]);
+            }
+        }
         if (opts.q){
             let q = opts.q.trim();
             domains.push("|");
@@ -812,26 +827,43 @@ class BtnetSaleman extends Model {
     }
 
     /**
-     * Danh mục Nhóm KH PHÂN KHÚC cho App render chip lọc ĐỘNG (thay hardcode N3 GT/N4/Rượu).
-     * sale_customer_group là rổ trộn (~115: kênh, NPP con, BĐT tỉnh...) nên KHÔNG đổ hết — chỉ trả
-     * các nhóm phân khúc theo danh sách CODE cấu hình ở res.setting 'bt.saleman.segment_groups'
-     * (admin chỉnh được). Mặc định: kênh cấp 1 (GT/MT/KA/NB) + loại sỉ BTNET.
-     * Trả [{id, code, name}] theo đúng thứ tự cấu hình. args [{}].
+     * Danh mục chip PHÂN KHÚC cho App: 4 rổ cố định N1–N4 + "Khác" (KHÔNG đổ ~115 nhóm thực).
+     * Nhóm thực (sale_customer_group) được admin gom vào N1–N4 ở màn cấu hình (res.setting
+     * 'bt.saleman.segments'); "Khác" = KH ngoài N1–N4. Trả [{id, code, name}]. args [{}].
      */
     async customer_groups(){
-        const Settings = this.db.getModel('res.setting');
-        // Kênh cấp 1 + loại sỉ — phân khúc thật, loại BĐT tỉnh/NPP con khỏi chip.
-        const DEFAULT_CODES = 'GT,MT,KA,NB,BTNETMC,BTNETSIBUON';
-        let raw = await Settings.readStr('bt.saleman.segment_groups');
-        if (!raw || raw === '-') raw = DEFAULT_CODES;
-        const codes = String(raw).split(',').map(s => s.trim()).filter(Boolean);
-        if (!codes.length) return [];
+        return bucketCatalog();
+    }
+
+    /** Resolve danh sách ref (mã/ID nhóm) → mảng group id thật (sale_customer_group). */
+    async _resolve_segment_group_ids(refs){
+        const { ids, codes } = splitRefs(refs);
+        if (!ids.length && !codes.length) return [];
         const Group = this.db.getModel('sale.customer.group');
-        const rows = await Group.search([['code', 'IN', codes]], { fields: ['id', 'code', 'name'], limit: 200 });
-        // Sắp theo thứ tự trong cấu hình để chip hiển thị đúng ý admin.
-        const order = new Map(codes.map((c, i) => [c, i]));
-        rows.sort((a, b) => (order.has(a.code) ? order.get(a.code) : 999) - (order.has(b.code) ? order.get(b.code) : 999));
-        return rows.map(g => ({ id: g.id, code: g.code, name: g.name }));
+        let dom;
+        if (ids.length && codes.length) dom = ['|', ['id', 'IN', ids], ['code', 'IN', codes]];
+        else if (ids.length) dom = [['id', 'IN', ids]];
+        else dom = [['code', 'IN', codes]];
+        const rows = await Group.search(dom, { fields: ['id'], limit: 100000 });
+        return rows.map(r => r.id);
+    }
+
+    /**
+     * Customer ids thuộc 1 phân khúc theo cấu hình res.setting 'bt.saleman.segments':
+     * N1–N4 → KH thuộc nhóm trong rổ đó; KHAC → KH thuộc BẤT KỲ nhóm nào của N1–N4 (để caller NOT IN).
+     */
+    async _segment_customer_ids(segment){
+        const Settings = this.db.getModel('res.setting');
+        const cfg = parseSegments(await Settings.readStr('bt.saleman.segments'));
+        let refs;
+        if (segment === OTHER_KEY) refs = allBucketRefs(cfg);
+        else if (BUCKET_KEYS.includes(segment)) refs = cfg[segment];
+        else return []; // segment lạ → rỗng
+        const groupIds = await this._resolve_segment_group_ids(refs);
+        if (!groupIds.length) return [];
+        const Member = this.db.getModel('sale.customer.group.member');
+        const members = await Member.search([['customer_group', 'IN', groupIds]], { fields: ['customer'], limit: 1000000 });
+        return [...new Set(members.map(m => m.customer))];
     }
 
     async orders(domains, opts){

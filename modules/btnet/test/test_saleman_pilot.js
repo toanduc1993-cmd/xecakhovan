@@ -59,13 +59,27 @@ function makeSaleman(fx = {}) {
             },
         },
         'bt.saleman.checkin': { search: async () => fx.checkins || [] },
-        'sale.customer.group.member': { search: async () => fx.groupMembers || [] },
+        'sale.customer.group.member': {
+            // Lọc theo customer_group IN (dùng cho _segment_customer_ids); call per-customer (group_list)
+            // không có filter này → trả toàn bộ groupMembers (giữ hành vi test cũ).
+            search: async (dom) => {
+                const cgIn = ((dom || []).filter(Array.isArray).find((x) => x[0] === 'customer_group' && x[1] === 'IN') || [])[2];
+                let rows = fx.groupMembers || [];
+                if (cgIn) rows = rows.filter((m) => cgIn.includes(m.customer_group));
+                return rows;
+            },
+        },
         // columns/tableName cần cho base Model resolve quan hệ field customer_group → sale.customer.group.
-        // search tôn trọng filter ['code','IN',codes] để mô phỏng lọc phân khúc.
+        // search tôn trọng filter id IN / code IN (resolve ref phân khúc → group id).
         'sale.customer.group': {
             search: async (dom) => {
-                const codes = ((dom || []).find((x) => x[0] === 'code' && x[1] === 'IN') || [])[2];
-                return (fx.groups || []).filter((g) => !codes || codes.includes(g.code));
+                const flat = (dom || []).filter(Array.isArray);
+                const codes = (flat.find((x) => x[0] === 'code' && x[1] === 'IN') || [])[2];
+                const ids = (flat.find((x) => x[0] === 'id' && x[1] === 'IN') || [])[2];
+                return (fx.groups || []).filter((g) => {
+                    if (!codes && !ids) return true;
+                    return (codes && codes.includes(g.code)) || (ids && ids.includes(g.id));
+                });
             },
             columns: ['id', 'code', 'name'], tableName: 'sale_customer_group',
         },
@@ -242,27 +256,58 @@ describe('R-BE-4 · bt.saleman.customers — lọc nhóm KH + group_list', () =>
     });
 });
 
-describe('R-BE-4 · bt.saleman.customer_groups (chỉ phân khúc, KHÔNG đổ hết)', () => {
-    // Rổ trộn: kênh GT/MT/KA/NB + sỉ BTNET + BĐT tỉnh (000010) + NPP con (GT_NPP_DNI).
-    const allGroups = [
-        { id: 1, code: 'GT', name: 'Kênh truyền thống' },
-        { id: 2, code: 'MT', name: 'Kênh siêu thị' },
-        { id: 3, code: 'KA', name: 'Key Account' },
-        { id: 4, code: 'NB', name: 'Kênh nội bộ' },
-        { id: 5, code: 'BTNETMC', name: 'BTNET- Sỉ cá nhân' },
-        { id: 6, code: 'BTNETSIBUON', name: 'BTNET- Sỉ Buôn' },
-        { id: 7, code: '000010', name: 'BĐTP Hà Nội' },     // tỉnh — KHÔNG phải chip
-        { id: 8, code: 'GT_NPP_DNI', name: 'GT_NPP_Đồng Nai' }, // NPP con — KHÔNG phải chip
-    ];
-    it('mặc định: chỉ trả kênh cấp 1 + sỉ (GT/MT/KA/NB/BTNETMC/BTNETSIBUON), loại BĐT tỉnh/NPP con', async () => {
-        const m = makeSaleman({ groups: allGroups });
+describe('R-BE-4 · bt.saleman.customer_groups (4 rổ N1–N4 + Khác)', () => {
+    it('luôn trả 5 chip cố định N1/N2/N3/N4 + Khác (KHÔNG đổ nhóm thực)', async () => {
+        const m = makeSaleman({});
         const r = await m.customer_groups();
-        assert.deepEqual(r.map((g) => g.code), ['GT', 'MT', 'KA', 'NB', 'BTNETMC', 'BTNETSIBUON']);
-        assert.ok(!r.some((g) => g.code === '000010' || g.code === 'GT_NPP_DNI')); // loại nhóm tỉnh/NPP
+        assert.deepEqual(r.map((g) => g.id), ['N1', 'N2', 'N3', 'N4', 'KHAC']);
+        assert.equal(r[4].name, 'Khác');
     });
-    it('theo cấu hình res.setting bt.saleman.segment_groups + giữ ĐÚNG thứ tự cấu hình', async () => {
-        const m = makeSaleman({ groups: allGroups, settingsStr: { 'bt.saleman.segment_groups': 'KA, GT' } });
-        const r = await m.customer_groups();
-        assert.deepEqual(r.map((g) => g.code), ['KA', 'GT']); // đúng thứ tự cấu hình, không phải id/name
+});
+
+describe('R-BE-4 · bt.saleman.customers — lọc theo PHÂN KHÚC (segment N1–N4 / Khác)', () => {
+    // cfg: N1 = {KA}, N2 = {GT, GT_TTH}. Thành viên: KH thuộc nhóm nào.
+    const groups = [
+        { id: 1, code: 'GT', name: 'GT' }, { id: 2, code: 'GT_TTH', name: 'GT_TTH' },
+        { id: 3, code: 'KA', name: 'KA' }, { id: 4, code: 'MT', name: 'MT' },
+    ];
+    const groupMembers = [
+        { customer: 100, customer_group: 3 }, // KH100 ∈ KA → N1
+        { customer: 101, customer_group: 1 }, // KH101 ∈ GT → N2
+        { customer: 102, customer_group: 2 }, // KH102 ∈ GT_TTH → N2
+        { customer: 103, customer_group: 4 }, // KH103 ∈ MT → không thuộc N1/N2 → Khác
+    ];
+    const cfg = { settingsStr: { 'bt.saleman.segments': JSON.stringify({ N1: ['KA'], N2: ['GT', 'GT_TTH'], N3: [], N4: [] }) } };
+    function setup(segment) {
+        const m = makeSaleman(Object.assign({ groups, groupMembers }, cfg));
+        let captured = null;
+        m.first = async () => null;
+        m.db.getModel('wh.customer').search = async (d, o) => { captured = { d, o }; return []; };
+        return { m, cap: () => captured, run: () => m.customers([], { segment }) };
+    }
+    it('segment N1 → lọc id IN [KH thuộc nhóm KA]', async () => {
+        const { run, cap } = setup('N1');
+        await run();
+        const f = cap().d.find((x) => Array.isArray(x) && x[0] === 'wh_customer.id' && x[1] === 'IN');
+        assert.ok(f, 'có domain id IN');
+        assert.deepEqual(f[2], [100]); // chỉ KH100 ∈ KA
+    });
+    it('segment N2 → id IN [KH thuộc GT hoặc GT_TTH]', async () => {
+        const { run, cap } = setup('N2');
+        await run();
+        const f = cap().d.find((x) => Array.isArray(x) && x[0] === 'wh_customer.id' && x[1] === 'IN');
+        assert.deepEqual(f[2].sort(), [101, 102]);
+    });
+    it('segment KHAC → id NOT IN [KH thuộc N1∪N2]', async () => {
+        const { run, cap } = setup('KHAC');
+        await run();
+        const f = cap().d.find((x) => Array.isArray(x) && x[0] === 'wh_customer.id' && x[1] === 'NOT IN');
+        assert.ok(f, 'có domain id NOT IN');
+        assert.deepEqual(f[2].sort(), [100, 101, 102]); // loại KH của N1+N2, còn lại (KH103) = Khác
+    });
+    it('segment N3 (rổ rỗng) → không KH nào khớp (id = -1)', async () => {
+        const { run, cap } = setup('N3');
+        await run();
+        assert.ok(cap().d.some((x) => Array.isArray(x) && x[0] === 'wh_customer.id' && x[1] === '=' && x[2] === -1));
     });
 });
