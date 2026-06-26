@@ -56,7 +56,9 @@ function makeSaleman(fx = {}) {
             },
         },
         'bt.saleman.checkin': { search: async () => fx.checkins || [] },
-        'sale.customer.group.member': { search: async () => [] },
+        'sale.customer.group.member': { search: async () => fx.groupMembers || [] },
+        // columns/tableName cần cho base Model resolve quan hệ field customer_group → sale.customer.group.
+        'sale.customer.group': { search: async () => fx.groups || [], columns: ['id', 'code', 'name'], tableName: 'sale_customer_group' },
         'res.address': {
             find_or_create: async (a) => { fx._addr = a; return { id: 99 }; },
             write: async (a) => { fx._addrWrite = a; return a; },
@@ -177,5 +179,71 @@ describe('R-BE-4 · bt.saleman.create_customer', () => {
     it('trùng SĐT → chặn', async () => {
         const m = makeSaleman({ existingPhone: '0979578211' });
         await assert.rejects(() => m.create_customer({ name: 'A', contact_number: '0979578211' }), /đã tồn tại/);
+    });
+});
+
+describe('R-BE-4 · bt.saleman.customers — lọc nhóm KH + group_list', () => {
+    function withCapture(m, custs = []) {
+        let captured = null;
+        m.first = async () => null; // saleman không có nhóm riêng (mặc định)
+        m.db.getModel('wh.customer').search = async (d, o) => { captured = { d, o }; return custs; };
+        return () => captured;
+    }
+    it('opts.group_id → join sale.customer.group.member (alias gm0) + domain; trả group_list [{id,name}]', async () => {
+        const m = makeSaleman({
+            groupMembers: [
+                { customer_group: 5, customer_group_name: 'GT - Tiệm tạp hóa' },
+                { customer_group: 9, customer_group_name: 'Kênh truyền thống' },
+            ],
+        });
+        const cap = withCapture(m, [{ id: 100, name: 'KH A', code: 'KHA' }]);
+        const res = await m.customers([], { group_id: 5 });
+        const c = cap();
+        assert.ok(c.o.joins.some((j) => j.to === 'sale.customer.group.member' && j.as === 'gm0'));
+        assert.ok(c.d.some((x) => Array.isArray(x) && x[0] === 'gm0.customer_group' && x[2] === 5));
+        assert.ok(!('group_id' in c.o)); // không lọt xuống wh.customer.search
+        assert.deepEqual(res[0].groups, ['GT - Tiệm tạp hóa', 'Kênh truyền thống']);
+        assert.deepEqual(res[0].group_list, [{ id: 5, name: 'GT - Tiệm tạp hóa' }, { id: 9, name: 'Kênh truyền thống' }]);
+    });
+    it('không group_id + không nhóm toàn cục → KHÔNG thêm join nhóm', async () => {
+        const m = makeSaleman({});
+        const cap = withCapture(m);
+        await m.customers([], {});
+        assert.equal(cap().o.joins.filter((j) => j.to === 'sale.customer.group.member').length, 0);
+    });
+    it('chip_group + nhóm toàn cục (saleman.customer_group) → AND 2 join alias riêng gm0/gm1', async () => {
+        const m = makeSaleman({});
+        let captured = null;
+        m.first = async () => ({ id: 7, customer_group: 3 }); // saleman có nhóm toàn cục 3
+        m.db.getModel('wh.customer').search = async (d, o) => { captured = { d, o }; return []; };
+        await m.customers([], { group_id: 5 });
+        const gm = captured.o.joins.filter((j) => j.to === 'sale.customer.group.member');
+        assert.equal(gm.length, 2);
+        assert.ok(captured.d.some((x) => x[0] === 'gm0.customer_group' && x[2] === 5));
+        assert.ok(captured.d.some((x) => x[0] === 'gm1.customer_group' && x[2] === 3));
+    });
+    it('chip_group TRÙNG nhóm toàn cục → chỉ 1 join (không nhân đôi)', async () => {
+        const m = makeSaleman({});
+        let captured = null;
+        m.first = async () => ({ id: 7, customer_group: 5 });
+        m.db.getModel('wh.customer').search = async (d, o) => { captured = { d, o }; return []; };
+        await m.customers([], { group_id: 5 });
+        assert.equal(captured.o.joins.filter((j) => j.to === 'sale.customer.group.member').length, 1);
+    });
+});
+
+describe('R-BE-4 · bt.saleman.customer_groups', () => {
+    it('trả [{id, code, name}] cho App render chip động', async () => {
+        const m = makeSaleman({
+            groups: [
+                { id: 9, code: 'KTT', name: 'Kênh truyền thống' },
+                { id: 5, code: 'GTTH', name: 'GT - Tiệm tạp hóa' },
+            ],
+        });
+        const r = await m.customer_groups({});
+        assert.deepEqual(r, [
+            { id: 9, code: 'KTT', name: 'Kênh truyền thống' },
+            { id: 5, code: 'GTTH', name: 'GT - Tiệm tạp hóa' },
+        ]);
     });
 });

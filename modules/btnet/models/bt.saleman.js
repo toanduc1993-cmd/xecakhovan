@@ -37,6 +37,7 @@ class BtnetSaleman extends Model {
             preview: rtauth.MOBILE,
             orders: rtauth.MOBILE,
             customers: rtauth.MOBILE,
+            customer_groups: rtauth.MOBILE,
             report: rtauth.MOBILE,
             read_order: rtauth.MOBILE,
             // App CVKD — Pilot DMS (realign): check-in / tuyến / KH / KPI
@@ -757,11 +758,12 @@ class BtnetSaleman extends Model {
     async customers(domains, opts){
         const Customer = this.db.getModel('wh.customer');
         const Settings = this.db.getModel('res.setting');
-        let group_id = await Settings.readInt('bt.saleman.customer_group', 0);
+        // Nhóm "toàn cục": giới hạn cứng theo cấu hình hệ thống hoặc nhóm riêng của saleman (hành vi cũ).
+        let global_group = await Settings.readInt('bt.saleman.customer_group', 0);
         const saleman = await this.first([['id', '=', this.user.id]]);
         if (saleman && saleman.customer_group){
             //nếu saleman có nhóm khách hàng riêng thì lấy theo nhóm khách hàng này.
-            group_id = saleman.customer_group;
+            global_group = saleman.customer_group;
         }
 
         domains = domains || [];
@@ -769,10 +771,19 @@ class BtnetSaleman extends Model {
             joins: [],
             fields: ['*']
         }, opts);
-        if (group_id > 0){
-            opts.joins.push({to: 'sale.customer.group.member', by: 'id', column: 'customer', as: "gm"});
-            domains.push(["gm.customer_group", '=', group_id]);
-        }
+        // Lọc theo nhóm KH: chip App (opts.group_id) + nhóm toàn cục — AND nhau. Mỗi ràng buộc 1 alias
+        // join RIÊNG (gm0/gm1) để KH thuộc NHIỀU nhóm vẫn lọc đúng (1 join = 1 dòng thành viên) và
+        // tránh trùng alias khi vừa có nhóm toàn cục vừa chọn chip.
+        const chip_group = parseInt(opts.group_id, 10);
+        delete opts.group_id; // tham số lọc nội bộ — không đẩy xuống wh.customer.search
+        const group_filters = [];
+        if (Number.isInteger(chip_group) && chip_group > 0) group_filters.push(chip_group);
+        if (global_group > 0 && global_group !== chip_group) group_filters.push(global_group);
+        group_filters.forEach((gid, i) => {
+            const alias = `gm${i}`;
+            opts.joins.push({to: 'sale.customer.group.member', by: 'id', column: 'customer', as: alias});
+            domains.push([`${alias}.customer_group`, '=', gid]);
+        });
         if (opts.q){
             let q = opts.q.trim();
             domains.push("|");
@@ -788,7 +799,9 @@ class BtnetSaleman extends Model {
                 includes: ['customer_group'],
                 fields: ['*', 'customer_group.name']
             });
+            // Tương thích ngược: groups = [tên]; thêm group_list = [{id, name}] cho App lọc/render theo id.
             cust.groups = g.map(gg => gg.customer_group_name);
+            cust.group_list = g.map(gg => ({ id: gg.customer_group, name: gg.customer_group_name }));
         }
         // Pilot R-BE-4.3 — gắn tier A/B/C; nhóm thành viên lấy từ sale_customer_group(.member) ở trên.
         const tierMap = await this._tier_map(customers.map(c => c.id));
@@ -796,6 +809,24 @@ class BtnetSaleman extends Model {
             cust.tier = tierMap[cust.id] || 'C';
         }
         return customers;
+    }
+
+    /**
+     * Danh mục Nhóm KH cho App render chip lọc ĐỘNG (thay hardcode N3 GT/N4/Rượu).
+     * Trả [{id, code, name}] từ sale.customer.group, sắp theo tên. args [{ q?, limit? }].
+     * App lọc danh sách bằng cách truyền lại id qua customers(opts.group_id).
+     */
+    async customer_groups(arg){
+        arg = arg || {};
+        const Group = this.db.getModel('sale.customer.group');
+        const domains = [];
+        if (arg.q && String(arg.q).trim()){
+            const q = `%${String(arg.q).trim()}%`;
+            domains.push('|', ['code', 'ILIKE', q], ['name', 'ILIKE', q]);
+        }
+        const limit = Math.min(parseInt(arg.limit, 10) || 200, 200);
+        const rows = await Group.search(domains, { fields: ['id', 'code', 'name'], orderBy: 'name ASC', limit });
+        return rows.map(g => ({ id: g.id, code: g.code, name: g.name }));
     }
 
     async orders(domains, opts){
