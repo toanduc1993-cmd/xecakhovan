@@ -281,8 +281,13 @@ describe('Mẫu import điểm bán · lib/line_template (border + hướng dẫ
         assert.equal(fk.grid.get(fk.k(noteStart, 0)).value, NOTES[0]);
         assert.equal(fk.grid.get(fk.k(noteStart + 1, 0)).value, NOTES[1]);
     });
-    it('build_buffer: không có aspose (macOS) → null; có _cell tiêm → Buffer', () => {
-        assert.equal(tpl.build_buffer([]), null);
+    it('build_buffer: tuỳ aspose (macOS→null / Linux→Buffer); có _cell tiêm → Buffer', () => {
+        // Không có aspose (vd máy dev macOS) → null; có aspose (Linux/CI) → Buffer Excel thật.
+        if (tpl.load_aspose()) {
+            assert.ok(Buffer.isBuffer(tpl.build_buffer([])));
+        } else {
+            assert.equal(tpl.build_buffer([]), null);
+        }
         const fk = fakeCell();
         assert.ok(Buffer.isBuffer(tpl.build_buffer([{ customer_code: 'KH1' }], { _cell: fk.Cell })));
     });
