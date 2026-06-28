@@ -52,20 +52,46 @@ function unitOf(a) {
  */
 async function by_saleman(db, { period }) {
     const assignments = await collect(db, { period });
-    const rows = assignments.map((a) => ({
-        saleman: a.saleman,
-        saleman_name: a.saleman_name,
-        kpi: a.kpi,
-        kpi_name: a.kpi_name,
-        unit: unitOf(a),
-        target: a.target,
-        actual_value: a.actual && a.actual.value != null ? a.actual.value : null,
-        pct: a.result.missing ? null : a.result.pct,
-        missing: a.result.missing,
-        source: sourceOf(a),
-        // Breakdown theo loại hàng (KPI Doanh số auto) — null nếu KPI thường.
-        lines: (a.actual && a.actual.meta && a.actual.meta.lines) || null,
-    }));
+    const { start, end } = auto_metrics.period_range(period);
+    const rows = [];
+    for (const a of assignments) {
+        let actualValue = a.actual && a.actual.value != null ? a.actual.value : null;
+        let pct = a.result.missing ? null : a.result.pct;
+        // Breakdown theo loại hàng (KPI Doanh số/kênh auto) — null nếu KPI thường.
+        let lines = (a.actual && a.actual.meta && a.actual.meta.lines) || null;
+        let live = false;
+        // KPI nguồn 'auto' CHƯA có số chốt → tính LIVE để theo dõi tiến độ ngay (KHÔNG ghi DB).
+        // Lỗi nguồn (thiếu view/bảng) → giữ "chưa có số liệu", không chặn các dòng khác.
+        if (actualValue == null && sourceOf(a) === 'auto') {
+            try {
+                const val = await auto_metrics.compute(db, {
+                    definition: a.definition, assignment: a, salemanId: a.saleman, start, end,
+                });
+                if (val !== null) {
+                    const v = (val && typeof val === 'object') ? val.value : val;
+                    actualValue = v;
+                    live = true;
+                    if (val && typeof val === 'object') lines = val.lines;
+                    const tgt = Number(a.target) || 0;
+                    pct = tgt > 0 ? Math.round((Number(v) / tgt) * 1000) / 10 : null;
+                }
+            } catch (e) { /* nguồn lỗi → vẫn để chưa có số liệu */ }
+        }
+        rows.push({
+            saleman: a.saleman,
+            saleman_name: a.saleman_name,
+            kpi: a.kpi,
+            kpi_name: a.kpi_name,
+            unit: unitOf(a),
+            target: a.target,
+            actual_value: actualValue,
+            pct,
+            missing: actualValue == null,
+            source: sourceOf(a),
+            live, // true = số tạm tính (chưa chốt qua "Tính tự động")
+            lines,
+        });
+    }
     rows.sort((x, y) =>
         String(x.saleman_name || '').localeCompare(String(y.saleman_name || ''), 'vi')
         || String(x.kpi_name || '').localeCompare(String(y.kpi_name || ''), 'vi'));

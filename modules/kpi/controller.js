@@ -9,6 +9,7 @@ const auth = require('./auth');
 const results = require('./lib/results');
 const excel_export = require('./lib/excel_export');
 const channel_report = require('./lib/channel_report');
+const combined_report = require('./lib/combined_report');
 
 const ctrl = {};
 
@@ -162,6 +163,26 @@ ctrl.overview_export = async function (req, res, next) {
             saleman: req.query.saleman,
         });
         const filename = `chi-tieu-kpi-${req.query.period}-${moment().unix()}.xlsx`;
+        res.setHeader('Content-Type', 'application/vnd.ms-excel');
+        res.setHeader('Content-disposition', 'attachment;filename=' + filename);
+        res.end(buffer);
+    } catch (e) {
+        if (e.status) {
+            return res.status(e.status).json({ ok: false, message: e.message });
+        }
+        next(e);
+    }
+};
+
+/**
+ * Xuất 1 file GỘP sau khi gán xong KPI cả kỳ: Sheet I = chỉ tiêu kênh (giám đốc),
+ * Sheet II = KPI NVKD. Chỉ lấy dữ liệu hệ thống đang có.
+ */
+ctrl.combined_export = async function (req, res, next) {
+    try {
+        req.required(auth.VIEW);
+        const buffer = await combined_report.build_workbook(req.db, { period: req.query.period });
+        const filename = `chi-tieu-tong-hop-${req.query.period}-${moment().unix()}.xlsx`;
         res.setHeader('Content-Type', 'application/vnd.ms-excel');
         res.setHeader('Content-disposition', 'attachment;filename=' + filename);
         res.end(buffer);

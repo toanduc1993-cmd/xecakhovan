@@ -52,7 +52,8 @@ block main
                     span.kt-badge.kt-badge--inline.kt-badge--warning(v-if="r.source === 'auto'") tự động
                     span.kt-badge.kt-badge--inline.kt-badge--success(v-else) nhập tay
                   td
-                    span.kt-font-success(v-if="!r.missing") đủ số liệu
+                    span.kt-font-info(v-if="r.live", title="Số tự tính theo thời điểm xem — chưa chốt qua 'Tính tự động'") ↻ tạm tính
+                    span.kt-font-success(v-else-if="!r.missing") đủ số liệu
                     span.kt-font-warning(v-else) ⚠ chưa có số liệu
                 tr(v-if="!rows.length && loaded")
                   td(colspan="7") Kỳ này chưa có KPI nào được gán.

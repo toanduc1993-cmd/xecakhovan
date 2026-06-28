@@ -53,15 +53,38 @@ class KpiAssignment extends Model {
             throw new Error(`Nguồn thực đạt "${args.source}" không hợp lệ (auto | manual)`);
         }
         // Cấu hình riêng theo loại KPI lưu ở meta; chỉ tiêu tổng = tổng cấu hình con.
+        // Combo có 2 chế độ (meta.combo_mode): 'per_combo' = số lượng TỪNG combo (chỉ tiêu = tổng);
+        // 'total' = TỔNG số lượng cả danh sách (chỉ tiêu = meta.combo_total, qty từng combo bỏ qua).
         if (args.meta && Array.isArray(args.meta.combos)) {
-            let sum = 0;
-            for (const c of args.meta.combos) {
-                if (!c || !c.product || !(Number(c.qty) > 0)) {
-                    throw new Error('Cấu hình combo không hợp lệ (cần chọn combo và số lượng > 0)');
-                }
-                sum += Number(c.qty);
+            const mode = args.meta.combo_mode === 'total' ? 'total' : 'per_combo';
+            args.meta.combo_mode = mode;
+            if (!args.meta.combos.length) {
+                throw new Error('Cần chọn ít nhất 1 combo trọng điểm');
             }
-            args.target = sum;
+            const seen = new Set();
+            for (const c of args.meta.combos) {
+                if (!c || !c.product) {
+                    throw new Error('Cấu hình combo không hợp lệ (cần chọn combo)');
+                }
+                const pid = Number(c.product);
+                if (seen.has(pid)) {
+                    throw new Error('Combo bị trùng trong danh sách');
+                }
+                seen.add(pid);
+                if (mode === 'per_combo' && !(Number(c.qty) > 0)) {
+                    throw new Error('Cấu hình combo không hợp lệ (số lượng từng combo phải > 0)');
+                }
+            }
+            if (mode === 'total') {
+                const t = Number(args.meta.combo_total);
+                if (!(t > 0)) {
+                    throw new Error('Tổng số lượng combo phải > 0');
+                }
+                args.meta.combo_total = t;
+                args.target = t;
+            } else {
+                args.target = args.meta.combos.reduce((s, c) => s + Number(c.qty), 0);
+            }
         }
         if (args.meta && Array.isArray(args.meta.revenue_lines)) {
             let sum = 0;

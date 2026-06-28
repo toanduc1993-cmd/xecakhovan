@@ -12,6 +12,7 @@ block subheader
         model-search(model="user", method="suggest", v-model="filter.saleman", label="name", placeholder="Tất cả NVKD")
       button.btn.btn-brand.mr-2(@click="load") Xem
       button.btn.btn-label-success.mr-2(@click="exportExcel") Xuất Excel
+      button.btn.btn-success.mr-2(@click="exportCombined", title="1 file 2 sheet: Chỉ tiêu kênh (giám đốc) + KPI NVKD") Xuất bản tổng hợp
       a.btn.btn-label-brand(href=url('kpi-assign')) Gán KPI
 block main
   .row
@@ -115,6 +116,11 @@ block script
           var u = '#{url("kpi-overview-export")}' + '?period=' + encodeURIComponent(this.filter.period);
           if (this.filter.saleman) u += '&saleman=' + encodeURIComponent(this.filter.saleman);
           window.location.href = u;
+        },
+        // Xuất 1 file GỘP: Sheet I chỉ tiêu kênh (giám đốc) + Sheet II KPI NVKD (cả kỳ).
+        exportCombined: function(){
+          if (!this.filter.period) return toastr.error('Chọn kỳ trước khi xuất Excel');
+          window.location.href = '#{url("kpi-combined-export")}' + '?period=' + encodeURIComponent(this.filter.period);
         },
         load: function(){
           var vm = this;
