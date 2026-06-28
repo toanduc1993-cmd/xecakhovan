@@ -241,19 +241,64 @@ class RtMobile extends Model {
     }
 
     async _salable_products() {
-        const Product = this.db.getModel('product');
-        const rows = await Product.search([['salable', '=', true]], {
-            fields: ['id', 'code', 'name', 'list_price'],
-        });
+        // ĐỒNG NHẤT HOÀN TOÀN với luồng đặt đơn (bt.product.search_by_sale_price): cùng DANH SÁCH
+        // (qua sale.price.products — tôn trọng bảng giá loại-trừ) + cùng GIÁ (theo bảng giá của
+        // chủ hàng). Chưa cấu hình bảng giá / lỗi → fallback toàn bộ salable + list_price.
+        const { sale_price, owner } = await this._sale_price_ctx();
+        let rows;
+        if (sale_price) {
+            try {
+                const SalePrice = this.db.getModel('sale.price', this.context || { user: this.user });
+                rows = await SalePrice.products([], { check_availability: false, sale_price, owner, limit: 1000000 });
+            } catch (e) {
+                if (this.log) this.log.warn({ err: e.message }, 'rt.mobile sale.price.products soft-fail → fallback salable');
+                rows = null;
+            }
+        }
+        if (!rows) {
+            const Product = this.db.getModel('product');
+            rows = await Product.search([['salable', '=', true]], { fields: ['id', 'code', 'name', 'list_price'] });
+        }
         if (!rows.length) return [];
-        const Units = this.db.getModel('product.units');
         const ids = rows.map((r) => r.id);
+        const Units = this.db.getModel('product.units');
         const unitRows = await Units.search([['product', 'IN', ids]]);
         const byProduct = {};
         for (const u of unitRows) {
             (byProduct[u.product] = byProduct[u.product] || []).push({ unit: u.unit, barcode: u.barcode });
         }
-        return rows.map((r) => Object.assign({}, r, { units: byProduct[r.id] || [] }));
+        // Giữ NGUYÊN contract {id, code, name, list_price, units}. list_price = giá bảng giá
+        // (sale.price.products trả cột `price`), fallback list_price gốc.
+        return rows.map((r) => ({
+            id: r.id,
+            code: r.code,
+            name: r.name,
+            list_price: (r.price != null) ? r.price : r.list_price,
+            units: byProduct[r.id] || [],
+        }));
+    }
+
+    /**
+     * Bảng giá + chủ hàng của sale hiện tại — ĐỒNG NHẤT bt.saleman: bảng giá = setting
+     * bt.saleman.sale_price, override theo chủ hàng (storer) đầu tiên (bt.saleman.sale_price.<id>).
+     * Trả { sale_price, owner }. Chưa cấu hình / lỗi → { sale_price: 0, owner: null }.
+     */
+    async _sale_price_ctx() {
+        try {
+            const ctx = this.context || { user: this.user };
+            const Setting = this.db.getModel('res.setting', ctx);
+            let salePrice = await Setting.readInt('bt.saleman.sale_price', 0);
+            const StorerUser = this.db.getModel('wh.storer.user', ctx);
+            const storers = await StorerUser.mine();
+            const owner = storers.length > 0 ? storers[0].id : null;
+            if (owner) {
+                salePrice = await Setting.readInt('bt.saleman.sale_price.' + owner, salePrice);
+            }
+            return { sale_price: salePrice || 0, owner };
+        } catch (e) {
+            if (this.log) this.log.warn({ err: e.message }, 'rt.mobile _sale_price_ctx soft-fail');
+            return { sale_price: 0, owner: null };
+        }
     }
 
     async _active_surveys(sinceToken) {
