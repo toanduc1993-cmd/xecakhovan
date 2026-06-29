@@ -8,10 +8,12 @@ const auth = require('../auth');
  * (lia_customer_payment.effective_date), không phải ngày ghi nhận công nợ.
  *
  * Phân loại line PCN (CTE line_class) — 5 nhóm BTNET, ưu tiên theo thứ tự:
- *   1. product có bt_product_category.is_oem=true       → 'oem'
- *   2. product có bt_product_category.is_other=true     → 'khac'
- *   3. line không có order_line_id                      → 'chua_phan_loai' (fee, chiết khấu order-level)
- *   4. sale_order_line.product là combo parent          → 'combo'
+ *   1. line không có order_line_id                      → 'chua_phan_loai' (fee, chiết khấu order-level)
+ *   2. sale_order_line.product là combo parent          → 'combo'
+ *        (line component nằm trong combo LUÔN tính 'combo', kể cả khi
+ *         bản thân product là is_oem/is_other — vd Sữa Milo trong combo).
+ *   3. product có bt_product_category.is_oem=true       → 'oem'
+ *   4. product có bt_product_category.is_other=true     → 'khac'
  *   5. product có is_bac_thang=true                     → 'bac_thang'
  *   6. còn lại                                          → 'chua_phan_loai'
  *
@@ -95,10 +97,10 @@ class BtdCollectionDetail extends Model {
                        ELSE (ll.price - COALESCE(ll.discount, 0)) * ll.quantity * (1 + COALESCE(ll.vat, 0) / 100)
                    END AS line_value,
                    CASE
-                       WHEN map_self.is_oem THEN 'oem'
-                       WHEN map_self.is_other THEN 'khac'
                        WHEN ll.order_line_id IS NULL THEN 'chua_phan_loai'
                        WHEN EXISTS (SELECT 1 FROM product_combo pc WHERE pc.product = sol.product) THEN 'combo'
+                       WHEN map_self.is_oem THEN 'oem'
+                       WHEN map_self.is_other THEN 'khac'
                        WHEN map_self.is_bac_thang THEN 'bac_thang'
                        ELSE 'chua_phan_loai'
                    END AS group_code
