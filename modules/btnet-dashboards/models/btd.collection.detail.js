@@ -7,15 +7,17 @@ const auth = require('../auth');
  * Base data cho dashboard "Báo cáo thu tiền". Lọc/hiển thị theo NGÀY THU THỰC
  * (lia_customer_payment.effective_date), không phải ngày ghi nhận công nợ.
  *
- * Phân loại line PCN (CTE line_class) — 5 nhóm BTNET, ưu tiên theo thứ tự:
- *   1. line không có order_line_id                      → 'chua_phan_loai' (fee, chiết khấu order-level)
- *   2. sale_order_line.product là combo parent          → 'combo'
- *        (line component nằm trong combo LUÔN tính 'combo', kể cả khi
- *         bản thân product là is_oem/is_other — vd Sữa Milo trong combo).
- *   3. product có bt_product_category.is_oem=true       → 'oem'
- *   4. product có bt_product_category.is_other=true     → 'khac'
- *   5. product có is_bac_thang=true                     → 'bac_thang'
- *   6. còn lại                                          → 'chua_phan_loai'
+ * Phân loại line PCN (CTE line_class) — 5 nhóm BTNET, KHÔNG loại trừ lẫn nhau:
+ * 1 line có thể cộng doanh số vào NHIỀU nhóm cùng lúc (chấp nhận double tổng).
+ *   - is_combo     : line thuộc combo (order line gốc product là combo parent)
+ *   - is_oem       : product có bt_product_category.is_oem=true
+ *   - is_khac      : product có bt_product_category.is_other=true
+ *   - is_bac_thang : product có bt_product_category.is_bac_thang=true
+ * Ví dụ:
+ *   - Sữa Milo (is_other) nằm trong combo → cộng CẢ dt_combo LẪN dt_khac.
+ *   - product vừa is_oem vừa is_other      → cộng CẢ dt_oem LẪN dt_khac.
+ * 'chua_phan_loai' = line KHÔNG thuộc nhóm nào ở trên (fee/chiết khấu
+ *   order-level order_line_id IS NULL, hoặc product chưa gắn phân loại).
  *
  * Cách phân bổ row-based (đã thống nhất với business):
  *   - amount (H), dt_*: chỉ ghi vào row của LẦN THU MỚI NHẤT của mỗi PCN (rn_desc=1).
@@ -96,14 +98,11 @@ class BtdCollectionDetail extends Model {
                        WHEN (ll.price - COALESCE(ll.discount, 0))::text = 'NaN' OR ll.quantity::text = 'NaN' THEN 0
                        ELSE (ll.price - COALESCE(ll.discount, 0)) * ll.quantity * (1 + COALESCE(ll.vat, 0) / 100)
                    END AS line_value,
-                   CASE
-                       WHEN ll.order_line_id IS NULL THEN 'chua_phan_loai'
-                       WHEN EXISTS (SELECT 1 FROM product_combo pc WHERE pc.product = sol.product) THEN 'combo'
-                       WHEN map_self.is_oem THEN 'oem'
-                       WHEN map_self.is_other THEN 'khac'
-                       WHEN map_self.is_bac_thang THEN 'bac_thang'
-                       ELSE 'chua_phan_loai'
-                   END AS group_code
+                   (ll.order_line_id IS NOT NULL
+                    AND EXISTS (SELECT 1 FROM product_combo pc WHERE pc.product = sol.product)) AS is_combo,
+                   COALESCE(map_self.is_oem, false)       AS is_oem,
+                   COALESCE(map_self.is_other, false)     AS is_khac,
+                   COALESCE(map_self.is_bac_thang, false) AS is_bac_thang
             FROM sale_liability_line ll
             LEFT JOIN sale_order_line sol ON sol.id = ll.order_line_id
             LEFT JOIN product p_self ON p_self.code = ll.code
@@ -111,11 +110,12 @@ class BtdCollectionDetail extends Model {
         ),
         breakdown AS (
             SELECT liability,
-                   SUM(CASE WHEN group_code = 'combo'          THEN line_value ELSE 0 END) AS dt_combo,
-                   SUM(CASE WHEN group_code = 'bac_thang'      THEN line_value ELSE 0 END) AS dt_bac_thang,
-                   SUM(CASE WHEN group_code = 'oem'            THEN line_value ELSE 0 END) AS dt_oem,
-                   SUM(CASE WHEN group_code = 'khac'           THEN line_value ELSE 0 END) AS dt_khac,
-                   SUM(CASE WHEN group_code = 'chua_phan_loai' THEN line_value ELSE 0 END) AS dt_chua_phan_loai
+                   SUM(CASE WHEN is_combo     THEN line_value ELSE 0 END) AS dt_combo,
+                   SUM(CASE WHEN is_bac_thang THEN line_value ELSE 0 END) AS dt_bac_thang,
+                   SUM(CASE WHEN is_oem       THEN line_value ELSE 0 END) AS dt_oem,
+                   SUM(CASE WHEN is_khac      THEN line_value ELSE 0 END) AS dt_khac,
+                   SUM(CASE WHEN NOT (is_combo OR is_oem OR is_khac OR is_bac_thang)
+                            THEN line_value ELSE 0 END)                   AS dt_chua_phan_loai
             FROM line_class
             GROUP BY liability
         ),
