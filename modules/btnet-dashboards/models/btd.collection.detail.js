@@ -13,6 +13,9 @@ const auth = require('../auth');
  *   - is_oem       : product có bt_product_category.is_oem=true
  *   - is_khac      : product có bt_product_category.is_other=true
  *   - is_bac_thang : product có bt_product_category.is_bac_thang=true
+ *        NGOẠI LỆ: bậc thang KHÔNG đa-nhãn — chỉ cộng dt_bac_thang khi line
+ *        KHÔNG phải combo (is_bac_thang AND NOT is_combo). Line vừa bậc thang
+ *        vừa combo → chỉ tính combo.
  * Ví dụ:
  *   - Sữa Milo (is_other) nằm trong combo → cộng CẢ dt_combo LẪN dt_khac.
  *   - product vừa is_oem vừa is_other      → cộng CẢ dt_oem LẪN dt_khac.
@@ -111,7 +114,7 @@ class BtdCollectionDetail extends Model {
         breakdown AS (
             SELECT liability,
                    SUM(CASE WHEN is_combo     THEN line_value ELSE 0 END) AS dt_combo,
-                   SUM(CASE WHEN is_bac_thang THEN line_value ELSE 0 END) AS dt_bac_thang,
+                   SUM(CASE WHEN is_bac_thang AND NOT is_combo THEN line_value ELSE 0 END) AS dt_bac_thang,
                    SUM(CASE WHEN is_oem       THEN line_value ELSE 0 END) AS dt_oem,
                    SUM(CASE WHEN is_khac      THEN line_value ELSE 0 END) AS dt_khac,
                    SUM(CASE WHEN NOT (is_combo OR is_oem OR is_khac OR is_bac_thang)
