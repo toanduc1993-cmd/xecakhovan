@@ -8,6 +8,7 @@
 const moment = require('moment');
 const kpi_eval = require('./kpi_eval');
 const auto_metrics = require('./auto_metrics');
+const roles = require('./roles');
 
 /**
  * Khoảng ngày xem báo cáo. Mặc định = trọn tháng của `period`. Nếu truyền from/to hợp lệ
@@ -68,6 +69,8 @@ function unitOf(a) {
 async function by_saleman(db, { period, from, to, owner, saleman }) {
     const assignments = await collect(db, { period, saleman });
     const { start, end } = range_of(period, from, to);
+    // Chức vụ theo người (GĐKD/GSBH/NVKD) — tường minh hoặc suy mặc định.
+    const roleBySaleman = await roles.resolve(db, assignments);
     // Lọc theo chủ hàng đã gán: chọn 1 chủ hàng → chỉ các bản gán cho chủ hàng đó.
     // Bản gán "Tất cả chủ hàng" (owner NULL) chỉ hiện ở chế độ Tất cả (owner rỗng).
     const ownerFilter = owner != null && owner !== '' ? Number(owner) : null;
@@ -103,8 +106,8 @@ async function by_saleman(db, { period, from, to, owner, saleman }) {
         rows.push({
             saleman: a.saleman,
             saleman_name: a.saleman_name,
-            // Chức vụ suy theo loại KPI: 'channel_revenue' = GĐKD, còn lại = NVBH.
-            is_director: !!(a.definition && a.definition.object === 'channel_revenue'),
+            role: roleBySaleman[a.saleman] || 'NVKD',
+            is_director: (roleBySaleman[a.saleman] || 'NVKD') === 'GDKD',
             code: (a.definition && a.definition.code) || null,
             owner: a.owner != null ? a.owner : null,
             owner_name: a.owner_name || null,
@@ -121,9 +124,9 @@ async function by_saleman(db, { period, from, to, owner, saleman }) {
             lines,
         });
     }
-    // Sắp theo chức vụ trước: GĐKD (is_director) lên trên, rồi NVBH; trong mỗi nhóm theo tên rồi KPI.
+    // Sắp theo chức vụ trước: GĐKD → GSBH → NVKD; trong mỗi nhóm theo tên rồi KPI.
     rows.sort((x, y) =>
-        (Number(y.is_director) - Number(x.is_director))
+        ((roles.ORDER[x.role] != null ? roles.ORDER[x.role] : 9) - (roles.ORDER[y.role] != null ? roles.ORDER[y.role] : 9))
         || String(x.saleman_name || '').localeCompare(String(y.saleman_name || ''), 'vi')
         || String(x.kpi_name || '').localeCompare(String(y.kpi_name || ''), 'vi'));
     return { period, from: from || null, to: to || null, rows };
@@ -176,6 +179,7 @@ async function saleman_scorecard(db, { period, saleman, from, to }) {
         to: to || null,
         saleman,
         saleman_name: rows.length ? rows[0].saleman_name : '',
+        role: rows.length ? rows[0].role : null, // GDKD | GSBH | NVKD (chức vụ)
         items: rows.map((r) => ({
             code: r.code || null,
             kpi: r.kpi_name,

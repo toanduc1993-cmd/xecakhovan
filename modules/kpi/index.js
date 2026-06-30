@@ -44,6 +44,8 @@ const root = {
         // Chỉ tiêu các kênh (chủ hàng) — target trước detail (relationship resolve theo thứ tự đăng ký).
         'kpi.channel.target',
         'kpi.channel.target.detail',
+        // Chức vụ (role) theo người: GĐKD/GSBH/NVKD.
+        'kpi.saleman.role',
     ],
 };
 

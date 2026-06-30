@@ -8,6 +8,13 @@ block subheader
     .kt-subheader__toolbar
       .mr-2(style="min-width:240px;")
         model-search(model="user", method="suggest", v-model="saleman", label="name", placeholder="Chọn NVKD…")
+      template(v-if="saleman")
+        select.form-control.mr-1(v-model="roleValue", :disabled="!is_manager", style="width:130px;", title="Chức vụ của người này (1 người 1 chức vụ)")
+          option(value="") -- chức vụ --
+          option(value="GDKD") GĐKD
+          option(value="GSBH") GSBH
+          option(value="NVKD") NVBH
+        button.btn.btn-label-info.mr-2(v-if="is_manager", @click="saveRole", :disabled="!roleValue || roleBusy") Lưu chức vụ
       span.mr-2 Kỳ
       input.form-control.mr-2(type="month", v-model="period", style="width:160px;")
       button.btn.btn-brand.mr-2(@click="load", :disabled="!saleman || !period") Tải KPI đã gán
@@ -170,6 +177,7 @@ block script
         // không thì Vue production ném ReferenceError khi render v-if/:disabled.
         is_manager: #{is_manager ? 'true' : 'false'},
         saleman: '', period: new Date().toISOString().slice(0, 7),
+        roleValue: '', roleBusy: false,
         loaded: false, blocks: [], catalog: [], comboList: [], channelTargets: [],
         storers: [], revenueOpts: REVENUE_OPTS
       },
@@ -309,7 +317,28 @@ block script
           this.$http.post('#{url("common-model-execute")}', { model: 'wh.storer.user', method: 'mine', args: [] }).then(function(res){
             vm.storers = (res.body && res.body.result) || [];
           });
+        },
+        loadRole: function(){
+          var vm = this;
+          this.roleValue = '';
+          if (!this.saleman) return;
+          this.$http.post('#{url("common-model-search")}', { model: 'kpi.saleman.role', domains: [['saleman', '=', this.saleman]] }).then(function(res){
+            var rows = (res.body && res.body.data) || [];
+            vm.roleValue = rows.length ? rows[0].role : '';
+          });
+        },
+        saveRole: function(){
+          if (this.roleBusy || !this.saleman || !this.roleValue) return;
+          var vm = this; this.roleBusy = true;
+          this.$http.post('#{url("common-model-write")}', { model: 'kpi.saleman.role', args: { saleman: this.saleman, role: this.roleValue } }).then(function(res){
+            vm.roleBusy = false; toastr.success('Đã lưu chức vụ');
+          }, function(res){
+            vm.roleBusy = false; toastr.error((res.body && res.body.message) || 'Lỗi lưu chức vụ');
+          });
         }
+      },
+      watch: {
+        saleman: function(){ this.loadRole(); }
       },
       created: function(){ this.loadCatalog(); this.loadCombos(); this.loadChannelTargets(); this.loadStorers(); }
     });

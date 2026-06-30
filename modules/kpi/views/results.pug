@@ -47,7 +47,7 @@ block main
                     tr(:key="gi + '-' + ri")
                       td(v-if="ri === 0", :rowspan="g.rowspan", style="vertical-align:middle;")
                         b {{g.saleman_name || g.saleman}}
-                        .kt-font-muted(style="font-size:10px;") {{g.is_director ? 'GĐKD' : 'NVBH'}}
+                        .kt-font-muted(style="font-size:10px;") {{roleLabel(g.role)}}
                       td
                         span.kt-badge.kt-badge--inline.kt-badge--primary(v-if="r.owner_name") {{r.owner_name}}
                         span.kt-font-muted(v-else, style="font-size:11px;") Tất cả
@@ -121,16 +121,17 @@ block script
         // Nhóm sắp theo chức vụ: GĐKD (có KPI doanh số kênh) lên trước, rồi NVBH theo tên.
         // rowspan = tổng số <tr> của nhóm = mỗi KPI 1 dòng + 1 dòng breakdown nếu có lines.
         groupedRows: function(){
+          var ORD = { GDKD: 0, GSBH: 1, NVKD: 2 };
           var map = {}, order = [];
           this.rows.forEach(function(r){
             var k = r.saleman;
-            if (!map[k]) { map[k] = { saleman: r.saleman, saleman_name: r.saleman_name, is_director: !!r.is_director, rows: [] }; order.push(k); }
+            if (!map[k]) { map[k] = { saleman: r.saleman, saleman_name: r.saleman_name, role: r.role || 'NVKD', rows: [] }; order.push(k); }
             map[k].rows.push(r);
-            if (r.is_director) map[k].is_director = true;
+            if (r.role) map[k].role = r.role;
           });
           var groups = order.map(function(k){ return map[k]; });
           groups.sort(function(a, b){
-            return (Number(b.is_director) - Number(a.is_director))
+            return ((ORD[a.role] != null ? ORD[a.role] : 9) - (ORD[b.role] != null ? ORD[b.role] : 9))
               || String(a.saleman_name || '').localeCompare(String(b.saleman_name || ''), 'vi');
           });
           groups.forEach(function(g){
@@ -143,6 +144,7 @@ block script
       },
       methods: {
         fmt: fmtVN,
+        roleLabel: function(role){ return { GDKD: 'GĐKD', GSBH: 'GSBH', NVKD: 'NVBH' }[role] || 'NVBH'; },
         // KPI doanh số (combo/loại hàng) có dòng mang doanh số sau CK → hiện cột đó trong breakdown.
         hasRevenue: function(r){
           return (r.lines || []).some(function(ln){ return ln.revenue !== null && ln.revenue !== undefined; });
