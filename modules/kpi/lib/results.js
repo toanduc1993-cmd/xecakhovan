@@ -65,8 +65,8 @@ function unitOf(a) {
  * Mỗi dòng: saleman, saleman_name, kpi, kpi_name, unit, target, actual_value, pct,
  * missing, source.
  */
-async function by_saleman(db, { period, from, to, owner }) {
-    const assignments = await collect(db, { period });
+async function by_saleman(db, { period, from, to, owner, saleman }) {
+    const assignments = await collect(db, { period, saleman });
     const { start, end } = range_of(period, from, to);
     // Lọc theo chủ hàng đã gán: chọn 1 chủ hàng → chỉ các bản gán cho chủ hàng đó.
     // Bản gán "Tất cả chủ hàng" (owner NULL) chỉ hiện ở chế độ Tất cả (owner rỗng).
@@ -105,6 +105,7 @@ async function by_saleman(db, { period, from, to, owner }) {
             saleman_name: a.saleman_name,
             // Chức vụ suy theo loại KPI: 'channel_revenue' = GĐKD, còn lại = NVBH.
             is_director: !!(a.definition && a.definition.object === 'channel_revenue'),
+            code: (a.definition && a.definition.code) || null,
             owner: a.owner != null ? a.owner : null,
             owner_name: a.owner_name || null,
             kpi: a.kpi,
@@ -153,6 +154,43 @@ async function scorecard(db, { period, saleman }) {
         saleman,
         saleman_name: assignments.length ? assignments[0].saleman_name : '',
         items,
+    };
+}
+
+/**
+ * App Đi tuyến — KPI của 1 NVKD theo tài khoản (thay K1-K5 hardcode). Tái dùng by_saleman
+ * (live + breakdown), reshape gọn cho mobile. items kèm `code` (CUST_REPEAT/COMBO_KEY/
+ * REVENUE_COLLECTED/...) để App map vào slot/giao diện của mình.
+ */
+async function saleman_scorecard(db, { period, saleman, from, to }) {
+    if (!period) {
+        throw new Error('Thiếu kỳ (period)');
+    }
+    if (!saleman) {
+        throw new Error('Thiếu nhân viên (saleman)');
+    }
+    const { rows } = await by_saleman(db, { period, from, to, saleman });
+    return {
+        period,
+        from: from || null,
+        to: to || null,
+        saleman,
+        saleman_name: rows.length ? rows[0].saleman_name : '',
+        items: rows.map((r) => ({
+            code: r.code || null,
+            kpi: r.kpi_name,
+            unit: r.unit,
+            target: r.target,
+            actual: r.actual_value, // thực thu kế toán
+            revenue: r.revenue, // doanh số sau chiết khấu (null nếu KPI không phải doanh số)
+            pct: r.pct, // % thực thu / chỉ tiêu
+            missing: r.missing,
+            source: r.source,
+            live: r.live,
+            owner: r.owner,
+            owner_name: r.owner_name,
+            lines: r.lines || null, // breakdown từng combo / loại hàng
+        })),
     };
 }
 
@@ -284,4 +322,4 @@ async function compute_period(db, { period, saleman, user }) {
     return { total: assignments.length, computed, skipped, skipped_override };
 }
 
-module.exports = { collect, by_saleman, scorecard, grid, preview, lock, compute_period };
+module.exports = { collect, by_saleman, scorecard, saleman_scorecard, grid, preview, lock, compute_period };

@@ -36,7 +36,28 @@ class KpiAssignment extends Model {
         return {
             read: auth.VIEW.id,
             write: auth.MANAGE,
+            // App Đi tuyến: sale (quyền rt_mobile) xem KPI của chính mình.
+            my_scorecard: 'rt_mobile',
         };
+    }
+
+    /**
+     * App Đi tuyến — KPI của sale ĐANG ĐĂNG NHẬP cho 1 kỳ (thay phần K1-K5 hardcode).
+     * saleman = this.user.id (sale tự xem mình). Trả chỉ tiêu + thực đạt (live) + % + breakdown.
+     * Gọi: POST /api/v1/kpi.assignment/my_scorecard  body {"args":[{"period":"YYYY-MM"}]}.
+     */
+    async my_scorecard(args) {
+        const a = args || {};
+        if (!a.period) {
+            throw new Error('Thiếu kỳ (period)');
+        }
+        if (!this.user || !this.user.id) {
+            throw new Error('Chưa xác định tài khoản đăng nhập');
+        }
+        const results = require('../lib/results');
+        return results.saleman_scorecard(this.db, {
+            period: a.period, from: a.from, to: a.to, saleman: this.user.id,
+        });
     }
 
     /**
