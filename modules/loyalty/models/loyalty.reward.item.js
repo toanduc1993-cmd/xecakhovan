@@ -1,8 +1,28 @@
-const moment = require('moment');
 const core = require('template-core');
 const { DATATYPES, Model } = core.models;
 
 const auth = require('../auth');
+
+// TZ nghiệp vụ cố định (Asia/Ho_Chi_Minh, không DST). Dùng để dựng mốc đầu/cuối ngày
+// ĐỘC LẬP với TZ của tiến trình server (lab chạy UTC) — tránh lệch -1 ngày.
+const ICT_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+/**
+ * Diễn giải `v` theo lịch +07 và trả mốc đầu ngày (end=false) hoặc cuối ngày (end=true)
+ * của ngày đó, dưới dạng Date (instant). NULL/không hợp lệ → null.
+ * VD client gửi 30/6 (local-midnight = ...T17:00Z) → xem ở +07 là 30/6 →
+ *   đầu ngày = 2026-06-30T00:00:00+07, cuối ngày = 2026-06-30T23:59:59.999+07.
+ */
+function ictDayBoundary(v, end) {
+    if (!v) return null;
+    const t = new Date(v).getTime();
+    if (Number.isNaN(t)) return null;
+    const wall = new Date(t + ICT_OFFSET_MS); // các trường UTC giờ = giờ treo +07
+    const ms = end
+        ? Date.UTC(wall.getUTCFullYear(), wall.getUTCMonth(), wall.getUTCDate(), 23, 59, 59, 999)
+        : Date.UTC(wall.getUTCFullYear(), wall.getUTCMonth(), wall.getUTCDate(), 0, 0, 0, 0);
+    return new Date(ms - ICT_OFFSET_MS);
+}
 
 class LoyaltyRewardItem extends Model {
     constructor(db) {
@@ -55,11 +75,11 @@ class LoyaltyRewardItem extends Model {
             throw new Error('Số điểm đổi phải lớn hơn 0');
         }
 
-        // Thời gian áp dụng: chuẩn hoá valid_from về đầu ngày, valid_to về cuối ngày
+        // Thời gian áp dụng: chuẩn hoá theo lịch +07 → valid_from đầu ngày, valid_to cuối ngày
         // (bao trùm trọn 2 mốc). NULL/rỗng = không giới hạn. valid_to phải >= valid_from.
-        args.valid_from = args.valid_from ? moment(args.valid_from).startOf('day').toDate() : null;
-        args.valid_to = args.valid_to ? moment(args.valid_to).endOf('day').toDate() : null;
-        if (args.valid_from && args.valid_to && moment(args.valid_to).isBefore(args.valid_from)) {
+        args.valid_from = ictDayBoundary(args.valid_from, false);
+        args.valid_to = ictDayBoundary(args.valid_to, true);
+        if (args.valid_from && args.valid_to && args.valid_to < args.valid_from) {
             throw new Error('Ngày kết thúc áp dụng phải sau ngày bắt đầu');
         }
 
@@ -182,5 +202,7 @@ class LoyaltyRewardItem extends Model {
         return records;
     }
 }
+
+LoyaltyRewardItem.ictDayBoundary = ictDayBoundary; // expose cho test
 
 module.exports = LoyaltyRewardItem;
