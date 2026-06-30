@@ -36,22 +36,19 @@ block main
                   table.table.table-striped.table-hover
                     thead.my-datatable__head
                       tr.heading(role='row')
-                        th(v-if="mode === 'ranking'", width="60px") #
                         th(is="sorting-cell", title="Khách hàng", field="customer_name", @sorting="data.sort")
                         th(is="sorting-cell", title="Chủ hàng", field="owner_name", @sorting="data.sort")
                         th(is="sorting-cell", title="Loại điểm", field="point_type_name", @sorting="data.sort")
                         th Hạng
                         th(is="sorting-cell", title="Tham gia", field="joined_at", @sorting="data.sort")
-                        th.text-right(is="sorting-cell", title="Tổng tích lũy", field="lifetime_earned", @sorting="data.sort")
-                        th.text-right(is="sorting-cell", title="Xét hạng", field="ytd_earned", @sorting="data.sort")
-                        th.text-right(is="sorting-cell", title="Đã tiêu", field="lifetime_spent", @sorting="data.sort")
+                        th.text-right(is="sorting-cell", :title="earned_label", :field="earned_field", @sorting="data.sort")
+                        th.text-right(is="sorting-cell", title="Đã tiêu", :field="spent_field", @sorting="data.sort")
                         th.text-right(is="sorting-cell", title="Số dư", field="balance", @sorting="data.sort")
                         th.text-right(is="sorting-cell", title="Khả dụng", field="available", @sorting="data.sort")
                         th(is="sorting-cell", title="Lần tích gần nhất", field="last_earn_at", @sorting="data.sort")
                         th
                     tbody
                       tr(v-for="(item, idx) in data.items")
-                        td.text-muted(v-if="mode === 'ranking'") {{(data.meta.display_from || 1) + idx}}
                         td {{item.customer_code}} {{item.customer_name}}
                         td {{item.owner_name}}
                         td {{item.point_type_name}}
@@ -59,14 +56,14 @@ block main
                           span.badge.badge-primary(v-if="item.tier_name") {{item.tier_name}}
                           span.text-muted(v-else) —
                         td {{item.joined_at | date}}
-                        td.text-right.text-success {{item.lifetime_earned | number}}
-                        td.text-right {{item.ytd_earned | number}}
-                        td.text-right.text-danger {{item.lifetime_spent | number}}
+                        td.text-right.text-success {{earned_val(item) | number}}
+                        td.text-right.text-danger {{spent_val(item) | number}}
                         td.text-right {{item.balance | number}}
                         td.text-right.text-success {{item.available | number}}
                         td {{item.last_earn_at | date}}
                         td
                           a(:href="detail_url(item)") Chi tiết
+                          a.ml-2(:href="history_url(item)") Lịch sử hạng
                           if can_adjust
                             a.ml-2(href="javascript:;", @click="open_adjust(item)") Điều chỉnh
   if can_adjust
@@ -90,11 +87,16 @@ block script
         domains: [],
         mode: (typeof localStorage !== 'undefined' && localStorage.getItem(STORAGE_KEY)) || 'all',
         modes: [
-          {id: 'all',      label: 'Tất cả',              order: 'lifetime_earned DESC', filter: null},
-          {id: 'lifetime', label: 'Tổng điểm tích lũy',  order: 'lifetime_earned DESC', filter: ['lifetime_earned', '>', 0]},
-          {id: 'ranking',  label: 'Điểm xét hạng (YTD)', order: 'ytd_earned DESC',      filter: ['ytd_earned', '>', 0]},
+          {id: 'all',  label: 'Tất cả',  order: 'lifetime_earned DESC',
+            earned_label: 'Tổng tích lũy',     earned_field: 'lifetime_earned', spent_field: 'lifetime_spent'},
+          {id: 'year', label: 'Năm nay', order: 'ytd_earned DESC',
+            earned_label: 'Tích lũy trong năm', earned_field: 'ytd_earned',      spent_field: 'ytd_spent'},
         ],
         search_fields: ['customer_name', 'customer_code'],
+      },
+      created() {
+        // localStorage có thể còn mode cũ (lifetime/ranking) → ép về tab hợp lệ.
+        if (!this.modes.some(m => m.id === this.mode)) this.mode = 'all';
       },
       computed: {
         current_mode() {
@@ -103,6 +105,15 @@ block script
         mode_label() {
           return this.current_mode.label;
         },
+        earned_label() {
+          return this.current_mode.earned_label;
+        },
+        earned_field() {
+          return this.current_mode.earned_field;
+        },
+        spent_field() {
+          return this.current_mode.spent_field;
+        },
         options() {
           return {
             orderBy: this.current_mode.order,
@@ -110,9 +121,7 @@ block script
           };
         },
         effective_domains() {
-          var d = (this.domains || []).slice();
-          if (this.current_mode.filter) d.push(this.current_mode.filter);
-          return d;
+          return (this.domains || []).slice();
         },
       },
       methods: {
@@ -120,8 +129,17 @@ block script
           this.mode = id;
           try { localStorage.setItem(STORAGE_KEY, id); } catch (e) { /* ignore */ }
         },
+        earned_val(item) {
+          return item[this.earned_field];
+        },
+        spent_val(item) {
+          return item[this.spent_field];
+        },
         detail_url(item) {
           return '#{url("loyalty-get", {folder: "members", file: "detail"})}?id=' + item.member;
+        },
+        history_url(item) {
+          return '#{url("loyalty-get", {folder: "members", file: "tier_history"})}?id=' + item.member;
         },
         on_adjusted() {
           if (this.$refs.datasource) this.$refs.datasource.read();

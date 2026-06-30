@@ -10,6 +10,9 @@ block subheader
       a.btn.btn-secondary(href=url('loyalty-get', {folder: 'members', file: 'list'}))
         i.flaticon2-back
         | Quay lại
+      a.btn.btn-outline-brand.ml-2(:href="history_url")
+        i.flaticon2-list
+        | Lịch sử thăng hạng
 
 block main
   .row
@@ -106,6 +109,7 @@ block script
         memberId: 0,
         member: {},
         balances: [],
+        history_url: '#',
         orderFormUrl: '#{orderFormUrl}',
         txDomains: [],
         txOptions: {
@@ -120,6 +124,7 @@ block script
         this.memberId = parseInt(params.get('id') || 0);
         if (this.memberId) {
           this.txDomains = [['member', '=', this.memberId]];
+          this.history_url = '#{url("loyalty-get", {folder: "members", file: "tier_history"})}?id=' + this.memberId;
         }
       },
       mounted: function(){

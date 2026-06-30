@@ -72,6 +72,12 @@ function makeSelf(opts = {}) {
                 case 'wh.storer.user': return { has_access: async () => o.has_access };
                 case 'loyalty.reward.item': return {
                     first: async (domains) => o.rewards[_val(domains, 'id', '=')] || null,
+                    is_effective: (item, now = new Date()) => {
+                        const t = now instanceof Date ? now.getTime() : new Date(now).getTime();
+                        if (item.valid_from && new Date(item.valid_from).getTime() > t) return false;
+                        if (item.valid_to && new Date(item.valid_to).getTime() < t) return false;
+                        return true;
+                    },
                 };
                 case 'loyalty.reward.item.product': return {
                     search: async (domains) => {
@@ -314,6 +320,27 @@ describe('[Redeem] rejects & compensation', () => {
     it('không có quyền chủ hàng → reject', async () => {
         const { self, calls } = makeSelf({ has_access: false });
         await assert.rejects(() => redeem.redeem(self, { owner: 1, customer: 5, reward_item: 11 }), /Không có quyền/);
+        assert.equal(calls.order_write.length, 0);
+    });
+
+    it('should reject bảng quà đã hết hiệu lực (valid_to quá khứ)', async () => {
+        const { self, calls } = makeSelf({
+            rewards: { 11: { id: 11, name: 'Quà hết hạn', owner: 1, product: 50, unit: 7, quantity: 2,
+                point_cost: 100, point_type: 3, active: true, valid_to: '2020-01-01T00:00:00Z' } },
+        });
+        let awarded = false;
+        ledger.award_points = async () => { awarded = true; return { id: 1 }; };
+        await assert.rejects(() => redeem.redeem(self, { owner: 1, customer: 5, reward_item: 11 }), /ngoài thời gian áp dụng/);
+        assert.equal(calls.order_write.length, 0);
+        assert.equal(awarded, false);
+    });
+
+    it('should reject bảng quà chưa tới hiệu lực (valid_from tương lai)', async () => {
+        const { self, calls } = makeSelf({
+            rewards: { 11: { id: 11, name: 'Quà tương lai', owner: 1, product: 50, unit: 7, quantity: 2,
+                point_cost: 100, point_type: 3, active: true, valid_from: '2999-01-01T00:00:00Z' } },
+        });
+        await assert.rejects(() => redeem.redeem(self, { owner: 1, customer: 5, reward_item: 11 }), /ngoài thời gian áp dụng/);
         assert.equal(calls.order_write.length, 0);
     });
 });

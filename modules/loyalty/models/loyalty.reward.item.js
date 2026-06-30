@@ -1,3 +1,4 @@
+const moment = require('moment');
 const core = require('template-core');
 const { DATATYPES, Model } = core.models;
 
@@ -24,6 +25,10 @@ class LoyaltyRewardItem extends Model {
                            label: 'Đơn vị tính' },
             quantity:    { datatype: DATATYPES.DECIMAL, default: '1', label: 'Số lượng' },
             point_cost:  { datatype: DATATYPES.DECIMAL, required: true, label: 'Số điểm đổi' },
+            // Thời gian áp dụng (tuỳ chọn). NULL = không giới hạn đầu/cuối.
+            // valid_from chuẩn hoá về đầu ngày, valid_to về cuối ngày → bao trùm trọn 2 mốc.
+            valid_from:  { datatype: DATATYPES.TIMESTAMPTZ, label: 'Áp dụng từ ngày' },
+            valid_to:    { datatype: DATATYPES.TIMESTAMPTZ, label: 'Áp dụng đến ngày' },
             active:      { datatype: DATATYPES.BOOLEAN, required: true, default: 'true', label: 'Áp dụng' },
             ordering:    { datatype: DATATYPES.SMALLINT, default: '0', label: 'Thứ tự' },
             notes:       { datatype: DATATYPES.STRING, label: 'Ghi chú' },
@@ -48,6 +53,14 @@ class LoyaltyRewardItem extends Model {
         }
         if (!(parseFloat(args.point_cost) > 0)) {
             throw new Error('Số điểm đổi phải lớn hơn 0');
+        }
+
+        // Thời gian áp dụng: chuẩn hoá valid_from về đầu ngày, valid_to về cuối ngày
+        // (bao trùm trọn 2 mốc). NULL/rỗng = không giới hạn. valid_to phải >= valid_from.
+        args.valid_from = args.valid_from ? moment(args.valid_from).startOf('day').toDate() : null;
+        args.valid_to = args.valid_to ? moment(args.valid_to).endOf('day').toDate() : null;
+        if (args.valid_from && args.valid_to && moment(args.valid_to).isBefore(args.valid_from)) {
+            throw new Error('Ngày kết thúc áp dụng phải sau ngày bắt đầu');
         }
 
         // Danh sách sản phẩm combo: từ args.products, hoặc legacy 1 SP.
@@ -115,6 +128,31 @@ class LoyaltyRewardItem extends Model {
         }
         // ctrl.delete kiểm result.rowCount → phải trả object có rowCount (không phải số).
         return { rowCount: records.length };
+    }
+
+    /**
+     * Các token domain (prefix-notation, toán tử '|') lọc quà ĐANG hiệu lực tại `now`:
+     *   (valid_from IS NULL OR valid_from <= now) AND (valid_to IS NULL OR valid_to >= now).
+     * Trả mảng phẳng để spread vào domains của search — các token được AND ở top-level.
+     */
+    effective_domains(now = new Date()) {
+        const iso = now instanceof Date ? now.toISOString() : now;
+        return [
+            '|', ['valid_from', '=', 'NULL'], ['valid_from', '<=', iso],
+            '|', ['valid_to', '=', 'NULL'], ['valid_to', '>=', iso],
+        ];
+    }
+
+    /**
+     * Quà có đang trong thời gian áp dụng tại `now` không.
+     * valid_from/valid_to NULL = không giới hạn đầu/cuối. Dùng phía server cho 1 bản ghi
+     * (preview/redeem) — không cho đổi bảng quà ngoài thời gian áp dụng.
+     */
+    is_effective(item, now = new Date()) {
+        const t = now instanceof Date ? now.getTime() : new Date(now).getTime();
+        if (item.valid_from && new Date(item.valid_from).getTime() > t) return false;
+        if (item.valid_to && new Date(item.valid_to).getTime() < t) return false;
+        return true;
     }
 
     async search(domains, opts) {

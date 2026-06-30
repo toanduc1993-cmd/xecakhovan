@@ -147,9 +147,13 @@ async function _load_batch(self, owner, itemsIn) {
 
     const rewards = [];
     let point_type_id = null;
+    const now = new Date();
     for (const it of itemsIn) {
         const r = await RewardItem.first([['id', '=', it.reward_item], ['owner', '=', owner], ['active', '=', true]]);
         if (!r) throw new Error('Không tìm thấy quà đổi (#' + it.reward_item + ')');
+        if (!RewardItem.is_effective(r, now)) {
+            throw new Error('Bảng quà "' + (r.name || ('#' + r.id)) + '" ngoài thời gian áp dụng');
+        }
         if (point_type_id == null) point_type_id = r.point_type;
         else if (r.point_type !== point_type_id) throw new Error('Chỉ đổi được các quà cùng loại điểm trong một lần');
         const cost = parseFloat(r.point_cost) || 0;
@@ -171,7 +175,9 @@ async function available_items(self, { owner, customer, point_type } = {}) {
 
     const db = self.db;
     const RewardItem = db.getModel('loyalty.reward.item', self.context);
-    const domains = [['owner', '=', owner], ['active', '=', true]];
+    // Không hiển thị bảng quà ngoài thời gian áp dụng (chưa tới / đã hết hiệu lực).
+    const domains = [['owner', '=', owner], ['active', '=', true],
+        ...RewardItem.effective_domains()];
     if (point_type) domains.push(['point_type', '=', point_type]);
     const items = await RewardItem.search(domains, {
         includes: ['product', 'point_type', 'unit'],

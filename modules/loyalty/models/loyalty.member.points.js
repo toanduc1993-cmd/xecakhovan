@@ -36,6 +36,7 @@ class LoyaltyMemberPoints extends Model {
             balance:          { datatype: DATATYPES.DECIMAL, label: 'Số dư' },
             available:        { datatype: DATATYPES.DECIMAL, label: 'Khả dụng' },
             ytd_earned:       { datatype: DATATYPES.DECIMAL, label: 'Tích lũy từ đầu năm' },
+            ytd_spent:        { datatype: DATATYPES.DECIMAL, label: 'Đã tiêu trong năm' },
             last_earn_at:     { datatype: DATATYPES.TIMESTAMPTZ, label: 'Lần tích gần nhất' },
         }, db);
         this.name = 'loyalty.member.points';
@@ -64,6 +65,10 @@ class LoyaltyMemberPoints extends Model {
                     THEN ${alias}.points
                     ELSE 0
                 END))::NUMERIC                                                                  AS ytd_earned,
+            SUM(CASE
+                    WHEN ${alias}.created_at >= DATE_TRUNC('year', NOW()) AND ${alias}.points < 0
+                    THEN ABS(${alias}.points) ELSE 0
+                END)::NUMERIC                                                                     AS ytd_spent,
             MAX(CASE WHEN ${alias}.points > 0 THEN ${alias}.created_at ELSE NULL END)          AS last_earn_at`;
 
         // Điểm GLOBAL (point_type.owner IS NULL) thuộc về KHÁCH HÀNG, không theo chủ hàng:
@@ -105,6 +110,7 @@ class LoyaltyMemberPoints extends Model {
                 CASE WHEN pt.owner IS NULL THEN ac.balance         ELSE am.balance         END AS balance,
                 CASE WHEN pt.owner IS NULL THEN ac.available       ELSE am.available       END AS available,
                 CASE WHEN pt.owner IS NULL THEN ac.ytd_earned      ELSE am.ytd_earned      END AS ytd_earned,
+                CASE WHEN pt.owner IS NULL THEN ac.ytd_spent       ELSE am.ytd_spent       END AS ytd_spent,
                 CASE WHEN pt.owner IS NULL THEN ac.last_earn_at    ELSE am.last_earn_at    END AS last_earn_at
             FROM member_pt mp
             JOIN loyalty_member lm ON lm.id = mp.member

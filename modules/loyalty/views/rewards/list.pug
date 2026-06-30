@@ -22,6 +22,7 @@ block main
                 th Sản phẩm (combo)
                 th.text-right Giá trị quà
                 th Chủ hàng
+                th Thời gian áp dụng
                 th Active
                 th
             tbody
@@ -34,6 +35,11 @@ block main
                   span.text-muted(v-else) —
                 td.text-right {{gift_value(item) | number}}
                 td {{item.owner_name}}
+                td
+                  span(v-if="item.valid_from || item.valid_to")
+                    | {{ vdate(item.valid_from) }} → {{ vdate(item.valid_to) }}
+                    span.badge.badge-secondary.ml-1(v-if="!is_effective(item)") Hết hiệu lực
+                  span.text-muted(v-else) Không giới hạn
                 td {{item.active ? '✓' : ''}}
                 td
                   button.btn.btn-sm.btn-primary(@click="open_form(item)") Sửa
@@ -53,6 +59,15 @@ block main
     .form-group
       label Số điểm cần đổi
       input.form-control(type="number", v-model.number="dialog.form.point_cost")
+    .row
+      .col-md-6.form-group
+        label Áp dụng từ ngày
+        date-picker(v-model="dialog.form.valid_from")
+        small.text-muted Để trống = không giới hạn
+      .col-md-6.form-group
+        label Áp dụng đến ngày
+        date-picker(v-model="dialog.form.valid_to")
+        small.text-muted Để trống = không giới hạn
 
     .form-group
       label Sản phẩm trong quà
@@ -115,6 +130,15 @@ block script
       methods: {
         gift_value(item){
           return (Number(item.point_cost) || 0) * (Number(item.point_type_value_per_point) || 0);
+        },
+        is_effective(item){
+          var now = Date.now();
+          if (item.valid_from && new Date(item.valid_from).getTime() > now) return false;
+          if (item.valid_to && new Date(item.valid_to).getTime() < now) return false;
+          return true;
+        },
+        vdate(d){
+          return d ? moment(d).format('DD/MM/YYYY') : '…';
         },
         // Sau khi datasource tải xong: nạp đủ SP combo cho các quà đang hiển thị (1 query, gọn theo id).
         on_loaded(items){
@@ -182,6 +206,7 @@ block script
             vm.dialog.form = {
               id: r.id, owner: r.owner, point_type: r.point_type, name: r.name,
               point_cost: Number(r.point_cost), notes: r.notes, active: r.active,
+              valid_from: r.valid_from || null, valid_to: r.valid_to || null,
               products: products.length ? products : [{product: null, unit: null, quantity: 1}],
             };
             vm.dialog.title = 'Sửa quà';
@@ -196,6 +221,7 @@ block script
           var payload = {
             id: form.id, owner: form.owner, point_type: form.point_type, name: form.name,
             point_cost: form.point_cost, notes: form.notes, active: form.active,
+            valid_from: form.valid_from || null, valid_to: form.valid_to || null,
             products: products.map(function(p){ return {id: p.id, product: p.product, unit: p.unit, quantity: p.quantity}; }),
           };
           $fn.model.write(this.modelId, payload).then(function(){
