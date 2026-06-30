@@ -38,8 +38,8 @@ describe('auto_metrics · CUST_REPEAT', () => {
         const cap = [];
         const r = await METRICS.CUST_REPEAT(queryDb([{ c: 7 }], cap), { username: 'nv1', party_id: 12, start: START, end: END });
         assert.equal(r, 7);
-        assert.deepEqual(cap[0].values, ['nv1', 12, START, END]);
-        assert.match(cap[0].text, /o\.created_by = \$1 OR o\.support = \$2/);
+        assert.deepEqual(cap[0].values, [['nv1'], [12], START, END]);
+        assert.match(cap[0].text, /o\.created_by = ANY\(\$1::text\[\]\)/);
         assert.match(cap[0].text, /COUNT\(DISTINCT o\.customer\)/);
         // đơn trong kỳ + đơn trước kỳ đều phải đã thanh toán
         assert.match(cap[0].text, /o\.payment_status = 80/);
@@ -71,7 +71,7 @@ describe('auto_metrics · COMBO_KEY', () => {
         const prods = [{ id: 101, code: 'C1', name: 'Combo 1' }, { id: 202, code: 'C2', name: 'Combo 2' }];
         const r = await METRICS.COMBO_KEY(comboDb(rows, prods, cap), ctx);
         assert.equal(r.value, 4); // 3 + 1
-        assert.deepEqual(cap[0].values, ['nv1', 12, START, END, [101, 202]]);
+        assert.deepEqual(cap[0].values, [['nv1'], [12], START, END, [101, 202]]);
         assert.match(cap[0].text, /ANY\(\$5::int\[\]\)/);
         assert.match(cap[0].text, /GROUP BY l\.product/);
         assert.deepEqual(r.lines, [
@@ -95,7 +95,7 @@ describe('auto_metrics · COMBO_KEY', () => {
         assert.equal(r.value, 12);
         assert.match(cap[0].text, /p\.is_combo = true/);
         assert.doesNotMatch(cap[0].text, /ANY\(\$5/);
-        assert.deepEqual(cap[0].values, ['nv1', 12, START, END]);
+        assert.deepEqual(cap[0].values, [['nv1'], [12], START, END]);
         assert.equal(r.lines.length, 2);
         assert.equal(r.lines[0].target, null);
         assert.equal(r.lines[0].label, 'C1 — Combo 1');
@@ -104,14 +104,14 @@ describe('auto_metrics · COMBO_KEY', () => {
         const cap = [];
         const ctx = { username: 'nv1', party_id: 12, owner: 7, assignment: { meta: { combo_mode: 'all', combo_total: 10 } }, start: START, end: END };
         await METRICS.COMBO_KEY(comboDb([], [], cap), ctx);
-        assert.deepEqual(cap[0].values, ['nv1', 12, START, END, 7]);
+        assert.deepEqual(cap[0].values, [['nv1'], [12], START, END, 7]);
         assert.match(cap[0].text, /AND o\.owner = \$5/);
     });
     it('lọc chủ hàng → thêm AND o.owner = $6 khi ctx.owner có giá trị', async () => {
         const cap = [];
         const ctx = { username: 'nv1', party_id: 12, owner: 7, assignment: { meta: { combos: [{ product: 101, qty: 1 }] } }, start: START, end: END };
         await METRICS.COMBO_KEY(comboDb([{ product: 101, qty: 1 }], [{ id: 101, code: 'C1', name: 'Combo 1' }], cap), ctx);
-        assert.deepEqual(cap[0].values, ['nv1', 12, START, END, [101], 7]);
+        assert.deepEqual(cap[0].values, [['nv1'], [12], START, END, [101], 7]);
         assert.match(cap[0].text, /AND o\.owner = \$6/);
     });
 });
@@ -134,9 +134,9 @@ describe('auto_metrics · REVENUE_COLLECTED', () => {
         const r = await METRICS.REVENUE_COLLECTED(queryDb([row], cap), ctx);
         assert.equal(r.value, 1000); // thực thu: combo 1000 + oem 0
         assert.equal(r.revenue, 1200); // doanh số sau CK: dt_combo 1200 + dt_oem 0
-        assert.deepEqual(cap[0].values, ['nv1', 12, START, END]);
+        assert.deepEqual(cap[0].values, [['nv1'], [12], START, END]);
         assert.match(cap[0].text, /JOIN sale_order so ON so\.id = v\.sale_order_id/);
-        assert.match(cap[0].text, /so\.created_by = \$1 OR so\.support = \$2/);
+        assert.match(cap[0].text, /so\.created_by = ANY\(\$1::text\[\]\)/);
         assert.deepEqual(r.lines, [
             { key: 'combo', label: 'Combo', target: 2000, actual: 1000, revenue: 1200, pct: 50 },
             { key: 'oem', label: 'G20', target: 100, actual: 0, revenue: 0, pct: 0 },
@@ -150,7 +150,7 @@ describe('auto_metrics · REVENUE_COLLECTED', () => {
             start: START, end: END,
         };
         await METRICS.REVENUE_COLLECTED(queryDb([{ thu_combo: 0, dt_combo: 0 }], cap), ctx);
-        assert.deepEqual(cap[0].values, ['nv1', 12, START, END, 7]);
+        assert.deepEqual(cap[0].values, [['nv1'], [12], START, END, 7]);
         assert.match(cap[0].text, /AND v\.owner = \$5/);
     });
 });
@@ -203,9 +203,9 @@ describe('auto_metrics · REFERENCES.CUST_NEW_QUALIFIED (số tham chiếu KPI n
         const cap = [];
         const r = await REFERENCES.CUST_NEW_QUALIFIED(queryDb([{ c: 6 }], cap), { salemanId: 10, username: 'nv1', party_id: 12, start: START, end: END });
         assert.deepEqual(r, { value: 6, label: 'Khách hàng mới đã mua combo và thanh toán', input_label: 'Sale đã check-in' });
-        assert.deepEqual(cap[0].values, [10, START, END, 12, 'nv1']);
-        assert.match(cap[0].text, /c\.created_by_saleman = \$1/);
-        assert.match(cap[0].text, /o\.support = \$4 OR o\.created_by = \$5/);
+        assert.deepEqual(cap[0].values, [[10], START, END, [12], ['nv1']]);
+        assert.match(cap[0].text, /c\.created_by_saleman = ANY\(\$1::int\[\]\)/);
+        assert.match(cap[0].text, /o\.support = ANY\(\$4::int\[\]\) OR o\.created_by = ANY\(\$5::text\[\]\)/);
         assert.match(cap[0].text, /p\.is_combo = true/);
         assert.match(cap[0].text, /o\.payment_status = 80/);
     });
@@ -216,6 +216,7 @@ describe('auto_metrics · reference (dispatch)', () => {
         return {
             pool: { query: async () => ({ rows: rows || [{ c: 3 }] }) },
             getModel: (name) => {
+                if (name === 'kpi.saleman.role') return { search: async () => [] };
                 assert.equal(name, 'user');
                 return { first: async () => acc };
             },
@@ -244,6 +245,7 @@ describe('auto_metrics · compute (dispatch)', () => {
         return {
             pool: { query: async () => ({ rows: rows || [{ c: 3 }] }) },
             getModel: (name) => {
+                if (name === 'kpi.saleman.role') return { search: async () => [] };
                 assert.equal(name, 'user');
                 return { first: async () => acc };
             },
@@ -271,6 +273,31 @@ describe('auto_metrics · compute (dispatch)', () => {
     });
 });
 
+describe('auto_metrics · compute GSBH (Cách B) — cuộn tập đơn {GSBH + đội}', () => {
+    // GSBH (id 1, role tường minh GSBH); đội = NVKD chủ hàng owner=7 (id 2,3).
+    function db(cap) {
+        const userModel = {
+            first: async () => ({ id: 1, username: 'gs', party_id: 100 }),
+            search: async () => [{ id: 2, username: 'nv2', party_id: 200 }, { id: 3, username: 'nv3', party_id: 201 }],
+        };
+        return {
+            pool: { query: async (q) => { cap.push(q); return { rows: [{ c: 5 }] }; } },
+            getModel: (name) => {
+                if (name === 'user') return userModel;
+                if (name === 'kpi.saleman.role') return { search: async () => [{ saleman: 1, role: 'GSBH' }] };
+                if (name === 'wh.storer.user') return { search: async () => [{ party: 200 }, { party: 201 }] };
+                throw new Error('unexpected ' + name);
+            },
+        };
+    }
+    it('usernames/party_ids gồm cả GSBH lẫn đội (owner cụ thể)', async () => {
+        const cap = [];
+        await compute(db(cap), { definition: { code: 'CUST_REPEAT' }, assignment: { owner: 7 }, salemanId: 1, start: START, end: END });
+        assert.deepEqual(cap[0].values[0], ['gs', 'nv2', 'nv3']); // ANY($1) = GSBH + đội
+        assert.deepEqual(cap[0].values[1], [100, 200, 201]);
+    });
+});
+
 describe('results · compute_period (auto) — bỏ qua khoá/ghi đè, ghi system_compute', () => {
     function makeDb({ assignments, defs, acc, rows, writes }) {
         return {
@@ -279,6 +306,7 @@ describe('results · compute_period (auto) — bỏ qua khoá/ghi đè, ghi syst
                 if (name === 'kpi.assignment') return { read: async () => assignments };
                 if (name === 'kpi.definition') return { search: async () => defs };
                 if (name === 'kpi.actual') return { write: async (args, opts) => { writes.push({ args, opts }); } };
+                if (name === 'kpi.saleman.role') return { search: async () => [] };
                 if (name === 'user') return { first: async () => acc };
                 throw new Error('model bất ngờ: ' + name);
             },
