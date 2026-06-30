@@ -146,7 +146,12 @@ block script
             model: 'kpi.assignment', method: 'read', args: [domains]
           }).then(function(res){
             if (!res.body.ok) return toastr.error(res.body.message);
-            vm.items = res.body.result || []; vm.loaded = true;
+            // Sắp theo chức vụ: GĐKD (KPI doanh số kênh — có meta.channel) lên trước, rồi NVBH theo tên.
+            vm.items = (res.body.result || []).slice().sort(function(a, b){
+              var da = (a.meta && a.meta.channel) ? 1 : 0, db = (b.meta && b.meta.channel) ? 1 : 0;
+              return (db - da) || String(a.saleman_name || '').localeCompare(String(b.saleman_name || ''), 'vi');
+            });
+            vm.loaded = true;
           }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải dữ liệu'); });
           this.loadChannelReport();
         }

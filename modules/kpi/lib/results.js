@@ -103,6 +103,8 @@ async function by_saleman(db, { period, from, to, owner }) {
         rows.push({
             saleman: a.saleman,
             saleman_name: a.saleman_name,
+            // Chức vụ suy theo loại KPI: 'channel_revenue' = GĐKD, còn lại = NVBH.
+            is_director: !!(a.definition && a.definition.object === 'channel_revenue'),
             owner: a.owner != null ? a.owner : null,
             owner_name: a.owner_name || null,
             kpi: a.kpi,
@@ -118,8 +120,10 @@ async function by_saleman(db, { period, from, to, owner }) {
             lines,
         });
     }
+    // Sắp theo chức vụ trước: GĐKD (is_director) lên trên, rồi NVBH; trong mỗi nhóm theo tên rồi KPI.
     rows.sort((x, y) =>
-        String(x.saleman_name || '').localeCompare(String(y.saleman_name || ''), 'vi')
+        (Number(y.is_director) - Number(x.is_director))
+        || String(x.saleman_name || '').localeCompare(String(y.saleman_name || ''), 'vi')
         || String(x.kpi_name || '').localeCompare(String(y.kpi_name || ''), 'vi'));
     return { period, from: from || null, to: to || null, rows };
 }
