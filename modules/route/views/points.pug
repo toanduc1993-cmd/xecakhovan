@@ -1,0 +1,382 @@
+extends /layout
+block vars
+  - var title = "Quản lý điểm bán"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      h3.kt-subheader__title #{title}
+    .kt-subheader__toolbar
+      input.form-control.mr-2(type="text", v-model="filter.q", placeholder="Tìm mã / tên điểm bán", @keyup.enter="search")
+      select.form-control.mr-2(v-model="filter.route_status", @change="search", style="max-width:180px;")
+        option(value="all") Tất cả
+        option(value="assigned") Đã gán tuyến
+        option(value="unassigned") Chưa gán tuyến
+      button.btn.btn-brand.mr-2(@click="search") Tìm
+      if is_manager
+        button.btn.btn-label-warning.btn-bold(@click="$refs.importFile.click()", :disabled="importing") {{importing ? 'Đang import…' : 'Import'}}
+        input(ref="importFile", type="file", accept=".xlsx,.xls", style="display:none", @change="doImport")
+block main
+  .row
+    .col-md-12
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Điểm bán ({{total}})
+        .kt-portlet__body.kt-portlet__body--fit
+          .kt-section__content.table-responsive
+            table.table.table-striped.table-hover
+              thead
+                tr
+                  th(v-for="col in columns") {{col}}
+                  th Chi tiết
+              tbody
+                tr(v-for="row in rows")
+                  template(v-for="col in columns")
+                    td(v-if="col === 'Khách hàng'")
+                      a(href="javascript:;", @click="openDetail(row)") {{row[col]}}
+                    td(v-else-if="col === 'Định vị' && row[col]")
+                      a(:href="'https://www.google.com/maps?q=' + encodeURIComponent(row[col])", target="_blank", rel="noopener") {{row[col]}}
+                    td(v-else) {{row[col]}}
+                  td
+                    button.btn.btn-sm.btn-label-primary(@click="openDetail(row)") Xem
+                tr(v-if="!rows.length")
+                  td(:colspan="columns.length + 1") Không có dữ liệu điểm bán.
+        .kt-portlet__foot
+          .d-flex.align-items-center
+            span.mr-3 Tổng: {{total}}
+            button.btn.btn-secondary.btn-sm.mr-2(@click="prev", :disabled="offset <= 0") ‹ Trước
+            span Trang {{page}} / {{pages}}
+            button.btn.btn-secondary.btn-sm.ml-2(@click="next", :disabled="offset + limit >= total") Sau ›
+    //- Panel chi tiết điểm bán (#19/#20)
+    #detail_modal.modal(data-backdrop="static", aria-hidden="true")
+      .modal-dialog.modal-xl(role="document")
+        .modal-content(v-if="detail")
+          .modal-header
+            h5.modal-title Điểm bán: {{detail.customer.code}} — {{detail.customer.name}}
+            button.close(type="button", @click="closeDetail", aria-hidden="true")
+          .modal-body
+            .row
+              //- Tab trái
+              .col-md-3
+                ul.nav.nav-pills.flex-column
+                  li.nav-item
+                    a.nav-link(href="javascript:;", :class="{active: tab==='general'}", @click="go('general')") Thông tin chung
+                  li.nav-item
+                    a.nav-link(href="javascript:;", :class="{active: tab==='history'}", @click="go('history')") Lịch sử
+                  li.nav-item
+                    a.nav-link(href="javascript:;", :class="{active: tab==='routes'}", @click="go('routes')") Tuyến ({{detail.routes.length}})
+                  li.nav-item
+                    a.nav-link(href="javascript:;", :class="{active: tab==='visits'}", @click="go('visits')") Viếng thăm ({{detail.visits.length}})
+                hr
+                .font-weight-bold.text-muted.mb-2 Liên kết
+                a.btn.btn-outline-brand.btn-sm.btn-block(:href="link('orders')", target="_blank", rel="noopener") Đơn hàng
+                a.btn.btn-outline-brand.btn-sm.btn-block(:href="link('liabilities')", target="_blank", rel="noopener") Công nợ
+                a.btn.btn-outline-brand.btn-sm.btn-block(:href="link('price')", target="_blank", rel="noopener") Bảng giá
+              //- Nội dung tab phải
+              .col-md-9
+                //- ===== Thông tin chung =====
+                div(v-show="tab==='general'")
+                  //- Xem
+                  div(v-if="!editing")
+                    table.table.table-sm
+                      tbody
+                        tr
+                          th(width="180") Mã KH
+                          td {{detail.customer.code}}
+                        tr
+                          th Tên
+                          td {{detail.customer.name}}
+                        tr
+                          th Tên hóa đơn
+                          td {{detail.customer.billing_name}}
+                        tr
+                          th Loại KH
+                          td {{detail.ext.customer_type}}
+                        tr
+                          th Trạng thái
+                          td {{statusLabel(detail.ext.status)}}
+                        tr
+                          th Địa chỉ
+                          td {{detail.customer.address_raw || addressText}}
+                        tr
+                          th Địa chỉ giao hàng
+                          td {{detail.ext.delivery_address}}
+                        tr
+                          th Khu vực
+                          td {{detail.ext.area}}
+                        tr
+                          th Người liên hệ
+                          td {{detail.ext.contact_name}} {{detail.ext.contact_title ? '(' + detail.ext.contact_title + ')' : ''}}
+                        tr
+                          th SĐT
+                          td {{detail.customer.contact_number}}
+                        tr
+                          th Email
+                          td {{detail.customer.email}}
+                        tr
+                          th Mã số thuế
+                          td {{detail.customer.tax_code}}
+                        tr
+                          th Ghi chú
+                          td {{detail.customer.notes}}
+                    //- Bản đồ Goong + chỉ đường
+                    div(v-if="hasCoord")
+                      #point_map(style="width:100%;height:300px;border-radius:4px;")
+                      .mt-2
+                        a.btn.btn-sm.btn-label-brand(:href="'https://www.google.com/maps?q=' + detail.customer.lat + ',' + detail.customer.lng", target="_blank", rel="noopener") Chỉ đường
+                    .alert.alert-light(v-else) Chưa có toạ độ cho điểm bán này.
+                  //- Sửa
+                  div(v-else)
+                    .form-row
+                      .form-group.col-md-6
+                        label Tên
+                        input.form-control(type="text", v-model="form.name")
+                      .form-group.col-md-6
+                        label Tên hóa đơn
+                        input.form-control(type="text", v-model="form.billing_name")
+                    .form-row
+                      .form-group.col-md-6
+                        label Loại KH
+                        input.form-control(type="text", v-model="form.customer_type", placeholder="vd Phân phối")
+                      .form-group.col-md-6
+                        label Trạng thái
+                        select.form-control(v-model="form.status")
+                          option(value="active") Đang hoạt động
+                          option(value="inactive") Ngừng hoạt động
+                    .form-group
+                      label Địa chỉ
+                      input.form-control(type="text", v-model="form.address_raw")
+                    .form-group
+                      label Địa chỉ giao hàng
+                      input.form-control(type="text", v-model="form.delivery_address")
+                    .form-row
+                      .form-group.col-md-6
+                        label Khu vực
+                        input.form-control(type="text", v-model="form.area")
+                      .form-group.col-md-6
+                        label Mã số thuế
+                        input.form-control(type="text", v-model="form.tax_code")
+                    .form-row
+                      .form-group.col-md-6
+                        label Người liên hệ
+                        input.form-control(type="text", v-model="form.contact_name")
+                      .form-group.col-md-6
+                        label Chức vụ
+                        input.form-control(type="text", v-model="form.contact_title")
+                    .form-row
+                      .form-group.col-md-6
+                        label SĐT
+                        input.form-control(type="text", v-model="form.contact_number")
+                      .form-group.col-md-6
+                        label Email
+                        input.form-control(type="text", v-model="form.email")
+                    .form-group
+                      label Ghi chú
+                      textarea.form-control(rows="2", v-model="form.notes")
+                //- ===== Lịch sử =====
+                div(v-show="tab==='history'")
+                  .text-muted(v-if="historyLoading") Đang tải lịch sử…
+                  table.table.table-sm.table-striped(v-else)
+                    thead
+                      tr
+                        th(width="150") Thời gian
+                        th Hành động
+                        th Thay đổi
+                        th Người thực hiện
+                    tbody
+                      tr(v-for="h in history")
+                        td {{h.time}}
+                        td
+                          span.kt-badge.kt-badge--inline(:class="h.action==='Khởi tạo' ? 'kt-badge--success' : 'kt-badge--primary'") {{h.action}}
+                        td
+                          div(v-for="c in h.changes")
+                            b {{c.label}}:
+                            span.text-muted(v-if="c.old")  {{c.old}} →
+                            span  {{c.new || '(trống)'}}
+                          span.text-muted(v-if="!h.changes.length") —
+                        td
+                          | {{h.user}}
+                          .text-muted(v-if="h.sender") NV gửi: {{h.sender}}
+                      tr(v-if="!history.length")
+                        td(colspan="4") Chưa có lịch sử thay đổi.
+                //- ===== Tuyến =====
+                div(v-show="tab==='routes'")
+                  table.table.table-sm.table-striped
+                    thead
+                      tr
+                        th Mã tuyến
+                        th Tên tuyến
+                        th NV phụ trách
+                        th Thứ
+                    tbody
+                      tr(v-for="r in detail.routes")
+                        td {{r.code}}
+                        td {{r.name}}
+                        td {{r.staff}}
+                        td {{dayLabel(r.day_of_week)}}
+                      tr(v-if="!detail.routes.length")
+                        td(colspan="4") Điểm bán chưa được gán tuyến.
+                //- ===== Viếng thăm =====
+                div(v-show="tab==='visits'")
+                  table.table.table-sm.table-striped
+                    thead
+                      tr
+                        th(width="170") Giờ check-in
+                        th NV viếng thăm
+                        th Loại
+                        th Ghi chú
+                    tbody
+                      tr(v-for="v in detail.visits")
+                        td {{fmtVN(v.checkin_at)}}
+                        td {{v.staff}}
+                        td {{v.checkin_type}}
+                        td {{v.note}}
+                      tr(v-if="!detail.visits.length")
+                        td(colspan="4") Chưa có lượt viếng thăm.
+          .modal-footer
+            template(v-if="tab==='general'")
+              button.btn.btn-primary(v-if="!editing", type="button", @click="startEdit") Sửa
+              button.btn.btn-success(v-if="editing", type="button", @click="saveFull") Lưu lại
+              button.btn.btn-default(v-if="editing", type="button", @click="cancelEdit") Hủy
+            button.btn.btn-secondary(type="button", @click="closeDetail") Đóng
+block script
+  link(href="https://cdn.jsdelivr.net/npm/@goongmaps/goong-js@1.0.9/dist/goong-js.css", rel="stylesheet")
+  script(src="https://cdn.jsdelivr.net/npm/@goongmaps/goong-js@1.0.9/dist/goong-js.js")
+  script(src="/themes/metronic/app/components.js")
+  script.
+    var MAPTILES_KEY = '#{goong_maptiles_key}';
+    var STATUS_LABELS = { active: 'Đang hoạt động', inactive: 'Ngừng hoạt động' };
+    var GENERAL_FIELDS = ['name','billing_name','email','contact_number','address_raw','notes','tax_code'];
+    var EXT_FIELDS = ['customer_type','status','delivery_address','area','contact_name','contact_title'];
+    function pad(n){ return (n < 10 ? '0' : '') + n; }
+    function fmtVN(s){
+      if (!s) return '';
+      var d = new Date(s); if (isNaN(d.getTime())) return '';
+      var t = new Date(d.getTime() + 7 * 3600 * 1000);
+      return pad(t.getUTCDate()) + '/' + pad(t.getUTCMonth() + 1) + '/' + t.getUTCFullYear() + ' ' + pad(t.getUTCHours()) + ':' + pad(t.getUTCMinutes());
+    }
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        filter: { q: '', route_status: 'all' }, rows: [], total: 0, limit: 50, offset: 0,
+        columns: ['Mã KH','Khách hàng','Nhóm KH','Loại KH','Trạng thái','Phường/Xã','Quận/Huyện','Tỉnh/Thành phố','Địa chỉ','Địa chỉ giao hàng','Khu vực','Người liên hệ','Chức vụ','SĐT','Email','Mã tuyến','Lần thăm gần nhất','Định vị','Ngày tạo','Cập nhật','Người cập nhật'],
+        detail: null, tab: 'general', editing: false, form: {},
+        history: [], historyLoaded: false, historyLoading: false,
+        map: null, importing: false,
+      },
+      computed: {
+        page: function(){ return Math.floor(this.offset / this.limit) + 1; },
+        pages: function(){ return Math.max(1, Math.ceil(this.total / this.limit)); },
+        addressText: function(){
+          if (!this.detail) return '';
+          var a = this.detail.customer.address || {};
+          return [a.line1, a.ward, a.district, a.province].filter(Boolean).join(', ');
+        },
+        hasCoord: function(){
+          return !!(this.detail && this.detail.customer.lat !== '' && this.detail.customer.lng !== '' && MAPTILES_KEY);
+        }
+      },
+      methods: {
+        statusLabel: function(s){ return s ? (STATUS_LABELS[s] || s) : ''; },
+        fmtVN: fmtVN,
+        dayLabel: function(d){ var m = {2:'T2',3:'T3',4:'T4',5:'T5',6:'T6',7:'T7',8:'CN'}; return d ? (m[d] || '') : ''; },
+        link: function(kind){
+          // Các controller lõi (sale.orders/sale.price, accounting lia.customers) hiện CHỈ render
+          // list, CHƯA đọc tham số lọc theo KH → mở thẳng màn, không gắn ?customer.
+          // TODO(#19): bổ sung filter theo customer ở controller.orders/price + lia.customers rồi
+          // truyền lại tham số (đúng tên controller đọc) để mở đúng KH.
+          if (kind === 'orders') return '/admin/sale/orders';
+          if (kind === 'liabilities') return '/accounting/liabilities/customers';
+          if (kind === 'price') return '/admin/sale/price';
+          return '#';
+        },
+        load: function(){
+          var vm = this;
+          this.$http.post('#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'points', args: [{ q: this.filter.q, route_status: this.filter.route_status, limit: this.limit, offset: this.offset }] }).then(function(res){
+            var r = (res.body && res.body.result) || {};
+            vm.rows = r.rows || []; vm.total = r.total || 0;
+          }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải danh sách điểm bán'); });
+        },
+        search: function(){ this.offset = 0; this.load(); },
+        doImport: function(e){
+          var file = e.target.files[0]; if (!file) return;
+          if (!confirm('Import điểm bán từ file backup DMS "' + file.name + '"? Điểm bán trùng Mã KH sẽ được bỏ qua.')) { e.target.value = ''; return; }
+          var vm = this; var fd = new FormData(); fd.append('file', file);
+          this.importing = true;
+          this.$http.post('#{url("rt-points-import")}', fd).then(function(res){
+            vm.importing = false;
+            if (!res.body.ok) return toastr.error(res.body.message || 'Import thất bại');
+            toastr.success(res.body.message);
+            vm.offset = 0; vm.load();
+          }, function(res){ vm.importing = false; toastr.error((res.body && res.body.message) || 'Import thất bại'); });
+          e.target.value = '';
+        },
+        prev: function(){ if (this.offset > 0){ this.offset -= this.limit; this.load(); } },
+        next: function(){ if (this.offset + this.limit < this.total){ this.offset += this.limit; this.load(); } },
+        openDetail: function(row){
+          var vm = this;
+          this.$http.post('#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'detail', args: [{ customer: row.customer }] }).then(function(res){
+            vm.detail = (res.body && res.body.result) || null;
+            if (!vm.detail) { toastr.error('Không tải được chi tiết'); return; }
+            vm.tab = 'general'; vm.editing = false; vm.history = []; vm.historyLoaded = false;
+            $('#detail_modal').modal('show');
+            vm.$nextTick(function(){ vm.drawMap(); });
+          }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải chi tiết điểm bán'); });
+        },
+        closeDetail: function(){ this.destroyMap(); $('#detail_modal').modal('hide'); this.detail = null; this.editing = false; },
+        go: function(t){
+          this.tab = t;
+          if (t === 'history' && !this.historyLoaded) this.loadHistory();
+          if (t === 'general') { var vm = this; this.$nextTick(function(){ vm.drawMap(); }); }
+        },
+        loadHistory: function(){
+          var vm = this; this.historyLoading = true;
+          this.$http.post('#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'history', args: [{ customer: this.detail.customer.id }] }).then(function(res){
+            var r = (res.body && res.body.result) || {};
+            vm.history = r.rows || []; vm.historyLoaded = true; vm.historyLoading = false;
+          }, function(res){ vm.historyLoading = false; toastr.error((res.body && res.body.message) || 'Lỗi tải lịch sử'); });
+        },
+        startEdit: function(){
+          var c = this.detail.customer, e = this.detail.ext;
+          this.form = {
+            name: c.name, billing_name: c.billing_name, email: c.email, contact_number: c.contact_number,
+            address_raw: c.address_raw, notes: c.notes, tax_code: c.tax_code,
+            customer_type: e.customer_type, status: e.status, delivery_address: e.delivery_address,
+            area: e.area, contact_name: e.contact_name, contact_title: e.contact_title
+          };
+          this.editing = true;
+        },
+        cancelEdit: function(){ this.editing = false; },
+        saveFull: function(){
+          var vm = this;
+          var payload = { customer: this.detail.customer.id };
+          GENERAL_FIELDS.concat(EXT_FIELDS).forEach(function(f){ payload[f] = vm.form[f]; });
+          this.$http.post('#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'save_full', args: [payload] }).then(function(res){
+            toastr.success((res.body && res.body.message) || 'Đã lưu');
+            vm.editing = false;
+            // tải lại chi tiết + danh sách
+            vm.$http.post('#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'detail', args: [{ customer: vm.detail.customer.id }] }).then(function(r2){
+              vm.detail = (r2.body && r2.body.result) || vm.detail; vm.historyLoaded = false;
+              vm.$nextTick(function(){ vm.drawMap(); });
+            });
+            vm.load();
+          }, function(res){ toastr.error((res.body && res.body.message) || 'Lưu thất bại'); });
+        },
+        drawMap: function(){
+          if (!this.hasCoord) return;
+          var el = document.getElementById('point_map');
+          if (!el) return;
+          var lng = Number(this.detail.customer.lng), lat = Number(this.detail.customer.lat);
+          if (isNaN(lng) || isNaN(lat)) return;
+          this.destroyMap();
+          try {
+            goongjs.accessToken = MAPTILES_KEY;
+            this.map = new goongjs.Map({ container: 'point_map', style: 'https://tiles.goong.io/assets/goong_map_web.json', center: [lng, lat], zoom: 15 });
+            var vm = this;
+            this.map.on('load', function(){ new goongjs.Marker().setLngLat([lng, lat]).addTo(vm.map); vm.map.resize(); });
+          } catch (e) { /* bản đồ lỗi không chặn panel */ }
+        },
+        destroyMap: function(){ if (this.map){ try { this.map.remove(); } catch (e) {} this.map = null; } }
+      },
+      created: function(){ this.load(); }
+    });

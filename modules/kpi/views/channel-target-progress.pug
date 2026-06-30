@@ -1,0 +1,123 @@
+extends /layout
+block vars
+  - var title = "Tiến độ chỉ tiêu kênh"
+  - var modelId = "kpi.channel.target"
+//- Màn tiến độ thực đạt cho 1 chỉ tiêu kênh (chủ hàng). Nguồn thực đạt: model
+//- kpi.channel.target.progress() đọc mv_sale_gt_report lọc theo owner + khoảng ngày,
+//- bóc tách theo nhóm KH / ngành hàng / sản phẩm. Cả chỉ tiêu lẫn thực đạt đều
+//- scope theo cùng owner nên % đạt không bị lệch (khác bản btnet).
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main(v-cloak)
+      h3.kt-subheader__title {{target.owner_name}}
+      span(class="kt-subheader__separator kt-subheader__separator--v")
+      span(class="kt-subheader__desc") {{target.name}} · {{target.from_date | date}} → {{target.to_date | date}}
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        a.btn.btn-label-brand.btn-bold(href=url('kpi-channel-target')) Về danh sách
+block main
+  .row(v-cloak)
+    .col-md-4
+      .kt-portlet.kt-portlet--height-fluid
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Tổng thực đạt
+        .kt-portlet__body
+          .kt-section.text-center
+            h2.display-2(:title="$fn.format.number(target.total)") {{$fn.format.number(target.total, "0,0")}}
+            .text-muted Chỉ tiêu: {{$fn.format.number(target.amount, "0,0")}}
+            h3.kt-font-success.mt-3 {{target.total_percent}}%
+            .progress.mt-2
+              div.progress-bar.bg-success(role="progressbar", :style="bar(target.total_percent)")
+    .col-md-8
+      +progressTable("Chi tiết theo nhóm khách hàng", "customer_group", "customer_group_name", "Nhóm khách hàng")
+  .row(v-cloak)
+    .col-md-12
+      +progressTable("Chi tiết theo ngành hàng", "category", "product_category_name", "Ngành hàng")
+      +progressTable("Chi tiết theo sản phẩm", "product", "product_name", "Sản phẩm")
+
+//- Mixin 1 bảng tiến độ: chỉ tiêu vs thực đạt vs %.
+mixin progressTable(title, group, labelField, headLabel)
+  .kt-portlet(v-show=`target.detail['${group}'] && target.detail['${group}'].length > 0`)
+    .kt-portlet__head
+      .kt-portlet__head-label
+        h3.kt-portlet__head-title= title
+    .kt-portlet__body
+      .kt-section
+        .kt-section__content
+          table.table.table-striped.table-hover
+            thead.my-datatable__head
+              tr.heading(role='row')
+                th= headLabel
+                th Tỉ trọng
+                th.text-right Chỉ tiêu
+                th.text-right Thực đạt
+                th.text-right Đạt
+                th(width="160px")
+            tbody
+              tr(v-for=`item, i in target.detail['${group}']`)
+                td {{item.#{labelField}}}
+                td {{item.percentage}}%
+                td.text-right {{$fn.format.number(item.amount)}}
+                td.text-right {{$fn.format.number(item.actual)}}
+                th.text-right {{item.percent}}%
+                td(:title="item.percent + '%'")
+                  .progress
+                    div.progress-bar(role="progressbar", :style="bar(item.percent)", aria-valuemin="0", aria-valuemax="100")
+              tr.table-warning.kt-font-bold
+                td Tổng
+                td
+                td.text-right {{$fn.format.number(sum('#{group}', 'amount'))}}
+                td.text-right {{$fn.format.number(sum('#{group}', 'actual'))}}
+                th.text-right {{sum('#{group}', 'percent')}}%
+                td(:title="sum('#{group}', 'percent') + '%'")
+                  .progress
+                    div.progress-bar(role="progressbar", :style="bar(sum('#{group}', 'percent'))", aria-valuemin="0", aria-valuemax="100")
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        id: 0,
+        target: { detail: { customer_group: [], category: [], product: [] }, total: 0, total_percent: 0, amount: 0 }
+      },
+      created: function(){
+        var urlParams = new URLSearchParams(window.location.search);
+        if (urlParams.has('id')){
+          this.id = urlParams.get('id');
+          this.load();
+        }
+      },
+      methods: {
+        bar: function(percent){
+          var w = Math.max(0, Math.min(100, parseFloat(percent) || 0));
+          return { width: w + '%' };
+        },
+        sum: function(group, type){
+          var rows = (this.target.detail && this.target.detail[group]) || [];
+          var amount = 0, actual = 0;
+          for (var i = 0; i < rows.length; i++){
+            amount += parseFloat(rows[i].amount) || 0;
+            actual += parseFloat(rows[i].actual) || 0;
+          }
+          if (type === 'amount') return amount;
+          if (type === 'actual') return actual;
+          return amount > 0 ? $fn.round(actual * 100 / amount, 2) : 0;
+        },
+        load: function(){
+          var vm = this;
+          this.$http.post('#{url("common-model-execute")}', {
+            model: 'kpi.channel.target', method: 'progress', args: [{ id: this.id }]
+          }).then(function(res){
+            vm.target = (res.body && res.body.result) || vm.target;
+          }, function(res){
+            toastr.error((res.body && res.body.message) || 'Lỗi tải tiến độ chỉ tiêu');
+          });
+        }
+      }
+    });

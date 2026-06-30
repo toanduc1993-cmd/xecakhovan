@@ -1,0 +1,10 @@
+//- Helper dùng chung các màn kpi (include sau components.js, trước Vue app).
+//- Sau khi rút gọn KPI NVKD: chỉ còn fmtVN (bỏ grade-scale-editor/điều kiện/xếp loại).
+script.
+  function fmtVN(n){
+    var num = Number(n);
+    if (n === null || n === undefined || n === '' || isNaN(num)) return String(n == null ? '' : n);
+    var neg = num < 0 ? '-' : '';
+    var parts = String(Math.abs(num)).split('.');
+    return neg + parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (parts[1] ? ',' + parts[1] : '');
+  }

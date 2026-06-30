@@ -1,0 +1,106 @@
+extends /layout
+block vars
+  - var title = "Dashboard đi tuyến"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      h3.kt-subheader__title #{title}
+    .kt-subheader__toolbar
+      button.btn.btn-label-brand(@click="reload") Làm mới
+block main
+  //- Khối chỉ số
+  template(v-for="blk in blocks")
+    .row.mb-2
+      .col-12
+        h5.mt-3 {{blk.label}}
+    .row
+      .col-md-2.col-6(v-for="c in cards")
+        .kt-portlet.kt-portlet--height-fluid
+          .kt-portlet__body.text-center
+            .kt-font-muted {{c.label}}
+            h4.mt-2 {{fmt(val(blk.key, c.key, 'value'), c.money)}}
+            div(:class="deltaClass(blk.key, c.key)")
+              span {{arrow(blk.key, c.key)}} {{Math.abs(val(blk.key, c.key, 'pct'))}}%
+  //- Bản đồ
+  .row.mt-3
+    .col-md-6
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Đơn hôm nay ({{orders.with_coords}}/{{orders.total}} có toạ độ)
+        .kt-portlet__body.kt-portlet__body--fit
+          if !goong_enabled
+            .alert.alert-warning.m-3 Goong chưa bật — bản đồ không hiển thị.
+          #map_orders(style="width:100%;height:380px;")
+    .col-md-6
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Nhân viên
+          .kt-portlet__head-toolbar
+            span.kt-badge.kt-badge--success.kt-badge--inline.mr-2 {{staff.online}} online
+            span.kt-badge.kt-badge--secondary.kt-badge--inline {{staff.offline}} offline
+        .kt-portlet__body.kt-portlet__body--fit
+          #map_staff(style="width:100%;height:380px;")
+block css
+  link(href="https://cdn.jsdelivr.net/npm/@goongmaps/goong-js@1.0.9/dist/goong-js.css", rel="stylesheet")
+block script
+  script(src="/themes/metronic/app/components.js")
+  script(src="https://cdn.jsdelivr.net/npm/@goongmaps/goong-js@1.0.9/dist/goong-js.js")
+  script.
+    var MAPTILES_KEY = '#{goong_maptiles_key}';
+    var GOONG_ENABLED = #{goong_enabled ? 'true' : 'false'};
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        summary: { today: {}, month: {} },
+        orders: { points: [], total: 0, with_coords: 0 },
+        staff: { staff: [], online: 0, offline: 0 },
+        blocks: [ { key: 'today', label: 'HÔM NAY' }, { key: 'month', label: 'THÁNG NÀY' } ],
+        cards: [
+          { key: 'orders', label: 'Đơn hàng' },
+          { key: 'doanh_so', label: 'Doanh số', money: true },
+          { key: 'doanh_thu', label: 'Doanh thu', money: true },
+          { key: 'thanh_toan', label: 'Thanh toán', money: true },
+          { key: 'customers', label: 'Khách hàng' },
+          { key: 'customers_new', label: 'KH thêm mới' }
+        ]
+      },
+      methods: {
+        val: function(blk, card, f){ var b = this.summary[blk] || {}; var m = b[card] || {}; return m[f] || 0; },
+        fmt: function(n, money){ n = Number(n) || 0; return money ? n.toLocaleString('vi-VN') : n; },
+        deltaClass: function(blk, card){ var p = this.val(blk, card, 'pct'); return p > 0 ? 'kt-font-success' : (p < 0 ? 'kt-font-danger' : 'kt-font-muted'); },
+        arrow: function(blk, card){ var p = this.val(blk, card, 'pct'); return p > 0 ? '▲' : (p < 0 ? '▼' : '–'); },
+        exec: function(method){ return this.$http.post('#{url("common-model-execute")}', { model: 'rt.dashboard', method: method, args: [{}] }); },
+        reload: function(){
+          var vm = this;
+          this.exec('summary').then(function(r){ if (r.body && r.body.result) vm.summary = r.body.result; });
+          this.exec('order_locations').then(function(r){ if (r.body && r.body.result){ vm.orders = r.body.result; vm.drawOrders(); } });
+          this.exec('staff_locations').then(function(r){ if (r.body && r.body.result){ vm.staff = r.body.result; vm.drawStaff(); } });
+        },
+        drawOrders: function(){
+          if (!this.mapO) return;
+          var vm = this;
+          this.orders.points.forEach(function(p){
+            new goongjs.Marker().setLngLat([p.lng, p.lat]).setPopup(new goongjs.Popup().setText(p.code + ' · ' + (Number(p.total_cost)||0).toLocaleString('vi-VN'))).addTo(vm.mapO);
+          });
+        },
+        drawStaff: function(){
+          if (!this.mapS) return;
+          var vm = this;
+          this.staff.staff.forEach(function(s){
+            if (s.lat == null) return;
+            var m = new goongjs.Marker({ color: s.online ? '#1dc9b7' : '#a7abc3' });
+            m.setLngLat([s.lng, s.lat]).setPopup(new goongjs.Popup().setText(s.name + (s.online ? ' (online)' : ' (offline)'))).addTo(vm.mapS);
+          });
+        },
+        initMaps: function(){
+          if (!GOONG_ENABLED || !MAPTILES_KEY || MAPTILES_KEY === '-') return;
+          goongjs.accessToken = MAPTILES_KEY;
+          this.mapO = new goongjs.Map({ container: 'map_orders', style: 'https://tiles.goong.io/assets/goong_map_web.json', center: [105.85, 21.02], zoom: 10 });
+          this.mapS = new goongjs.Map({ container: 'map_staff', style: 'https://tiles.goong.io/assets/goong_map_web.json', center: [105.85, 21.02], zoom: 10 });
+        }
+      },
+      created: function(){ this.reload(); },
+      mounted: function(){ var vm = this; this.initMaps(); setTimeout(function(){ vm.drawOrders(); vm.drawStaff(); }, 1500); }
+    });

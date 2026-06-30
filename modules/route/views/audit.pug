@@ -1,0 +1,35 @@
+extends /layout
+block vars
+  - var title = "Lịch sử thay đổi tuyến"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      h3.kt-subheader__title #{title}
+block main
+  .row
+    .col-md-12
+      .kt-portlet
+        .kt-portlet__body.kt-portlet__body--fit
+          .kt-section
+            .kt-section__content.table-responsive
+              table.table.table-striped.table-hover
+                thead
+                  tr
+                    th Thời gian
+                    th Người thực hiện
+                    th Hành động
+                    th Phân loại
+                    th Chi tiết
+                tbody
+                  if logs && logs.length
+                    each log in logs
+                      tr
+                        td= log.created_at_vi
+                        td= log.username
+                        td= log.action
+                        td= log.category
+                        td
+                          pre= JSON.stringify(log.info)
+                  else
+                    tr
+                      td(colspan="5") Chưa có thay đổi nào.

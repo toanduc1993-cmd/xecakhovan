@@ -1,0 +1,119 @@
+const core = require('template-core');
+const { DATATYPES, Model } = core.models;
+const auth = require('../auth');
+const required = true;
+
+const SOURCES = ['auto', 'manual'];
+
+/**
+ * kpi.assignment — Gán KPI cho NVKD theo kỳ (§3.2, §4 docs/kpi-module-design.md).
+ * `saleman` → model 'user' (bảng account, như rt.route.assignment). UNIQUE
+ * (saleman, kpi, period) do migration enforce.
+ *
+ * Sau khi rút gọn KPI NVKD: bỏ weight/logic/eval_method/grade_scale + điều kiện đạt
+ * (đánh giá chỉ còn % đạt). Thêm `source` (nguồn thực đạt theo kỳ: manual|auto) —
+ * cùng một loại KPI có thể nhập tay kỳ này, tự động kỳ khác. Mặc định lấy từ
+ * definition.source khi gán không chỉ định.
+ */
+class KpiAssignment extends Model {
+    constructor(db) {
+        super('kpi_assignment', {
+            id: { pk: true, datatype: DATATYPES.SERIAL, label: 'ID' },
+            saleman: { datatype: DATATYPES.INTEGER, required, label: 'Nhân viên', relationship: { model: 'user' } },
+            kpi: { datatype: DATATYPES.INTEGER, required, label: 'Loại KPI', relationship: { model: 'kpi.definition' } },
+            period: { datatype: DATATYPES.SHORT_STRING, required, label: 'Kỳ' },
+            target: { datatype: DATATYPES.MONEY_VND, required, label: 'Chỉ tiêu' },
+            source: { datatype: DATATYPES.SHORT_STRING, label: 'Nguồn thực đạt' },
+            note: { datatype: DATATYPES.STRING_LONG, label: 'Ghi chú' },
+            meta: { datatype: DATATYPES.JSONB, label: 'Meta' },
+        }, db);
+    }
+
+    permissions() {
+        return {
+            read: auth.VIEW.id,
+            write: auth.MANAGE,
+        };
+    }
+
+    /**
+     * §4 — ghi assignment. Nguồn thực đạt: nếu không chỉ định → mặc định theo
+     * definition.source của loại KPI (hoặc 'manual'); validate ∈ {manual, auto}.
+     */
+    async write(args, opts) {
+        if (!args.source) {
+            let def_source = null;
+            if (args.kpi) {
+                const def = await this.db.getModel('kpi.definition').first([['id', '=', args.kpi]], { fields: ['id', 'source'] });
+                def_source = def && def.source;
+            }
+            args.source = def_source || 'manual';
+        }
+        if (!SOURCES.includes(args.source)) {
+            throw new Error(`Nguồn thực đạt "${args.source}" không hợp lệ (auto | manual)`);
+        }
+        // Cấu hình riêng theo loại KPI lưu ở meta; chỉ tiêu tổng = tổng cấu hình con.
+        // Combo có 2 chế độ (meta.combo_mode): 'per_combo' = số lượng TỪNG combo (chỉ tiêu = tổng);
+        // 'total' = TỔNG số lượng cả danh sách (chỉ tiêu = meta.combo_total, qty từng combo bỏ qua).
+        if (args.meta && Array.isArray(args.meta.combos)) {
+            const mode = args.meta.combo_mode === 'total' ? 'total' : 'per_combo';
+            args.meta.combo_mode = mode;
+            if (!args.meta.combos.length) {
+                throw new Error('Cần chọn ít nhất 1 combo trọng điểm');
+            }
+            const seen = new Set();
+            for (const c of args.meta.combos) {
+                if (!c || !c.product) {
+                    throw new Error('Cấu hình combo không hợp lệ (cần chọn combo)');
+                }
+                const pid = Number(c.product);
+                if (seen.has(pid)) {
+                    throw new Error('Combo bị trùng trong danh sách');
+                }
+                seen.add(pid);
+                if (mode === 'per_combo' && !(Number(c.qty) > 0)) {
+                    throw new Error('Cấu hình combo không hợp lệ (số lượng từng combo phải > 0)');
+                }
+            }
+            if (mode === 'total') {
+                const t = Number(args.meta.combo_total);
+                if (!(t > 0)) {
+                    throw new Error('Tổng số lượng combo phải > 0');
+                }
+                args.meta.combo_total = t;
+                args.target = t;
+            } else {
+                args.target = args.meta.combos.reduce((s, c) => s + Number(c.qty), 0);
+            }
+        }
+        if (args.meta && Array.isArray(args.meta.revenue_lines)) {
+            let sum = 0;
+            for (const l of args.meta.revenue_lines) {
+                if (!l || !l.key || !(Number(l.target) >= 0)) {
+                    throw new Error('Cấu hình doanh số theo loại hàng không hợp lệ (cần chọn loại hàng và chỉ tiêu ≥ 0)');
+                }
+                sum += Number(l.target) || 0;
+            }
+            args.target = sum;
+        }
+        return this._write(args, opts);
+    }
+
+    /**
+     * §4 — trả kèm actual (nếu có) và tên hiển thị qua LEFT JOIN:
+     * saleman_name, kpi_name, kpi_unit (alias của saleman.name, kpi.name, kpi.unit).
+     */
+    async read(domains, opts) {
+        const records = await this.search(domains, Object.assign({}, opts, {
+            includes: ['saleman', 'kpi'],
+            fields: ['*', 'saleman.name', 'kpi.name', 'kpi.unit'],
+        }));
+        const Actual = this.db.getModel('kpi.actual');
+        for (const r of records) {
+            r.actual = (await Actual.first([['assignment', '=', r.id]])) || null;
+        }
+        return records;
+    }
+}
+
+module.exports = KpiAssignment;

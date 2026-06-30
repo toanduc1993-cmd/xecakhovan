@@ -1,0 +1,72 @@
+extends /layout
+block vars
+  - var title = "Chấm công chi tiết"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      h3.kt-subheader__title #{title}
+    .kt-subheader__toolbar
+      input.form-control.mr-2(type="date", v-model="filter.from")
+      input.form-control.mr-2(type="date", v-model="filter.to")
+      button.btn.btn-brand(@click="load") Xem
+block main
+  .row
+    .col-md-12
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Lượt chấm công ({{rows.length}})
+        .kt-portlet__body.kt-portlet__body--fit
+          .kt-section__content.table-responsive
+            table.table.table-striped.table-hover
+              thead
+                tr
+                  th CVKD
+                  th Loại
+                  th Giờ vào
+                  th Selfie vào
+                  th Giờ ra
+                  th Selfie ra
+                  th.text-right Phút làm
+                  th Vị trí vào
+                  th Nghỉ
+              tbody
+                tr(v-for="r in rows")
+                  td {{r.saleman_name || r.saleman}}
+                  td
+                    span.kt-badge.kt-badge--inline(:class="r.type === 'leave' ? 'kt-badge--warning' : 'kt-badge--success'") {{r.type === 'leave' ? 'Nghỉ' : 'Ca'}}
+                  td {{fmt(r.check_in_at)}}
+                  td
+                    a(v-if="r.check_in_photo", :href="photo(r.check_in_photo)", target="_blank")
+                      img(:src="photo(r.check_in_photo)", style="width:48px;height:48px;object-fit:cover;border-radius:4px;")
+                    span(v-else) —
+                  td {{fmt(r.check_out_at)}}
+                  td
+                    a(v-if="r.check_out_photo", :href="photo(r.check_out_photo)", target="_blank")
+                      img(:src="photo(r.check_out_photo)", style="width:48px;height:48px;object-fit:cover;border-radius:4px;")
+                    span(v-else) —
+                  td.text-right {{r.worked_minutes || 0}}
+                  td
+                    a(v-if="r.check_in_lat", :href="'https://www.google.com/maps?q=' + r.check_in_lat + ',' + r.check_in_lng", target="_blank") {{r.check_in_lat}}, {{r.check_in_lng}}
+                    span(v-else) —
+                  td {{r.leave_type || ''}} {{r.reason || ''}}
+                tr(v-if="!rows.length")
+                  td(colspan="9") Không có dữ liệu trong kỳ.
+block script
+  script(src="/themes/metronic/app/components.js")
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: { filter: { from: '', to: '' }, rows: [] },
+      methods: {
+        fmt: function(t){ return t ? moment(t).format('DD/MM/YYYY HH:mm') : '—'; },
+        photo: function(fid){ if(!fid) return ''; return (/^https?:\/\//.test(fid) || fid.charAt(0) === '/') ? fid : ('/' + fid); },
+        load: function(){
+          var vm = this;
+          this.$http.post('#{url("common-model-execute")}', { model: 'rt.attendance', method: 'detail', args: [this.filter] }).then(function(res){
+            vm.rows = (res.body && res.body.result) || [];
+          }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải chấm công'); });
+        }
+      },
+      created: function(){ this.load(); }
+    });

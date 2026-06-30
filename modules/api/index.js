@@ -77,12 +77,12 @@ const root = {
 
 const authentication = require('./authentication');
 const common = require('./api');
+const apiUpload = require('./upload');
 const { validateLogin, validateRefreshToken, validateExecute, validateExecute2Params, validateExecute2Body } = require('./schemas');
 const { validateBody, validateParams } = require('./validation');
 const { idempotency } = require('./idempotency');
 const { v1Adapter } = require('./v1_adapter');
 const { fail } = require('template-core/lib/response');
-const upload = require('./upload');
 
 // Login rate limit stays BEFORE auth — it's the gate against credential stuffing.
 // Keyed by IP (default) — at login time we don't have req.user yet.
@@ -121,6 +121,9 @@ const apiAuthFailureRateLimit = rateLimit({
 const API_MAX_BODY = 1 * 1024 * 1024; // 1 MiB
 function limitBodySize(bytes) {
     return function (req, res, next) {
+        // Bỏ qua multipart/form-data (upload ảnh) — multer tự giới hạn số file/kích thước.
+        const ct = String(req.headers['content-type'] || '');
+        if (ct.indexOf('multipart/form-data') > -1) return next();
         const len = parseInt(req.headers['content-length'] || '0', 10);
         if (len > bytes) {
             return res.status(413).json(fail('PAYLOAD_TOO_LARGE',
@@ -147,9 +150,9 @@ v1Routes.post('api-v1-refresh-token', '/refresh-token', [validateBody(validateRe
 // transforms the envelope FIRST (LIFO), then idempotency caches the legacy-shaped body.
 // Do not reorder without updating v1_adapter.js + idempotency.js notes.
 v1Routes.post('api-v1-model-execute', '/execute', [apiAuthFailureRateLimit, passport.authenticate(['jwt', 'basic', 'authtoken'], { session: false, params: true }), apiExecuteRateLimit, idempotency({ scope: 'v1-execute' }), validateBody(validateExecute), v1Adapter('execute'), common.execute]);
+// Upload nhiều ảnh hiện trường (field 'files') — đặt TRƯỚC catch-all /:model/:method.
+v1Routes.post('api-v1-upload', '/upload', [apiAuthFailureRateLimit, passport.authenticate(['jwt', 'basic'], { session: false }), apiUpload.middleware, apiUpload.handler]);
 v1Routes.post('api-v1-model-execute2', '/:model/:method', [apiAuthFailureRateLimit, passport.authenticate(['jwt', 'basic'], { session: false, params: true }), apiExecuteRateLimit, idempotency({ scope: 'v1-execute2' }), validateParams(validateExecute2Params), validateBody(validateExecute2Body), v1Adapter('execute2'), common.execute2]);
-v1Routes.post('api-upload', '/upload',
-    [passport.authenticate(['jwt', 'basic'], { session: false, params: true }), upload.middleware, upload.handler]);
 
 v1Routes.build(v1Router);
 root.router.use('/v1', v1Router);
@@ -166,6 +169,7 @@ v2Routes.post('api-v2-refresh-token', '/refresh-token', [validateBody(validateRe
 // scope ('v2-execute') must stay distinct from v1 scope — they cache different response shapes
 // under the same Idempotency-Key. See v1_adapter.js.
 v2Routes.post('api-v2-model-execute', '/execute', [apiAuthFailureRateLimit, passport.authenticate(['jwt', 'basic', 'authtoken'], { session: false, params: true }), apiExecuteRateLimit, idempotency({ scope: 'v2-execute' }), validateBody(validateExecute), common.execute]);
+v2Routes.post('api-v2-upload', '/upload', [apiAuthFailureRateLimit, passport.authenticate(['jwt', 'basic'], { session: false }), apiUpload.middleware, apiUpload.handler]);
 v2Routes.post('api-v2-model-execute2', '/:model/:method', [apiAuthFailureRateLimit, passport.authenticate(['jwt', 'basic'], { session: false, params: true }), apiExecuteRateLimit, idempotency({ scope: 'v2-execute2' }), validateParams(validateExecute2Params), validateBody(validateExecute2Body), common.execute2]);
 v2Routes.build(v2Router);
 root.router.use('/v2', v2Router);

@@ -1,0 +1,282 @@
+extends /layout
+block vars
+  - var title = "Gán KPI cho NVKD"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      h3.kt-subheader__title #{title}
+    .kt-subheader__toolbar
+      .mr-2(style="min-width:240px;")
+        model-search(model="user", method="suggest", v-model="saleman", label="name", placeholder="Chọn NVKD…")
+      span.mr-2 Kỳ
+      input.form-control.mr-2(type="month", v-model="period", style="width:160px;")
+      button.btn.btn-brand.mr-2(@click="load", :disabled="!saleman || !period") Tải KPI đã gán
+      if is_manager
+        button.btn.btn-label-success.btn-bold(@click="add", :disabled="!saleman || !period") + Thêm KPI
+block main
+  .row
+    .col-md-12
+      .alert.alert-secondary(v-if="!loaded") Chọn nhân viên kinh doanh và kỳ, sau đó bấm "Tải KPI đã gán".
+      .alert.alert-light(v-if="loaded && !blocks.length") Kỳ {{period}} chưa gán KPI nào cho nhân viên này. Bấm "+ Thêm KPI".
+      .kt-portlet(v-for="(b, bi) in blocks", :key="b.key")
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title
+              | {{kpiName(b.form.kpi) || 'KPI mới'}}
+              small.ml-2(v-if="b.form.id") #gán {{b.form.id}}
+          .kt-portlet__head-toolbar(v-if="is_manager")
+            button.btn.btn-sm.btn-primary.mr-2(@click="save(b)", :disabled="b.busy") {{b.form.id ? 'Lưu thay đổi' : 'Lưu KPI'}}
+            button.btn.btn-sm.btn-clean.kt-font-danger(@click="removeBlock(b, bi)") Xoá
+        .kt-portlet__body
+          .row
+            .col-md-4
+              .form-group
+                label Loại KPI *
+                model-select(model="kpi.definition", v-model="b.form.kpi", label="name", :disabled="!is_manager")
+            .col-md-3
+              .form-group
+                label Chỉ tiêu * {{unitOf(b) ? '(' + unitOf(b) + ')' : ''}}
+                input.form-control(v-if="!isSpecial(b)", type="number", v-model="b.form.target", :disabled="!is_manager")
+                input.form-control(v-else, type="number", :value="specialTarget(b)", readonly, disabled)
+                .kt-font-info(style="font-size:11px;") {{fmt(isSpecial(b) ? specialTarget(b) : b.form.target)}}
+                .kt-font-muted(v-if="isSpecial(b)", style="font-size:11px;") = tổng cấu hình bên dưới
+            .col-md-2
+              .form-group
+                label Nguồn thực đạt
+                select.form-control(v-model="b.form.source", :disabled="!is_manager")
+                  option(value="manual") Nhập tay
+                  option(value="auto") Tự động
+            .col-md-3
+              .form-group
+                label Ghi chú
+                input.form-control(type="text", v-model="b.form.note", :disabled="!is_manager", placeholder="tuỳ chọn")
+          //- ===== Khối Combo trọng điểm =====
+          div(v-if="objectOf(b) === 'combo'")
+            .kt-separator.kt-separator--border-dashed.kt-separator--space-sm
+            //- Cách đặt chỉ tiêu: số lượng TỪNG combo (tổng) HOẶC TỔNG số lượng cả danh sách
+            .form-group
+              label.d-block Cách đặt chỉ tiêu
+              label.mr-4(style="font-weight:normal;cursor:pointer;")
+                input(type="radio", value="per_combo", v-model="b.form.combo_mode", :disabled="!is_manager")
+                |  Số lượng từng combo
+              label(style="font-weight:normal;cursor:pointer;")
+                input(type="radio", value="total", v-model="b.form.combo_mode", :disabled="!is_manager")
+                |  Tổng số lượng cả danh sách
+            .form-group(v-if="b.form.combo_mode === 'total'", style="max-width:260px;")
+              label Tổng số lượng combo (chỉ tiêu) *
+              input.form-control.form-control-sm(type="number", min="1", v-model.number="b.form.combo_total", :disabled="!is_manager")
+            h6 Combo trọng điểm ({{b.form.combos.length}})
+            table.table.table-sm(style="max-width:720px;")
+              thead
+                tr
+                  th Combo
+                  th(v-if="b.form.combo_mode !== 'total'", style="width:140px;") Số lượng
+                  th(v-if="is_manager", style="width:40px;")
+              tbody
+                tr(v-for="(c, ci) in b.form.combos", :key="ci")
+                  td
+                    el-select(v-model.number="c.product", filterable, placeholder="-- gõ để tìm combo --", size="small", :disabled="!is_manager", style="width:100%;")
+                      el-option(v-for="p in comboList", :key="p.id", :value="p.id", :label="p.code + ' — ' + p.name")
+                  td(v-if="b.form.combo_mode !== 'total'")
+                    input.form-control.form-control-sm(type="number", min="1", v-model.number="c.qty", :disabled="!is_manager")
+                  td(v-if="is_manager")
+                    button.btn.btn-sm.btn-clean.btn-icon.kt-font-danger(@click="b.form.combos.splice(ci, 1)", title="Bỏ") &times;
+            button.btn.btn-sm.btn-label-brand(v-if="is_manager", @click="b.form.combos.push({ product: '', qty: 1 })") + Thêm combo
+          //- ===== Khối Doanh số theo loại hàng =====
+          div(v-if="objectOf(b) === 'revenue_collected'")
+            .kt-separator.kt-separator--border-dashed.kt-separator--space-sm
+            h6 Doanh số theo loại hàng ({{b.form.revenue_lines.length}})
+            table.table.table-sm(style="max-width:680px;")
+              thead
+                tr
+                  th Loại hàng
+                  th(style="width:200px;") Chỉ tiêu (VNĐ)
+                  th(v-if="is_manager", style="width:40px;")
+              tbody
+                tr(v-for="(l, li) in b.form.revenue_lines", :key="li")
+                  td
+                    select.form-control.form-control-sm(v-model="l.key", :disabled="!is_manager")
+                      option(value="") -- chọn loại --
+                      option(v-for="o in revenueOpts", :value="o.key") {{o.label}}
+                  td
+                    input.form-control.form-control-sm(type="number", min="0", v-model.number="l.target", :disabled="!is_manager")
+                  td(v-if="is_manager")
+                    button.btn.btn-sm.btn-clean.btn-icon.kt-font-danger(@click="b.form.revenue_lines.splice(li, 1)", title="Bỏ") &times;
+            button.btn.btn-sm.btn-label-brand(v-if="is_manager", @click="b.form.revenue_lines.push({ key: '', target: 0 })") + Thêm loại hàng
+          //- ===== Khối Doanh số kênh (tham chiếu chỉ tiêu kênh) =====
+          div(v-if="objectOf(b) === 'channel_revenue'")
+            .kt-separator.kt-separator--border-dashed.kt-separator--space-sm
+            h6 Tham chiếu chỉ tiêu kênh
+            .row
+              .col-md-6
+                .form-group
+                  label Chỉ tiêu kênh
+                  select.form-control(v-model.number="b.form.channel.target_id", @change="onPickChannel(b)", :disabled="!is_manager")
+                    option(value="") -- chọn chỉ tiêu kênh --
+                    option(v-for="ct in channelTargets", :value="ct.id") {{ct.name}} ({{fmt(ct.amount)}})
+                  .kt-font-info(v-if="b.form.channel_amount !== '' && b.form.channel_amount != null", style="font-size:11px;") Tổng chỉ tiêu kênh: {{fmt(b.form.channel_amount)}} VNĐ
+              .col-md-3
+                .form-group
+                  label G20 (%)
+                  input.form-control(type="number", min="0", max="100", v-model.number="b.form.channel.ratio.oem", :disabled="!is_manager")
+              .col-md-3
+                .form-group
+                  label Phân phối (%)
+                  input.form-control(type="number", min="0", max="100", v-model.number="b.form.channel.ratio.khac", :disabled="!is_manager")
+            .kt-font-danger(v-if="!channelRatioOk(b)", style="font-size:11px;") Tổng 2 tỉ lệ (G20 + Phân phối) phải = 100%.
+            .kt-font-muted(style="font-size:11px;") Chỉ tiêu G20 = {{fmt((Number(b.form.channel_amount)||0) * (Number(b.form.channel.ratio.oem)||0) / 100)}} · Phân phối = {{fmt((Number(b.form.channel_amount)||0) * (Number(b.form.channel.ratio.khac)||0) / 100)}} VNĐ
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  include _components
+  script.
+    var REVENUE_OPTS = [
+      { key: 'combo', label: 'Combo' },
+      { key: 'bac_thang', label: 'Bậc thang' },
+      { key: 'oem', label: 'G20' },
+      { key: 'khac', label: 'Phân phối' }
+    ];
+    function newBlock(form){
+      return {
+        key: 'b' + Math.random().toString(36).slice(2),
+        busy: false,
+        form: Object.assign({
+          id: '', kpi: '', target: '', source: 'manual', note: '',
+          combos: [], combo_mode: 'per_combo', combo_total: '', revenue_lines: [],
+          channel: { target_id: '', ratio: { oem: 20, khac: 80 } }, channel_amount: ''
+        }, form || {})
+      };
+    }
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        // is_manager bơm từ server (req.allowTo kpi_manage) — PHẢI có trong data,
+        // không thì Vue production ném ReferenceError khi render v-if/:disabled.
+        is_manager: #{is_manager ? 'true' : 'false'},
+        saleman: '', period: new Date().toISOString().slice(0, 7),
+        loaded: false, blocks: [], catalog: [], comboList: [], channelTargets: [],
+        revenueOpts: REVENUE_OPTS
+      },
+      methods: {
+        fmt: fmtVN,
+        kpiName: function(id){
+          var d = this.catalog.find(function(x){ return x.id == id; });
+          return d ? d.name : '';
+        },
+        unitOf: function(b){
+          var d = this.catalog.find(function(x){ return x.id == b.form.kpi; });
+          return d ? (d.unit || '') : '';
+        },
+        objectOf: function(b){
+          var d = this.catalog.find(function(x){ return x.id == b.form.kpi; });
+          return d ? (d.object || '') : '';
+        },
+        isSpecial: function(b){
+          var o = this.objectOf(b);
+          return o === 'combo' || o === 'revenue_collected' || o === 'channel_revenue';
+        },
+        specialTarget: function(b){
+          var o = this.objectOf(b);
+          if (o === 'combo') return b.form.combo_mode === 'total' ? (Number(b.form.combo_total) || 0) : b.form.combos.reduce(function(s, c){ return s + (Number(c.qty) || 0); }, 0);
+          if (o === 'revenue_collected') return b.form.revenue_lines.reduce(function(s, l){ return s + (Number(l.target) || 0); }, 0);
+          if (o === 'channel_revenue') return Number(b.form.channel_amount) || 0;
+          return Number(b.form.target) || 0;
+        },
+        onPickChannel: function(b){
+          var ct = this.channelTargets.find(function(x){ return x.id == b.form.channel.target_id; });
+          b.form.channel_amount = ct ? (Number(ct.amount) || 0) : '';
+        },
+        channelRatioOk: function(b){
+          return (Number(b.form.channel.ratio.oem) || 0) + (Number(b.form.channel.ratio.khac) || 0) === 100;
+        },
+        load: function(){
+          var vm = this;
+          this.$http.post('#{url("common-model-execute")}', {
+            model: 'kpi.assignment', method: 'read',
+            args: [[['saleman', '=', this.saleman], ['period', '=', this.period]]]
+          }).then(function(res){
+            if (!res.body.ok) return toastr.error(res.body.message);
+            vm.blocks = (res.body.result || []).map(function(a){
+              var meta = a.meta || {};
+              var ch = meta.channel || {};
+              return newBlock({
+                id: a.id, kpi: a.kpi, target: a.target,
+                source: a.source || 'manual', note: a.note || '',
+                combos: Array.isArray(meta.combos) ? meta.combos : [],
+                combo_mode: meta.combo_mode || 'per_combo',
+                combo_total: meta.combo_total != null ? meta.combo_total : '',
+                revenue_lines: Array.isArray(meta.revenue_lines) ? meta.revenue_lines : [],
+                channel: { target_id: ch.target_id || '', ratio: { oem: (ch.ratio && ch.ratio.oem != null) ? ch.ratio.oem : 20, khac: (ch.ratio && ch.ratio.khac != null) ? ch.ratio.khac : 80 } },
+                channel_amount: ch.target_id ? a.target : ''
+              });
+            });
+            vm.loaded = true;
+          }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải dữ liệu'); });
+        },
+        add: function(){
+          this.loaded = true;
+          this.blocks.push(newBlock({}));
+        },
+        save: function(b){
+          if (b.busy) return;
+          var vm = this; b.busy = true;
+          var o = this.objectOf(b);
+          var args = {
+            saleman: this.saleman, period: this.period,
+            kpi: b.form.kpi,
+            source: b.form.source || 'manual', note: b.form.note || null
+          };
+          if (o === 'combo') {
+            if (!b.form.combos.length) { b.busy = false; return toastr.error('Chọn ít nhất 1 combo trọng điểm'); }
+            if (b.form.combo_mode === 'total' && !(Number(b.form.combo_total) > 0)) { b.busy = false; return toastr.error('Nhập Tổng số lượng combo (> 0)'); }
+            args.meta = { combos: b.form.combos, combo_mode: b.form.combo_mode || 'per_combo', combo_total: Number(b.form.combo_total) || 0 };
+            args.target = this.specialTarget(b);
+          } else if (o === 'revenue_collected') {
+            args.meta = { revenue_lines: b.form.revenue_lines };
+            args.target = this.specialTarget(b);
+          } else if (o === 'channel_revenue') {
+            if (!b.form.channel.target_id) { b.busy = false; return toastr.error('Chọn chỉ tiêu kênh trước khi lưu'); }
+            if (!this.channelRatioOk(b)) { b.busy = false; return toastr.error('Tổng 2 tỉ lệ G20 + Phân phối phải = 100%'); }
+            args.meta = { channel: { target_id: b.form.channel.target_id, ratio: { oem: Number(b.form.channel.ratio.oem) || 0, khac: Number(b.form.channel.ratio.khac) || 0 } } };
+            args.target = this.specialTarget(b);
+          } else {
+            args.target = b.form.target;
+          }
+          if (b.form.id) args.id = b.form.id;
+          this.$http.post('#{url("common-model-write")}', { model: 'kpi.assignment', args: args }).then(function(res){
+            b.busy = false; toastr.success(res.body.message); vm.load();
+          }, function(res){
+            b.busy = false; toastr.error((res.body && res.body.message) || 'Lỗi lưu — kiểm tra lại cấu hình');
+          });
+        },
+        removeBlock: function(b, bi){
+          var vm = this;
+          if (!b.form.id) { this.blocks.splice(bi, 1); return; }
+          if (!confirm('Xoá KPI này khỏi kỳ ' + this.period + '? Thực đạt kèm theo sẽ bị xoá.')) return;
+          this.$http.post('#{url("common-model-delete")}', { model: 'kpi.assignment', ids: [b.form.id] }).then(function(){
+            toastr.success('Đã xoá'); vm.load();
+          }, function(res){ toastr.error((res.body && res.body.message) || 'Không xoá được'); });
+        },
+        loadCatalog: function(){
+          var vm = this;
+          this.$http.post('#{url("common-model-search")}', { model: 'kpi.definition', fetchall: true, domains: [['active', '=', true]] }).then(function(res){
+            vm.catalog = res.body.data || [];
+          });
+        },
+        loadCombos: function(){
+          var vm = this;
+          this.$http.post('#{url("common-model-search")}', { model: 'product', fetchall: true, domains: [['is_combo', '=', true]] }).then(function(res){
+            vm.comboList = res.body.data || [];
+          });
+        },
+        loadChannelTargets: function(){
+          var vm = this;
+          this.$http.post('#{url("common-model-search")}', { model: 'kpi.channel.target', fetchall: true, domains: [] }).then(function(res){
+            vm.channelTargets = res.body.data || [];
+          });
+        }
+      },
+      created: function(){ this.loadCatalog(); this.loadCombos(); this.loadChannelTargets(); }
+    });

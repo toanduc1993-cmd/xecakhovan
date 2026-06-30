@@ -1,0 +1,502 @@
+const core = require('template-core');
+const { DATATYPES, Model } = core.models;
+const moment = require('moment');
+const auth = require('../auth');
+const { buildRules } = require('../lib/settings');
+const { buildBootstrap, buildDelta } = require('../lib/sync');
+const { scheduledLines, shapeTodayPoint } = require('../lib/schedule');
+const { pathDistanceMeters } = require('../lib/geo');
+const { isAllowedMime, normalizeContext, buildFileId, MAX_EDGE } = require('../lib/upload');
+const Jimp = require('jimp');
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+
+/**
+ * rt.mobile — Model "service" tổng hợp API cho App (KHÔNG có bảng thật).
+ * Phơi qua POST /api/v1/rt.mobile/<method>. Mọi method lọc theo sale đang đăng nhập (this.user.id).
+ * E-BE-3: sync_bootstrap, sync_delta. E-BE-4 bổ sung today_route, day_briefing, customer_360, upload...
+ */
+class RtMobile extends Model {
+    constructor(db) {
+        super('rt_mobile', { id: { pk: true, datatype: DATATYPES.SERIAL, label: 'ID' } }, db);
+        this.name = 'rt.mobile';
+    }
+
+    // Service model: vô hiệu hoá mọi thao tác DDL (không tạo/xoá bảng rt_mobile).
+    async _drop() {}
+    async _create_table() {}
+    async sync() {}
+    async init() {}
+
+    permissions() {
+        return {
+            sync_bootstrap: auth.MOBILE,
+            sync_delta: auth.MOBILE,
+            today_route: auth.MOBILE,
+            day_briefing: auth.MOBILE,
+            customer_360: auth.MOBILE,
+            upload: auth.MOBILE,
+            daily_kpi: auth.MOBILE,
+            customer_draft_create: auth.MOBILE,
+            customer_request_edit: auth.MOBILE,
+        };
+    }
+
+    /**
+     * §5.2 — Phát triển KH mới (chờ duyệt). Idempotent theo client_uuid.
+     * Body: { client_uuid, name, contact_number, address_text, lat, lng,
+     *         signboard_photo_id, license_photo_id, license_data }
+     */
+    async customer_draft_create(arg) {
+        arg = arg || {};
+        if (!arg.client_uuid) throw new Error('Thiếu client_uuid');
+        const Draft = this.db.getModel('rt.customer.draft');
+        const existed = await Draft.first([['client_uuid', '=', arg.client_uuid]]);
+        if (existed) return { id: existed.id, status: existed.status };
+        const rec = await Draft.write({
+            client_uuid: arg.client_uuid,
+            saleman: this.user.id,
+            name: arg.name,
+            contact_number: arg.contact_number,
+            address_text: arg.address_text,
+            lat: arg.lat,
+            lng: arg.lng,
+            signboard_photo: arg.signboard_photo_id,
+            license_photo: arg.license_photo_id,
+            license_data: arg.license_data || {},
+            status: 0,
+        });
+        return { id: rec.id, status: 0 };
+    }
+
+    /**
+     * §5.3 — Yêu cầu sửa thông tin KH (chờ duyệt). Lưu dưới dạng draft với license_data.edit_for.
+     * Body: { customer, changes, client_uuid }
+     */
+    async customer_request_edit(arg) {
+        arg = arg || {};
+        if (!arg.client_uuid) throw new Error('Thiếu client_uuid');
+        if (!arg.customer) throw new Error('Thiếu khách hàng');
+        const Draft = this.db.getModel('rt.customer.draft');
+        const existed = await Draft.first([['client_uuid', '=', arg.client_uuid]]);
+        if (existed) return { id: existed.id, status: existed.status };
+        // BE-1 — phạm vi: chỉ được yêu cầu sửa KH thuộc tuyến của chính sale.
+        const Route = this.db.getModel('bt.saleman.route');
+        const inRoute = await Route.first([['saleman_id', '=', this.user.id], ['customer_id', '=', arg.customer]]);
+        if (!inRoute) throw new Error('Khách hàng không thuộc tuyến của bạn');
+        const rec = await Draft.write({
+            client_uuid: arg.client_uuid,
+            saleman: this.user.id,
+            name: `(Sửa KH #${arg.customer})`,
+            license_data: { edit_for: arg.customer, changes: arg.changes || {} },
+            status: 0,
+        });
+        return { id: rec.id, status: 0 };
+    }
+
+    /**
+     * §10.2 — KPI cá nhân cuối ngày: doanh số/đơn/điểm thăm/độ phủ + target + quãng đường track.
+     * Body: { date }
+     */
+    async daily_kpi(arg) {
+        arg = arg || {};
+        const date = arg.date || moment().format('YYYY-MM-DD');
+        const start = moment(date).startOf('day').toDate();
+        const end = moment(date).endOf('day').toDate();
+
+        // Doanh số + số đơn (đơn của sale trong ngày, đã xác nhận trở lên)
+        const orderAgg = await this._safe(async () => {
+            const Order = this.db.getModel('sale.order');
+            const domains = [
+                ['created_by', '=', this.user.username],
+                ['created_at', '>=', start],
+                ['created_at', '<=', end],
+                ['status', '>=', Order.STATUS ? Order.STATUS.CONFIRMED : 2],
+                ['status', '<>', Order.STATUS ? Order.STATUS.CANCELED : 31],
+            ];
+            const rs = await Order.search(domains, {
+                fields: [
+                    { col: 'total_cost', func: 'SUM', as: 'revenue' },
+                    { col: 'id', func: 'COUNT', as: 'orders' },
+                ],
+                orderBy: [],
+            });
+            return { revenue: Number(rs[0] && rs[0].revenue) || 0, orders: parseInt(rs[0] && rs[0].orders) || 0 };
+        }, { revenue: 0, orders: 0 });
+
+        // Số điểm thăm hoàn tất + độ phủ so với điểm đến lịch hôm nay
+        const Visit = this.db.getModel('rt.visit');
+        const doneVisits = await Visit.search([['saleman', '=', this.user.id], ['status', '=', 2], ['checkin_at', '>=', start], ['checkin_at', '<=', end]]);
+        const visits = doneVisits.length;
+        const today = await this._safe(async () => this.today_route({ date }), { points: [] });
+        const scheduled = today.points.length;
+        const coverage_pct = scheduled > 0 ? Math.round((visits / scheduled) * 100) : 0;
+
+        // Quãng đường thực tế từ track GPS
+        const track_distance_m = await this._safe(async () => {
+            const Track = this.db.getModel('rt.track');
+            const pts = await Track.search([['saleman', '=', this.user.id], ['at', '>=', start], ['at', '<=', end]], { orderBy: 'at ASC' });
+            return pathDistanceMeters(pts);
+        }, 0);
+
+        const target = await this._kpi_target(date);
+        return {
+            revenue: orderAgg.revenue,
+            visits,
+            orders: orderAgg.orders,
+            coverage_pct,
+            target: { revenue: target.revenue, visits: target.visits },
+            track_distance_m,
+        };
+    }
+
+    /**
+     * §7 — Xử lý + lưu ảnh hiện trường. Nén/resize cạnh dài ≤ 1600px (jimp), xuất JPEG.
+     * Gọi từ route multipart trong index.js (không qua execute2). Trả file_id (url dựng ở route).
+     * @param {{buffer:Buffer, mimetype:string}} file
+     * @param {{context?:string, ref?:string}} opts
+     */
+    async upload(file, opts = {}) {
+        if (!file || !file.buffer) throw new Error('Thiếu file ảnh');
+        if (!isAllowedMime(file.mimetype)) throw new Error('Định dạng không hợp lệ (chỉ jpg/jpeg/png)');
+        const img = await Jimp.read(file.buffer);
+        if (img.bitmap.width > MAX_EDGE || img.bitmap.height > MAX_EDGE) {
+            img.scaleToFit(MAX_EDGE, MAX_EDGE);
+        }
+        img.quality(80);
+        const out = await img.getBufferAsync(Jimp.MIME_JPEG);
+
+        const now = new Date();
+        const fileId = buildFileId(now.getFullYear(), now.getMonth() + 1, crypto.randomUUID(), 'jpg');
+        const app = this.db.app;
+        const publicDir = (app.config && app.config.public_dir) || path.join(app.app_dir, 'public');
+        const fullPath = path.join(publicDir, fileId);
+        fs.mkdirSync(path.dirname(fullPath), { recursive: true });
+        fs.writeFileSync(fullPath, out);
+
+        return {
+            file_id: fileId,
+            width: img.bitmap.width,
+            height: img.bitmap.height,
+            bytes: out.length,
+            context: normalizeContext(opts.context),
+            ref: opts.ref || null,
+        };
+    }
+
+    /** Chạy fn, nuốt lỗi tích hợp (model phụ trợ có thể chưa nạp) → trả fallback. */
+    async _safe(fn, fallback) {
+        try {
+            return await fn();
+        } catch (e) {
+            if (this.log) this.log.warn({ err: e.message, model: 'rt.mobile' }, 'soft-fail');
+            return fallback;
+        }
+    }
+
+    /** Đọc quy tắc đi tuyến từ res.setting (category 'route') → object rules Contract §1.1. */
+    async _rules() {
+        const Setting = this.db.getModel('res.setting');
+        const rows = await Setting.search([['category', '=', 'route']]);
+        const raw = {};
+        for (const s of rows) raw[s.id] = s._value;
+        const rules = buildRules(raw);
+        // Goong Maptiles cho App render bản đồ (D6) — đổi key không cần đăng nhập lại.
+        // Dùng MAPTILES key (render tile client), KHÔNG phải REST api_key. Lấy từ Cấu hình Admin chung.
+        Object.assign(rules, await this._goong());
+        return rules;
+    }
+
+    /** Cấu hình bản đồ Goong cho client (maptiles key + style url). */
+    async _goong() {
+        try {
+            const Setting = this.db.getModel('res.setting');
+            let key = await Setting.readStr('goong.maptiles_key');
+            if (!key || key === '-') key = '';
+            const enabled = (await Setting.readStr('goong.enabled')) === 'true';
+            const out = { goong_enabled: enabled, goong_maptiles_key: key };
+            if (key) out.goong_style_url = `https://tiles.goong.io/assets/goong_map_web.json?api_key=${key}`;
+            return out;
+        } catch (e) {
+            if (this.log) this.log.warn({ err: e.message }, 'goong config read fail');
+            return { goong_enabled: false, goong_maptiles_key: '' };
+        }
+    }
+
+    /** Danh sách id tuyến mà sale đang đăng nhập được phân công. */
+    async _my_route_ids() {
+        const Assign = this.db.getModel('rt.route.assignment');
+        const rows = await Assign.search([['saleman', '=', this.user.id]]);
+        return [...new Set(rows.map((r) => r.route))];
+    }
+
+    async _customers_by_ids(ids) {
+        if (!ids.length) return [];
+        const Cust = this.db.getModel('wh.customer');
+        return Cust.search([['id', 'IN', ids]], {
+            includes: ['address'],
+            fields: ['*', 'address.lat', 'address.lng'],
+        });
+    }
+
+    async _salable_products() {
+        // ĐỒNG NHẤT HOÀN TOÀN với luồng đặt đơn (bt.product.search_by_sale_price): cùng DANH SÁCH
+        // (qua sale.price.products — tôn trọng bảng giá loại-trừ) + cùng GIÁ (theo bảng giá của
+        // chủ hàng). Chưa cấu hình bảng giá / lỗi → fallback toàn bộ salable + list_price.
+        const { sale_price, owner } = await this._sale_price_ctx();
+        let rows;
+        if (sale_price) {
+            try {
+                const SalePrice = this.db.getModel('sale.price', this.context || { user: this.user });
+                rows = await SalePrice.products([], { check_availability: false, sale_price, owner, limit: 1000000 });
+            } catch (e) {
+                if (this.log) this.log.warn({ err: e.message }, 'rt.mobile sale.price.products soft-fail → fallback salable');
+                rows = null;
+            }
+        }
+        if (!rows) {
+            const Product = this.db.getModel('product');
+            rows = await Product.search([['salable', '=', true]], { fields: ['id', 'code', 'name', 'list_price'] });
+        }
+        if (!rows.length) return [];
+        const ids = rows.map((r) => r.id);
+        const Units = this.db.getModel('product.units');
+        const unitRows = await Units.search([['product', 'IN', ids]]);
+        const byProduct = {};
+        for (const u of unitRows) {
+            (byProduct[u.product] = byProduct[u.product] || []).push({ unit: u.unit, barcode: u.barcode });
+        }
+        // Giữ NGUYÊN contract {id, code, name, list_price, units}. list_price = giá bảng giá
+        // (sale.price.products trả cột `price`), fallback list_price gốc.
+        return rows.map((r) => ({
+            id: r.id,
+            code: r.code,
+            name: r.name,
+            list_price: (r.price != null) ? r.price : r.list_price,
+            units: byProduct[r.id] || [],
+        }));
+    }
+
+    /**
+     * Bảng giá + chủ hàng của sale hiện tại — ĐỒNG NHẤT bt.saleman: bảng giá = setting
+     * bt.saleman.sale_price, override theo chủ hàng (storer) đầu tiên (bt.saleman.sale_price.<id>).
+     * Trả { sale_price, owner }. Chưa cấu hình / lỗi → { sale_price: 0, owner: null }.
+     */
+    async _sale_price_ctx() {
+        try {
+            const ctx = this.context || { user: this.user };
+            const Setting = this.db.getModel('res.setting', ctx);
+            let salePrice = await Setting.readInt('bt.saleman.sale_price', 0);
+            const StorerUser = this.db.getModel('wh.storer.user', ctx);
+            const storers = await StorerUser.mine();
+            const owner = storers.length > 0 ? storers[0].id : null;
+            if (owner) {
+                salePrice = await Setting.readInt('bt.saleman.sale_price.' + owner, salePrice);
+            }
+            return { sale_price: salePrice || 0, owner };
+        } catch (e) {
+            if (this.log) this.log.warn({ err: e.message }, 'rt.mobile _sale_price_ctx soft-fail');
+            return { sale_price: 0, owner: null };
+        }
+    }
+
+    async _active_surveys(sinceToken) {
+        const Survey = this.db.getModel('rt.survey');
+        const domains = [['active', '=', true]];
+        if (sinceToken) domains.push(['updated_at', '>', sinceToken]);
+        return Survey.search(domains);
+    }
+
+    /**
+     * §1.1 — Tải gói dữ liệu đầy đủ lần đầu (sau đăng nhập). Chỉ tuyến/điểm thuộc sale hiện tại.
+     */
+    async sync_bootstrap(arg) {
+        const serverTime = new Date().toISOString();
+        const rules = await this._rules();
+        const routeIds = await this._my_route_ids();
+        if (!routeIds.length) {
+            return buildBootstrap({ serverTime, rules, routes: [], route_lines: [], customers: [], products: [], surveys: [] });
+        }
+        const Route = this.db.getModel('rt.route');
+        const Line = this.db.getModel('rt.route.line');
+        const routes = await Route.search([['id', 'IN', routeIds], ['active', '=', true]]);
+        const route_lines = await Line.search([['route', 'IN', routeIds], ['active', '=', true]], { orderBy: 'sequence ASC' });
+        const customerIds = [...new Set(route_lines.map((l) => l.customer))];
+        const customers = await this._customers_by_ids(customerIds);
+        const products = await this._salable_products();
+        const surveys = await this._active_surveys();
+        return buildBootstrap({ serverTime, rules, routes, route_lines, customers, products, surveys });
+    }
+
+    /**
+     * §2.1 — Lịch đi tuyến hôm nay (đã sắp thứ tự theo sequence). Body: { date, lat?, lng? }
+     */
+    async today_route(arg) {
+        arg = arg || {};
+        const date = arg.date || moment().format('YYYY-MM-DD');
+        const routeIds = await this._my_route_ids();
+        if (!routeIds.length) return { date, points: [], optimized: false, total_distance_m: 0 };
+
+        const Line = this.db.getModel('rt.route.line');
+        const lines = await Line.search([['route', 'IN', routeIds], ['active', '=', true]], { orderBy: 'sequence ASC' });
+        // Tuyến "Không giới hạn" → KH hiện mọi ngày (bỏ lọc theo thứ). Soft-fail nếu thiếu model.
+        let unlimitedRouteIds = new Set();
+        try {
+            const Route = this.db.getModel('rt.route');
+            const routes = await Route.search([['id', 'IN', routeIds], ['unlimited', '=', true]], { fields: ['id'] });
+            unlimitedRouteIds = new Set(routes.map((r) => r.id));
+        } catch (e) { /* không có cờ → coi như không giới hạn rỗng */ }
+        const scheduled = scheduledLines(lines, date, unlimitedRouteIds);
+        const customerIds = [...new Set(scheduled.map((l) => l.customer))];
+
+        const custRows = await this._customers_by_ids(customerIds);
+        const custById = {};
+        for (const c of custRows) {
+            custById[c.id] = {
+                name: c.name ?? null,
+                lat: c.address_lat ?? c.lat ?? null,
+                lng: c.address_lng ?? c.lng ?? null,
+                address_text: c.address_raw || '',
+            };
+        }
+
+        let visitedSet = new Set();
+        const lastByCust = {};
+        if (customerIds.length) {
+            const Visit = this.db.getModel('rt.visit');
+            const start = moment(date).startOf('day').toDate();
+            const end = moment(date).endOf('day').toDate();
+            const todayVisits = await Visit.search([['saleman', '=', this.user.id], ['customer', 'IN', customerIds], ['checkin_at', '>=', start], ['checkin_at', '<=', end]]);
+            visitedSet = new Set(todayVisits.filter((v) => v.status === 2).map((v) => v.customer));
+            const lastVisits = await Visit.search([['saleman', '=', this.user.id], ['customer', 'IN', customerIds]], { orderBy: 'checkin_at DESC' });
+            for (const v of lastVisits) {
+                if (!lastByCust[v.customer]) lastByCust[v.customer] = v.checkin_at;
+            }
+        }
+
+        const origin = (arg.lat != null && arg.lng != null) ? { lat: arg.lat, lng: arg.lng } : null;
+        const points = scheduled.map((l) => shapeTodayPoint(l, custById[l.customer], {
+            visited: visitedSet.has(l.customer),
+            last_visit_at: lastByCust[l.customer] || null,
+            origin,
+        }));
+        const total_distance_m = points.reduce((s, p) => s + (p.distance_m || 0), 0);
+        return { date, points, optimized: false, total_distance_m };
+    }
+
+    /**
+     * §2.2 — Briefing đầu ngày: KPI mục tiêu + khuyến mãi + thông báo. Body: { date }
+     */
+    async day_briefing(arg) {
+        arg = arg || {};
+        const date = arg.date || moment().format('YYYY-MM-DD');
+        const kpi_target = await this._kpi_target(date);
+        const promotions = await this._safe(async () => {
+            const Promo = this.db.getModel('sale.promo');
+            if (typeof Promo.search !== 'function') return [];
+            const rows = await Promo.search([['active', '=', true]], { limit: 50 });
+            return rows.map((p) => ({ id: p.id, name: p.name }));
+        }, []);
+        return { kpi_target, promotions, announcements: [] };
+    }
+
+    async _kpi_target(date) {
+        const revenue = await this._safe(async () => {
+            const Target = this.db.getModel('bt.target');
+            const d = moment(date).toDate();
+            const targets = await Target.search([['from_date', '<=', d], ['to_date', '>=', d]], { orderBy: 'to_date DESC' });
+            return targets.length ? Number(targets[0].amount) || 0 : 0;
+        }, 0);
+        const visits = await this._safe(async () => {
+            const today = await this.today_route({ date });
+            return today.points.length;
+        }, 0);
+        return { revenue, visits, coverage_pct: 80 };
+    }
+
+    /**
+     * §5.1 — Hồ sơ 360° của 1 khách: thông tin + đơn gần đây + công nợ + ghi chú + viếng thăm gần nhất.
+     * Body: { customer }
+     */
+    async customer_360(arg) {
+        arg = arg || {};
+        const customerId = arg.customer;
+        const Cust = this.db.getModel('wh.customer');
+        const rows = await Cust.search([['id', '=', customerId]], { includes: ['address'], fields: ['*', 'address.lat', 'address.lng'] });
+        const customer = rows[0] || null;
+
+        const orders = await this._safe(async () => {
+            const Order = this.db.getModel('sale.order');
+            return Order.search([['customer', '=', customerId]], { orderBy: 'created_at DESC', limit: 10 });
+        }, []);
+        const debt = await this._safe(async () => {
+            const Order = this.db.getModel('sale.order');
+            const rs = await Order.search([['customer', '=', customerId]], { fields: [{ col: 'total_receivable', func: 'SUM', as: 'total' }], orderBy: [] });
+            return { total_receivable: Number(rs[0] && rs[0].total) || 0 };
+        }, { total_receivable: 0 });
+        const last_visits = await this._safe(async () => {
+            const Visit = this.db.getModel('rt.visit');
+            return Visit.search([['customer', '=', customerId]], { orderBy: 'checkin_at DESC', limit: 5 });
+        }, []);
+        const notes = (customer && customer.notes) ? [{ text: customer.notes }] : [];
+        return { customer, orders, debt, notes, last_visits };
+    }
+
+    /**
+     * §1.2 — Thay đổi kể từ sync_token: changed + deleted (tombstone) + approvals.
+     */
+    async sync_delta(arg) {
+        arg = arg || {};
+        const sinceToken = arg.sync_token;
+        const serverTime = new Date().toISOString();
+        const routeIds = await this._my_route_ids();
+        const changed = { routes: [], route_lines: [], customers: [], products: [], surveys: [], rules: await this._rules() };
+        let tombstones = [];
+
+        if (routeIds.length) {
+            const Route = this.db.getModel('rt.route');
+            const Line = this.db.getModel('rt.route.line');
+            const Tomb = this.db.getModel('rt.tombstone');
+            const sinceLine = sinceToken ? [['updated_at', '>', sinceToken]] : [];
+            changed.routes = await Route.search([['id', 'IN', routeIds], ...routeBound(sinceToken)]);
+            changed.route_lines = await Line.search([['route', 'IN', routeIds], ...sinceLine]);
+            const customerIds = [...new Set(changed.route_lines.map((l) => l.customer))];
+            changed.customers = await this._customers_by_ids(customerIds);
+            const tombDomains = [['model', '=', 'rt.route.line'], ['route', 'IN', routeIds]];
+            if (sinceToken) tombDomains.push(['at', '>', sinceToken]);
+            tombstones = await Tomb.search(tombDomains);
+        }
+        changed.surveys = await this._active_surveys(sinceToken);
+        const approvals = await this._approvals(sinceToken);
+
+        return buildDelta({ serverTime, sinceToken, changed, tombstones, approvals });
+    }
+
+    /** Trạng thái duyệt offroute / customer_draft của sale (Contract §1.2.approvals). */
+    async _approvals(sinceToken) {
+        const out = [];
+        const Off = this.db.getModel('rt.offroute');
+        const offDomains = [['saleman', '=', this.user.id]];
+        if (sinceToken) offDomains.push(['updated_at', '>', sinceToken]);
+        for (const o of await Off.search(offDomains)) {
+            out.push({ kind: 'offroute', ref_id: o.id, status: o.status });
+        }
+        const Draft = this.db.getModel('rt.customer.draft');
+        const draftDomains = [['saleman', '=', this.user.id]];
+        if (sinceToken) draftDomains.push(['updated_at', '>', sinceToken]);
+        for (const d of await Draft.search(draftDomains)) {
+            const item = { kind: 'customer_draft', ref_id: d.id, status: d.status };
+            if (d.reject_reason) item.reason = d.reject_reason;
+            out.push(item);
+        }
+        return out;
+    }
+}
+
+/** route header dùng updated_at để lọc delta. */
+function routeBound(sinceToken) {
+    return sinceToken ? [['updated_at', '>', sinceToken]] : [];
+}
+
+module.exports = RtMobile;

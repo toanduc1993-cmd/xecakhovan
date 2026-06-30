@@ -1,0 +1,93 @@
+extends /layout
+block vars
+  - var title = "Theo dõi % thực đạt"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      h3.kt-subheader__title #{title}
+    .kt-subheader__toolbar
+      span.mr-2 Kỳ
+      input.form-control.mr-2(type="month", v-model="period", style="width:160px;")
+      button.btn.btn-brand.mr-2(@click="load", :disabled="!period") Xem
+      a.btn.btn-label-success(:href="exportUrl") Xuất Excel
+block main
+  .row
+    .col-md-12
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Theo dõi % thực đạt kỳ {{period || '—'}} · {{rows.length}} dòng
+        .kt-portlet__body.kt-portlet__body--fit
+          .table-responsive
+            table.table.table-striped.table-hover
+              thead.my-datatable__head
+                tr.heading
+                  th NVKD
+                  th KPI
+                  th(style="text-align:right;") Chỉ tiêu
+                  th(style="text-align:right;") Thực đạt
+                  th(style="min-width:200px;") % đạt
+                  th Nguồn
+                  th Trạng thái số liệu
+              tbody
+                tr(v-for="(r, i) in rows", :key="i")
+                  td
+                    b {{r.saleman_name || r.saleman}}
+                  td {{r.kpi_name}}
+                  td(style="text-align:right;") {{fmt(r.target)}} {{r.unit}}
+                  td(style="text-align:right;") {{r.actual_value === null ? '—' : fmt(r.actual_value)}}
+                  td
+                    template(v-if="r.pct !== null")
+                      .progress(style="height:14px;margin-bottom:2px;")
+                        .progress-bar(:class="barClass(r.pct)", role="progressbar", :style="{width: Math.min(r.pct, 100) + '%'}") {{r.pct}}%
+                    span.kt-font-muted(v-else) —
+                    //- Breakdown theo loại hàng (KPI Doanh số auto)
+                    table.table.table-sm.mt-1(v-if="r.lines && r.lines.length", style="font-size:11px;margin-bottom:0;")
+                      tbody
+                        tr(v-for="ln in r.lines", :key="ln.key")
+                          td {{ln.label}}
+                          td.text-right {{fmt(ln.actual)}} / {{fmt(ln.target)}}
+                          td.text-right(:class="ln.pct >= 100 ? 'kt-font-success' : (ln.pct >= 80 ? 'kt-font-primary' : 'kt-font-danger')") {{ln.pct}}%
+                  td
+                    span.kt-badge.kt-badge--inline.kt-badge--warning(v-if="r.source === 'auto'") tự động
+                    span.kt-badge.kt-badge--inline.kt-badge--success(v-else) nhập tay
+                  td
+                    span.kt-font-info(v-if="r.live", title="Số tự tính theo thời điểm xem — chưa chốt qua 'Tính tự động'") ↻ tạm tính
+                    span.kt-font-success(v-else-if="!r.missing") đủ số liệu
+                    span.kt-font-warning(v-else) ⚠ chưa có số liệu
+                tr(v-if="!rows.length && loaded")
+                  td(colspan="7") Kỳ này chưa có KPI nào được gán.
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+block script
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  include _components
+  script.
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        period: new Date().toISOString().slice(0, 7),
+        rows: [], loaded: false
+      },
+      computed: {
+        exportUrl: function(){ return '#{url("kpi-results-export")}?period=' + (this.period || ''); }
+      },
+      methods: {
+        fmt: fmtVN,
+        // Màu thanh tiến độ theo mốc % (không phải "xếp loại"): ≥100 xanh, ≥80 lam, còn lại đỏ.
+        barClass: function(pct){
+          if (pct >= 100) return 'kt-bg-success';
+          if (pct >= 80) return 'kt-bg-primary';
+          return 'kt-bg-danger';
+        },
+        load: function(){
+          var vm = this;
+          this.$http.post('#{url("kpi-results-data")}', { period: this.period }).then(function(res){
+            if (!res.body.ok) return toastr.error(res.body.message);
+            vm.rows = res.body.result.rows || []; vm.loaded = true;
+          }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải dữ liệu'); });
+        }
+      },
+      created: function(){ this.load(); }
+    });

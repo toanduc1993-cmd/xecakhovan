@@ -1,0 +1,168 @@
+extends /layout
+block vars
+  - var title = "Giám sát real-time"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      h3.kt-subheader__title #{title}
+    .kt-subheader__toolbar
+      span.kt-badge.kt-badge--success.kt-badge--inline.kt-badge--rounded.mr-2(style="padding:6px 12px") {{board.online}} ONLINE
+      span.kt-badge.kt-badge--secondary.kt-badge--inline.kt-badge--rounded(style="padding:6px 12px") {{board.offline}} OFFLINE
+block main
+  .row
+    .col-md-5
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Nhân viên ({{board.staff.length}})
+        .kt-portlet__body.kt-portlet__body--fit
+          .table-responsive(style="max-height:560px;overflow:auto")
+            table.table.table-striped.table-hover.table-sm
+              thead
+                tr
+                  th STT
+                  th Nhân viên
+                  th.text-center Viếng thăm (KH/TH)
+                  th.text-center Đơn (TH)
+                  th.text-right Doanh số (Tr)
+                  th Cập nhật
+              tbody
+                tr(v-for="(s,i) in board.staff", :key="s.saleman")
+                  td {{i+1}}
+                  td
+                    span(:style="{color: s.online ? '#1dc9b7' : '#a7abc3'}") ●
+                    |  {{s.name}}
+                  td.text-center {{s.visit_plan}} / {{s.visit_done}}
+                  td.text-center {{s.order_done}}
+                  td.text-right {{trieu(s.revenue_done)}}
+                  td {{fmtAt(s.last_at)}}
+                tr(v-if="!board.staff.length")
+                  td(colspan="6") Chưa có CVKD gửi vị trí hôm nay.
+    .col-md-7
+      .kt-portlet
+        .kt-portlet__body.kt-portlet__body--fit
+          if !goong_enabled
+            .alert.alert-warning Goong chưa bật — bản đồ không hiển thị.
+          #rt_map(style="width:100%;height:560px;")
+  .row
+    .col-md-12
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Cảnh báo
+        .kt-portlet__body
+          datasource(model="rt.alert", :domains="[['resolved','=',false]]", ref="alertDs", :read-on-mount="true")
+            template(v-slot:default="data")
+              table.table.table-striped
+                thead: tr
+                  th Loại
+                  th NV
+                  th Thời điểm
+                tbody
+                  tr(v-for="item in data.items")
+                    td {{item.type}}
+                    td {{item.saleman}}
+                    td {{item.at}}
+block css
+  link(href="https://cdn.jsdelivr.net/npm/@goongmaps/goong-js@1.0.9/dist/goong-js.css", rel="stylesheet")
+block script
+  script(src="/themes/metronic/app/components.js")
+  script(src="https://cdn.jsdelivr.net/npm/@goongmaps/goong-js@1.0.9/dist/goong-js.js")
+  script.
+    var MAPTILES_KEY = '#{goong_maptiles_key}';
+    var GOONG_ENABLED = #{goong_enabled ? 'true' : 'false'};
+    var EXEC = '#{url("common-model-execute")}';
+    var map = null, mapReady = false, staffMarkers = {};
+    function fmtAt(t){ return (typeof moment !== 'undefined' && t) ? moment(t).format('HH:mm DD/MM') : (t || '—'); }
+    function trieu(n){ return ((Number(n) || 0) / 1e6).toLocaleString('vi-VN', { maximumFractionDigits: 1 }); }
+    function staffEl(s){
+      var el = document.createElement('div');
+      el.style.cssText = 'display:flex;align-items:center;gap:4px;cursor:pointer';
+      var dot = document.createElement('span');
+      dot.style.cssText = 'flex:0 0 auto;width:14px;height:14px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 3px rgba(0,0,0,.4);background:' + (s.online ? '#1dc9b7' : '#a7abc3');
+      var lb = document.createElement('span');
+      lb.textContent = s.name || ('NV ' + s.saleman);
+      lb.style.cssText = 'background:rgba(255,255,255,.92);padding:1px 6px;border-radius:4px;font-size:12px;font-weight:600;color:#333;white-space:nowrap;box-shadow:0 0 2px rgba(0,0,0,.3)';
+      el.appendChild(dot); el.appendChild(lb); return el;
+    }
+    function staffPopup(s){
+      var st = s.online ? '<span style="color:#1dc9b7;font-weight:600">● ONLINE</span>' : '<span style="color:#a7abc3">○ offline</span>';
+      return '<div style="font-size:13px"><b>' + (s.name || ('NV ' + s.saleman)) + '</b> · ' + st + '<br>Cập nhật: ' + fmtAt(s.last_at) +
+        '<br>Viếng thăm: ' + (s.visit_plan || 0) + '/' + (s.visit_done || 0) + ' · Đơn: ' + (s.order_done || 0) + '</div>';
+    }
+    function initMap(){
+      if (!GOONG_ENABLED || !MAPTILES_KEY || MAPTILES_KEY === '-') return;
+      goongjs.accessToken = MAPTILES_KEY;
+      map = new goongjs.Map({ container: 'rt_map', style: 'https://tiles.goong.io/assets/goong_map_web.json', center: [105.85, 21.02], zoom: 9 });
+      map.on('load', function(){
+        map.addSource('checkins', { type: 'geojson', data: { type: 'FeatureCollection', features: [] }, cluster: true, clusterMaxZoom: 14, clusterRadius: 50 });
+        map.addLayer({ id: 'ci-cluster', type: 'circle', source: 'checkins', filter: ['has', 'point_count'],
+          paint: { 'circle-color': '#f5a623', 'circle-opacity': 0.85, 'circle-radius': ['step', ['get', 'point_count'], 14, 10, 18, 50, 24] } });
+        map.addLayer({ id: 'ci-cluster-count', type: 'symbol', source: 'checkins', filter: ['has', 'point_count'],
+          layout: { 'text-field': '{point_count_abbreviated}', 'text-size': 12 }, paint: { 'text-color': '#fff' } });
+        map.addLayer({ id: 'ci-pt', type: 'circle', source: 'checkins', filter: ['!', ['has', 'point_count']],
+          paint: { 'circle-color': '#fd397a', 'circle-radius': 6, 'circle-stroke-width': 2, 'circle-stroke-color': '#fff' } });
+        map.on('click', 'ci-cluster', function(e){
+          var f = map.queryRenderedFeatures(e.point, { layers: ['ci-cluster'] });
+          var cid = f[0].properties.cluster_id;
+          map.getSource('checkins').getClusterExpansionZoom(cid, function(err, z){ if (err) return; map.easeTo({ center: f[0].geometry.coordinates, zoom: z }); });
+        });
+        map.on('click', 'ci-pt', function(e){
+          var p = e.features[0].properties;
+          new goongjs.Popup().setLngLat(e.features[0].geometry.coordinates)
+            .setHTML('<div style="font-size:13px"><b>Check-in</b><br>' + (p.customer || '') + '<br>CVKD: ' + (p.name || '') + '<br>' + fmtAt(p.at) + '</div>').addTo(map);
+        });
+        mapReady = true;
+        if (typeof app !== 'undefined') app.loadCheckins();
+      });
+    }
+    var app = new Vue({
+      el: '#vueapp',
+      data: { board: { staff: [], online: 0, offline: 0, threshold_min: 15 } },
+      methods: {
+        fmtAt: fmtAt,
+        trieu: trieu,
+        loadBoard: function(){
+          var vm = this;
+          Vue.http.post(EXEC, { model: 'rt.dashboard', method: 'monitor_board', args: [{}] }).then(function(res){
+            vm.board = (res.body && res.body.result) || vm.board;
+            vm.drawStaff();
+          });
+        },
+        drawStaff: function(){
+          if (!map) return;
+          this.board.staff.forEach(function(s){
+            if (s.lat == null || s.lng == null) return;
+            var ex = staffMarkers[s.saleman];
+            if (ex && ex.online === s.online) {
+              ex.marker.setLngLat([s.lng, s.lat]);
+              ex.marker.getPopup().setHTML(staffPopup(s));
+            } else {
+              if (ex) ex.marker.remove();
+              var m = new goongjs.Marker({ element: staffEl(s), anchor: 'left' })
+                .setLngLat([s.lng, s.lat])
+                .setPopup(new goongjs.Popup({ offset: 16 }).setHTML(staffPopup(s)))
+                .addTo(map);
+              staffMarkers[s.saleman] = { marker: m, online: s.online };
+            }
+          });
+        },
+        loadCheckins: function(){
+          if (!mapReady) return;
+          Vue.http.post(EXEC, { model: 'rt.dashboard', method: 'checkin_points', args: [{}] }).then(function(res){
+            var pts = (res.body && res.body.result) || [];
+            var fc = { type: 'FeatureCollection', features: pts.map(function(p){
+              return { type: 'Feature', geometry: { type: 'Point', coordinates: [p.lng, p.lat] }, properties: { customer: p.customer, name: p.name, at: p.at, checkin_type: p.checkin_type } };
+            }) };
+            var src = map.getSource('checkins');
+            if (src) src.setData(fc);
+          });
+        }
+      },
+      mounted: function(){
+        var vm = this;
+        initMap();
+        this.loadBoard();
+        setInterval(function(){ vm.loadBoard(); vm.loadCheckins(); }, 30000);
+      }
+    });

@@ -9,7 +9,9 @@ class ResourceSetting extends Model {
             module: {datatype: "VARCHAR(100)", required: true},
             category: {datatype: DATATYPES.SHORT_STRING, required: true},
             datatype: {datatype: DATATYPES.SHORT_STRING}, //do not required for compatibility
-            _value: {datatype: "VARCHAR(250)", required: true},
+            // TEXT (was VARCHAR(250)): settings như route.display_photo_types lưu JSON > 250 ký tự.
+            // base Model tự ALTER COLUMN _value TYPE TEXT khi sync (VARCHAR→TEXT an toàn, không mất dữ liệu).
+            _value: {datatype: DATATYPES.TEXT, required: true},
         }, db)
     }
 

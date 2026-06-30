@@ -1,0 +1,288 @@
+const core = require('template-core');
+const { DATATYPES, Model } = core.models;
+const auth = require('../auth');
+const moment = require('moment');
+const { haversineMeters, isWithinRadius } = require('../lib/geo');
+const { isValidStep, missingRequiredSteps, toJsonObject, toJsonArray } = require('../lib/visit');
+const { computeDurationMinutes } = require('../lib/time');
+const { buildRules } = require('../lib/settings');
+const { assertCheckinPhoto } = require('../lib/checkin_photo');
+const required = true;
+
+/**
+ * rt.visit — Lượt viếng thăm tại điểm bán. status: 0 mở · 1 đang thực hiện · 2 hoàn tất · 9 huỷ.
+ * Idempotent theo client_uuid (unique). API open/save_step/close/list bổ sung ở E-BE-4.
+ */
+class RtVisit extends Model {
+    constructor(db) {
+        super('rt_visit', {
+            id: { pk: true, datatype: DATATYPES.SERIAL, label: 'ID' },
+            client_uuid: { datatype: DATATYPES.STRING, unique: true, required, label: 'Client UUID' },
+            saleman: { datatype: DATATYPES.INTEGER, required, label: 'Nhân viên', relationship: { model: 'user' } },
+            customer: { datatype: DATATYPES.INTEGER, required, label: 'Điểm bán', relationship: { model: 'wh.customer' } },
+            route_line: { datatype: DATATYPES.INTEGER, label: 'Dòng tuyến', relationship: { model: 'rt.route.line', ondelete: 'SET NULL' } },
+            status: { datatype: DATATYPES.INTEGER, required, default: '0', label: 'Trạng thái' },
+            is_offroute: { datatype: DATATYPES.BOOLEAN, required, default: 'false', label: 'Ngoại tuyến' },
+            checkin_lat: { datatype: DATATYPES.FLOAT, label: 'Check-in Lat' },
+            checkin_lng: { datatype: DATATYPES.FLOAT, label: 'Check-in Lng' },
+            checkin_at: { datatype: DATATYPES.TIMESTAMPTZ, label: 'Giờ check-in' },
+            checkin_distance_m: { datatype: DATATYPES.FLOAT, label: 'Khoảng cách check-in (m)' },
+            checkin_photo: { datatype: DATATYPES.STRING, label: 'Ảnh check-in' },
+            photo_taken_at: { datatype: DATATYPES.TIMESTAMPTZ, label: 'Thời điểm chụp ảnh check-in' },
+            checkout_lat: { datatype: DATATYPES.FLOAT, label: 'Check-out Lat' },
+            checkout_lng: { datatype: DATATYPES.FLOAT, label: 'Check-out Lng' },
+            checkout_at: { datatype: DATATYPES.TIMESTAMPTZ, label: 'Giờ check-out' },
+            duration_minutes: { datatype: DATATYPES.INTEGER, label: 'Thời lượng (phút)' },
+            meta: { datatype: DATATYPES.JSONB, label: 'Meta' },
+        }, db);
+    }
+
+    get STATUS() {
+        return { OPEN: 0, IN_PROGRESS: 1, DONE: 2, CANCELED: 9 };
+    }
+
+    permissions() {
+        return {
+            read: auth.VIEW.id,
+            write: auth.MANAGE,
+            open: auth.MOBILE,
+            save_step: auth.MOBILE,
+            close: auth.MOBILE,
+            list: auth.MOBILE, // App (sale) tự xem lịch sử của mình; list() đã lọc theo this.user.id
+        };
+    }
+
+    async _rules() {
+        const Setting = this.db.getModel('res.setting');
+        const rows = await Setting.search([['category', '=', 'route']]);
+        const raw = {};
+        for (const s of rows) raw[s.id] = s._value;
+        return buildRules(raw);
+    }
+
+    async _customer_latlng(customerId) {
+        const Cust = this.db.getModel('wh.customer');
+        const rows = await Cust.search([['id', '=', customerId]], {
+            includes: ['address'],
+            fields: ['*', 'address.lat', 'address.lng'],
+        });
+        const c = rows[0];
+        if (!c) return { lat: null, lng: null };
+        // Toạ độ KH lấy từ res.address (lat/lng không còn trực tiếp trên wh_customer).
+        return { lat: c.address_lat ?? null, lng: c.address_lng ?? null };
+    }
+
+    async _by_uuid(clientUuid) {
+        const rows = await this.search([['client_uuid', '=', clientUuid]]);
+        return rows[0] || null;
+    }
+
+    /**
+     * §4.1 — Mở viếng thăm (check-in). Server kiểm bán kính. Idempotent theo client_uuid.
+     * Body: { client_uuid, customer, route_line, lat, lng, photo_id, at, is_offroute }
+     */
+    async open(arg) {
+        arg = arg || {};
+        if (!arg.client_uuid) throw new Error('Thiếu client_uuid');
+        const rules = await this._rules();
+        const existed = await this._by_uuid(arg.client_uuid);
+        if (existed) {
+            return {
+                id: existed.id,
+                status: existed.status,
+                in_radius: isWithinRadius(existed.checkin_distance_m, rules.checkin_radius_m),
+                distance_m: existed.checkin_distance_m,
+                required_steps: rules.required_steps,
+            };
+        }
+        // QD-09 — bước check-in trong luồng ép ảnh mới (camera, chống ảnh cũ); cấu hình từ rules
+        assertCheckinPhoto(
+            { required: rules.checkin_photo_required, maxAgeSec: rules.checkin_photo_max_age_sec },
+            { photo_id: arg.photo_id, photo_taken_at: arg.photo_taken_at, at: arg.at }
+        );
+        const isOffroute = arg.is_offroute === true;
+        const cust = await this._customer_latlng(arg.customer);
+        const distance = haversineMeters(arg.lat, arg.lng, cust.lat, cust.lng);
+        const inRadius = isWithinRadius(distance, rules.checkin_radius_m);
+        // KH chưa có toạ độ → distance null → KHÔNG áp bán kính (cho check-in qua),
+        // nhất quán với bt.saleman/checkin (chỉ ghi distance_m=null, không chặn). Geofence chỉ áp khi đo được.
+        if (!isOffroute && distance != null && !inRadius) {
+            throw new Error(`Ngoài bán kính cho phép (${distance}m > ${rules.checkin_radius_m}m)`);
+        }
+        const rec = await this.write({
+            client_uuid: arg.client_uuid,
+            saleman: this.user.id,
+            customer: arg.customer,
+            route_line: arg.route_line || null,
+            status: this.STATUS.IN_PROGRESS,
+            is_offroute: isOffroute,
+            checkin_lat: arg.lat,
+            checkin_lng: arg.lng,
+            checkin_at: arg.at || new Date(),
+            checkin_distance_m: distance,
+            checkin_photo: arg.photo_id,
+            photo_taken_at: arg.photo_taken_at || null,
+        });
+        // QD-16 (R-BE-9.1) — Bridge: giữ MỘT nguồn bt_saleman_checkin cho K5/checkin_today/dashboard
+        await this._bridge_checkin(arg, distance);
+        // Cache địa chỉ check-in (reverse-geocode Goong) vào meta để báo cáo khỏi geocode lại.
+        // Best-effort: không có key/lỗi → bỏ qua, KHÔNG chặn check-in.
+        const checkinAddress = await this._reverse_checkin_address(arg.lat, arg.lng);
+        if (checkinAddress) {
+            try {
+                await this.write({ id: rec.id, meta: Object.assign({}, rec.meta, { checkin_address: checkinAddress }) });
+            } catch (e) {
+                if (this.log) this.log.warn({ err: e.message }, 'cache checkin_address fail');
+            }
+        }
+        return {
+            id: rec.id,
+            status: this.STATUS.IN_PROGRESS,
+            in_radius: inRadius,
+            distance_m: distance,
+            required_steps: rules.required_steps,
+        };
+    }
+
+    /**
+     * Reverse-geocode toạ độ check-in → địa chỉ chữ (Goong). Best-effort:
+     * không có goong.api_key (mặc định '-') hoặc lỗi → null (caller bỏ qua).
+     * Tái dùng GeocodingService dùng chung (giống bt.saleman._resolve_customer_coords).
+     */
+    async _reverse_checkin_address(lat, lng) {
+        if (lat == null || lng == null) return null;
+        try {
+            const Setting = this.db.getModel('res.setting');
+            const apiKey = await Setting.readStr('goong.api_key');
+            if (!apiKey || apiKey === '-') return null;
+            const GeocodingService = require('../../transport/lib/geocoding');
+            const geo = new GeocodingService(apiKey);
+            return await geo.reverseGeocode(lat, lng);
+        } catch (e) {
+            if (this.log) this.log.warn({ err: e.message }, 'reverse geocode checkin fail');
+            return null;
+        }
+    }
+
+    /**
+     * QD-16 (R-BE-9.1) — Bridge viếng thăm → check-in điểm bán.
+     * Ghi 1 bản ghi bt_saleman_checkin (cùng client_uuid với visit) để K5/checkin_today/dashboard
+     * giữ MỘT nguồn. Idempotent theo client_uuid; K5 đếm DISTINCT customer nên không double-count.
+     * Best-effort: lỗi bridge → log, KHÔNG chặn mở viếng thăm (visit là bản ghi chính).
+     */
+    async _bridge_checkin(arg, distance) {
+        try {
+            const Checkin = this.db.getModel('bt.saleman.checkin');
+            if (arg.client_uuid) {
+                const existed = await Checkin.first([['client_uuid', '=', arg.client_uuid]]);
+                if (existed) return existed;
+            }
+            const checkin_type = arg.checkin_type === 'vnpost_xa' ? 'vnpost_xa' : 'customer';
+            return await Checkin.write({
+                saleman_id: this.user.id,
+                customer_id: arg.customer,
+                lat: arg.lat,
+                lng: arg.lng,
+                accuracy_m: arg.accuracy,
+                distance_m: distance,
+                checkin_type,
+                note: arg.note || null,
+                photo_id: arg.photo_id || null,
+                photo_taken_at: arg.photo_taken_at || null,
+                client_uuid: arg.client_uuid || null,
+                checkin_at: arg.at || new Date(),
+                synced_at: new Date(),
+            });
+        } catch (e) {
+            if (this.log) this.log.warn({ err: e.message }, 'bridge visit→bt_saleman_checkin failed');
+            return null;
+        }
+    }
+
+    /**
+     * §4.2 — Lưu dữ liệu một bước (gọi nhiều lần, upsert theo visit+step).
+     * Body: { visit, step, payload, photo_ids }
+     */
+    async save_step(arg) {
+        arg = arg || {};
+        if (!isValidStep(arg.step)) throw new Error(`Bước "${arg.step}" không hợp lệ`);
+        const Step = this.db.getModel('rt.visit.step');
+        const existing = await Step.first([['visit', '=', arg.visit], ['step', '=', arg.step]]);
+        // Chuẩn hoá về JSON đúng kiểu trước khi ghi cột JSONB (chống "invalid input syntax for type json"
+        // khi App gửi chuỗi thay vì object/array). Log lại để chẩn đoán nếu App gửi sai shape.
+        if (this.log && (typeof arg.payload === 'string' || typeof arg.photo_ids === 'string')) {
+            this.log.warn({ step: arg.step, payload_type: typeof arg.payload, photo_ids_type: typeof arg.photo_ids },
+                'save_step nhận payload/photo_ids dạng chuỗi — đã chuẩn hoá (App nên gửi object/array theo contract §4.2)');
+        }
+        // Core _write KHÔNG serialize JSONB → mảng JS bị node-pg gửi dạng Postgres array '{...}'
+        // gây "invalid input syntax for type json". Stringify trước khi ghi (giống rt.route.line.weekdays).
+        const data = {
+            visit: arg.visit,
+            step: arg.step,
+            payload: JSON.stringify(toJsonObject(arg.payload)),
+            photos: JSON.stringify(toJsonArray(arg.photo_ids)),
+        };
+        if (existing) data.id = existing.id;
+        await Step.write(data);
+        return { ok: true };
+    }
+
+    /**
+     * §4.3 — Đóng viếng thăm. Kiểm đủ required_steps. Tính duration.
+     * Body: { visit, lat, lng, at }
+     */
+    async close(arg) {
+        arg = arg || {};
+        const visit = await this.findById(arg.visit);
+        const rules = await this._rules();
+        const Step = this.db.getModel('rt.visit.step');
+        const steps = await Step.search([['visit', '=', arg.visit]]);
+        const savedSteps = [...new Set(steps.map((s) => s.step))];
+        const missing = missingRequiredSteps(rules.required_steps, savedSteps);
+        if (missing.length) {
+            throw new Error(`Thiếu bước bắt buộc: ${missing.join(', ')}`);
+        }
+        const at = arg.at || new Date();
+        const duration = computeDurationMinutes(visit.checkin_at, at);
+        // #12B — ép thời gian tối thiểu tại điểm. block: chặn (không đóng). warn: vẫn đóng + đính cảnh báo.
+        const min = rules.min_minutes_at_point || 0;
+        const enforce = rules.min_visit_enforce || 'warn';
+        let underMin = false;
+        if (min > 0 && duration < min) {
+            if (enforce === 'block') {
+                throw new Error(`Chưa đủ thời gian tối thiểu tại điểm (${duration}/${min} phút). Vui lòng ở lại đủ thời gian rồi check-out.`);
+            }
+            underMin = true;
+        }
+        const rec = await this.write({
+            id: visit.id,
+            status: this.STATUS.DONE,
+            checkout_lat: arg.lat,
+            checkout_lng: arg.lng,
+            checkout_at: at,
+            duration_minutes: duration,
+        });
+        return {
+            id: rec.id,
+            status: this.STATUS.DONE,
+            duration_minutes: duration,
+            ...(underMin ? { warning: 'under_min', min_minutes: min } : {}),
+        };
+    }
+
+    /**
+     * §4.4 — Lịch sử viếng thăm trong ngày của sale. Body: { date: 'YYYY-MM-DD' }
+     */
+    async list(arg) {
+        arg = arg || {};
+        const domains = [['saleman', '=', this.user.id]];
+        if (arg.date) {
+            const start = moment(arg.date).startOf('day').toDate();
+            const end = moment(arg.date).endOf('day').toDate();
+            domains.push(['checkin_at', '>=', start], ['checkin_at', '<=', end]);
+        }
+        return this.search(domains, { orderBy: 'checkin_at DESC' });
+    }
+}
+
+module.exports = RtVisit;
