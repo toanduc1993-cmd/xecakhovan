@@ -151,6 +151,7 @@ rt.post('kpi-actual-lock', '/actual/lock', controller.actual_lock);
 rt.post('kpi-results-data', '/results/data', controller.results_data);
 rt.post('kpi-results-scorecard', '/results/scorecard', controller.results_scorecard);
 rt.get('kpi-results-export', '/results/export', controller.results_export);
+rt.get('kpi-results-combined-export', '/results/combined-export', controller.results_combined_export);
 rt.get('kpi-overview-export', '/overview/export', controller.overview_export);
 rt.get('kpi-combined-export', '/overview/combined-export', controller.combined_export);
 rt.post('kpi-channel-report-data', '/channel-report/data', controller.channel_report_data);
