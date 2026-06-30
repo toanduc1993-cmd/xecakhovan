@@ -62,7 +62,7 @@ describe('results.by_saleman · tính LIVE cho KPI auto chưa có số chốt', 
         const d = db({
             assignments: [{ id: 1, saleman: 7, saleman_name: 'A', kpi: 10, kpi_name: 'Combo', target: 10, source: 'auto', actual: null, meta: { combos: [{ product: 101, qty: 1 }] } }],
             defs: [{ id: 10, code: 'COMBO_KEY', source: 'auto' }],
-            rows: [{ c: 6 }],
+            rows: [{ product: 101, qty: 6 }], // COMBO_KEY GROUP BY product → SL bán của combo 101
         });
         const r = await results.by_saleman(d, { period: '2026-06' });
         assert.equal(r.rows[0].actual_value, 6);
@@ -79,5 +79,29 @@ describe('results.by_saleman · tính LIVE cho KPI auto chưa có số chốt', 
         const r = await results.by_saleman(d, { period: '2026-06' });
         assert.equal(r.rows[0].actual_value, 8);
         assert.equal(r.rows[0].live, false);
+    });
+    it('lọc chủ hàng → chỉ bản gán đúng owner; bản "Tất cả" (owner null) bị loại', async () => {
+        const d = db({
+            assignments: [
+                { id: 1, saleman: 7, saleman_name: 'A', owner: 7, owner_name: 'CH A', kpi: 5, kpi_name: 'KPI thường', target: 10, source: 'manual', actual: { value: 5 } },
+                { id: 2, saleman: 7, saleman_name: 'A', owner: 9, owner_name: 'CH B', kpi: 5, kpi_name: 'KPI thường', target: 10, source: 'manual', actual: { value: 3 } },
+                { id: 3, saleman: 7, saleman_name: 'A', owner: null, kpi: 5, kpi_name: 'KPI thường', target: 10, source: 'manual', actual: { value: 1 } },
+            ],
+            defs: [{ id: 5, code: 'MANUAL_X', source: 'manual' }],
+        });
+        const r = await results.by_saleman(d, { period: '2026-06', owner: 7 });
+        assert.equal(r.rows.length, 1);
+        assert.equal(r.rows[0].owner, 7);
+        assert.equal(r.rows[0].owner_name, 'CH A');
+    });
+    it('owner rỗng (Tất cả) → giữ mọi dòng; echo from/to trong kết quả', async () => {
+        const d = db({
+            assignments: [{ id: 1, saleman: 7, saleman_name: 'A', owner: null, kpi: 5, kpi_name: 'X', target: 10, source: 'manual', actual: { value: 2 } }],
+            defs: [{ id: 5, code: 'MANUAL_X', source: 'manual' }],
+        });
+        const r = await results.by_saleman(d, { period: '2026-06', from: '2026-06-01', to: '2026-06-15' });
+        assert.equal(r.rows.length, 1);
+        assert.equal(r.from, '2026-06-01');
+        assert.equal(r.to, '2026-06-15');
     });
 });

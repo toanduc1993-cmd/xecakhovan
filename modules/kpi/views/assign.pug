@@ -23,17 +23,26 @@ block main
           .kt-portlet__head-label
             h3.kt-portlet__head-title
               | {{kpiName(b.form.kpi) || 'KPI mới'}}
+              span.kt-badge.kt-badge--inline.kt-badge--primary.ml-2(v-if="ownerName(b)") {{ownerName(b)}}
+              span.kt-badge.kt-badge--inline.kt-badge--secondary.ml-2(v-else) Tất cả chủ hàng
               small.ml-2(v-if="b.form.id") #gán {{b.form.id}}
           .kt-portlet__head-toolbar(v-if="is_manager")
             button.btn.btn-sm.btn-primary.mr-2(@click="save(b)", :disabled="b.busy") {{b.form.id ? 'Lưu thay đổi' : 'Lưu KPI'}}
             button.btn.btn-sm.btn-clean.kt-font-danger(@click="removeBlock(b, bi)") Xoá
         .kt-portlet__body
           .row
-            .col-md-4
+            .col-md-3
               .form-group
                 label Loại KPI *
                 model-select(model="kpi.definition", v-model="b.form.kpi", label="name", :disabled="!is_manager")
             .col-md-3
+              .form-group
+                label Chủ hàng
+                select.form-control(v-model="b.form.owner", :disabled="!is_manager")
+                  option(value="") Tất cả chủ hàng
+                  option(v-for="s in storers", :value="s.id") {{s.name}}
+                .kt-font-muted(style="font-size:11px;") Thực đạt lọc theo chủ hàng này
+            .col-md-2
               .form-group
                 label Chỉ tiêu * {{unitOf(b) ? '(' + unitOf(b) + ')' : ''}}
                 input.form-control(v-if="!isSpecial(b)", type="number", v-model="b.form.target", :disabled="!is_manager")
@@ -46,7 +55,7 @@ block main
                 select.form-control(v-model="b.form.source", :disabled="!is_manager")
                   option(value="manual") Nhập tay
                   option(value="auto") Tự động
-            .col-md-3
+            .col-md-2
               .form-group
                 label Ghi chú
                 input.form-control(type="text", v-model="b.form.note", :disabled="!is_manager", placeholder="tuỳ chọn")
@@ -143,7 +152,7 @@ block script
         key: 'b' + Math.random().toString(36).slice(2),
         busy: false,
         form: Object.assign({
-          id: '', kpi: '', target: '', source: 'manual', note: '',
+          id: '', kpi: '', owner: '', target: '', source: 'manual', note: '',
           combos: [], combo_mode: 'per_combo', combo_total: '', revenue_lines: [],
           channel: { target_id: '', ratio: { oem: 20, khac: 80 } }, channel_amount: ''
         }, form || {})
@@ -157,13 +166,18 @@ block script
         is_manager: #{is_manager ? 'true' : 'false'},
         saleman: '', period: new Date().toISOString().slice(0, 7),
         loaded: false, blocks: [], catalog: [], comboList: [], channelTargets: [],
-        revenueOpts: REVENUE_OPTS
+        storers: [], revenueOpts: REVENUE_OPTS
       },
       methods: {
         fmt: fmtVN,
         kpiName: function(id){
           var d = this.catalog.find(function(x){ return x.id == id; });
           return d ? d.name : '';
+        },
+        ownerName: function(b){
+          if (!b.form.owner) return '';
+          var s = this.storers.find(function(x){ return x.id == b.form.owner; });
+          return s ? s.name : '';
         },
         unitOf: function(b){
           var d = this.catalog.find(function(x){ return x.id == b.form.kpi; });
@@ -202,7 +216,7 @@ block script
               var meta = a.meta || {};
               var ch = meta.channel || {};
               return newBlock({
-                id: a.id, kpi: a.kpi, target: a.target,
+                id: a.id, kpi: a.kpi, owner: a.owner != null ? a.owner : '', target: a.target,
                 source: a.source || 'manual', note: a.note || '',
                 combos: Array.isArray(meta.combos) ? meta.combos : [],
                 combo_mode: meta.combo_mode || 'per_combo',
@@ -226,6 +240,7 @@ block script
           var args = {
             saleman: this.saleman, period: this.period,
             kpi: b.form.kpi,
+            owner: b.form.owner || null,
             source: b.form.source || 'manual', note: b.form.note || null
           };
           if (o === 'combo') {
@@ -276,7 +291,14 @@ block script
           this.$http.post('#{url("common-model-search")}', { model: 'kpi.channel.target', fetchall: true, domains: [] }).then(function(res){
             vm.channelTargets = res.body.data || [];
           });
+        },
+        loadStorers: function(){
+          var vm = this;
+          // Chủ hàng được phép gán (theo quyền người dùng: ALL_STORER → tất cả, còn lại → của mình).
+          this.$http.post('#{url("common-model-execute")}', { model: 'wh.storer.user', method: 'mine', args: [] }).then(function(res){
+            vm.storers = (res.body && res.body.result) || [];
+          });
         }
       },
-      created: function(){ this.loadCatalog(); this.loadCombos(); this.loadChannelTargets(); }
+      created: function(){ this.loadCatalog(); this.loadCombos(); this.loadChannelTargets(); this.loadStorers(); }
     });

@@ -79,7 +79,12 @@ ctrl.actual_lock = async function (req, res) {
 ctrl.results_data = async function (req, res) {
     try {
         req.required(auth.VIEW);
-        const r = await results.by_saleman(req.db, { period: req.body.period });
+        const r = await results.by_saleman(req.db, {
+            period: req.body.period,
+            from: req.body.from,
+            to: req.body.to,
+            owner: req.body.owner,
+        });
         res.json({ ok: true, result: r });
     } catch (e) {
         res.json({ ok: false, message: e.message });
@@ -101,17 +106,24 @@ ctrl.results_scorecard = async function (req, res) {
 ctrl.results_export = async function (req, res, next) {
     try {
         req.required(auth.VIEW);
-        const { rows } = await results.by_saleman(req.db, { period: req.query.period });
+        const { rows } = await results.by_saleman(req.db, {
+            period: req.query.period,
+            from: req.query.from,
+            to: req.query.to,
+            owner: req.query.owner,
+        });
         const data = rows.map((r) => ({
             'Nhân viên': r.saleman_name || r.saleman,
+            'Chủ hàng': r.owner_name || 'Tất cả',
             'KPI': r.kpi_name,
             'Chỉ tiêu': r.target === null ? '' : r.target,
-            'Thực đạt': r.actual_value === null ? '' : r.actual_value,
+            'Doanh số sau CK': r.revenue === null || r.revenue === undefined ? '' : r.revenue,
+            'Thực thu kế toán': r.actual_value === null ? '' : r.actual_value,
             '% đạt': r.pct === null ? '' : r.pct,
             'Nguồn': r.source === 'auto' ? 'Tự động' : 'Nhập tay',
             'Trạng thái': r.missing ? 'Thiếu số liệu' : 'Đủ số liệu',
         }));
-        const columns = ['Nhân viên', 'KPI', 'Chỉ tiêu', 'Thực đạt', '% đạt', 'Nguồn', 'Trạng thái'];
+        const columns = ['Nhân viên', 'Chủ hàng', 'KPI', 'Chỉ tiêu', 'Doanh số sau CK', 'Thực thu kế toán', '% đạt', 'Nguồn', 'Trạng thái'];
         const Print = req.db.getModel('res.printable', { user: req.user });
         Print.print_table_to_res(res, { columns }, data, {
             format: 'xlsx',
@@ -161,6 +173,7 @@ ctrl.overview_export = async function (req, res, next) {
         const buffer = await excel_export.build_assignment_workbook(req.db, {
             period: req.query.period,
             saleman: req.query.saleman,
+            owner: req.query.owner,
         });
         const filename = `chi-tieu-kpi-${req.query.period}-${moment().unix()}.xlsx`;
         res.setHeader('Content-Type', 'application/vnd.ms-excel');

@@ -7,9 +7,16 @@ block subheader
       h3.kt-subheader__title #{title}
     .kt-subheader__toolbar
       span.mr-2 Kỳ
-      input.form-control.mr-2(type="month", v-model="period", style="width:160px;")
-      button.btn.btn-brand.mr-2(@click="load", :disabled="!period") Xem
-      a.btn.btn-label-success(:href="exportUrl") Xuất Excel
+      input.form-control.form-control-sm.mr-2(type="month", v-model="period", style="width:140px;", title="Kỳ chọn chỉ tiêu (target theo tháng)")
+      span.mr-1.kt-font-muted(style="font-size:12px;") Từ
+      input.form-control.form-control-sm.mr-1(type="date", v-model="from", style="width:150px;", title="Từ ngày (mặc định đầu tháng)")
+      span.mr-1.kt-font-muted(style="font-size:12px;") đến
+      input.form-control.form-control-sm.mr-2(type="date", v-model="to", style="width:150px;", title="Đến ngày (mặc định cuối tháng)")
+      select.form-control.form-control-sm.mr-2(v-model="owner", style="width:180px;", title="Lọc theo chủ hàng")
+        option(value="") Tất cả chủ hàng
+        option(v-for="s in storers", :value="s.id") {{s.name}}
+      button.btn.btn-sm.btn-brand.mr-2(@click="load", :disabled="!period") Xem
+      a.btn.btn-sm.btn-label-success(:href="exportUrl") Xuất Excel
 block main
   .row
     .col-md-12
@@ -17,46 +24,67 @@ block main
         .kt-portlet__head
           .kt-portlet__head-label
             h3.kt-portlet__head-title Theo dõi % thực đạt kỳ {{period || '—'}} · {{rows.length}} dòng
+          .kt-portlet__head-toolbar
+            span.kt-font-muted(style="font-size:11px;", v-if="from || to") Cửa sổ thực đạt: {{from || 'đầu tháng'}} → {{to || 'cuối tháng'}} · % tính trên chỉ tiêu tháng
         .kt-portlet__body.kt-portlet__body--fit
           .table-responsive
             table.table.table-striped.table-hover
               thead.my-datatable__head
                 tr.heading
                   th NVKD
+                  th Chủ hàng
                   th KPI
                   th(style="text-align:right;") Chỉ tiêu
-                  th(style="text-align:right;") Thực đạt
-                  th(style="min-width:200px;") % đạt
+                  th(style="text-align:right;") Doanh số sau CK
+                  th(style="text-align:right;") Thực thu kế toán
+                  th(style="min-width:200px;") % đạt (trên thực thu)
                   th Nguồn
                   th Trạng thái số liệu
               tbody
-                tr(v-for="(r, i) in rows", :key="i")
-                  td
-                    b {{r.saleman_name || r.saleman}}
-                  td {{r.kpi_name}}
-                  td(style="text-align:right;") {{fmt(r.target)}} {{r.unit}}
-                  td(style="text-align:right;") {{r.actual_value === null ? '—' : fmt(r.actual_value)}}
-                  td
-                    template(v-if="r.pct !== null")
-                      .progress(style="height:14px;margin-bottom:2px;")
-                        .progress-bar(:class="barClass(r.pct)", role="progressbar", :style="{width: Math.min(r.pct, 100) + '%'}") {{r.pct}}%
-                    span.kt-font-muted(v-else) —
-                    //- Breakdown theo loại hàng (KPI Doanh số auto)
-                    table.table.table-sm.mt-1(v-if="r.lines && r.lines.length", style="font-size:11px;margin-bottom:0;")
-                      tbody
-                        tr(v-for="ln in r.lines", :key="ln.key")
-                          td {{ln.label}}
-                          td.text-right {{fmt(ln.actual)}} / {{fmt(ln.target)}}
-                          td.text-right(:class="ln.pct >= 100 ? 'kt-font-success' : (ln.pct >= 80 ? 'kt-font-primary' : 'kt-font-danger')") {{ln.pct}}%
-                  td
-                    span.kt-badge.kt-badge--inline.kt-badge--warning(v-if="r.source === 'auto'") tự động
-                    span.kt-badge.kt-badge--inline.kt-badge--success(v-else) nhập tay
-                  td
-                    span.kt-font-info(v-if="r.live", title="Số tự tính theo thời điểm xem — chưa chốt qua 'Tính tự động'") ↻ tạm tính
-                    span.kt-font-success(v-else-if="!r.missing") đủ số liệu
-                    span.kt-font-warning(v-else) ⚠ chưa có số liệu
+                template(v-for="(r, i) in rows")
+                  tr(:key="i")
+                    td
+                      b {{r.saleman_name || r.saleman}}
+                    td
+                      span.kt-badge.kt-badge--inline.kt-badge--primary(v-if="r.owner_name") {{r.owner_name}}
+                      span.kt-font-muted(v-else, style="font-size:11px;") Tất cả
+                    td {{r.kpi_name}}
+                    td.kt-font-bold(style="text-align:right;white-space:nowrap;") {{fmt(r.target)}} {{r.unit}}
+                    td(style="text-align:right;white-space:nowrap;") {{r.revenue === null || r.revenue === undefined ? '—' : fmt(r.revenue)}}
+                    td(style="text-align:right;white-space:nowrap;") {{r.actual_value === null ? '—' : fmt(r.actual_value)}}
+                    td
+                      template(v-if="r.pct !== null")
+                        .progress(style="height:14px;margin-bottom:2px;")
+                          .progress-bar(:class="barClass(r.pct)", role="progressbar", :style="{width: Math.min(r.pct, 100) + '%'}") {{fmt(r.pct)}}%
+                      span.kt-font-muted(v-else) —
+                    td
+                      span.kt-badge.kt-badge--inline.kt-badge--warning(v-if="r.source === 'auto'") tự động
+                      span.kt-badge.kt-badge--inline.kt-badge--success(v-else) nhập tay
+                    td
+                      span.kt-font-info(v-if="r.live", title="Số tự tính theo thời điểm xem — chưa chốt qua 'Tính tự động'") ↻ tạm tính
+                      span.kt-font-success(v-else-if="!r.missing") đủ số liệu
+                      span.kt-font-warning(v-else) ⚠ chưa có số liệu
+                  //- Breakdown từng combo / từng loại hàng — liệt kê cụ thể tên + chỉ tiêu/thực đạt riêng
+                  tr(v-if="r.lines && r.lines.length", :key="'d'+i")
+                    td(colspan="2")
+                    td(colspan="7", style="padding-top:0;")
+                      table.table.table-sm.mb-0(style="font-size:11px;background:#fbfbfb;")
+                        thead
+                          tr
+                            th(style="border-top:0;") {{comboLike(r) ? 'Combo' : 'Loại hàng'}}
+                            th.text-right(style="border-top:0;", v-if="hasRevenue(r)") Doanh số sau CK
+                            th.text-right(style="border-top:0;") Thực đạt
+                            th.text-right(style="border-top:0;") Chỉ tiêu
+                            th.text-right(style="border-top:0;") %
+                        tbody
+                          tr(v-for="ln in r.lines", :key="ln.key")
+                            td {{ln.label}}
+                            td.text-right(v-if="hasRevenue(r)") {{ln.revenue === null || ln.revenue === undefined ? '—' : fmt(ln.revenue)}}
+                            td.text-right {{fmt(ln.actual)}}
+                            td.text-right {{ln.target === null || ln.target === undefined ? '—' : fmt(ln.target)}}
+                            td.text-right(:class="ln.pct === null ? 'kt-font-muted' : (ln.pct >= 100 ? 'kt-font-success' : (ln.pct >= 80 ? 'kt-font-primary' : 'kt-font-danger'))") {{ln.pct === null || ln.pct === undefined ? '—' : fmt(ln.pct) + '%'}}
                 tr(v-if="!rows.length && loaded")
-                  td(colspan="7") Kỳ này chưa có KPI nào được gán.
+                  td(colspan="9") Kỳ này chưa có KPI nào được gán{{owner ? ' cho chủ hàng đã chọn' : ''}}.
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
 block script
@@ -68,26 +96,47 @@ block script
       el: '#vueapp',
       data: {
         period: new Date().toISOString().slice(0, 7),
+        from: '', to: '', owner: '', storers: [],
         rows: [], loaded: false
       },
       computed: {
-        exportUrl: function(){ return '#{url("kpi-results-export")}?period=' + (this.period || ''); }
+        exportUrl: function(){
+          var u = '#{url("kpi-results-export")}?period=' + (this.period || '');
+          if (this.from) u += '&from=' + this.from;
+          if (this.to) u += '&to=' + this.to;
+          if (this.owner) u += '&owner=' + this.owner;
+          return u;
+        }
       },
       methods: {
         fmt: fmtVN,
+        // KPI doanh số (combo/loại hàng) có dòng mang doanh số sau CK → hiện cột đó trong breakdown.
+        hasRevenue: function(r){
+          return (r.lines || []).some(function(ln){ return ln.revenue !== null && ln.revenue !== undefined; });
+        },
+        // Breakdown là combo trọng điểm (key 'combo:*') hay loại hàng (combo/bac_thang/oem/khac).
+        comboLike: function(r){
+          return (r.lines || []).some(function(ln){ return String(ln.key || '').indexOf('combo:') === 0; });
+        },
         // Màu thanh tiến độ theo mốc % (không phải "xếp loại"): ≥100 xanh, ≥80 lam, còn lại đỏ.
         barClass: function(pct){
           if (pct >= 100) return 'kt-bg-success';
           if (pct >= 80) return 'kt-bg-primary';
           return 'kt-bg-danger';
         },
+        loadStorers: function(){
+          var vm = this;
+          this.$http.post('#{url("common-model-execute")}', { model: 'wh.storer.user', method: 'mine', args: [] }).then(function(res){
+            vm.storers = (res.body && res.body.result) || [];
+          });
+        },
         load: function(){
           var vm = this;
-          this.$http.post('#{url("kpi-results-data")}', { period: this.period }).then(function(res){
+          this.$http.post('#{url("kpi-results-data")}', { period: this.period, from: this.from, to: this.to, owner: this.owner }).then(function(res){
             if (!res.body.ok) return toastr.error(res.body.message);
             vm.rows = res.body.result.rows || []; vm.loaded = true;
           }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải dữ liệu'); });
         }
       },
-      created: function(){ this.load(); }
+      created: function(){ this.loadStorers(); this.load(); }
     });

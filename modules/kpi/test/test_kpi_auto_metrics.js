@@ -48,46 +48,89 @@ describe('auto_metrics · CUST_REPEAT', () => {
 });
 
 describe('auto_metrics · COMBO_KEY', () => {
-    it('không có combo cấu hình → 0, không truy vấn', async () => {
+    // db: pool.query trả rows GROUP BY product; getModel('product').search trả tên combo.
+    function comboDb(rows, prods, cap) {
+        return {
+            pool: { query: async (q) => { if (cap) cap.push(q); return { rows: rows || [] }; } },
+            getModel: (name) => {
+                assert.equal(name, 'product');
+                return { search: async () => prods || [] };
+            },
+        };
+    }
+    it('không có combo cấu hình → {value:0, lines:[]}, không truy vấn', async () => {
         const cap = [];
-        const r = await METRICS.COMBO_KEY(queryDb([{ c: 5 }], cap), { username: 'nv1', party_id: 12, assignment: { meta: {} }, start: START, end: END });
-        assert.equal(r, 0);
+        const r = await METRICS.COMBO_KEY(comboDb([], [], cap), { username: 'nv1', party_id: 12, assignment: { meta: {} }, start: START, end: END });
+        assert.deepEqual(r, { value: 0, lines: [] });
         assert.equal(cap.length, 0);
     });
-    it('có combo → mảng id qua $5, values [username,party_id,start,end,ids]', async () => {
+    it('per_combo → breakdown từng combo (target=qty, % riêng) + value tổng; values [username,party_id,start,end,ids]', async () => {
         const cap = [];
         const ctx = { username: 'nv1', party_id: 12, assignment: { meta: { combos: [{ product: 101, qty: 3 }, { product: 202, qty: 2 }] } }, start: START, end: END };
-        const r = await METRICS.COMBO_KEY(queryDb([{ c: 40 }], cap), ctx);
-        assert.equal(r, 40);
+        const rows = [{ product: 101, qty: 3 }, { product: 202, qty: 1 }];
+        const prods = [{ id: 101, code: 'C1', name: 'Combo 1' }, { id: 202, code: 'C2', name: 'Combo 2' }];
+        const r = await METRICS.COMBO_KEY(comboDb(rows, prods, cap), ctx);
+        assert.equal(r.value, 4); // 3 + 1
         assert.deepEqual(cap[0].values, ['nv1', 12, START, END, [101, 202]]);
         assert.match(cap[0].text, /ANY\(\$5::int\[\]\)/);
-        assert.match(cap[0].text, /o\.created_by = \$1 OR o\.support = \$2/);
+        assert.match(cap[0].text, /GROUP BY l\.product/);
+        assert.deepEqual(r.lines, [
+            { key: 'combo:101', label: 'C1 — Combo 1', target: 3, actual: 3, pct: 100 },
+            { key: 'combo:202', label: 'C2 — Combo 2', target: 2, actual: 1, pct: 50 },
+        ]);
+    });
+    it('total mode → target từng combo = null (chỉ xem thực đạt), value tổng', async () => {
+        const ctx = { username: 'nv1', party_id: 12, assignment: { meta: { combo_mode: 'total', combos: [{ product: 101 }] } }, start: START, end: END };
+        const r = await METRICS.COMBO_KEY(comboDb([{ product: 101, qty: 5 }], [{ id: 101, code: 'C1', name: 'Combo 1' }]), ctx);
+        assert.equal(r.value, 5);
+        assert.equal(r.lines[0].target, null);
+        assert.equal(r.lines[0].pct, null);
+    });
+    it('lọc chủ hàng → thêm AND o.owner = $6 khi ctx.owner có giá trị', async () => {
+        const cap = [];
+        const ctx = { username: 'nv1', party_id: 12, owner: 7, assignment: { meta: { combos: [{ product: 101, qty: 1 }] } }, start: START, end: END };
+        await METRICS.COMBO_KEY(comboDb([{ product: 101, qty: 1 }], [{ id: 101, code: 'C1', name: 'Combo 1' }], cap), ctx);
+        assert.deepEqual(cap[0].values, ['nv1', 12, START, END, [101], 7]);
+        assert.match(cap[0].text, /AND o\.owner = \$6/);
     });
 });
 
 describe('auto_metrics · REVENUE_COLLECTED', () => {
-    it('không cấu hình loại hàng → {value:0, lines:[]}', async () => {
+    it('không cấu hình loại hàng → {value:0, revenue:0, lines:[]}', async () => {
         const cap = [];
         const r = await METRICS.REVENUE_COLLECTED(queryDb([{}], cap), { username: 'nv1', party_id: 12, assignment: { meta: {} }, start: START, end: END });
-        assert.deepEqual(r, { value: 0, lines: [] });
+        assert.deepEqual(r, { value: 0, revenue: 0, lines: [] });
         assert.equal(cap.length, 0);
     });
-    it('JOIN sale_order lọc created_by/support; map thực thu + % từng loại + value tổng', async () => {
+    it('JOIN sale_order lọc created_by/support; map thực thu (value) + doanh số sau CK (revenue) + % từng loại', async () => {
         const cap = [];
         const ctx = {
             username: 'nv1', party_id: 12,
             assignment: { meta: { revenue_lines: [{ key: 'combo', target: 2000 }, { key: 'oem', target: 100 }] } },
             start: START, end: END,
         };
-        const r = await METRICS.REVENUE_COLLECTED(queryDb([{ combo: 1000, bac_thang: 500, oem: 0, khac: 200 }], cap), ctx);
-        assert.equal(r.value, 1000); // chỉ cộng các loại đã chọn: combo 1000 + oem 0
+        const row = { thu_combo: 1000, thu_bac_thang: 500, thu_oem: 0, thu_khac: 200, dt_combo: 1200, dt_bac_thang: 600, dt_oem: 0, dt_khac: 250 };
+        const r = await METRICS.REVENUE_COLLECTED(queryDb([row], cap), ctx);
+        assert.equal(r.value, 1000); // thực thu: combo 1000 + oem 0
+        assert.equal(r.revenue, 1200); // doanh số sau CK: dt_combo 1200 + dt_oem 0
         assert.deepEqual(cap[0].values, ['nv1', 12, START, END]);
         assert.match(cap[0].text, /JOIN sale_order so ON so\.id = v\.sale_order_id/);
         assert.match(cap[0].text, /so\.created_by = \$1 OR so\.support = \$2/);
         assert.deepEqual(r.lines, [
-            { key: 'combo', label: 'Combo', target: 2000, actual: 1000, pct: 50 },
-            { key: 'oem', label: 'G20', target: 100, actual: 0, pct: 0 },
+            { key: 'combo', label: 'Combo', target: 2000, actual: 1000, revenue: 1200, pct: 50 },
+            { key: 'oem', label: 'G20', target: 100, actual: 0, revenue: 0, pct: 0 },
         ]);
+    });
+    it('lọc chủ hàng → thêm AND v.owner = $5 khi ctx.owner có giá trị', async () => {
+        const cap = [];
+        const ctx = {
+            username: 'nv1', party_id: 12, owner: 7,
+            assignment: { meta: { revenue_lines: [{ key: 'combo', target: 100 }] } },
+            start: START, end: END,
+        };
+        await METRICS.REVENUE_COLLECTED(queryDb([{ thu_combo: 0, dt_combo: 0 }], cap), ctx);
+        assert.deepEqual(cap[0].values, ['nv1', 12, START, END, 7]);
+        assert.match(cap[0].text, /AND v\.owner = \$5/);
     });
 });
 
@@ -101,25 +144,26 @@ describe('auto_metrics · CHANNEL_REVENUE (tham chiếu chỉ tiêu kênh, cả 
             },
         };
     }
-    it('không có cfg.channel → {value:0, lines:[]}', async () => {
+    it('không có cfg.channel → {value:0, revenue:0, lines:[]}', async () => {
         const r = await METRICS.CHANNEL_REVENUE({ getModel: () => assert.fail('không nên gọi') }, { assignment: { meta: {} }, start: START, end: END });
-        assert.deepEqual(r, { value: 0, lines: [] });
+        assert.deepEqual(r, { value: 0, revenue: 0, lines: [] });
     });
-    it('chỉ tiêu kênh không tồn tại → {value:0, lines:[]}', async () => {
+    it('chỉ tiêu kênh không tồn tại → {value:0, revenue:0, lines:[]}', async () => {
         const r = await METRICS.CHANNEL_REVENUE(channelDb(null), { assignment: { meta: { channel: { target_id: 5, ratio: { oem: 20, khac: 80 } } } }, start: START, end: END });
-        assert.deepEqual(r, { value: 0, lines: [] });
+        assert.deepEqual(r, { value: 0, revenue: 0, lines: [] });
     });
-    it('target loại hàng = amount×tỉ lệ; value = oem+khac; lọc theo owner (KHÔNG support/created_by)', async () => {
+    it('target loại hàng = amount×tỉ lệ; value = thực thu oem+khac; revenue = doanh số sau CK; lọc theo owner', async () => {
         const cap = [];
         const ct = { id: 5, owner: 7, amount: 1000000000 };
         const r = await METRICS.CHANNEL_REVENUE(
-            channelDb(ct, [{ oem: 150000000, khac: 700000000 }], cap),
+            channelDb(ct, [{ thu_oem: 150000000, thu_khac: 700000000, dt_oem: 160000000, dt_khac: 720000000 }], cap),
             { assignment: { meta: { channel: { target_id: 5, ratio: { oem: 20, khac: 80 } } } }, start: START, end: END }
         );
         assert.equal(r.value, 850000000);
+        assert.equal(r.revenue, 880000000);
         assert.deepEqual(r.lines, [
-            { key: 'oem', label: 'Hàng G20', target: 200000000, actual: 150000000, pct: 75 },
-            { key: 'khac', label: 'Hàng Phân phối', target: 800000000, actual: 700000000, pct: 87.5 },
+            { key: 'oem', label: 'Hàng G20', target: 200000000, actual: 150000000, revenue: 160000000, pct: 75 },
+            { key: 'khac', label: 'Hàng Phân phối', target: 800000000, actual: 700000000, revenue: 720000000, pct: 87.5 },
         ]);
         assert.deepEqual(cap[0].values, [7, START, END]);
         assert.match(cap[0].text, /WHERE owner = \$1/);

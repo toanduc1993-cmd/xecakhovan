@@ -10,6 +10,9 @@ block subheader
       input.form-control.mr-2(type="month", v-model="filter.period", style="width:160px;")
       .mr-2(style="min-width:220px;")
         model-search(model="user", method="suggest", v-model="filter.saleman", label="name", placeholder="Tất cả NVKD")
+      select.form-control.mr-2(v-model="filter.owner", style="width:180px;", title="Lọc theo chủ hàng")
+        option(value="") Tất cả chủ hàng
+        option(v-for="s in storers", :value="s.id") {{s.name}}
       button.btn.btn-brand.mr-2(@click="load") Xem
       button.btn.btn-label-success.mr-2(@click="exportExcel") Xuất Excel
       button.btn.btn-success.mr-2(@click="exportCombined", title="1 file 2 sheet: Chỉ tiêu kênh (giám đốc) + KPI NVKD") Xuất bản tổng hợp
@@ -27,6 +30,7 @@ block main
               thead.my-datatable__head
                 tr.heading
                   th NVKD
+                  th Chủ hàng
                   th Kỳ
                   th KPI
                   th(style="text-align:right;") Chỉ tiêu
@@ -34,6 +38,9 @@ block main
               tbody
                 tr(v-for="item in items")
                   td {{item.saleman_name}}
+                  td
+                    span.kt-badge.kt-badge--inline.kt-badge--primary(v-if="item.owner_name") {{item.owner_name}}
+                    span.kt-font-muted(v-else, style="font-size:11px;") Tất cả
                   td {{item.period}}
                   td {{item.kpi_name}}
                   td(style="text-align:right;") {{fmt(item.target)}} {{item.kpi_unit}}
@@ -41,7 +48,7 @@ block main
                     span.kt-badge.kt-badge--inline.kt-badge--warning(v-if="item.source === 'auto'") tự động
                     span.kt-badge.kt-badge--inline.kt-badge--success(v-else) nhập tay
                 tr(v-if="!items.length && loaded")
-                  td(colspan="5") Chưa có KPI nào được gán trong kỳ này.
+                  td(colspan="6") Chưa có KPI nào được gán trong kỳ này.
       //- ===== Ma trận CHỈ TIÊU doanh số theo nhóm thành viên (KPI 'Doanh số kênh') =====
       .kt-portlet(v-if="channelReport.rows.length")
         .kt-portlet__head
@@ -92,8 +99,9 @@ block script
     var app = new Vue({
       el: '#vueapp',
       data: {
-        filter: { period: new Date().toISOString().slice(0, 7), saleman: '' },
+        filter: { period: new Date().toISOString().slice(0, 7), saleman: '', owner: '' },
         items: [],
+        storers: [],
         loaded: false,
         channelReport: { groups: [], rows: [], ratio: { oem: 20, khac: 80 } }
       },
@@ -115,6 +123,7 @@ block script
           if (this.loaded && !this.items.length) return toastr.error('Kỳ này chưa có KPI nào được gán — không có gì để xuất');
           var u = '#{url("kpi-overview-export")}' + '?period=' + encodeURIComponent(this.filter.period);
           if (this.filter.saleman) u += '&saleman=' + encodeURIComponent(this.filter.saleman);
+          if (this.filter.owner) u += '&owner=' + encodeURIComponent(this.filter.owner);
           window.location.href = u;
         },
         // Xuất 1 file GỘP: Sheet I chỉ tiêu kênh (giám đốc) + Sheet II KPI NVKD (cả kỳ).
@@ -122,10 +131,17 @@ block script
           if (!this.filter.period) return toastr.error('Chọn kỳ trước khi xuất Excel');
           window.location.href = '#{url("kpi-combined-export")}' + '?period=' + encodeURIComponent(this.filter.period);
         },
+        loadStorers: function(){
+          var vm = this;
+          this.$http.post('#{url("common-model-execute")}', { model: 'wh.storer.user', method: 'mine', args: [] }).then(function(res){
+            vm.storers = (res.body && res.body.result) || [];
+          });
+        },
         load: function(){
           var vm = this;
           var domains = [['period', '=', this.filter.period]];
           if (this.filter.saleman) domains.push(['saleman', '=', this.filter.saleman]);
+          if (this.filter.owner) domains.push(['owner', '=', this.filter.owner]);
           this.$http.post('#{url("common-model-execute")}', {
             model: 'kpi.assignment', method: 'read', args: [domains]
           }).then(function(res){
@@ -135,5 +151,5 @@ block script
           this.loadChannelReport();
         }
       },
-      created: function(){ this.load(); }
+      created: function(){ this.loadStorers(); this.load(); }
     });
