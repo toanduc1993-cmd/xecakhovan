@@ -67,18 +67,63 @@ async function CUST_REPEAT(db, ctx) {
 }
 
 /**
+ * Combo chế độ 'all' — TỔNG SL MỌI product is_combo bán ra trong kỳ (đơn đã thanh toán),
+ * KHÔNG theo danh sách. lines = breakdown từng combo ĐÃ BÁN (target=null, chỉ xem thực đạt).
+ */
+async function combo_all(db, ctx) {
+    const values = [ctx.username, ctx.party_id, ctx.start, ctx.end];
+    const ownerClause = owner_clause(ctx, values, 'o');
+    const r = await db.pool.query({
+        text: `SELECT l.product AS product, COALESCE(SUM(l.quantity), 0) AS qty
+               FROM sale_order o
+               JOIN sale_order_line l ON l.order_id = o.id
+               JOIN product p ON p.id = l.product
+               WHERE (o.created_by = $1 OR o.support = $2)
+                 AND o.payment_status = 80
+                 AND o.status <> 90
+                 AND o.created_at >= $3 AND o.created_at <= $4
+                 AND p.is_combo = true${ownerClause}
+               GROUP BY l.product`,
+        values,
+    });
+    const ids = r.rows.map((row) => Number(row.product));
+    const nameById = {};
+    if (ids.length) {
+        const prods = await db.getModel('product').search([['id', 'IN', ids]], { fields: ['id', 'code', 'name'] });
+        for (const p of prods) {
+            nameById[p.id] = p.code ? `${p.code} — ${p.name}` : p.name;
+        }
+    }
+    let value = 0;
+    const lines = r.rows.map((row) => {
+        const pid = Number(row.product);
+        const actual = Number(row.qty) || 0;
+        value += actual;
+        return { key: `combo:${pid}`, label: nameById[pid] || `Combo #${pid}`, target: null, actual, pct: null };
+    });
+    return { value, lines };
+}
+
+/**
  * KPI #2 — Số lượng Combo trọng điểm. Cấu hình combo ở assignment.meta.combos =
- * [{ product, qty }] + meta.combo_mode ('per_combo' | 'total').
- * Trả { value, lines } — value = tổng SL các combo bán ra trong kỳ (đơn đã thanh toán);
+ * [{ product, qty }] + meta.combo_mode ('per_combo' | 'total' | 'all').
+ * Trả { value, lines } — value = tổng SL combo bán ra trong kỳ (đơn đã thanh toán);
  * lines = breakdown TỪNG combo { key, label(tên combo), target, actual, pct }.
  * - per_combo: target từng combo = qty cấu hình → pct từng combo.
  * - total: chỉ tiêu là TỔNG (meta.combo_total) → từng combo target=null (chỉ xem thực đạt).
+ * - all: TẤT CẢ combo (mọi product is_combo), không theo danh sách → xem combo_all().
  */
 async function COMBO_KEY(db, ctx) {
     const meta = (ctx.assignment && ctx.assignment.meta) || {};
+    if (!ctx.username && !ctx.party_id) {
+        return { value: 0, lines: [] };
+    }
+    if (meta.combo_mode === 'all') {
+        return combo_all(db, ctx);
+    }
     const combos = Array.isArray(meta.combos) ? meta.combos : [];
     const ids = combos.map((c) => Number(c.product)).filter(Boolean);
-    if ((!ctx.username && !ctx.party_id) || !ids.length) {
+    if (!ids.length) {
         return { value: 0, lines: [] };
     }
     const perCombo = meta.combo_mode !== 'total';

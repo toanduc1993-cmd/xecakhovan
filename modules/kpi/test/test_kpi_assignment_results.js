@@ -26,6 +26,16 @@ describe('kpi.assignment.write · combo 2 chế độ', () => {
         assert.equal(cap.w.target, 100);
         assert.equal(cap.w.meta.combo_mode, 'total');
     });
+    it('all: target = combo_total, combos về rỗng (không cần danh sách)', async () => {
+        const cap = {};
+        await makeModel(cap).write({ source: 'auto', meta: { combo_mode: 'all', combo_total: 50 } });
+        assert.equal(cap.w.target, 50);
+        assert.equal(cap.w.meta.combo_mode, 'all');
+        assert.deepEqual(cap.w.meta.combos, []);
+    });
+    it('all: combo_total ≤ 0 → lỗi', async () => {
+        await assert.rejects(() => makeModel().write({ source: 'auto', meta: { combo_mode: 'all', combo_total: 0 } }), /Tổng số lượng/);
+    });
     it('mặc định không khai mode → per_combo', async () => {
         const cap = {};
         await makeModel(cap).write({ source: 'auto', meta: { combos: [{ product: 1, qty: 4 }] } });

@@ -86,6 +86,27 @@ describe('auto_metrics · COMBO_KEY', () => {
         assert.equal(r.lines[0].target, null);
         assert.equal(r.lines[0].pct, null);
     });
+    it("mode 'all' → đếm MỌI combo (p.is_combo), không theo danh sách; values [user,party,start,end]", async () => {
+        const cap = [];
+        const ctx = { username: 'nv1', party_id: 12, assignment: { meta: { combo_mode: 'all', combo_total: 50 } }, start: START, end: END };
+        const rows = [{ product: 101, qty: 8 }, { product: 303, qty: 4 }];
+        const prods = [{ id: 101, code: 'C1', name: 'Combo 1' }, { id: 303, code: 'C3', name: 'Combo 3' }];
+        const r = await METRICS.COMBO_KEY(comboDb(rows, prods, cap), ctx);
+        assert.equal(r.value, 12);
+        assert.match(cap[0].text, /p\.is_combo = true/);
+        assert.doesNotMatch(cap[0].text, /ANY\(\$5/);
+        assert.deepEqual(cap[0].values, ['nv1', 12, START, END]);
+        assert.equal(r.lines.length, 2);
+        assert.equal(r.lines[0].target, null);
+        assert.equal(r.lines[0].label, 'C1 — Combo 1');
+    });
+    it("mode 'all' + chủ hàng → thêm AND o.owner = $5", async () => {
+        const cap = [];
+        const ctx = { username: 'nv1', party_id: 12, owner: 7, assignment: { meta: { combo_mode: 'all', combo_total: 10 } }, start: START, end: END };
+        await METRICS.COMBO_KEY(comboDb([], [], cap), ctx);
+        assert.deepEqual(cap[0].values, ['nv1', 12, START, END, 7]);
+        assert.match(cap[0].text, /AND o\.owner = \$5/);
+    });
     it('lọc chủ hàng → thêm AND o.owner = $6 khi ctx.owner có giá trị', async () => {
         const cap = [];
         const ctx = { username: 'nv1', party_id: 12, owner: 7, assignment: { meta: { combos: [{ product: 101, qty: 1 }] } }, start: START, end: END };

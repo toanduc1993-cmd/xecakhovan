@@ -123,9 +123,13 @@ function build_section2(assignments, period, nameMap) {
         if (a.def_code === 'CUST_REPEAT') {
             p.kpi1 = num(a.target);
         } else if (a.def_object === 'combo') {
-            const combos = (a.meta && Array.isArray(a.meta.combos)) ? a.meta.combos : [];
-            const labels = combos.map((c) => names[Number(c.product)] || ('SP#' + c.product));
-            p.kpi2_text = labels.length ? `Tổng số lượng ${labels.join(' + ')}: ${num(a.target) || 0} combo` : '';
+            if (a.meta && a.meta.combo_mode === 'all') {
+                p.kpi2_text = `Tất cả combo: ${num(a.target) || 0} combo`;
+            } else {
+                const combos = (a.meta && Array.isArray(a.meta.combos)) ? a.meta.combos : [];
+                const labels = combos.map((c) => names[Number(c.product)] || ('SP#' + c.product));
+                p.kpi2_text = labels.length ? `Tổng số lượng ${labels.join(' + ')}: ${num(a.target) || 0} combo` : '';
+            }
         } else if (a.def_object === 'revenue_collected') {
             const lines = (a.meta && Array.isArray(a.meta.revenue_lines)) ? a.meta.revenue_lines : [];
             for (const l of lines) {

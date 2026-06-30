@@ -68,29 +68,34 @@ block main
               label.mr-4(style="font-weight:normal;cursor:pointer;")
                 input(type="radio", value="per_combo", v-model="b.form.combo_mode", :disabled="!is_manager")
                 |  Số lượng từng combo
-              label(style="font-weight:normal;cursor:pointer;")
+              label.mr-4(style="font-weight:normal;cursor:pointer;")
                 input(type="radio", value="total", v-model="b.form.combo_mode", :disabled="!is_manager")
                 |  Tổng số lượng cả danh sách
-            .form-group(v-if="b.form.combo_mode === 'total'", style="max-width:260px;")
+              label(style="font-weight:normal;cursor:pointer;")
+                input(type="radio", value="all", v-model="b.form.combo_mode", :disabled="!is_manager")
+                |  Tất cả combo (cứ là combo là tính)
+            .form-group(v-if="b.form.combo_mode === 'total' || b.form.combo_mode === 'all'", style="max-width:260px;")
               label Tổng số lượng combo (chỉ tiêu) *
               input.form-control.form-control-sm(type="number", min="1", v-model.number="b.form.combo_total", :disabled="!is_manager")
-            h6 Combo trọng điểm ({{b.form.combos.length}})
-            table.table.table-sm(style="max-width:720px;")
-              thead
-                tr
-                  th Combo
-                  th(v-if="b.form.combo_mode !== 'total'", style="width:140px;") Số lượng
-                  th(v-if="is_manager", style="width:40px;")
-              tbody
-                tr(v-for="(c, ci) in b.form.combos", :key="ci")
-                  td
-                    el-select(v-model.number="c.product", filterable, placeholder="-- gõ để tìm combo --", size="small", :disabled="!is_manager", style="width:100%;")
-                      el-option(v-for="p in comboList", :key="p.id", :value="p.id", :label="p.code + ' — ' + p.name")
-                  td(v-if="b.form.combo_mode !== 'total'")
-                    input.form-control.form-control-sm(type="number", min="1", v-model.number="c.qty", :disabled="!is_manager")
-                  td(v-if="is_manager")
-                    button.btn.btn-sm.btn-clean.btn-icon.kt-font-danger(@click="b.form.combos.splice(ci, 1)", title="Bỏ") &times;
-            button.btn.btn-sm.btn-label-brand(v-if="is_manager", @click="b.form.combos.push({ product: '', qty: 1 })") + Thêm combo
+            .kt-font-muted(v-if="b.form.combo_mode === 'all'", style="font-size:11px;") Mọi sản phẩm combo bán ra đều được tính — không cần chọn danh sách.
+            div(v-if="b.form.combo_mode !== 'all'")
+              h6 Combo trọng điểm ({{b.form.combos.length}})
+              table.table.table-sm(style="max-width:720px;")
+                thead
+                  tr
+                    th Combo
+                    th(v-if="b.form.combo_mode !== 'total'", style="width:140px;") Số lượng
+                    th(v-if="is_manager", style="width:40px;")
+                tbody
+                  tr(v-for="(c, ci) in b.form.combos", :key="ci")
+                    td
+                      el-select(v-model.number="c.product", filterable, placeholder="-- gõ để tìm combo --", size="small", :disabled="!is_manager", style="width:100%;")
+                        el-option(v-for="p in comboList", :key="p.id", :value="p.id", :label="p.code + ' — ' + p.name")
+                    td(v-if="b.form.combo_mode !== 'total'")
+                      input.form-control.form-control-sm(type="number", min="1", v-model.number="c.qty", :disabled="!is_manager")
+                    td(v-if="is_manager")
+                      button.btn.btn-sm.btn-clean.btn-icon.kt-font-danger(@click="b.form.combos.splice(ci, 1)", title="Bỏ") &times;
+              button.btn.btn-sm.btn-label-brand(v-if="is_manager", @click="b.form.combos.push({ product: '', qty: 1 })") + Thêm combo
           //- ===== Khối Doanh số theo loại hàng =====
           div(v-if="objectOf(b) === 'revenue_collected'")
             .kt-separator.kt-separator--border-dashed.kt-separator--space-sm
@@ -193,7 +198,7 @@ block script
         },
         specialTarget: function(b){
           var o = this.objectOf(b);
-          if (o === 'combo') return b.form.combo_mode === 'total' ? (Number(b.form.combo_total) || 0) : b.form.combos.reduce(function(s, c){ return s + (Number(c.qty) || 0); }, 0);
+          if (o === 'combo') return (b.form.combo_mode === 'total' || b.form.combo_mode === 'all') ? (Number(b.form.combo_total) || 0) : b.form.combos.reduce(function(s, c){ return s + (Number(c.qty) || 0); }, 0);
           if (o === 'revenue_collected') return b.form.revenue_lines.reduce(function(s, l){ return s + (Number(l.target) || 0); }, 0);
           if (o === 'channel_revenue') return Number(b.form.channel_amount) || 0;
           return Number(b.form.target) || 0;
@@ -244,9 +249,15 @@ block script
             source: b.form.source || 'manual', note: b.form.note || null
           };
           if (o === 'combo') {
-            if (!b.form.combos.length) { b.busy = false; return toastr.error('Chọn ít nhất 1 combo trọng điểm'); }
-            if (b.form.combo_mode === 'total' && !(Number(b.form.combo_total) > 0)) { b.busy = false; return toastr.error('Nhập Tổng số lượng combo (> 0)'); }
-            args.meta = { combos: b.form.combos, combo_mode: b.form.combo_mode || 'per_combo', combo_total: Number(b.form.combo_total) || 0 };
+            var cmode = b.form.combo_mode || 'per_combo';
+            if (cmode === 'all') {
+              if (!(Number(b.form.combo_total) > 0)) { b.busy = false; return toastr.error('Nhập Tổng số lượng combo (> 0)'); }
+              args.meta = { combos: [], combo_mode: 'all', combo_total: Number(b.form.combo_total) || 0 };
+            } else {
+              if (!b.form.combos.length) { b.busy = false; return toastr.error('Chọn ít nhất 1 combo trọng điểm'); }
+              if (cmode === 'total' && !(Number(b.form.combo_total) > 0)) { b.busy = false; return toastr.error('Nhập Tổng số lượng combo (> 0)'); }
+              args.meta = { combos: b.form.combos, combo_mode: cmode, combo_total: Number(b.form.combo_total) || 0 };
+            }
             args.target = this.specialTarget(b);
           } else if (o === 'revenue_collected') {
             args.meta = { revenue_lines: b.form.revenue_lines };
