@@ -137,6 +137,25 @@ block script
             vm.storers = (res.body && res.body.result) || [];
           });
         },
+        // Lấy role tường minh cho các saleman rồi sắp items theo GĐKD→GSBH→NVKD (fallback meta.channel=GĐKD).
+        sortByRole: function(items, ids){
+          var vm = this;
+          var ORD = { GDKD: 0, GSBH: 1, NVKD: 2 };
+          var apply = function(roleMap){
+            items.forEach(function(it){ it._role = roleMap[it.saleman] || ((it.meta && it.meta.channel) ? 'GDKD' : 'NVKD'); });
+            items.sort(function(a, b){
+              return ((ORD[a._role] != null ? ORD[a._role] : 9) - (ORD[b._role] != null ? ORD[b._role] : 9))
+                || String(a.saleman_name || '').localeCompare(String(b.saleman_name || ''), 'vi');
+            });
+            vm.items = items; vm.loaded = true;
+          };
+          if (!ids.length) { apply({}); return; }
+          this.$http.post('#{url("common-model-search")}', { model: 'kpi.saleman.role', domains: [['saleman', 'IN', ids]] }).then(function(res){
+            var rows = (res.body && res.body.data) || [];
+            var m = {}; rows.forEach(function(r){ m[r.saleman] = r.role; });
+            apply(m);
+          }, function(){ apply({}); });
+        },
         load: function(){
           var vm = this;
           var domains = [['period', '=', this.filter.period]];
@@ -146,12 +165,10 @@ block script
             model: 'kpi.assignment', method: 'read', args: [domains]
           }).then(function(res){
             if (!res.body.ok) return toastr.error(res.body.message);
-            // Sắp theo chức vụ: GĐKD (KPI doanh số kênh — có meta.channel) lên trước, rồi NVBH theo tên.
-            vm.items = (res.body.result || []).slice().sort(function(a, b){
-              var da = (a.meta && a.meta.channel) ? 1 : 0, db = (b.meta && b.meta.channel) ? 1 : 0;
-              return (db - da) || String(a.saleman_name || '').localeCompare(String(b.saleman_name || ''), 'vi');
-            });
-            vm.loaded = true;
+            var items = res.body.result || [];
+            // Sắp theo chức vụ: GĐKD → GSBH → NVKD, rồi tên. Lấy role tường minh; fallback: meta.channel = GĐKD.
+            var ids = items.map(function(it){ return it.saleman; }).filter(function(v){ return v != null; });
+            vm.sortByRole(items, ids);
           }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải dữ liệu'); });
           this.loadChannelReport();
         }

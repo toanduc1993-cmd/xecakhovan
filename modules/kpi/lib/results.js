@@ -8,6 +8,7 @@
 const moment = require('moment');
 const kpi_eval = require('./kpi_eval');
 const auto_metrics = require('./auto_metrics');
+const roles = require('./roles');
 
 /**
  * Khoảng ngày xem báo cáo. Mặc định = trọn tháng của `period`. Nếu truyền from/to hợp lệ
@@ -65,9 +66,11 @@ function unitOf(a) {
  * Mỗi dòng: saleman, saleman_name, kpi, kpi_name, unit, target, actual_value, pct,
  * missing, source.
  */
-async function by_saleman(db, { period, from, to, owner }) {
-    const assignments = await collect(db, { period });
+async function by_saleman(db, { period, from, to, owner, saleman }) {
+    const assignments = await collect(db, { period, saleman });
     const { start, end } = range_of(period, from, to);
+    // Chức vụ theo người (GĐKD/GSBH/NVKD) — tường minh hoặc suy mặc định.
+    const roleBySaleman = await roles.resolve(db, assignments);
     // Lọc theo chủ hàng đã gán: chọn 1 chủ hàng → chỉ các bản gán cho chủ hàng đó.
     // Bản gán "Tất cả chủ hàng" (owner NULL) chỉ hiện ở chế độ Tất cả (owner rỗng).
     const ownerFilter = owner != null && owner !== '' ? Number(owner) : null;
@@ -103,8 +106,9 @@ async function by_saleman(db, { period, from, to, owner }) {
         rows.push({
             saleman: a.saleman,
             saleman_name: a.saleman_name,
-            // Chức vụ suy theo loại KPI: 'channel_revenue' = GĐKD, còn lại = NVBH.
-            is_director: !!(a.definition && a.definition.object === 'channel_revenue'),
+            role: roleBySaleman[a.saleman] || 'NVKD',
+            is_director: (roleBySaleman[a.saleman] || 'NVKD') === 'GDKD',
+            code: (a.definition && a.definition.code) || null,
             owner: a.owner != null ? a.owner : null,
             owner_name: a.owner_name || null,
             kpi: a.kpi,
@@ -120,9 +124,9 @@ async function by_saleman(db, { period, from, to, owner }) {
             lines,
         });
     }
-    // Sắp theo chức vụ trước: GĐKD (is_director) lên trên, rồi NVBH; trong mỗi nhóm theo tên rồi KPI.
+    // Sắp theo chức vụ trước: GĐKD → GSBH → NVKD; trong mỗi nhóm theo tên rồi KPI.
     rows.sort((x, y) =>
-        (Number(y.is_director) - Number(x.is_director))
+        ((roles.ORDER[x.role] != null ? roles.ORDER[x.role] : 9) - (roles.ORDER[y.role] != null ? roles.ORDER[y.role] : 9))
         || String(x.saleman_name || '').localeCompare(String(y.saleman_name || ''), 'vi')
         || String(x.kpi_name || '').localeCompare(String(y.kpi_name || ''), 'vi'));
     return { period, from: from || null, to: to || null, rows };
@@ -153,6 +157,44 @@ async function scorecard(db, { period, saleman }) {
         saleman,
         saleman_name: assignments.length ? assignments[0].saleman_name : '',
         items,
+    };
+}
+
+/**
+ * App Đi tuyến — KPI của 1 NVKD theo tài khoản (thay K1-K5 hardcode). Tái dùng by_saleman
+ * (live + breakdown), reshape gọn cho mobile. items kèm `code` (CUST_REPEAT/COMBO_KEY/
+ * REVENUE_COLLECTED/...) để App map vào slot/giao diện của mình.
+ */
+async function saleman_scorecard(db, { period, saleman, from, to }) {
+    if (!period) {
+        throw new Error('Thiếu kỳ (period)');
+    }
+    if (!saleman) {
+        throw new Error('Thiếu nhân viên (saleman)');
+    }
+    const { rows } = await by_saleman(db, { period, from, to, saleman });
+    return {
+        period,
+        from: from || null,
+        to: to || null,
+        saleman,
+        saleman_name: rows.length ? rows[0].saleman_name : '',
+        role: rows.length ? rows[0].role : null, // GDKD | GSBH | NVKD (chức vụ)
+        items: rows.map((r) => ({
+            code: r.code || null,
+            kpi: r.kpi_name,
+            unit: r.unit,
+            target: r.target,
+            actual: r.actual_value, // thực thu kế toán
+            revenue: r.revenue, // doanh số sau chiết khấu (null nếu KPI không phải doanh số)
+            pct: r.pct, // % thực thu / chỉ tiêu
+            missing: r.missing,
+            source: r.source,
+            live: r.live,
+            owner: r.owner,
+            owner_name: r.owner_name,
+            lines: r.lines || null, // breakdown từng combo / loại hàng
+        })),
     };
 }
 
@@ -284,4 +326,4 @@ async function compute_period(db, { period, saleman, user }) {
     return { total: assignments.length, computed, skipped, skipped_override };
 }
 
-module.exports = { collect, by_saleman, scorecard, grid, preview, lock, compute_period };
+module.exports = { collect, by_saleman, scorecard, saleman_scorecard, grid, preview, lock, compute_period };

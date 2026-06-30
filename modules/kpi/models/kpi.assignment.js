@@ -36,7 +36,28 @@ class KpiAssignment extends Model {
         return {
             read: auth.VIEW.id,
             write: auth.MANAGE,
+            // App Đi tuyến: sale (quyền rt_mobile) xem KPI của chính mình.
+            my_scorecard: 'rt_mobile',
         };
+    }
+
+    /**
+     * App Đi tuyến — KPI của sale ĐANG ĐĂNG NHẬP cho 1 kỳ (thay phần K1-K5 hardcode).
+     * saleman = this.user.id (sale tự xem mình). Trả chỉ tiêu + thực đạt (live) + % + breakdown.
+     * Gọi: POST /api/v1/kpi.assignment/my_scorecard  body {"args":[{"period":"YYYY-MM"}]}.
+     */
+    async my_scorecard(args) {
+        const a = args || {};
+        if (!a.period) {
+            throw new Error('Thiếu kỳ (period)');
+        }
+        if (!this.user || !this.user.id) {
+            throw new Error('Chưa xác định tài khoản đăng nhập');
+        }
+        const results = require('../lib/results');
+        return results.saleman_scorecard(this.db, {
+            period: a.period, from: a.from, to: a.to, saleman: this.user.id,
+        });
     }
 
     /**
@@ -60,37 +81,51 @@ class KpiAssignment extends Model {
             throw new Error(`Nguồn thực đạt "${args.source}" không hợp lệ (auto | manual)`);
         }
         // Cấu hình riêng theo loại KPI lưu ở meta; chỉ tiêu tổng = tổng cấu hình con.
-        // Combo có 2 chế độ (meta.combo_mode): 'per_combo' = số lượng TỪNG combo (chỉ tiêu = tổng);
-        // 'total' = TỔNG số lượng cả danh sách (chỉ tiêu = meta.combo_total, qty từng combo bỏ qua).
-        if (args.meta && Array.isArray(args.meta.combos)) {
-            const mode = args.meta.combo_mode === 'total' ? 'total' : 'per_combo';
+        // Combo có 3 chế độ (meta.combo_mode):
+        //   'per_combo' = số lượng TỪNG combo (chỉ tiêu = tổng các qty);
+        //   'total'     = TỔNG số lượng cả danh sách đã chọn (chỉ tiêu = meta.combo_total);
+        //   'all'       = TẤT CẢ combo (cứ là combo là tính), KHÔNG cần danh sách
+        //                 (chỉ tiêu = meta.combo_total; combos để rỗng).
+        if (args.meta && (args.meta.combo_mode || Array.isArray(args.meta.combos))) {
+            const raw = args.meta.combo_mode;
+            const mode = raw === 'all' ? 'all' : (raw === 'total' ? 'total' : 'per_combo');
             args.meta.combo_mode = mode;
-            if (!args.meta.combos.length) {
-                throw new Error('Cần chọn ít nhất 1 combo trọng điểm');
-            }
-            const seen = new Set();
-            for (const c of args.meta.combos) {
-                if (!c || !c.product) {
-                    throw new Error('Cấu hình combo không hợp lệ (cần chọn combo)');
-                }
-                const pid = Number(c.product);
-                if (seen.has(pid)) {
-                    throw new Error('Combo bị trùng trong danh sách');
-                }
-                seen.add(pid);
-                if (mode === 'per_combo' && !(Number(c.qty) > 0)) {
-                    throw new Error('Cấu hình combo không hợp lệ (số lượng từng combo phải > 0)');
-                }
-            }
-            if (mode === 'total') {
+            if (mode === 'all') {
                 const t = Number(args.meta.combo_total);
                 if (!(t > 0)) {
                     throw new Error('Tổng số lượng combo phải > 0');
                 }
                 args.meta.combo_total = t;
+                args.meta.combos = [];
                 args.target = t;
             } else {
-                args.target = args.meta.combos.reduce((s, c) => s + Number(c.qty), 0);
+                if (!Array.isArray(args.meta.combos) || !args.meta.combos.length) {
+                    throw new Error('Cần chọn ít nhất 1 combo trọng điểm');
+                }
+                const seen = new Set();
+                for (const c of args.meta.combos) {
+                    if (!c || !c.product) {
+                        throw new Error('Cấu hình combo không hợp lệ (cần chọn combo)');
+                    }
+                    const pid = Number(c.product);
+                    if (seen.has(pid)) {
+                        throw new Error('Combo bị trùng trong danh sách');
+                    }
+                    seen.add(pid);
+                    if (mode === 'per_combo' && !(Number(c.qty) > 0)) {
+                        throw new Error('Cấu hình combo không hợp lệ (số lượng từng combo phải > 0)');
+                    }
+                }
+                if (mode === 'total') {
+                    const t = Number(args.meta.combo_total);
+                    if (!(t > 0)) {
+                        throw new Error('Tổng số lượng combo phải > 0');
+                    }
+                    args.meta.combo_total = t;
+                    args.target = t;
+                } else {
+                    args.target = args.meta.combos.reduce((s, c) => s + Number(c.qty), 0);
+                }
             }
         }
         if (args.meta && Array.isArray(args.meta.revenue_lines)) {

@@ -26,6 +26,16 @@ describe('kpi.assignment.write · combo 2 chế độ', () => {
         assert.equal(cap.w.target, 100);
         assert.equal(cap.w.meta.combo_mode, 'total');
     });
+    it('all: target = combo_total, combos về rỗng (không cần danh sách)', async () => {
+        const cap = {};
+        await makeModel(cap).write({ source: 'auto', meta: { combo_mode: 'all', combo_total: 50 } });
+        assert.equal(cap.w.target, 50);
+        assert.equal(cap.w.meta.combo_mode, 'all');
+        assert.deepEqual(cap.w.meta.combos, []);
+    });
+    it('all: combo_total ≤ 0 → lỗi', async () => {
+        await assert.rejects(() => makeModel().write({ source: 'auto', meta: { combo_mode: 'all', combo_total: 0 } }), /Tổng số lượng/);
+    });
     it('mặc định không khai mode → per_combo', async () => {
         const cap = {};
         await makeModel(cap).write({ source: 'auto', meta: { combos: [{ product: 1, qty: 4 }] } });
@@ -93,6 +103,28 @@ describe('results.by_saleman · tính LIVE cho KPI auto chưa có số chốt', 
         assert.equal(r.rows.length, 1);
         assert.equal(r.rows[0].owner, 7);
         assert.equal(r.rows[0].owner_name, 'CH A');
+    });
+    it('saleman_scorecard (App Đi tuyến): items kèm code + target/actual/pct của 1 sale', async () => {
+        const d = db({
+            assignments: [
+                { id: 1, saleman: 7, saleman_name: 'Lanh', kpi: 10, kpi_name: 'KH mua lại', kpi_unit: 'khách', target: 130, source: 'manual', actual: { value: 90 } },
+                { id: 2, saleman: 7, saleman_name: 'Lanh', kpi: 11, kpi_name: 'Combo', kpi_unit: 'combo', target: 25, source: 'manual', actual: { value: 20 } },
+            ],
+            defs: [{ id: 10, code: 'CUST_REPEAT', object: 'member' }, { id: 11, code: 'COMBO_KEY', object: 'combo' }],
+        });
+        const r = await results.saleman_scorecard(d, { period: '2026-06', saleman: 7 });
+        assert.equal(r.saleman, 7);
+        assert.equal(r.saleman_name, 'Lanh');
+        assert.equal(r.items.length, 2);
+        const k1 = r.items.find((x) => x.code === 'CUST_REPEAT');
+        assert.equal(k1.kpi, 'KH mua lại');
+        assert.equal(k1.target, 130);
+        assert.equal(k1.actual, 90);
+        assert.equal(k1.pct, 69.2);
+    });
+    it('saleman_scorecard thiếu period/saleman → lỗi', async () => {
+        await assert.rejects(() => results.saleman_scorecard(db({ assignments: [], defs: [] }), { saleman: 7 }), /period/);
+        await assert.rejects(() => results.saleman_scorecard(db({ assignments: [], defs: [] }), { period: '2026-06' }), /nhân viên/);
     });
     it('owner rỗng (Tất cả) → giữ mọi dòng; echo from/to trong kết quả', async () => {
         const d = db({

@@ -16,6 +16,7 @@
  * Mọi truy vấn tham số hoá $1..$n (KHÔNG nối chuỗi).
  */
 const moment = require('moment');
+const roles = require('./roles');
 
 /** Nhãn loại hàng cho KPI Doanh số (map nhóm hệ thống: G20=oem, Phân phối=khac). */
 const REVENUE_LABELS = { combo: 'Combo', bac_thang: 'Bậc thang', oem: 'G20', khac: 'Phân phối' };
@@ -35,22 +36,35 @@ function owner_clause(ctx, values, alias) {
 }
 
 /**
+ * Tập tài khoản gắn đơn (cá nhân, HOẶC cả đội với GSBH — Cách B). ctx.usernames/party_ids/salemanIds
+ * là MẢNG (compute dựng); fallback về 1 phần tử cho tương thích. Bộ lọc đơn dùng ANY(...).
+ */
+function sale_arrays(ctx) {
+    const usernames = ctx.usernames || (ctx.username != null ? [ctx.username] : []);
+    const party_ids = ctx.party_ids || (ctx.party_id != null ? [ctx.party_id] : []);
+    const salemanIds = ctx.salemanIds || (ctx.salemanId != null ? [ctx.salemanId] : []);
+    return { usernames, party_ids, salemanIds };
+}
+
+/**
  * KPI #1 — Số lượng khách hàng mua lại.
  * KH đã là thành viên (có đơn ĐÃ THANH TOÁN trước kỳ, toàn hệ thống, không huỷ) VÀ trong kỳ
  * có ≥1 đơn của NVKD (created_by hoặc support), đã thanh toán (payment_status=80), không huỷ.
  */
 async function CUST_REPEAT(db, ctx) {
-    if (!ctx.username && !ctx.party_id) {
+    const { usernames, party_ids } = sale_arrays(ctx);
+    if (!usernames.length && !party_ids.length) {
         return 0;
     }
     // Lọc chủ hàng (nếu bản gán gắn chủ hàng cụ thể): chỉ tính đơn TRONG KỲ của chủ hàng đó.
     // Tư cách "thành viên" (đơn trước kỳ) giữ phạm vi toàn hệ thống — là thành viên hệ thống.
-    const values = [ctx.username, ctx.party_id, ctx.start, ctx.end];
+    // GSBH: usernames/party_ids gồm CẢ ĐỘI → ANY(...) đếm distinct KH không trùng (Cách B).
+    const values = [usernames, party_ids, ctx.start, ctx.end];
     const ownerClause = owner_clause(ctx, values, 'o');
     const r = await db.pool.query({
         text: `SELECT COUNT(DISTINCT o.customer) AS c
                FROM sale_order o
-               WHERE (o.created_by = $1 OR o.support = $2)
+               WHERE (o.created_by = ANY($1::text[]) OR o.support = ANY($2::int[]))
                  AND o.payment_status = 80
                  AND o.status <> 90
                  AND o.created_at >= $3 AND o.created_at <= $4${ownerClause}
@@ -67,28 +81,75 @@ async function CUST_REPEAT(db, ctx) {
 }
 
 /**
- * KPI #2 — Số lượng Combo trọng điểm. Cấu hình combo ở assignment.meta.combos =
- * [{ product, qty }] + meta.combo_mode ('per_combo' | 'total').
- * Trả { value, lines } — value = tổng SL các combo bán ra trong kỳ (đơn đã thanh toán);
- * lines = breakdown TỪNG combo { key, label(tên combo), target, actual, pct }.
- * - per_combo: target từng combo = qty cấu hình → pct từng combo.
- * - total: chỉ tiêu là TỔNG (meta.combo_total) → từng combo target=null (chỉ xem thực đạt).
+ * Combo chế độ 'all' — TỔNG SL MỌI product is_combo bán ra trong kỳ (đơn đã thanh toán),
+ * KHÔNG theo danh sách. lines = breakdown từng combo ĐÃ BÁN (target=null, chỉ xem thực đạt).
  */
-async function COMBO_KEY(db, ctx) {
-    const meta = (ctx.assignment && ctx.assignment.meta) || {};
-    const combos = Array.isArray(meta.combos) ? meta.combos : [];
-    const ids = combos.map((c) => Number(c.product)).filter(Boolean);
-    if ((!ctx.username && !ctx.party_id) || !ids.length) {
-        return { value: 0, lines: [] };
-    }
-    const perCombo = meta.combo_mode !== 'total';
-    const values = [ctx.username, ctx.party_id, ctx.start, ctx.end, ids];
+async function combo_all(db, ctx) {
+    const { usernames, party_ids } = sale_arrays(ctx);
+    const values = [usernames, party_ids, ctx.start, ctx.end];
     const ownerClause = owner_clause(ctx, values, 'o');
     const r = await db.pool.query({
         text: `SELECT l.product AS product, COALESCE(SUM(l.quantity), 0) AS qty
                FROM sale_order o
                JOIN sale_order_line l ON l.order_id = o.id
-               WHERE (o.created_by = $1 OR o.support = $2)
+               JOIN product p ON p.id = l.product
+               WHERE (o.created_by = ANY($1::text[]) OR o.support = ANY($2::int[]))
+                 AND o.payment_status = 80
+                 AND o.status <> 90
+                 AND o.created_at >= $3 AND o.created_at <= $4
+                 AND p.is_combo = true${ownerClause}
+               GROUP BY l.product`,
+        values,
+    });
+    const ids = r.rows.map((row) => Number(row.product));
+    const nameById = {};
+    if (ids.length) {
+        const prods = await db.getModel('product').search([['id', 'IN', ids]], { fields: ['id', 'code', 'name'] });
+        for (const p of prods) {
+            nameById[p.id] = p.code ? `${p.code} — ${p.name}` : p.name;
+        }
+    }
+    let value = 0;
+    const lines = r.rows.map((row) => {
+        const pid = Number(row.product);
+        const actual = Number(row.qty) || 0;
+        value += actual;
+        return { key: `combo:${pid}`, label: nameById[pid] || `Combo #${pid}`, target: null, actual, pct: null };
+    });
+    return { value, lines };
+}
+
+/**
+ * KPI #2 — Số lượng Combo trọng điểm. Cấu hình combo ở assignment.meta.combos =
+ * [{ product, qty }] + meta.combo_mode ('per_combo' | 'total' | 'all').
+ * Trả { value, lines } — value = tổng SL combo bán ra trong kỳ (đơn đã thanh toán);
+ * lines = breakdown TỪNG combo { key, label(tên combo), target, actual, pct }.
+ * - per_combo: target từng combo = qty cấu hình → pct từng combo.
+ * - total: chỉ tiêu là TỔNG (meta.combo_total) → từng combo target=null (chỉ xem thực đạt).
+ * - all: TẤT CẢ combo (mọi product is_combo), không theo danh sách → xem combo_all().
+ */
+async function COMBO_KEY(db, ctx) {
+    const meta = (ctx.assignment && ctx.assignment.meta) || {};
+    const { usernames, party_ids } = sale_arrays(ctx);
+    if (!usernames.length && !party_ids.length) {
+        return { value: 0, lines: [] };
+    }
+    if (meta.combo_mode === 'all') {
+        return combo_all(db, ctx);
+    }
+    const combos = Array.isArray(meta.combos) ? meta.combos : [];
+    const ids = combos.map((c) => Number(c.product)).filter(Boolean);
+    if (!ids.length) {
+        return { value: 0, lines: [] };
+    }
+    const perCombo = meta.combo_mode !== 'total';
+    const values = [usernames, party_ids, ctx.start, ctx.end, ids];
+    const ownerClause = owner_clause(ctx, values, 'o');
+    const r = await db.pool.query({
+        text: `SELECT l.product AS product, COALESCE(SUM(l.quantity), 0) AS qty
+               FROM sale_order o
+               JOIN sale_order_line l ON l.order_id = o.id
+               WHERE (o.created_by = ANY($1::text[]) OR o.support = ANY($2::int[]))
                  AND o.payment_status = 80
                  AND o.status <> 90
                  AND o.created_at >= $3 AND o.created_at <= $4
@@ -132,11 +193,13 @@ async function COMBO_KEY(db, ctx) {
  */
 async function REVENUE_COLLECTED(db, ctx) {
     const cfg = (ctx.assignment && ctx.assignment.meta && ctx.assignment.meta.revenue_lines) || [];
-    if ((!ctx.username && !ctx.party_id) || !cfg.length) {
+    const { usernames, party_ids } = sale_arrays(ctx);
+    if ((!usernames.length && !party_ids.length) || !cfg.length) {
         return { value: 0, revenue: 0, lines: [] };
     }
     // thu_* = tiền THỰC THU kế toán (mẫu số tính %); dt_* = doanh số SAU chiết khấu (gồm VAT).
-    const values = [ctx.username, ctx.party_id, ctx.start, ctx.end];
+    // GSBH: usernames/party_ids gồm cả đội → cộng doanh số toàn đội (Cách B).
+    const values = [usernames, party_ids, ctx.start, ctx.end];
     const ownerClause = owner_clause(ctx, values, 'v');
     const r = await db.pool.query({
         text: `SELECT COALESCE(SUM(v.thu_combo),0) AS thu_combo,
@@ -149,7 +212,7 @@ async function REVENUE_COLLECTED(db, ctx) {
                       COALESCE(SUM(v.dt_khac),0) AS dt_khac
                FROM vw_bt_collection_detail v
                JOIN sale_order so ON so.id = v.sale_order_id
-               WHERE (so.created_by = $1 OR so.support = $2)
+               WHERE (so.created_by = ANY($1::text[]) OR so.support = ANY($2::int[]))
                  AND v.effective_date >= $3 AND v.effective_date <= $4${ownerClause}`,
         values,
     });
@@ -244,22 +307,23 @@ const REFERENCE_META = {
 
 async function CUST_NEW_QUALIFIED(db, ctx) {
     const meta = REFERENCE_META.CUST_NEW_QUALIFIED;
-    if (!ctx.username && !ctx.party_id) {
+    const { usernames, party_ids, salemanIds } = sale_arrays(ctx);
+    if (!usernames.length && !party_ids.length) {
         return Object.assign({ value: 0 }, meta);
     }
-    const values = [ctx.salemanId, ctx.start, ctx.end, ctx.party_id, ctx.username];
+    const values = [salemanIds, ctx.start, ctx.end, party_ids, usernames];
     const ownerClause = owner_clause(ctx, values, 'o');
     const r = await db.pool.query({
         text: `SELECT COUNT(DISTINCT c.id) AS c
                FROM wh_customer c
-               WHERE c.created_by_saleman = $1
+               WHERE c.created_by_saleman = ANY($1::int[])
                  AND c.created_at >= $2 AND c.created_at <= $3
                  AND EXISTS (
                    SELECT 1 FROM sale_order o
                    JOIN sale_order_line l ON l.order_id = o.id
                    JOIN product p ON p.id = l.product
                    WHERE o.customer = c.id
-                     AND (o.support = $4 OR o.created_by = $5)
+                     AND (o.support = ANY($4::int[]) OR o.created_by = ANY($5::text[]))
                      AND o.payment_status = 80
                      AND o.status <> 90
                      AND p.is_combo = true${ownerClause}
@@ -281,21 +345,78 @@ function period_range(period) {
 }
 
 /**
+ * Đội của GSBH (Cách B) = NVKD cùng CHỦ HÀNG.
+ * - owner có giá trị → đội = NVKD của chủ hàng đó.
+ * - owner trống → đội = NVKD của CÁC chủ hàng mà GSBH thuộc về (wh_storer_user của GSBH).
+ * Trả [{ id, username, party_id }] (KHÔNG gồm GSBH; loại người có role tường minh GDKD/GSBH).
+ */
+async function team_accounts(db, { gsbh, owner }) {
+    const StorerUser = db.getModel('wh.storer.user');
+    let storerIds;
+    if (owner != null) {
+        storerIds = [Number(owner)];
+    } else {
+        const mine = await StorerUser.search([['party', '=', gsbh.party_id]], { fields: ['storer'] });
+        storerIds = [...new Set(mine.map((s) => s.storer).filter((v) => v != null))];
+    }
+    if (!storerIds.length) {
+        return [];
+    }
+    const members = await StorerUser.search([['storer', 'IN', storerIds]], { fields: ['party'] });
+    const partyIds = [...new Set(members.map((m) => m.party).filter((v) => v != null))];
+    if (!partyIds.length) {
+        return [];
+    }
+    const accounts = await db.getModel('user').search([['party_id', 'IN', partyIds]], { fields: ['id', 'username', 'party_id'] });
+    const explicit = await roles.explicit_map(db, accounts.map((a) => a.id));
+    return accounts.filter((a) => a.id !== gsbh.id && explicit[a.id] !== 'GDKD' && explicit[a.id] !== 'GSBH');
+}
+
+/**
+ * Dựng tập tài khoản gắn đơn cho 1 assignment: cá nhân, HOẶC cả đội nếu role = GSBH (Cách B).
+ * Trả null nếu không tìm thấy account. ctx kèm usernames/party_ids/salemanIds (mảng) + owner.
+ */
+async function build_sale_context(db, { definition, assignment, salemanId }) {
+    const acc = await db.getModel('user').first([['id', '=', salemanId]], { fields: ['id', 'username', 'party_id'] });
+    if (!acc) {
+        return null;
+    }
+    const owner = assignment && assignment.owner != null ? assignment.owner : null;
+    const explicit = await roles.explicit_map(db, [salemanId]);
+    const role = explicit[salemanId] || roles.derive([{ definition }]);
+    let accounts = [acc];
+    if (role === 'GSBH') {
+        const team = await team_accounts(db, { gsbh: acc, owner });
+        accounts = accounts.concat(team);
+    }
+    return {
+        acc,
+        role,
+        owner,
+        usernames: accounts.map((a) => a.username).filter((v) => v != null),
+        party_ids: accounts.map((a) => a.party_id).filter((v) => v != null),
+        salemanIds: accounts.map((a) => a.id).filter((v) => v != null),
+    };
+}
+
+/**
  * Tính thực đạt tự động cho 1 assignment. Trả null nếu loại KPI chưa có hàm tự động.
+ * GSBH (role) → cuộn trên tập đơn {GSBH + đội NVKD cùng chủ hàng} (Cách B).
  */
 async function compute(db, { definition, assignment, salemanId, start, end }) {
     if (!definition || !definition.code || !METRICS[definition.code]) {
         return null;
     }
-    const acc = await db.getModel('user').first([['id', '=', salemanId]], { fields: ['id', 'username', 'party_id'] });
-    if (!acc) {
+    const sc = await build_sale_context(db, { definition, assignment, salemanId });
+    if (!sc) {
         return 0;
     }
     return METRICS[definition.code](db, {
         salemanId,
-        username: acc.username,
-        party_id: acc.party_id,
-        owner: assignment && assignment.owner != null ? assignment.owner : null,
+        usernames: sc.usernames,
+        party_ids: sc.party_ids,
+        salemanIds: sc.salemanIds,
+        owner: sc.owner,
         assignment,
         start,
         end,
@@ -310,15 +431,16 @@ async function reference(db, { definition, assignment, salemanId, start, end }) 
     if (!definition || !definition.code || !REFERENCES[definition.code]) {
         return null;
     }
-    const acc = await db.getModel('user').first([['id', '=', salemanId]], { fields: ['id', 'username', 'party_id'] });
-    if (!acc) {
+    const sc = await build_sale_context(db, { definition, assignment, salemanId });
+    if (!sc) {
         return { value: 0, label: '' };
     }
     return REFERENCES[definition.code](db, {
         salemanId,
-        username: acc.username,
-        party_id: acc.party_id,
-        owner: assignment && assignment.owner != null ? assignment.owner : null,
+        usernames: sc.usernames,
+        party_ids: sc.party_ids,
+        salemanIds: sc.salemanIds,
+        owner: sc.owner,
         assignment,
         start,
         end,
