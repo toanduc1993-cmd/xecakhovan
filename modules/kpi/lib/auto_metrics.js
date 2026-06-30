@@ -21,6 +21,20 @@ const moment = require('moment');
 const REVENUE_LABELS = { combo: 'Combo', bac_thang: 'Bậc thang', oem: 'G20', khac: 'Phân phối' };
 
 /**
+ * Mệnh đề lọc chủ hàng cho metric. Nếu bản gán gắn chủ hàng cụ thể (ctx.owner) → đẩy
+ * tham số vào `values` (giữ truy vấn tham số hoá) và trả ` AND <alias>.owner = $N`.
+ * Không gắn chủ hàng (NULL = "Tất cả chủ hàng") → trả '' (giữ hành vi gộp như cũ).
+ */
+function owner_clause(ctx, values, alias) {
+    const owner = ctx && ctx.owner != null ? Number(ctx.owner) : null;
+    if (!owner) {
+        return '';
+    }
+    values.push(owner);
+    return ` AND ${alias}.owner = $${values.length}`;
+}
+
+/**
  * KPI #1 — Số lượng khách hàng mua lại.
  * KH đã là thành viên (có đơn ĐÃ THANH TOÁN trước kỳ, toàn hệ thống, không huỷ) VÀ trong kỳ
  * có ≥1 đơn của NVKD (created_by hoặc support), đã thanh toán (payment_status=80), không huỷ.
@@ -29,13 +43,17 @@ async function CUST_REPEAT(db, ctx) {
     if (!ctx.username && !ctx.party_id) {
         return 0;
     }
+    // Lọc chủ hàng (nếu bản gán gắn chủ hàng cụ thể): chỉ tính đơn TRONG KỲ của chủ hàng đó.
+    // Tư cách "thành viên" (đơn trước kỳ) giữ phạm vi toàn hệ thống — là thành viên hệ thống.
+    const values = [ctx.username, ctx.party_id, ctx.start, ctx.end];
+    const ownerClause = owner_clause(ctx, values, 'o');
     const r = await db.pool.query({
         text: `SELECT COUNT(DISTINCT o.customer) AS c
                FROM sale_order o
                WHERE (o.created_by = $1 OR o.support = $2)
                  AND o.payment_status = 80
                  AND o.status <> 90
-                 AND o.created_at >= $3 AND o.created_at <= $4
+                 AND o.created_at >= $3 AND o.created_at <= $4${ownerClause}
                  AND EXISTS (
                    SELECT 1 FROM sale_order p
                    WHERE p.customer = o.customer
@@ -43,33 +61,66 @@ async function CUST_REPEAT(db, ctx) {
                      AND p.payment_status = 80
                      AND p.created_at < $3
                  )`,
-        values: [ctx.username, ctx.party_id, ctx.start, ctx.end],
+        values,
     });
     return parseInt(r.rows[0] && r.rows[0].c, 10) || 0;
 }
 
 /**
  * KPI #2 — Số lượng Combo trọng điểm. Cấu hình combo ở assignment.meta.combos =
- * [{ product, qty }]. Tổng SL các combo đã chọn bán ra trong kỳ (đơn đã thanh toán).
+ * [{ product, qty }] + meta.combo_mode ('per_combo' | 'total').
+ * Trả { value, lines } — value = tổng SL các combo bán ra trong kỳ (đơn đã thanh toán);
+ * lines = breakdown TỪNG combo { key, label(tên combo), target, actual, pct }.
+ * - per_combo: target từng combo = qty cấu hình → pct từng combo.
+ * - total: chỉ tiêu là TỔNG (meta.combo_total) → từng combo target=null (chỉ xem thực đạt).
  */
 async function COMBO_KEY(db, ctx) {
-    const combos = (ctx.assignment && ctx.assignment.meta && ctx.assignment.meta.combos) || [];
+    const meta = (ctx.assignment && ctx.assignment.meta) || {};
+    const combos = Array.isArray(meta.combos) ? meta.combos : [];
     const ids = combos.map((c) => Number(c.product)).filter(Boolean);
     if ((!ctx.username && !ctx.party_id) || !ids.length) {
-        return 0;
+        return { value: 0, lines: [] };
     }
+    const perCombo = meta.combo_mode !== 'total';
+    const values = [ctx.username, ctx.party_id, ctx.start, ctx.end, ids];
+    const ownerClause = owner_clause(ctx, values, 'o');
     const r = await db.pool.query({
-        text: `SELECT COALESCE(SUM(l.quantity), 0) AS c
+        text: `SELECT l.product AS product, COALESCE(SUM(l.quantity), 0) AS qty
                FROM sale_order o
                JOIN sale_order_line l ON l.order_id = o.id
                WHERE (o.created_by = $1 OR o.support = $2)
                  AND o.payment_status = 80
                  AND o.status <> 90
                  AND o.created_at >= $3 AND o.created_at <= $4
-                 AND l.product = ANY($5::int[])`,
-        values: [ctx.username, ctx.party_id, ctx.start, ctx.end, ids],
+                 AND l.product = ANY($5::int[])${ownerClause}
+               GROUP BY l.product`,
+        values,
     });
-    return Number(r.rows[0] && r.rows[0].c) || 0;
+    const soldByProduct = {};
+    for (const row of r.rows) {
+        soldByProduct[Number(row.product)] = Number(row.qty) || 0;
+    }
+    // Tên combo để liệt kê cụ thể.
+    const prods = await db.getModel('product').search([['id', 'IN', ids]], { fields: ['id', 'code', 'name'] });
+    const nameById = {};
+    for (const p of prods) {
+        nameById[p.id] = p.code ? `${p.code} — ${p.name}` : p.name;
+    }
+    let value = 0;
+    const lines = combos.map((c) => {
+        const pid = Number(c.product);
+        const actual = soldByProduct[pid] || 0;
+        value += actual;
+        const target = perCombo ? (Number(c.qty) || 0) : null;
+        return {
+            key: `combo:${pid}`,
+            label: nameById[pid] || `Combo #${pid}`,
+            target,
+            actual,
+            pct: target && target > 0 ? Math.round((actual / target) * 1000) / 10 : null,
+        };
+    });
+    return { value, lines };
 }
 
 /**
@@ -82,34 +133,45 @@ async function COMBO_KEY(db, ctx) {
 async function REVENUE_COLLECTED(db, ctx) {
     const cfg = (ctx.assignment && ctx.assignment.meta && ctx.assignment.meta.revenue_lines) || [];
     if ((!ctx.username && !ctx.party_id) || !cfg.length) {
-        return { value: 0, lines: [] };
+        return { value: 0, revenue: 0, lines: [] };
     }
+    // thu_* = tiền THỰC THU kế toán (mẫu số tính %); dt_* = doanh số SAU chiết khấu (gồm VAT).
+    const values = [ctx.username, ctx.party_id, ctx.start, ctx.end];
+    const ownerClause = owner_clause(ctx, values, 'v');
     const r = await db.pool.query({
-        text: `SELECT COALESCE(SUM(v.thu_combo),0) AS combo,
-                      COALESCE(SUM(v.thu_bac_thang),0) AS bac_thang,
-                      COALESCE(SUM(v.thu_oem),0) AS oem,
-                      COALESCE(SUM(v.thu_khac),0) AS khac
+        text: `SELECT COALESCE(SUM(v.thu_combo),0) AS thu_combo,
+                      COALESCE(SUM(v.thu_bac_thang),0) AS thu_bac_thang,
+                      COALESCE(SUM(v.thu_oem),0) AS thu_oem,
+                      COALESCE(SUM(v.thu_khac),0) AS thu_khac,
+                      COALESCE(SUM(v.dt_combo),0) AS dt_combo,
+                      COALESCE(SUM(v.dt_bac_thang),0) AS dt_bac_thang,
+                      COALESCE(SUM(v.dt_oem),0) AS dt_oem,
+                      COALESCE(SUM(v.dt_khac),0) AS dt_khac
                FROM vw_bt_collection_detail v
                JOIN sale_order so ON so.id = v.sale_order_id
                WHERE (so.created_by = $1 OR so.support = $2)
-                 AND v.effective_date >= $3 AND v.effective_date <= $4`,
-        values: [ctx.username, ctx.party_id, ctx.start, ctx.end],
+                 AND v.effective_date >= $3 AND v.effective_date <= $4${ownerClause}`,
+        values,
     });
     const row = r.rows[0] || {};
     let value = 0;
+    let revenue = 0;
     const lines = cfg.map((c) => {
-        const actual = Number(row[c.key]) || 0;
+        const actual = Number(row[`thu_${c.key}`]) || 0;
+        const rev = Number(row[`dt_${c.key}`]) || 0;
         const target = Number(c.target) || 0;
         value += actual;
+        revenue += rev;
         return {
             key: c.key,
             label: REVENUE_LABELS[c.key] || c.key,
             target,
-            actual,
+            actual, // thực thu kế toán
+            revenue: rev, // doanh số sau chiết khấu (gồm VAT)
             pct: target > 0 ? Math.round((actual / target) * 1000) / 10 : 0,
         };
     });
-    return { value, lines };
+    return { value, revenue, lines };
 }
 
 /**
@@ -122,32 +184,36 @@ async function REVENUE_COLLECTED(db, ctx) {
 async function CHANNEL_REVENUE(db, ctx) {
     const cfg = ctx.assignment && ctx.assignment.meta && ctx.assignment.meta.channel;
     if (!cfg || !cfg.target_id) {
-        return { value: 0, lines: [] };
+        return { value: 0, revenue: 0, lines: [] };
     }
     const ct = (await db.getModel('kpi.channel.target').search([['id', '=', cfg.target_id]], { fields: ['id', 'owner', 'amount'] }))[0];
     if (!ct || !ct.owner) {
-        return { value: 0, lines: [] };
+        return { value: 0, revenue: 0, lines: [] };
     }
     const total = Number(ct.amount) || 0;
     const rOem = Number(cfg.ratio && cfg.ratio.oem) || 0;
     const rKhac = Number(cfg.ratio && cfg.ratio.khac) || 0;
+    // thu_* = thực thu kế toán (mẫu số %); dt_* = doanh số sau chiết khấu (gồm VAT).
     const r = await db.pool.query({
-        text: `SELECT COALESCE(SUM(thu_oem),0) AS oem, COALESCE(SUM(thu_khac),0) AS khac
+        text: `SELECT COALESCE(SUM(thu_oem),0) AS thu_oem, COALESCE(SUM(thu_khac),0) AS thu_khac,
+                      COALESCE(SUM(dt_oem),0) AS dt_oem, COALESCE(SUM(dt_khac),0) AS dt_khac
                FROM vw_bt_collection_detail
                WHERE owner = $1 AND effective_date >= $2 AND effective_date <= $3`,
         values: [ct.owner, ctx.start, ctx.end],
     });
     const row = r.rows[0] || {};
-    const actOem = Number(row.oem) || 0;
-    const actKhac = Number(row.khac) || 0;
+    const actOem = Number(row.thu_oem) || 0;
+    const actKhac = Number(row.thu_khac) || 0;
+    const revOem = Number(row.dt_oem) || 0;
+    const revKhac = Number(row.dt_khac) || 0;
     const tgtOem = (total * rOem) / 100;
     const tgtKhac = (total * rKhac) / 100;
     const pct = (a, t) => (t > 0 ? Math.round((a / t) * 1000) / 10 : 0);
     const lines = [
-        { key: 'oem', label: 'Hàng G20', target: tgtOem, actual: actOem, pct: pct(actOem, tgtOem) },
-        { key: 'khac', label: 'Hàng Phân phối', target: tgtKhac, actual: actKhac, pct: pct(actKhac, tgtKhac) },
+        { key: 'oem', label: 'Hàng G20', target: tgtOem, actual: actOem, revenue: revOem, pct: pct(actOem, tgtOem) },
+        { key: 'khac', label: 'Hàng Phân phối', target: tgtKhac, actual: actKhac, revenue: revKhac, pct: pct(actKhac, tgtKhac) },
     ];
-    return { value: actOem + actKhac, lines };
+    return { value: actOem + actKhac, revenue: revOem + revKhac, lines };
 }
 
 const METRICS = {
@@ -181,6 +247,8 @@ async function CUST_NEW_QUALIFIED(db, ctx) {
     if (!ctx.username && !ctx.party_id) {
         return Object.assign({ value: 0 }, meta);
     }
+    const values = [ctx.salemanId, ctx.start, ctx.end, ctx.party_id, ctx.username];
+    const ownerClause = owner_clause(ctx, values, 'o');
     const r = await db.pool.query({
         text: `SELECT COUNT(DISTINCT c.id) AS c
                FROM wh_customer c
@@ -194,9 +262,9 @@ async function CUST_NEW_QUALIFIED(db, ctx) {
                      AND (o.support = $4 OR o.created_by = $5)
                      AND o.payment_status = 80
                      AND o.status <> 90
-                     AND p.is_combo = true
+                     AND p.is_combo = true${ownerClause}
                  )`,
-        values: [ctx.salemanId, ctx.start, ctx.end, ctx.party_id, ctx.username],
+        values,
     });
     return Object.assign({ value: Number(r.rows[0] && r.rows[0].c) || 0 }, meta);
 }
@@ -227,6 +295,7 @@ async function compute(db, { definition, assignment, salemanId, start, end }) {
         salemanId,
         username: acc.username,
         party_id: acc.party_id,
+        owner: assignment && assignment.owner != null ? assignment.owner : null,
         assignment,
         start,
         end,
@@ -249,6 +318,7 @@ async function reference(db, { definition, assignment, salemanId, start, end }) 
         salemanId,
         username: acc.username,
         party_id: acc.party_id,
+        owner: assignment && assignment.owner != null ? assignment.owner : null,
         assignment,
         start,
         end,

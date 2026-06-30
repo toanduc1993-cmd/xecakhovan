@@ -5,8 +5,23 @@
  *
  * Đã bỏ: summarize/điểm tổng/xếp hạng theo điểm, điều kiện, thang xếp loại.
  */
+const moment = require('moment');
 const kpi_eval = require('./kpi_eval');
 const auto_metrics = require('./auto_metrics');
+
+/**
+ * Khoảng ngày xem báo cáo. Mặc định = trọn tháng của `period`. Nếu truyền from/to hợp lệ
+ * (YYYY-MM-DD) → dùng khoảng đó (from 00:00:00 → to 23:59:59). Chỉ tiêu (target) vẫn giữ
+ * theo THÁNG; from/to chỉ thu hẹp cửa sổ tính THỰC ĐẠT (% = thực-đạt-trong-khoảng / target-tháng).
+ */
+function range_of(period, from, to) {
+    const month = auto_metrics.period_range(period);
+    const start = from && moment(from, 'YYYY-MM-DD', true).isValid()
+        ? moment(from, 'YYYY-MM-DD').startOf('day').toDate() : month.start;
+    const end = to && moment(to, 'YYYY-MM-DD', true).isValid()
+        ? moment(to, 'YYYY-MM-DD').endOf('day').toDate() : month.end;
+    return { start, end };
+}
 
 /**
  * Tải assignment của kỳ (kèm actual + tên hiển thị từ kpi.assignment.read),
@@ -50,15 +65,20 @@ function unitOf(a) {
  * Mỗi dòng: saleman, saleman_name, kpi, kpi_name, unit, target, actual_value, pct,
  * missing, source.
  */
-async function by_saleman(db, { period }) {
+async function by_saleman(db, { period, from, to, owner }) {
     const assignments = await collect(db, { period });
-    const { start, end } = auto_metrics.period_range(period);
+    const { start, end } = range_of(period, from, to);
+    // Lọc theo chủ hàng đã gán: chọn 1 chủ hàng → chỉ các bản gán cho chủ hàng đó.
+    // Bản gán "Tất cả chủ hàng" (owner NULL) chỉ hiện ở chế độ Tất cả (owner rỗng).
+    const ownerFilter = owner != null && owner !== '' ? Number(owner) : null;
+    const picked = ownerFilter ? assignments.filter((a) => Number(a.owner) === ownerFilter) : assignments;
     const rows = [];
-    for (const a of assignments) {
+    for (const a of picked) {
         let actualValue = a.actual && a.actual.value != null ? a.actual.value : null;
         let pct = a.result.missing ? null : a.result.pct;
-        // Breakdown theo loại hàng (KPI Doanh số/kênh auto) — null nếu KPI thường.
+        // Breakdown (combo từng cái / loại hàng) + doanh số sau CK — null nếu KPI thường.
         let lines = (a.actual && a.actual.meta && a.actual.meta.lines) || null;
+        let revenue = (a.actual && a.actual.meta && a.actual.meta.revenue != null) ? a.actual.meta.revenue : null;
         let live = false;
         // KPI nguồn 'auto' CHƯA có số chốt → tính LIVE để theo dõi tiến độ ngay (KHÔNG ghi DB).
         // Lỗi nguồn (thiếu view/bảng) → giữ "chưa có số liệu", không chặn các dòng khác.
@@ -71,7 +91,10 @@ async function by_saleman(db, { period }) {
                     const v = (val && typeof val === 'object') ? val.value : val;
                     actualValue = v;
                     live = true;
-                    if (val && typeof val === 'object') lines = val.lines;
+                    if (val && typeof val === 'object') {
+                        lines = val.lines;
+                        if (val.revenue != null) revenue = val.revenue;
+                    }
                     const tgt = Number(a.target) || 0;
                     pct = tgt > 0 ? Math.round((Number(v) / tgt) * 1000) / 10 : null;
                 }
@@ -80,11 +103,14 @@ async function by_saleman(db, { period }) {
         rows.push({
             saleman: a.saleman,
             saleman_name: a.saleman_name,
+            owner: a.owner != null ? a.owner : null,
+            owner_name: a.owner_name || null,
             kpi: a.kpi,
             kpi_name: a.kpi_name,
             unit: unitOf(a),
             target: a.target,
-            actual_value: actualValue,
+            actual_value: actualValue, // thực thu kế toán (mẫu số tính %)
+            revenue, // doanh số sau chiết khấu (gồm VAT) — null nếu KPI không phải doanh số
             pct,
             missing: actualValue == null,
             source: sourceOf(a),
@@ -95,7 +121,7 @@ async function by_saleman(db, { period }) {
     rows.sort((x, y) =>
         String(x.saleman_name || '').localeCompare(String(y.saleman_name || ''), 'vi')
         || String(x.kpi_name || '').localeCompare(String(y.kpi_name || ''), 'vi'));
-    return { period, rows };
+    return { period, from: from || null, to: to || null, rows };
 }
 
 /**
@@ -138,6 +164,8 @@ async function grid(db, { period, saleman }) {
             assignment: a.id,
             saleman: a.saleman,
             saleman_name: a.saleman_name,
+            owner: a.owner != null ? a.owner : null,
+            owner_name: a.owner_name || null,
             kpi_name: a.kpi_name,
             unit: unitOf(a),
             target: a.target,
@@ -238,7 +266,11 @@ async function compute_period(db, { period, saleman, user }) {
         const args = { assignment: a.id, value: undefined, source_type: 'auto', computed_at: new Date() };
         if (val && typeof val === 'object') {
             args.value = val.value;
+            // Lưu kèm breakdown + doanh số sau chiết khấu (nếu KPI doanh số) để hiển thị lại.
             args.meta = { lines: val.lines };
+            if (val.revenue != null) {
+                args.meta.revenue = val.revenue;
+            }
         } else {
             args.value = val;
         }

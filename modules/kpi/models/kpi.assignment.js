@@ -23,6 +23,9 @@ class KpiAssignment extends Model {
             kpi: { datatype: DATATYPES.INTEGER, required, label: 'Loại KPI', relationship: { model: 'kpi.definition' } },
             period: { datatype: DATATYPES.SHORT_STRING, required, label: 'Kỳ' },
             target: { datatype: DATATYPES.MONEY_VND, required, label: 'Chỉ tiêu' },
+            // Chủ hàng gán cho bản KPI này. NULL = "Tất cả chủ hàng" (không phân biệt).
+            // Thực đạt sẽ lọc theo chủ hàng này (sale_order.owner / collection.owner).
+            owner: { datatype: DATATYPES.INTEGER, label: 'Chủ hàng', relationship: { model: 'wh.storer' } },
             source: { datatype: DATATYPES.SHORT_STRING, label: 'Nguồn thực đạt' },
             note: { datatype: DATATYPES.STRING_LONG, label: 'Ghi chú' },
             meta: { datatype: DATATYPES.JSONB, label: 'Meta' },
@@ -41,6 +44,10 @@ class KpiAssignment extends Model {
      * definition.source của loại KPI (hoặc 'manual'); validate ∈ {manual, auto}.
      */
     async write(args, opts) {
+        // Chủ hàng rỗng (chuỗi rỗng / 0) → NULL = "Tất cả chủ hàng" (không phân biệt).
+        if (args.owner === '' || args.owner === 0 || args.owner === '0') {
+            args.owner = null;
+        }
         if (!args.source) {
             let def_source = null;
             if (args.kpi) {
@@ -109,7 +116,18 @@ class KpiAssignment extends Model {
             fields: ['*', 'saleman.name', 'kpi.name', 'kpi.unit'],
         }));
         const Actual = this.db.getModel('kpi.actual');
+        // Tên chủ hàng: owner nullable → load riêng (tránh phụ thuộc kiểu JOIN của includes,
+        // INNER JOIN sẽ làm rớt dòng owner NULL = "Tất cả chủ hàng").
+        const ownerIds = [...new Set(records.map((r) => r.owner).filter((v) => v != null))];
+        const ownerMap = {};
+        if (ownerIds.length) {
+            const storers = await this.db.getModel('wh.storer').search([['id', 'IN', ownerIds]], { fields: ['id', 'name'] });
+            for (const s of storers) {
+                ownerMap[s.id] = s.name;
+            }
+        }
         for (const r of records) {
+            r.owner_name = r.owner != null ? (ownerMap[r.owner] || null) : null;
             r.actual = (await Actual.first([['assignment', '=', r.id]])) || null;
         }
         return records;

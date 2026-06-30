@@ -283,7 +283,7 @@ function render(Cell, layout) {
  * §6b — builder chính: query đúng dữ liệu màn ③ (kpi.assignment.read kèm tên hiển
  * thị) → Buffer xlsx. opts._cell: chỉ dùng cho test (tiêm fake aspose).
  */
-async function build_assignment_workbook(db, { period, saleman, _cell } = {}) {
+async function build_assignment_workbook(db, { period, saleman, owner, _cell } = {}) {
     if (!period) {
         const e = new Error('Thiếu kỳ (period) — chọn kỳ trước khi xuất Excel');
         e.status = 400;
@@ -305,6 +305,16 @@ async function build_assignment_workbook(db, { period, saleman, _cell } = {}) {
             throw e;
         }
         domains.push(['saleman', '=', sid]);
+    }
+    // Lọc theo chủ hàng (nếu màn Tổng hợp đang lọc) — mẫu giữ nguyên, chỉ thu hẹp dữ liệu.
+    if (owner !== undefined && owner !== null && owner !== '') {
+        const oid = Number(owner);
+        if (Number.isNaN(oid)) {
+            const e = new Error('Chủ hàng (owner) không hợp lệ');
+            e.status = 400;
+            throw e;
+        }
+        domains.push(['owner', '=', oid]);
     }
     const assignments = await db.getModel('kpi.assignment').read(domains);
     if (!assignments.length) {

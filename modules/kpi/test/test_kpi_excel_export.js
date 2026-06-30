@@ -262,6 +262,13 @@ describe('excel_export · build_assignment_workbook', () => {
         assert.ok(Buffer.isBuffer(buf));
         assert.deepEqual(captured.domains, [['period', '=', '2026-05'], ['saleman', '=', 2]]);
     });
+    it('lọc theo chủ hàng → truyền domain owner (mẫu giữ nguyên)', async () => {
+        const captured = {};
+        await build_assignment_workbook(fakeDb(fixture(), captured), {
+            period: '2026-05', owner: 7, _cell: makeFakeCell(),
+        });
+        assert.deepEqual(captured.domains, [['period', '=', '2026-05'], ['owner', '=', 7]]);
+    });
     it('lọc 1 NVKD → chỉ 1 dòng dữ liệu', async () => {
         const Cell = makeFakeCell();
         await build_assignment_workbook(fakeDb(fixture()), { period: '2026-05', saleman: 2, _cell: Cell });
