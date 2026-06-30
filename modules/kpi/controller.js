@@ -10,6 +10,7 @@ const results = require('./lib/results');
 const excel_export = require('./lib/excel_export');
 const channel_report = require('./lib/channel_report');
 const combined_report = require('./lib/combined_report');
+const results_report = require('./lib/results_report');
 
 const ctrl = {};
 
@@ -196,6 +197,31 @@ ctrl.combined_export = async function (req, res, next) {
         req.required(auth.VIEW);
         const buffer = await combined_report.build_workbook(req.db, { period: req.query.period });
         const filename = `chi-tieu-tong-hop-${req.query.period}-${moment().unix()}.xlsx`;
+        res.setHeader('Content-Type', 'application/vnd.ms-excel');
+        res.setHeader('Content-disposition', 'attachment;filename=' + filename);
+        res.end(buffer);
+    } catch (e) {
+        if (e.status) {
+            return res.status(e.status).json({ ok: false, message: e.message });
+        }
+        next(e);
+    }
+};
+
+/**
+ * Mẫu in KẾT QUẢ KPI (1 sheet): như mẫu tổng hợp + 2 cột Thực đạt/% mỗi chỉ tiêu.
+ * Thực đạt theo khoảng Từ/Đến ngày + chủ hàng đang lọc trên màn Kết quả.
+ */
+ctrl.results_combined_export = async function (req, res, next) {
+    try {
+        req.required(auth.VIEW);
+        const buffer = await results_report.build_workbook(req.db, {
+            period: req.query.period,
+            from: req.query.from,
+            to: req.query.to,
+            owner: req.query.owner,
+        });
+        const filename = `ket-qua-kpi-${req.query.period}-${moment().unix()}.xlsx`;
         res.setHeader('Content-Type', 'application/vnd.ms-excel');
         res.setHeader('Content-disposition', 'attachment;filename=' + filename);
         res.end(buffer);

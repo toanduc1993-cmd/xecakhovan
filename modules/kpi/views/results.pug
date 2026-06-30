@@ -16,7 +16,8 @@ block subheader
         option(value="") Tất cả chủ hàng
         option(v-for="s in storers", :value="s.id") {{s.name}}
       button.btn.btn-sm.btn-brand.mr-2(@click="load", :disabled="!period") Xem
-      a.btn.btn-sm.btn-label-success(:href="exportUrl") Xuất Excel
+      a.btn.btn-sm.btn-label-success.mr-2(:href="exportUrl") Xuất Excel
+      a.btn.btn-sm.btn-success(:href="reportUrl", title="Mẫu in kết quả: chỉ tiêu + thực đạt + % (giám đốc + NVKD)") Xuất bản kết quả
 block main
   .row
     .col-md-12
@@ -102,6 +103,13 @@ block script
       computed: {
         exportUrl: function(){
           var u = '#{url("kpi-results-export")}?period=' + (this.period || '');
+          if (this.from) u += '&from=' + this.from;
+          if (this.to) u += '&to=' + this.to;
+          if (this.owner) u += '&owner=' + this.owner;
+          return u;
+        },
+        reportUrl: function(){
+          var u = '#{url("kpi-results-combined-export")}?period=' + (this.period || '');
           if (this.from) u += '&from=' + this.from;
           if (this.to) u += '&to=' + this.to;
           if (this.owner) u += '&owner=' + this.owner;
