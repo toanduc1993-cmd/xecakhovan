@@ -117,48 +117,66 @@ describe('auto_metrics · COMBO_KEY', () => {
 });
 
 describe('auto_metrics · REVENUE_COLLECTED', () => {
+    // Thực thu (thu_*) từ collection; Doanh số sau CK (dt) từ vw_sale_gt_report (grp/dt).
+    function revDb(thuRow, gtRows, cap) {
+        return {
+            pool: {
+                query: async (q) => {
+                    if (cap) cap.push(q);
+                    return { rows: /vw_sale_gt_report/.test(q.text) ? (gtRows || []) : [thuRow || {}] };
+                },
+            },
+        };
+    }
     it('không cấu hình loại hàng → {value:0, revenue:0, lines:[]}', async () => {
         const cap = [];
-        const r = await METRICS.REVENUE_COLLECTED(queryDb([{}], cap), { username: 'nv1', party_id: 12, assignment: { meta: {} }, start: START, end: END });
+        const r = await METRICS.REVENUE_COLLECTED(revDb({}, [], cap), { username: 'nv1', party_id: 12, assignment: { meta: {} }, start: START, end: END });
         assert.deepEqual(r, { value: 0, revenue: 0, lines: [] });
         assert.equal(cap.length, 0);
     });
-    it('JOIN sale_order lọc created_by/support; map thực thu (value) + doanh số sau CK (revenue) + % từng loại', async () => {
+    it('thực thu (value) từ collection; doanh số sau CK (revenue) từ vw_sale_gt_report', async () => {
         const cap = [];
         const ctx = {
             username: 'nv1', party_id: 12,
             assignment: { meta: { revenue_lines: [{ key: 'combo', target: 2000 }, { key: 'oem', target: 100 }] } },
             start: START, end: END,
         };
-        const row = { thu_combo: 1000, thu_bac_thang: 500, thu_oem: 0, thu_khac: 200, dt_combo: 1200, dt_bac_thang: 600, dt_oem: 0, dt_khac: 250 };
-        const r = await METRICS.REVENUE_COLLECTED(queryDb([row], cap), ctx);
+        const thu = { thu_combo: 1000, thu_bac_thang: 500, thu_oem: 0, thu_khac: 200 };
+        const gt = [{ grp: 'combo', dt: 1200 }, { grp: 'oem', dt: 0 }, { grp: 'bac_thang', dt: 600 }];
+        const r = await METRICS.REVENUE_COLLECTED(revDb(thu, gt, cap), ctx);
         assert.equal(r.value, 1000); // thực thu: combo 1000 + oem 0
-        assert.equal(r.revenue, 1200); // doanh số sau CK: dt_combo 1200 + dt_oem 0
-        assert.deepEqual(cap[0].values, [['nv1'], [12], START, END]);
-        assert.match(cap[0].text, /JOIN sale_order so ON so\.id = v\.sale_order_id/);
-        assert.match(cap[0].text, /so\.created_by = ANY\(\$1::text\[\]\)/);
+        assert.equal(r.revenue, 1200); // doanh số sau CK (gt): combo 1200 + oem 0
+        // cap[0] = collection (thu), cap[1] = gt
+        assert.match(cap[0].text, /vw_bt_collection_detail/);
+        assert.match(cap[1].text, /vw_sale_gt_report/);
+        assert.match(cap[1].text, /product_combo/);
         assert.deepEqual(r.lines, [
             { key: 'combo', label: 'Combo', target: 2000, actual: 1000, revenue: 1200, pct: 50 },
             { key: 'oem', label: 'G20', target: 100, actual: 0, revenue: 0, pct: 0 },
         ]);
     });
-    it('lọc chủ hàng → thêm AND v.owner = $5 khi ctx.owner có giá trị', async () => {
+    it('loại trừ mã SP → gt query có NOT (product_code = ANY(...))', async () => {
         const cap = [];
         const ctx = {
-            username: 'nv1', party_id: 12, owner: 7,
+            usernames: ['nv1'], party_ids: [12], excludeCodes: ['SP001', 'SP002'],
             assignment: { meta: { revenue_lines: [{ key: 'combo', target: 100 }] } },
             start: START, end: END,
         };
-        await METRICS.REVENUE_COLLECTED(queryDb([{ thu_combo: 0, dt_combo: 0 }], cap), ctx);
-        assert.deepEqual(cap[0].values, [['nv1'], [12], START, END, 7]);
-        assert.match(cap[0].text, /AND v\.owner = \$5/);
+        await METRICS.REVENUE_COLLECTED(revDb({ thu_combo: 0 }, [], cap), ctx);
+        assert.match(cap[1].text, /NOT \(COALESCE\(g\.product_code/);
+        assert.ok(cap[1].values.some((v) => Array.isArray(v) && v.includes('SP001')));
     });
 });
 
 describe('auto_metrics · CHANNEL_REVENUE (tham chiếu chỉ tiêu kênh, cả kênh theo owner)', () => {
-    function channelDb(ct, rows, cap) {
+    function channelDb(ct, thuRow, gtRows, cap) {
         return {
-            pool: { query: async (q) => { if (cap) cap.push(q); return { rows: rows || [{}] }; } },
+            pool: {
+                query: async (q) => {
+                    if (cap) cap.push(q);
+                    return { rows: /vw_sale_gt_report/.test(q.text) ? (gtRows || []) : [thuRow || {}] };
+                },
+            },
             getModel: (name) => {
                 assert.equal(name, 'kpi.channel.target');
                 return { search: async () => (ct ? [ct] : []) };
@@ -173,22 +191,26 @@ describe('auto_metrics · CHANNEL_REVENUE (tham chiếu chỉ tiêu kênh, cả 
         const r = await METRICS.CHANNEL_REVENUE(channelDb(null), { assignment: { meta: { channel: { target_id: 5, ratio: { oem: 20, khac: 80 } } } }, start: START, end: END });
         assert.deepEqual(r, { value: 0, revenue: 0, lines: [] });
     });
-    it('target loại hàng = amount×tỉ lệ; value = thực thu oem+khac; revenue = doanh số sau CK; lọc theo owner', async () => {
+    it('target = amount×tỉ lệ; value = thực thu (collection); revenue = doanh số sau CK (gt); lọc owner', async () => {
         const cap = [];
         const ct = { id: 5, owner: 7, amount: 1000000000 };
+        const thu = { thu_oem: 150000000, thu_khac: 700000000 };
+        const gt = [{ grp: 'oem', dt: 160000000 }, { grp: 'khac', dt: 720000000 }];
         const r = await METRICS.CHANNEL_REVENUE(
-            channelDb(ct, [{ thu_oem: 150000000, thu_khac: 700000000, dt_oem: 160000000, dt_khac: 720000000 }], cap),
+            channelDb(ct, thu, gt, cap),
             { assignment: { meta: { channel: { target_id: 5, ratio: { oem: 20, khac: 80 } } } }, start: START, end: END }
         );
-        assert.equal(r.value, 850000000);
-        assert.equal(r.revenue, 880000000);
+        assert.equal(r.value, 850000000); // thực thu
+        assert.equal(r.revenue, 880000000); // doanh số sau CK (gt)
         assert.deepEqual(r.lines, [
             { key: 'oem', label: 'Hàng G20', target: 200000000, actual: 150000000, revenue: 160000000, pct: 75 },
             { key: 'khac', label: 'Hàng Phân phối', target: 800000000, actual: 700000000, revenue: 720000000, pct: 87.5 },
         ]);
+        // cap[0] = collection thu (owner), cap[1] = gt (byOwnerOnly)
+        assert.match(cap[0].text, /vw_bt_collection_detail/);
         assert.deepEqual(cap[0].values, [7, START, END]);
-        assert.match(cap[0].text, /WHERE owner = \$1/);
-        assert.doesNotMatch(cap[0].text, /support|created_by/);
+        assert.match(cap[1].text, /vw_sale_gt_report/);
+        assert.match(cap[1].text, /g\.owner = \$3/); // byOwnerOnly: owner = $3 (sau start,end)
     });
 });
 

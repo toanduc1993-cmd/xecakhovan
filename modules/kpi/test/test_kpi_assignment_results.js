@@ -80,15 +80,25 @@ describe('results.by_saleman · tính LIVE cho KPI auto chưa có số chốt', 
         assert.equal(r.rows[0].missing, false);
         assert.equal(r.rows[0].pct, 60);
     });
-    it('đã có actual chốt → giữ nguyên, KHÔNG live', async () => {
+    it('auto ĐÃ KHOÁ (hoặc ghi đè) → giữ số chốt, KHÔNG live', async () => {
         const d = db({
-            assignments: [{ id: 1, saleman: 7, saleman_name: 'A', kpi: 10, kpi_name: 'Combo', target: 10, source: 'auto', actual: { value: 8 } }],
+            assignments: [{ id: 1, saleman: 7, saleman_name: 'A', kpi: 10, kpi_name: 'Combo', target: 10, source: 'auto', actual: { value: 8, locked: true } }],
             defs: [{ id: 10, code: 'COMBO_KEY', source: 'auto' }],
             rows: [{ c: 6 }],
         });
         const r = await results.by_saleman(d, { period: '2026-06' });
         assert.equal(r.rows[0].actual_value, 8);
         assert.equal(r.rows[0].live, false);
+    });
+    it('REALTIME: auto đã chốt nhưng CHƯA khoá → vẫn tính live (không giữ số cũ)', async () => {
+        const d = db({
+            assignments: [{ id: 1, saleman: 7, saleman_name: 'A', kpi: 10, kpi_name: 'Combo', target: 10, source: 'auto', actual: { value: 8 }, meta: { combos: [{ product: 101, qty: 1 }] } }],
+            defs: [{ id: 10, code: 'COMBO_KEY', source: 'auto' }],
+            rows: [{ product: 101, qty: 6 }],
+        });
+        const r = await results.by_saleman(d, { period: '2026-06' });
+        assert.equal(r.rows[0].actual_value, 6); // live ghi đè số chốt 8
+        assert.equal(r.rows[0].live, true);
     });
     it('lọc chủ hàng → chỉ bản gán đúng owner; bản "Tất cả" (owner null) bị loại', async () => {
         const d = db({
