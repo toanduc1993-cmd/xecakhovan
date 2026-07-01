@@ -11,6 +11,19 @@ block subheader
 block main
   .row
     .col-md-12
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Cấu hình doanh số
+        .kt-portlet__body
+          .form-group(style="max-width:680px;margin-bottom:8px;")
+            label Mã SP loại trừ khỏi cột "Doanh số sau CK"
+            textarea.form-control(v-model="excludeCodes", rows="2", placeholder="Các mã SP — ngăn bởi dấu phẩy hoặc xuống dòng", readonly=!is_manager)
+            .kt-font-muted(style="font-size:11px;") Các mã này KHÔNG được tính vào Doanh số sau CK (áp cho mọi NVKD).
+          if is_manager
+            button.btn.btn-sm.btn-primary(@click="saveExclude", :disabled="excludeBusy") Lưu cấu hình
+  .row
+    .col-md-12
       .kt-portlet#table_main
         .kt-portlet__head
           .kt-portlet__head-label
@@ -126,6 +139,7 @@ block script
       el: '#vueapp',
       data: {
         busy: false,
+        excludeCodes: '', excludeBusy: false,
         options: {},
         domains: [],
         modelId: '#{modelId}',
@@ -166,6 +180,21 @@ block script
             toastr.success('Đã xoá'); vm._read();
           }, function(res){ toastr.error((res.body && res.body.message) || 'Không xoá được'); });
         },
+        loadExclude: function(){
+          var vm = this;
+          this.$http.post('#{url("kpi-exclude-codes-get")}', {}).then(function(res){
+            if (res.body.ok) vm.excludeCodes = (res.body.result && res.body.result.codes) || '';
+          });
+        },
+        saveExclude: function(){
+          if (this.excludeBusy) return;
+          var vm = this; this.excludeBusy = true;
+          this.$http.post('#{url("kpi-exclude-codes-set")}', { codes: this.excludeCodes }).then(function(res){
+            vm.excludeBusy = false;
+            if (res.body.ok) toastr.success(res.body.message); else toastr.error(res.body.message);
+          }, function(res){ vm.excludeBusy = false; toastr.error((res.body && res.body.message) || 'Lỗi lưu cấu hình'); });
+        },
         _read: function(){ this.$refs.datasource.read(); }
-      }
+      },
+      created: function(){ this.loadExclude(); }
     });

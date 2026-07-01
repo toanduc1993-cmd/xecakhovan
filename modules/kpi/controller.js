@@ -233,4 +233,34 @@ ctrl.results_combined_export = async function (req, res, next) {
     }
 };
 
+/**
+ * Cấu hình "Mã SP loại trừ khỏi Doanh số sau CK" — quản lý TRONG module KPI (quyền kpi).
+ * Vẫn lưu ở res.setting 'kpi.revenue.exclude_codes' (auto_metrics đọc nguyên), nhưng ĐỌC/GHI
+ * qua đây với quyền KPI (VIEW xem, MANAGE sửa) — không cần quyền System Settings.
+ */
+ctrl.exclude_codes_get = async function (req, res) {
+    try {
+        req.required(auth.VIEW);
+        const v = await req.db.getModel('res.setting').readStr('kpi.revenue.exclude_codes');
+        res.json({ ok: true, result: { codes: v || '' } });
+    } catch (e) {
+        res.json({ ok: false, message: e.message });
+    }
+};
+
+ctrl.exclude_codes_set = async function (req, res) {
+    try {
+        req.required(auth.MANAGE);
+        const codes = String(req.body.codes == null ? '' : req.body.codes);
+        await req.db.getModel('res.setting').write({
+            id: 'kpi.revenue.exclude_codes',
+            name: 'Mã SP loại trừ khỏi Doanh số sau CK',
+            category: 'kpi', module: 'kpi', datatype: 'string', _value: codes,
+        });
+        res.json({ ok: true, message: 'Đã lưu' });
+    } catch (e) {
+        res.json({ ok: false, message: e.message });
+    }
+};
+
 module.exports = ctrl;
