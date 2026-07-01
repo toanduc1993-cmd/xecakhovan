@@ -226,7 +226,7 @@ async function revenue_from_gt(db, ctx, { byOwnerOnly } = {}) {
                       WHEN EXISTS (SELECT 1 FROM product_combo pcx WHERE pcx.product = g.product) THEN 'combo'
                       WHEN cat.is_bac_thang THEN 'bac_thang'
                       ELSE 'other' END AS grp,
-                 COALESCE(SUM(g.value_discounted), 0) AS dt
+                 COALESCE(SUM(g.price_discounted * g.quantity * (1 + g.vat / 100)), 0) AS dt
                FROM vw_sale_gt_report g
                LEFT JOIN bt_product_category cat ON cat.id = g.product
                ${joinSO}
