@@ -67,25 +67,17 @@ block main
                         span.kt-font-info(v-if="r.live", title="Số tự tính theo thời điểm xem — chưa chốt qua 'Tính tự động'") ↻ tạm tính
                         span.kt-font-success(v-else-if="!r.missing") đủ số liệu
                         span.kt-font-warning(v-else) ⚠ chưa có số liệu
-                    //- Breakdown từng combo / loại hàng (NVKD cột tên đã gộp rowspan → bắt đầu từ cột Chủ hàng)
-                    tr(v-if="r.lines && r.lines.length", :key="gi + '-' + ri + '-d'")
-                      td(colspan="1")
-                      td(colspan="7", style="padding-top:0;")
-                        table.table.table-sm.mb-0(style="font-size:11px;background:#fbfbfb;")
-                          thead
-                            tr
-                              th(style="border-top:0;") {{comboLike(r) ? 'Combo' : 'Loại hàng'}}
-                              th.text-right(style="border-top:0;", v-if="hasRevenue(r)") Doanh số sau CK
-                              th.text-right(style="border-top:0;") Thực đạt
-                              th.text-right(style="border-top:0;") Chỉ tiêu
-                              th.text-right(style="border-top:0;") %
-                          tbody
-                            tr(v-for="ln in r.lines", :key="ln.key")
-                              td {{ln.label}}
-                              td.text-right(v-if="hasRevenue(r)") {{ln.revenue === null || ln.revenue === undefined ? '—' : fmt(ln.revenue)}}
-                              td.text-right {{fmt(ln.actual)}}
-                              td.text-right {{ln.target === null || ln.target === undefined ? '—' : fmt(ln.target)}}
-                              td.text-right(:class="ln.pct === null ? 'kt-font-muted' : (ln.pct >= 100 ? 'kt-font-success' : (ln.pct >= 80 ? 'kt-font-primary' : 'kt-font-danger'))") {{ln.pct === null || ln.pct === undefined ? '—' : fmt(ln.pct) + '%'}}
+                    //- Breakdown từng combo / loại hàng — mỗi dòng nằm CÙNG bảng chính (thẳng cột với dòng lớn).
+                    //- NVKD đã gộp rowspan → mỗi dòng con bắt đầu từ cột Chủ hàng, lấp đủ 8 cột.
+                    tr(v-for="ln in r.lines", :key="gi + '-' + ri + '-' + ln.key", style="background:#fbfbfb;")
+                      td
+                      td(style="padding-left:26px;font-size:11px;").kt-font-muted {{ln.label}}
+                      td.kt-font-muted(style="text-align:right;white-space:nowrap;font-size:11px;") {{ln.target === null || ln.target === undefined ? '—' : fmt(ln.target)}}
+                      td(style="text-align:right;white-space:nowrap;font-size:11px;") {{ln.revenue === null || ln.revenue === undefined ? '—' : fmt(ln.revenue)}}
+                      td(style="text-align:right;white-space:nowrap;font-size:11px;") {{fmt(ln.actual)}}
+                      td(style="font-size:11px;", :class="ln.pct === null ? 'kt-font-muted' : (ln.pct >= 100 ? 'kt-font-success' : (ln.pct >= 80 ? 'kt-font-primary' : 'kt-font-danger'))") {{ln.pct === null || ln.pct === undefined ? '—' : fmt(ln.pct) + '%'}}
+                      td
+                      td
                 tr(v-if="!rows.length && loaded")
                   td(colspan="9") Kỳ này chưa có KPI nào được gán{{owner ? ' cho chủ hàng đã chọn' : ''}}.
 block css
@@ -136,7 +128,7 @@ block script
           });
           groups.forEach(function(g){
             var span = 0;
-            g.rows.forEach(function(r){ span += 1 + ((r.lines && r.lines.length) ? 1 : 0); });
+            g.rows.forEach(function(r){ span += 1 + ((r.lines && r.lines.length) ? r.lines.length : 0); });
             g.rowspan = span;
           });
           return groups;
