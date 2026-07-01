@@ -1861,7 +1861,7 @@ class SaleOrder extends Model {
                 //trong phiếu công nợ sẽ có nhiều dòng cùng order_line_id nhưng product_code khác nhau.
                 //nếu làm chuẩn thì phải lấy inv_line.product -> product.code nhưng sẽ tốn thêm 1 query. 
                 // Do đó tạm thời lấy theo product_code trong phiếu công nợ.
-                if (!inv_line.product_code){
+                if (!line.product_code){
                     throw new Error('Không thể hủy yêu cầu: Dữ liệu không hợp lệ');
                 }
                 lia_line = await LiaLine.first([
