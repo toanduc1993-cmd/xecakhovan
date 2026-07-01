@@ -1856,7 +1856,20 @@ class SaleOrder extends Model {
                     ]);
                     order_line_id = order_line.id;
                 }
-                lia_line = await LiaLine.first([['liability', '=', lia.id], ['order_line_id', '=', order_line_id]], {_client});
+                //trường hợp đặc biệt với các sản phẩm combo và khi xuất kho chọn tách combo
+                //thì nhiều dòng trong phiếu xuất kho sẽ tương ứng với 1 dòng trong đơn hàng. Do đó cần tìm theo product_code
+                //trong phiếu công nợ sẽ có nhiều dòng cùng order_line_id nhưng product_code khác nhau.
+                //nếu làm chuẩn thì phải lấy inv_line.product -> product.code nhưng sẽ tốn thêm 1 query. 
+                // Do đó tạm thời lấy theo product_code trong phiếu công nợ.
+                if (!inv_line.product_code){
+                    throw new Error('Không thể hủy yêu cầu: Dữ liệu không hợp lệ');
+                }
+                lia_line = await LiaLine.first([
+                    ['liability', '=', lia.id], 
+                    ['order_line_id', '=', order_line_id],
+                    ['code', '=', line.product_code]
+                ], {_client});
+
                 if (lia_line){
                     liability_ids.add(lia_line.liability);
                     if (lia_line.quantity > line.quantity){
