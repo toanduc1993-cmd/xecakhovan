@@ -31,6 +31,7 @@ block main
                         th Tần suất
                         th Thứ trong tuần
                         th.text-right Thứ tự
+                        th.text-right
                     tbody
                       tr(v-for="item in data.items")
                         td(@click="edit(item)").cursor-pointer {{item.route}}
@@ -39,6 +40,8 @@ block main
                         td(@click="edit(item)").cursor-pointer {{item.freq}}
                         td(@click="edit(item)").cursor-pointer {{Array.isArray(item.weekdays) ? item.weekdays.join(', ') : ''}}
                         td(@click="edit(item)").cursor-pointer.text-right {{item.sequence}}
+                        td.text-right
+                          button.btn.btn-sm.btn-label-danger(type="button", @click.stop="removeLine(item)", title="Gỡ điểm bán này khỏi tuyến (điểm bán vẫn còn, tuyến vẫn còn)") Bỏ khỏi tuyến
     #form_modal.modal(data-backdrop='static', aria-hidden='false')
       .modal-dialog
         .modal-content
@@ -64,6 +67,38 @@ block main
           .modal-footer
             button.btn.btn-default(type='button', data-dismiss='modal') Đóng
             button.btn.btn-primary(type='button', @click="save") Lưu lại
+    #import_modal.modal(data-backdrop='static', aria-hidden='false')
+      .modal-dialog.modal-lg
+        .modal-content
+          .modal-header
+            h5.modal-title Xem trước nhập điểm bán vào tuyến
+            button.close(type='button', data-dismiss='modal', aria-hidden='true')
+          .modal-body
+            p.mb-3(v-if="imp.summary")
+              | Tổng #[b {{imp.summary.total}}] dòng ·
+              |  #[span.kt-font-success {{imp.summary.valid}} hợp lệ] ·
+              |  #[span.kt-font-danger {{imp.summary.invalid}} lỗi]
+            .table-responsive(style="max-height:50vh;overflow:auto;")
+              table.table.table-sm.table-bordered
+                thead.my-datatable__head
+                  tr
+                    th Dòng
+                    th Mã điểm bán
+                    th Tên
+                    th Tuyến
+                    th Trạng thái
+                tbody
+                  tr(v-for="r in imp.rows", :key="r.row")
+                    td {{r.row}}
+                    td {{r.code}}
+                    td {{r.name}}
+                    td {{r.target}}
+                    td
+                      span.kt-font-success(v-if="r.status === 'ok'") Hợp lệ
+                      span.kt-font-danger(v-else) {{r.message}}
+          .modal-footer
+            button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+            button.btn.btn-primary(type='button', @click="confirmImport", :disabled="imp.busy || !imp.summary || !imp.summary.valid") Nhập {{imp.summary ? imp.summary.valid : 0}} dòng hợp lệ
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
 block script
@@ -77,7 +112,8 @@ block script
       data: {
         busy: false, options: { includes: ['customer'], fields: ['*', 'customer.name', 'customer.code'] }, domains: [], routeFilter: '',
         modelId: '#{modelId}',
-        modal: { title: "", form: Object.assign({}, templateModel), weekdaysText: '' }
+        modal: { title: "", form: Object.assign({}, templateModel), weekdaysText: '' },
+        imp: { rows: [], summary: null, file: null, busy: false }
       },
       computed: {
         exportUrl: function(){ return '#{url("rt-line-export")}' + (this.routeFilter ? ('?route=' + this.routeFilter) : ''); }
@@ -89,6 +125,16 @@ block script
         },
         onRoute: function(){ this.domains = this.routeFilter ? [['route','=', this.routeFilter]] : []; this._read(); },
         remove: function(){ this.$refs.datasource.remove(); },
+        // Bỏ 1 điểm bán khỏi tuyến: xoá dòng rt_route_line (điểm bán + tuyến vẫn còn).
+        // Xoá chuẩn qua common-model-delete → model ghi tombstone → App tự gỡ điểm khi đồng bộ.
+        removeLine: function(item){
+          var vm = this;
+          var label = (item.customer_code || item.customer) + (item.customer_name ? ' — ' + item.customer_name : '');
+          if (!window.confirm('Bỏ điểm bán "' + label + '" khỏi tuyến này?\nĐiểm bán và tuyến vẫn giữ nguyên, chỉ gỡ điểm khỏi tuyến.')) return;
+          this.$http.post('#{url("common-model-delete")}', { model: this.modelId, ids: [item.id] }).then(function(){
+            toastr.success('Đã bỏ điểm bán khỏi tuyến'); vm._read();
+          }, function(res){ toastr.error((res.body && res.body.message) || 'Không bỏ được điểm bán khỏi tuyến'); });
+        },
         edit: function(item){
           var vm = this;
           this.$http.post('#{url("common-model-read")}', {model: this.modelId, id: item.id}).then(function(res){
@@ -112,15 +158,38 @@ block script
           this.modal.weekdaysText = '';
           $('#form_modal').modal('show');
         },
+        // Nhập Excel 2 bước (convention): chọn file → XEM TRƯỚC (dry_run, không ghi) → xác nhận nhập.
         doImport: function(e){
           var file = e.target.files[0]; if (!file) return;
-          if (!this.routeFilter) { toastr.error('Chọn tuyến đích trước khi nhập'); return; }
-          var vm = this; var fd = new FormData();
-          fd.append('file', file); fd.append('route', this.routeFilter);
+          var vm = this;
+          vm.imp = { rows: [], summary: null, file: file, busy: true };
+          var fd = new FormData();
+          fd.append('file', file);
+          if (this.routeFilter) fd.append('route', this.routeFilter);
+          fd.append('dry_run', '1');
           this.$http.post('#{url("rt-line-import")}', fd).then(function(res){
-            toastr.success(res.body.message); vm._read();
-          }, function(res){ toastr.error((res.body && res.body.message) || 'failed'); });
+            vm.imp.busy = false;
+            if (!res.body.ok) return toastr.error(res.body.message);
+            vm.imp.rows = (res.body.result && res.body.result.preview) || [];
+            vm.imp.summary = (res.body.result && res.body.result.summary) || null;
+            $('#import_modal').modal('show');
+          }, function(res){ vm.imp.busy = false; toastr.error((res.body && res.body.message) || 'Không đọc được file'); });
           e.target.value = '';
+        },
+        confirmImport: function(){
+          if (this.imp.busy || !this.imp.file) return;
+          var vm = this; vm.imp.busy = true;
+          var fd = new FormData();
+          fd.append('file', vm.imp.file);
+          if (this.routeFilter) fd.append('route', this.routeFilter);
+          this.$http.post('#{url("rt-line-import")}', fd).then(function(res){
+            vm.imp.busy = false;
+            if (!res.body.ok) return toastr.error(res.body.message);
+            toastr.success(res.body.message);
+            $('#import_modal').modal('hide');
+            vm.imp = { rows: [], summary: null, file: null, busy: false };
+            vm._read();
+          }, function(res){ vm.imp.busy = false; toastr.error((res.body && res.body.message) || 'Nhập thất bại'); });
         },
         _read: function(){ this.$refs.datasource.read(); }
       },

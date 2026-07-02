@@ -13,6 +13,7 @@ block main
         .kt-portlet__body.kt-portlet__body--fit
           .kt-section
             .kt-section__content.my-datatable.table-responsive
+              search-box(model=modelId, v-model="domains", :search-fields="search_fields", ref="searchbox")
               datasource(model=modelId, :domains="domains", ref="datasource", :options="options", :read-on-mount="true")
                 template(v-slot:default="data")
                   table.table.table-striped.table-hover
@@ -69,6 +70,7 @@ block script
       el: '#vueapp',
       data: {
         busy: false, options: { includes: ['saleman'], fields: ['*', 'saleman.name'] }, domains: [],
+        search_fields: ['saleman.name'],
         modelId: '#{modelId}',
         modal: { title: "", form: Object.assign({}, templateModel) }
       },
