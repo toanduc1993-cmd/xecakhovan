@@ -395,6 +395,19 @@ const REFERENCES = {
     CUST_NEW_QUALIFIED,
 };
 
+/**
+ * Đọc + parse mã SP loại trừ khỏi "Doanh số sau CK" MỘT LẦN (setting KPI chung).
+ * Dùng ở màn Kết quả để nạp trước, truyền xuống compute → tránh đọc res.setting lặp mỗi assignment.
+ * Thiếu/lỗi setting → [] (không loại trừ).
+ */
+async function read_exclude_codes(db) {
+    try {
+        return parse_exclude_codes(await db.getModel('res.setting').readStr('kpi.revenue.exclude_codes'));
+    } catch (e) {
+        return [];
+    }
+}
+
 /** period 'YYYY-MM' → { start, end } (đầu/cuối tháng). */
 function period_range(period) {
     const start = moment(period, 'YYYY-MM').startOf('month').toDate();
@@ -434,7 +447,7 @@ async function team_accounts(db, { gsbh, owner }) {
  * Dựng tập tài khoản gắn đơn cho 1 assignment: cá nhân, HOẶC cả đội nếu role = GSBH (Cách B).
  * Trả null nếu không tìm thấy account. ctx kèm usernames/party_ids/salemanIds (mảng) + owner.
  */
-async function build_sale_context(db, { definition, assignment, salemanId }) {
+async function build_sale_context(db, { definition, assignment, salemanId, excludeCodes: excludeCodesIn }) {
     const acc = await db.getModel('user').first([['id', '=', salemanId]], { fields: ['id', 'username', 'party_id'] });
     if (!acc) {
         return null;
@@ -448,10 +461,14 @@ async function build_sale_context(db, { definition, assignment, salemanId }) {
         accounts = accounts.concat(team);
     }
     // Mã SP loại trừ khỏi "Doanh số sau CK" (setting KPI chung). Lỗi/thiếu → [].
-    let excludeCodes = [];
-    try {
-        excludeCodes = parse_exclude_codes(await db.getModel('res.setting').readStr('kpi.revenue.exclude_codes'));
-    } catch (e) { /* setting chưa có → không loại trừ */ }
+    // Cho phép caller nạp sẵn 1 lần (tránh đọc res.setting lặp lại mỗi assignment ở màn Kết quả).
+    let excludeCodes = Array.isArray(excludeCodesIn) ? excludeCodesIn : null;
+    if (excludeCodes === null) {
+        excludeCodes = [];
+        try {
+            excludeCodes = parse_exclude_codes(await db.getModel('res.setting').readStr('kpi.revenue.exclude_codes'));
+        } catch (e) { /* setting chưa có → không loại trừ */ }
+    }
     return {
         acc,
         role,
@@ -467,11 +484,11 @@ async function build_sale_context(db, { definition, assignment, salemanId }) {
  * Tính thực đạt tự động cho 1 assignment. Trả null nếu loại KPI chưa có hàm tự động.
  * GSBH (role) → cuộn trên tập đơn {GSBH + đội NVKD cùng chủ hàng} (Cách B).
  */
-async function compute(db, { definition, assignment, salemanId, start, end }) {
+async function compute(db, { definition, assignment, salemanId, start, end, excludeCodes }) {
     if (!definition || !definition.code || !METRICS[definition.code]) {
         return null;
     }
-    const sc = await build_sale_context(db, { definition, assignment, salemanId });
+    const sc = await build_sale_context(db, { definition, assignment, salemanId, excludeCodes });
     if (!sc) {
         return 0;
     }
@@ -513,4 +530,4 @@ async function reference(db, { definition, assignment, salemanId, start, end }) 
     });
 }
 
-module.exports = { METRICS, compute, REFERENCES, REFERENCE_META, reference, period_range, REVENUE_LABELS };
+module.exports = { METRICS, compute, REFERENCES, REFERENCE_META, reference, period_range, read_exclude_codes, REVENUE_LABELS };
