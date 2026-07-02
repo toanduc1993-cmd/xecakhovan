@@ -97,9 +97,12 @@ describe('E-BE-4 · rt.visit.open — kiểm bán kính server-side', () => {
     function makeVisit({ customer = { address_lat: 21.0376, address_lng: 105.7825 }, existing = null, steps = [], settingRows = [] } = {}) {
         const stepStore = { rows: steps.slice() };
         const checkinStore = { rows: [] };
+        const addressStore = { writes: [] };
         const models = {
             'res.setting': { search: async () => settingRows }, // [] = default radius 100; truyền row để override
             'wh.customer': { search: async () => (customer ? [customer] : []) },
+            // Pha thu thập toạ độ: rt.visit.open ghi lat/lng mới vào res.address của điểm bán.
+            'res.address': { write: async (a) => { addressStore.writes.push(a); return a; } },
             'rt.visit.step': {
                 first: async (d) => stepStore.rows.find((s) => s.step === d.find((x) => x[0] === 'step')[2]) || null,
                 search: async () => stepStore.rows,
@@ -119,6 +122,7 @@ describe('E-BE-4 · rt.visit.open — kiểm bán kính server-side', () => {
         m.write = async (a) => { m._written.push(a); return Object.assign({ id: a.id || 501 }, a); };
         m._stepStore = stepStore;
         m._checkinStore = checkinStore;
+        m._addressStore = addressStore;
         return m;
     }
 
@@ -163,6 +167,35 @@ describe('E-BE-4 · rt.visit.open — kiểm bán kính server-side', () => {
         assert.equal(m._written.length, 1); // KHÔNG bị chặn "Ngoài bán kính"
         assert.equal(r.in_radius, true);
         assert.ok(r.distance_m > 100); // vẫn ghi lại khoảng cách thực
+    });
+
+    it('pha thu thập (unlimited) → ghi vị trí check-in thành toạ độ mới của KH (res.address)', async () => {
+        const m = makeVisit({
+            customer: { id: 115, address: 900, address_lat: 21.0376, address_lng: 105.7825 }, // KH có bản ghi địa chỉ #900
+            settingRows: [{ id: 'route.checkin_radius_m', _value: '0' }], // 0 = không giới hạn
+        });
+        const r = await m.open(Object.assign({ client_uuid: 'vcap', customer: 115, lat: 21.0399, lng: 105.7900, at: '2026-06-01T02:00:00Z' }, PHOTO));
+        assert.equal(r.location_captured, true);
+        assert.equal(m._addressStore.writes.length, 1);
+        assert.deepEqual(m._addressStore.writes[0], { id: 900, lat: 21.0399, lng: 105.79 });
+    });
+
+    it('có giới hạn (đã khoá) → KHÔNG cập nhật toạ độ KH', async () => {
+        const m = makeVisit({ customer: { id: 115, address: 900, address_lat: 21.0376, address_lng: 105.7825 } }); // default radius 100
+        const r = await m.open(Object.assign({ client_uuid: 'vnocap', customer: 115, lat: 21.0377, lng: 105.7826, at: '2026-06-01T02:00:00Z' }, PHOTO));
+        assert.equal(r.location_captured, false);
+        assert.equal(m._addressStore.writes.length, 0);
+    });
+
+    it('unlimited nhưng KH chưa có bản ghi địa chỉ (address=null) → bỏ qua, không lỗi, visit vẫn tạo', async () => {
+        const m = makeVisit({
+            customer: { id: 115, address: null, address_lat: null, address_lng: null },
+            settingRows: [{ id: 'route.checkin_radius_m', _value: '0' }],
+        });
+        const r = await m.open(Object.assign({ client_uuid: 'vcapnull', customer: 115, lat: 21.0399, lng: 105.7900, at: '2026-06-01T02:00:00Z' }, PHOTO));
+        assert.equal(r.location_captured, false);
+        assert.equal(m._addressStore.writes.length, 0);
+        assert.equal(m._written.length, 1); // visit vẫn được tạo
     });
 
     it('ngoài bán kính nhưng is_offroute=true → cho phép', async () => {
