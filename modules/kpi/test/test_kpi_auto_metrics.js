@@ -117,13 +117,13 @@ describe('auto_metrics · COMBO_KEY', () => {
 });
 
 describe('auto_metrics · REVENUE_COLLECTED', () => {
-    // Thực thu (thu_*) từ collection; Doanh số sau CK (dt) từ vw_sale_gt_report (grp/dt).
+    // Thực thu (thu_*) từ collection; Doanh số sau CK (dt) từ vw_sale_report_combo (grp/dt).
     function revDb(thuRow, gtRows, cap) {
         return {
             pool: {
                 query: async (q) => {
                     if (cap) cap.push(q);
-                    return { rows: /vw_sale_gt_report/.test(q.text) ? (gtRows || []) : [thuRow || {}] };
+                    return { rows: /vw_sale_report_combo/.test(q.text) ? (gtRows || []) : [thuRow || {}] };
                 },
             },
         };
@@ -134,7 +134,7 @@ describe('auto_metrics · REVENUE_COLLECTED', () => {
         assert.deepEqual(r, { value: 0, revenue: 0, lines: [] });
         assert.equal(cap.length, 0);
     });
-    it('thực thu (value) từ collection; doanh số sau CK (revenue) từ vw_sale_gt_report', async () => {
+    it('thực thu (value) từ collection; doanh số sau CK (revenue) từ vw_sale_report_combo', async () => {
         const cap = [];
         const ctx = {
             username: 'nv1', party_id: 12,
@@ -148,7 +148,7 @@ describe('auto_metrics · REVENUE_COLLECTED', () => {
         assert.equal(r.revenue, 1200); // doanh số sau CK (gt): combo 1200 + oem 0
         // cap[0] = collection (thu), cap[1] = gt
         assert.match(cap[0].text, /vw_bt_collection_detail/);
-        assert.match(cap[1].text, /vw_sale_gt_report/);
+        assert.match(cap[1].text, /vw_sale_report_combo/);
         assert.match(cap[1].text, /product_combo/);
         assert.deepEqual(r.lines, [
             { key: 'combo', label: 'Combo', target: 2000, actual: 1000, revenue: 1200, pct: 50 },
@@ -174,7 +174,7 @@ describe('auto_metrics · CHANNEL_REVENUE (tham chiếu chỉ tiêu kênh, cả 
             pool: {
                 query: async (q) => {
                     if (cap) cap.push(q);
-                    return { rows: /vw_sale_gt_report/.test(q.text) ? (gtRows || []) : [thuRow || {}] };
+                    return { rows: /vw_sale_report_combo/.test(q.text) ? (gtRows || []) : [thuRow || {}] };
                 },
             },
             getModel: (name) => {
@@ -209,7 +209,7 @@ describe('auto_metrics · CHANNEL_REVENUE (tham chiếu chỉ tiêu kênh, cả 
         // cap[0] = collection thu (owner), cap[1] = gt (byOwnerOnly)
         assert.match(cap[0].text, /vw_bt_collection_detail/);
         assert.deepEqual(cap[0].values, [7, START, END]);
-        assert.match(cap[1].text, /vw_sale_gt_report/);
+        assert.match(cap[1].text, /vw_sale_report_combo/);
         assert.match(cap[1].text, /g\.owner = \$3/); // byOwnerOnly: owner = $3 (sau start,end)
     });
 });

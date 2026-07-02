@@ -186,9 +186,10 @@ async function COMBO_KEY(db, ctx) {
 }
 
 /**
- * "Doanh số sau CK" (dt) theo loại hàng — lấy từ VIEW BÁN HÀNG `vw_sale_gt_report`
- * (value_discounted = giá sau CK × SL × (1+VAT)), theo NGÀY CÔNG NỢ (order_date).
- * Phân loại lại combo/bac_thang/oem/khac bằng bt_product_category + product_combo.
+ * "Doanh số sau CK" (dt) theo loại hàng — lấy TỔNG cost từ `vw_sale_report_combo`
+ * (cost = giá sau CK × SL × (1+VAT), khớp cột "Thành tiền sau CK" của báo cáo bán hàng;
+ * view này TÁCH COMBO + resolve sản phẩm chuẩn hơn vw_sale_gt_report), theo NGÀY CÔNG NỢ.
+ * Phân loại combo/bac_thang/oem/khac bằng bt_product_category + product_combo.
  * Loại trừ các mã SP trong ctx.excludeCodes. Trả { combo, bac_thang, oem, khac }.
  * - byOwnerOnly=true (giám đốc kênh): lọc theo ctx.channelOwner, KHÔNG lọc support/created_by.
  * - byOwnerOnly=false (NVKD): (created_by ∈ usernames OR support ∈ party_ids) + owner nếu gán.
@@ -227,7 +228,7 @@ async function revenue_from_gt(db, ctx, { byOwnerOnly } = {}) {
                       WHEN cat.is_bac_thang THEN 'bac_thang'
                       ELSE 'other' END AS grp,
                  COALESCE(SUM(g.price_discounted * g.quantity * (1 + g.vat / 100)), 0) AS dt
-               FROM vw_sale_gt_report g
+               FROM vw_sale_report_combo g
                LEFT JOIN bt_product_category cat ON cat.id = g.product
                ${joinSO}
                WHERE ${personClause}
@@ -246,7 +247,7 @@ async function revenue_from_gt(db, ctx, { byOwnerOnly } = {}) {
 
 /**
  * KPI #3 — Doanh số. THỰC THU (mẫu số %) lấy từ vw_bt_collection_detail (thu_*, theo ngày thu).
- * "Doanh số sau CK" (revenue) lấy từ vw_sale_gt_report (theo ngày công nợ) + loại trừ mã SP.
+ * "Doanh số sau CK" (revenue) lấy từ vw_sale_report_combo (theo ngày công nợ) + loại trừ mã SP.
  * Cấu hình assignment.meta.revenue_lines = [{ key, target }] (key ∈ combo/bac_thang/oem/khac).
  * GSBH: usernames/party_ids gồm cả đội → cộng toàn đội (Cách B).
  */
@@ -286,7 +287,7 @@ async function REVENUE_COLLECTED(db, ctx) {
             label: REVENUE_LABELS[c.key] || c.key,
             target,
             actual, // thực thu kế toán (collection)
-            revenue: rev, // doanh số sau chiết khấu (vw_sale_gt_report)
+            revenue: rev, // doanh số sau chiết khấu (vw_sale_report_combo)
             pct: target > 0 ? Math.round((actual / target) * 1000) / 10 : 0,
         };
     });
