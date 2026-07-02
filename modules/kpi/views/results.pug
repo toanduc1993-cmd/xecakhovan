@@ -15,9 +15,9 @@ block subheader
       select.form-control.form-control-sm.mr-2(v-model="owner", style="width:180px;", title="Lọc theo chủ hàng")
         option(value="") Tất cả chủ hàng
         option(v-for="s in storers", :value="s.id") {{s.name}}
-      button.btn.btn-sm.btn-brand.mr-2(@click="load", :disabled="!period") Xem
-      a.btn.btn-sm.btn-label-success.mr-2(:href="exportUrl") Xuất Excel
-      a.btn.btn-sm.btn-success(:href="reportUrl", title="Mẫu in kết quả: chỉ tiêu + thực đạt + % (giám đốc + NVKD)") Xuất bản kết quả
+      button.btn.btn-sm.btn-brand.mr-2(@click="load", :disabled="!period || busy", :class="{'kt-spinner kt-spinner--sm kt-spinner--light kt-spinner--right': busy}") {{ busy ? 'Đang tải…' : 'Xem' }}
+      a.btn.btn-sm.btn-label-success.mr-2(:href="exportUrl", :class="{'disabled': busy}") Xuất Excel
+      a.btn.btn-sm.btn-success(:href="reportUrl", :class="{'disabled': busy}", title="Mẫu in kết quả: chỉ tiêu + thực đạt + % (giám đốc + NVKD)") Xuất bản kết quả
 block main
   .row
     .col-md-12
@@ -78,7 +78,11 @@ block main
                       td(style="font-size:11px;", :class="ln.pct === null ? 'kt-font-muted' : (ln.pct >= 100 ? 'kt-font-success' : (ln.pct >= 80 ? 'kt-font-primary' : 'kt-font-danger'))") {{ln.pct === null || ln.pct === undefined ? '—' : fmt(ln.pct) + '%'}}
                       td
                       td
-                tr(v-if="!rows.length && loaded")
+                tr(v-if="busy")
+                  td(colspan="9", style="text-align:center;padding:24px;")
+                    span.kt-spinner.kt-spinner--md.kt-spinner--brand(style="display:inline-block;width:20px;height:20px;")
+                    span.ml-3.kt-font-muted Đang tải kết quả, vui lòng đợi…
+                tr(v-if="!busy && !rows.length && loaded")
                   td(colspan="9") Kỳ này chưa có KPI nào được gán{{owner ? ' cho chủ hàng đã chọn' : ''}}.
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
@@ -92,7 +96,7 @@ block script
       data: {
         period: new Date().toISOString().slice(0, 7),
         from: '', to: '', owner: '', storers: [],
-        rows: [], loaded: false
+        rows: [], loaded: false, busy: false
       },
       computed: {
         exportUrl: function(){
@@ -159,10 +163,14 @@ block script
         },
         load: function(){
           var vm = this;
+          if (this.busy) return; // chống double-click: đang tải thì bỏ qua lần bấm mới
+          if (!this.period) return;
+          this.busy = true;
           this.$http.post('#{url("kpi-results-data")}', { period: this.period, from: this.from, to: this.to, owner: this.owner }).then(function(res){
+            vm.busy = false;
             if (!res.body.ok) return toastr.error(res.body.message);
             vm.rows = res.body.result.rows || []; vm.loaded = true;
-          }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải dữ liệu'); });
+          }, function(res){ vm.busy = false; toastr.error((res.body && res.body.message) || 'Lỗi tải dữ liệu'); });
         }
       },
       created: function(){ this.loadStorers(); this.load(); }

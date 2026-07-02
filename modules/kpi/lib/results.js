@@ -61,6 +61,92 @@ function unitOf(a) {
     return a.kpi_unit || (a.definition && a.definition.unit) || '';
 }
 
+// Số assignment tính song song tối đa tại màn Kết quả. Mỗi assignment kéo vài query nặng
+// (vw_sale_report_combo / vw_bt_collection_detail) → giới hạn để không làm ngộp pool DB.
+const RESULT_CONCURRENCY = 8;
+
+/**
+ * Chạy `fn` cho từng phần tử với ĐỘ SONG SONG giới hạn (không dùng lib ngoài).
+ * Giữ nguyên thứ tự kết quả theo input. fn(item, index) → Promise.
+ */
+async function map_limit(items, limit, fn) {
+    const results = new Array(items.length);
+    let next = 0;
+    async function worker() {
+        while (true) {
+            const i = next;
+            next += 1;
+            if (i >= items.length) {
+                return;
+            }
+            results[i] = await fn(items[i], i);
+        }
+    }
+    const size = Math.max(1, Math.min(limit, items.length));
+    const workers = [];
+    for (let w = 0; w < size; w += 1) {
+        workers.push(worker());
+    }
+    await Promise.all(workers);
+    return results;
+}
+
+/**
+ * Dựng 1 dòng kết quả cho màn ⑤ từ 1 assignment (tính LIVE nếu nguồn 'auto' & chưa chốt).
+ * Tách khỏi vòng lặp để chạy song song. `excludeCodes` nạp sẵn 1 lần (dùng chung mọi dòng).
+ */
+async function build_row(db, { a, roleBySaleman, excludeCodes, start, end }) {
+    let actualValue = a.actual && a.actual.value != null ? a.actual.value : null;
+    let pct = a.result.missing ? null : a.result.pct;
+    // Breakdown (combo từng cái / loại hàng) + doanh số sau CK — null nếu KPI thường.
+    let lines = (a.actual && a.actual.meta && a.actual.meta.lines) || null;
+    let revenue = (a.actual && a.actual.meta && a.actual.meta.revenue != null) ? a.actual.meta.revenue : null;
+    let live = false;
+    // REALTIME: KPI nguồn 'auto' LUÔN tính LIVE theo thời điểm xem (không cần bấm "Tính tự động",
+    // và tôn trọng khoảng Từ/Đến ngày). NGOẠI TRỪ đã KHOÁ kỳ hoặc quản lý GHI ĐÈ tay (override)
+    // → giữ số chốt. Lỗi nguồn → giữ "chưa có số liệu", không chặn dòng khác.
+    const stored = a.actual;
+    const keepStored = stored && (stored.locked || stored.source_type === 'override');
+    if (sourceOf(a) === 'auto' && !keepStored) {
+        try {
+            const val = await auto_metrics.compute(db, {
+                definition: a.definition, assignment: a, salemanId: a.saleman, start, end, excludeCodes,
+            });
+            if (val !== null) {
+                const v = (val && typeof val === 'object') ? val.value : val;
+                actualValue = v;
+                live = true;
+                if (val && typeof val === 'object') {
+                    lines = val.lines;
+                    if (val.revenue != null) revenue = val.revenue;
+                }
+                const tgt = Number(a.target) || 0;
+                pct = tgt > 0 ? Math.round((Number(v) / tgt) * 1000) / 10 : null;
+            }
+        } catch (e) { /* nguồn lỗi → vẫn để chưa có số liệu */ }
+    }
+    return {
+        saleman: a.saleman,
+        saleman_name: a.saleman_name,
+        role: roleBySaleman[a.saleman] || 'NVKD',
+        is_director: (roleBySaleman[a.saleman] || 'NVKD') === 'GDKD',
+        code: (a.definition && a.definition.code) || null,
+        owner: a.owner != null ? a.owner : null,
+        owner_name: a.owner_name || null,
+        kpi: a.kpi,
+        kpi_name: a.kpi_name,
+        unit: unitOf(a),
+        target: a.target,
+        actual_value: actualValue, // thực thu kế toán (mẫu số tính %)
+        revenue, // doanh số sau chiết khấu (gồm VAT) — null nếu KPI không phải doanh số
+        pct,
+        missing: actualValue == null,
+        source: sourceOf(a),
+        live, // true = số tạm tính (chưa chốt qua "Tính tự động")
+        lines,
+    };
+}
+
 /**
  * Màn ⑤ — Theo dõi % thực đạt: mỗi NVKD × KPI một dòng, sắp theo tên NVKD rồi KPI.
  * Mỗi dòng: saleman, saleman_name, kpi, kpi_name, unit, target, actual_value, pct,
@@ -75,58 +161,13 @@ async function by_saleman(db, { period, from, to, owner, saleman }) {
     // Bản gán "Tất cả chủ hàng" (owner NULL) chỉ hiện ở chế độ Tất cả (owner rỗng).
     const ownerFilter = owner != null && owner !== '' ? Number(owner) : null;
     const picked = ownerFilter ? assignments.filter((a) => Number(a.owner) === ownerFilter) : assignments;
-    const rows = [];
-    for (const a of picked) {
-        let actualValue = a.actual && a.actual.value != null ? a.actual.value : null;
-        let pct = a.result.missing ? null : a.result.pct;
-        // Breakdown (combo từng cái / loại hàng) + doanh số sau CK — null nếu KPI thường.
-        let lines = (a.actual && a.actual.meta && a.actual.meta.lines) || null;
-        let revenue = (a.actual && a.actual.meta && a.actual.meta.revenue != null) ? a.actual.meta.revenue : null;
-        let live = false;
-        // REALTIME: KPI nguồn 'auto' LUÔN tính LIVE theo thời điểm xem (không cần bấm "Tính tự động",
-        // và tôn trọng khoảng Từ/Đến ngày). NGOẠI TRỪ đã KHOÁ kỳ hoặc quản lý GHI ĐÈ tay (override)
-        // → giữ số chốt. Lỗi nguồn → giữ "chưa có số liệu", không chặn dòng khác.
-        const stored = a.actual;
-        const keepStored = stored && (stored.locked || stored.source_type === 'override');
-        if (sourceOf(a) === 'auto' && !keepStored) {
-            try {
-                const val = await auto_metrics.compute(db, {
-                    definition: a.definition, assignment: a, salemanId: a.saleman, start, end,
-                });
-                if (val !== null) {
-                    const v = (val && typeof val === 'object') ? val.value : val;
-                    actualValue = v;
-                    live = true;
-                    if (val && typeof val === 'object') {
-                        lines = val.lines;
-                        if (val.revenue != null) revenue = val.revenue;
-                    }
-                    const tgt = Number(a.target) || 0;
-                    pct = tgt > 0 ? Math.round((Number(v) / tgt) * 1000) / 10 : null;
-                }
-            } catch (e) { /* nguồn lỗi → vẫn để chưa có số liệu */ }
-        }
-        rows.push({
-            saleman: a.saleman,
-            saleman_name: a.saleman_name,
-            role: roleBySaleman[a.saleman] || 'NVKD',
-            is_director: (roleBySaleman[a.saleman] || 'NVKD') === 'GDKD',
-            code: (a.definition && a.definition.code) || null,
-            owner: a.owner != null ? a.owner : null,
-            owner_name: a.owner_name || null,
-            kpi: a.kpi,
-            kpi_name: a.kpi_name,
-            unit: unitOf(a),
-            target: a.target,
-            actual_value: actualValue, // thực thu kế toán (mẫu số tính %)
-            revenue, // doanh số sau chiết khấu (gồm VAT) — null nếu KPI không phải doanh số
-            pct,
-            missing: actualValue == null,
-            source: sourceOf(a),
-            live, // true = số tạm tính (chưa chốt qua "Tính tự động")
-            lines,
-        });
-    }
+    // Nạp MỘT LẦN mã SP loại trừ (dùng chung mọi assignment) — tránh đọc res.setting lặp lại.
+    const excludeCodes = await auto_metrics.read_exclude_codes(db);
+    // Mỗi assignment tính ĐỘC LẬP → chạy song song có giới hạn (thay vòng lặp tuần tự N+1).
+    // Thứ tự dựng không quan trọng vì rows được sort lại ngay bên dưới.
+    const rows = await map_limit(picked, RESULT_CONCURRENCY, (a) => build_row(db, {
+        a, roleBySaleman, excludeCodes, start, end,
+    }));
     // Sắp theo chức vụ trước: GĐKD → GSBH → NVKD; trong mỗi nhóm theo tên rồi KPI.
     rows.sort((x, y) =>
         ((roles.ORDER[x.role] != null ? roles.ORDER[x.role] : 9) - (roles.ORDER[y.role] != null ? roles.ORDER[y.role] : 9))

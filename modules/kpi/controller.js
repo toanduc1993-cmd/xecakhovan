@@ -14,6 +14,17 @@ const results_report = require('./lib/results_report');
 
 const ctrl = {};
 
+/**
+ * Gửi buffer .xlsx cho client theo ĐÚNG convention hệ thống (khớp res.printable.print_table_to_res):
+ * Content-Type application/vnd.ms-excel + Content-disposition attachment. Dùng chung cho các
+ * export dạng workbook tự dựng (buffer) để 1 chỗ định nghĩa header, tránh lặp mỗi endpoint.
+ */
+function send_xlsx_buffer(res, buffer, filename) {
+    res.setHeader('Content-Type', 'application/vnd.ms-excel');
+    res.setHeader('Content-disposition', 'attachment;filename=' + filename);
+    res.end(buffer);
+}
+
 /** §6.4 — dữ liệu lưới nhập thực đạt theo kỳ (+ lọc NVKD). */
 ctrl.actual_data = async function (req, res) {
     try {
@@ -151,10 +162,7 @@ ctrl.channel_report_export = async function (req, res, next) {
     try {
         req.required(auth.VIEW);
         const buffer = await channel_report.build_workbook(req.db, { period: req.query.period });
-        const filename = `chi-tieu-kenh-${req.query.period}-${moment().unix()}.xlsx`;
-        res.setHeader('Content-Type', 'application/vnd.ms-excel');
-        res.setHeader('Content-disposition', 'attachment;filename=' + filename);
-        res.end(buffer);
+        send_xlsx_buffer(res, buffer, `chi-tieu-kenh-${req.query.period}-${moment().unix()}.xlsx`);
     } catch (e) {
         if (e.status) {
             return res.status(e.status).json({ ok: false, message: e.message });
@@ -176,10 +184,7 @@ ctrl.overview_export = async function (req, res, next) {
             saleman: req.query.saleman,
             owner: req.query.owner,
         });
-        const filename = `chi-tieu-kpi-${req.query.period}-${moment().unix()}.xlsx`;
-        res.setHeader('Content-Type', 'application/vnd.ms-excel');
-        res.setHeader('Content-disposition', 'attachment;filename=' + filename);
-        res.end(buffer);
+        send_xlsx_buffer(res, buffer, `chi-tieu-kpi-${req.query.period}-${moment().unix()}.xlsx`);
     } catch (e) {
         if (e.status) {
             return res.status(e.status).json({ ok: false, message: e.message });
@@ -196,10 +201,7 @@ ctrl.combined_export = async function (req, res, next) {
     try {
         req.required(auth.VIEW);
         const buffer = await combined_report.build_workbook(req.db, { period: req.query.period });
-        const filename = `chi-tieu-tong-hop-${req.query.period}-${moment().unix()}.xlsx`;
-        res.setHeader('Content-Type', 'application/vnd.ms-excel');
-        res.setHeader('Content-disposition', 'attachment;filename=' + filename);
-        res.end(buffer);
+        send_xlsx_buffer(res, buffer, `chi-tieu-tong-hop-${req.query.period}-${moment().unix()}.xlsx`);
     } catch (e) {
         if (e.status) {
             return res.status(e.status).json({ ok: false, message: e.message });
@@ -221,10 +223,7 @@ ctrl.results_combined_export = async function (req, res, next) {
             to: req.query.to,
             owner: req.query.owner,
         });
-        const filename = `ket-qua-kpi-${req.query.period}-${moment().unix()}.xlsx`;
-        res.setHeader('Content-Type', 'application/vnd.ms-excel');
-        res.setHeader('Content-disposition', 'attachment;filename=' + filename);
-        res.end(buffer);
+        send_xlsx_buffer(res, buffer, `ket-qua-kpi-${req.query.period}-${moment().unix()}.xlsx`);
     } catch (e) {
         if (e.status) {
             return res.status(e.status).json({ ok: false, message: e.message });

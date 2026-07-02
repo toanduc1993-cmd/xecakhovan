@@ -191,20 +191,21 @@ describe('auto_metrics · CHANNEL_REVENUE (tham chiếu chỉ tiêu kênh, cả 
         const r = await METRICS.CHANNEL_REVENUE(channelDb(null), { assignment: { meta: { channel: { target_id: 5, ratio: { oem: 20, khac: 80 } } } }, start: START, end: END });
         assert.deepEqual(r, { value: 0, revenue: 0, lines: [] });
     });
-    it('target = amount×tỉ lệ; value = thực thu (collection); revenue = doanh số sau CK (gt); lọc owner', async () => {
+    it('target = amount×tỉ lệ; value = thực thu (collection); revenue = doanh số sau CK (gt); Phân phối = khac+other; lọc owner', async () => {
         const cap = [];
         const ct = { id: 5, owner: 7, amount: 1000000000 };
         const thu = { thu_oem: 150000000, thu_khac: 700000000 };
-        const gt = [{ grp: 'oem', dt: 160000000 }, { grp: 'khac', dt: 720000000 }];
+        // 'other' (nhóm chưa gán + phí/chiết khấu đơn trả) phải gộp vào Hàng Phân phối → không bỏ sót.
+        const gt = [{ grp: 'oem', dt: 160000000 }, { grp: 'khac', dt: 720000000 }, { grp: 'other', dt: 30000000 }];
         const r = await METRICS.CHANNEL_REVENUE(
             channelDb(ct, thu, gt, cap),
             { assignment: { meta: { channel: { target_id: 5, ratio: { oem: 20, khac: 80 } } } }, start: START, end: END }
         );
-        assert.equal(r.value, 850000000); // thực thu
-        assert.equal(r.revenue, 880000000); // doanh số sau CK (gt)
+        assert.equal(r.value, 850000000); // thực thu (không đổi)
+        assert.equal(r.revenue, 910000000); // doanh số sau CK = oem 160tr + (khac 720tr + other 30tr)
         assert.deepEqual(r.lines, [
             { key: 'oem', label: 'Hàng G20', target: 200000000, actual: 150000000, revenue: 160000000, pct: 75 },
-            { key: 'khac', label: 'Hàng Phân phối', target: 800000000, actual: 700000000, revenue: 720000000, pct: 87.5 },
+            { key: 'khac', label: 'Hàng Phân phối', target: 800000000, actual: 700000000, revenue: 750000000, pct: 87.5 },
         ]);
         // cap[0] = collection thu (owner), cap[1] = gt (byOwnerOnly)
         assert.match(cap[0].text, /vw_bt_collection_detail/);

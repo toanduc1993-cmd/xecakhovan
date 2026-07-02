@@ -190,7 +190,8 @@ async function COMBO_KEY(db, ctx) {
  * (cost = giá sau CK × SL × (1+VAT), khớp cột "Thành tiền sau CK" của báo cáo bán hàng;
  * view này TÁCH COMBO + resolve sản phẩm chuẩn hơn vw_sale_gt_report), theo NGÀY CÔNG NỢ.
  * Phân loại combo/bac_thang/oem/khac bằng bt_product_category + product_combo.
- * Loại trừ các mã SP trong ctx.excludeCodes. Trả { combo, bac_thang, oem, khac }.
+ * Loại trừ các mã SP trong ctx.excludeCodes. Trả { combo, bac_thang, oem, khac, other }
+ * (other = nhóm chưa gán loại hàng + phí/chiết khấu đơn trả — nơi gọi tự quyết gộp vào đâu).
  * - byOwnerOnly=true (giám đốc kênh): lọc theo ctx.channelOwner, KHÔNG lọc support/created_by.
  * - byOwnerOnly=false (NVKD): (created_by ∈ usernames OR support ∈ party_ids) + owner nếu gán.
  */
@@ -236,7 +237,9 @@ async function revenue_from_gt(db, ctx, { byOwnerOnly } = {}) {
                GROUP BY grp`,
         values,
     });
-    const out = { combo: 0, bac_thang: 0, oem: 0, khac: 0 };
+    // GIỮ LẠI 'other' (nhóm chưa gán loại hàng + phí/chiết khấu đơn trả — H1) để nơi gọi tự quyết
+    // gộp vào đâu. KPI kênh (giám đốc) gộp 'other' vào Hàng Phân phối; KPI NVKD không dùng 'other'.
+    const out = { combo: 0, bac_thang: 0, oem: 0, khac: 0, other: 0 };
     for (const row of r.rows) {
         if (out[row.grp] != null) {
             out[row.grp] = Number(row.dt) || 0;
@@ -297,6 +300,7 @@ async function REVENUE_COLLECTED(db, ctx) {
 /**
  * KPI "Doanh số kênh" (gán cho giám đốc kênh) — tham chiếu 1 chỉ tiêu kênh (kpi.channel.target).
  * Chỉ tiêu loại hàng suy theo tỉ lệ (mặc định G20 20% / Phân phối 80%) trên TỔNG chỉ tiêu kênh.
+ * Doanh số sau CK: G20 = 'oem'; Hàng Phân phối = 'khac' + 'other' → tổng kênh = oem+khac+other.
  * Thực đạt = doanh số TOÀN KÊNH theo thực thu kế toán (vw_bt_collection_detail lọc theo owner của
  * chỉ tiêu kênh) — KHÁC KPI cá nhân: KHÔNG lọc support/created_by.
  * cfg = assignment.meta.channel = { target_id, ratio: { oem, khac } }.
@@ -324,9 +328,11 @@ async function CHANNEL_REVENUE(db, ctx) {
     const actOem = Number(row.thu_oem) || 0;
     const actKhac = Number(row.thu_khac) || 0;
     // DOANH SỐ SAU CK từ view bán hàng theo owner + ngày công nợ + loại trừ mã.
+    // G20 = 'oem'. Hàng Phân phối = 'khac' + 'other' (gộp nhóm chưa gán loại hàng + phí/chiết khấu
+    // đơn trả — H1) → TỔNG doanh số sau CK của kênh = oem + khac + other, KHÔNG bỏ sót 'other'.
     const dt = await revenue_from_gt(db, { start: ctx.start, end: ctx.end, channelOwner: ct.owner, excludeCodes: ctx.excludeCodes }, { byOwnerOnly: true });
     const revOem = Number(dt.oem) || 0;
-    const revKhac = Number(dt.khac) || 0;
+    const revKhac = (Number(dt.khac) || 0) + (Number(dt.other) || 0);
     const tgtOem = (total * rOem) / 100;
     const tgtKhac = (total * rKhac) / 100;
     const pct = (a, t) => (t > 0 ? Math.round((a / t) * 1000) / 10 : 0);
@@ -395,6 +401,19 @@ const REFERENCES = {
     CUST_NEW_QUALIFIED,
 };
 
+/**
+ * Đọc + parse mã SP loại trừ khỏi "Doanh số sau CK" MỘT LẦN (setting KPI chung).
+ * Dùng ở màn Kết quả để nạp trước, truyền xuống compute → tránh đọc res.setting lặp mỗi assignment.
+ * Thiếu/lỗi setting → [] (không loại trừ).
+ */
+async function read_exclude_codes(db) {
+    try {
+        return parse_exclude_codes(await db.getModel('res.setting').readStr('kpi.revenue.exclude_codes'));
+    } catch (e) {
+        return [];
+    }
+}
+
 /** period 'YYYY-MM' → { start, end } (đầu/cuối tháng). */
 function period_range(period) {
     const start = moment(period, 'YYYY-MM').startOf('month').toDate();
@@ -434,7 +453,7 @@ async function team_accounts(db, { gsbh, owner }) {
  * Dựng tập tài khoản gắn đơn cho 1 assignment: cá nhân, HOẶC cả đội nếu role = GSBH (Cách B).
  * Trả null nếu không tìm thấy account. ctx kèm usernames/party_ids/salemanIds (mảng) + owner.
  */
-async function build_sale_context(db, { definition, assignment, salemanId }) {
+async function build_sale_context(db, { definition, assignment, salemanId, excludeCodes: excludeCodesIn }) {
     const acc = await db.getModel('user').first([['id', '=', salemanId]], { fields: ['id', 'username', 'party_id'] });
     if (!acc) {
         return null;
@@ -448,10 +467,14 @@ async function build_sale_context(db, { definition, assignment, salemanId }) {
         accounts = accounts.concat(team);
     }
     // Mã SP loại trừ khỏi "Doanh số sau CK" (setting KPI chung). Lỗi/thiếu → [].
-    let excludeCodes = [];
-    try {
-        excludeCodes = parse_exclude_codes(await db.getModel('res.setting').readStr('kpi.revenue.exclude_codes'));
-    } catch (e) { /* setting chưa có → không loại trừ */ }
+    // Cho phép caller nạp sẵn 1 lần (tránh đọc res.setting lặp lại mỗi assignment ở màn Kết quả).
+    let excludeCodes = Array.isArray(excludeCodesIn) ? excludeCodesIn : null;
+    if (excludeCodes === null) {
+        excludeCodes = [];
+        try {
+            excludeCodes = parse_exclude_codes(await db.getModel('res.setting').readStr('kpi.revenue.exclude_codes'));
+        } catch (e) { /* setting chưa có → không loại trừ */ }
+    }
     return {
         acc,
         role,
@@ -467,11 +490,11 @@ async function build_sale_context(db, { definition, assignment, salemanId }) {
  * Tính thực đạt tự động cho 1 assignment. Trả null nếu loại KPI chưa có hàm tự động.
  * GSBH (role) → cuộn trên tập đơn {GSBH + đội NVKD cùng chủ hàng} (Cách B).
  */
-async function compute(db, { definition, assignment, salemanId, start, end }) {
+async function compute(db, { definition, assignment, salemanId, start, end, excludeCodes }) {
     if (!definition || !definition.code || !METRICS[definition.code]) {
         return null;
     }
-    const sc = await build_sale_context(db, { definition, assignment, salemanId });
+    const sc = await build_sale_context(db, { definition, assignment, salemanId, excludeCodes });
     if (!sc) {
         return 0;
     }
@@ -513,4 +536,4 @@ async function reference(db, { definition, assignment, salemanId, start, end }) 
     });
 }
 
-module.exports = { METRICS, compute, REFERENCES, REFERENCE_META, reference, period_range, REVENUE_LABELS };
+module.exports = { METRICS, compute, REFERENCES, REFERENCE_META, reference, period_range, read_exclude_codes, REVENUE_LABELS };
