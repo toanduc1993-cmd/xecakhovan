@@ -83,9 +83,12 @@ async function by_saleman(db, { period, from, to, owner, saleman }) {
         let lines = (a.actual && a.actual.meta && a.actual.meta.lines) || null;
         let revenue = (a.actual && a.actual.meta && a.actual.meta.revenue != null) ? a.actual.meta.revenue : null;
         let live = false;
-        // KPI nguồn 'auto' CHƯA có số chốt → tính LIVE để theo dõi tiến độ ngay (KHÔNG ghi DB).
-        // Lỗi nguồn (thiếu view/bảng) → giữ "chưa có số liệu", không chặn các dòng khác.
-        if (actualValue == null && sourceOf(a) === 'auto') {
+        // REALTIME: KPI nguồn 'auto' LUÔN tính LIVE theo thời điểm xem (không cần bấm "Tính tự động",
+        // và tôn trọng khoảng Từ/Đến ngày). NGOẠI TRỪ đã KHOÁ kỳ hoặc quản lý GHI ĐÈ tay (override)
+        // → giữ số chốt. Lỗi nguồn → giữ "chưa có số liệu", không chặn dòng khác.
+        const stored = a.actual;
+        const keepStored = stored && (stored.locked || stored.source_type === 'override');
+        if (sourceOf(a) === 'auto' && !keepStored) {
             try {
                 const val = await auto_metrics.compute(db, {
                     definition: a.definition, assignment: a, salemanId: a.saleman, start, end,

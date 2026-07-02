@@ -156,6 +156,8 @@ rt.get('kpi-results-export', '/results/export', controller.results_export);
 rt.get('kpi-results-combined-export', '/results/combined-export', controller.results_combined_export);
 rt.get('kpi-overview-export', '/overview/export', controller.overview_export);
 rt.get('kpi-combined-export', '/overview/combined-export', controller.combined_export);
+rt.post('kpi-exclude-codes-get', '/settings/exclude-codes/get', controller.exclude_codes_get);
+rt.post('kpi-exclude-codes-set', '/settings/exclude-codes/set', controller.exclude_codes_set);
 rt.post('kpi-channel-report-data', '/channel-report/data', controller.channel_report_data);
 rt.get('kpi-channel-report-export', '/channel-report/export', controller.channel_report_export);
 rt.build(root.router);
