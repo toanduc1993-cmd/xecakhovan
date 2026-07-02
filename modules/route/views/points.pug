@@ -239,6 +239,38 @@ block main
               button.btn.btn-success(v-if="editing", type="button", @click="saveFull") Lưu lại
               button.btn.btn-default(v-if="editing", type="button", @click="cancelEdit") Hủy
             button.btn.btn-secondary(type="button", @click="closeDetail") Đóng
+    #import_modal.modal(data-backdrop='static', aria-hidden='false')
+      .modal-dialog.modal-lg
+        .modal-content
+          .modal-header
+            h5.modal-title Xem trước nhập điểm bán (backup DMS)
+            button.close(type='button', data-dismiss='modal', aria-hidden='true')
+          .modal-body
+            p.mb-3(v-if="imp.summary")
+              | Tổng #[b {{imp.summary.total}}] dòng ·
+              |  #[span.kt-font-success {{imp.summary.create}} sẽ tạo] ·
+              |  #[span.kt-font-muted {{imp.summary.skip}} trùng mã] ·
+              |  #[span.kt-font-danger {{(imp.summary.invalid || 0) + (imp.summary.error || 0)}} lỗi]
+            .table-responsive(style="max-height:50vh;overflow:auto;")
+              table.table.table-sm.table-bordered
+                thead.my-datatable__head
+                  tr
+                    th Dòng
+                    th Mã KH
+                    th Tên
+                    th Trạng thái
+                tbody
+                  tr(v-for="r in imp.rows", :key="r.row")
+                    td {{r.row}}
+                    td {{r.code}}
+                    td {{r.name}}
+                    td
+                      span.kt-font-success(v-if="r.status === 'create'") Sẽ tạo{{r.message ? ' — ' + r.message : ''}}
+                      span.kt-font-muted(v-else-if="r.status === 'skip'") {{r.message}}
+                      span.kt-font-danger(v-else) {{r.message}}
+          .modal-footer
+            button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+            button.btn.btn-primary(type='button', @click="confirmImport", :disabled="imp.busy || !imp.summary || !imp.summary.create") Nhập {{imp.summary ? imp.summary.create : 0}} điểm bán mới
 block script
   link(href="https://cdn.jsdelivr.net/npm/@goongmaps/goong-js@1.0.9/dist/goong-js.css", rel="stylesheet")
   script(src="https://cdn.jsdelivr.net/npm/@goongmaps/goong-js@1.0.9/dist/goong-js.js")
@@ -263,6 +295,7 @@ block script
         detail: null, tab: 'general', editing: false, form: {},
         history: [], historyLoaded: false, historyLoading: false,
         map: null, importing: false,
+        imp: { rows: [], summary: null, file: null, busy: false },
       },
       computed: {
         page: function(){ return Math.floor(this.offset / this.limit) + 1; },
@@ -298,18 +331,34 @@ block script
           }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải danh sách điểm bán'); });
         },
         search: function(){ this.offset = 0; this.load(); },
+        // Nhập Excel 2 bước (convention): chọn file → XEM TRƯỚC (dry_run, không tạo) → xác nhận nhập.
         doImport: function(e){
           var file = e.target.files[0]; if (!file) return;
-          if (!confirm('Import điểm bán từ file backup DMS "' + file.name + '"? Điểm bán trùng Mã KH sẽ được bỏ qua.')) { e.target.value = ''; return; }
-          var vm = this; var fd = new FormData(); fd.append('file', file);
+          var vm = this;
+          vm.imp = { rows: [], summary: null, file: file, busy: true };
+          var fd = new FormData(); fd.append('file', file); fd.append('dry_run', '1');
           this.importing = true;
           this.$http.post('#{url("rt-points-import")}', fd).then(function(res){
-            vm.importing = false;
+            vm.importing = false; vm.imp.busy = false;
+            if (!res.body.ok) return toastr.error(res.body.message || 'Không đọc được file');
+            vm.imp.rows = (res.body.result && res.body.result.preview) || [];
+            vm.imp.summary = (res.body.result && res.body.result.summary) || null;
+            $('#import_modal').modal('show');
+          }, function(res){ vm.importing = false; vm.imp.busy = false; toastr.error((res.body && res.body.message) || 'Không đọc được file'); });
+          e.target.value = '';
+        },
+        confirmImport: function(){
+          if (this.imp.busy || !this.imp.file) return;
+          var vm = this; vm.imp.busy = true; this.importing = true;
+          var fd = new FormData(); fd.append('file', vm.imp.file);
+          this.$http.post('#{url("rt-points-import")}', fd).then(function(res){
+            vm.importing = false; vm.imp.busy = false;
             if (!res.body.ok) return toastr.error(res.body.message || 'Import thất bại');
             toastr.success(res.body.message);
+            $('#import_modal').modal('hide');
+            vm.imp = { rows: [], summary: null, file: null, busy: false };
             vm.offset = 0; vm.load();
-          }, function(res){ vm.importing = false; toastr.error((res.body && res.body.message) || 'Import thất bại'); });
-          e.target.value = '';
+          }, function(res){ vm.importing = false; vm.imp.busy = false; toastr.error((res.body && res.body.message) || 'Import thất bại'); });
         },
         prev: function(){ if (this.offset > 0){ this.offset -= this.limit; this.load(); } },
         next: function(){ if (this.offset + this.limit < this.total){ this.offset += this.limit; this.load(); } },

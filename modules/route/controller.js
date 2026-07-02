@@ -55,6 +55,7 @@ ctrl.import_lines = async function (req, res, next) {
     try {
         req.required(auth.MANAGE);
         if (!req.file) throw new Error('Chưa chọn file Excel');
+        const dryRun = String(req.body.dry_run || '') === '1' || req.body.dry_run === true;
         const dRoute = parseInt(req.body.route, 10);
         const defaultRouteId = Number.isInteger(dRoute) ? dRoute : null; // tuyến mặc định (tuỳ chọn)
 
@@ -78,8 +79,8 @@ ctrl.import_lines = async function (req, res, next) {
             return routeCache[rc];
         };
 
-        let imported = 0;
-        const errors = [];
+        // Bước 1: kiểm tra TỪNG DÒNG (không ghi) — resolve tuyến + tìm điểm bán.
+        const items = [];
         for (let i = 1; i <= maxRow; i++) {
             const row = {};
             for (let c = 0; c < order.length; c++) {
@@ -87,6 +88,7 @@ ctrl.import_lines = async function (req, res, next) {
                 row[order[c]] = cell.isNull() ? '' : cell.getValue();
             }
             if (!row.customer_code) continue; // dòng trống / dòng hướng dẫn (customer_code rỗng) → bỏ qua
+            const it = { row: i + 1, code: String(row.customer_code).trim(), name: row.customer_name || '', freq: row.freq || '', route_code: String(row.route_code || '').trim() };
             try {
                 const rid = await resolveRoute(row.route_code);
                 if (!rid) {
@@ -94,12 +96,35 @@ ctrl.import_lines = async function (req, res, next) {
                         ? `Không tìm thấy tuyến mã ${row.route_code}`
                         : 'Dòng thiếu "Mã tuyến" và chưa chọn tuyến đích khi upload');
                 }
-                const cust = await Cust.first([['code', '=', String(row.customer_code).trim()]]);
+                const cust = await Cust.first([['code', '=', it.code]]);
                 if (!cust) throw new Error(`Không tìm thấy điểm bán mã ${row.customer_code}`);
-                await Line.write(rowToRouteLine(row, cust.id, rid));
+                it.ok = true;
+                it.write_args = rowToRouteLine(row, cust.id, rid);
+                if (!it.name) it.name = cust.name || '';
+            } catch (e) {
+                it.ok = false;
+                it.error = e.message;
+            }
+            items.push(it);
+        }
+        const valid = items.filter((it) => it.ok);
+        const invalid = items.filter((it) => !it.ok);
+
+        // Bước 2a: XEM TRƯỚC — trả trạng thái từng dòng, KHÔNG ghi.
+        if (dryRun) {
+            const preview = items.map((it) => ({ row: it.row, code: it.code, name: it.name, freq: it.freq, target: it.route_code || '(tuyến đang chọn)', status: it.ok ? 'ok' : 'error', message: it.error || '' }));
+            return res.json({ ok: true, message: `Xem trước: ${valid.length} dòng hợp lệ · ${invalid.length} dòng lỗi`, result: { preview, summary: { total: items.length, valid: valid.length, invalid: invalid.length } } });
+        }
+
+        // Bước 2b: GHI các dòng hợp lệ.
+        let imported = 0;
+        const errors = invalid.map((it) => ({ row: it.row, code: it.code, message: it.error }));
+        for (const it of valid) {
+            try {
+                await Line.write(it.write_args);
                 imported += 1;
             } catch (e) {
-                errors.push({ row: i + 1, code: row.customer_code, message: e.message });
+                errors.push({ row: it.row, code: it.code, message: e.message });
             }
         }
         res.json({ ok: true, message: `Đã nhập ${imported} dòng`, result: { imported, errors } });
@@ -143,8 +168,16 @@ ctrl.import_points = async function (req, res) {
         }
         if (!points.length) throw new Error('Không có dòng điểm bán hợp lệ trong file');
 
+        const dryRun = String(req.body.dry_run || '') === '1' || req.body.dry_run === true;
         const Ext = req.db.getModel('rt.customer.ext', { user: req.user });
-        const result = await Ext.import_points({ rows: points });
+        const result = await Ext.import_points({ rows: points, dryRun });
+        if (dryRun) {
+            const s = result.summary;
+            const msg = `Xem trước: ${s.create} sẽ tạo · ${s.skip} trùng mã (bỏ qua)`
+                + (s.unresolved_address ? ` · ${s.unresolved_address} thiếu địa chỉ hành chính` : '')
+                + (s.invalid || s.error ? ` · ${s.invalid + s.error} lỗi` : '');
+            return res.json({ ok: true, message: msg, result });
+        }
         const msg = `Đã nhập ${result.created} điểm bán mới · bỏ qua ${result.skipped} (trùng mã)`
             + (result.unresolved_address ? ` · ${result.unresolved_address} thiếu địa chỉ hành chính` : '')
             + (result.errors.length ? ` · ${result.errors.length} lỗi` : '');

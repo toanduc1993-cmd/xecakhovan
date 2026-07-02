@@ -382,3 +382,45 @@ describe('DMS duyệt sửa KH · buildEditDiff (cũ → mới)', () => {
         assert.deepEqual(buildEditDiff({ unknown_field: 1 }, {}), []);
     });
 });
+
+describe('import_points · dryRun (xem trước, không ghi)', () => {
+    function makeExtDry(existingByCode, spy) {
+        const m = makeExt({
+            'wh.customer': {
+                first: async (d) => existingByCode[d[0][2]] || null,
+                write: async (a) => { spy.custWrites.push(a); return { id: 99 }; },
+            },
+            'res.address': { find_or_create: async () => { spy.addrWrites.push(1); return { id: 5 }; } },
+            'sale.customer.group': { first: async () => ({ id: 3 }), write: async () => { spy.groupWrites.push(1); return { id: 3 }; } },
+        });
+        m.pool = { query: async () => ({ rows: [] }) }; // provinces rỗng
+        m.write = async (a) => { spy.extWrites.push(a); return { id: 1 }; };
+        return m;
+    }
+
+    it('phân loại tạo/trùng/thiếu-mã, KHÔNG ghi gì (kể cả nhóm DMS)', async () => {
+        const spy = { custWrites: [], addrWrites: [], groupWrites: [], extWrites: [] };
+        const m = makeExtDry({ KH001: { id: 1, code: 'KH001' } }, spy);
+        const rows = [
+            { code: 'KH001', name: 'Đã có' },   // trùng mã → skip
+            { code: 'KH999', name: 'Mới' },      // mới → create (thiếu địa chỉ hành chính)
+            { code: '', name: 'Rác' },           // thiếu mã → invalid
+        ];
+        const r = await m.import_points({ rows, dryRun: true });
+        assert.equal(r.dryRun, true);
+        assert.equal(r.summary.create, 1);
+        assert.equal(r.summary.skip, 1);
+        assert.equal(r.summary.invalid, 1);
+        assert.equal(r.preview.length, 3);
+        const byCode = {};
+        for (const p of r.preview) byCode[p.code || '(rỗng)'] = p.status;
+        assert.equal(byCode.KH001, 'skip');
+        assert.equal(byCode.KH999, 'create');
+        assert.equal(byCode['(rỗng)'], 'invalid');
+        // KHÔNG được ghi bất cứ thứ gì ở chế độ xem trước
+        assert.equal(spy.custWrites.length, 0);
+        assert.equal(spy.extWrites.length, 0);
+        assert.equal(spy.addrWrites.length, 0);
+        assert.equal(spy.groupWrites.length, 0);
+    });
+});

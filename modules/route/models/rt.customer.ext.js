@@ -84,6 +84,9 @@ class RtCustomerExt extends Model {
      */
     async import_points(arg) {
         const rows = (arg && arg.rows) || [];
+        // dryRun = XEM TRƯỚC: chỉ kiểm tra từng dòng (trùng mã → bỏ qua, thiếu địa chỉ hành chính…)
+        // và trả preview + summary, KHÔNG tạo điểm bán, KHÔNG tạo nhóm DMS. Dùng cho bước "xem trước".
+        const dryRun = !!(arg && arg.dryRun);
         const Cust = this.db.getModel('wh.customer', this.user ? { user: this.user } : undefined);
         const Address = this.db.getModel('res.address');
 
@@ -94,33 +97,50 @@ class RtCustomerExt extends Model {
         }
 
         // Nhãn KH đến từ backup DMS: nhóm "DMS import" (find-or-create) — hiện ở cột Nhóm KH +
-        // lọc được trong báo cáo, KHÔNG đụng customer_type (giữ Loại KH thật).
-        const Group = this.db.getModel('sale.customer.group');
-        let dmsGroup = await Group.first([['code', '=', 'DMS_IMPORT']]);
-        if (!dmsGroup) {
-            dmsGroup = await Group.write({ code: 'DMS_IMPORT', name: 'DMS import' });
+        // lọc được trong báo cáo, KHÔNG đụng customer_type (giữ Loại KH thật). Bỏ qua khi dryRun.
+        let dmsGroupId = null;
+        if (!dryRun) {
+            const Group = this.db.getModel('sale.customer.group');
+            let dmsGroup = await Group.first([['code', '=', 'DMS_IMPORT']]);
+            if (!dmsGroup) {
+                dmsGroup = await Group.write({ code: 'DMS_IMPORT', name: 'DMS import' });
+            }
+            dmsGroupId = dmsGroup.id;
         }
-        const dmsGroupId = dmsGroup.id;
         const now = new Date();
 
         let created = 0;
         let skipped = 0;
         let unresolved = 0;
         const errors = [];
+        const preview = [];
         for (let i = 0; i < rows.length; i++) {
             const p = rows[i];
             try {
-                if (!p || !p.code) continue;
+                if (!p || !p.code) {
+                    if (dryRun) preview.push({ row: i + 2, code: (p && p.code) || '', name: (p && p.name) || '', status: 'invalid', message: 'Thiếu mã khách hàng' });
+                    continue;
+                }
                 const exist = await Cust.first([['code', '=', p.code]]);
-                if (exist) { skipped += 1; continue; }
+                if (exist) {
+                    skipped += 1;
+                    if (dryRun) preview.push({ row: i + 2, code: p.code, name: p.name || '', status: 'skip', message: 'Trùng mã — sẽ bỏ qua' });
+                    continue;
+                }
 
                 let addressId = null;
                 const wardId = await this._resolve_ward_id(ctx, p);
                 if (wardId) {
-                    const addr = await Address.find_or_create({ ward_id: wardId, line1: p.line1 || '' });
-                    addressId = addr.id;
+                    if (!dryRun) {
+                        const addr = await Address.find_or_create({ ward_id: wardId, line1: p.line1 || '' });
+                        addressId = addr.id;
+                    }
                 } else {
                     unresolved += 1;
+                }
+                if (dryRun) {
+                    preview.push({ row: i + 2, code: p.code, name: p.name || '', status: 'create', message: wardId ? '' : 'Thiếu địa chỉ hành chính (vẫn tạo, chưa gắn toạ độ)' });
+                    continue;
                 }
 
                 const custArgs = {
@@ -148,7 +168,12 @@ class RtCustomerExt extends Model {
                 created += 1;
             } catch (e) {
                 errors.push({ row: i + 2, code: p && p.code, message: e.message });
+                if (dryRun) preview.push({ row: i + 2, code: p && p.code, name: (p && p.name) || '', status: 'error', message: e.message });
             }
+        }
+        if (dryRun) {
+            const willCreate = preview.filter((r) => r.status === 'create').length;
+            return { total: rows.length, dryRun: true, preview, summary: { create: willCreate, skip: skipped, invalid: preview.filter((r) => r.status === 'invalid').length, error: preview.filter((r) => r.status === 'error').length, unresolved_address: unresolved } };
         }
         return { total: rows.length, created, skipped, unresolved_address: unresolved, errors };
     }
