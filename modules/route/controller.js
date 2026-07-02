@@ -509,4 +509,43 @@ ctrl.visit_time_save = async function (req, res, next) {
     }
 };
 
+/**
+ * Màn cài đặt BÁN KÍNH CHECK-IN (1 giá trị chung toàn hệ thống). Để TRỐNG hoặc 0 = KHÔNG GIỚI HẠN.
+ * Chưa cấu hình (chưa có row) → hiển thị mặc định 100m (đồng bộ buildRules).
+ */
+ctrl.checkin_radius = async function (req, res, next) {
+    try {
+        req.required(auth.MANAGE);
+        const S = req.db.getModel('res.setting', { user: req.user });
+        const raw = await S.readStr('route.checkin_radius_m');
+        // raw null/undefined = chưa cấu hình → hiệu lực mặc định 100m (KHÔNG phải không giới hạn).
+        const n = parseInt(raw, 10);
+        const unlimited = raw === '' || (Number.isFinite(n) && n <= 0);
+        res.render('route:checkin-radius', {
+            radius: raw == null ? 100 : (unlimited ? '' : n),
+            unlimited,
+            saved: req.query.saved === '1',
+            prefix: req.baseUrl,
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+/** Lưu bán kính check-in: rỗng/0/âm → lưu '0' (không giới hạn); số > 0 → lưu đúng số. */
+ctrl.checkin_radius_save = async function (req, res, next) {
+    try {
+        req.required(auth.MANAGE);
+        const raw = String(req.body.radius == null ? '' : req.body.radius).trim();
+        const n = parseInt(raw, 10);
+        // Rỗng hoặc ≤ 0 → không giới hạn (lưu '0' để buildRules/normRadius hiểu là unlimited).
+        const value = (raw === '' || Number.isNaN(n) || n <= 0) ? '0' : String(n);
+        const S = req.db.getModel('res.setting', { user: req.user });
+        await S.write({ id: 'route.checkin_radius_m', _value: value, category: 'route', module: 'route', datatype: 'number', name: 'Bán kính check-in cho phép (m)' });
+        res.redirect(req.baseUrl + '/settings/checkin-radius?saved=1');
+    } catch (error) {
+        next(error);
+    }
+};
+
 module.exports = ctrl;

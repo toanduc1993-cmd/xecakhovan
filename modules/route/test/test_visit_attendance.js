@@ -94,11 +94,11 @@ describe('E-BE-4 · rt.attendance.check_in/out/leave (idempotent)', () => {
 
 // ---------------- rt.visit ----------------
 describe('E-BE-4 · rt.visit.open — kiểm bán kính server-side', () => {
-    function makeVisit({ customer = { address_lat: 21.0376, address_lng: 105.7825 }, existing = null, steps = [] } = {}) {
+    function makeVisit({ customer = { address_lat: 21.0376, address_lng: 105.7825 }, existing = null, steps = [], settingRows = [] } = {}) {
         const stepStore = { rows: steps.slice() };
         const checkinStore = { rows: [] };
         const models = {
-            'res.setting': { search: async () => [] }, // dùng default radius 100, required_steps mặc định
+            'res.setting': { search: async () => settingRows }, // [] = default radius 100; truyền row để override
             'wh.customer': { search: async () => (customer ? [customer] : []) },
             'rt.visit.step': {
                 first: async (d) => stepStore.rows.find((s) => s.step === d.find((x) => x[0] === 'step')[2]) || null,
@@ -152,6 +152,17 @@ describe('E-BE-4 · rt.visit.open — kiểm bán kính server-side', () => {
     it('ngoài bán kính + không offroute → lỗi', async () => {
         const m = makeVisit({ customer: { address_lat: 21.10, address_lng: 105.90 } });
         await assert.rejects(() => m.open(Object.assign({ client_uuid: 'v2', customer: 115, lat: 21.0377, lng: 105.7826, at: '2026-06-01T02:00:00Z' }, PHOTO)), /Ngoài bán kính/);
+    });
+
+    it('bán kính KHÔNG GIỚI HẠN (setting=0) → ngoài 100m vẫn cho check-in, in_radius=true', async () => {
+        const m = makeVisit({
+            customer: { address_lat: 21.10, address_lng: 105.90 }, // rất xa
+            settingRows: [{ id: 'route.checkin_radius_m', _value: '0' }], // 0 = không giới hạn
+        });
+        const r = await m.open(Object.assign({ client_uuid: 'vunlim', customer: 115, lat: 21.0377, lng: 105.7826, at: '2026-06-01T02:00:00Z' }, PHOTO));
+        assert.equal(m._written.length, 1); // KHÔNG bị chặn "Ngoài bán kính"
+        assert.equal(r.in_radius, true);
+        assert.ok(r.distance_m > 100); // vẫn ghi lại khoảng cách thực
     });
 
     it('ngoài bán kính nhưng is_offroute=true → cho phép', async () => {

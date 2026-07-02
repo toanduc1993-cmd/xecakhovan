@@ -90,7 +90,7 @@ class RtVisit extends Model {
             return {
                 id: existed.id,
                 status: existed.status,
-                in_radius: isWithinRadius(existed.checkin_distance_m, rules.checkin_radius_m),
+                in_radius: rules.checkin_radius_unlimited ? true : isWithinRadius(existed.checkin_distance_m, rules.checkin_radius_m),
                 distance_m: existed.checkin_distance_m,
                 required_steps: rules.required_steps,
             };
@@ -103,10 +103,11 @@ class RtVisit extends Model {
         const isOffroute = arg.is_offroute === true;
         const cust = await this._customer_latlng(arg.customer);
         const distance = haversineMeters(arg.lat, arg.lng, cust.lat, cust.lng);
-        const inRadius = isWithinRadius(distance, rules.checkin_radius_m);
+        // Bán kính "không giới hạn" (admin để trống/0) → coi như luôn trong bán kính, bỏ geofence.
+        const inRadius = rules.checkin_radius_unlimited ? true : isWithinRadius(distance, rules.checkin_radius_m);
         // KH chưa có toạ độ → distance null → KHÔNG áp bán kính (cho check-in qua),
         // nhất quán với bt.saleman/checkin (chỉ ghi distance_m=null, không chặn). Geofence chỉ áp khi đo được.
-        if (!isOffroute && distance != null && !inRadius) {
+        if (!isOffroute && !rules.checkin_radius_unlimited && distance != null && !inRadius) {
             throw new Error(`Ngoài bán kính cho phép (${distance}m > ${rules.checkin_radius_m}m)`);
         }
         const rec = await this.write({

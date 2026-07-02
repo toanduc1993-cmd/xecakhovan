@@ -137,7 +137,21 @@ describe('E-BE-2 · lib/settings', () => {
     it('buildRules override giá trị thô từ res.setting', () => {
         const r = buildRules({ 'route.checkin_radius_m': '150', 'route.allow_offline_order': 'false' });
         assert.equal(r.checkin_radius_m, 150);
+        assert.equal(r.checkin_radius_unlimited, false);
         assert.equal(r.allow_offline_order, false);
+    });
+    it('bán kính không giới hạn khi để trống / 0 / âm (cờ unlimited + sentinel lớn)', () => {
+        for (const raw of ['', '0', '-5']) {
+            const r = buildRules({ 'route.checkin_radius_m': raw });
+            assert.equal(r.checkin_radius_unlimited, true, `raw="${raw}" phải là không giới hạn`);
+            assert.ok(r.checkin_radius_m >= 1000000000, `raw="${raw}" sentinel phải rất lớn`);
+        }
+        // Giá trị rác (không parse được số) → an toàn dùng mặc định 100m, KHÔNG tự tắt geofence.
+        const bad = buildRules({ 'route.checkin_radius_m': 'abc' });
+        assert.equal(bad.checkin_radius_unlimited, false);
+        assert.equal(bad.checkin_radius_m, 100);
+        // Mặc định (chưa cấu hình) vẫn là 100m có giới hạn.
+        assert.equal(buildRules().checkin_radius_unlimited, false);
     });
     it('B1 · rules.display_photo_types mặc định đúng 4 loại (App đọc qua rawJson)', () => {
         const r = buildRules();

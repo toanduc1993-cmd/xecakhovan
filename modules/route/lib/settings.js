@@ -28,6 +28,30 @@ const DEFAULT_SETTINGS = [
         ]) },
 ];
 
+// Bán kính "không giới hạn" biểu diễn bằng 1 số RẤT LỚN (sentinel) để App cũ tự-kiểm-client-side
+// (nếu có) luôn thấy "trong bán kính" → không vỡ; kèm cờ checkin_radius_unlimited cho App mới đọc.
+const UNLIMITED_RADIUS_M = 1000000000; // 1.000.000 km
+
+/**
+ * Chuẩn hoá giá trị bán kính check-in thô (từ res.setting) → { m, unlimited }.
+ * - Rỗng ('') / null / undefined / số ≤ 0  → KHÔNG GIỚI HẠN (unlimited=true, m=sentinel).
+ * - Giá trị rác (không parse được số)        → dùng mặc định 100m (an toàn, không tự tắt geofence).
+ * - Số > 0                                   → dùng đúng số đó.
+ */
+function normRadius(raw) {
+    if (raw === '' || raw === null || raw === undefined) {
+        return { m: UNLIMITED_RADIUS_M, unlimited: true };
+    }
+    const n = parseInt(raw, 10);
+    if (Number.isNaN(n)) {
+        return { m: 100, unlimited: false };
+    }
+    if (n <= 0) {
+        return { m: UNLIMITED_RADIUS_M, unlimited: true };
+    }
+    return { m: n, unlimited: false };
+}
+
 function parseBool(v) {
     if (typeof v === 'boolean') return v;
     if (v === undefined || v === null) return false;
@@ -54,8 +78,10 @@ function buildRules(raw = {}) {
         const def = DEFAULT_SETTINGS.find((s) => s.id === id);
         return def ? def._value : undefined;
     };
+    const radius = normRadius(get('route.checkin_radius_m'));
     return {
-        checkin_radius_m: parseInt(get('route.checkin_radius_m'), 10),
+        checkin_radius_m: radius.m,
+        checkin_radius_unlimited: radius.unlimited,
         allow_offline_order: parseBool(get('route.allow_offline_order')),
         required_steps: parseJson(get('route.required_steps'), ['checkin', 'checkout']),
         min_minutes_at_point: parseInt(get('route.min_minutes_at_point'), 10),
@@ -70,4 +96,4 @@ function buildRules(raw = {}) {
     };
 }
 
-module.exports = { DEFAULT_SETTINGS, buildRules, parseBool, parseJson };
+module.exports = { DEFAULT_SETTINGS, buildRules, parseBool, parseJson, normRadius, UNLIMITED_RADIUS_M };

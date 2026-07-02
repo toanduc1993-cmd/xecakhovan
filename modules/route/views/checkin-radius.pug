@@ -1,0 +1,30 @@
+extends /layout
+block vars
+  - var title = "Bán kính check-in"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      h3.kt-subheader__title #{title}
+block main
+  .row
+    .col-md-8
+      if saved
+        .alert.alert-success(role="alert")
+          .alert-text Đã lưu cấu hình bán kính check-in.
+      .kt-portlet
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title Phạm vi cho phép check-in quanh điểm bán
+        form(method="post" action=`${prefix}/settings/checkin-radius`)
+          .kt-portlet__body
+            .form-group
+              label Bán kính check-in cho phép (m)
+              input.form-control(type="number" name="radius" min="0" step="1" value=radius placeholder="Để trống = không giới hạn")
+              span.form-text.text-muted Nhân viên chỉ check-in được khi ở trong bán kính này quanh điểm bán. #[b Để trống hoặc nhập 0 = không giới hạn] (bỏ kiểm tra khoảng cách). Áp dụng chung cho toàn hệ thống.
+            if unlimited
+              .alert.alert-warning(role="alert")
+                .alert-text Đang ở chế độ #[b KHÔNG GIỚI HẠN]: nhân viên check-in được ở bất kỳ khoảng cách nào so với điểm bán.
+            .kt-font-muted(style="font-size:12px;")
+              | Lưu ý: viếng thăm ngoài tuyến (off-route) và điểm bán chưa có toạ độ vẫn không bị chặn bởi bán kính. Thay đổi có hiệu lực với App ở lần đồng bộ kế tiếp.
+          .kt-portlet__foot
+            button.btn.btn-primary(type="submit") Lưu cấu hình
