@@ -42,4 +42,26 @@ ctrl.expiring = async function (req, res, next) {
         next(e)
     }
 }
+ctrl.instock_po = async function (req, res, next) {
+    try {
+        req.required(_actions.REPORT_XNT);
+        res.render('warehouse:report/instock_value', {
+            priceType: 'po',
+            title: 'Báo cáo tồn kho theo giá trị (giá PO)',
+        });
+    } catch (e) {
+        next(e)
+    }
+}
+ctrl.instock_list = async function (req, res, next) {
+    try {
+        req.required(_actions.REPORT_XNT);
+        res.render('warehouse:report/instock_value', {
+            priceType: 'list',
+            title: 'Báo cáo tồn kho theo giá trị (giá niêm yết)',
+        });
+    } catch (e) {
+        next(e)
+    }
+}
 module.exports = ctrl;

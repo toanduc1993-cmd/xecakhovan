@@ -91,6 +91,8 @@ rt.get('wh-report-card', '/report/stock-card', report.stock_card);
 rt.get('wh-report-expires', '/report/stock-expires', report.by_expires);
 rt.get('wh-report-location', '/report/stock-location', report.by_location);
 rt.get('wh-report-expiring', '/report/expiring', report.expiring);
+rt.get('wh-report-instock-po', '/report/instock-po', report.instock_po);
+rt.get('wh-report-instock-list', '/report/instock-list', report.instock_list);
 
 function get(opts) {
     return function (req, res, next) {
@@ -132,6 +134,8 @@ nav.register([
         {text: 'Combo - Tồn kho', id: 'wh-report-combo', url: 'wh-report-combo', p: p.REPORT_CARD},
         {text: 'Hàng cận date', id: 'wh-report-expiring', url: 'wh-report-expiring', p: p.REPORT_CARD},
         {text: 'Nhập xuất tồn (không đổi chủ hàng)', id: 'wh-report-xnt-1', url: 'wh-report-xnt-1', p: p.REPORT_XNT},
+        {text: 'Tồn kho theo giá trị (giá PO)', id: 'wh-report-instock-po', url: 'wh-report-instock-po', p: p.REPORT_XNT},
+        {text: 'Tồn kho theo giá trị (giá niêm yết)', id: 'wh-report-instock-list', url: 'wh-report-instock-list', p: p.REPORT_XNT},
     ]},
     {parent: 'root', id: 'wh-combo', url: 'combo-orders', text: 'Combo', p: p.COMBO_VIEW},
     {parent: 'root', id: 'wh-customers', url: 'wh-customers', text: 'Khách hàng', p: p.MANAGE},

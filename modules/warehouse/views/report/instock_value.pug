@@ -1,0 +1,134 @@
+extends /layout
+block vars
+  - var title = title || "Báo cáo tồn kho theo giá trị"
+  - var modelId = "wh.report"
+block subheader
+  #kt_subheader.kt-subheader.kt-grid__item
+    .kt-subheader__main
+      model-select(model="wh.warehouse.user", method="mine", label="name", v-model="domains.warehouse")
+      |  &nbsp;
+      .col
+        model-select(model="wh.storer", label="name", method="list", v-model="domains.owner", placeholder="Chủ hàng", multiple=true)
+      .col
+        model-select(v-model="domains.category", model="product.category", method="list", label="fullpath", placeholder="Chọn danh mục")
+      .col
+        span.kt-font-bold Kỳ bán:
+        daterange-subheader(v-model="sale")
+      button.btn.btn-primary(@click="search") Xem
+    .kt-subheader__toolbar
+      .kt-subheader__wrapper
+        button.btn.btn-label-brand.btn-bold(@click="_export") Xuất Excel
+
+block main
+  .row
+    .col-md-12
+      .kt-portlet#table_main
+        .kt-portlet__head
+          .kt-portlet__head-label
+            h3.kt-portlet__head-title #{title}
+        .kt-portlet__body.kt-portlet__body--fit
+          .kt-section
+            .kt-section__content.my-datatable
+              datasource(:model="modelId", method="instock_value", :domains="domains", ref="datasource", :options="options")
+                template(v-slot:default="data")
+                  table.table.table-striped.table-hover.table-bordered
+                    thead.my-datatable__head
+                      tr.heading(role='row')
+                        th STT
+                        th Mã sản phẩm
+                        th Tên
+                        th Đơn vị tính
+                        th.text-right Quy cách
+                        th.text-right Giá sản phẩm
+                        th.text-right SL theo ĐVT
+                        th.text-right SL theo thùng/kiện
+                        th Date (HSD)
+                        th.text-right Giá trị hàng
+                        th.text-right Tuổi kho (ngày)
+                        th.text-right Số tháng còn date
+                        th.text-right Số bán kỳ trước
+                        th.text-right Số tháng tồn kho
+                    tbody
+                      tr(v-for="(item, index) in data.items")
+                        td {{index + 1}}
+                        td {{item.code}}
+                        td {{item.name}}
+                        td {{product(item.product).base_unit.name}}
+                        td.text-right {{item.items_per_box | number}}
+                        td.text-right {{item.unit_price | number}}
+                        td.text-right {{item.qty_instock | number}}
+                        td.text-right {{item.qty_box | number}}
+                        td {{item.expired_date | date}}
+                        td.text-right {{item.value | number}}
+                        td.text-right {{item.age | number}}
+                        td.text-right {{item.months_to_expire | number(1)}}
+                        td.text-right {{item.first ? $options.filters.number(item.sold) : ''}}
+                        td.text-right {{item.first && item.months_of_stock != null ? $options.filters.number(item.months_of_stock, 1) : ''}}
+
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
+  link(rel='stylesheet', href='/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.css')
+block script
+  include /components/searchBox
+  script(src="/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.js")
+  script(src="/vendors/vue-element/element.min.js")
+  script(src="/themes/metronic/app/components.js")
+  script.
+    var timeout, pending = new Set();
+    var app = new Vue({
+      el: '#vueapp',
+      data: {
+        busy: false,
+        sale: {
+          start: moment().subtract(1, 'month').startOf('month').toDate(),
+          end: moment().subtract(1, 'month').endOf('month').toDate()
+        },
+        options: {
+          client_paging: true
+        },
+        products: {},
+        domains: {
+          warehouse: '',
+          owner: 0,
+          category: 0,
+          price_type: '#{priceType}',
+          sale_start: moment().subtract(1, 'month').startOf('month').toDate(),
+          sale_end: moment().subtract(1, 'month').endOf('month').toDate()
+        },
+        modelId: '#{modelId}',
+      },
+      methods: {
+        _request_product(id){
+          clearTimeout(timeout);
+          pending.add(id);
+          var vm = this;
+          timeout = setTimeout(function(){
+            let ids = Array.from(pending);
+            pending = new Set();
+            $fn.model.execute('product', 'search', [[['id', 'IN', ids]], {include_base_unit: true}]).then(res => {
+              if (res.ok){
+                for(var p of res.result){
+                  vm.$set(vm.products, p.id, p);
+                }
+              }
+            })
+          }, 100)
+        },
+        product(id){
+          if (!this.products[id]){
+            this._request_product(id);
+            this.$set(this.products, id, {code: '', base_unit: {name: ''}, name: ''});
+            return this.products[id];
+          }
+          return this.products[id];
+        },
+        search: function(){
+          this.domains.sale_start = this.sale.start;
+          this.domains.sale_end = this.sale.end;
+          this.$refs.datasource.read();
+        },
+        _export: function(){
+          this.$refs.datasource.export();
+        },
+      }
+    });
