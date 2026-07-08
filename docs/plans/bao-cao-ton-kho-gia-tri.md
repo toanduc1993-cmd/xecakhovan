@@ -9,7 +9,7 @@ Hai sheet có layout **giống hệt nhau**, chỉ khác cơ sở giá ở cột
 
 ## Thay đổi so với Excel (theo yêu cầu)
 - Excel pivot theo kho (3 nhóm cột: TỔNG CẢ NƯỚC / KHO PHÚ THỌ / KHO BTCOM MIỀN BẮC).
-- Báo cáo **bỏ pivot**: gộp SL & giá trị vào **một bộ cột chung**, cho **lọc theo chủ hàng + kho**.
+- Báo cáo **bỏ pivot**: gộp SL & giá trị vào **một bộ cột chung**, cho **lọc theo chủ hàng (nhiều) + kho (một hoặc nhiều)**.
 - Giữ **độ chi tiết theo lô** (mỗi mã hàng nhiều dòng, mỗi lô 1 dòng — nhóm theo `product + expired_date`, cộng gộp qua location/kho).
 - Giữ **đủ 2 cột doanh số**: Số bán tháng trước (ĐVT) và Số tháng tồn kho.
 

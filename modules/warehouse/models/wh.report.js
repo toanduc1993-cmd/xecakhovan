@@ -36,7 +36,9 @@ class WhReport extends Model {
         //--- 1. Tồn theo lô, cộng gộp qua location/kho ---
         let params = [3]; //status = 3 (Đã nhận)
         let _domains = [];
-        if (warehouse){
+        if (Array.isArray(warehouse) && warehouse.length > 0){
+            _domains.push(['w.warehouse', 'IN', warehouse.map(w => w.id)]);
+        }else if (warehouse > 0){
             _domains.push(['w.warehouse', '=', warehouse]);
         }
         if (Array.isArray(owner) && owner.length > 0){
@@ -89,7 +91,9 @@ class WhReport extends Model {
             : moment().subtract(1, 'month').endOf('month').toDate();
         let sparams = [sale_start, sale_end];
         let s_domains = [];
-        if (warehouse){
+        if (Array.isArray(warehouse) && warehouse.length > 0){
+            s_domains.push(['sw.warehouse', 'IN', warehouse.map(w => w.id)]);
+        }else if (warehouse > 0){
             s_domains.push(['sw.warehouse', '=', warehouse]);
         }
         if (Array.isArray(owner) && owner.length > 0){
