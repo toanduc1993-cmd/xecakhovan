@@ -28,7 +28,8 @@ class WhReport extends Model {
      * Báo cáo tồn kho theo giá trị (theo lô).
      * Bỏ pivot theo kho: gộp SL/giá trị vào 1 bộ cột chung, lọc theo chủ hàng + kho.
      * Mỗi dòng = 1 lô (nhóm theo product + expired_date, cộng gộp qua các location/kho).
-     * @param {*} args domains: {warehouse, owner, category, price_type: 'po'|'list', sale_start, sale_end}
+     * Số bán kỳ trước cố định = tháng trước (T-1), không cho chọn kỳ.
+     * @param {*} args domains: {warehouse, owner, category, price_type: 'po'|'list'}
      * @returns {items, meta}
      */
     async instock_value(args, opts){
@@ -84,11 +85,9 @@ class WhReport extends Model {
         ORDER BY p.code, l.expired_date`;
         let rows = await this._query(sql, params);
 
-        //--- 2. Số bán kỳ trước theo mã (mặc định tháng trước) ---
-        let sale_start = args.sale_start ? new Date(args.sale_start)
-            : moment().subtract(1, 'month').startOf('month').toDate();
-        let sale_end = args.sale_end ? new Date(args.sale_end)
-            : moment().subtract(1, 'month').endOf('month').toDate();
+        //--- 2. Số bán kỳ trước theo mã: cố định tháng trước (T-1) ---
+        let sale_start = moment().subtract(1, 'month').startOf('month').toDate();
+        let sale_end = moment().subtract(1, 'month').endOf('month').toDate();
         let sparams = [sale_start, sale_end];
         let s_domains = [];
         if (Array.isArray(warehouse) && warehouse.length > 0){

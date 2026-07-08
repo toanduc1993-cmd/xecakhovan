@@ -34,8 +34,11 @@ Hai sheet có layout **giống hệt nhau**, chỉ khác cơ sở giá ở cột
 ## Số bán ("Số bán tháng trước")
 Theo `vw_inventory_sale` / `stock_card`: xuất bán = `wh_inventory` `type=20` ("Xuất bán"),
 join `wh_inventory_line_out.quantity` (base unit), `ship_date` trong kỳ, `status IN (2,3)`,
-lọc theo `loc_from → wh_location.warehouse` và `owner`. Mặc định kỳ = tháng trước
-(`sale_start`/`sale_end` truyền từ view, chỉnh được).
+lọc theo `loc_from → wh_location.warehouse` và `owner`.
+**Kỳ cố định = tháng trước (T-1)**, tính ở server (`moment().subtract(1,'month')`),
+KHÔNG cho chọn kỳ trên UI. Nhờ đó kỳ luôn đúng 1 tháng → "Số tháng tồn kho"
+(= tồn hiện tại / số bán T-1) nhất quán. Lưu ý: phần tồn kho là **tồn hiện tại (live)**,
+độc lập với kỳ bán.
 
 ## Kiến trúc (theo convention hiện có — không thêm pattern mới)
 - **1 method** `instock_value(domains, opts)` trên model `wh.report`

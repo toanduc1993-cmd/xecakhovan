@@ -12,8 +12,8 @@ block subheader
       .filter-item
         model-select(v-model="domains.category", model="product.category", method="list", label="fullpath", placeholder="Chọn danh mục")
       .filter-item.filter-item--date
-        span.kt-font-bold.mr-2 Kỳ bán:
-        daterange-subheader(v-model="sale")
+        span.kt-font-bold.mr-2 Số bán kỳ trước:
+        span.kt-font-brand {{ prevMonthLabel }}
       button.btn.btn-primary(@click="search") Xem
     .kt-subheader__toolbar
       .kt-subheader__wrapper
@@ -119,10 +119,7 @@ block script
       el: '#vueapp',
       data: {
         busy: false,
-        sale: {
-          start: moment().subtract(1, 'month').startOf('month').toDate(),
-          end: moment().subtract(1, 'month').endOf('month').toDate()
-        },
+        prevMonthLabel: moment().subtract(1, 'month').format('MM/YYYY'),
         options: {
           client_paging: true
         },
@@ -132,8 +129,6 @@ block script
           owner: 0,
           category: 0,
           price_type: '#{priceType}',
-          sale_start: moment().subtract(1, 'month').startOf('month').toDate(),
-          sale_end: moment().subtract(1, 'month').endOf('month').toDate()
         },
         modelId: '#{modelId}',
       },
@@ -163,8 +158,6 @@ block script
           return this.products[id];
         },
         search: function(){
-          this.domains.sale_start = this.sale.start;
-          this.domains.sale_end = this.sale.end;
           this.$refs.datasource.read();
         },
         _export: function(){
