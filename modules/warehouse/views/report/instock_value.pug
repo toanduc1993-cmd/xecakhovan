@@ -4,15 +4,15 @@ block vars
   - var modelId = "wh.report"
 block subheader
   #kt_subheader.kt-subheader.kt-grid__item
-    .kt-subheader__main
-      .col
-        model-select(model="wh.warehouse.user", method="mine", label="name", v-model="domains.warehouse", placeholder="Kho", multiple=true)
-      .col
-        model-select(model="wh.storer", label="name", method="list", v-model="domains.owner", placeholder="Chủ hàng", multiple=true)
-      .col
+    .kt-subheader__main.report-filters
+      .filter-item
+        model-select(model="wh.warehouse.user", method="mine", label="name", v-model="domains.warehouse", placeholder="Kho", multiple=true, collapse-tags=true)
+      .filter-item
+        model-select(model="wh.storer", label="name", method="list", v-model="domains.owner", placeholder="Chủ hàng", multiple=true, collapse-tags=true)
+      .filter-item
         model-select(v-model="domains.category", model="product.category", method="list", label="fullpath", placeholder="Chọn danh mục")
-      .col
-        span.kt-font-bold Kỳ bán:
+      .filter-item.filter-item--date
+        span.kt-font-bold.mr-2 Kỳ bán:
         daterange-subheader(v-model="sale")
       button.btn.btn-primary(@click="search") Xem
     .kt-subheader__toolbar
@@ -68,6 +68,46 @@ block main
 block css
   link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
   link(rel='stylesheet', href='/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.css')
+  style.
+    /* subheader: filter bên trái, toolbar (Xuất Excel) cố định bên phải, không xuống dòng */
+    #kt_subheader{
+      display: flex;
+      flex-wrap: nowrap;
+      align-items: center;
+      justify-content: space-between;
+    }
+    #kt_subheader .kt-subheader__toolbar{
+      flex: 0 0 auto;
+      margin-left: auto;
+    }
+    #kt_subheader .kt-subheader__toolbar .btn{
+      white-space: nowrap;
+    }
+    #kt_subheader .report-filters{
+      display: flex;
+      flex: 1 1 auto;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 10px;
+    }
+    #kt_subheader .report-filters .filter-item{
+      display: flex;
+      align-items: center;
+      width: 220px;
+      margin: 0;
+    }
+    #kt_subheader .report-filters .filter-item--date{
+      width: auto;
+    }
+    #kt_subheader .report-filters .filter-item > .el-select{
+      width: 100%;
+    }
+    /* collapse-tags: giữ multi-select trên 1 dòng, không đẩy chiều cao subheader */
+    #kt_subheader .report-filters .el-select__tags{
+      flex-wrap: nowrap;
+      overflow: hidden;
+      max-width: 100%;
+    }
 block script
   include /components/searchBox
   script(src="/themes/metronic/vendors/general/bootstrap-daterangepicker/daterangepicker.js")

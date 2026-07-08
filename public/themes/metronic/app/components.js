@@ -275,7 +275,7 @@ Vue.component('search-box', {
 
 var __select_cached = {};
 Vue.component('model-select', {
-  template: '<el-select v-model="val" filterable :multiple="multiple" :loading="busy" :placeholder="placeholder" clearable="true" :value-key="valueKey" :disabled="readonly" @change="onChange"><el-option v-for="item in items" :key="item[valueKey]" :label="item[label]" :value="item"></el-option></el-select>',
+  template: '<el-select v-model="val" filterable :multiple="multiple" :collapse-tags="collapseTags" :loading="busy" :placeholder="placeholder" clearable="true" :value-key="valueKey" :disabled="readonly" @change="onChange"><el-option v-for="item in items" :key="item[valueKey]" :label="item[label]" :value="item"></el-option></el-select>',
   props: {
     value: {},
     model: {},
@@ -288,6 +288,7 @@ Vue.component('model-select', {
     domains: {default: []},
     options: {default: {}},
     multiple: {type: Boolean, default: false},
+    collapseTags: {type: Boolean, default: false},
   },
   data: function () {
       var val = {};
