@@ -164,11 +164,10 @@ class RtDashboard extends Model {
         const visitDone = {};
         for (const c of checkins) { (visitDone[c.saleman_id] = visitDone[c.saleman_id] || new Set()).add(c.customer_id); }
 
-        // KH viếng thăm: số điểm bán trong tuyến hôm nay / CVKD
-        const Route = this.db.getModel('bt.saleman.route');
-        const routes = await this._safe(() => Route.search([['day_of_week', '=', dow]], { fields: ['saleman_id', 'customer_id'] }), []);
-        const visitPlan = {};
-        for (const rt of routes) { visitPlan[rt.saleman_id] = (visitPlan[rt.saleman_id] || 0) + 1; }
+        // KH viếng thăm: số điểm bán trong tuyến hôm nay / CVKD — đọc rt.* (nguồn sự thật),
+        // chiếu ngày y như today_route (bảng cũ bt_saleman_route hay lệch → số sai).
+        const { routeCustomersByDay } = require('../lib/route_membership');
+        const visitPlan = await this._safe(() => routeCustomersByDay(this.db, dow), {});
 
         // Đơn + doanh số hôm nay: sale.order theo created_by (username) → map id↔username
         const User = this.db.getModel('user');

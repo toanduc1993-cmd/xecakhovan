@@ -249,8 +249,9 @@ describe('DMS panel chi tiết · rt.customer.ext.save_full', () => {
         const whWrites = []; const extWrites = [];
         const m = makeExt({ 'wh.customer': { first: async () => null, write: async (a) => { whWrites.push(a); return { id: a.id }; } } });
         m.first = async () => null; // chưa có ext
+        m._customer_segment = async () => 'N1'; // gói gộp C: KH đã có phân khúc
         m.write = async (a) => { extWrites.push(a); return { id: 10 }; };
-        const res = await m.save_full({ customer: 5, name: 'Cửa hàng A', contact_number: '0900', area: 'CG', status: 'inactive' });
+        const res = await m.save_full({ customer: 5, name: 'Cửa hàng A', contact_number: '0900', area: 'CG', status: 'inactive', contact_name: 'Chủ quán' });
         assert.deepEqual(res, { customer: 5 });
         assert.equal(whWrites[0].id, 5);
         assert.equal(whWrites[0].name, 'Cửa hàng A');
@@ -261,13 +262,15 @@ describe('DMS panel chi tiết · rt.customer.ext.save_full', () => {
     });
     it('chặn trùng SĐT với KH khác', async () => {
         const m = makeExt({ 'wh.customer': { first: async () => ({ id: 9, code: 'KH9', name: 'B' }), write: async () => ({}) } });
-        m.first = async () => null; m.write = async () => ({});
+        m.first = async () => ({ id: 7, customer: 5, contact_name: 'Chủ quán' }); m.write = async () => ({});
+        m._customer_segment = async () => 'N1';
         await assert.rejects(() => m.save_full({ customer: 5, contact_number: '0900' }), /Trùng SĐT/);
     });
     it('chỉ gửi trường đi tuyến → KHÔNG gọi wh.customer.write', async () => {
         let whCalled = false;
         const m = makeExt({ 'wh.customer': { first: async () => null, write: async () => { whCalled = true; return {}; } } });
-        m.first = async () => ({ id: 77, customer: 5, status: 'active' });
+        m._customer_segment = async () => 'N1';
+        m.first = async () => ({ id: 77, customer: 5, status: 'active', contact_name: 'Chủ quán' });
         const extWrites = []; m.write = async (a) => { extWrites.push(a); return { id: 77 }; };
         await m.save_full({ customer: 5, area: 'Tây Hồ' });
         assert.equal(whCalled, false);
@@ -288,8 +291,10 @@ describe('DMS panel chi tiết · rt.customer.ext.detail', () => {
         const m = makeExt({
             'wh.customer': { search: async () => [cust] },
             'sale.customer.group.member': { search: async () => [{ customer: 5, customer_group_name: 'mobiWork' }] },
-            'rt.route.line': { search: async () => [{ customer: 5, route_code: 'TUYEN1', route_name: 'Tuyến 1' }] },
-            'bt.saleman.route': { search: async () => [{ customer_id: 5, external_id: 'T1', saleman_id_name: 'NV Bình', day_of_week: 2 }] },
+            'rt.route.line': { search: async () => [{ id: 1, customer: 5, route: 10, weekdays: [2], active: true }] },
+            'rt.route': { search: async () => [{ id: 10, code: 'TUYEN1', name: 'Tuyến 1', unlimited: false, visit_weekdays: [] }] },
+            'rt.route.assignment': { search: async () => [{ route: 10, saleman: 7, from_date: null, to_date: null }] },
+            'user': { search: async () => [{ id: 7, name: 'NV Bình' }] },
             'bt.saleman.checkin': { search: async () => [{ customer_id: 5, checkin_at: '2026-06-15T01:00:00Z', saleman_id_name: 'NV Bình', checkin_type: 'customer' }] },
         });
         m.first = async () => ({ id: 3, customer: 5, customer_type: 'Phân phối', status: 'active', area: 'CG' });
@@ -299,9 +304,10 @@ describe('DMS panel chi tiết · rt.customer.ext.detail', () => {
         assert.equal(d.customer.address.ward, 'Mễ Trì');
         assert.equal(d.ext.customer_type, 'Phân phối');
         assert.equal(d.groups, 'mobiWork');
-        assert.equal(d.routes.length, 2); // 1 từ rt.route.line + 1 từ bt_saleman_route
+        assert.equal(d.routes.length, 1); // rt.* là nguồn duy nhất (không còn dòng bt_saleman_route)
         assert.equal(d.routes[0].name, 'Tuyến 1');
-        assert.equal(d.routes[1].staff, 'NV Bình');
+        assert.equal(d.routes[0].staff, 'NV Bình');
+        assert.equal(d.routes[0].day_of_week, 2);
         assert.equal(d.visits.length, 1);
         assert.equal(d.visits[0].staff, 'NV Bình');
     });
@@ -309,7 +315,7 @@ describe('DMS panel chi tiết · rt.customer.ext.detail', () => {
         const m = makeExt({
             'wh.customer': { search: async () => [{ id: 5, code: 'K', name: 'A', address_lat: 20, address_lng: 100 }] },
             'sale.customer.group.member': { search: async () => [] },
-            'rt.route.line': { search: async () => [] }, 'bt.saleman.route': { search: async () => [] },
+            'rt.route.line': { search: async () => [] },
             'bt.saleman.checkin': { search: async () => [] },
         });
         m.first = async () => null;

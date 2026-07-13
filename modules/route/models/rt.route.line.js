@@ -86,7 +86,9 @@ class RtRouteLine extends Model {
             }
             return desired.length;
         } catch (e) {
-            if (this.log) this.log.warn({ err: e.message, routeId }, 'sync bt_saleman_route failed');
+            // Nuốt lỗi im lặng ở đây chính là thứ khiến bảng cũ lệch mà không ai biết (bug 36A)
+            // → nâng error để lọt monitoring. Vẫn không chặn thao tác chính (best-effort).
+            if (this.log) this.log.error({ err: e.message, routeId }, 'sync bt_saleman_route FAILED — bảng cầu nối bt_saleman_route đang lệch');
             return 0;
         }
     }

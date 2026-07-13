@@ -41,7 +41,9 @@ function makeSaleman(fx = {}) {
             },
             count: async () => fx.k3_total || 0,
         },
-        'bt.saleman.route': { search: async () => fx.routeRows || [] },
+        // K2 đọc rt.* (route_membership) — routeRows [{customer_id}] cũ map thành rt_route_line
+        'rt.route.assignment': { search: async () => ((fx.routeRows || []).length ? [{ saleman: 7, route: 10, from_date: null, to_date: null }] : []) },
+        'rt.route.line': { search: async () => (fx.routeRows || []).map((r, i) => ({ route: 10, customer: r.customer_id, active: true, sequence: i })) },
         'wh.customer': { count: async () => fx.k4_count || 0, findById: async (id) => ({ id, username: 'other' }) },
         'bt.saleman.checkin': { search: async () => fx.k5_checkins || [] },
         user: { findById: async (id) => ({ id, username: 'other_cvkd' }) },
