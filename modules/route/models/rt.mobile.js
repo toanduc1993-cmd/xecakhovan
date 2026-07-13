@@ -40,6 +40,7 @@ class RtMobile extends Model {
             daily_kpi: auth.MOBILE,
             customer_draft_create: auth.MOBILE,
             customer_request_edit: auth.MOBILE,
+            products_stock: auth.MOBILE,
         };
     }
 
@@ -267,15 +268,78 @@ class RtMobile extends Model {
         for (const u of unitRows) {
             (byProduct[u.product] = byProduct[u.product] || []).push({ unit: u.unit, barcode: u.barcode });
         }
-        // Giữ NGUYÊN contract {id, code, name, list_price, units}. list_price = giá bảng giá
-        // (sale.price.products trả cột `price`), fallback list_price gốc.
+        // Tồn KHẢ DỤNG cho App offline (bootstrap) — lỗi không được làm vỡ catalog:
+        // soft-fail → available/stock_at = null (App hiểu là "chưa có số tồn").
+        let stock = null;
+        try {
+            stock = await this._stock_available(ids, owner);
+        } catch (e) {
+            if (this.log) this.log.warn({ err: e.message }, 'rt.mobile _stock_available soft-fail → available=null');
+        }
+        // Giữ NGUYÊN contract {id, code, name, list_price, units}, CHỈ THÊM available/stock_at.
+        // list_price = giá bảng giá (sale.price.products trả cột `price`), fallback list_price gốc.
         return rows.map((r) => ({
             id: r.id,
             code: r.code,
             name: r.name,
             list_price: (r.price != null) ? r.price : r.list_price,
             units: byProduct[r.id] || [],
+            available: stock ? (stock.byId[r.id] != null ? stock.byId[r.id] : 0) : null,
+            stock_at: stock ? stock.stock_at : null,
         }));
+    }
+
+    /**
+     * Tồn KHẢ DỤNG theo chủ hàng: available = instock − pending — TÁI DÙNG đúng công thức
+     * sale.order.check_availability (như bt.saleman preview/read_order), KHÔNG dựng logic tồn mới.
+     * Giá trị giữ nguyên instock − pending (có thể ≤ 0 khi pending vượt tồn) — không clamp.
+     * GHI CHÚ: không xác định được owner (user chưa gán chủ hàng) → trả TỔNG tồn mọi chủ hàng
+     * từ vw_product_instock, KHÔNG trừ được pending (pending chỉ tính theo từng owner).
+     */
+    async _stock_available(ids, owner) {
+        const stock_at = new Date().toISOString();
+        const byId = {};
+        if (!ids.length) return { byId, stock_at };
+        if (owner) {
+            const SaleOrder = this.db.getModel('sale.order');
+            // order_id = 0: không có đơn hiện hành cần loại trừ khỏi pending.
+            const avail = await SaleOrder.check_availability(0, owner, ids);
+            for (const p of ids) {
+                const a = avail[p] || { instock: 0, pending: 0 };
+                byId[p] = (Number(a.instock) || 0) - (Number(a.pending) || 0);
+            }
+        } else {
+            const rs = await this.db.pool.query({
+                text: 'SELECT id, quantity FROM vw_product_instock WHERE id = ANY($1)',
+                values: [ids],
+            });
+            for (const p of ids) byId[p] = 0;
+            for (const row of rs.rows) byId[row.id] = Number(row.quantity) || 0;
+        }
+        return { byId, stock_at };
+    }
+
+    /**
+     * Tồn khả dụng REALTIME cho màn chọn SP (App gọi khi có mạng, bổ trợ số bootstrap).
+     * Body: { products?: int[] } — không truyền → toàn bộ SP salable = true.
+     * Trả { items: [{ product, available }], stock_at } — available = instock − pending.
+     */
+    async products_stock(arg) {
+        arg = arg || {};
+        let ids;
+        if (Array.isArray(arg.products) && arg.products.length) {
+            ids = [...new Set(arg.products.map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+        } else {
+            const Product = this.db.getModel('product');
+            const rows = await Product.search([['salable', '=', true]], { fields: ['id'] });
+            ids = rows.map((r) => r.id);
+        }
+        const { owner } = await this._sale_price_ctx();
+        const { byId, stock_at } = await this._stock_available(ids, owner);
+        return {
+            items: ids.map((product) => ({ product, available: byId[product] != null ? byId[product] : 0 })),
+            stock_at,
+        };
     }
 
     /**
@@ -362,6 +426,7 @@ class RtMobile extends Model {
         }
 
         let visitedSet = new Set();
+        let checkinSet = new Set();
         const lastByCust = {};
         if (customerIds.length) {
             const Visit = this.db.getModel('rt.visit');
@@ -369,6 +434,9 @@ class RtMobile extends Model {
             const end = moment(date).endOf('day').toDate();
             const todayVisits = await Visit.search([['saleman', '=', this.user.id], ['customer', 'IN', customerIds], ['checkin_at', '>=', start], ['checkin_at', '<=', end]]);
             visitedSet = new Set(todayVisits.filter((v) => v.status === 2).map((v) => v.customer));
+            // checkin_today = có visit hôm nay CHƯA HUỶ (status ≠ 9), kể cả đang mở/đang thực hiện —
+            // để App phân biệt "đã check-in" và "đã check-out" (visitedSet) sau khi đổi máy/cài lại.
+            checkinSet = new Set(todayVisits.filter((v) => v.status !== 9).map((v) => v.customer));
             const lastVisits = await Visit.search([['saleman', '=', this.user.id], ['customer', 'IN', customerIds]], { orderBy: 'checkin_at DESC' });
             for (const v of lastVisits) {
                 if (!lastByCust[v.customer]) lastByCust[v.customer] = v.checkin_at;
@@ -379,6 +447,8 @@ class RtMobile extends Model {
         const points = scheduled.map((l) => shapeTodayPoint(l, custById[l.customer], {
             visited: visitedSet.has(l.customer),
             last_visit_at: lastByCust[l.customer] || null,
+            checkin_today: checkinSet.has(l.customer),
+            checkout_today: visitedSet.has(l.customer),
             origin,
         }));
         const total_distance_m = points.reduce((s, p) => s + (p.distance_m || 0), 0);

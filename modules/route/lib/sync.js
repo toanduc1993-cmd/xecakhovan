@@ -63,6 +63,10 @@ function shapeProduct(p) {
         name: p.name,
         list_price: p.list_price,
         units: Array.isArray(p.units) ? p.units : [],
+        // Tồn khả dụng (instock − pending) tại thời điểm stock_at — CHỈ THÊM field,
+        // App cũ bỏ qua; null = chưa có số tồn (nguồn cũ / tính tồn soft-fail).
+        available: p.available != null ? p.available : null,
+        stock_at: p.stock_at || null,
     };
 }
 

@@ -29,7 +29,7 @@ function scheduledLines(lines, date, unlimitedRouteIds) {
  * Dựng 1 điểm cần thăm theo Contract §2.1.
  * @param {object} line dòng tuyến
  * @param {object} cust { lat, lng, address_text }
- * @param {object} meta { visited, last_visit_at, origin?{lat,lng} }
+ * @param {object} meta { visited, last_visit_at, checkin_today?, checkout_today?, origin?{lat,lng} }
  */
 function shapeTodayPoint(line, cust, meta = {}) {
     cust = cust || {};
@@ -50,6 +50,11 @@ function shapeTodayPoint(line, cust, meta = {}) {
         address_text: cust.address_text || '',
         visited: meta.visited === true,
         last_visit_at: meta.last_visit_at || null,
+        // Cờ trạng thái theo NGÀY từ server (field MỚI, thêm không đổi contract cũ) — App dựng lại
+        // đúng trạng thái sau khi đổi máy/cài lại, không phải suy từ phiên viếng thăm local:
+        // checkin_today = có visit hôm nay (chưa huỷ); checkout_today = visit đó đã đóng (check-out).
+        checkin_today: meta.checkin_today === true,
+        checkout_today: meta.checkout_today === true,
         distance_m,
     };
 }
