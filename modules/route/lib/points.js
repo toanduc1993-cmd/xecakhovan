@@ -180,6 +180,7 @@ function buildHistoryRows(logs, edits = []) {
         if (!changes.length && !isCreate) continue; // bản ghi không đổi gì hiển thị được
         // Làm giàu: nếu là cập nhật do duyệt yêu cầu sửa của sale → gắn người gửi.
         let sender = null;
+        let approvedAt = null;
         if (!isCreate) {
             const t = log.created_at ? moment(log.created_at).valueOf() : null;
             let best = null;
@@ -188,12 +189,18 @@ function buildHistoryRows(logs, edits = []) {
                 if (t != null && e.at != null && Math.abs(t - e.at) > 5000) continue; // cùng thời điểm duyệt (±5s)
                 best = e; break;
             }
-            if (best) { best.used = true; sender = best.saleman_name; }
+            if (best) {
+                best.used = true;
+                sender = best.saleman_name;
+                // Mốc DUYỆT (approved_at thật của draft) — để biết "duyệt lúc nào", không chỉ "sửa lúc nào".
+                approvedAt = best.at != null ? formatVN(best.at) : null;
+            }
         }
         rows.push({
             time: formatVN(log.created_at),
             user: log.username || '',
             sender,
+            approved_at: approvedAt,
             action: isCreate ? 'Khởi tạo' : 'Cập nhật',
             changes,
         });

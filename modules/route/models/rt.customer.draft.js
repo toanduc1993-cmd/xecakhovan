@@ -24,6 +24,9 @@ class RtCustomerDraft extends Model {
             license_data: { datatype: DATATYPES.JSONB, label: 'Dữ liệu ĐKKD' },
             status: { datatype: DATATYPES.INTEGER, required, default: '0', label: 'Trạng thái duyệt' },
             approver: { datatype: DATATYPES.INTEGER, label: 'Người duyệt', relationship: { model: 'user' } },
+            // Mốc duyệt/từ chối — KHÔNG dùng updated_at (bị ghi đè bởi mọi lần write).
+            // Nhất quán với rt_offroute (vốn đã có cột này).
+            approved_at: { datatype: DATATYPES.TIMESTAMPTZ, label: 'Thời điểm duyệt' },
             created_customer: { datatype: DATATYPES.INTEGER, label: 'KH đã tạo', relationship: { model: 'wh.customer', ondelete: 'SET NULL' } },
             reject_reason: { datatype: DATATYPES.STRING_LONG, label: 'Lý do từ chối' },
         }, db);
@@ -109,7 +112,7 @@ class RtCustomerDraft extends Model {
             // chặn trùng SĐT. sys_log tự ghi old→new → hiện ở tab Lịch sử (kèm người gửi từ draft).
             const Ext = this.db.getModel('rt.customer.ext', { user: this.user });
             await Ext.save_full(Object.assign({ customer: editFor }, changes));
-            const rec = await this.write({ id: draft.id, status: 1, approver: this.user.id, created_customer: editFor });
+            const rec = await this.write({ id: draft.id, status: 1, approver: this.user.id, approved_at: new Date(), created_customer: editFor });
             return { id: rec.id, status: 1, customer: editFor };
         }
 
@@ -121,16 +124,17 @@ class RtCustomerDraft extends Model {
             address_raw: draft.address_text,
             meta: { lat: draft.lat, lng: draft.lng, from_draft: draft.id },
         });
-        const rec = await this.write({ id: draft.id, status: 1, approver: this.user.id, created_customer: cust.id });
+        const rec = await this.write({ id: draft.id, status: 1, approver: this.user.id, approved_at: new Date(), created_customer: cust.id });
         return { id: rec.id, status: 1, customer: cust.id };
     }
 
-    /** Từ chối KH mới / yêu cầu sửa. */
+    /** Từ chối KH mới / yêu cầu sửa. approved_at = mốc RA QUYẾT ĐỊNH (kể cả từ chối). */
     async reject(arg) {
         arg = arg || {};
-        const rec = await this.write({ id: arg.id, status: 2, approver: this.user.id, reject_reason: arg.reason || null });
+        const rec = await this.write({ id: arg.id, status: 2, approver: this.user.id, approved_at: new Date(), reject_reason: arg.reason || null });
         return { id: rec.id, status: 2 };
     }
+
 }
 
 module.exports = RtCustomerDraft;
