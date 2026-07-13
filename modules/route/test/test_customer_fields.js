@@ -1,0 +1,220 @@
+const { describe, it } = require('node:test');
+const assert = require('node:assert/strict');
+
+const { splitCustomerFields, normalizeCustomerFields, EXT_FIELDS, FIELD_LABELS } = require('../lib/points');
+
+describe('trường KH mới · splitCustomerFields phân luồng đúng (bẫy: field ngoài danh sách bị bỏ qua âm thầm)', () => {
+    it('3 trường mới → EXT; email/tax_code → GENERAL; contact_name (chủ cửa hàng) → EXT', () => {
+        const { general, ext } = splitCustomerFields({
+            name: 'Tạp hóa A', email: 'a@b.vn', tax_code: '0101234567',
+            contact_name: 'Anh Tú', zalo_phone: '0912345678', zalo_account: 'anhtu', facebook_url: 'https://fb.com/x',
+        });
+        assert.equal(general.email, 'a@b.vn');
+        assert.equal(general.tax_code, '0101234567');
+        assert.equal(ext.contact_name, 'Anh Tú');
+        assert.equal(ext.zalo_phone, '0912345678');
+        assert.equal(ext.zalo_account, 'anhtu');
+        assert.equal(ext.facebook_url, 'https://fb.com/x');
+    });
+    it('segment KHÔNG nằm trong EXT_FIELDS (resolve thành groups trước khi ghi, không phải cột)', () => {
+        assert.ok(!EXT_FIELDS.includes('segment'));
+        const { general, ext } = splitCustomerFields({ segment: 'N2' });
+        assert.ok(!('segment' in general) && !('segment' in ext));
+    });
+    it('FIELD_LABELS có nhãn tiếng Việt cho tab Lịch sử (kể cả segment cho diff duyệt)', () => {
+        assert.equal(FIELD_LABELS.zalo_phone, 'SĐT Zalo');
+        assert.equal(FIELD_LABELS.zalo_account, 'Tên TK Zalo');
+        assert.equal(FIELD_LABELS.facebook_url, 'Link Facebook');
+        assert.equal(FIELD_LABELS.segment, 'Phân khúc');
+    });
+});
+
+describe('trường KH mới · normalizeCustomerFields — validate NHẸ, chỉ khi có nhập', () => {
+    it('để trống tất cả → không lỗi, trả nguyên arg', () => {
+        const r = normalizeCustomerFields({ name: 'A' });
+        assert.equal(r.name, 'A');
+    });
+    it('email sai → lỗi; đúng → giữ nguyên', () => {
+        assert.throws(() => normalizeCustomerFields({ email: 'sai-dinh-dang' }), /Email không đúng định dạng/);
+        assert.equal(normalizeCustomerFields({ email: 'a@b.vn' }).email, 'a@b.vn');
+    });
+    it('tax_code phải 10 hoặc 13 chữ số', () => {
+        assert.throws(() => normalizeCustomerFields({ tax_code: '12345' }), /10 hoặc 13 chữ số/);
+        assert.equal(normalizeCustomerFields({ tax_code: '0101234567' }).tax_code, '0101234567');
+        assert.equal(normalizeCustomerFields({ tax_code: '0101234567001' }).tax_code, '0101234567001');
+    });
+    it('facebook_url thiếu scheme → tự thêm https://; không phải URL → lỗi', () => {
+        assert.equal(normalizeCustomerFields({ facebook_url: 'fb.com/shop.abc' }).facebook_url, 'https://fb.com/shop.abc');
+        assert.equal(normalizeCustomerFields({ facebook_url: 'https://facebook.com/x' }).facebook_url, 'https://facebook.com/x');
+        assert.throws(() => normalizeCustomerFields({ facebook_url: 'không phải url' }), /Link Facebook không hợp lệ/);
+    });
+    it('zalo_phone định dạng SĐT (chấp nhận khoảng trắng/chấm/gạch, chuẩn hoá lại)', () => {
+        assert.equal(normalizeCustomerFields({ zalo_phone: '0912 345.678' }).zalo_phone, '0912345678');
+        assert.throws(() => normalizeCustomerFields({ zalo_phone: 'abc' }), /SĐT Zalo không đúng định dạng/);
+    });
+    it('không mutate arg gốc', () => {
+        const arg = { facebook_url: 'fb.com/x' };
+        normalizeCustomerFields(arg);
+        assert.equal(arg.facebook_url, 'fb.com/x');
+    });
+});
+
+/* ===================== create_full / save_full / detail / customer_360 ===================== */
+
+const RtCustomerExt = require('../models/rt.customer.ext');
+const RtMobile = require('../models/rt.mobile');
+
+const logger = { info() {}, debug() {}, warn() {}, error() {} };
+function baseDb(models = {}) {
+    return {
+        pool: {}, app: { logger, getContext: () => ({}) },
+        getModel: (n) => { if (!models[n]) throw new Error('no ' + n); const mm = models[n]; if (!mm.columns) mm.columns = []; if (!mm.tableName) mm.tableName = n.replace(/\./g, '_'); return mm; },
+    };
+}
+const SEG_CFG = JSON.stringify({ N1: ['KA'], N2: ['BTNETSIBUON'], N3: ['BTNETSHOP'], N4: ['BTNETMC'] });
+const SEG_GROUPS = [
+    { id: 2, code: 'BTNETSIBUON', name: 'Sỉ buôn' },
+    { id: 3, code: 'BTNETSHOP', name: 'Shop' },
+    { id: 9, code: 'BTNET_PTH', name: 'Vùng Phú Thọ' },
+];
+function segModels(fx, spy) {
+    return {
+        'res.setting': { readStr: async () => fx.cfg || SEG_CFG },
+        'sale.customer.group': {
+            first: async (d) => SEG_GROUPS.find((g) => String(g[d[0][0]]) === String(d[0][2])) || null,
+            search: async (d) => {
+                const flat = (Array.isArray(d) ? d : []).filter(Array.isArray);
+                const ids = (flat.find((x) => x[0] === 'id') || [])[2] || [];
+                const codes = (flat.find((x) => x[0] === 'code') || [])[2] || [];
+                return SEG_GROUPS.filter((g) => ids.includes(g.id) || codes.includes(g.code));
+            },
+        },
+        'sale.customer.group.member': {
+            search: async (d) => {
+                const flat = (Array.isArray(d) ? d : []).filter(Array.isArray);
+                const byCust = flat.find((x) => x[0] === 'customer');
+                let rows = fx.members || [];
+                if (byCust) rows = rows.filter((m) => m.customer === byCust[2]);
+                return rows;
+            },
+            write: async (a) => { spy.memberWrites.push(a); return a; },
+            remove: async (d) => { spy.memberRemoves.push(d); return 1; },
+        },
+    };
+}
+
+describe('34A · rt.customer.ext.create_full — segment + trường mới', () => {
+    function makeCreate(fx) {
+        const spy = { custWrites: [], extWrites: [], memberWrites: [], memberRemoves: [] };
+        const models = Object.assign(segModels(fx, spy), {
+            'wh.customer': {
+                first: async () => null,
+                write: async (a) => { spy.custWrites.push(a); return Object.assign({ id: 9, code: 'KH009' }, a); },
+            },
+            'res.address': { find_or_create: async () => ({ id: 55, lat: null, lng: null }), write: async () => ({}) },
+        });
+        const m = new RtCustomerExt(baseDb(models));
+        m.context = { user: { id: 7 } };
+        m.write = async (a) => { spy.extWrites.push(a); return { id: 1 }; };
+        m._spy = spy;
+        return m;
+    }
+    it('chọn N3 + đủ trường mới → KH vào BTNETSHOP; email/MST vào wh.customer; zalo/fb/chủ cửa hàng vào ext', async () => {
+        const m = makeCreate({});
+        await m.create_full({
+            name: 'A', contact_number: '0912', ward_id: 1, segment: 'N3',
+            email: 'a@b.vn', tax_code: '0101234567', contact_name: 'Chị Hiền',
+            zalo_phone: '0912 345 678', zalo_account: 'hien', facebook_url: 'fb.com/hien',
+        });
+        assert.equal(m._spy.custWrites[0].email, 'a@b.vn');
+        assert.equal(m._spy.custWrites[0].tax_code, '0101234567');
+        assert.deepEqual(m._spy.memberWrites, [{ customer: 9, customer_group: 3 }]);
+        const ext = m._spy.extWrites[0];
+        assert.equal(ext.contact_name, 'Chị Hiền');
+        assert.equal(ext.zalo_phone, '0912345678');
+        assert.equal(ext.facebook_url, 'https://fb.com/hien');
+    });
+    it('email sai → chặn TRƯỚC khi tạo', async () => {
+        const m = makeCreate({});
+        await assert.rejects(() => m.create_full({ name: 'A', contact_number: '09', ward_id: 1, email: 'x' }), /Email/);
+        assert.equal(m._spy.custWrites.length, 0);
+    });
+});
+
+describe('34A · rt.customer.ext.save_full — đổi phân khúc CHỈ HOÁN ĐỔI + điền trường trống cho KH cũ', () => {
+    function makeSave(fx) {
+        const spy = { custWrites: [], extWrites: [], memberWrites: [], memberRemoves: [] };
+        const models = Object.assign(segModels(fx, spy), {
+            'wh.customer': { first: async () => null, write: async (a) => { spy.custWrites.push(a); return a; } },
+        });
+        const m = new RtCustomerExt(baseDb(models));
+        m.context = { user: { id: 7 } };
+        m.first = async () => fx.ext || null;
+        m.write = async (a) => { spy.extWrites.push(a); return { id: 1 }; };
+        m._spy = spy;
+        return m;
+    }
+    it('KH ở BTNETSHOP(N3) + vùng PTH → đổi N2: gỡ đúng SHOP, thêm SIBUON, VÙNG CÒN NGUYÊN (luồng duyệt App cũng đi qua đây)', async () => {
+        const m = makeSave({ members: [{ customer: 5, customer_group: 3 }, { customer: 5, customer_group: 9 }] });
+        await m.save_full({ customer: 5, segment: 'N2', zalo_phone: '0912345678' });
+        assert.equal(m._spy.memberRemoves.length, 1);
+        assert.ok(JSON.stringify(m._spy.memberRemoves[0]).includes('"customer_group","=",3'));
+        assert.deepEqual(m._spy.memberWrites, [{ customer: 5, customer_group: 2 }]);
+        assert.equal(m._spy.extWrites[0].zalo_phone, '0912345678'); // ext vẫn cập nhật cùng lượt
+    });
+    it('KH cũ (trường trống) → điền MST/Email/Zalo/FB/Chủ cửa hàng vào được, không đụng nhóm khi không gửi segment', async () => {
+        const m = makeSave({ ext: { id: 4, customer: 5, status: 'active' } });
+        await m.save_full({
+            customer: 5, email: 'moi@x.vn', tax_code: '0101234567',
+            contact_name: 'Chủ mới', zalo_phone: '0900000001', zalo_account: 'chumoi', facebook_url: 'fb.com/chumoi',
+        });
+        assert.equal(m._spy.custWrites[0].email, 'moi@x.vn');
+        assert.equal(m._spy.extWrites[0].contact_name, 'Chủ mới');
+        assert.equal(m._spy.extWrites[0].zalo_account, 'chumoi');
+        assert.equal(m._spy.memberWrites.length, 0);
+        assert.equal(m._spy.memberRemoves.length, 0);
+    });
+    it('segment rỗng/không gửi → không đổi nhóm', async () => {
+        const m = makeSave({});
+        await m.save_full({ customer: 5, segment: '', area: 'CG' });
+        assert.equal(m._spy.memberWrites.length, 0);
+    });
+});
+
+describe('34A · segment hiện tại của KH — App/web không "mù" khi mở màn Sửa', () => {
+    it('rt.customer.ext.detail trả segment (suy từ nhóm thực) + các trường ext mới', async () => {
+        const spy = { memberWrites: [], memberRemoves: [] };
+        const models = Object.assign(segModels({ members: [{ customer: 5, customer_group: 3, customer_group_code: 'BTNETSHOP' }] }, spy), {
+            'wh.customer': { search: async () => [{ id: 5, code: 'K5', name: 'A', address_lat: 20, address_lng: 100 }] },
+            'rt.route.line': { search: async () => [] },
+            'bt.saleman.route': { search: async () => [] },
+            'bt.saleman.checkin': { search: async () => [] },
+        });
+        const m = new RtCustomerExt(baseDb(models));
+        m.context = { user: { id: 7 } };
+        m.first = async () => ({ id: 4, customer: 5, status: 'active', contact_name: 'Chị Hiền', zalo_phone: '0912', zalo_account: 'hien', facebook_url: 'https://fb.com/hien' });
+        const d = await m.detail({ customer: 5 });
+        assert.equal(d.segment, 'N3');
+        assert.equal(d.ext.zalo_phone, '0912');
+        assert.equal(d.ext.zalo_account, 'hien');
+        assert.equal(d.ext.facebook_url, 'https://fb.com/hien');
+    });
+    it('rt.mobile.customer_360 trả segment (màn Sửa App đọc từ đây); KH ngoài rổ → null', async () => {
+        const spy = { memberWrites: [], memberRemoves: [] };
+        const mk = (members) => {
+            const models = Object.assign(segModels({ members }, spy), {
+                'wh.customer': { search: async () => [{ id: 5, name: 'A' }] },
+                'rt.customer.ext': { search: async () => [] },
+                'sale.order': { search: async () => [] },
+                'rt.visit': { search: async () => [] },
+            });
+            const m = new RtMobile(baseDb(models));
+            m.context = { user: { id: 7 } };
+            return m;
+        };
+        const r = await mk([{ customer: 5, customer_group: 2, customer_group_code: 'BTNETSIBUON' }]).customer_360({ customer: 5 });
+        assert.equal(r.segment, 'N2');
+        const r2 = await mk([{ customer: 5, customer_group: 9, customer_group_code: 'BTNET_PTH' }]).customer_360({ customer: 5 });
+        assert.equal(r2.segment, null); // "Khác" → null: App hiểu là CHƯA phân khúc
+    });
+});

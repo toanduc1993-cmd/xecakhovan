@@ -1,7 +1,9 @@
 const core = require('template-core');
 const { DATATYPES, Model } = core.models;
 const auth = require('../auth');
-const { buildPointRows, splitCustomerFields, buildHistoryRows, customerCoords } = require('../lib/points');
+const { buildPointRows, splitCustomerFields, buildHistoryRows, customerCoords, normalizeCustomerFields } = require('../lib/points');
+// Phân khúc N1–N4 → nhóm thực: dùng CHUNG helper với App (btnet là chủ sở hữu cấu hình segments).
+const { parseSegments, segmentOfCustomer, resolveSegmentGroup, applySegmentGroup } = require('../../btnet/lib/segments');
 const { normalizeAdmin } = require('../lib/import_points');
 const { resolveCoords, sleep, GEOCODE_THROTTLE_MS } = require('../lib/geocode');
 const required = true;
@@ -21,8 +23,11 @@ class RtCustomerExt extends Model {
             status: { datatype: DATATYPES.SHORT_STRING, required, default: "'active'", label: 'Trạng thái' },
             delivery_address: { datatype: DATATYPES.STRING_LONG, label: 'Địa chỉ giao hàng' },
             area: { datatype: DATATYPES.SHORT_STRING, label: 'Khu vực' },
-            contact_name: { datatype: DATATYPES.STRING, label: 'Người liên hệ' },
+            contact_name: { datatype: DATATYPES.STRING, label: 'Người liên hệ' }, // = CHỦ CỬA HÀNG (34A tái dùng, không tạo cột mới)
             contact_title: { datatype: DATATYPES.SHORT_STRING, label: 'Chức vụ' },
+            zalo_phone: { datatype: DATATYPES.SHORT_STRING, label: 'SĐT Zalo' },
+            zalo_account: { datatype: DATATYPES.SHORT_STRING, label: 'Tên TK Zalo' },
+            facebook_url: { datatype: DATATYPES.STRING, label: 'Link Facebook' },
             // Toạ độ CỬA HÀNG (per-KH) — KHÔNG dùng res_address.lat/lng vì find_or_create tái sử dụng
             // bản ghi địa chỉ (nhiều KH cùng ward+line1 dùng chung 1 res_address → ghi là đè cả loạt).
             lat: { datatype: DATATYPES.FLOAT, label: 'Vĩ độ' },
@@ -536,11 +541,12 @@ class RtCustomerExt extends Model {
         });
         if (!c) throw new Error('Không tìm thấy điểm bán');
 
-        const [ext, groups, routes, visits] = await Promise.all([
+        const [ext, groups, routes, visits, segment] = await Promise.all([
             this.first([['customer', '=', customer]]),
             this._customer_groups([customer]),
             this._assigned_routes(customer),
             this._recent_visits(customer, parseInt(arg.visits_limit, 10) || 20),
+            this._customer_segment(customer),
         ]);
 
         // Toạ độ per-KH: rt_customer_ext ưu tiên, fallback res.address (dữ liệu cũ).
@@ -575,9 +581,14 @@ class RtCustomerExt extends Model {
                 status: (ext && ext.status) || 'active',
                 delivery_address: (ext && ext.delivery_address) || '',
                 area: (ext && ext.area) || '',
-                contact_name: (ext && ext.contact_name) || '',
+                contact_name: (ext && ext.contact_name) || '', // = chủ cửa hàng
                 contact_title: (ext && ext.contact_title) || '',
+                zalo_phone: (ext && ext.zalo_phone) || '',
+                zalo_account: (ext && ext.zalo_account) || '',
+                facebook_url: (ext && ext.facebook_url) || '',
             },
+            // 34A — phân khúc HIỆN TẠI (N1..N4 | null) suy từ nhóm thực: màn Sửa không "mù".
+            segment,
             // BE-5 — khối toạ độ cho panel: giá trị đang dùng + nguồn + ai/khi nào cập nhật.
             coords: {
                 lat: coords.lat, lng: coords.lng,
@@ -647,6 +658,9 @@ class RtCustomerExt extends Model {
         if (!arg.name || !String(arg.name).trim()) throw new Error('Thiếu tên điểm bán');
         if (!arg.contact_number || !String(arg.contact_number).trim()) throw new Error('Thiếu số điện thoại');
         if (!arg.ward_id) throw new Error('Thiếu phường/xã — điểm bán phải gắn địa chỉ hành chính (theo core res.address)');
+        arg = normalizeCustomerFields(arg); // 34A: email/MST/Zalo/FB — validate nhẹ khi có nhập
+        // Phân khúc N1–N4: validate SỚM (fail trước khi tạo, tránh KH nửa vời).
+        if (arg.segment) await resolveSegmentGroup(this.db, arg.segment);
 
         const Cust = this.db.getModel('wh.customer');
         const phone = String(arg.contact_number).trim();
@@ -677,6 +691,8 @@ class RtCustomerExt extends Model {
             extData.coords_updated_by = this.user ? this.user.id : null;
         }
         await this.write(extData);
+        // Phân khúc → nhóm thực (hoán đổi qua member; KH mới → chỉ thêm).
+        if (arg.segment) await applySegmentGroup(this.db, full.id, arg.segment);
         return { id: full.id, code: full.code, name: full.name, lat: coords.lat, lng: coords.lng };
     }
 
@@ -689,6 +705,7 @@ class RtCustomerExt extends Model {
         arg = arg || {};
         const customer = parseInt(arg.customer, 10);
         if (!customer) throw new Error('Thiếu điểm bán');
+        arg = normalizeCustomerFields(arg); // 34A: validate nhẹ khi có nhập
         const { general, ext } = splitCustomerFields(arg);
 
         // Chặn trùng SĐT (trừ chính nó).
@@ -711,6 +728,9 @@ class RtCustomerExt extends Model {
             if (existing) data.id = existing.id;
             await this.write(data);
         }
+        // 34A — đổi phân khúc: CHỈ HOÁN ĐỔI nhóm N1–N4, GIỮ nhóm vùng/chiến dịch (applySegmentGroup).
+        // Luồng duyệt của App (rt.customer.draft.approve) áp changes qua đây → tự được luôn.
+        if (arg.segment) await applySegmentGroup(this.db, customer, arg.segment);
         return { customer };
     }
 
@@ -773,6 +793,30 @@ class RtCustomerExt extends Model {
 
         const edits = await this._edit_requests(customer);
         return { rows: buildHistoryRows(logs, edits) };
+    }
+
+    /**
+     * 34A — Phân khúc hiện tại của KH (N1..N4) suy từ nhóm thực qua cấu hình bt.saleman.segments.
+     * Không thuộc rổ nào → null (chưa phân khúc). Soft-fail null.
+     */
+    async _customer_segment(customerId) {
+        try {
+            const Setting = this.db.getModel('res.setting');
+            const cfg = parseSegments(await Setting.readStr('bt.saleman.segments'));
+            const Member = this.db.getModel('sale.customer.group.member');
+            const members = await Member.search([['customer', '=', customerId]], {
+                includes: ['customer_group'], fields: ['*', 'customer_group.code'], limit: 1000,
+            });
+            const refs = [];
+            for (const m of members) {
+                if (m.customer_group_code) refs.push(m.customer_group_code);
+                if (m.customer_group != null) refs.push(m.customer_group);
+            }
+            return segmentOfCustomer(cfg, refs);
+        } catch (e) {
+            this.log.warn({ err: e.message }, 'rt.customer.ext phân khúc soft-fail');
+            return null;
+        }
     }
 
     /** Yêu cầu SỬA của sale đã duyệt (cho enrichment người gửi). Soft-fail. */

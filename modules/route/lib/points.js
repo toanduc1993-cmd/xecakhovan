@@ -126,7 +126,9 @@ function buildPointRows(customers, ctx = {}) {
  */
 const GENERAL_FIELDS = ['name', 'billing_name', 'email', 'contact_number', 'address_raw',
     'notes', 'tax_code', 'birthday'];
-const EXT_FIELDS = ['customer_type', 'status', 'delivery_address', 'area', 'contact_name', 'contact_title'];
+const EXT_FIELDS = ['customer_type', 'status', 'delivery_address', 'area', 'contact_name', 'contact_title',
+    'zalo_phone', 'zalo_account', 'facebook_url'];
+// ⚠ 'segment' KHÔNG đưa vào EXT_FIELDS — nó được resolve thành nhóm thực (groups) TRƯỚC khi ghi.
 
 /** Nhãn hiển thị cho tab Lịch sử (gộp trường chung + ext). */
 const FIELD_LABELS = {
@@ -134,7 +136,46 @@ const FIELD_LABELS = {
     address_raw: 'Địa chỉ', notes: 'Ghi chú', tax_code: 'Mã số thuế', birthday: 'Ngày sinh',
     customer_type: 'Loại KH', status: 'Trạng thái', delivery_address: 'Địa chỉ giao hàng',
     area: 'Khu vực', contact_name: 'Người liên hệ', contact_title: 'Chức vụ',
+    zalo_phone: 'SĐT Zalo', zalo_account: 'Tên TK Zalo', facebook_url: 'Link Facebook',
+    segment: 'Phân khúc', // chỉ để hiển thị diff duyệt/lịch sử — không phải cột bảng
 };
+
+/**
+ * Validate NHẸ các trường KH mới — CHỈ khi có nhập (để trống → bỏ qua, không lỗi).
+ * Trả BẢN SAO đã chuẩn hoá (không mutate arg): facebook_url tự thêm https://,
+ * zalo_phone bỏ khoảng trắng/chấm/gạch. Sai định dạng → ném lỗi tiếng Việt.
+ */
+function normalizeCustomerFields(arg) {
+    const out = Object.assign({}, arg || {});
+    const has = (k) => out[k] != null && String(out[k]).trim() !== '';
+    if (has('email')) {
+        const v = String(out.email).trim();
+        if (!/^\S+@\S+\.\S+$/.test(v)) throw new Error('Email không đúng định dạng');
+        out.email = v;
+    }
+    if (has('tax_code')) {
+        const v = String(out.tax_code).replace(/[\s.-]/g, '');
+        if (!/^\d{10}(\d{3})?$/.test(v)) throw new Error('Mã số thuế phải gồm 10 hoặc 13 chữ số');
+        out.tax_code = v;
+    }
+    if (has('facebook_url')) {
+        let v = String(out.facebook_url).trim();
+        if (!/^https?:\/\//i.test(v)) v = 'https://' + v;
+        try {
+            const u = new URL(v);
+            if (!u.hostname || !u.hostname.includes('.')) throw new Error('bad');
+        } catch (e) {
+            throw new Error('Link Facebook không hợp lệ');
+        }
+        out.facebook_url = v;
+    }
+    if (has('zalo_phone')) {
+        const v = String(out.zalo_phone).replace(/[\s.-]/g, '');
+        if (!/^\+?\d{9,12}$/.test(v)) throw new Error('SĐT Zalo không đúng định dạng');
+        out.zalo_phone = v;
+    }
+    return out;
+}
 
 /**
  * Tách payload sửa của panel thành { general, ext } để ghi ĐÚNG NƠI theo field.
@@ -255,4 +296,5 @@ function buildEditDiff(changes, current = {}) {
 module.exports = {
     POINT_COLUMNS, buildPointRows, statusLabel, formatVN, formatLatLng, customerCoords,
     GENERAL_FIELDS, EXT_FIELDS, FIELD_LABELS, splitCustomerFields, buildHistoryRows, buildEditDiff,
+    normalizeCustomerFields,
 };
