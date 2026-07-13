@@ -72,3 +72,56 @@ describe('Giá trị đơn · assertFiniteTotals / assertNonZeroTotal', () => {
         assert.doesNotThrow(() => assertNonZeroTotal({ total_cost: 1000 }, [{ price: 1000, quantity: 1 }]));
     });
 });
+
+/* ===================== Script backfill total_cost NaN ===================== */
+const { backfill, recomputeCost } = require('../../btnet/scripts/backfill-order-total-cost');
+
+describe('Backfill total_cost NaN · dry-run/apply/idempotent', () => {
+    function makeDb(fx) {
+        const updates = [];
+        const pool = {
+            query: async (sql, params) => {
+                if (/UPDATE sale_order/.test(sql)) { updates.push({ sql, params }); return { rowCount: 1 }; }
+                if (/FROM sale_order_line/.test(sql)) return { rows: fx.linesByOrder[params[0]] || [] };
+                if (/FROM sale_order/.test(sql)) return { rows: fx.badOrders };
+                throw new Error('SQL không mong đợi: ' + sql);
+            },
+        };
+        return { db: { pool, log: async () => {} }, updates };
+    }
+    const fx = {
+        badOrders: [
+            { id: 1990, code: 'DH.2507.0009', status: 1, old_cost: 'NaN', receivable: 'NaN' },
+            { id: 540, code: 'DH.2306.0003', status: 90, old_cost: 'NaN', receivable: 'NaN' },
+        ],
+        linesByOrder: {
+            1990: [{ product: 51842, product_code: 'SP1', quantity: 15, price: 100000, discount: 5000, discount_rate: 0, vat: 0 }],
+            540: [{ product: 1, product_code: 'SP2', quantity: 1, price: 'rác', discount: null, discount_rate: 0, vat: 0 }],
+        },
+    };
+
+    it('recomputeCost dùng đúng công thức core (null → 0)', () => {
+        assert.equal(recomputeCost([{ quantity: 15, price: 100000, discount: 5000, discount_rate: 0, vat: null }]), 1425000);
+    });
+    it('dry-run: KHÔNG UPDATE; báo đủ old/new + receivable KHÔNG đụng; dòng rác → skipped', async () => {
+        const { db, updates } = makeDb(fx);
+        const r = await backfill(db, { apply: false });
+        assert.equal(updates.length, 0, 'dry-run không được ghi');
+        assert.equal(r.found, 2);
+        assert.equal(r.rows.length, 1);
+        assert.equal(r.rows[0].new_total_cost, 1425000);
+        assert.match(r.rows[0].total_receivable, /KHÔNG đụng/);
+        assert.equal(r.skipped.length, 1);
+        assert.equal(r.receivable_nan_untouched, 1);
+    });
+    it('apply: UPDATE CHỈ total_cost, WHERE giữ điều kiện NaN (idempotent), KHÔNG câu nào đụng total_receivable', async () => {
+        const { db, updates } = makeDb(fx);
+        const r = await backfill(db, { apply: true });
+        assert.equal(r.fixed, 1);
+        assert.equal(updates.length, 1);
+        assert.match(updates[0].sql, /SET total_cost = \$2/);
+        assert.match(updates[0].sql, /total_cost = 'NaN'::float8/);
+        assert.ok(!/total_receivable/.test(updates[0].sql), 'không được đụng total_receivable');
+        assert.deepEqual(updates[0].params, [1990, 1425000]);
+    });
+});
