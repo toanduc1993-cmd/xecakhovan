@@ -5,7 +5,8 @@ const auth = require('../auth');
 const { buildRules } = require('../lib/settings');
 const { buildBootstrap, buildDelta } = require('../lib/sync');
 const { scheduledLines, shapeTodayPoint } = require('../lib/schedule');
-const { pathDistanceMeters } = require('../lib/geo');
+const { pathDistanceMeters, haversineMeters } = require('../lib/geo');
+const { customerCoords } = require('../lib/points');
 const { isAllowedMime, normalizeContext, buildFileId, MAX_EDGE } = require('../lib/upload');
 const Jimp = require('jimp');
 const crypto = require('crypto');
@@ -41,7 +42,106 @@ class RtMobile extends Model {
             customer_draft_create: auth.MOBILE,
             customer_request_edit: auth.MOBILE,
             products_stock: auth.MOBILE,
+            update_customer_coords: auth.MOBILE,
         };
+    }
+
+    /**
+     * §31B — Sale cập nhật TOẠ ĐỘ điểm bán tại chỗ (ghi thẳng + guard chặt, KHÔNG qua duyệt —
+     * GPS là dữ kiện khách quan, ASM không thẩm định được). Ghi vào rt_customer_ext (per-KH),
+     * TUYỆT ĐỐI không đụng res_address dùng chung.
+     * Body: { customer, lat, lng, accuracy_m, is_mock?, confirm?, client_uuid }
+     * Guard theo thứ tự: (1) KH thuộc tuyến của sale; (2) đã check-in tại chính KH hôm nay;
+     * (3) accuracy ≤ route.coords_max_accuracy_m (mặc định 50m); (4) chặn mock location;
+     * (5) lệch > route.coords_warn_distance_m (mặc định 5km) so với toạ độ cũ mà chưa confirm
+     *     → { ok:false, need_confirm:true, distance_from_old_m }, KHÔNG ghi.
+     * Idempotent theo client_uuid (App outbox offline gửi lại không ghi 2 lần).
+     */
+    async update_customer_coords(arg) {
+        arg = arg || {};
+        if (!arg.client_uuid) throw new Error('Thiếu client_uuid');
+        const customer = parseInt(arg.customer, 10);
+        if (!customer) throw new Error('Thiếu khách hàng');
+        const lat = Number(arg.lat), lng = Number(arg.lng);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) {
+            throw new Error('Thiếu toạ độ GPS hợp lệ');
+        }
+
+        const Ext = this.db.getModel('rt.customer.ext');
+        const existed = await Ext.first([['customer', '=', customer]]);
+        // Idempotent: lần cập nhật này đã ghi rồi (App gửi lại từ outbox) → trả kết quả cũ.
+        if (existed && existed.coords_client_uuid === arg.client_uuid) {
+            return { ok: true, lat: existed.lat, lng: existed.lng, distance_from_old_m: 0, idempotent: true };
+        }
+
+        // (1) KH thuộc tuyến của sale — cùng cách kiểm customer_request_edit.
+        const Route = this.db.getModel('bt.saleman.route');
+        const inRoute = await Route.first([['saleman_id', '=', this.user.id], ['customer_id', '=', customer]]);
+        if (!inRoute) throw new Error('Khách hàng không thuộc tuyến của bạn');
+
+        // (2) Chứng minh CÓ MẶT: đã check-in tại chính KH này hôm nay (rt.visit chưa huỷ).
+        const Visit = this.db.getModel('rt.visit');
+        const start = moment().startOf('day').toDate();
+        const end = moment().endOf('day').toDate();
+        const visit = await Visit.first([
+            ['saleman', '=', this.user.id], ['customer', '=', customer],
+            ['status', '<>', 9], ['checkin_at', '>=', start], ['checkin_at', '<=', end],
+        ]);
+        if (!visit) throw new Error('Cần check-in tại điểm bán trước khi cập nhật toạ độ');
+
+        // (3) Độ chính xác GPS — ngưỡng admin chỉnh được qua setting.
+        const Setting = this.db.getModel('res.setting');
+        const maxAcc = await Setting.readInt('route.coords_max_accuracy_m', 50);
+        const acc = Number(arg.accuracy_m);
+        if (!Number.isFinite(acc) || acc <= 0 || acc > maxAcc) {
+            const shown = Number.isFinite(acc) && acc > 0 ? Math.round(acc) : '?';
+            throw new Error(`GPS chưa đủ chính xác (±${shown}m, cần ≤ ${maxAcc}m) — đứng yên vài giây rồi thử lại`);
+        }
+
+        // (4) Chặn vị trí giả lập.
+        if (arg.is_mock === true) throw new Error('Vị trí giả lập (mock location) — không được phép cập nhật toạ độ');
+
+        // (5) Lệch lớn so với toạ độ hiện tại (ext ưu tiên, fallback res_address) → cần confirm.
+        const Cust = this.db.getModel('wh.customer');
+        const custRows = await Cust.search([['id', '=', customer]], { includes: ['address'], fields: ['*', 'address.lat', 'address.lng'] });
+        const old = customerCoords(custRows[0], existed);
+        let distance = null;
+        if (old.lat != null && old.lng != null) {
+            distance = Math.round(haversineMeters(old.lat, old.lng, lat, lng));
+            const warnM = await Setting.readInt('route.coords_warn_distance_m', 5000);
+            if (distance > warnM && arg.confirm !== true) {
+                return { ok: false, need_confirm: true, distance_from_old_m: distance };
+            }
+        }
+
+        const data = {
+            customer, lat, lng,
+            coords_accuracy_m: acc,
+            coords_updated_at: new Date(),
+            coords_updated_by: this.user.id,
+            coords_source: 'sale_gps',
+            coords_client_uuid: arg.client_uuid,
+        };
+        if (existed) data.id = existed.id;
+        await Ext.write(data);
+        // sys_log CŨ → MỚI (write auto-audit chỉ có giá trị mới) — tra ngược khi nghi ngờ.
+        try {
+            const SysLog = this.db.getModel('sys.log');
+            await SysLog.write({
+                username: this.user.username || String(this.user.id),
+                category: 'rt.customer.ext',
+                action: 'cập nhật toạ độ (sale GPS)',
+                objectid: customer,
+                info: {
+                    old: { lat: old.lat, lng: old.lng },
+                    new: { lat, lng },
+                    accuracy_m: acc, source: 'sale_gps', distance_from_old_m: distance,
+                },
+            });
+        } catch (e) {
+            if (this.log) this.log.warn({ err: e.message }, 'update_customer_coords sys_log soft-fail');
+        }
+        return { ok: true, lat, lng, distance_from_old_m: distance };
     }
 
     /**
@@ -235,10 +335,16 @@ class RtMobile extends Model {
     async _customers_by_ids(ids) {
         if (!ids.length) return [];
         const Cust = this.db.getModel('wh.customer');
-        return Cust.search([['id', 'IN', ids]], {
+        const rows = await Cust.search([['id', 'IN', ids]], {
             includes: ['address'],
             fields: ['*', 'address.lat', 'address.lng'],
         });
+        // Toạ độ per-KH (rt_customer_ext) phủ lên address_lat/lng — dùng cho sync_bootstrap/
+        // sync_delta/today_route. Soft-fail → giữ toạ độ address (dữ liệu cũ).
+        try {
+            await this.db.getModel('rt.customer.ext').overlay_coords(rows);
+        } catch (e) { /* thiếu model (test/module tắt) → dùng address */ }
+        return rows;
     }
 
     async _salable_products() {
@@ -494,6 +600,10 @@ class RtMobile extends Model {
         const customerId = arg.customer;
         const Cust = this.db.getModel('wh.customer');
         const rows = await Cust.search([['id', '=', customerId]], { includes: ['address'], fields: ['*', 'address.lat', 'address.lng'] });
+        // Toạ độ per-KH (ext) phủ lên address — App xem đúng toạ độ cửa hàng.
+        try {
+            await this.db.getModel('rt.customer.ext').overlay_coords(rows);
+        } catch (e) { /* thiếu model → dùng address */ }
         const customer = rows[0] || null;
 
         const orders = await this._safe(async () => {
