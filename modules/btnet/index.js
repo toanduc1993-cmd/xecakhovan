@@ -42,9 +42,6 @@ root.install = async function(db){
         {id: 'bt.saleman.tier_window_days', name: 'Cửa sổ tính tier (ngày)', description: 'Số ngày gần nhất để tính doanh số → tier', category: 'bt.saleman', module: 'btnet', datatype: 'number', _value: '90'},
         {id: 'bt.saleman.tier_a_monthly', name: 'Ngưỡng tier A (VND/tháng)', description: 'Doanh số TB tháng ≥ giá trị này → tier A', category: 'bt.saleman', module: 'btnet', datatype: 'number', _value: '5000000'},
         {id: 'bt.saleman.tier_b_monthly', name: 'Ngưỡng tier B (VND/tháng)', description: 'Doanh số TB tháng ≥ giá trị này → tier B (còn lại C)', category: 'bt.saleman', module: 'btnet', datatype: 'number', _value: '1000000'},
-        {id: 'bt.saleman.kpi_k1_target', name: 'Target K1 — doanh số tháng (VND)', description: 'Mục tiêu doanh số tháng cho mỗi CVKD (KPI K1)', category: 'bt.saleman', module: 'btnet', datatype: 'number', _value: '14000000000'},
-        {id: 'bt.saleman.kpi_k4_target', name: 'Target K4 — thành viên mới', description: 'Mục tiêu số KH mới/tháng cho mỗi CVKD (KPI K4)', category: 'bt.saleman', module: 'btnet', datatype: 'number', _value: '15'},
-        {id: 'bt.saleman.kpi_k5_target_wards', name: 'Target K5 — số xã VNPost', description: 'Tổng số xã bưu điện cần phủ (mẫu số KPI K5)', category: 'bt.saleman', module: 'btnet', datatype: 'number', _value: '9'},
     ]
     for(let setting of settings){
         await Setting.write(setting, {write_only: true});

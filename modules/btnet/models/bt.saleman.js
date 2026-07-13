@@ -8,7 +8,7 @@ const { selectLinesForDay, countByDay } = require('../../route/lib/route_bridge'
 const { dowOf, dowLabel, classifyTier } = require('../lib/pilot');
 const { BUCKET_KEYS, OTHER_KEY, parseSegments, splitRefs, allBucketRefs, bucketCatalog, resolveSegmentGroup, applySegmentGroup } = require('../lib/segments');
 const { splitCustomerFields, normalizeCustomerFields } = require('../../route/lib/points');
-const { customersOfSaleman, isCustomerInSalemanRoute } = require('../../route/lib/route_membership');
+const { isCustomerInSalemanRoute } = require('../../route/lib/route_membership');
 const kpiResults = require('../../kpi/lib/results');
 
 /* 44A — my_kpi: cache ngắn theo (saleman, period) — KPI auto chạy SQL tổng hợp từng chỉ tiêu,
@@ -66,7 +66,6 @@ class BtnetSaleman extends Model {
             routes: rtauth.MOBILE,
             create_customer: rtauth.MOBILE,
             segments_for_create: rtauth.MOBILE,
-            kpi_report: rtauth.MOBILE,
             my_kpi: rtauth.MOBILE,
             // App CVKD — chấm công ca (alias → rt.attendance)
             attendance_check_in: rtauth.MOBILE,
@@ -131,114 +130,10 @@ class BtnetSaleman extends Model {
         return aggregateAttendance(rows);
     }
 
-    /**
-     * R-BE-3 (F3) — KPI K1–K5 có trọng số + verdict. body [{start_date, end_date, saleman_id?}]
-     * ASM (admin/bt_manage) có thể truyền saleman_id để xem KPI của CVKD khác (AC5).
-     */
-    async kpi_report(arg) {
-        arg = arg || {};
-        const kpi = require('../lib/kpi');
-        const Setting = this.db.getModel('res.setting');
-        const start = arg.start_date ? moment(arg.start_date).startOf('day').toDate() : moment().startOf('month').toDate();
-        const end = arg.end_date ? moment(arg.end_date).endOf('day').toDate() : moment().endOf('month').toDate();
+    /* 44A — kpi_report (K1–K5 hardcode) ĐÃ GỠ theo quyết định user: App chuyển hẳn sang
+     * my_kpi (module KPI thật — admin gán chỉ tiêu, thực đạt realtime). Chỉ số vận hành ngày
+     * (viếng thăm/độ phủ) vẫn ở rt.mobile.daily_kpi. */
 
-        // Xác định CVKD mục tiêu (mặc định chính mình; ASM xem người khác cần quyền)
-        let targetId = this.user.id;
-        let targetUsername = this.user.username;
-        if (arg.saleman_id && Number(arg.saleman_id) !== Number(this.user.id)) {
-            if (!(this.user.admin === true || this._user_can(auth.MANAGE.id))) {
-                throw new Error('Không có quyền xem KPI của CVKD khác');
-            }
-            const User = this.db.getModel('user');
-            const u = await User.findById(arg.saleman_id);
-            targetId = u.id;
-            targetUsername = u.username;
-        }
-
-        const Order = this.db.getModel('sale.order');
-        const k1_target = await Setting.readInt('bt.saleman.kpi_k1_target', 0);
-        const k4_target = await Setting.readInt('bt.saleman.kpi_k4_target', 0);
-        const k5_target = await Setting.readInt('bt.saleman.kpi_k5_target_wards', 0);
-
-        // ---- K1: doanh số trong kỳ ----
-        const k1_actual = await this._safe_kpi(async () => {
-            const rows = await Order.search([
-                ['created_by', '=', targetUsername],
-                ['created_at', '>=', start], ['created_at', '<=', end],
-                ['status', '<>', Order.STATUS.CANCELED], ['status', '>=', Order.STATUS.CONFIRMED],
-            ], { fields: [{ col: 'total_cost', func: 'SUM', as: 'revenue' }], orderBy: [] });
-            return Number(rows[0] && rows[0].revenue) || 0;
-        }, 0);
-
-        // ---- K2: tỷ lệ KH active (có ≥1 đơn) trong tuyến — đọc rt.* (nguồn sự thật, bảng cũ lệch) ----
-        const routeCustomerIds = await this._safe_kpi(() => customersOfSaleman(this.db, targetId), []);
-        const k2_total = routeCustomerIds.length;
-        const k2_actual = await this._safe_kpi(async () => {
-            if (!routeCustomerIds.length) return 0;
-            const rows = await Order.search([
-                ['created_by', '=', targetUsername], ['customer', 'IN', routeCustomerIds],
-                ['created_at', '>=', start], ['created_at', '<=', end],
-                ['status', '<>', Order.STATUS.CANCELED],
-            ], { fields: ['customer'] });
-            return new Set(rows.map((o) => o.customer)).size;
-        }, 0);
-
-        // ---- K3: combo penetration ----
-        const k3_total = await this._safe_kpi(async () => Order.count([
-            ['created_by', '=', targetUsername], ['created_at', '>=', start], ['created_at', '<=', end],
-            ['status', '<>', Order.STATUS.CANCELED],
-        ]), 0);
-        const k3_combo = await this._safe_kpi(async () => {
-            const r = await this.pool.query({
-                text: `SELECT COUNT(DISTINCT o.id) AS c FROM sale_order o
-                       JOIN sale_order_line l ON l.order_id = o.id
-                       JOIN product p ON l.product = p.id
-                       WHERE o.created_by = $1 AND o.created_at BETWEEN $2 AND $3
-                         AND o.status <> $4 AND p.is_combo = true`,
-                values: [targetUsername, start, end, Order.STATUS.CANCELED],
-            });
-            return parseInt(r.rows[0] && r.rows[0].c) || 0;
-        }, 0);
-
-        // ---- K4: thành viên mới (KH do CVKD tạo trong kỳ) ----
-        const k4_actual = await this._safe_kpi(async () => {
-            const Customer = this.db.getModel('wh.customer');
-            return Customer.count([
-                ['created_by_saleman', '=', targetId],
-                ['created_at', '>=', start], ['created_at', '<=', end],
-            ]);
-        }, 0);
-
-        // ---- K5: xã VNPost đã thăm (distinct KH checkin_type=vnpost_xa) ----
-        const k5_actual = await this._safe_kpi(async () => {
-            const Checkin = this.db.getModel('bt.saleman.checkin');
-            const rows = await Checkin.search([
-                ['saleman_id', '=', targetId], ['checkin_type', '=', 'vnpost_xa'],
-                ['checkin_at', '>=', start], ['checkin_at', '<=', end],
-            ], { fields: ['customer_id'] });
-            return new Set(rows.map((r) => r.customer_id)).size;
-        }, 0);
-
-        const k = {
-            k1: { label: 'Doanh số tháng', weight: kpi.WEIGHTS.k1, actual: k1_actual, target: k1_target, pct: kpi.pct(k1_actual, k1_target) },
-            k2: { label: 'Tỷ lệ KH active', weight: kpi.WEIGHTS.k2, actual_count: k2_actual, total_count: k2_total, pct: kpi.pct(k2_actual, k2_total) },
-            k3: { label: 'Combo penetration', weight: kpi.WEIGHTS.k3, combo_orders: k3_combo, total_orders: k3_total, pct: kpi.pct(k3_combo, k3_total) },
-            k4: { label: 'Thành viên mới', weight: kpi.WEIGHTS.k4, actual: k4_actual, target: k4_target, pct: kpi.pct(k4_actual, k4_target) },
-            k5: { label: 'VNPost xã visited', weight: kpi.WEIGHTS.k5, visited_wards: k5_actual, total_wards: k5_target, pct: kpi.pct(k5_actual, k5_target) },
-        };
-        k.total_score = kpi.totalScore(k);
-        k.verdict = kpi.verdict(k.total_score);
-        return k;
-    }
-
-    async _safe_kpi(fn, fallback) {
-        try {
-            return await fn();
-        } catch (e) {
-            this.log.warn({ err: e.message }, 'kpi sub-metric fail → fallback');
-            return fallback;
-        }
-    }
 
     // ---- Pilot helpers (R-BE-2/4) ----
 
@@ -430,7 +325,7 @@ class BtnetSaleman extends Model {
     /**
      * 44A — KPI THẬT (module KPI) cho App Sale: chỉ tiêu (kpi.assignment) + thực đạt realtime
      * (auto_metrics) — TÁI DÙNG NGUYÊN results.saleman_scorecard, không viết lại logic tính.
-     * CHỈ ĐỌC. KHÁC BẢN CHẤT với kpi_report (K1–K5 vận hành ngày) — App hiển thị tách riêng.
+     * CHỈ ĐỌC. Chỉ số vận hành ngày (viếng thăm/độ phủ) vẫn ở rt.mobile.daily_kpi.
      * body { period?: 'YYYY-MM', refresh?: true } → { period, saleman, saleman_name, role,
      *   computed_at, message?, items: [{ code, kpi, unit, target, actual, revenue, pct,
      *   missing, source, live, owner, owner_name, lines, basis, basis_label }] }
