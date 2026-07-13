@@ -97,6 +97,10 @@ class RtDashboard extends Model {
             const custIds = [...new Set(orders.map((o) => o.customer))];
             const Cust = this.db.getModel('wh.customer');
             const custs = custIds.length ? await Cust.search([['id', 'IN', custIds]], { includes: ['address'], fields: ['*', 'address.lat', 'address.lng'] }) : [];
+            // Toạ độ per-KH (rt_customer_ext) phủ lên address — marker đơn hàng trên bản đồ.
+            try {
+                await this.db.getModel('rt.customer.ext').overlay_coords(custs);
+            } catch (e) { /* thiếu model → dùng address */ }
             const byId = {};
             for (const c of custs) byId[c.id] = c;
             const points = [];

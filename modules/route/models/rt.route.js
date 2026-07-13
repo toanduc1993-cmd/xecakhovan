@@ -6,6 +6,7 @@ const { normalizeVisitWeekdays } = require('../lib/route_bridge');
 const { freqToWeeks } = require('../lib/freq');
 const { buildRoutePointHistory } = require('../lib/route_history');
 const { decodePolyline } = require('../lib/polyline');
+const { customerCoords } = require('../lib/points');
 const required = true;
 
 /**
@@ -180,11 +181,14 @@ class RtRoute extends Model {
         const lines = await Line.search([['route', '=', routeId], ['active', '=', true]], { orderBy: 'sequence ASC' });
         const ids = [...new Set(lines.map((l) => l.customer))];
         const custs = ids.length ? await Cust.search([['id', 'IN', ids]], { includes: ['address'], fields: ['*', 'address.lat', 'address.lng'] }) : [];
+        // Toạ độ per-KH (rt_customer_ext) phủ lên address — bản đồ tuyến/directions/optimize.
+        try {
+            await this.db.getModel('rt.customer.ext').overlay_coords(custs);
+        } catch (e) { /* thiếu model → dùng address */ }
         const byId = {};
         for (const c of custs) byId[c.id] = c;
         return lines.map((l) => {
             const c = byId[l.customer] || {};
-            // Toạ độ KH từ res.address (lat/lng không còn trực tiếp trên wh_customer).
             return { line: l, lat: c.address_lat ?? null, lng: c.address_lng ?? null };
         });
     }
@@ -286,8 +290,8 @@ class RtRoute extends Model {
         const customers = lines.map((l) => {
             const c = custById[l.customer] || {};
             const ext = extById[l.customer] || {};
-            const lat = c.address_lat != null ? c.address_lat : null; // toạ độ từ res.address
-            const lng = c.address_lng != null ? c.address_lng : null;
+            // Toạ độ per-KH: ext ưu tiên, fallback res.address (helper dùng chung).
+            const { lat, lng } = customerCoords(c, ext);
             const addr = c.address_raw || [c.address_line1, c.address_ward, c.address_district, c.address_province].filter(Boolean).join(', ');
             return {
                 line_id: l.id, customer: l.customer, seq: l.sequence == null ? null : l.sequence,

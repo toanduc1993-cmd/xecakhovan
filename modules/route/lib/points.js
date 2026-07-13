@@ -45,6 +45,27 @@ const POINT_COLUMNS = [
  *   - lastVisitByCustomer {custId: checkin_at} — lần check-in gần nhất (MAX) theo KH (#11)
  * @returns {object[]} mỗi dòng có các cột hiển thị + `customer` (id) + `_ext` (giá trị thô để sửa)
  */
+/**
+ * Toạ độ điểm bán — HELPER DUY NHẤT, mọi chỗ đọc toạ độ KH phải đi qua đây.
+ * Nguyên tắc: toạ độ CỬA HÀNG ≠ toạ độ ĐỊA CHỈ hành chính. res_address bị DÙNG CHUNG
+ * (find_or_create tái sử dụng theo ward_id+line1) nên toạ độ per-KH nằm ở rt_customer_ext;
+ * res_address.lat/lng chỉ còn là fallback cho dữ liệu cũ.
+ * @param {object} cust wh.customer (có thể kèm address_lat/address_lng từ join, hoặc lat/lng)
+ * @param {object} ext rt_customer_ext của KH (hoặc null)
+ * @returns {{lat: number|null, lng: number|null, source: string|null}} source: coords_source
+ *          của ext ('sale_gps'|'geocode'|'admin'|'import'|'ext') hoặc 'address' (fallback) hoặc null
+ */
+function customerCoords(cust, ext) {
+    if (ext && ext.lat != null && ext.lng != null) {
+        return { lat: Number(ext.lat), lng: Number(ext.lng), source: ext.coords_source || 'ext' };
+    }
+    const c = cust || {};
+    const lat = c.address_lat != null ? c.address_lat : (c.lat != null ? c.lat : null);
+    const lng = c.address_lng != null ? c.address_lng : (c.lng != null ? c.lng : null);
+    if (lat != null && lng != null) return { lat: Number(lat), lng: Number(lng), source: 'address' };
+    return { lat: null, lng: null, source: null };
+}
+
 function buildPointRows(customers, ctx = {}) {
     const extBy = ctx.extByCustomer || {};
     const grpBy = ctx.groupsByCustomer || {};
@@ -53,6 +74,7 @@ function buildPointRows(customers, ctx = {}) {
     return (customers || []).map((c) => {
         const ext = extBy[c.id] || {};
         const lastVisit = lastVisitBy[c.id];
+        const coords = customerCoords(c, ext); // ext ưu tiên, fallback res.address
         return {
             customer: c.id,
             'Mã KH': c.code || '',
@@ -71,9 +93,9 @@ function buildPointRows(customers, ctx = {}) {
             'SĐT': c.contact_number || '',
             'Email': c.email || '',
             'Mã tuyến': rtBy[c.id] || '',
-            // #11 — viếng thăm gần nhất + định vị (toạ độ điểm bán từ res.address)
+            // #11 — viếng thăm gần nhất + định vị (toạ độ per-KH: ext ưu tiên, fallback res.address)
             'Lần thăm gần nhất': lastVisit ? formatVN(lastVisit) : 'Chưa thăm',
-            'Định vị': formatLatLng(c.address_lat, c.address_lng),
+            'Định vị': formatLatLng(coords.lat, coords.lng),
             // #9 — lịch sử tạo/sửa. 'Người cập nhật': wh.customer chưa có updated_by, sys.log nặng → '—'.
             'Ngày tạo': formatVN(c.created_at),
             'Cập nhật': formatVN(c.updated_at),
@@ -226,6 +248,6 @@ function buildEditDiff(changes, current = {}) {
 }
 
 module.exports = {
-    POINT_COLUMNS, buildPointRows, statusLabel, formatVN, formatLatLng,
+    POINT_COLUMNS, buildPointRows, statusLabel, formatVN, formatLatLng, customerCoords,
     GENERAL_FIELDS, EXT_FIELDS, FIELD_LABELS, splitCustomerFields, buildHistoryRows, buildEditDiff,
 };

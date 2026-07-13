@@ -55,7 +55,7 @@ describe('điểm bán · rt.customer.ext.create_full', () => {
         );
     });
 
-    it('tạo OK: wh.customer (address từ find_or_create) + ext status=active; toạ độ gửi lên ghi TRÊN res.address', async () => {
+    it('tạo OK: wh.customer (address từ find_or_create) + ext status=active; toạ độ ghi vào EXT, KHÔNG ghi res_address', async () => {
         const m = makeCreate({});
         const r = await m.create_full({
             name: 'Tạp hóa A', contact_number: ' 0900 ', ward_id: 12, address_raw: '14 Mễ Trì',
@@ -63,9 +63,9 @@ describe('điểm bán · rt.customer.ext.create_full', () => {
             notes: 'ghi chú', lat: 21.02, lng: 105.85,
         });
         assert.deepEqual(r, { id: 9, code: 'KH009', name: 'Tạp hóa A', lat: 21.02, lng: 105.85 });
-        // res.address: dựng từ ward_id + line1, toạ độ ghi trên address
+        // res.address: dựng từ ward_id + line1 (KHÔNG ghi lat/lng — địa chỉ DÙNG CHUNG nhiều KH)
         assert.equal(m._spy.addrFoc[0].ward_id, 12);
-        assert.deepEqual(m._spy.addrWrites[0], { id: 55, lat: 21.02, lng: 105.85 });
+        assert.equal(m._spy.addrWrites.length, 0);
         // wh.customer: trường chung + address id + SĐT đã trim
         const cw = m._spy.custWrites[0];
         assert.equal(cw.address, 55);
@@ -73,12 +73,15 @@ describe('điểm bán · rt.customer.ext.create_full', () => {
         assert.equal(cw.name, 'Tạp hóa A');
         assert.equal(cw.notes, 'ghi chú');
         assert.ok(!('customer_type' in cw), 'trường ext không lọt vào wh.customer');
-        // rt_customer_ext: status active + trường đi tuyến
+        // rt_customer_ext: status active + trường đi tuyến + TOẠ ĐỘ per-KH (nguồn admin)
         const ew = m._spy.extWrites[0];
         assert.equal(ew.customer, 9);
         assert.equal(ew.status, 'active');
         assert.equal(ew.customer_type, 'Phân phối');
         assert.equal(ew.contact_name, 'Anh Tú');
+        assert.equal(ew.lat, 21.02);
+        assert.equal(ew.lng, 105.85);
+        assert.equal(ew.coords_source, 'admin');
     });
 
     it('nhóm KH gửi lên → gắn groups cho wh.customer (dạng [{id}])', async () => {
@@ -92,14 +95,17 @@ describe('điểm bán · rt.customer.ext.create_full', () => {
         const m = makeCreate({ apiKey: 'k', geocoder: okGeo });
         const r = await m.create_full({ name: 'A', contact_number: '09', ward_id: 1, address_raw: '1 Lê Lợi' });
         assert.equal(r.lat, 10.5);
-        assert.deepEqual(m._spy.addrWrites[0], { id: 55, lat: 10.5, lng: 106.7 });
+        assert.equal(m._spy.addrWrites.length, 0); // geocode cũng ghi vào EXT
+        assert.equal(m._spy.extWrites[0].lat, 10.5);
+        assert.equal(m._spy.extWrites[0].coords_source, 'geocode');
 
         const badGeo = () => ({ geocode: async () => { throw new Error('goong down'); } });
         const m2 = makeCreate({ apiKey: 'k', geocoder: badGeo });
         const r2 = await m2.create_full({ name: 'A', contact_number: '09', ward_id: 1, address_raw: '1 Lê Lợi' });
         assert.equal(r2.id, 9); // vẫn tạo
         assert.equal(r2.lat, null);
-        assert.equal(m2._spy.addrWrites.length, 0); // không ghi toạ độ
+        assert.equal(m2._spy.addrWrites.length, 0);
+        assert.equal(m2._spy.extWrites[0].lat, undefined); // không bịa toạ độ vào ext
     });
 
     it('đăng ký quyền MANAGE', () => {
@@ -355,20 +361,24 @@ describe('điểm bán · import_points — chặn trùng SĐT + toạ độ (ge
         assert.match(r.errors[0].message, /Trùng SĐT với KH: KH9 - B/);
     });
 
-    it('ghi thật: file có lat/lng → ghi thẳng res.address, KHÔNG gọi Goong', async () => {
+    it('ghi thật: file có lat/lng → ghi vào EXT (nguồn import), KHÔNG ghi res_address, KHÔNG gọi Goong', async () => {
         const m = makeImport({ apiKey: 'k' });
         const r = await m.import_points({ rows: [Object.assign({ code: 'KH1', name: 'A', lat: 21.02, lng: 105.85 }, hn)] });
         assert.equal(r.created, 1);
         assert.equal(r.missing_coords, 0);
-        assert.deepEqual(m._spy.addrWrites[0], { id: 55, lat: 21.02, lng: 105.85 });
+        assert.equal(m._spy.addrWrites.length, 0);
+        assert.equal(m._spy.extWrites[0].lat, 21.02);
+        assert.equal(m._spy.extWrites[0].coords_source, 'import');
         assert.equal(m._spy.geoCalls, 0);
     });
 
-    it('ghi thật: không có toạ độ file → geocode Goong từ địa chỉ đầy đủ; thành công → ghi res.address', async () => {
+    it('ghi thật: không có toạ độ file → geocode Goong từ địa chỉ đầy đủ; thành công → ghi EXT (nguồn geocode)', async () => {
         const m = makeImport({ apiKey: 'k', geo: { lat: 10.1, lng: 106.2 } });
         const r = await m.import_points({ rows: [Object.assign({ code: 'KH1', name: 'A' }, hn)] });
         assert.equal(m._spy.geoCalls, 1);
-        assert.deepEqual(m._spy.addrWrites[0], { id: 55, lat: 10.1, lng: 106.2 });
+        assert.equal(m._spy.addrWrites.length, 0); // TUYỆT ĐỐI không ghi res_address
+        assert.equal(m._spy.extWrites[0].lat, 10.1);
+        assert.equal(m._spy.extWrites[0].coords_source, 'geocode');
         assert.equal(r.missing_coords, 0);
     });
 
@@ -380,10 +390,12 @@ describe('điểm bán · import_points — chặn trùng SĐT + toạ độ (ge
         assert.equal(m._spy.addrWrites.length, 0);
     });
 
-    it('ghi thật: res.address đã có toạ độ (địa chỉ trùng KH cũ) → không geocode lại', async () => {
+    it('ghi thật: res.address đã có toạ độ (địa chỉ trùng KH cũ) → thừa hưởng vào EXT, không geocode lại', async () => {
         const m = makeImport({ apiKey: 'k', addr: { lat: 9, lng: 9 } });
         const r = await m.import_points({ rows: [Object.assign({ code: 'KH1', name: 'A' }, hn)] });
         assert.equal(m._spy.geoCalls, 0);
+        assert.equal(m._spy.addrWrites.length, 0);
+        assert.equal(m._spy.extWrites[0].lat, 9);
         assert.equal(r.missing_coords, 0);
     });
 });

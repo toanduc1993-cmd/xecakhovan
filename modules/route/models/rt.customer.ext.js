@@ -1,7 +1,7 @@
 const core = require('template-core');
 const { DATATYPES, Model } = core.models;
 const auth = require('../auth');
-const { buildPointRows, splitCustomerFields, buildHistoryRows } = require('../lib/points');
+const { buildPointRows, splitCustomerFields, buildHistoryRows, customerCoords } = require('../lib/points');
 const { normalizeAdmin } = require('../lib/import_points');
 const { resolveCoords, sleep, GEOCODE_THROTTLE_MS } = require('../lib/geocode');
 const required = true;
@@ -23,6 +23,15 @@ class RtCustomerExt extends Model {
             area: { datatype: DATATYPES.SHORT_STRING, label: 'Khu vực' },
             contact_name: { datatype: DATATYPES.STRING, label: 'Người liên hệ' },
             contact_title: { datatype: DATATYPES.SHORT_STRING, label: 'Chức vụ' },
+            // Toạ độ CỬA HÀNG (per-KH) — KHÔNG dùng res_address.lat/lng vì find_or_create tái sử dụng
+            // bản ghi địa chỉ (nhiều KH cùng ward+line1 dùng chung 1 res_address → ghi là đè cả loạt).
+            lat: { datatype: DATATYPES.FLOAT, label: 'Vĩ độ' },
+            lng: { datatype: DATATYPES.FLOAT, label: 'Kinh độ' },
+            coords_accuracy_m: { datatype: DATATYPES.FLOAT, label: 'Độ chính xác GPS (m)' },
+            coords_updated_at: { datatype: DATATYPES.TIMESTAMPTZ, label: 'Cập nhật toạ độ lúc' },
+            coords_updated_by: { datatype: DATATYPES.INTEGER, label: 'Người cập nhật toạ độ', relationship: { model: 'user' } },
+            coords_source: { datatype: DATATYPES.SHORT_STRING, label: 'Nguồn toạ độ' }, // 'sale_gps' | 'geocode' | 'admin' | 'import'
+            coords_client_uuid: { datatype: DATATYPES.STRING, label: 'UUID lần cập nhật toạ độ (idempotent)' },
         }, db);
     }
 
@@ -38,6 +47,7 @@ class RtCustomerExt extends Model {
             detail: auth.VIEW,
             history: auth.VIEW,
             missing_coords: auth.VIEW,
+            set_coords: auth.MANAGE,
             import_points: auth.MANAGE,
         };
     }
@@ -164,23 +174,27 @@ class RtCustomerExt extends Model {
                     continue;
                 }
 
-                // Lỗ hổng #2 — gắn toạ độ: (1) lat/lng trong file; (2) geocode Goong từ địa chỉ đầy đủ;
-                // (3) không được → để trống, KHÔNG chặn import. KH không có res.address → chắc chắn thiếu.
-                let hasCoords = false;
-                if (addrRec) {
-                    hasCoords = addrRec.lat != null && addrRec.lng != null; // địa chỉ trùng đã có toạ độ
-                    if (!hasCoords) {
-                        const geoText = [p.line1, p.ward, p.district, p.province].filter(Boolean).join(', ');
-                        const coords = await resolveCoords(this.db, { lat: p.lat, lng: p.lng, address_raw: geoText }, { log: this.log, geocoder: this._geocoder });
-                        if (coords.lat != null && coords.lng != null) {
-                            await Address.write({ id: addrRec.id, lat: coords.lat, lng: coords.lng });
-                            hasCoords = true;
-                        }
-                        // Goong tính quota theo request → giãn nhịp đúng số lần ĐÃ gọi API thật.
-                        if (coords.geocoded) await sleep(GEOCODE_THROTTLE_MS);
+                // Lỗ hổng #2 — gắn toạ độ per-KH vào rt_customer_ext (KHÔNG ghi res_address —
+                // bản ghi địa chỉ DÙNG CHUNG nhiều KH, ghi vào là đè toạ độ cả loạt):
+                // (1) lat/lng trong file ('import') → (2) thừa hưởng toạ độ addr trùng ('geocode')
+                // → (3) geocode Goong ('geocode') → không được thì để trống, KHÔNG chặn import.
+                let extCoords = null;
+                const fLat = Number(p.lat), fLng = Number(p.lng);
+                if (Number.isFinite(fLat) && Number.isFinite(fLng) && fLat !== 0 && fLng !== 0) {
+                    extCoords = { lat: fLat, lng: fLng, source: 'import' };
+                } else if (addrRec && addrRec.lat != null && addrRec.lng != null) {
+                    // Địa chỉ trùng (KH cũ cùng chỗ) đã có toạ độ geocode → dùng lại, khỏi tốn quota.
+                    extCoords = { lat: Number(addrRec.lat), lng: Number(addrRec.lng), source: 'geocode' };
+                } else {
+                    const geoText = [p.line1, p.ward, p.district, p.province].filter(Boolean).join(', ');
+                    const coords = await resolveCoords(this.db, { address_raw: geoText }, { log: this.log, geocoder: this._geocoder });
+                    if (coords.lat != null && coords.lng != null) {
+                        extCoords = { lat: coords.lat, lng: coords.lng, source: 'geocode' };
                     }
+                    // Goong tính quota theo request → giãn nhịp đúng số lần ĐÃ gọi API thật.
+                    if (coords.geocoded) await sleep(GEOCODE_THROTTLE_MS);
                 }
-                if (!hasCoords) missingCoords += 1;
+                if (!extCoords) missingCoords += 1;
 
                 const custArgs = {
                     code: p.code,
@@ -195,7 +209,7 @@ class RtCustomerExt extends Model {
                 if (addressId) custArgs.address = addressId;
                 const cust = await Cust.write(custArgs);
 
-                await this.write({
+                await this.write(Object.assign({
                     customer: cust.id,
                     customer_type: p.customer_type || null,
                     status: p.status || 'active',
@@ -203,7 +217,10 @@ class RtCustomerExt extends Model {
                     area: p.area || null,
                     contact_name: p.contact_name || null,
                     contact_title: p.contact_title || null,
-                });
+                }, extCoords ? {
+                    lat: extCoords.lat, lng: extCoords.lng,
+                    coords_source: extCoords.source, coords_updated_at: now,
+                } : {}));
                 created += 1;
             } catch (e) {
                 errors.push({ row: i + 2, code: p && p.code, message: e.message });
@@ -218,15 +235,46 @@ class RtCustomerExt extends Model {
     }
 
     /**
-     * 4.3 — Rà điểm bán CHƯA CÓ TOẠ ĐỘ (join res.address): admin biết quy mô để xử lý dần.
+     * Phủ toạ độ EXT lên danh sách wh.customer đã join address (ghi đè address_lat/address_lng
+     * bằng rt_customer_ext.lat/lng khi có) — để MỌI chỗ đọc `address_lat ?? lat` sẵn có nhận đúng
+     * toạ độ per-KH mà không phải sửa từng công thức. Soft-fail: lỗi → giữ nguyên danh sách.
+     * (Toạ độ cửa hàng ≠ toạ độ địa chỉ dùng chung — xem lib/points.customerCoords.)
+     */
+    async overlay_coords(customers) {
+        const list = Array.isArray(customers) ? customers : [];
+        const ids = list.map((c) => c && c.id).filter((x) => x != null);
+        if (!ids.length) return list;
+        try {
+            const exts = await this.search([['customer', 'IN', ids]], { fields: ['customer', 'lat', 'lng', 'coords_source'], limit: 100000 });
+            const by = {};
+            for (const e of exts) by[e.customer] = e;
+            for (const c of list) {
+                const e = by[c.id];
+                if (e && e.lat != null && e.lng != null) {
+                    c.address_lat = e.lat;
+                    c.address_lng = e.lng;
+                    c.coords_source = e.coords_source || 'ext';
+                }
+            }
+        } catch (e) {
+            this.log.warn({ err: e.message }, 'rt.customer.ext.overlay_coords soft-fail — dùng toạ độ address');
+        }
+        return list;
+    }
+
+    /**
+     * 4.3 — Rà điểm bán CHƯA CÓ TOẠ ĐỘ (ext KHÔNG có VÀ res.address cũng không): admin biết quy mô.
      * (KH import cũ không lat/lng → App hiện "Trong bán kính · Không xác định", geofence lọt lưới.)
      * @returns {{total: number, rows: {id, code, name}[]}} rows giới hạn 200 (AI-R19)
      */
     async missing_coords(arg) {
         arg = arg || {};
         const limit = Math.min(parseInt(arg.limit, 10) || 200, 200);
-        const from = `FROM wh_customer c LEFT JOIN res_address a ON a.id = c.address
-                      WHERE c.address IS NULL OR a.lat IS NULL OR a.lng IS NULL`;
+        const from = `FROM wh_customer c
+                      LEFT JOIN res_address a ON a.id = c.address
+                      LEFT JOIN rt_customer_ext e ON e.customer = c.id
+                      WHERE (e.lat IS NULL OR e.lng IS NULL)
+                        AND (c.address IS NULL OR a.lat IS NULL OR a.lng IS NULL)`;
         const total = await this.pool.query(`SELECT COUNT(*) AS n ${from}`);
         const rows = await this.pool.query({
             text: `SELECT c.id, c.code, c.name ${from} ORDER BY c.code ASC LIMIT $1`,
@@ -235,10 +283,13 @@ class RtCustomerExt extends Model {
         return { total: Number(total.rows[0].n) || 0, rows: rows.rows };
     }
 
-    /** Tập customer id thiếu toạ độ (cho bộ lọc points coords=missing). */
+    /** Tập customer id thiếu toạ độ (cho bộ lọc points coords=missing) — ext ưu tiên, fallback address. */
     async _missing_coords_ids() {
-        const r = await this.pool.query(`SELECT c.id FROM wh_customer c LEFT JOIN res_address a ON a.id = c.address
-            WHERE c.address IS NULL OR a.lat IS NULL OR a.lng IS NULL LIMIT 100000`);
+        const r = await this.pool.query(`SELECT c.id FROM wh_customer c
+            LEFT JOIN res_address a ON a.id = c.address
+            LEFT JOIN rt_customer_ext e ON e.customer = c.id
+            WHERE (e.lat IS NULL OR e.lng IS NULL)
+              AND (c.address IS NULL OR a.lat IS NULL OR a.lng IS NULL) LIMIT 100000`);
         return r.rows.map((x) => x.id);
     }
 
@@ -287,16 +338,27 @@ class RtCustomerExt extends Model {
             this._recent_visits(customer, parseInt(arg.visits_limit, 10) || 20),
         ]);
 
-        // Toạ độ điểm bán lấy từ res.address (lat/lng không còn trực tiếp trên wh_customer).
-        const lat = c.address_lat;
-        const lng = c.address_lng;
+        // Toạ độ per-KH: rt_customer_ext ưu tiên, fallback res.address (dữ liệu cũ).
+        const coords = customerCoords(c, ext);
+
+        // Người cập nhật toạ độ — resolve tên hiển thị (soft-fail).
+        let coordsUpdatedBy = '';
+        if (ext && ext.coords_updated_by != null) {
+            try {
+                const User = this.db.getModel('user');
+                const u = await User.findById(ext.coords_updated_by);
+                coordsUpdatedBy = (u && (u.name || u.username)) || String(ext.coords_updated_by);
+            } catch (e) {
+                coordsUpdatedBy = String(ext.coords_updated_by);
+            }
+        }
 
         return {
             customer: {
                 id: c.id, code: c.code || '', name: c.name || '', billing_name: c.billing_name || '',
                 email: c.email || '', contact_number: c.contact_number || '', address_raw: c.address_raw || '',
                 tax_code: c.tax_code || '', notes: c.notes || '', birthday: c.birthday || '',
-                lat: lat == null ? '' : lat, lng: lng == null ? '' : lng,
+                lat: coords.lat == null ? '' : coords.lat, lng: coords.lng == null ? '' : coords.lng,
                 created_at: c.created_at, updated_at: c.updated_at,
                 address: {
                     ward: c.address_ward || '', district: c.address_district || '',
@@ -311,6 +373,14 @@ class RtCustomerExt extends Model {
                 contact_name: (ext && ext.contact_name) || '',
                 contact_title: (ext && ext.contact_title) || '',
             },
+            // BE-5 — khối toạ độ cho panel: giá trị đang dùng + nguồn + ai/khi nào cập nhật.
+            coords: {
+                lat: coords.lat, lng: coords.lng,
+                source: coords.source, // 'sale_gps'|'geocode'|'admin'|'import'|'ext'|'address'|null
+                accuracy_m: (ext && ext.coords_accuracy_m) || null,
+                updated_at: (ext && ext.coords_updated_at) || null,
+                updated_by: coordsUpdatedBy,
+            },
             groups: groups[customer] || '',
             routes,
             visits,
@@ -318,10 +388,50 @@ class RtCustomerExt extends Model {
     }
 
     /**
+     * BE-5 — Admin sửa tay toạ độ điểm bán (quyền MANAGE). Ghi rt_customer_ext
+     * (coords_source='admin') + sys_log CŨ → MỚI. KHÔNG đụng res_address.
+     */
+    async set_coords(arg) {
+        arg = arg || {};
+        const customer = parseInt(arg.customer, 10);
+        if (!customer) throw new Error('Thiếu điểm bán');
+        const lat = Number(arg.lat), lng = Number(arg.lng);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) {
+            throw new Error('Toạ độ không hợp lệ');
+        }
+        const existed = await this.first([['customer', '=', customer]]);
+        const data = {
+            customer, lat, lng,
+            coords_updated_at: new Date(),
+            coords_updated_by: this.user ? this.user.id : null,
+            coords_source: 'admin',
+        };
+        if (existed) data.id = existed.id;
+        await this.write(data);
+        try {
+            const SysLog = this.db.getModel('sys.log');
+            await SysLog.write({
+                username: (this.user && (this.user.username || String(this.user.id))) || 'system',
+                category: 'rt.customer.ext',
+                action: 'cập nhật toạ độ (admin)',
+                objectid: customer,
+                info: {
+                    old: { lat: existed ? existed.lat : null, lng: existed ? existed.lng : null },
+                    new: { lat, lng }, source: 'admin',
+                },
+            });
+        } catch (e) {
+            this.log.warn({ err: e.message }, 'set_coords sys_log soft-fail');
+        }
+        return { customer, lat, lng };
+    }
+
+    /**
      * create_full(arg) — THÊM ĐIỂM BÁN LẺ từ web admin (quyền MANAGE). Tái dùng đúng luồng
      * bt.saleman.create_customer (App F4): bắt buộc name/SĐT/ward_id, chặn trùng SĐT,
-     * res.address.find_or_create + toạ độ ghi TRÊN res.address (ưu tiên lat/lng gửi lên,
-     * fallback geocode Goong — lỗi geocode KHÔNG chặn tạo). Tách trường bằng splitCustomerFields.
+     * res.address.find_or_create + toạ độ ghi vào rt_customer_ext PER-KH (ưu tiên lat/lng gửi lên
+     * = 'admin', fallback geocode Goong = 'geocode' — lỗi geocode KHÔNG chặn tạo). KHÔNG ghi
+     * lat/lng vào res_address (bản ghi địa chỉ dùng chung). Tách trường bằng splitCustomerFields.
      * arg { name, contact_number, ward_id, address_raw|line1, lat?, lng?, groups?[],
      *       customer_type?, area?, contact_name?, contact_title?, delivery_address?, notes? }
      * @returns {{id, code, name, lat, lng}}
@@ -337,13 +447,10 @@ class RtCustomerExt extends Model {
         const dup = await Cust.first([['contact_number', '=', phone]]);
         if (dup) throw new Error(`Số điện thoại đã tồn tại ở KH: ${dup.code} - ${dup.name}`);
 
-        // Địa chỉ chuẩn từ ward_id; toạ độ lưu TRÊN res.address (như create_customer App F4).
+        // Địa chỉ hành chính từ ward_id (KHÔNG ghi lat/lng vào đây — dùng chung nhiều KH).
         const coords = await resolveCoords(this.db, arg, { log: this.log, geocoder: this._geocoder });
         const Address = this.db.getModel('res.address');
         const addr = await Address.find_or_create({ ward_id: arg.ward_id, line1: arg.line1 || arg.address_raw || '' });
-        if (coords.lat != null && coords.lng != null) {
-            await Address.write({ id: addr.id, lat: coords.lat, lng: coords.lng });
-        }
 
         const { general, ext } = splitCustomerFields(arg);
         const custArgs = Object.assign({}, general, { contact_number: phone, address: addr.id });
@@ -354,7 +461,16 @@ class RtCustomerExt extends Model {
         const full = rec.code ? rec : await Cust.findById(rec.id);
 
         // Hồ sơ đi tuyến: LUÔN khởi tạo active (ngừng hoạt động đi qua set_status, không qua đây).
-        await this.write(Object.assign({}, ext, { customer: full.id, status: 'active' }));
+        // Toạ độ per-KH: gửi tay từ form = 'admin'; suy từ geocode = 'geocode'.
+        const extData = Object.assign({}, ext, { customer: full.id, status: 'active' });
+        if (coords.lat != null && coords.lng != null) {
+            extData.lat = coords.lat;
+            extData.lng = coords.lng;
+            extData.coords_source = coords.geocoded ? 'geocode' : 'admin';
+            extData.coords_updated_at = new Date();
+            extData.coords_updated_by = this.user ? this.user.id : null;
+        }
+        await this.write(extData);
         return { id: full.id, code: full.code, name: full.name, lat: coords.lat, lng: coords.lng };
     }
 
