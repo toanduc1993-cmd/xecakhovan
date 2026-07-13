@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { noteText, notesByVisit, notesByClientUuid } = require('../lib/visit_notes');
 const { buildVisitDetailRows, visitDetailColumns, VISIT_DETAIL_BASE_COLUMNS } = require('../lib/reports');
 const BtSalemanCheckin = require('../../btnet/models/bt.saleman.checkin');
+const RtCustomerExt = require('../models/rt.customer.ext');
 
 const logger = { info() {}, debug() {}, warn() {}, error() {} };
 function baseDb(models = {}) {
@@ -128,5 +129,24 @@ describe('Ghi chú viếng thăm · bt.saleman.checkin.detail đổ note thật 
         assert.equal(rows[0].note, 'ghi chú thật');
         assert.equal(rows[1].note, '');
         assert.equal(rows[2].note, 'note cũ nếu có');
+    });
+});
+
+/* ===================== BE-4 · panel điểm bán tab Viếng thăm ===================== */
+describe('Ghi chú viếng thăm · panel _recent_visits (BE-4)', () => {
+    it('mỗi lần ghé kèm ghi chú thật từ rt_visit_step', async () => {
+        const db = baseDb({
+            'bt.saleman.checkin': { search: async () => [
+                { checkin_at: new Date(), saleman_id_name: 'CVKD Bình', checkin_type: 'customer', client_uuid: 'u1', note: null },
+                { checkin_at: new Date(), saleman_id_name: 'CVKD Bình', checkin_type: 'customer', client_uuid: 'u2', note: null },
+            ] },
+            'rt.visit': { search: async () => [{ id: 10, client_uuid: 'u1' }] },
+            'rt.visit.step': { search: async () => [{ visit: 10, payload: '{"text":"Kệ hàng sắp hết"}' }] },
+        });
+        const m = new RtCustomerExt(db);
+        m.context = { user: { id: 1 } };
+        const rows = await m._recent_visits(115, 20);
+        assert.equal(rows[0].note, 'Kệ hàng sắp hết');
+        assert.equal(rows[1].note, '');
     });
 });
