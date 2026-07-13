@@ -51,7 +51,8 @@ block main
           .kt-portlet__head-label
             h3.kt-portlet__head-title Cảnh báo
         .kt-portlet__body
-          datasource(model="rt.alert", :domains="[['resolved','=',false]]", ref="alertDs", :read-on-mount="true")
+          //- Không hiện id thô — join user (saleman) lấy tên hiển thị.
+          datasource(model="rt.alert", :domains="[['resolved','=',false]]", ref="alertDs", :read-on-mount="true", :options="{includes: ['saleman'], fields: ['*', 'saleman.name']}")
             template(v-slot:default="data")
               table.table.table-striped
                 thead: tr
@@ -61,7 +62,7 @@ block main
                 tbody
                   tr(v-for="item in data.items")
                     td {{item.type}}
-                    td {{item.saleman}}
+                    td {{item.saleman_name || item.saleman}}
                     td {{item.at}}
 block css
   link(href="https://cdn.jsdelivr.net/npm/@goongmaps/goong-js@1.0.9/dist/goong-js.css", rel="stylesheet")

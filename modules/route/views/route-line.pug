@@ -31,7 +31,6 @@ block main
                           input(type="checkbox", :checked="isAllSelected(data.items)", @change="toggleAll(data.items, $event)", title="Chọn tất cả dòng trang này")
                         th Tuyến
                         th Điểm bán
-                        th Tên điểm bán
                         th Tần suất
                         th Thứ trong tuần
                         th.text-right Thứ tự
@@ -40,8 +39,8 @@ block main
                       tr(v-for="item in data.items")
                         td
                           input(type="checkbox", :value="item.id", v-model="selected")
-                        td(@click="edit(item)").cursor-pointer {{item.route}}
-                        td(@click="edit(item)").cursor-pointer {{item.customer}}
+                        //- Không hiện id thô — join rt.route qua includes để có mã + tên tuyến.
+                        td(@click="edit(item)").cursor-pointer {{item.route_code}} {{item.route_name ? '— ' + item.route_name : ''}}
                         td(@click="edit(item)").cursor-pointer {{item.customer_code}} {{item.customer_name ? '— ' + item.customer_name : ''}}
                         td(@click="edit(item)").cursor-pointer {{item.freq}}
                         td(@click="edit(item)").cursor-pointer {{Array.isArray(item.weekdays) ? item.weekdays.join(', ') : ''}}
@@ -116,7 +115,7 @@ block script
     var app = new Vue({
       el: '#vueapp',
       data: {
-        busy: false, options: { includes: ['customer'], fields: ['*', 'customer.name', 'customer.code'] }, domains: [], routeFilter: '',
+        busy: false, options: { includes: ['customer', 'route'], fields: ['*', 'customer.name', 'customer.code', 'route.name', 'route.code'] }, domains: [], routeFilter: '',
         selected: [],
         modelId: '#{modelId}',
         modal: { title: "", form: Object.assign({}, templateModel), weekdaysText: '' },
@@ -130,7 +129,13 @@ block script
           if (!text) return [];
           return String(text).split(/[ ,;]+/).filter(Boolean).map(function(s){ return parseInt(s, 10); }).filter(function(n){ return !isNaN(n); });
         },
-        onRoute: function(){ this.domains = this.routeFilter ? [['route','=', this.routeFilter]] : []; this.selected = []; this._read(); },
+        // Lọc theo tuyến — CHỈ đổi domains, KHÔNG gọi _read() ngay: datasource có watcher deep
+        // trên prop domains tự read() SAU khi prop cập nhật (nextTick). Gọi read() ngay sẽ bắn
+        // request với domains CŨ (stale prop) và đặt busy=true → lần read đúng của watcher bị
+        // guard `if (this.busy) return` NUỐT mất → bộ lọc không bao giờ ăn.
+        // Dùng giá trị v từ sự kiện input (model-select emit) thay vì this.routeFilter để không
+        // phụ thuộc thứ tự cập nhật v-model.
+        onRoute: function(v){ this.domains = v ? [['route','=', v]] : []; this.selected = []; },
         isAllSelected: function(items){
           if (!items || !items.length) return false;
           var sel = this.selected;
