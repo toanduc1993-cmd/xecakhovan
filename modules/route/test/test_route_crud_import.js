@@ -3,6 +3,10 @@ const assert = require('node:assert/strict');
 
 const RtRoute = require('../models/rt.route');
 const RtRouteLine = require('../models/rt.route.line');
+const {
+    ROUTE_HEADER_MAP, ROUTE_REQUIRED_HEADERS, ROUTE_COLUMNS, ROUTE_NOTES,
+    mapRouteRecord, parseBoolCell, parseActiveCell, parseStartDateCell,
+} = require('../lib/route_import');
 
 const logger = { info() {}, debug() {}, warn() {}, error() {} };
 function baseDb(models = {}, logSink) {
@@ -133,5 +137,161 @@ describe('Xóa tuyến · rt.route.delete_preview', () => {
     it('thiếu id → lỗi', async () => {
         const m = makePreview({});
         await assert.rejects(() => m.delete_preview({}), /Thiếu tuyến/);
+    });
+});
+
+/* ===================== PHẦN B · lib/route_import (mapper thuần) ===================== */
+describe('Import tuyến · lib/route_import', () => {
+    it('ROUTE_REQUIRED_HEADERS = Mã tuyến + Tên tuyến; COLUMNS khớp HEADER_MAP', () => {
+        assert.deepEqual(ROUTE_REQUIRED_HEADERS, ['Mã tuyến', 'Tên tuyến']);
+        for (const c of ROUTE_COLUMNS) assert.ok(ROUTE_HEADER_MAP[c.label], `label "${c.label}" phải có trong HEADER_MAP`);
+        assert.ok(ROUTE_NOTES.length > 3, 'phải có dòng hướng dẫn');
+    });
+    it('map đủ trường + chuẩn hoá weekdays/bool/date', () => {
+        const rec = mapRouteRecord({
+            'Mã tuyến': ' T01 ', 'Tên tuyến': 'Tuyến 1', 'Vùng/Nhóm': 'Miền Bắc', 'Địa bàn': 'Cầu Giấy',
+            'Nhân viên phụ trách': 'sale01', 'Ngày đi tuyến': '2,4,6', 'Ngày bắt đầu': '2026-07-01',
+            'Không giới hạn': '', 'Trạng thái': '',
+        });
+        assert.equal(rec.code, 'T01');
+        assert.equal(rec.name, 'Tuyến 1');
+        assert.equal(rec.region, 'Miền Bắc');
+        assert.equal(rec.area, 'Cầu Giấy');
+        assert.equal(rec.saleman, 'sale01');
+        assert.deepEqual(rec.visit_weekdays, [2, 4, 6]);
+        assert.equal(rec.start_date, '2026-07-01');
+        assert.equal(rec.unlimited, false);
+        assert.equal(rec.active, true);
+    });
+    it('weekdays rỗng/0 → [] (không giới hạn ngày); unlimited "x" → true; Trạng thái "Khóa" → false', () => {
+        assert.deepEqual(mapRouteRecord({ 'Mã tuyến': 'A', 'Tên tuyến': 'a', 'Ngày đi tuyến': '0' }).visit_weekdays, []);
+        assert.deepEqual(mapRouteRecord({ 'Mã tuyến': 'A', 'Tên tuyến': 'a', 'Ngày đi tuyến': '' }).visit_weekdays, []);
+        assert.equal(mapRouteRecord({ 'Mã tuyến': 'A', 'Tên tuyến': 'a', 'Không giới hạn': 'x' }).unlimited, true);
+        assert.equal(mapRouteRecord({ 'Mã tuyến': 'A', 'Tên tuyến': 'a', 'Trạng thái': 'Khóa' }).active, false);
+    });
+    it('dòng rỗng / dòng hướng dẫn ở cuối mẫu → null (bỏ qua)', () => {
+        assert.equal(mapRouteRecord({ 'Mã tuyến': '', 'Tên tuyến': '' }), null);
+        assert.equal(mapRouteRecord({ 'Mã tuyến': 'HƯỚNG DẪN ĐIỀN (xoá phần này):' }), null);
+        assert.equal(mapRouteRecord({ 'Mã tuyến': '• Mã tuyến: bắt buộc' }), null);
+    });
+    it('ngày bắt đầu sai định dạng → rec.errors có lỗi rõ', () => {
+        const rec = mapRouteRecord({ 'Mã tuyến': 'A', 'Tên tuyến': 'a', 'Ngày bắt đầu': 'abc' });
+        assert.ok(rec.errors && rec.errors.length === 1 && /Ngày bắt đầu/.test(rec.errors[0]));
+    });
+    it('ngày DD/MM/YYYY + Date object đều parse được', () => {
+        assert.equal(parseStartDateCell('01/07/2026').value, '2026-07-01');
+        assert.equal(parseStartDateCell(new Date(2026, 6, 1)).value, '2026-07-01');
+        assert.equal(parseStartDateCell('').value, null);
+        assert.ok(parseStartDateCell('xyz').error);
+    });
+    it('parseBoolCell / parseActiveCell các biến thể tiếng Việt', () => {
+        for (const v of ['1', 'x', 'X', 'có', 'Co', 'true', 'yes']) assert.equal(parseBoolCell(v), true, v);
+        for (const v of ['', '0', 'không', 'no']) assert.equal(parseBoolCell(v), false, v);
+        for (const v of ['', 'Hoạt động', 'active']) assert.equal(parseActiveCell(v), true, v);
+        for (const v of ['Khóa', 'khoá', 'Ngừng', '0', 'inactive']) assert.equal(parseActiveCell(v), false, v);
+    });
+});
+
+/* ===================== PHẦN B · rt.route.import_routes (DB-aware) ===================== */
+describe('Import tuyến · rt.route.import_routes', () => {
+    function makeImport(fx) {
+        fx = fx || {};
+        const routeWrites = [];
+        const assignWrites = [];
+        const db = baseDb({
+            'rt.route.assignment': { write: async (a) => { assignWrites.push(a); return { id: 900, ...a }; } },
+            'user': {
+                first: async (dom) => (fx.users || []).find((u) => u.username === dom[0][2]) || null,
+                search: async (dom) => (fx.users || []).filter((u) => u.name === dom[0][2]),
+            },
+        });
+        const m = new RtRoute(db);
+        m.context = { user: { id: 11, username: 'admin' } };
+        m.first = async (dom) => (fx.existingCodes || []).includes(dom[0][2]) ? { id: 1, code: dom[0][2] } : null;
+        m.write = async (a) => { routeWrites.push(a); if (fx.failCodes && fx.failCodes.includes(a.code)) throw new Error('DB lỗi giả lập'); return { id: 100 + routeWrites.length, ...a }; };
+        return { m, routeWrites, assignWrites };
+    }
+
+    it('dry-run: KHÔNG ghi gì, preview create/skip/error + summary đúng', async () => {
+        const { m, routeWrites, assignWrites } = makeImport({ existingCodes: ['T-EXIST'] });
+        const rows = [
+            { row: 2, code: 'T01', name: 'Tuyến 1', saleman: '', visit_weekdays: [], unlimited: false, active: true },
+            { row: 3, code: 'T-EXIST', name: 'Đã có', saleman: '', visit_weekdays: [], unlimited: false, active: true },
+            { row: 4, code: 'T02', name: '', saleman: '', visit_weekdays: [], unlimited: false, active: true },
+        ];
+        const r = await m.import_routes({ rows, dryRun: true });
+        assert.equal(routeWrites.length, 0, 'dry-run không được ghi tuyến');
+        assert.equal(assignWrites.length, 0, 'dry-run không được gán NV');
+        assert.deepEqual(r.summary, { create: 1, skip: 1, error: 1, no_saleman: 0 });
+        assert.equal(r.preview.length, 3);
+        assert.equal(r.preview.find((p) => p.code === 'T01').status, 'create');
+        assert.equal(r.preview.find((p) => p.code === 'T-EXIST').status, 'skip');
+        const err = r.preview.find((p) => p.code === 'T02');
+        assert.equal(err.status, 'error');
+        assert.match(err.message, /Thiếu tên tuyến/);
+    });
+
+    it('trùng mã trong CÙNG file → dòng sau skip', async () => {
+        const { m } = makeImport({});
+        const rows = [
+            { row: 2, code: 'T01', name: 'A', saleman: '', visit_weekdays: [], unlimited: false, active: true },
+            { row: 3, code: 'T01', name: 'B', saleman: '', visit_weekdays: [], unlimited: false, active: true },
+        ];
+        const r = await m.import_routes({ rows, dryRun: true });
+        assert.equal(r.summary.create, 1);
+        assert.equal(r.summary.skip, 1);
+        assert.match(r.preview[1].message, /Trùng mã/);
+    });
+
+    it('NV theo username → tạo tuyến + tạo assignment; NV không thấy → vẫn tạo, KHÔNG gán, có cảnh báo', async () => {
+        const { m, routeWrites, assignWrites } = makeImport({ users: [{ id: 7, username: 'sale01', name: 'CVKD Bình' }] });
+        const rows = [
+            { row: 2, code: 'T01', name: 'A', saleman: 'sale01', visit_weekdays: [2, 4], unlimited: false, active: true },
+            { row: 3, code: 'T02', name: 'B', saleman: 'ghost', visit_weekdays: [], unlimited: false, active: true },
+        ];
+        const r = await m.import_routes({ rows, dryRun: false });
+        assert.equal(r.created, 2);
+        assert.equal(routeWrites.length, 2);
+        assert.equal(assignWrites.length, 1);
+        assert.equal(assignWrites[0].saleman, 7);
+        assert.equal(assignWrites[0].route, 101);
+        assert.equal(r.warnings.length, 1);
+        assert.match(r.warnings[0].message, /ghost/);
+    });
+
+    it('NV theo TÊN (duy nhất) cũng resolve được', async () => {
+        const { m, assignWrites } = makeImport({ users: [{ id: 7, username: 'sale01', name: 'CVKD Bình' }] });
+        await m.import_routes({ rows: [{ row: 2, code: 'T01', name: 'A', saleman: 'CVKD Bình', visit_weekdays: [], unlimited: false, active: true }], dryRun: false });
+        assert.equal(assignWrites.length, 1);
+        assert.equal(assignWrites[0].saleman, 7);
+    });
+
+    it('dòng lỗi (mapper errors / write ném) KHÔNG chặn các dòng hợp lệ', async () => {
+        const { m, routeWrites } = makeImport({ failCodes: ['T-BAD'] });
+        const rows = [
+            { row: 2, code: 'T-BAD', name: 'Hỏng', saleman: '', visit_weekdays: [], unlimited: false, active: true },
+            { row: 3, code: 'T-OK', name: 'Tốt', saleman: '', visit_weekdays: [], unlimited: false, active: true },
+            { row: 4, code: 'T-DATE', name: 'Ngày sai', saleman: '', visit_weekdays: [], unlimited: false, active: true, errors: ['Ngày bắt đầu "abc" không hợp lệ'] },
+        ];
+        const r = await m.import_routes({ rows, dryRun: false });
+        assert.equal(r.created, 1);
+        assert.equal(routeWrites.filter((w) => w.code === 'T-OK').length, 1);
+        assert.equal(r.errors.length, 2);
+        assert.ok(r.errors.every((e) => e.row && e.message));
+    });
+
+    it('payload write đủ trường cấp tuyến (region/area/unlimited/visit_weekdays/start_date/active)', async () => {
+        const { m, routeWrites } = makeImport({});
+        await m.import_routes({
+            rows: [{ row: 2, code: 'T01', name: 'A', region: 'MB', area: 'CG', saleman: '', visit_weekdays: [2, 4], start_date: '2026-07-01', unlimited: false, active: false }],
+            dryRun: false,
+        });
+        const w = routeWrites[0];
+        assert.equal(w.region, 'MB');
+        assert.equal(w.area, 'CG');
+        assert.deepEqual(w.visit_weekdays, [2, 4]);
+        assert.equal(w.start_date, '2026-07-01');
+        assert.equal(w.unlimited, false);
+        assert.equal(w.active, false);
     });
 });
