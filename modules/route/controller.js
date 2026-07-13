@@ -529,21 +529,30 @@ ctrl.display_photos_save = async function (req, res, next) {
 ctrl.customer_segments = async function (req, res, next) {
     try {
         req.required(auth.MANAGE);
-        const { BUCKET_KEYS, parseSegments } = require('../btnet/lib/segments');
+        const { BUCKET_KEYS, parseSegmentsFull } = require('../btnet/lib/segments');
         const Setting = req.db.getModel('res.setting', { user: req.user });
-        const cfg = parseSegments(await Setting.readStr('bt.saleman.segments'));
+        const full = parseSegmentsFull(await Setting.readStr('bt.saleman.segments'));
         const Group = req.db.getModel('sale.customer.group', { user: req.user });
         const groups = await Group.search([], { fields: ['id', 'code', 'name'], orderBy: 'code ASC', limit: 100000 });
-        // map mã nhóm → rổ đã gán (ref cấu hình có thể là mã HOẶC id) để view tích sẵn radio.
+        // map mã nhóm → rổ đã gán + nhóm mặc định (ref cấu hình có thể là mã HOẶC id).
         const codeBucket = {};
+        const codeDefault = {};
+        const warnBuckets = []; // rổ >1 nhóm mà chưa có mặc định hợp lệ → tạo KH theo rổ đó sẽ báo lỗi
         for (const k of BUCKET_KEYS) {
-            const refset = new Set((cfg[k] || []).map(String));
+            const b = full[k];
+            const refset = new Set(b.groups.map(String));
             for (const g of groups) {
-                if (refset.has(String(g.code)) || refset.has(String(g.id))) codeBucket[g.code] = k;
+                if (refset.has(String(g.code)) || refset.has(String(g.id))) {
+                    codeBucket[g.code] = k;
+                    if (b.default != null && (String(b.default) === String(g.code) || String(b.default) === String(g.id))) {
+                        codeDefault[g.code] = true;
+                    }
+                }
             }
+            if (b.groups.length > 1 && !(b.default && b.groups.includes(b.default))) warnBuckets.push(k);
         }
         res.render('route:customer-segments', {
-            buckets: BUCKET_KEYS, groups, codeBucket,
+            buckets: BUCKET_KEYS, groups, codeBucket, codeDefault, warnBuckets,
             saved: req.query.saved === '1', prefix: req.baseUrl,
         });
     } catch (error) {
@@ -557,10 +566,15 @@ ctrl.customer_segments_save = async function (req, res, next) {
         const { BUCKET_KEYS } = require('../btnet/lib/segments');
         let data = {};
         try { data = JSON.parse(req.body.segments_json || '{}'); } catch (e) { throw new Error('Dữ liệu không hợp lệ'); }
+        // Nhận cả 2 dạng từ view: mảng cũ hoặc {groups, default}. Lưu dạng mới CHỈ khi có default
+        // (giữ tương thích ngược tối đa cho consumer khác đọc config).
         const out = {};
         for (const k of BUCKET_KEYS) {
-            const arr = Array.isArray(data[k]) ? data[k] : [];
-            out[k] = [...new Set(arr.map((s) => String(s).trim()).filter(Boolean))];
+            const v = data[k];
+            const rawArr = Array.isArray(v) ? v : (v && Array.isArray(v.groups) ? v.groups : []);
+            const arr = [...new Set(rawArr.map((s) => String(s).trim()).filter(Boolean))];
+            const def = v && !Array.isArray(v) && v.default != null && String(v.default).trim() ? String(v.default).trim() : null;
+            out[k] = def && arr.includes(def) ? { groups: arr, default: def } : arr;
         }
         const Setting = req.db.getModel('res.setting', { user: req.user });
         await Setting.write({

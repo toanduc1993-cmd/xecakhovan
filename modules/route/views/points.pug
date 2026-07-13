@@ -102,6 +102,11 @@ block main
                           th Loại KH
                           td {{detail.ext.customer_type}}
                         tr
+                          th Nhóm KH
+                          td
+                            span.kt-badge.kt-badge--brand.kt-badge--inline.mr-2(v-if="detail.segment") {{detail.segment}}
+                            span {{detail.groups}}
+                        tr
                           th Trạng thái
                           td {{statusLabel(detail.ext.status)}}
                         tr
@@ -114,11 +119,21 @@ block main
                           th Khu vực
                           td {{detail.ext.area}}
                         tr
-                          th Người liên hệ
+                          th Chủ cửa hàng
                           td {{detail.ext.contact_name}} {{detail.ext.contact_title ? '(' + detail.ext.contact_title + ')' : ''}}
                         tr
                           th SĐT
                           td {{detail.customer.contact_number}}
+                        tr
+                          th SĐT Zalo
+                          td {{detail.ext.zalo_phone}}
+                        tr
+                          th Tên TK Zalo
+                          td {{detail.ext.zalo_account}}
+                        tr
+                          th Link Facebook
+                          td
+                            a(v-if="detail.ext.facebook_url", :href="detail.ext.facebook_url", target="_blank", rel="noopener") {{detail.ext.facebook_url}}
                         tr
                           th Email
                           td {{detail.customer.email}}
@@ -161,6 +176,15 @@ block main
                       .form-group.col-md-6
                         label Loại KH
                         input.form-control(type="text", v-model="form.customer_type", placeholder="vd Phân phối")
+                    .form-row
+                      .form-group.col-md-6
+                        label Nhóm KH (phân khúc)
+                        select.form-control(v-model="form.segment")
+                          option(value="") (giữ nguyên)
+                          option(value="N1") N1
+                          option(value="N2") N2
+                          option(value="N3") N3
+                          option(value="N4") N4
                       .form-group.col-md-6
                         label Trạng thái
                         select.form-control(v-model="form.status")
@@ -181,11 +205,21 @@ block main
                         input.form-control(type="text", v-model="form.tax_code")
                     .form-row
                       .form-group.col-md-6
-                        label Người liên hệ
+                        label Chủ cửa hàng
                         input.form-control(type="text", v-model="form.contact_name")
                       .form-group.col-md-6
                         label Chức vụ
                         input.form-control(type="text", v-model="form.contact_title")
+                    .form-row
+                      .form-group.col-md-4
+                        label SĐT Zalo
+                        input.form-control(type="text", v-model="form.zalo_phone")
+                      .form-group.col-md-4
+                        label Tên TK Zalo
+                        input.form-control(type="text", v-model="form.zalo_account")
+                      .form-group.col-md-4
+                        label Link Facebook
+                        input.form-control(type="text", v-model="form.facebook_url", placeholder="fb.com/...")
                     .form-row
                       .form-group.col-md-6
                         label SĐT
@@ -306,11 +340,37 @@ block main
                 input.form-control(type="text", v-model="createForm.delivery_address")
             .form-row
               .form-group.col-md-6
-                label Người liên hệ
+                label Nhóm KH (phân khúc)
+                select.form-control(v-model="createForm.segment")
+                  option(value="") (chưa chọn)
+                  option(value="N1") N1
+                  option(value="N2") N2
+                  option(value="N3") N3
+                  option(value="N4") N4
+              .form-group.col-md-6
+                label Mã số thuế
+                input.form-control(type="text", v-model="createForm.tax_code", placeholder="10 hoặc 13 chữ số")
+            .form-row
+              .form-group.col-md-6
+                label Chủ cửa hàng
                 input.form-control(type="text", v-model="createForm.contact_name")
               .form-group.col-md-6
                 label Chức vụ
                 input.form-control(type="text", v-model="createForm.contact_title")
+            .form-row
+              .form-group.col-md-6
+                label Email
+                input.form-control(type="text", v-model="createForm.email")
+              .form-group.col-md-6
+                label SĐT Zalo
+                input.form-control(type="text", v-model="createForm.zalo_phone")
+            .form-row
+              .form-group.col-md-6
+                label Tên TK Zalo
+                input.form-control(type="text", v-model="createForm.zalo_account")
+              .form-group.col-md-6
+                label Link Facebook
+                input.form-control(type="text", v-model="createForm.facebook_url", placeholder="fb.com/...")
             .form-group
               label Ghi chú
               textarea.form-control(rows="2", v-model="createForm.notes")
@@ -362,7 +422,7 @@ block script
     var MAPTILES_KEY = '#{goong_maptiles_key}';
     var STATUS_LABELS = { active: 'Đang hoạt động', inactive: 'Ngừng hoạt động' };
     var GENERAL_FIELDS = ['name','billing_name','email','contact_number','address_raw','notes','tax_code'];
-    var EXT_FIELDS = ['customer_type','status','delivery_address','area','contact_name','contact_title'];
+    var EXT_FIELDS = ['customer_type','status','delivery_address','area','contact_name','contact_title','zalo_phone','zalo_account','facebook_url'];
     function pad(n){ return (n < 10 ? '0' : '') + n; }
     function fmtVN(s){
       if (!s) return '';
@@ -381,7 +441,7 @@ block script
         map: null, importing: false,
         imp: { rows: [], summary: null, file: null, busy: false },
         creating: false,
-        createForm: { name: '', contact_number: '', province_id: '', ward_id: '', address_raw: '', groups: [], customer_type: '', area: '', delivery_address: '', contact_name: '', contact_title: '', notes: '' },
+        createForm: { name: '', contact_number: '', province_id: '', ward_id: '', address_raw: '', groups: [], segment: '', customer_type: '', area: '', delivery_address: '', contact_name: '', contact_title: '', notes: '', email: '', tax_code: '', zalo_phone: '', zalo_account: '', facebook_url: '' },
         provinceDomains: [['parent', '=', null]],
       },
       computed: {
@@ -449,7 +509,7 @@ block script
         },
         search: function(){ this.offset = 0; this.load(); },
         openCreate: function(){
-          this.createForm = { name: '', contact_number: '', province_id: '', ward_id: '', address_raw: '', groups: [], customer_type: '', area: '', delivery_address: '', contact_name: '', contact_title: '', notes: '' };
+          this.createForm = { name: '', contact_number: '', province_id: '', ward_id: '', address_raw: '', groups: [], segment: '', customer_type: '', area: '', delivery_address: '', contact_name: '', contact_title: '', notes: '', email: '', tax_code: '', zalo_phone: '', zalo_account: '', facebook_url: '' };
           $('#create_modal').modal('show');
         },
         saveCreate: function(){
@@ -464,6 +524,8 @@ block script
             address_raw: f.address_raw, groups: f.groups, customer_type: f.customer_type,
             area: f.area, delivery_address: f.delivery_address,
             contact_name: f.contact_name, contact_title: f.contact_title, notes: f.notes,
+            segment: f.segment || '', email: f.email, tax_code: f.tax_code,
+            zalo_phone: f.zalo_phone, zalo_account: f.zalo_account, facebook_url: f.facebook_url,
           };
           this.$http.post('#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'create_full', args: [payload] }).then(function(res){
             vm.creating = false;
@@ -534,7 +596,9 @@ block script
             name: c.name, billing_name: c.billing_name, email: c.email, contact_number: c.contact_number,
             address_raw: c.address_raw, notes: c.notes, tax_code: c.tax_code,
             customer_type: e.customer_type, status: e.status, delivery_address: e.delivery_address,
-            area: e.area, contact_name: e.contact_name, contact_title: e.contact_title
+            area: e.area, contact_name: e.contact_name, contact_title: e.contact_title,
+            zalo_phone: e.zalo_phone, zalo_account: e.zalo_account, facebook_url: e.facebook_url,
+            segment: this.detail.segment || ''
           };
           this.editing = true;
         },
@@ -561,7 +625,7 @@ block script
         },
         saveFull: function(){
           var vm = this;
-          var payload = { customer: this.detail.customer.id };
+          var payload = { customer: this.detail.customer.id, segment: this.form.segment || '' };
           GENERAL_FIELDS.concat(EXT_FIELDS).forEach(function(f){ payload[f] = vm.form[f]; });
           this.$http.post('#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'save_full', args: [payload] }).then(function(res){
             toastr.success((res.body && res.body.message) || 'Đã lưu');

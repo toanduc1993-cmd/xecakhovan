@@ -11,6 +11,11 @@ block main
       if saved
         .alert.alert-success(role="alert")
           .alert-text Đã lưu cấu hình phân khúc khách hàng.
+      if warnBuckets && warnBuckets.length
+        .alert.alert-warning(role="alert")
+          .alert-text
+            | ⚠ Phân khúc #[b= warnBuckets.join(', ')] có NHIỀU nhóm nhưng CHƯA chọn "Nhóm mặc định khi tạo KH"
+            |  — sale chọn phân khúc này khi tạo/sửa KH sẽ bị báo lỗi cho tới khi chọn mặc định.
       .kt-portlet
         .kt-portlet__head
           .kt-portlet__head-label
@@ -20,6 +25,8 @@ block main
             p.text-muted
               | App Đi tuyến chỉ hiển thị 5 chip lọc: <b>N1, N2, N3, N4</b> và <b>Khác</b>.
               | Mỗi nhóm khách hàng thực dưới đây gán vào 1 phân khúc; nhóm KHÔNG gán vào N1–N4 sẽ thuộc <b>Khác</b>.
+              | Cột <b>Mặc định tạo KH</b>: khi sale chọn phân khúc lúc tạo/sửa KH, hệ thống gán KH vào nhóm mặc định của phân khúc đó
+              | — rổ chỉ có 1 nhóm thì nhóm đó tự là mặc định, không cần tích.
             .form-group
               input.form-control#seg-search(type="text" placeholder="Tìm theo mã hoặc tên nhóm..." onkeyup="filterSeg(this.value)" style="max-width:360px;")
             .table-responsive(style="max-height:60vh; overflow:auto;")
@@ -33,6 +40,7 @@ block main
                     th.text-center(style="width:60px;") N3
                     th.text-center(style="width:60px;") N4
                     th.text-center(style="width:70px;") Khác
+                    th.text-center(style="width:120px;") Mặc định tạo KH
                 tbody
                   each g in groups
                     tr(data-code=g.code data-search=`${(g.code||'').toLowerCase()} ${(g.name||'').toLowerCase()}`)
@@ -41,19 +49,31 @@ block main
                       each b in buckets
                         td.text-center: input(type="radio" name=`seg_${g.id}` value=b checked=(codeBucket[g.code] === b))
                       td.text-center: input(type="radio" name=`seg_${g.id}` value="" checked=!codeBucket[g.code])
+                      td.text-center: input.seg-def(type="checkbox" checked=codeDefault[g.code] title="Nhóm mặc định khi tạo KH của phân khúc chứa nhóm này")
           .kt-portlet__foot
             input(type="hidden" name="segments_json" id="seg-json")
             button.btn.btn-primary(type="submit") Lưu cấu hình
             span.text-muted.ml-3 Tổng số nhóm: #{groups.length}
   script.
     function collectSegments() {
-      var out = { N1: [], N2: [], N3: [], N4: [] };
+      var out = { N1: { groups: [], default: null }, N2: { groups: [], default: null }, N3: { groups: [], default: null }, N4: { groups: [], default: null } };
+      var dupDefault = null;
       document.querySelectorAll('#seg-tbl tbody tr').forEach(function (tr) {
         var code = tr.getAttribute('data-code');
         var checked = tr.querySelector('input[type=radio]:checked');
         var b = checked ? checked.value : '';
-        if (b && out[b]) out[b].push(code);
+        if (!b || !out[b]) return;
+        out[b].groups.push(code);
+        var def = tr.querySelector('input.seg-def');
+        if (def && def.checked) {
+          if (out[b].default) dupDefault = b; // 2 mặc định trong cùng rổ → chặn
+          out[b].default = code;
+        }
       });
+      if (dupDefault) {
+        alert('Phân khúc ' + dupDefault + ' đang tích NHIỀU "Mặc định tạo KH" — chỉ được chọn 1.');
+        return false;
+      }
       document.getElementById('seg-json').value = JSON.stringify(out);
       return true;
     }
