@@ -161,6 +161,8 @@ block script
           this.$refs.datasource.read();
         },
         _export: function(){
+          //Xuất tất cả theo bộ lọc (không cần chọn dòng): server hỗ trợ export theo domains.
+          this.$refs.datasource.all_checked = true;
           this.$refs.datasource.export();
         },
       }

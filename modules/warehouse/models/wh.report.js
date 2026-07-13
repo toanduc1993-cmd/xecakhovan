@@ -101,6 +101,9 @@ class WhReport extends Model {
             s_domains.push(['si.owner', '=', owner]);
         }
         let s_where = this.db.utils.evalPrefix(s_domains, sparams);
+        //Nguồn số bán = phiếu xuất bán (wh_inventory type=20), lấy đúng sản phẩm trên phiếu.
+        //Combo thường đã được tách thành phần khi tạo yêu cầu xuất kho (create_request).
+        //Phiếu nào còn để nguyên combo sẽ đếm ở mức combo (coi là vấn đề dữ liệu / luồng riêng).
         let sale_sql = `
         SELECT si.product, SUM(so.quantity) as sold
         FROM wh_inventory_line si
