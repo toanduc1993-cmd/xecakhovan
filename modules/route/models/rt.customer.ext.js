@@ -30,8 +30,10 @@ class RtCustomerExt extends Model {
             coords_accuracy_m: { datatype: DATATYPES.FLOAT, label: 'Độ chính xác GPS (m)' },
             coords_updated_at: { datatype: DATATYPES.TIMESTAMPTZ, label: 'Cập nhật toạ độ lúc' },
             coords_updated_by: { datatype: DATATYPES.INTEGER, label: 'Người cập nhật toạ độ', relationship: { model: 'user' } },
-            coords_source: { datatype: DATATYPES.SHORT_STRING, label: 'Nguồn toạ độ' }, // 'sale_gps' | 'geocode' | 'admin' | 'import'
+            coords_source: { datatype: DATATYPES.SHORT_STRING, label: 'Nguồn toạ độ' }, // 'sale_gps' | 'geocode' | 'admin' | 'import' | 'address_migrated'
             coords_client_uuid: { datatype: DATATYPES.STRING, label: 'UUID lần cập nhật toạ độ (idempotent)' },
+            // true = toạ độ address dùng chung (sai) — helper KHÔNG fallback, chờ sale đi lấy lại.
+            coords_untrusted: { datatype: DATATYPES.BOOLEAN, required, default: 'false', label: 'Toạ độ không đáng tin' },
         }, db);
     }
 
@@ -48,6 +50,9 @@ class RtCustomerExt extends Model {
             history: auth.VIEW,
             missing_coords: auth.VIEW,
             set_coords: auth.MANAGE,
+            coords_audit: auth.VIEW,
+            coords_cleanup: auth.MANAGE,
+            coords_todo: auth.VIEW,
             import_points: auth.MANAGE,
         };
     }
@@ -245,15 +250,24 @@ class RtCustomerExt extends Model {
         const ids = list.map((c) => c && c.id).filter((x) => x != null);
         if (!ids.length) return list;
         try {
-            const exts = await this.search([['customer', 'IN', ids]], { fields: ['customer', 'lat', 'lng', 'coords_source'], limit: 100000 });
+            const exts = await this.search([['customer', 'IN', ids]], { fields: ['customer', 'lat', 'lng', 'coords_source', 'coords_untrusted'], limit: 100000 });
             const by = {};
             for (const e of exts) by[e.customer] = e;
             for (const c of list) {
                 const e = by[c.id];
-                if (e && e.lat != null && e.lng != null) {
+                if (!e) continue;
+                if (e.lat != null && e.lng != null) {
                     c.address_lat = e.lat;
                     c.address_lng = e.lng;
                     c.coords_source = e.coords_source || 'ext';
+                } else if (e.coords_untrusted) {
+                    // Toạ độ address dùng chung = sai → XOÁ khỏi row (cả 2 cặp field mà reader đọc)
+                    // để mọi nơi hiện "chưa có toạ độ" thay vì toạ độ của KH khác.
+                    c.address_lat = null;
+                    c.address_lng = null;
+                    c.lat = null;
+                    c.lng = null;
+                    c.coords_source = null;
                 }
             }
         } catch (e) {
@@ -274,7 +288,8 @@ class RtCustomerExt extends Model {
                       LEFT JOIN res_address a ON a.id = c.address
                       LEFT JOIN rt_customer_ext e ON e.customer = c.id
                       WHERE (e.lat IS NULL OR e.lng IS NULL)
-                        AND (c.address IS NULL OR a.lat IS NULL OR a.lng IS NULL)`;
+                        AND (c.address IS NULL OR a.lat IS NULL OR a.lng IS NULL
+                             OR COALESCE(e.coords_untrusted, false))`;
         const total = await this.pool.query(`SELECT COUNT(*) AS n ${from}`);
         const rows = await this.pool.query({
             text: `SELECT c.id, c.code, c.name ${from} ORDER BY c.code ASC LIMIT $1`,
@@ -289,8 +304,198 @@ class RtCustomerExt extends Model {
             LEFT JOIN res_address a ON a.id = c.address
             LEFT JOIN rt_customer_ext e ON e.customer = c.id
             WHERE (e.lat IS NULL OR e.lng IS NULL)
-              AND (c.address IS NULL OR a.lat IS NULL OR a.lng IS NULL) LIMIT 100000`);
+              AND (c.address IS NULL OR a.lat IS NULL OR a.lng IS NULL
+                   OR COALESCE(e.coords_untrusted, false)) LIMIT 100000`);
         return r.rows.map((x) => x.id);
+    }
+
+    /* ===================== Rà soát toạ độ điểm bán (Cài đặt) ===================== */
+
+    // Điều kiện SQL dùng chung cho bộ rà soát toạ độ (CHỈ ĐỌC, không tham số ngoài).
+    // share = số KH dùng chung 1 res_address; flags tính per-KH.
+    static get _COORDS_FLAGS_CTE() {
+        return `WITH share AS (
+            SELECT address, COUNT(*) AS n FROM wh_customer WHERE address IS NOT NULL GROUP BY address
+        ), f AS (
+            SELECT c.id, c.code, c.name,
+                (e.lat IS NOT NULL AND e.lng IS NOT NULL) AS has_ext,
+                (a.lat IS NOT NULL AND a.lng IS NOT NULL) AS has_addr,
+                COALESCE(s.n, 0) > 1 AS shared,
+                COALESCE(e.coords_untrusted, false) AS untrusted,
+                COALESCE(e.coords_source = 'sale_gps', false) AS by_sale,
+                EXISTS (SELECT 1 FROM rt_route_line l WHERE l.customer = c.id AND l.active = true) AS in_route
+            FROM wh_customer c
+            LEFT JOIN rt_customer_ext e ON e.customer = c.id
+            LEFT JOIN res_address a ON a.id = c.address
+            LEFT JOIN share s ON s.address = c.address
+        )`;
+    }
+
+    /**
+     * coords_audit() — Báo cáo rà soát toạ độ (CHỈ ĐỌC, quyền VIEW). Người dùng không có quyền
+     * SQL trên production → mọi rà soát đi qua đây. Phân loại per-KH:
+     * - thieu_toa_do: không ext, không address coords (hoặc đã đánh dấu untrusted — hiển thị "chưa có")
+     * - toa_do_nghi_sai: chưa có ext + address DÙNG CHUNG (>1 KH) có toạ độ → gần như chắc chắn sai
+     * - toa_do_dang_tin: có ext (sale/admin xác nhận) HOẶC address RIÊNG có toạ độ
+     * - da_lay_boi_sale: ext.coords_source='sale_gps'
+     * in_route = CÙNG 4 chỉ số nhưng chỉ KH đang thuộc tuyến active (nhóm quan trọng nhất).
+     */
+    async coords_audit() {
+        const sum = await this.pool.query(`${RtCustomerExt._COORDS_FLAGS_CTE}
+            SELECT
+                COUNT(*)::int AS tong_kh,
+                COUNT(*) FILTER (WHERE NOT has_ext AND (NOT has_addr OR untrusted))::int AS thieu_toa_do,
+                COUNT(*) FILTER (WHERE NOT has_ext AND has_addr AND shared AND NOT untrusted)::int AS toa_do_nghi_sai,
+                COUNT(*) FILTER (WHERE has_ext OR (has_addr AND NOT shared AND NOT untrusted))::int AS toa_do_dang_tin,
+                COUNT(*) FILTER (WHERE has_ext AND by_sale)::int AS da_lay_boi_sale,
+                COUNT(*) FILTER (WHERE in_route)::int AS ir_tong_kh,
+                COUNT(*) FILTER (WHERE in_route AND NOT has_ext AND (NOT has_addr OR untrusted))::int AS ir_thieu,
+                COUNT(*) FILTER (WHERE in_route AND NOT has_ext AND has_addr AND shared AND NOT untrusted)::int AS ir_nghi_sai,
+                COUNT(*) FILTER (WHERE in_route AND (has_ext OR (has_addr AND NOT shared AND NOT untrusted)))::int AS ir_dang_tin,
+                COUNT(*) FILTER (WHERE in_route AND has_ext AND by_sale)::int AS ir_sale
+            FROM f`);
+        const s = sum.rows[0] || {};
+        // Nhóm dùng chung địa chỉ (mức độ nghiêm trọng) — sắp giảm dần theo số KH, cap 200 (AI-R19).
+        const groups = await this.pool.query(`SELECT a.id AS address_id,
+                COALESCE(a.ward, '') AS ward, COALESCE(a.line1, '') AS line1, a.lat, a.lng,
+                COUNT(c.id)::int AS so_kh,
+                json_agg(json_build_object('id', c.id, 'code', c.code, 'name', c.name) ORDER BY c.code) AS customers
+            FROM wh_customer c
+            JOIN res_address a ON a.id = c.address
+            GROUP BY a.id, a.ward, a.line1, a.lat, a.lng
+            HAVING COUNT(c.id) > 1
+            ORDER BY COUNT(c.id) DESC, a.id ASC
+            LIMIT 200`);
+        return {
+            summary: {
+                tong_kh: Number(s.tong_kh) || 0,
+                thieu_toa_do: Number(s.thieu_toa_do) || 0,
+                toa_do_nghi_sai: Number(s.toa_do_nghi_sai) || 0,
+                toa_do_dang_tin: Number(s.toa_do_dang_tin) || 0,
+                da_lay_boi_sale: Number(s.da_lay_boi_sale) || 0,
+            },
+            in_route: {
+                tong_kh: Number(s.ir_tong_kh) || 0,
+                thieu_toa_do: Number(s.ir_thieu) || 0,
+                toa_do_nghi_sai: Number(s.ir_nghi_sai) || 0,
+                toa_do_dang_tin: Number(s.ir_dang_tin) || 0,
+                da_lay_boi_sale: Number(s.ir_sale) || 0,
+            },
+            shared_groups: groups.rows,
+        };
+    }
+
+    /**
+     * coords_cleanup({ dryRun }) — Dọn toạ độ dùng chung (quyền MANAGE, khuôn dry-run như Import):
+     * - Address RIÊNG (share=1) CÓ toạ độ + ext CHƯA có → CHÉP sang ext (coords_source='address_migrated')
+     *   — đáng tin vì không KH nào khác ghi đè được.
+     * - Address DÙNG CHUNG (share>1) CÓ toạ độ + ext CHƯA có → đánh dấu coords_untrusted=true
+     *   (KHÔNG chép toạ độ) → helper không fallback → App hiện "chưa có toạ độ", sale đi lấy lại.
+     * - KHÔNG bao giờ ghi/xoá res_address. Idempotent: SQL ứng viên tự loại KH đã xử lý.
+     */
+    async coords_cleanup(arg) {
+        arg = arg || {};
+        const dryRun = !!arg.dryRun;
+        const CTE = `WITH share AS (
+            SELECT address, COUNT(*) AS n FROM wh_customer WHERE address IS NOT NULL GROUP BY address
+        )`;
+        // Ứng viên CHÉP: địa chỉ riêng, address có toạ độ, ext chưa có toạ độ.
+        const copy = await this.pool.query(`${CTE}
+            SELECT c.id, c.code, c.name, a.lat, a.lng
+            FROM wh_customer c
+            JOIN res_address a ON a.id = c.address
+            JOIN share s ON s.address = c.address
+            LEFT JOIN rt_customer_ext e ON e.customer = c.id
+            WHERE s.n = 1 AND a.lat IS NOT NULL AND a.lng IS NOT NULL
+              AND (e.lat IS NULL OR e.lng IS NULL)
+            ORDER BY c.code ASC`);
+        // Ứng viên ĐÁNH DẤU: địa chỉ dùng chung có toạ độ, ext chưa có toạ độ, chưa đánh dấu.
+        const mark = await this.pool.query(`${CTE}
+            SELECT c.id, c.code, c.name
+            FROM wh_customer c
+            JOIN res_address a ON a.id = c.address
+            JOIN share s ON s.address = c.address
+            LEFT JOIN rt_customer_ext e ON e.customer = c.id
+            WHERE s.n > 1 AND a.lat IS NOT NULL AND a.lng IS NOT NULL
+              AND (e.lat IS NULL OR e.lng IS NULL)
+              AND NOT COALESCE(e.coords_untrusted, false)
+            ORDER BY c.code ASC`);
+        const total = await this.pool.query('SELECT COUNT(*) AS n FROM wh_customer');
+        const tong = Number(total.rows[0].n) || 0;
+        const khongDoi = Math.max(0, tong - copy.rows.length - mark.rows.length);
+
+        if (dryRun) {
+            const preview = []
+                .concat(copy.rows.slice(0, 20).map((r) => ({ customer: r.id, code: r.code, name: r.name, action: 'copy', lat: r.lat, lng: r.lng })))
+                .concat(mark.rows.slice(0, 20).map((r) => ({ customer: r.id, code: r.code, name: r.name, action: 'mark' })));
+            return { dryRun: true, se_chep_toa_do: copy.rows.length, se_danh_dau_can_lay_lai: mark.rows.length, khong_doi: khongDoi, preview };
+        }
+
+        // Ghi thật — upsert ext theo lô (map ext hiện có để giữ đúng bản ghi 1-1).
+        const ids = [...new Set(copy.rows.concat(mark.rows).map((r) => r.id))];
+        const extBy = {};
+        if (ids.length) {
+            const exts = await this.search([['customer', 'IN', ids]], { limit: 100000 });
+            for (const e of exts) extBy[e.customer] = e;
+        }
+        const now = new Date();
+        for (const r of copy.rows) {
+            const data = {
+                customer: r.id, lat: Number(r.lat), lng: Number(r.lng),
+                coords_source: 'address_migrated', coords_updated_at: now, coords_untrusted: false,
+            };
+            if (extBy[r.id]) data.id = extBy[r.id].id;
+            await this.write(data);
+        }
+        for (const r of mark.rows) {
+            const data = { customer: r.id, coords_untrusted: true };
+            if (extBy[r.id]) data.id = extBy[r.id].id;
+            await this.write(data);
+        }
+        return { dryRun: false, da_chep_toa_do: copy.rows.length, da_danh_dau_can_lay_lai: mark.rows.length, khong_doi: khongDoi };
+    }
+
+    /**
+     * coords_todo() — KH TRONG TUYẾN cần lấy lại toạ độ (thiếu hoặc không đáng tin), kèm tuyến +
+     * nhân viên phụ trách → giao việc cho đúng sale. Quyền VIEW. arg.limit cap 5000 (phục vụ export).
+     */
+    async coords_todo(arg) {
+        arg = arg || {};
+        const limit = Math.min(parseInt(arg.limit, 10) || 200, 5000);
+        const r = await this.pool.query({
+            text: `WITH share AS (
+                SELECT address, COUNT(*) AS n FROM wh_customer WHERE address IS NOT NULL GROUP BY address
+            ), cand AS (
+                SELECT c.id, c.code, c.name,
+                    (e.lat IS NOT NULL AND e.lng IS NOT NULL) AS has_ext,
+                    (a.lat IS NOT NULL AND a.lng IS NOT NULL) AS has_addr,
+                    COALESCE(s.n, 0) > 1 AS shared,
+                    COALESCE(e.coords_untrusted, false) AS untrusted
+                FROM wh_customer c
+                LEFT JOIN rt_customer_ext e ON e.customer = c.id
+                LEFT JOIN res_address a ON a.id = c.address
+                LEFT JOIN share s ON s.address = c.address
+                WHERE EXISTS (SELECT 1 FROM rt_route_line l WHERE l.customer = c.id AND l.active = true)
+            )
+            SELECT cd.id, cd.code, cd.name,
+                CASE WHEN cd.untrusted OR (cd.shared AND cd.has_addr)
+                     THEN 'Toạ độ không đáng tin (địa chỉ dùng chung)'
+                     ELSE 'Chưa có toạ độ' END AS ly_do,
+                (SELECT string_agg(DISTINCT r2.code, ', ')
+                   FROM rt_route_line l2 JOIN rt_route r2 ON r2.id = l2.route
+                  WHERE l2.customer = cd.id AND l2.active = true) AS tuyen,
+                (SELECT string_agg(DISTINCT COALESCE(u.name, u.username), ', ')
+                   FROM rt_route_line l3
+                   JOIN rt_route_assignment ra ON ra.route = l3.route
+                   JOIN account u ON u.id = ra.saleman
+                  WHERE l3.customer = cd.id AND l3.active = true) AS nhan_vien
+            FROM cand cd
+            WHERE NOT cd.has_ext AND (NOT cd.has_addr OR cd.untrusted OR cd.shared)
+            ORDER BY cd.code ASC
+            LIMIT $1`,
+            values: [limit],
+        });
+        return { total: r.rows.length, rows: r.rows };
     }
 
     /** Upsert hồ sơ ext theo customer (1-1). Dùng cho form sửa của màn điểm bán. */
@@ -405,6 +610,7 @@ class RtCustomerExt extends Model {
             coords_updated_at: new Date(),
             coords_updated_by: this.user ? this.user.id : null,
             coords_source: 'admin',
+            coords_untrusted: false, // admin đã xác nhận toạ độ → bỏ cờ "không đáng tin"
         };
         if (existed) data.id = existed.id;
         await this.write(data);

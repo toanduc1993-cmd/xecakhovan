@@ -133,6 +133,7 @@ class RtMobile extends Model {
             coords_updated_by: this.user.id,
             coords_source: 'sale_gps',
             coords_client_uuid: arg.client_uuid,
+            coords_untrusted: false, // đã có toạ độ thật tại chỗ → bỏ cờ "không đáng tin"
         };
         if (existed) data.id = existed.id;
         await Ext.write(data);

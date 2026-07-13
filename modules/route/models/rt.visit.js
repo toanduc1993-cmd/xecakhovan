@@ -96,6 +96,7 @@ class RtVisit extends Model {
             coords_updated_at: new Date(),
             coords_updated_by: this.user ? this.user.id : null,
             coords_source: 'sale_gps',
+            coords_untrusted: false, // GPS thực địa → bỏ cờ "không đáng tin"
         };
         if (existed) data.id = existed.id;
         await Ext.write(data);

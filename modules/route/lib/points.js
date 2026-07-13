@@ -59,6 +59,11 @@ function customerCoords(cust, ext) {
     if (ext && ext.lat != null && ext.lng != null) {
         return { lat: Number(ext.lat), lng: Number(ext.lng), source: ext.coords_source || 'ext' };
     }
+    // Bị đánh dấu "toạ độ không đáng tin" (address dùng chung → toạ độ của KH khác):
+    // KHÔNG fallback address — trả null để App/web hiện "chưa có toạ độ", sale đi lấy lại.
+    if (ext && ext.coords_untrusted) {
+        return { lat: null, lng: null, source: null };
+    }
     const c = cust || {};
     const lat = c.address_lat != null ? c.address_lat : (c.lat != null ? c.lat : null);
     const lng = c.address_lng != null ? c.address_lng : (c.lng != null ? c.lng : null);
