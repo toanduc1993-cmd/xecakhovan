@@ -71,6 +71,7 @@ describe('toạ độ KH · rt.mobile.update_customer_coords (guard chặt + ide
             },
             'bt.saleman.route': { first: async () => (fx.inRoute === false ? null : { id: 1 }) },
             'rt.visit': { first: async (d) => { spy.visitDomains = d; return fx.visit === false ? null : { id: 9 }; } },
+            'bt.saleman.checkin': { first: async () => (fx.btCheckin ? { id: 3 } : null) },
             'res.setting': { readInt: async (k, def) => (fx.settings && fx.settings[k] != null ? fx.settings[k] : def) },
             'wh.customer': { search: async () => [Object.assign({ id: 5 }, fx.cust || {})] },
             'sys.log': { write: async (a) => { spy.logs.push(a); return a; } },
@@ -91,9 +92,14 @@ describe('toạ độ KH · rt.mobile.update_customer_coords (guard chặt + ide
         const m = makeMobile({ inRoute: false });
         await assert.rejects(() => m.update_customer_coords(good), /không thuộc tuyến của bạn/);
     });
-    it('guard 2 — chưa check-in tại KH hôm nay → chặn', async () => {
+    it('guard 2 — chưa check-in tại KH hôm nay (cả rt.visit lẫn bt_saleman_checkin) → chặn', async () => {
         const m = makeMobile({ visit: false });
         await assert.rejects(() => m.update_customer_coords(good), /Cần check-in tại điểm bán/);
+    });
+    it('guard 2 — check-in qua đường pilot (bt_saleman_checkin, không có rt.visit) → VẪN qua', async () => {
+        const m = makeMobile({ visit: false, btCheckin: true });
+        const r = await m.update_customer_coords(good);
+        assert.equal(r.ok, true);
     });
     it('guard 3 — accuracy vượt ngưỡng (mặc định 50m, đọc setting) → chặn', async () => {
         const m = makeMobile({});

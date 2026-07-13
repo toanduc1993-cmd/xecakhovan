@@ -79,7 +79,8 @@ class RtMobile extends Model {
         const inRoute = await Route.first([['saleman_id', '=', this.user.id], ['customer_id', '=', customer]]);
         if (!inRoute) throw new Error('Khách hàng không thuộc tuyến của bạn');
 
-        // (2) Chứng minh CÓ MẶT: đã check-in tại chính KH này hôm nay (rt.visit chưa huỷ).
+        // (2) Chứng minh CÓ MẶT: đã check-in tại chính KH này hôm nay — nhận CẢ 2 luồng:
+        // rt.visit (DMS §4.1, chưa huỷ) HOẶC bt_saleman_checkin (pilot R-BE-1 — không tạo rt.visit).
         const Visit = this.db.getModel('rt.visit');
         const start = moment().startOf('day').toDate();
         const end = moment().endOf('day').toDate();
@@ -87,7 +88,18 @@ class RtMobile extends Model {
             ['saleman', '=', this.user.id], ['customer', '=', customer],
             ['status', '<>', 9], ['checkin_at', '>=', start], ['checkin_at', '<=', end],
         ]);
-        if (!visit) throw new Error('Cần check-in tại điểm bán trước khi cập nhật toạ độ');
+        let checkedIn = !!visit;
+        if (!checkedIn) {
+            try {
+                const BtCheckin = this.db.getModel('bt.saleman.checkin');
+                const ck = await BtCheckin.first([
+                    ['saleman_id', '=', this.user.id], ['customer_id', '=', customer],
+                    ['checkin_at', '>=', start], ['checkin_at', '<=', end],
+                ]);
+                checkedIn = !!ck;
+            } catch (e) { /* thiếu model pilot → chỉ dựa rt.visit */ }
+        }
+        if (!checkedIn) throw new Error('Cần check-in tại điểm bán trước khi cập nhật toạ độ');
 
         // (3) Độ chính xác GPS — ngưỡng admin chỉnh được qua setting.
         const Setting = this.db.getModel('res.setting');
