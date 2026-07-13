@@ -39,6 +39,7 @@ class RtRoute extends Model {
             route_points: auth.VIEW,
             route_point_history: auth.VIEW,
             route_directions: auth.VIEW,
+            delete_preview: auth.MANAGE,
         };
     }
 
@@ -157,6 +158,77 @@ class RtRoute extends Model {
         }
         if (result && typeof result.visit_weekdays === 'string') {
             try { result.visit_weekdays = JSON.parse(result.visit_weekdays); } catch (e) { /* giữ nguyên */ }
+        }
+        return result;
+    }
+
+    /**
+     * Xem trước hậu quả khi XÓA CỨNG tuyến — view dựng hộp xác nhận có SỐ THẬT.
+     * arg { id } → { route, point_count, assignment_count, visit_count, open_visit_count, has_open_visit }.
+     */
+    async delete_preview(arg) {
+        arg = arg || {};
+        const id = parseInt(arg.id, 10);
+        if (!id) throw new Error('Thiếu tuyến');
+        const route = await this.first([['id', '=', id]]);
+        if (!route) throw new Error('Không tìm thấy tuyến');
+        const Line = this.db.getModel('rt.route.line');
+        const lines = await Line.search([['route', '=', id]], { fields: ['id'], limit: 100000 });
+        const lineIds = lines.map((l) => l.id);
+        const Assign = this.db.getModel('rt.route.assignment');
+        const Visit = this.db.getModel('rt.visit');
+        const [assignmentCount, visitCount, openVisitCount] = await Promise.all([
+            Assign.count([['route', '=', id]]),
+            lineIds.length ? Visit.count([['route_line', 'IN', lineIds]]) : 0,
+            lineIds.length ? Visit.count([['route_line', 'IN', lineIds], ['status', 'IN', [0, 1]]]) : 0,
+        ]);
+        return {
+            route: { id: route.id, code: route.code, name: route.name },
+            point_count: lines.length,
+            assignment_count: assignmentCount,
+            visit_count: visitCount,
+            open_visit_count: openVisitCount,
+            has_open_visit: openVisitCount > 0,
+        };
+    }
+
+    /**
+     * XÓA CỨNG tuyến — override để KHÔNG dựa vào CASCADE của DB:
+     * CASCADE xoá rt_route_line ở tầng CSDL → không đi qua rt.route.line.remove() → tombstone
+     * KHÔNG được ghi → App sync_delta không biết điểm bán đã bị gỡ → KH ma trên máy sale.
+     * Thứ tự: chặn nếu còn viếng thăm dở → gỡ line QUA MODEL (tombstone + sync bridge) →
+     * gỡ assignment qua model (sys_log) → xoá rt_route → sys_log "Xóa tuyến" (dấu vết duy nhất).
+     * rt_visit.route_line là SET NULL — lịch sử viếng thăm GIỮ NGUYÊN, chỉ mất liên kết tuyến.
+     */
+    async remove(domains, options) {
+        const routes = await this.search(domains, { fields: ['id', 'code', 'name'], limit: 1000 });
+        if (!routes.length) return super.remove(domains, options);
+        const ids = routes.map((r) => r.id);
+
+        const Line = this.db.getModel('rt.route.line');
+        const lines = await Line.search([['route', 'IN', ids]], { fields: ['id', 'route'], limit: 100000 });
+        if (lines.length) {
+            const Visit = this.db.getModel('rt.visit');
+            const open = await Visit.count([['route_line', 'IN', lines.map((l) => l.id)], ['status', 'IN', [0, 1]]]);
+            if (open > 0) {
+                const codes = routes.map((r) => r.code).join(', ');
+                throw new Error(`Tuyến ${codes} đang có ${open} viếng thăm chưa kết thúc — cần kết thúc/huỷ các viếng thăm này trước khi xóa`);
+            }
+        }
+
+        const pointsByRoute = {};
+        for (const l of lines) pointsByRoute[l.route] = (pointsByRoute[l.route] || 0) + 1;
+        for (const rid of ids) {
+            if (pointsByRoute[rid]) await Line.remove([['route', '=', rid]], options);
+        }
+        const Assign = this.db.getModel('rt.route.assignment');
+        await Assign.remove([['route', 'IN', ids]], options);
+
+        const result = await super.remove(domains, options);
+        const actor = this.user ? this.user.username : 'system';
+        for (const r of routes) {
+            await this.db.log(actor, 'Xóa tuyến', 'rt.route.delete',
+                { route: r.id, code: r.code, name: r.name, points_removed: pointsByRoute[r.id] || 0 }, r.id);
         }
         return result;
     }

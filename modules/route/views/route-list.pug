@@ -49,7 +49,8 @@ block main
                     span.kt-badge.kt-badge--inline.kt-badge--pill(:class="item.active ? 'kt-badge--success' : 'kt-badge--secondary'") {{item.active ? 'Đang dùng' : 'Đã khóa'}}
                   td
                     a.btn.btn-sm.btn-label-primary.mr-2(:href="rtLineUrl + '?route=' + item.id") Xem điểm bán
-                    button.btn.btn-sm.btn-clean(@click="copyRoute(item)") Sao chép
+                    button.btn.btn-sm.btn-clean.mr-2(@click="copyRoute(item)") Sao chép
+                    button.btn.btn-sm.btn-label-danger(v-if="isManager", @click="askDelete(item)", title="Xóa cứng tuyến — sẽ hỏi xác nhận kèm số liệu") Xóa
                 tr(v-if="!rows.length")
                   td(colspan="9") Không có dữ liệu tuyến.
         .kt-portlet__foot
@@ -102,6 +103,27 @@ block main
           .modal-footer
             button.btn.btn-default(type='button', data-dismiss='modal') Đóng
             button.btn.btn-primary(type='button', @click="save") Lưu lại
+    //- Xác nhận XÓA CỨNG tuyến — hộp thoại nêu hậu quả bằng SỐ THẬT (delete_preview), không dùng confirm() trống.
+    #delete_modal.modal(data-backdrop='static', aria-hidden='true')
+      .modal-dialog
+        .modal-content(v-if="del")
+          .modal-header
+            h5.modal-title.kt-font-danger Xóa tuyến {{del.info.route.code}} — {{del.info.route.name}}?
+            button.close(type='button', data-dismiss='modal', aria-hidden='true')
+          .modal-body
+            .alert.alert-danger(v-if="del.info.has_open_visit")
+              | Tuyến đang có #[b {{del.info.open_visit_count}} viếng thăm CHƯA KẾT THÚC] — không thể xóa.
+              |  Cần kết thúc hoặc huỷ các viếng thăm này trước.
+            template(v-else)
+              p Thao tác này sẽ:
+              ul
+                li #[b {{del.info.point_count}} điểm bán] bị gỡ khỏi tuyến (điểm bán vẫn còn trong hệ thống)
+                li #[b {{del.info.assignment_count}} phân công nhân viên] bị xóa
+                li #[b {{del.info.visit_count}} lượt viếng thăm] đã ghi nhận sẽ #[b mất liên kết với tuyến] (lịch sử vẫn giữ)
+              p.kt-font-danger.kt-font-bold Thao tác này KHÔNG hoàn tác được.
+          .modal-footer
+            button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+            button.btn.btn-danger(type='button', @click="confirmDelete", :disabled="del.busy || del.info.has_open_visit") {{del.busy ? 'Đang xóa…' : 'Xóa tuyến'}}
     //- Panel chi tiết tuyến (guide 23) — 4 tab
     #detail_modal.modal(data-backdrop="static", aria-hidden="true")
       .modal-dialog.modal-xl(role="document")
@@ -283,7 +305,8 @@ block script
         panel: null, tab: 'general', map: null, markers: [],
         mapInfo: { mode: '', distance_m: 0, duration_s: 0, note: '' },
         optOrder: null, optBusy: false,
-        hist: { from: '', to: '', q: '', rows: [], loading: false, loaded: false }
+        hist: { from: '', to: '', q: '', rows: [], loading: false, loaded: false },
+        del: null
       },
       computed: {
         page: function(){ return Math.floor(this.offset / this.limit) + 1; },
@@ -352,6 +375,26 @@ block script
           this.modal.title = "Tạo tuyến";
           this.modal.form = newForm();
           $('#form_modal').modal('show');
+        },
+        // ===== Xóa tuyến (xóa cứng) — lấy SỐ THẬT trước khi hỏi =====
+        askDelete: function(item){
+          var vm = this;
+          this.$http.post('#{url("common-model-execute")}', { model: 'rt.route', method: 'delete_preview', args: [{ id: item.id }] }).then(function(res){
+            // BE trả HTTP 200 cả khi lỗi ({ok:false}) → PHẢI kiểm ok trước khi mở hộp xác nhận
+            if (!res.body || res.body.ok === false || !res.body.result){ toastr.error((res.body && res.body.message) || 'Không tải được thông tin tuyến'); return; }
+            vm.del = { info: res.body.result, busy: false };
+            $('#delete_modal').modal('show');
+          }, function(res){ toastr.error((res.body && res.body.message) || 'Không tải được thông tin tuyến'); });
+        },
+        confirmDelete: function(){
+          if (!this.del || this.del.busy) return;
+          var vm = this; this.del.busy = true;
+          this.$http.post('#{url("common-model-delete")}', { model: 'rt.route', ids: [this.del.info.route.id] }).then(function(res){
+            if (!res.body || res.body.ok === false){ vm.del.busy = false; toastr.error((res.body && res.body.message) || 'Xóa thất bại'); return; }
+            $('#delete_modal').modal('hide');
+            toastr.success('Đã xóa tuyến ' + vm.del.info.route.code);
+            vm.del = null; vm.load();
+          }, function(res){ vm.del.busy = false; toastr.error((res.body && res.body.message) || 'Xóa thất bại'); });
         },
         copyRoute: function(item){
           var code = prompt('Mã tuyến mới khi sao chép từ ' + item.code + ':');
