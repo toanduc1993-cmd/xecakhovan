@@ -69,7 +69,9 @@ describe('toạ độ KH · rt.mobile.update_customer_coords (guard chặt + ide
                 first: async () => fx.ext || null,
                 write: async (a) => { spy.extWrites.push(a); return Object.assign({ id: 4 }, a); },
             },
-            'bt.saleman.route': { first: async () => (fx.inRoute === false ? null : { id: 1 }) },
+            // guard tuyến đọc rt.* (route_membership) — không còn bt_saleman_route
+            'rt.route.assignment': { search: async () => (fx.inRoute === false ? [] : [{ saleman: 7, route: 10, from_date: null, to_date: null }]) },
+            'rt.route.line': { first: async () => (fx.inRoute === false ? null : { id: 1, route: 10, customer: 5, active: true }) },
             'rt.visit': { first: async (d) => { spy.visitDomains = d; return fx.visit === false ? null : { id: 9 }; } },
             'bt.saleman.checkin': { first: async () => (fx.btCheckin ? { id: 3 } : null) },
             'res.setting': { readInt: async (k, def) => (fx.settings && fx.settings[k] != null ? fx.settings[k] : def) },
@@ -92,14 +94,42 @@ describe('toạ độ KH · rt.mobile.update_customer_coords (guard chặt + ide
         const m = makeMobile({ inRoute: false });
         await assert.rejects(() => m.update_customer_coords(good), /không thuộc tuyến của bạn/);
     });
-    it('guard 2 — chưa check-in tại KH hôm nay (cả rt.visit lẫn bt_saleman_checkin) → chặn', async () => {
+    it('guard 2 — chưa check-in + KHÔNG có visit_client_uuid → reason not_checked_in (thông báo cũ)', async () => {
         const m = makeMobile({ visit: false });
-        await assert.rejects(() => m.update_customer_coords(good), /Cần check-in tại điểm bán/);
+        const r = await m.update_customer_coords(good);
+        assert.equal(r.ok, false);
+        assert.equal(r.reason, 'not_checked_in');
+        assert.match(r.message, /Cần check-in tại điểm bán/);
+    });
+    it('guard 2 — chưa thấy check-in trên server NHƯNG có visit_client_uuid (outbox chưa sync) → checkin_not_synced, KHÔNG nói "cần check-in"', async () => {
+        const m = makeMobile({ visit: false });
+        const r = await m.update_customer_coords(Object.assign({}, good, { visit_client_uuid: 'v-offline-1' }));
+        assert.equal(r.ok, false);
+        assert.equal(r.reason, 'checkin_not_synced');
+        assert.match(r.message, /chưa đồng bộ/);
+        assert.doesNotMatch(r.message, /Cần check-in tại điểm bán/); // thông báo cũ SAI sự thật trong ca này
     });
     it('guard 2 — check-in qua đường pilot (bt_saleman_checkin, không có rt.visit) → VẪN qua', async () => {
         const m = makeMobile({ visit: false, btCheckin: true });
         const r = await m.update_customer_coords(good);
         assert.equal(r.ok, true);
+    });
+    it('guard 2 — CỬA SỔ GIỜ thay vì "hôm nay": điều kiện checkin_at >= now−12h (mặc định), miễn nhiễm múi giờ', async () => {
+        const m = makeMobile({});
+        await m.update_customer_coords(good);
+        const cond = m._spy.visitDomains.find((d) => Array.isArray(d) && d[0] === 'checkin_at' && d[1] === '>=');
+        assert.ok(cond, 'phải có chặn dưới checkin_at');
+        const hoursAgo = (Date.now() - new Date(cond[2]).getTime()) / 3600000;
+        assert.ok(hoursAgo > 11.9 && hoursAgo < 12.1, 'mặc định 12 giờ, không phải startOf(day): ' + hoursAgo);
+        // KHÔNG còn chặn trên theo cuối ngày (check-in 6:30 sáng VN = 23:30 UTC hôm trước vẫn lọt cửa sổ)
+        assert.ok(!m._spy.visitDomains.some((d) => Array.isArray(d) && d[0] === 'checkin_at' && d[1] === '<='), 'bỏ ràng buộc cùng ngày');
+    });
+    it('guard 2 — ngưỡng giờ đọc từ setting route.coords_checkin_window_h', async () => {
+        const m = makeMobile({ settings: { 'route.coords_checkin_window_h': 2 } });
+        await m.update_customer_coords(good);
+        const cond = m._spy.visitDomains.find((d) => Array.isArray(d) && d[0] === 'checkin_at' && d[1] === '>=');
+        const hoursAgo = (Date.now() - new Date(cond[2]).getTime()) / 3600000;
+        assert.ok(hoursAgo > 1.9 && hoursAgo < 2.1, 'ngưỡng 2h từ setting: ' + hoursAgo);
     });
     it('guard 3 — accuracy vượt ngưỡng (mặc định 50m, đọc setting) → chặn', async () => {
         const m = makeMobile({});

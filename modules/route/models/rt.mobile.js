@@ -8,6 +8,7 @@ const { scheduledLines, shapeTodayPoint } = require('../lib/schedule');
 const { pathDistanceMeters, haversineMeters } = require('../lib/geo');
 const { customerCoords } = require('../lib/points');
 const { parseSegments, segmentOfCustomer } = require('../../btnet/lib/segments');
+const { isCustomerInSalemanRoute } = require('../lib/route_membership');
 const { isAllowedMime, normalizeContext, buildFileId, MAX_EDGE } = require('../lib/upload');
 const Jimp = require('jimp');
 const crypto = require('crypto');
@@ -51,7 +52,10 @@ class RtMobile extends Model {
      * §31B — Sale cập nhật TOẠ ĐỘ điểm bán tại chỗ (ghi thẳng + guard chặt, KHÔNG qua duyệt —
      * GPS là dữ kiện khách quan, ASM không thẩm định được). Ghi vào rt_customer_ext (per-KH),
      * TUYỆT ĐỐI không đụng res_address dùng chung.
-     * Body: { customer, lat, lng, accuracy_m, is_mock?, confirm?, client_uuid }
+     * Body: { customer, lat, lng, accuracy_m, is_mock?, confirm?, client_uuid,
+     *         visit_client_uuid? } — visit_client_uuid = client_uuid phiên viếng thăm đang mở
+     *         (App offline-first): server chưa thấy check-in nhưng CÓ nó → trả
+     *         reason 'checkin_not_synced' thay vì 'not_checked_in' (thông báo sai sự thật).
      * Guard theo thứ tự: (1) KH thuộc tuyến của sale; (2) đã check-in tại chính KH hôm nay;
      * (3) accuracy ≤ route.coords_max_accuracy_m (mặc định 50m); (4) chặn mock location;
      * (5) lệch > route.coords_warn_distance_m (mặc định 5km) so với toạ độ cũ mà chưa confirm
@@ -75,19 +79,23 @@ class RtMobile extends Model {
             return { ok: true, lat: existed.lat, lng: existed.lng, distance_from_old_m: 0, idempotent: true };
         }
 
-        // (1) KH thuộc tuyến của sale — cùng cách kiểm customer_request_edit.
-        const Route = this.db.getModel('bt.saleman.route');
-        const inRoute = await Route.first([['saleman_id', '=', this.user.id], ['customer_id', '=', customer]]);
+        // (1) KH thuộc tuyến của sale — đọc NGUỒN SỰ THẬT rt.* (bt_saleman_route là bảng cũ,
+        // cầu nối best-effort hay lệch → chặn oan dù App thấy KH trong tuyến).
+        const inRoute = await isCustomerInSalemanRoute(this.db, this.user.id, customer);
         if (!inRoute) throw new Error('Khách hàng không thuộc tuyến của bạn');
 
-        // (2) Chứng minh CÓ MẶT: đã check-in tại chính KH này hôm nay — nhận CẢ 2 luồng:
-        // rt.visit (DMS §4.1, chưa huỷ) HOẶC bt_saleman_checkin (pilot R-BE-1 — không tạo rt.visit).
+        // (2) Chứng minh CÓ MẶT: đã check-in tại chính KH này trong CỬA SỔ N GIỜ gần nhất
+        // (mặc định 12h, setting route.coords_checkin_window_h) — nhận CẢ 2 luồng: rt.visit
+        // (DMS §4.1, chưa huỷ) HOẶC bt_saleman_checkin (pilot R-BE-1 — không tạo rt.visit).
+        // KHÔNG dùng "hôm nay" (startOf('day') = 00:00 UTC = 07:00 VN → check-in trước 7h sáng
+        // bị rơi ra ngoài → chặn oan). Cửa sổ giờ miễn nhiễm múi giờ.
+        const Setting = this.db.getModel('res.setting');
+        const windowH = await Setting.readInt('route.coords_checkin_window_h', 12);
+        const since = moment().subtract(windowH, 'hours').toDate();
         const Visit = this.db.getModel('rt.visit');
-        const start = moment().startOf('day').toDate();
-        const end = moment().endOf('day').toDate();
         const visit = await Visit.first([
             ['saleman', '=', this.user.id], ['customer', '=', customer],
-            ['status', '<>', 9], ['checkin_at', '>=', start], ['checkin_at', '<=', end],
+            ['status', '<>', 9], ['checkin_at', '>=', since],
         ]);
         let checkedIn = !!visit;
         if (!checkedIn) {
@@ -95,15 +103,21 @@ class RtMobile extends Model {
                 const BtCheckin = this.db.getModel('bt.saleman.checkin');
                 const ck = await BtCheckin.first([
                     ['saleman_id', '=', this.user.id], ['customer_id', '=', customer],
-                    ['checkin_at', '>=', start], ['checkin_at', '<=', end],
+                    ['checkin_at', '>=', since],
                 ]);
                 checkedIn = !!ck;
             } catch (e) { /* thiếu model pilot → chỉ dựa rt.visit */ }
         }
-        if (!checkedIn) throw new Error('Cần check-in tại điểm bán trước khi cập nhật toạ độ');
+        if (!checkedIn) {
+            // App offline-first: check-in nằm trong OUTBOX chưa đồng bộ → server chưa biết.
+            // Trả reason PHÂN BIỆT ĐƯỢC — không nói "cần check-in" (sai sự thật, sale hoang mang).
+            if (arg.visit_client_uuid) {
+                return { ok: false, reason: 'checkin_not_synced', message: 'Check-in chưa đồng bộ lên máy chủ — vui lòng thử lại sau vài giây' };
+            }
+            return { ok: false, reason: 'not_checked_in', message: 'Cần check-in tại điểm bán trước khi cập nhật toạ độ' };
+        }
 
         // (3) Độ chính xác GPS — ngưỡng admin chỉnh được qua setting.
-        const Setting = this.db.getModel('res.setting');
         const maxAcc = await Setting.readInt('route.coords_max_accuracy_m', 50);
         const acc = Number(arg.accuracy_m);
         if (!Number.isFinite(acc) || acc <= 0 || acc > maxAcc) {
@@ -197,9 +211,23 @@ class RtMobile extends Model {
         const existed = await Draft.first([['client_uuid', '=', arg.client_uuid]]);
         if (existed) return { id: existed.id, status: existed.status };
         // BE-1 — phạm vi: chỉ được yêu cầu sửa KH thuộc tuyến của chính sale.
-        const Route = this.db.getModel('bt.saleman.route');
-        const inRoute = await Route.first([['saleman_id', '=', this.user.id], ['customer_id', '=', arg.customer]]);
+        // Đọc rt.* (nguồn sự thật): trước đây đọc bt_saleman_route (cũ, lệch) → BE ném lỗi dù App
+        // thấy KH trong tuyến → draft không được tạo → HÀNG ĐỢI DUYỆT RỖNG (bug 36A).
+        const inRoute = await isCustomerInSalemanRoute(this.db, this.user.id, arg.customer);
         if (!inRoute) throw new Error('Khách hàng không thuộc tuyến của bạn');
+        // BẮT BUỘC (gói gộp C) — chặn NGAY lúc sale gửi (không chờ approve — quá muộn, khó hiểu).
+        // Kiểm GIÁ TRỊ HIỆU LỰC SAU KHI ÁP changes: KH đã đủ 2 trường mà changes không đụng → hợp lệ.
+        {
+            const changes = arg.changes || {};
+            const Ext = this.db.getModel('rt.customer.ext');
+            const ext = await Ext.first([['customer', '=', arg.customer]]);
+            const effContact = Object.prototype.hasOwnProperty.call(changes, 'contact_name')
+                ? changes.contact_name
+                : (ext && ext.contact_name);
+            if (!effContact || !String(effContact).trim()) throw new Error('Vui lòng nhập Chủ cửa hàng');
+            const effSegment = changes.segment || await Ext._customer_segment(arg.customer);
+            if (!effSegment) throw new Error('Vui lòng chọn Nhóm KH (N1–N4)');
+        }
         const rec = await Draft.write({
             client_uuid: arg.client_uuid,
             saleman: this.user.id,
