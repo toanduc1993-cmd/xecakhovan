@@ -271,6 +271,71 @@ ctrl.heatmap = async function (req, res, next) {
     }
 };
 
+/**
+ * Màn "Rà soát toạ độ điểm bán" (Cài đặt) — người dùng KHÔNG có quyền SQL trên production,
+ * mọi rà soát + dọn dữ liệu toạ độ (dry-run → xác nhận) đi qua giao diện này.
+ */
+ctrl.coords_audit_page = async function (req, res, next) {
+    try {
+        req.required(auth.MANAGE);
+        res.render('route:coords-audit', {});
+    } catch (error) {
+        next(error);
+    }
+};
+
+/** Xuất Excel báo cáo rà soát toạ độ (summary + nhóm dùng chung địa chỉ). */
+ctrl.export_coords_audit = async function (req, res, next) {
+    try {
+        req.required(auth.VIEW);
+        const Ext = req.db.getModel('rt.customer.ext', { user: req.user });
+        const audit = await Ext.coords_audit();
+        const rows = [];
+        const pushGroup = (scope, s) => {
+            rows.push({
+                'Phạm vi': scope, 'Tổng KH': s.tong_kh, 'Thiếu toạ độ': s.thieu_toa_do,
+                'Toạ độ nghi sai (địa chỉ dùng chung)': s.toa_do_nghi_sai,
+                'Toạ độ đáng tin': s.toa_do_dang_tin, 'Đã lấy bởi sale': s.da_lay_boi_sale,
+                'Địa chỉ dùng chung': '', 'Số KH dùng chung': '', 'Danh sách KH': '',
+            });
+        };
+        pushGroup('Toàn hệ thống', audit.summary);
+        pushGroup('KH trong tuyến', audit.in_route);
+        for (const g of audit.shared_groups) {
+            rows.push({
+                'Phạm vi': '', 'Tổng KH': '', 'Thiếu toạ độ': '', 'Toạ độ nghi sai (địa chỉ dùng chung)': '',
+                'Toạ độ đáng tin': '', 'Đã lấy bởi sale': '',
+                'Địa chỉ dùng chung': [g.line1, g.ward].filter(Boolean).join(', ') || `(address #${g.address_id})`,
+                'Số KH dùng chung': g.so_kh,
+                'Danh sách KH': (g.customers || []).map((c) => `${c.code || c.id} — ${c.name || ''}`).join('; '),
+            });
+        }
+        const columns = ['Phạm vi', 'Tổng KH', 'Thiếu toạ độ', 'Toạ độ nghi sai (địa chỉ dùng chung)', 'Toạ độ đáng tin', 'Đã lấy bởi sale', 'Địa chỉ dùng chung', 'Số KH dùng chung', 'Danh sách KH'];
+        const Print = req.db.getModel('res.printable', { user: req.user });
+        Print.print_table_to_res(res, { columns }, rows, { format: 'xlsx', filename: `ra-soat-toa-do-${moment().unix()}` });
+    } catch (error) {
+        next(error);
+    }
+};
+
+/** Xuất Excel danh sách KH cần lấy lại toạ độ (kèm tuyến + NV phụ trách) — giao việc cho sale. */
+ctrl.export_coords_todo = async function (req, res, next) {
+    try {
+        req.required(auth.VIEW);
+        const Ext = req.db.getModel('rt.customer.ext', { user: req.user });
+        const todo = await Ext.coords_todo({ limit: 5000 });
+        const rows = todo.rows.map((r) => ({
+            'Mã KH': r.code || '', 'Khách hàng': r.name || '', 'Lý do': r.ly_do || '',
+            'Tuyến': r.tuyen || '', 'NV phụ trách': r.nhan_vien || '',
+        }));
+        const columns = ['Mã KH', 'Khách hàng', 'Lý do', 'Tuyến', 'NV phụ trách'];
+        const Print = req.db.getModel('res.printable', { user: req.user });
+        Print.print_table_to_res(res, { columns }, rows, { format: 'xlsx', filename: `kh-can-lay-lai-toa-do-${moment().unix()}` });
+    } catch (error) {
+        next(error);
+    }
+};
+
 /** #19/#20 — Màn "Quản lý điểm bán" + panel chi tiết (cần key bản đồ cho tab Thông tin chung). */
 ctrl.points = async function (req, res, next) {
     try {

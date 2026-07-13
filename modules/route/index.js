@@ -173,6 +173,10 @@ rt.post('rt-checkin-radius-save', '/settings/checkin-radius', controller.checkin
 // Màn admin "Phân khúc KH" — gom nhóm thực vào 4 rổ N1–N4 (App hiện 5 chip N1–N4 + Khác).
 rt.get('rt-customer-segments', '/settings/customer-segments', controller.customer_segments);
 rt.post('rt-customer-segments-save', '/settings/customer-segments', controller.customer_segments_save);
+// Màn "Rà soát toạ độ điểm bán" — rà + dọn toạ độ dùng chung qua web (user không có quyền SQL prod).
+rt.get('rt-coords-audit', '/settings/coords-audit', controller.coords_audit_page);
+rt.get('rt-coords-audit-export', '/settings/coords-audit/export', controller.export_coords_audit);
+rt.get('rt-coords-todo-export', '/settings/coords-audit/todo-export', controller.export_coords_todo);
 rt.build(root.router);
 
 nav.register([
@@ -187,6 +191,7 @@ nav.register([
     { parent: 'rt-settings-group', id: 'rt-visit-time', url: 'rt-visit-time', text: 'Thời gian viếng thăm', p: p.MANAGE },
     { parent: 'rt-settings-group', id: 'rt-checkin-radius', url: 'rt-checkin-radius', text: 'Bán kính check-in', p: p.MANAGE },
     { parent: 'rt-settings-group', id: 'rt-customer-segments', url: 'rt-customer-segments', text: 'Phân khúc khách hàng', p: p.MANAGE },
+    { parent: 'rt-settings-group', id: 'rt-coords-audit', url: 'rt-coords-audit', text: 'Rà soát toạ độ điểm bán', p: p.MANAGE },
     // "Theo dõi" = nhóm dropdown gom vận hành/giám sát (cha đăng ký TRƯỚC con).
     { parent: 'root', id: 'rt-watch-group', url: '#', text: 'Theo dõi', p: p.VIEW },
     { parent: 'rt-watch-group', id: 'rt-attendance', url: 'rt-attendance', text: 'Chấm công', p: p.VIEW },
