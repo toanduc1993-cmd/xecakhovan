@@ -115,6 +115,7 @@ describe('34A · rt.customer.ext.create_full — segment + trường mới', () 
         });
         const m = new RtCustomerExt(baseDb(models));
         m.context = { user: { id: 7 } };
+        m.first = async () => null; // ext chưa có (KH mới) — upsert sẽ INSERT
         m.write = async (a) => { spy.extWrites.push(a); return { id: 1 }; };
         m._spy = spy;
         return m;
@@ -257,6 +258,7 @@ describe('BẮT BUỘC · luồng TẠO — thiếu contact_name/segment → l�
         });
         const m = new RtCustomerExt(baseDb(models));
         m.context = { user: { id: 7 } };
+        m.first = async () => null; // ext chưa có (KH mới) — upsert sẽ INSERT
         m.write = async (a) => { spy.extWrites.push(a); return { id: 1 }; };
         m._spy = spy;
         return m;

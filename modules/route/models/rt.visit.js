@@ -88,18 +88,14 @@ class RtVisit extends Model {
             return { updated: false, reason: 'no_gps' };
         }
         const Ext = this.db.getModel('rt.customer.ext');
-        const existed = await Ext.first([['customer', '=', customerId]]);
-        const data = {
-            customer: customerId,
+        await Ext.upsert_by_customer(customerId, {
             lat: Number(lat),
             lng: Number(lng),
             coords_updated_at: new Date(),
             coords_updated_by: this.user ? this.user.id : null,
             coords_source: 'sale_gps',
             coords_untrusted: false, // GPS thực địa → bỏ cờ "không đáng tin"
-        };
-        if (existed) data.id = existed.id;
-        await Ext.write(data);
+        });
         return { updated: true, customer: customerId };
     }
 

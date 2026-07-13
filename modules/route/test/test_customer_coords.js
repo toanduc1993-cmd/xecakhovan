@@ -68,6 +68,14 @@ describe('toạ độ KH · rt.mobile.update_customer_coords (guard chặt + ide
             'rt.customer.ext': {
                 first: async () => fx.ext || null,
                 write: async (a) => { spy.extWrites.push(a); return Object.assign({ id: 4 }, a); },
+                // mô phỏng upsert thật: UPDATE giữ status, INSERT bù status/coords_untrusted
+                upsert_by_customer: async (customer, fields) => {
+                    const data = Object.assign({}, fields, { customer });
+                    if (fx.ext) data.id = fx.ext.id;
+                    else { if (data.status == null) data.status = 'active'; if (data.coords_untrusted == null) data.coords_untrusted = false; }
+                    spy.extWrites.push(data);
+                    return Object.assign({ id: 4 }, data);
+                },
             },
             // guard tuyến đọc rt.* (route_membership) — không còn bt_saleman_route
             'rt.route.assignment': { search: async () => (fx.inRoute === false ? [] : [{ saleman: 7, route: 10, from_date: null, to_date: null }]) },
@@ -200,7 +208,10 @@ describe('toạ độ KH · rt.visit._capture_customer_latlng ghi vào EXT, KHÔ
         const models = {
             'rt.customer.ext': {
                 first: async () => null,
-                write: async (a) => { spy.extWrites.push(a); return Object.assign({ id: 1 }, a); },
+                upsert_by_customer: async (customer, fields) => {
+                    const d = Object.assign({ status: 'active', coords_untrusted: false }, fields, { customer });
+                    spy.extWrites.push(d); return Object.assign({ id: 1 }, d);
+                },
             },
             'res.address': { write: async (a) => { spy.addrWrites.push(a); return a; } },
         };

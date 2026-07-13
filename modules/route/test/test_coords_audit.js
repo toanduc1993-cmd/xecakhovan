@@ -193,7 +193,7 @@ describe('rà soát toạ độ · cập nhật toạ độ thật → coords_un
         const models = {
             'rt.customer.ext': {
                 first: async () => ({ id: 4, customer: 5, lat: null, lng: null, coords_untrusted: true }),
-                write: async (a) => { spy.writes.push(a); return a; },
+                upsert_by_customer: async (customer, fields) => { const d = Object.assign({ id: 4 }, fields, { customer }); spy.writes.push(d); return d; },
             },
             'rt.route.assignment': { search: async () => [{ saleman: 7, route: 10, from_date: null, to_date: null }] },
             'rt.route.line': { first: async () => ({ id: 1, route: 10, customer: 5, active: true }) },

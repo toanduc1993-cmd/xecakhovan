@@ -141,17 +141,17 @@ class RtMobile extends Model {
             }
         }
 
-        const data = {
-            customer, lat, lng,
+        // Qua CỔNG upsert chung (PHẦN B): KH chưa có dòng ext → INSERT tự bù status;
+        // KH inactive → UPDATE không đụng status (không hồi sinh).
+        await Ext.upsert_by_customer(customer, {
+            lat, lng,
             coords_accuracy_m: acc,
             coords_updated_at: new Date(),
             coords_updated_by: this.user.id,
             coords_source: 'sale_gps',
             coords_client_uuid: arg.client_uuid,
             coords_untrusted: false, // đã có toạ độ thật tại chỗ → bỏ cờ "không đáng tin"
-        };
-        if (existed) data.id = existed.id;
-        await Ext.write(data);
+        });
         // sys_log CŨ → MỚI (write auto-audit chỉ có giá trị mới) — tra ngược khi nghi ngờ.
         try {
             const SysLog = this.db.getModel('sys.log');

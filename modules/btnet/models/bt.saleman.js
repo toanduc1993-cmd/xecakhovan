@@ -8,7 +8,7 @@ const { selectLinesForDay, countByDay } = require('../../route/lib/route_bridge'
 const { dowOf, dowLabel, classifyTier } = require('../lib/pilot');
 const { BUCKET_KEYS, OTHER_KEY, parseSegments, splitRefs, allBucketRefs, bucketCatalog, resolveSegmentGroup, applySegmentGroup } = require('../lib/segments');
 const { splitCustomerFields, normalizeCustomerFields } = require('../../route/lib/points');
-const { customersOfSaleman } = require('../../route/lib/route_membership');
+const { customersOfSaleman, isCustomerInSalemanRoute } = require('../../route/lib/route_membership');
 
 const auth = require('../auth');
 // Quyền App đi tuyến dùng CHUNG của module route (route là chủ sở hữu dài hạn).
@@ -478,25 +478,20 @@ class BtnetSaleman extends Model {
         if (arg.segment) await applySegmentGroup(this.db, full.id, arg.segment);
 
         // Hồ sơ đi tuyến: trường ext (chủ cửa hàng/Zalo/FB) + toạ độ (nguồn sale_gps).
-        // Best-effort: lỗi không chặn tạo KH.
+        // KHÔNG nuốt lỗi (PHẦN B-2): ghi ext hỏng = MẤT dữ liệu sale vừa nhập (Chủ cửa hàng/
+        // Zalo/FB biến mất không cảnh báo) → để lỗi ném ra cho App biết mà báo lại.
         const hasCoords = coords.lat != null && coords.lng != null;
-        delete ext.status; // KH mới luôn active (default cột) — không nhận status từ App
+        delete ext.status; // KH mới luôn active — không nhận status từ App
         if (Object.keys(ext).length || hasCoords) {
-            try {
-                const Ext = this.db.getModel('rt.customer.ext');
-                const existed = await Ext.first([['customer', '=', full.id]]);
-                const data = Object.assign({}, ext, { customer: full.id });
-                if (hasCoords) {
-                    Object.assign(data, {
-                        lat: coords.lat, lng: coords.lng,
-                        coords_updated_at: new Date(), coords_updated_by: this.user.id, coords_source: 'sale_gps',
-                    });
-                }
-                if (existed) data.id = existed.id;
-                await Ext.write(data);
-            } catch (e) {
-                this.log.warn({ err: e.message }, 'create_customer ghi hồ sơ ext soft-fail');
+            const Ext = this.db.getModel('rt.customer.ext');
+            const data = Object.assign({}, ext);
+            if (hasCoords) {
+                Object.assign(data, {
+                    lat: coords.lat, lng: coords.lng,
+                    coords_updated_at: new Date(), coords_updated_by: this.user.id, coords_source: 'sale_gps',
+                });
             }
+            await Ext.upsert_by_customer(full.id, data);
         }
         return { id: full.id, code: full.code, name: full.name, lat: coords.lat, lng: coords.lng, segment: arg.segment || null };
     }
@@ -999,26 +994,34 @@ class BtnetSaleman extends Model {
         }
         return true;
     }
+    /**
+     * PHẦN C — Chi tiết đơn cho App. Phạm vi: đơn do CHÍNH sale tạo HOẶC đơn của KH thuộc
+     * tuyến sale (lịch sử đơn KH ở customer_360 chứa cả đơn admin/back-office lên hộ).
+     * Không tìm thấy / ngoài phạm vi → NÉM LỖI RÕ — tuyệt đối không trả undefined lặng lẽ
+     * (envelope biến thành {ok:true, result:undefined} → App hiện "Exception: Thành công!").
+     */
     async read_order(order_id){
         const Order = this.db.getModel('sale.order');
-        const orders = await Order.read([["id", "=", order_id], ["created_by", "=", this.user.username]], {
+        const orders = await Order.read([["id", "=", order_id]], {
             includes: ["customer"],
             fields: ["sale_order.*", "customer.name", "customer.code"]
         });
-        
-        if (orders.length > 0){
-            const order = orders[0];
-            if (order.shipping_address){
-                const Address = this.db.getModel('res.address');
-                const shipping_address = await Address.findById(order.shipping_address);
-                order.shipping_address_text = Address.format_display_text(shipping_address)
-            }else{
-                order.shipping_address_text = '';
-            }
-            
-            return order;
+        if (!orders.length) throw new Error('Không tìm thấy đơn hàng');
+        const order = orders[0];
+        // Kiểm soát dữ liệu: đơn người khác tạo chỉ xem được khi KH thuộc tuyến của sale.
+        if (order.created_by !== this.user.username) {
+            const inRoute = order.customer != null
+                && await isCustomerInSalemanRoute(this.db, this.user.id, order.customer);
+            if (!inRoute) throw new Error('Không tìm thấy đơn hàng'); // không lộ đơn ngoài phạm vi
         }
-        return null;
+        if (order.shipping_address){
+            const Address = this.db.getModel('res.address');
+            const shipping_address = await Address.findById(order.shipping_address);
+            order.shipping_address_text = Address.format_display_text(shipping_address)
+        }else{
+            order.shipping_address_text = '';
+        }
+        return order;
     }
 
     async cancel_order(order_id){

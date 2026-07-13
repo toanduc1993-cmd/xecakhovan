@@ -107,7 +107,10 @@ describe('E-BE-4 · rt.visit.open — kiểm bán kính server-side', () => {
             // Pha thu thập toạ độ: ghi vào rt_customer_ext (per-KH).
             'rt.customer.ext': {
                 first: async () => null,
-                write: async (a) => { extStore.writes.push(a); return Object.assign({ id: 1 }, a); },
+                upsert_by_customer: async (customer, fields) => {
+                    const d = Object.assign({ status: 'active', coords_untrusted: false }, fields, { customer });
+                    extStore.writes.push(d); return Object.assign({ id: 1 }, d);
+                },
             },
             'rt.visit.step': {
                 first: async (d) => stepStore.rows.find((s) => s.step === d.find((x) => x[0] === 'step')[2]) || null,

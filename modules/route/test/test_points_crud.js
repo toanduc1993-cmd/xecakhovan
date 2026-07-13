@@ -40,6 +40,7 @@ describe('điểm bán · rt.customer.ext.create_full', () => {
             },
             'sale.customer.group.member': { search: async () => [], write: async () => ({}), remove: async () => 1 },
         });
+        m.first = async () => null; // ext chưa có (KH mới) — upsert sẽ INSERT
         m.write = async (a) => { spy.extWrites.push(a); return { id: 1 }; };
         if (fx.geocoder) m._geocoder = fx.geocoder;
         m._spy = spy;

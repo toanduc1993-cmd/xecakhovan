@@ -63,6 +63,28 @@ class RtCustomerExt extends Model {
         };
     }
 
+    /**
+     * upsert_by_customer(customer, fields) — CỔNG GHI DUY NHẤT của rt_customer_ext (PHẦN B).
+     * ORM kiểm `required` TRƯỚC insert và KHÔNG tự áp default → INSERT thiếu status /
+     * coords_untrusted ném `Trường "..." là bắt buộc` (chính là lỗi approve/coords bị che).
+     * - INSERT (KH chưa có dòng ext): tự bù status='active' + coords_untrusted=false nếu thiếu.
+     * - UPDATE: KHÔNG đụng status/coords_untrusted hiện có (không hồi sinh KH inactive)
+     *   trừ khi caller truyền tường minh.
+     */
+    async upsert_by_customer(customer, fields, options) {
+        const cid = parseInt(customer, 10);
+        if (!cid) throw new Error('Thiếu điểm bán');
+        const existed = await this.first([['customer', '=', cid]]);
+        const data = Object.assign({}, fields, { customer: cid });
+        if (existed) {
+            data.id = existed.id;
+        } else {
+            if (data.status == null || data.status === '') data.status = 'active';
+            if (data.coords_untrusted == null) data.coords_untrusted = false;
+        }
+        return this.write(data, options);
+    }
+
     /* ===================== Import backup DMS (điểm bán) ===================== */
 
     /** Lazy-load + cache các entity con của 1 parent (kèm tên đã chuẩn hoá để so khớp). */
@@ -220,8 +242,7 @@ class RtCustomerExt extends Model {
                 if (addressId) custArgs.address = addressId;
                 const cust = await Cust.write(custArgs);
 
-                await this.write(Object.assign({
-                    customer: cust.id,
+                await this.upsert_by_customer(cust.id, Object.assign({
                     customer_type: p.customer_type || null,
                     status: p.status || 'active',
                     delivery_address: p.delivery_address || null,
@@ -438,25 +459,15 @@ class RtCustomerExt extends Model {
         }
 
         // Ghi thật — upsert ext theo lô (map ext hiện có để giữ đúng bản ghi 1-1).
-        const ids = [...new Set(copy.rows.concat(mark.rows).map((r) => r.id))];
-        const extBy = {};
-        if (ids.length) {
-            const exts = await this.search([['customer', 'IN', ids]], { limit: 100000 });
-            for (const e of exts) extBy[e.customer] = e;
-        }
         const now = new Date();
         for (const r of copy.rows) {
-            const data = {
-                customer: r.id, lat: Number(r.lat), lng: Number(r.lng),
+            await this.upsert_by_customer(r.id, {
+                lat: Number(r.lat), lng: Number(r.lng),
                 coords_source: 'address_migrated', coords_updated_at: now, coords_untrusted: false,
-            };
-            if (extBy[r.id]) data.id = extBy[r.id].id;
-            await this.write(data);
+            });
         }
         for (const r of mark.rows) {
-            const data = { customer: r.id, coords_untrusted: true };
-            if (extBy[r.id]) data.id = extBy[r.id].id;
-            await this.write(data);
+            await this.upsert_by_customer(r.id, { coords_untrusted: true });
         }
         return { dryRun: false, da_chep_toa_do: copy.rows.length, da_danh_dau_can_lay_lai: mark.rows.length, khong_doi: khongDoi };
     }
@@ -617,15 +628,13 @@ class RtCustomerExt extends Model {
             throw new Error('Toạ độ không hợp lệ');
         }
         const existed = await this.first([['customer', '=', customer]]);
-        const data = {
-            customer, lat, lng,
+        await this.upsert_by_customer(customer, {
+            lat, lng,
             coords_updated_at: new Date(),
             coords_updated_by: this.user ? this.user.id : null,
             coords_source: 'admin',
             coords_untrusted: false, // admin đã xác nhận toạ độ → bỏ cờ "không đáng tin"
-        };
-        if (existed) data.id = existed.id;
-        await this.write(data);
+        });
         try {
             const SysLog = this.db.getModel('sys.log');
             await SysLog.write({
@@ -687,7 +696,7 @@ class RtCustomerExt extends Model {
 
         // Hồ sơ đi tuyến: LUÔN khởi tạo active (ngừng hoạt động đi qua set_status, không qua đây).
         // Toạ độ per-KH: gửi tay từ form = 'admin'; suy từ geocode = 'geocode'.
-        const extData = Object.assign({}, ext, { customer: full.id, status: 'active' });
+        const extData = Object.assign({}, ext, { status: 'active' });
         if (coords.lat != null && coords.lng != null) {
             extData.lat = coords.lat;
             extData.lng = coords.lng;
@@ -695,7 +704,7 @@ class RtCustomerExt extends Model {
             extData.coords_updated_at = new Date();
             extData.coords_updated_by = this.user ? this.user.id : null;
         }
-        await this.write(extData);
+        await this.upsert_by_customer(full.id, extData);
         // Phân khúc → nhóm thực (hoán đổi qua member; KH mới → chỉ thêm).
         if (arg.segment) await applySegmentGroup(this.db, full.id, arg.segment);
         return { id: full.id, code: full.code, name: full.name, lat: coords.lat, lng: coords.lng };
@@ -738,11 +747,9 @@ class RtCustomerExt extends Model {
             await Cust.write(Object.assign({ id: customer }, general));
         }
 
-        // Trường đi tuyến → rt_customer_ext (upsert, chỉ ghi đè field gửi lên).
+        // Trường đi tuyến → rt_customer_ext (chỉ ghi đè field gửi lên) — qua CỔNG upsert chung.
         if (Object.keys(ext).length) {
-            const data = Object.assign({ customer, status: 'active' }, existingExt || {}, ext, { customer });
-            if (existingExt) data.id = existingExt.id;
-            await this.write(data);
+            await this.upsert_by_customer(customer, ext);
         }
         // 34A — đổi phân khúc: CHỈ HOÁN ĐỔI nhóm N1–N4, GIỮ nhóm vùng/chiến dịch (applySegmentGroup).
         // Luồng duyệt của App (rt.customer.draft.approve) áp changes qua đây → tự được luôn.
@@ -769,10 +776,7 @@ class RtCustomerExt extends Model {
         if (status !== 'active' && status !== 'inactive') {
             throw new Error('Trạng thái không hợp lệ (chỉ nhận active | inactive)');
         }
-        const existing = await this.first([['customer', '=', customer]]);
-        const data = { customer, status };
-        if (existing) data.id = existing.id;
-        await this.write(data);
+        await this.upsert_by_customer(customer, { status });
 
         let lines_deactivated = 0;
         if (status === 'inactive') {

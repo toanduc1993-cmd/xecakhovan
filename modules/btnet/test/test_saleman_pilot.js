@@ -44,6 +44,12 @@ function makeSaleman(fx = {}) {
                 const ids = ((dom || []).find((d) => d[0] === 'route' && d[1] === 'IN') || [])[2];
                 return (fx.lines || []).filter((l) => (!ids || ids.includes(l.route)) && l.active !== false);
             },
+            first: async (dom) => {
+                const flat = (dom || []).filter(Array.isArray);
+                const rIn = (flat.find((x) => x[0] === 'route' && x[1] === 'IN') || [])[2];
+                const cEq = (flat.find((x) => x[0] === 'customer' && x[1] === '=') || [])[2];
+                return (fx.lines || []).find((l) => l.active !== false && (!rIn || rIn.includes(l.route)) && (cEq == null || l.customer === cEq)) || null;
+            },
         },
         'wh.customer': {
             search: async () => fx.customers || [],
@@ -96,6 +102,12 @@ function makeSaleman(fx = {}) {
         'rt.customer.ext': {
             first: async () => fx.extExisting || null,
             write: async (a) => { fx._extWrite = a; return Object.assign({ id: 1 }, a); },
+            upsert_by_customer: async (customer, fields) => {
+                const d = Object.assign({}, fields, { customer });
+                if (fx.extExisting) d.id = fx.extExisting.id;
+                else { if (d.status == null) d.status = 'active'; if (d.coords_untrusted == null) d.coords_untrusted = false; }
+                fx._extWrite = d; return Object.assign({ id: 1 }, d);
+            },
             search: async () => fx.extRows || [],
         },
     };
@@ -487,5 +499,42 @@ describe('35A · bt.saleman.today_route — tổng đơn hôm nay ở CẤP ROUT
         for (const c of r.customers) byId[c.id] = c;
         assert.equal(byId[201].order_today, true);
         assert.equal(byId[202].order_today, false);
+    });
+});
+
+describe('PHẦN C · bt.saleman.read_order — hết "Exception: Thành công!"', () => {
+    function makeRead(fx) {
+        const m = makeSaleman(fx);
+        m.db.getModel('sale.order').read = async () => fx.orderRows || [];
+        m.db.getModel('res.address').findById = async () => ({ id: 1 });
+        m.db.getModel('res.address').format_display_text = () => 'Địa chỉ X';
+        return m;
+    }
+    it('đơn không tồn tại → NÉM LỖI RÕ (không trả undefined lặng lẽ)', async () => {
+        const m = makeRead({ orderRows: [] });
+        await assert.rejects(() => m.read_order(999), /Không tìm thấy đơn hàng/);
+    });
+    it('đơn của KH THUỘC TUYẾN mình nhưng do NGƯỜI KHÁC tạo → XEM ĐƯỢC', async () => {
+        const m = makeRead({
+            assigns: [{ saleman: 7, route: 10, from_date: null, to_date: null }],
+            lines: [{ route: 10, customer: 201, weekdays: [], active: true }],
+            orderRows: [{ id: 55, customer: 201, created_by: 'admin_khac', shipping_address: null }],
+        });
+        const r = await m.read_order(55);
+        assert.equal(r.id, 55);
+        assert.equal(r.shipping_address_text, '');
+    });
+    it('đơn của KH NGOÀI tuyến + người khác tạo → chặn (giữ kiểm soát dữ liệu)', async () => {
+        const m = makeRead({
+            assigns: [{ saleman: 7, route: 10, from_date: null, to_date: null }],
+            lines: [{ route: 10, customer: 201, weekdays: [], active: true }],
+            orderRows: [{ id: 56, customer: 999, created_by: 'admin_khac' }],
+        });
+        await assert.rejects(() => m.read_order(56), /Không tìm thấy đơn hàng/);
+    });
+    it('đơn do CHÍNH mình tạo → xem được như cũ (không cần kiểm tuyến)', async () => {
+        const m = makeRead({ orderRows: [{ id: 57, customer: 999, created_by: 'sale7', shipping_address: null }] });
+        const r = await m.read_order(57);
+        assert.equal(r.id, 57);
     });
 });
