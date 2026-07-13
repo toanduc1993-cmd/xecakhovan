@@ -82,8 +82,9 @@ async function CUST_REPEAT(db, ctx) {
 }
 
 /**
- * Combo chế độ 'all' — TỔNG SL MỌI product is_combo bán ra trong kỳ (đơn đã thanh toán),
- * KHÔNG theo danh sách. lines = breakdown từng combo ĐÃ BÁN (target=null, chỉ xem thực đạt).
+ * Combo chế độ 'all' — TỔNG SL MỌI product is_combo bán ra trong kỳ (đơn ĐÃ XÁC NHẬN
+ * + đã thanh toán ÍT NHẤT 1 PHẦN; loại nháp/đã tách/huỷ), KHÔNG theo danh sách.
+ * lines = breakdown từng combo ĐÃ BÁN (target=null, chỉ xem thực đạt).
  */
 async function combo_all(db, ctx) {
     const { usernames, party_ids } = sale_arrays(ctx);
@@ -95,8 +96,8 @@ async function combo_all(db, ctx) {
                JOIN sale_order_line l ON l.order_id = o.id
                JOIN product p ON p.id = l.product
                WHERE (o.created_by = ANY($1::text[]) OR o.support = ANY($2::int[]))
-                 AND o.payment_status = 80
-                 AND o.status <> 90
+                 AND o.status NOT IN (1, 31, 90)
+                 AND o.payment_status >= 20
                  AND o.created_at >= $3 AND o.created_at <= $4
                  AND p.is_combo = true${ownerClause}
                GROUP BY l.product`,
@@ -123,7 +124,9 @@ async function combo_all(db, ctx) {
 /**
  * KPI #2 — Số lượng Combo trọng điểm. Cấu hình combo ở assignment.meta.combos =
  * [{ product, qty }] + meta.combo_mode ('per_combo' | 'total' | 'all').
- * Trả { value, lines } — value = tổng SL combo bán ra trong kỳ (đơn đã thanh toán);
+ * Trả { value, lines } — value = tổng SL combo bán ra trong kỳ. Đơn tính vào KPI: đã XÁC NHẬN
+ * (loại nháp 1 / đã tách 31 / huỷ 90) VÀ đã thanh toán ÍT NHẤT 1 PHẦN (payment_status >= 20,
+ * gồm 20 = 1 phần, 80 = đủ);
  * lines = breakdown TỪNG combo { key, label(tên combo), target, actual, pct }.
  * - per_combo: target từng combo = qty cấu hình → pct từng combo.
  * - total: chỉ tiêu là TỔNG (meta.combo_total) → từng combo target=null (chỉ xem thực đạt).
@@ -151,8 +154,8 @@ async function COMBO_KEY(db, ctx) {
                FROM sale_order o
                JOIN sale_order_line l ON l.order_id = o.id
                WHERE (o.created_by = ANY($1::text[]) OR o.support = ANY($2::int[]))
-                 AND o.payment_status = 80
-                 AND o.status <> 90
+                 AND o.status NOT IN (1, 31, 90)
+                 AND o.payment_status >= 20
                  AND o.created_at >= $3 AND o.created_at <= $4
                  AND l.product = ANY($5::int[])${ownerClause}
                GROUP BY l.product`,
@@ -190,6 +193,11 @@ async function COMBO_KEY(db, ctx) {
  * (cost = giá sau CK × SL × (1+VAT), khớp cột "Thành tiền sau CK" của báo cáo bán hàng;
  * view này TÁCH COMBO + resolve sản phẩm chuẩn hơn vw_sale_gt_report), theo NGÀY CÔNG NỢ.
  * Phân loại combo/bac_thang/oem/khac bằng bt_product_category + product_combo.
+ * QUAN TRỌNG — thứ tự xét: combo → oem → bac_thang → khac(is_other) → other. Vì:
+ * (1) dòng view là mức SP CHA, SP cha combo thường bị gắn cờ is_other → xét cờ trước
+ *     thì doanh số combo bị nuốt vào 'khac' (bug T06/2026, dòng Combo mọi NVBH đều 0);
+ * (2) SP bậc thang (Redbull, Coke, mì...) gắn CẢ is_other lẫn is_bac_thang → is_bac_thang
+ *     phải ưu tiên hơn, không thì dòng Bậc thang của NVKD cũng về 0 (is_other chỉ là fallback).
  * Loại trừ các mã SP trong ctx.excludeCodes. Trả { combo, bac_thang, oem, khac, other }
  * (other = nhóm chưa gán loại hàng + phí/chiết khấu đơn trả — nơi gọi tự quyết gộp vào đâu).
  * - byOwnerOnly=true (giám đốc kênh): lọc theo ctx.channelOwner, KHÔNG lọc support/created_by.
@@ -223,10 +231,10 @@ async function revenue_from_gt(db, ctx, { byOwnerOnly } = {}) {
     }
     const r = await db.pool.query({
         text: `SELECT
-                 CASE WHEN cat.is_oem THEN 'oem'
-                      WHEN cat.is_other THEN 'khac'
-                      WHEN EXISTS (SELECT 1 FROM product_combo pcx WHERE pcx.product = g.product) THEN 'combo'
+                 CASE WHEN EXISTS (SELECT 1 FROM product_combo pcx WHERE pcx.product = g.product) THEN 'combo'
+                      WHEN cat.is_oem THEN 'oem'
                       WHEN cat.is_bac_thang THEN 'bac_thang'
+                      WHEN cat.is_other THEN 'khac'
                       ELSE 'other' END AS grp,
                  COALESCE(SUM(g.price_discounted * g.quantity * (1 + g.vat / 100)), 0) AS dt
                FROM vw_sale_report_combo g
@@ -302,7 +310,8 @@ async function REVENUE_COLLECTED(db, ctx) {
  * Chỉ tiêu loại hàng suy theo tỉ lệ (mặc định G20 20% / Phân phối 80%) trên TỔNG chỉ tiêu kênh.
  * Doanh số sau CK: G20 = 'oem'; Hàng Phân phối = 'khac' + 'other' → tổng kênh = oem+khac+other.
  * Thực đạt = doanh số TOÀN KÊNH theo thực thu kế toán (vw_bt_collection_detail lọc theo owner của
- * chỉ tiêu kênh) — KHÁC KPI cá nhân: KHÔNG lọc support/created_by.
+ * chỉ tiêu kênh) — KHÁC KPI cá nhân: KHÔNG lọc support/created_by. Thực thu Hàng Phân phối
+ * = thu_khac + thu_chua_phan_loai (đối xứng 'khac' + 'other' của vế doanh số sau CK).
  * cfg = assignment.meta.channel = { target_id, ratio: { oem, khac } }.
  */
 async function CHANNEL_REVENUE(db, ctx) {
@@ -318,8 +327,11 @@ async function CHANNEL_REVENUE(db, ctx) {
     const rOem = Number(cfg.ratio && cfg.ratio.oem) || 0;
     const rKhac = Number(cfg.ratio && cfg.ratio.khac) || 0;
     // THỰC THU (mẫu số %) từ collection theo owner + ngày thu.
+    // Hàng Phân phối = thu_khac + thu_chua_phan_loai (phí/CK đơn trả + SP chưa gán loại hàng)
+    // — ĐỐI XỨNG với vế doanh số sau CK bên dưới (khac + other), không bỏ sót "other".
     const r = await db.pool.query({
-        text: `SELECT COALESCE(SUM(thu_oem),0) AS thu_oem, COALESCE(SUM(thu_khac),0) AS thu_khac
+        text: `SELECT COALESCE(SUM(thu_oem),0) AS thu_oem,
+                      COALESCE(SUM(thu_khac),0) + COALESCE(SUM(thu_chua_phan_loai),0) AS thu_khac
                FROM vw_bt_collection_detail
                WHERE owner = $1 AND effective_date >= $2 AND effective_date <= $3`,
         values: [ct.owner, ctx.start, ctx.end],
@@ -328,11 +340,12 @@ async function CHANNEL_REVENUE(db, ctx) {
     const actOem = Number(row.thu_oem) || 0;
     const actKhac = Number(row.thu_khac) || 0;
     // DOANH SỐ SAU CK từ view bán hàng theo owner + ngày công nợ + loại trừ mã.
-    // G20 = 'oem'. Hàng Phân phối = 'khac' + 'other' (gộp nhóm chưa gán loại hàng + phí/chiết khấu
-    // đơn trả — H1) → TỔNG doanh số sau CK của kênh = oem + khac + other, KHÔNG bỏ sót 'other'.
+    // G20 = 'oem'. Hàng Phân phối = TẤT CẢ còn lại: 'khac' + 'other' + 'combo' + 'bac_thang'
+    // (combo/bac_thang nay tách nhóm riêng khỏi 'khac' cho KPI NVKD — kênh vẫn gộp về Phân phối
+    // nên TỔNG kênh KHÔNG ĐỔI; other = nhóm chưa gán loại hàng + phí/chiết khấu đơn trả — H1).
     const dt = await revenue_from_gt(db, { start: ctx.start, end: ctx.end, channelOwner: ct.owner, excludeCodes: ctx.excludeCodes }, { byOwnerOnly: true });
     const revOem = Number(dt.oem) || 0;
-    const revKhac = (Number(dt.khac) || 0) + (Number(dt.other) || 0);
+    const revKhac = (Number(dt.khac) || 0) + (Number(dt.other) || 0) + (Number(dt.combo) || 0) + (Number(dt.bac_thang) || 0);
     const tgtOem = (total * rOem) / 100;
     const tgtKhac = (total * rKhac) / 100;
     const pct = (a, t) => (t > 0 ? Math.round((a / t) * 1000) / 10 : 0);
