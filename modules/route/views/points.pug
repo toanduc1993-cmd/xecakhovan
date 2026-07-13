@@ -128,12 +128,26 @@ block main
                         tr
                           th Ghi chú
                           td {{detail.customer.notes}}
+                    //- BE-5 — toạ độ hiện tại (ext ưu tiên, fallback address) + nguồn + ai/khi nào cập nhật
+                    .d-flex.align-items-center.flex-wrap.mb-2(v-if="detail.coords")
+                      span.mr-3(v-if="detail.coords.lat != null")
+                        b Toạ độ:
+                        |  {{detail.coords.lat}}, {{detail.coords.lng}}
+                        span.text-muted  · Nguồn: {{coordsSourceLabel(detail.coords.source)}}
+                        span.text-muted(v-if="detail.coords.accuracy_m")  (±{{Math.round(detail.coords.accuracy_m)}}m)
+                        span.text-muted(v-if="detail.coords.updated_by")  · {{detail.coords.updated_by}} — {{fmtVN(detail.coords.updated_at)}}
+                      span.text-muted.mr-3(v-else) Chưa có toạ độ cho điểm bán này.
+                      if is_manager
+                        button.btn.btn-sm.btn-label-primary(type="button", @click="toggleCoordsEdit") {{coordsEdit ? 'Đóng' : 'Sửa toạ độ'}}
+                    .form-inline.mb-2(v-if="coordsEdit")
+                      input.form-control.form-control-sm.mr-2(type="number", step="any", v-model.number="coordsForm.lat", placeholder="Vĩ độ (lat)", style="width:170px;")
+                      input.form-control.form-control-sm.mr-2(type="number", step="any", v-model.number="coordsForm.lng", placeholder="Kinh độ (lng)", style="width:170px;")
+                      button.btn.btn-sm.btn-success(type="button", @click="saveCoords", :disabled="coordsSaving") {{coordsSaving ? 'Đang lưu…' : 'Lưu toạ độ'}}
                     //- Bản đồ Goong + chỉ đường
                     div(v-if="hasCoord")
                       #point_map(style="width:100%;height:300px;border-radius:4px;")
                       .mt-2
                         a.btn.btn-sm.btn-label-brand(:href="'https://www.google.com/maps?q=' + detail.customer.lat + ',' + detail.customer.lng", target="_blank", rel="noopener") Chỉ đường
-                    .alert.alert-light(v-else) Chưa có toạ độ cho điểm bán này.
                   //- Sửa
                   div(v-else)
                     .form-row
@@ -362,6 +376,7 @@ block script
         filter: { q: '', route_status: 'all', status: 'active', coords_missing: false }, rows: [], total: 0, limit: 50, offset: 0,
         columns: ['Mã KH','Khách hàng','Nhóm KH','Loại KH','Trạng thái','Phường/Xã','Quận/Huyện','Tỉnh/Thành phố','Địa chỉ','Địa chỉ giao hàng','Khu vực','Người liên hệ','Chức vụ','SĐT','Email','Mã tuyến','Lần thăm gần nhất','Định vị','Ngày tạo','Cập nhật','Người cập nhật'],
         detail: null, tab: 'general', editing: false, form: {},
+        coordsEdit: false, coordsSaving: false, coordsForm: { lat: '', lng: '' },
         history: [], historyLoaded: false, historyLoading: false,
         map: null, importing: false,
         imp: { rows: [], summary: null, file: null, busy: false },
@@ -387,6 +402,32 @@ block script
       },
       methods: {
         statusLabel: function(s){ return s ? (STATUS_LABELS[s] || s) : ''; },
+        coordsSourceLabel: function(s){
+          var m = { sale_gps: 'Sale GPS', geocode: 'Geocode (Goong)', admin: 'Admin sửa tay', import: 'File import', ext: 'Điểm bán', address: 'Địa chỉ (dữ liệu cũ)' };
+          return s ? (m[s] || s) : '';
+        },
+        toggleCoordsEdit: function(){
+          this.coordsEdit = !this.coordsEdit;
+          if (this.coordsEdit && this.detail && this.detail.coords) {
+            this.coordsForm = { lat: this.detail.coords.lat, lng: this.detail.coords.lng };
+          }
+        },
+        saveCoords: function(){
+          if (this.coordsSaving || !this.detail) return;
+          var f = this.coordsForm;
+          if (f.lat == null || f.lng == null || f.lat === '' || f.lng === '') return toastr.warning('Nhập đủ vĩ độ + kinh độ');
+          var vm = this; this.coordsSaving = true;
+          this.$http.post('#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'set_coords', args: [{ customer: this.detail.customer.id, lat: f.lat, lng: f.lng }] }).then(function(){
+            vm.coordsSaving = false; vm.coordsEdit = false;
+            toastr.success('Đã cập nhật toạ độ (nguồn: Admin)');
+            // tải lại chi tiết để map + khối toạ độ cập nhật
+            vm.$http.post('#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'detail', args: [{ customer: vm.detail.customer.id }] }).then(function(r2){
+              vm.detail = (r2.body && r2.body.result) || vm.detail; vm.historyLoaded = false;
+              vm.$nextTick(function(){ vm.drawMap(); });
+            });
+            vm.load();
+          }, function(res){ vm.coordsSaving = false; toastr.error((res.body && res.body.message) || 'Cập nhật toạ độ thất bại'); });
+        },
         fmtVN: fmtVN,
         dayLabel: function(d){ var m = {2:'T2',3:'T3',4:'T4',5:'T5',6:'T6',7:'T7',8:'CN'}; return d ? (m[d] || '') : ''; },
         link: function(kind){
@@ -469,6 +510,7 @@ block script
             vm.detail = (res.body && res.body.result) || null;
             if (!vm.detail) { toastr.error('Không tải được chi tiết'); return; }
             vm.tab = 'general'; vm.editing = false; vm.history = []; vm.historyLoaded = false;
+            vm.coordsEdit = false; vm.coordsSaving = false;
             $('#detail_modal').modal('show');
             vm.$nextTick(function(){ vm.drawMap(); });
           }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải chi tiết điểm bán'); });
