@@ -426,6 +426,7 @@ class RtMobile extends Model {
         }
 
         let visitedSet = new Set();
+        let checkinSet = new Set();
         const lastByCust = {};
         if (customerIds.length) {
             const Visit = this.db.getModel('rt.visit');
@@ -433,6 +434,9 @@ class RtMobile extends Model {
             const end = moment(date).endOf('day').toDate();
             const todayVisits = await Visit.search([['saleman', '=', this.user.id], ['customer', 'IN', customerIds], ['checkin_at', '>=', start], ['checkin_at', '<=', end]]);
             visitedSet = new Set(todayVisits.filter((v) => v.status === 2).map((v) => v.customer));
+            // checkin_today = có visit hôm nay CHƯA HUỶ (status ≠ 9), kể cả đang mở/đang thực hiện —
+            // để App phân biệt "đã check-in" và "đã check-out" (visitedSet) sau khi đổi máy/cài lại.
+            checkinSet = new Set(todayVisits.filter((v) => v.status !== 9).map((v) => v.customer));
             const lastVisits = await Visit.search([['saleman', '=', this.user.id], ['customer', 'IN', customerIds]], { orderBy: 'checkin_at DESC' });
             for (const v of lastVisits) {
                 if (!lastByCust[v.customer]) lastByCust[v.customer] = v.checkin_at;
@@ -443,6 +447,8 @@ class RtMobile extends Model {
         const points = scheduled.map((l) => shapeTodayPoint(l, custById[l.customer], {
             visited: visitedSet.has(l.customer),
             last_visit_at: lastByCust[l.customer] || null,
+            checkin_today: checkinSet.has(l.customer),
+            checkout_today: visitedSet.has(l.customer),
             origin,
         }));
         const total_distance_m = points.reduce((s, p) => s + (p.distance_m || 0), 0);
