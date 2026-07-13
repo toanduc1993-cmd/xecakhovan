@@ -855,7 +855,8 @@ class RtCustomerExt extends Model {
             return editDrafts.map((d) => ({
                 approver: (byId[d.approver] && byId[d.approver].username) || '',
                 saleman_name: (byId[d.saleman] && (byId[d.saleman].name || byId[d.saleman].username)) || '',
-                approved_at: d.updated_at,
+                // approved_at thật (BE-1); draft cũ trước khi có cột → fallback updated_at như trước.
+                approved_at: d.approved_at || d.updated_at,
             }));
         } catch (e) {
             this.log.warn({ err: e.message }, 'rt.customer.ext.history yêu cầu sửa soft-fail');
