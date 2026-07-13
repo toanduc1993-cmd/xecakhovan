@@ -287,7 +287,8 @@ block main
                         td {{fmtVN(v.checkin_at)}}
                         td {{v.staff}}
                         td {{v.checkin_type}}
-                        td {{v.note}}
+                        //- Ghi chú sale ghi tại điểm bán (rt_visit_step) — dài thì cắt gọn, click bung/thu
+                        td(style="max-width:280px;cursor:pointer;", :style="noteOpen === v ? '' : 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;'", :title="v.note", @click="noteOpen = (noteOpen === v ? null : v)") {{v.note}}
                       tr(v-if="!detail.visits.length")
                         td(colspan="4") Chưa có lượt viếng thăm.
           .modal-footer
@@ -435,7 +436,7 @@ block script
       data: {
         filter: { q: '', route_status: 'all', status: 'active', coords_missing: false }, rows: [], total: 0, limit: 50, offset: 0,
         columns: ['Mã KH','Khách hàng','Nhóm KH','Loại KH','Trạng thái','Phường/Xã','Quận/Huyện','Tỉnh/Thành phố','Địa chỉ','Địa chỉ giao hàng','Khu vực','Người liên hệ','Chức vụ','SĐT','Email','Mã tuyến','Lần thăm gần nhất','Định vị','Ngày tạo','Cập nhật','Người cập nhật'],
-        detail: null, tab: 'general', editing: false, form: {},
+        detail: null, tab: 'general', editing: false, form: {}, noteOpen: null,
         coordsEdit: false, coordsSaving: false, coordsForm: { lat: '', lng: '' },
         history: [], historyLoaded: false, historyLoading: false,
         map: null, importing: false,

@@ -2,6 +2,7 @@ const core = require('template-core');
 const { DATATYPES, Model } = core.models;
 const moment = require('moment');
 const auth = require('../auth');
+const { notesByClientUuid } = require('../../route/lib/visit_notes');
 const required = true;
 
 /**
@@ -49,12 +50,22 @@ class BtSalemanCheckin extends Model {
         if (arg.saleman) domains.push(['saleman_id', '=', arg.saleman]);
         if (arg.customer) domains.push(['customer_id', '=', arg.customer]);
         if (arg.checkin_type) domains.push(['checkin_type', '=', arg.checkin_type]);
-        return this.search(domains, {
+        const rows = await this.search(domains, {
             includes: ['saleman_id', 'customer_id'],
             fields: ['*', 'saleman_id.name', 'customer_id.name', 'customer_id.code'],
             orderBy: 'checkin_at DESC',
             limit: 2000,
         });
+        // Cột Ghi chú: bt_saleman_checkin.note LUÔN rỗng (App không có ô nhập lúc check-in).
+        // Ghi chú thật ở rt_visit_step (bước 5, ghi SAU check-in) → phải đọc TẠI THỜI ĐIỂM
+        // truy vấn qua cầu client_uuid (rt.visit._bridge_checkin), không copy lúc check-in.
+        // Không map được → giữ giá trị cũ/để trống, không lỗi (helper soft-fail).
+        const notes = await notesByClientUuid(this.db, rows.map((r) => r.client_uuid));
+        for (const r of rows) {
+            const n = r.client_uuid != null ? notes[r.client_uuid] : undefined;
+            r.note = n !== undefined ? n : (r.note || '');
+        }
+        return rows;
     }
 }
 

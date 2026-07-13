@@ -26,7 +26,8 @@ block main
                   th Ảnh
               tbody
                 tr(v-for="row in rows")
-                  td(v-for="c in cols") {{row[c]}}
+                  //- Ghi chú có thể dài → bó cột + xuống dòng (bảng đang nowrap toàn cục)
+                  td(v-for="c in cols", :style="c === 'Ghi chú' ? 'max-width:280px;white-space:normal;' : ''") {{row[c]}}
                   td
                     template(v-for="(fid, i) in photosOf(row)")
                       a(:href="photo(fid)", target="_blank", style="margin-right:4px;")
@@ -42,7 +43,7 @@ block script
       data: {
         filter: { from: '', to: '' },
         rows: [],
-        cols: ['STT','Nhân viên','Ngày','Thứ','Mã KH','Tên KH','Nhóm KH','SĐT','Địa chỉ','Check in','Check out','Số giờ','Địa chỉ checkin']
+        cols: ['STT','Nhân viên','Ngày','Thứ','Mã KH','Tên KH','Nhóm KH','SĐT','Địa chỉ','Check in','Check out','Số giờ','Địa chỉ checkin','Ghi chú']
       },
       computed: {
         exportUrl: function(){

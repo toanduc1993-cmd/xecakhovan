@@ -7,6 +7,7 @@ const { parseSegments, segmentOfCustomer, resolveSegmentGroup, applySegmentGroup
 const { normalizeAdmin } = require('../lib/import_points');
 const { resolveCoords, sleep, GEOCODE_THROTTLE_MS } = require('../lib/geocode');
 const { routesOfCustomer } = require('../lib/route_membership');
+const { notesByClientUuid } = require('../lib/visit_notes');
 const required = true;
 
 /**
@@ -884,10 +885,17 @@ class RtCustomerExt extends Model {
                 includes: ['saleman_id'], fields: ['*', 'saleman_id.name'],
                 orderBy: 'checkin_at DESC', limit: Math.min(limit || 20, 200),
             });
-            return rows.map((r) => ({
-                checkin_at: r.checkin_at, staff: r.saleman_id_name || '',
-                checkin_type: r.checkin_type || '', note: r.note || '',
-            }));
+            // Ghi chú thật của sale nằm ở rt_visit_step (bước 5) — bt_saleman_checkin.note luôn
+            // rỗng (App không có ô nhập lúc check-in). Map qua client_uuid, 2 truy vấn cho cả list.
+            const notes = await notesByClientUuid(this.db, rows.map((r) => r.client_uuid));
+            return rows.map((r) => {
+                const n = r.client_uuid != null ? notes[r.client_uuid] : undefined;
+                return {
+                    checkin_at: r.checkin_at, staff: r.saleman_id_name || '',
+                    checkin_type: r.checkin_type || '',
+                    note: n !== undefined ? n : (r.note || ''),
+                };
+            });
         } catch (e) {
             this.log.warn({ err: e.message }, 'rt.customer.ext.detail viếng thăm soft-fail');
             return [];

@@ -49,11 +49,12 @@ function photoUrl(base, fileId) {
 }
 
 // "Loại KH" + "Liên hệ" CHƯA đưa vào báo cáo (hệ thống chưa thu thập — chốt 2026-06-15).
-// 13 cột gốc; số cột ảnh KHÔNG cố định — sinh động theo số ảnh thực tế (xem visitDetailColumns).
+// 14 cột gốc (cột 14 = Ghi chú sale ghi tại điểm bán — rt_visit_step bước note, lib/visit_notes);
+// số cột ảnh KHÔNG cố định — sinh động theo số ảnh thực tế (xem visitDetailColumns).
 const VISIT_DETAIL_BASE_COLUMNS = [
     'STT', 'Nhân viên', 'Ngày', 'Thứ',
     'Mã KH', 'Tên KH', 'Nhóm KH', 'SĐT', 'Địa chỉ',
-    'Check in', 'Check out', 'Số giờ', 'Địa chỉ checkin',
+    'Check in', 'Check out', 'Số giờ', 'Địa chỉ checkin', 'Ghi chú',
 ];
 // Giữ tên cũ cho tương thích import — nay = đúng 13 cột gốc (ảnh tách riêng, không giới hạn 4).
 const VISIT_DETAIL_COLUMNS = VISIT_DETAIL_BASE_COLUMNS;
@@ -79,6 +80,7 @@ function visitDetailColumns(rows) {
  * @param {object} ctx
  *   - displayPhotosByVisit {visitId: [fileId..]} ảnh trưng bày theo visit
  *   - groupsByCustomer {customerId: 'Nhóm A, Nhóm B'} nhóm KH (sale.customer.group)
+ *   - notesByVisit {visitId: 'ghi chú'} ghi chú sale ghi tại điểm bán (lib/visit_notes)
  *   - photoBase string base URL ghép link ảnh
  * @returns {object[]} mỗi dòng: 13 cột gốc + mảng `photos` (đầy đủ, không giới hạn) +
  *   các khoá "Ảnh 1".."Ảnh N" splay từ photos để xuất Excel.
@@ -86,6 +88,7 @@ function visitDetailColumns(rows) {
 function buildVisitDetailRows(visits, ctx = {}) {
     const dpByVisit = ctx.displayPhotosByVisit || {};
     const grpByCust = ctx.groupsByCustomer || {};
+    const notesBy = ctx.notesByVisit || {};
     const base = ctx.photoBase || '';
     return (visits || []).map((v, i) => {
         const display = dpByVisit[v.id] || [];
@@ -109,6 +112,7 @@ function buildVisitDetailRows(visits, ctx = {}) {
             'Check out': v.checkout_at ? local(v.checkout_at).format('HH:mm') : '',
             'Số giờ': hoursMinutes(v.duration_minutes),
             'Địa chỉ checkin': checkinAddr,
+            'Ghi chú': notesBy[v.id] || '',
             photos,
         };
         // Splay ra cột "Ảnh N" (động theo số ảnh thực) phục vụ xuất Excel.
