@@ -634,6 +634,21 @@ class RtMobile extends Model {
             return Visit.search([['customer', '=', customerId]], { orderBy: 'checkin_at DESC', limit: 5 });
         }, []);
         const notes = (customer && customer.notes) ? [{ text: customer.notes }] : [];
+        // 34A — gộp trường ext (chủ cửa hàng/Zalo/FB) vào customer để App đổ sẵn màn Sửa
+        // (thiếu thì sale sửa 1 trường sẽ mất giá trị cũ của các trường kia). Soft-fail giữ nguyên.
+        if (customer) {
+            await this._safe(async () => {
+                const Ext = this.db.getModel('rt.customer.ext');
+                const exts = await Ext.search([['customer', '=', customerId]], { limit: 1 });
+                const e = exts[0];
+                if (e) {
+                    customer.contact_name = e.contact_name != null ? e.contact_name : null;
+                    customer.zalo_phone = e.zalo_phone != null ? e.zalo_phone : null;
+                    customer.zalo_account = e.zalo_account != null ? e.zalo_account : null;
+                    customer.facebook_url = e.facebook_url != null ? e.facebook_url : null;
+                }
+            }, null);
+        }
         // 34A — phân khúc hiện tại (N1..N4 | null) cho màn Sửa KH của App (không "mù" khi mở form).
         const segment = await this._safe(async () => {
             const Setting = this.db.getModel('res.setting');

@@ -201,10 +201,10 @@ describe('34A · segment hiện tại của KH — App/web không "mù" khi mở
     });
     it('rt.mobile.customer_360 trả segment (màn Sửa App đọc từ đây); KH ngoài rổ → null', async () => {
         const spy = { memberWrites: [], memberRemoves: [] };
-        const mk = (members) => {
+        const mk = (members, extRows) => {
             const models = Object.assign(segModels({ members }, spy), {
-                'wh.customer': { search: async () => [{ id: 5, name: 'A' }] },
-                'rt.customer.ext': { search: async () => [] },
+                'wh.customer': { search: async () => [{ id: 5, name: 'A', email: 'cu@x.vn', tax_code: '0101234567' }] },
+                'rt.customer.ext': { search: async () => extRows || [] },
                 'sale.order': { search: async () => [] },
                 'rt.visit': { search: async () => [] },
             });
@@ -216,5 +216,23 @@ describe('34A · segment hiện tại của KH — App/web không "mù" khi mở
         assert.equal(r.segment, 'N2');
         const r2 = await mk([{ customer: 5, customer_group: 9, customer_group_code: 'BTNET_PTH' }]).customer_360({ customer: 5 });
         assert.equal(r2.segment, null); // "Khác" → null: App hiểu là CHƯA phân khúc
+    });
+    it('rt.mobile.customer_360 trả ĐỦ trường ext trong customer (đổ sẵn màn Sửa — không mất giá trị cũ)', async () => {
+        const spy = { memberWrites: [], memberRemoves: [] };
+        const models = Object.assign(segModels({ members: [] }, spy), {
+            'wh.customer': { search: async () => [{ id: 5, name: 'A', email: 'cu@x.vn', tax_code: '0101234567' }] },
+            'rt.customer.ext': { search: async () => [{ customer: 5, contact_name: 'Chị Hiền', zalo_phone: '0912', zalo_account: 'hien', facebook_url: 'https://fb.com/hien' }] },
+            'sale.order': { search: async () => [] },
+            'rt.visit': { search: async () => [] },
+        });
+        const m = new RtMobile(baseDb(models));
+        m.context = { user: { id: 7 } };
+        const r = await m.customer_360({ customer: 5 });
+        assert.equal(r.customer.email, 'cu@x.vn');            // trường chung (wh_customer) sẵn có
+        assert.equal(r.customer.tax_code, '0101234567');
+        assert.equal(r.customer.contact_name, 'Chị Hiền');    // trường ext gộp vào customer
+        assert.equal(r.customer.zalo_phone, '0912');
+        assert.equal(r.customer.zalo_account, 'hien');
+        assert.equal(r.customer.facebook_url, 'https://fb.com/hien');
     });
 });
