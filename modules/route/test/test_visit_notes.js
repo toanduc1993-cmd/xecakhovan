@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 
 const { noteText, notesByVisit, notesByClientUuid } = require('../lib/visit_notes');
 const { buildVisitDetailRows, visitDetailColumns, VISIT_DETAIL_BASE_COLUMNS } = require('../lib/reports');
+const BtSalemanCheckin = require('../../btnet/models/bt.saleman.checkin');
 
 const logger = { info() {}, debug() {}, warn() {}, error() {} };
 function baseDb(models = {}) {
@@ -106,5 +107,26 @@ describe('Ghi chú viếng thăm · báo cáo chi tiết (BE-2)', () => {
         const cols = visitDetailColumns([{ photos: ['a', 'b'] }]);
         assert.ok(cols.indexOf('Ghi chú') === 13);
         assert.ok(cols.indexOf('Ảnh 1') > cols.indexOf('Ghi chú'));
+    });
+});
+
+/* ===================== BE-3 · màn Check-in điểm bán ===================== */
+describe('Ghi chú viếng thăm · bt.saleman.checkin.detail đổ note thật (BE-3)', () => {
+    it('note lấy từ rt_visit_step qua client_uuid; không map được → giữ trống, không lỗi', async () => {
+        const db = baseDb({
+            'rt.visit': { search: async () => [{ id: 10, client_uuid: 'u1' }] },
+            'rt.visit.step': { search: async () => [{ visit: 10, payload: { text: 'ghi chú thật' } }] },
+        });
+        const m = new BtSalemanCheckin(db);
+        m.context = { user: { id: 1 } };
+        m.search = async () => [
+            { id: 1, client_uuid: 'u1', note: null },
+            { id: 2, client_uuid: 'u9', note: null },
+            { id: 3, client_uuid: null, note: 'note cũ nếu có' },
+        ];
+        const rows = await m.detail({});
+        assert.equal(rows[0].note, 'ghi chú thật');
+        assert.equal(rows[1].note, '');
+        assert.equal(rows[2].note, 'note cũ nếu có');
     });
 });
