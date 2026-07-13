@@ -15,6 +15,10 @@ block subheader
         option(value="active") Đang hoạt động
         option(value="inactive") Ngừng hoạt động
         option(value="all") Tất cả trạng thái
+      label.kt-checkbox.mr-2(style="margin-bottom:0;white-space:nowrap;")
+        input(type="checkbox", v-model="filter.coords_missing", @change="search")
+        |  Chưa có toạ độ
+        span
       button.btn.btn-brand.mr-2(@click="search") Tìm
       if is_manager
         button.btn.btn-label-success.btn-bold.mr-2(@click="openCreate") Thêm điểm bán
@@ -310,6 +314,8 @@ block main
               | Tổng #[b {{imp.summary.total}}] dòng ·
               |  #[span.kt-font-success {{imp.summary.create}} sẽ tạo] ·
               |  #[span.kt-font-muted {{imp.summary.skip}} trùng mã] ·
+              |  #[span.kt-font-warning(v-if="imp.summary.skip_phone") {{imp.summary.skip_phone}} trùng SĐT · ]
+              |  #[span.kt-font-warning(v-if="imp.summary.missing_coords") {{imp.summary.missing_coords}} chưa có toạ độ trong file · ]
               |  #[span.kt-font-danger {{(imp.summary.invalid || 0) + (imp.summary.error || 0)}} lỗi]
             .table-responsive(style="max-height:50vh;overflow:auto;")
               table.table.table-sm.table-bordered
@@ -353,7 +359,7 @@ block script
     var app = new Vue({
       el: '#vueapp',
       data: {
-        filter: { q: '', route_status: 'all', status: 'active' }, rows: [], total: 0, limit: 50, offset: 0,
+        filter: { q: '', route_status: 'all', status: 'active', coords_missing: false }, rows: [], total: 0, limit: 50, offset: 0,
         columns: ['Mã KH','Khách hàng','Nhóm KH','Loại KH','Trạng thái','Phường/Xã','Quận/Huyện','Tỉnh/Thành phố','Địa chỉ','Địa chỉ giao hàng','Khu vực','Người liên hệ','Chức vụ','SĐT','Email','Mã tuyến','Lần thăm gần nhất','Định vị','Ngày tạo','Cập nhật','Người cập nhật'],
         detail: null, tab: 'general', editing: false, form: {},
         history: [], historyLoaded: false, historyLoading: false,
@@ -395,7 +401,7 @@ block script
         },
         load: function(){
           var vm = this;
-          this.$http.post('#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'points', args: [{ q: this.filter.q, route_status: this.filter.route_status, status: this.filter.status, limit: this.limit, offset: this.offset }] }).then(function(res){
+          this.$http.post('#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'points', args: [{ q: this.filter.q, route_status: this.filter.route_status, status: this.filter.status, coords: this.filter.coords_missing ? 'missing' : undefined, limit: this.limit, offset: this.offset }] }).then(function(res){
             var r = (res.body && res.body.result) || {};
             vm.rows = r.rows || []; vm.total = r.total || 0;
           }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải danh sách điểm bán'); });

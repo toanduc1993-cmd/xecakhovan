@@ -27,6 +27,11 @@ const HEADER_MAP = {
     'Chức vụ': 'contact_title',
     'SĐT': 'contact_number',
     'Email': 'email',
+    // Toạ độ (tuỳ chọn) — có thì dùng thẳng, khỏi geocode; nhận cả 2 kiểu tên cột.
+    'Lat': 'lat',
+    'Lng': 'lng',
+    'Vĩ độ': 'lat',
+    'Kinh độ': 'lng',
 };
 
 /** Trạng thái DMS → mã rt_customer_ext.status. Mặc định 'active'. */
@@ -116,6 +121,8 @@ function mapRecord(rowObj) {
         area: r.area,
         contact_name: r.contact_name,
         contact_title: r.contact_title,
+        lat: r.lat,
+        lng: r.lng,
         meta: Object.keys(meta).length ? { dms_import: meta } : null,
     };
 }

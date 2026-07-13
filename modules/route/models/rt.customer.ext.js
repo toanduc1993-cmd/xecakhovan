@@ -3,7 +3,7 @@ const { DATATYPES, Model } = core.models;
 const auth = require('../auth');
 const { buildPointRows, splitCustomerFields, buildHistoryRows } = require('../lib/points');
 const { normalizeAdmin } = require('../lib/import_points');
-const { resolveCoords } = require('../lib/geocode');
+const { resolveCoords, sleep, GEOCODE_THROTTLE_MS } = require('../lib/geocode');
 const required = true;
 
 /**
@@ -37,6 +37,7 @@ class RtCustomerExt extends Model {
             points: auth.VIEW,
             detail: auth.VIEW,
             history: auth.VIEW,
+            missing_coords: auth.VIEW,
             import_points: auth.MANAGE,
         };
     }
@@ -114,7 +115,9 @@ class RtCustomerExt extends Model {
 
         let created = 0;
         let skipped = 0;
+        let skippedPhone = 0;
         let unresolved = 0;
+        let missingCoords = 0;
         const errors = [];
         const preview = [];
         for (let i = 0; i < rows.length; i++) {
@@ -130,21 +133,54 @@ class RtCustomerExt extends Model {
                     if (dryRun) preview.push({ row: i + 2, code: p.code, name: p.name || '', status: 'skip', message: 'Trùng mã — sẽ bỏ qua' });
                     continue;
                 }
+                // Lỗ hổng #1 — chặn trùng SĐT (như save_full/create_customer): trùng → KHÔNG tạo.
+                const phone = p.contact_number ? String(p.contact_number).trim() : '';
+                if (phone) {
+                    const dupPhone = await Cust.first([['contact_number', '=', phone]]);
+                    if (dupPhone) {
+                        skippedPhone += 1;
+                        const msg = `Trùng SĐT với KH: ${dupPhone.code || ''} - ${dupPhone.name || ''}`;
+                        if (dryRun) preview.push({ row: i + 2, code: p.code, name: p.name || '', status: 'skip', message: msg });
+                        else errors.push({ row: i + 2, code: p.code, message: msg });
+                        continue;
+                    }
+                }
 
                 let addressId = null;
+                let addrRec = null;
                 const wardId = await this._resolve_ward_id(ctx, p);
                 if (wardId) {
                     if (!dryRun) {
-                        const addr = await Address.find_or_create({ ward_id: wardId, line1: p.line1 || '' });
-                        addressId = addr.id;
+                        addrRec = await Address.find_or_create({ ward_id: wardId, line1: p.line1 || '' });
+                        addressId = addrRec.id;
                     }
                 } else {
                     unresolved += 1;
                 }
                 if (dryRun) {
+                    // Ứng viên thiếu toạ độ: file không có lat/lng (geocode chỉ chạy ở lần ghi thật).
+                    if (!(Number(p.lat) && Number(p.lng))) missingCoords += 1;
                     preview.push({ row: i + 2, code: p.code, name: p.name || '', status: 'create', message: wardId ? '' : 'Thiếu địa chỉ hành chính (vẫn tạo, chưa gắn toạ độ)' });
                     continue;
                 }
+
+                // Lỗ hổng #2 — gắn toạ độ: (1) lat/lng trong file; (2) geocode Goong từ địa chỉ đầy đủ;
+                // (3) không được → để trống, KHÔNG chặn import. KH không có res.address → chắc chắn thiếu.
+                let hasCoords = false;
+                if (addrRec) {
+                    hasCoords = addrRec.lat != null && addrRec.lng != null; // địa chỉ trùng đã có toạ độ
+                    if (!hasCoords) {
+                        const geoText = [p.line1, p.ward, p.district, p.province].filter(Boolean).join(', ');
+                        const coords = await resolveCoords(this.db, { lat: p.lat, lng: p.lng, address_raw: geoText }, { log: this.log, geocoder: this._geocoder });
+                        if (coords.lat != null && coords.lng != null) {
+                            await Address.write({ id: addrRec.id, lat: coords.lat, lng: coords.lng });
+                            hasCoords = true;
+                        }
+                        // Goong tính quota theo request → giãn nhịp đúng số lần ĐÃ gọi API thật.
+                        if (coords.geocoded) await sleep(GEOCODE_THROTTLE_MS);
+                    }
+                }
+                if (!hasCoords) missingCoords += 1;
 
                 const custArgs = {
                     code: p.code,
@@ -176,9 +212,34 @@ class RtCustomerExt extends Model {
         }
         if (dryRun) {
             const willCreate = preview.filter((r) => r.status === 'create').length;
-            return { total: rows.length, dryRun: true, preview, summary: { create: willCreate, skip: skipped, invalid: preview.filter((r) => r.status === 'invalid').length, error: preview.filter((r) => r.status === 'error').length, unresolved_address: unresolved } };
+            return { total: rows.length, dryRun: true, preview, summary: { create: willCreate, skip: skipped, skip_phone: skippedPhone, missing_coords: missingCoords, invalid: preview.filter((r) => r.status === 'invalid').length, error: preview.filter((r) => r.status === 'error').length, unresolved_address: unresolved } };
         }
-        return { total: rows.length, created, skipped, unresolved_address: unresolved, errors };
+        return { total: rows.length, created, skipped, dup_phone: skippedPhone, missing_coords: missingCoords, unresolved_address: unresolved, errors };
+    }
+
+    /**
+     * 4.3 — Rà điểm bán CHƯA CÓ TOẠ ĐỘ (join res.address): admin biết quy mô để xử lý dần.
+     * (KH import cũ không lat/lng → App hiện "Trong bán kính · Không xác định", geofence lọt lưới.)
+     * @returns {{total: number, rows: {id, code, name}[]}} rows giới hạn 200 (AI-R19)
+     */
+    async missing_coords(arg) {
+        arg = arg || {};
+        const limit = Math.min(parseInt(arg.limit, 10) || 200, 200);
+        const from = `FROM wh_customer c LEFT JOIN res_address a ON a.id = c.address
+                      WHERE c.address IS NULL OR a.lat IS NULL OR a.lng IS NULL`;
+        const total = await this.pool.query(`SELECT COUNT(*) AS n ${from}`);
+        const rows = await this.pool.query({
+            text: `SELECT c.id, c.code, c.name ${from} ORDER BY c.code ASC LIMIT $1`,
+            values: [limit],
+        });
+        return { total: Number(total.rows[0].n) || 0, rows: rows.rows };
+    }
+
+    /** Tập customer id thiếu toạ độ (cho bộ lọc points coords=missing). */
+    async _missing_coords_ids() {
+        const r = await this.pool.query(`SELECT c.id FROM wh_customer c LEFT JOIN res_address a ON a.id = c.address
+            WHERE c.address IS NULL OR a.lat IS NULL OR a.lng IS NULL LIMIT 100000`);
+        return r.rows.map((x) => x.id);
     }
 
     /** Upsert hồ sơ ext theo customer (1-1). Dùng cho form sửa của màn điểm bán. */
@@ -480,6 +541,12 @@ class RtCustomerExt extends Model {
         if (arg.q && String(arg.q).trim()) {
             const q = `%${String(arg.q).trim()}%`;
             domains.push('|', ['code', 'ILIKE', q], ['name', 'ILIKE', q]);
+        }
+        // 4.3 — chỉ báo "Chưa có toạ độ": lọc theo tập id thiếu lat/lng trên res.address.
+        if (arg.coords === 'missing') {
+            const ids = await this._missing_coords_ids();
+            if (!ids.length) return { rows: [], total: 0, limit, offset };
+            domains.push(['id', 'IN', ids]);
         }
         // Lọc trạng thái hoạt động — MẶC ĐỊNH chỉ hiện đang hoạt động (KH không có ext = active).
         const status = (arg.status === 'all' || arg.status === 'inactive') ? arg.status : 'active';

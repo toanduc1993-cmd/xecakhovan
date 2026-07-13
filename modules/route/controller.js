@@ -174,11 +174,15 @@ ctrl.import_points = async function (req, res) {
         if (dryRun) {
             const s = result.summary;
             const msg = `Xem trước: ${s.create} sẽ tạo · ${s.skip} trùng mã (bỏ qua)`
+                + (s.skip_phone ? ` · ${s.skip_phone} trùng SĐT (bỏ qua)` : '')
+                + (s.missing_coords ? ` · ${s.missing_coords} chưa có toạ độ trong file (sẽ thử geocode khi nhập)` : '')
                 + (s.unresolved_address ? ` · ${s.unresolved_address} thiếu địa chỉ hành chính` : '')
                 + (s.invalid || s.error ? ` · ${s.invalid + s.error} lỗi` : '');
             return res.json({ ok: true, message: msg, result });
         }
         const msg = `Đã nhập ${result.created} điểm bán mới · bỏ qua ${result.skipped} (trùng mã)`
+            + (result.dup_phone ? ` · ${result.dup_phone} trùng SĐT (bỏ qua)` : '')
+            + (result.missing_coords ? ` · ${result.missing_coords} KH chưa có toạ độ` : '')
             + (result.unresolved_address ? ` · ${result.unresolved_address} thiếu địa chỉ hành chính` : '')
             + (result.errors.length ? ` · ${result.errors.length} lỗi` : '');
         res.json({ ok: true, message: msg, result });

@@ -286,3 +286,134 @@ describe('tuyến · rt.route.line.write — dòng inactive không chặn thêm 
         assert.equal(m._spy.writes[0].id, 1);
     });
 });
+
+/* ===================== PHẦN 4 — vá import_points ===================== */
+
+describe('điểm bán · import_points — chặn trùng SĐT + toạ độ (geocode)', () => {
+    function makeImport(fx) {
+        const spy = { custWrites: [], addrWrites: [], extWrites: [], geoCalls: 0 };
+        const m = makeExt({
+            'wh.customer': {
+                // first theo domain: code hoặc contact_number
+                first: async (d) => {
+                    const [field, , value] = d[0];
+                    if (field === 'code') return (fx.byCode || {})[value] || null;
+                    if (field === 'contact_number') return (fx.byPhone || {})[value] || null;
+                    return null;
+                },
+                write: async (a) => { spy.custWrites.push(a); return Object.assign({ id: 100 + spy.custWrites.length }, a); },
+            },
+            'res.address': {
+                find_or_create: async () => Object.assign({ id: 55, lat: null, lng: null }, fx.addr || {}),
+                write: async (a) => { spy.addrWrites.push(a); return a; },
+            },
+            'res.setting': { readStr: async () => fx.apiKey || null },
+            'sale.customer.group': { first: async () => ({ id: 3 }), write: async () => ({ id: 3 }) },
+        });
+        // provinces: 1 tỉnh "ha noi" id=1, phường "me tri" id=12 (con trực tiếp)
+        m.pool = { query: async (q) => {
+            const text = typeof q === 'string' ? q : q.text;
+            if (/parent IS NULL/.test(text)) return { rows: [{ id: 1, name: 'Hà Nội' }] };
+            return { rows: [{ id: 12, name: 'Mễ Trì' }] };
+        } };
+        m.write = async (a) => { spy.extWrites.push(a); return { id: 1 }; };
+        m._geocoder = () => ({ geocode: async () => { spy.geoCalls += 1; if (fx.geoFail) throw new Error('down'); return fx.geo || null; } });
+        m._spy = spy;
+        return m;
+    }
+    const hn = { province: 'Hà Nội', ward: 'Mễ Trì', line1: '14 Mễ Trì' };
+
+    it('dryRun: trùng SĐT → skip + message nêu mã-tên KH; đếm skip_phone; KHÔNG geocode', async () => {
+        const m = makeImport({ byPhone: { '0900': { id: 9, code: 'KH9', name: 'B' } }, apiKey: 'k' });
+        const r = await m.import_points({ dryRun: true, rows: [
+            Object.assign({ code: 'KH1', name: 'A', contact_number: '0900' }, hn), // trùng SĐT
+            Object.assign({ code: 'KH2', name: 'C', contact_number: '0911' }, hn), // sạch
+        ] });
+        assert.equal(r.summary.skip_phone, 1);
+        assert.equal(r.summary.create, 1);
+        const row = r.preview.find((p) => p.code === 'KH1');
+        assert.equal(row.status, 'skip');
+        assert.match(row.message, /Trùng SĐT với KH: KH9 - B/);
+        assert.equal(m._spy.geoCalls, 0); // dryRun tuyệt đối không gọi Goong
+        assert.equal(m._spy.custWrites.length, 0);
+    });
+
+    it('dryRun: đếm missing_coords = dòng sẽ tạo mà file không có lat/lng', async () => {
+        const m = makeImport({});
+        const r = await m.import_points({ dryRun: true, rows: [
+            Object.assign({ code: 'KH1', name: 'A' }, hn),                       // không toạ độ trong file
+            Object.assign({ code: 'KH2', name: 'B', lat: 21, lng: 105 }, hn),    // có toạ độ
+        ] });
+        assert.equal(r.summary.missing_coords, 1);
+    });
+
+    it('ghi thật: trùng SĐT → KHÔNG tạo, vào errors + dup_phone', async () => {
+        const m = makeImport({ byPhone: { '0900': { id: 9, code: 'KH9', name: 'B' } } });
+        const r = await m.import_points({ rows: [Object.assign({ code: 'KH1', name: 'A', contact_number: '0900' }, hn)] });
+        assert.equal(r.created, 0);
+        assert.equal(r.dup_phone, 1);
+        assert.match(r.errors[0].message, /Trùng SĐT với KH: KH9 - B/);
+    });
+
+    it('ghi thật: file có lat/lng → ghi thẳng res.address, KHÔNG gọi Goong', async () => {
+        const m = makeImport({ apiKey: 'k' });
+        const r = await m.import_points({ rows: [Object.assign({ code: 'KH1', name: 'A', lat: 21.02, lng: 105.85 }, hn)] });
+        assert.equal(r.created, 1);
+        assert.equal(r.missing_coords, 0);
+        assert.deepEqual(m._spy.addrWrites[0], { id: 55, lat: 21.02, lng: 105.85 });
+        assert.equal(m._spy.geoCalls, 0);
+    });
+
+    it('ghi thật: không có toạ độ file → geocode Goong từ địa chỉ đầy đủ; thành công → ghi res.address', async () => {
+        const m = makeImport({ apiKey: 'k', geo: { lat: 10.1, lng: 106.2 } });
+        const r = await m.import_points({ rows: [Object.assign({ code: 'KH1', name: 'A' }, hn)] });
+        assert.equal(m._spy.geoCalls, 1);
+        assert.deepEqual(m._spy.addrWrites[0], { id: 55, lat: 10.1, lng: 106.2 });
+        assert.equal(r.missing_coords, 0);
+    });
+
+    it('ghi thật: geocode lỗi → VẪN tạo KH, đếm missing_coords (không chặn import)', async () => {
+        const m = makeImport({ apiKey: 'k', geoFail: true });
+        const r = await m.import_points({ rows: [Object.assign({ code: 'KH1', name: 'A' }, hn)] });
+        assert.equal(r.created, 1);
+        assert.equal(r.missing_coords, 1);
+        assert.equal(m._spy.addrWrites.length, 0);
+    });
+
+    it('ghi thật: res.address đã có toạ độ (địa chỉ trùng KH cũ) → không geocode lại', async () => {
+        const m = makeImport({ apiKey: 'k', addr: { lat: 9, lng: 9 } });
+        const r = await m.import_points({ rows: [Object.assign({ code: 'KH1', name: 'A' }, hn)] });
+        assert.equal(m._spy.geoCalls, 0);
+        assert.equal(r.missing_coords, 0);
+    });
+});
+
+describe('điểm bán · rt.customer.ext.missing_coords + lọc points coords=missing', () => {
+    it('missing_coords trả tổng + danh sách KH chưa có lat/lng (join res.address)', async () => {
+        const m = makeExt({});
+        m.pool = { query: async (q) => {
+            const text = typeof q === 'string' ? q : q.text;
+            if (/COUNT/.test(text)) return { rows: [{ n: '2' }] };
+            return { rows: [{ id: 5, code: 'KH5', name: 'A' }, { id: 6, code: 'KH6', name: 'B' }] };
+        } };
+        const r = await m.missing_coords();
+        assert.equal(r.total, 2);
+        assert.equal(r.rows.length, 2);
+        assert.equal(r.rows[0].code, 'KH5');
+    });
+    it('quyền VIEW', () => {
+        const m = makeExt({});
+        const auth = require('../auth');
+        assert.equal(m.permissions().missing_coords, auth.VIEW);
+    });
+    it('points({coords:"missing"}) → chỉ trả các KH thiếu toạ độ (IN ids)', async () => {
+        const spy = {};
+        const m = makeExt({
+            'wh.customer': { search: async (d) => { spy.domains = d; return []; }, count: async () => 0 },
+        });
+        m.search = async () => [];
+        m.pool = { query: async () => ({ rows: [{ id: 5 }, { id: 6 }] }) };
+        await m.points({ status: 'all', coords: 'missing' });
+        assert.ok(JSON.stringify(spy.domains).includes('"id","IN",[5,6]'));
+    });
+});
