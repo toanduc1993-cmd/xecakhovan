@@ -406,3 +406,72 @@ describe('34A · bt.saleman.segments_for_create — danh mục Ô CHỌN (khác 
         assert.equal(chips[chips.length - 1].id, 'KHAC'); // chip lọc vẫn có Khác
     });
 });
+
+describe('35A · bt.saleman.orders + orders_summary — lọc from/to + tổng khớp danh sách', () => {
+    function makeOrders(fx) {
+        const spy = {};
+        const m = makeSaleman(fx);
+        // ghi lại domain + opts gửi vào sale.order.search để kiểm điều kiện lọc
+        const base = m.db.getModel('sale.order');
+        const origSearch = base.search;
+        base.search = async (d, o) => { spy.domains = d; spy.opts = o; return origSearch(d, o); };
+        m._spyOrders = spy;
+        return m;
+    }
+
+    it('orders nhận from/to (yyyy-MM-dd, inclusive) trong options', async () => {
+        const m = makeOrders({ orders: [] });
+        await m.orders([], { q: '', from: '2026-07-01', to: '2026-07-13' });
+        const s = JSON.stringify(m._spyOrders.domains);
+        assert.ok(s.includes('created_at",">="'), 'phải có chặn dưới created_at');
+        assert.ok(s.includes('created_at","<="'), 'phải có chặn trên created_at');
+        // inclusive: chặn trên là CUỐI ngày to
+        const upper = m._spyOrders.domains.find((d) => Array.isArray(d) && d[0] === 'created_at' && d[1] === '<=');
+        assert.ok(new Date(upper[2]).getHours() === 23, 'to phải là cuối ngày (inclusive)');
+    });
+
+    it('orders_summary: cùng bộ lọc (domain + q + from/to), LOẠI đơn huỷ, trả {count, total_value} dạng số', async () => {
+        const m = makeOrders({ tierRows: [{ count: '3', total_value: '1500000.500' }] });
+        const r = await m.orders_summary([], { q: 'KH00', from: '2026-07-01', to: '2026-07-13' });
+        assert.deepEqual(r, { count: 3, total_value: 1500000.5 }); // NUMERIC chuỗi → ép số
+        const s = JSON.stringify(m._spyOrders.domains);
+        assert.ok(s.includes('created_by'), 'chỉ đơn của chính sale');
+        assert.ok(s.includes('"status","<>",31'), 'LOẠI đơn huỷ (QĐ #1)');
+        assert.ok(s.includes('created_at'), 'áp from/to như danh sách');
+        assert.ok(s.includes('ilike'), 'áp q như danh sách');
+    });
+
+    it('orders_summary không có đơn → {count: 0, total_value: 0}; quyền MOBILE', async () => {
+        const m = makeOrders({ tierRows: [{ count: null, total_value: null }] });
+        const r = await m.orders_summary([], {});
+        assert.deepEqual(r, { count: 0, total_value: 0 });
+        const rtauth = require('../../route/auth');
+        assert.equal(m.permissions().orders_summary, rtauth.MOBILE);
+    });
+});
+
+describe('35A · bt.saleman.today_route — tổng đơn hôm nay ở CẤP ROUTE', () => {
+    it('trả orders_today (số đơn) + orders_value_today (tổng giá trị, loại huỷ); cờ order_today từng KH giữ nguyên', async () => {
+        const m = makeSaleman({
+            assigns: [{ route: 10, from_date: null, to_date: null }],
+            routes: [{ id: 10, unlimited: true, visit_weekdays: [], active: true }],
+            lines: [
+                { route: 10, customer: 201, weekdays: [], sequence: 1, active: true },
+                { route: 10, customer: 202, weekdays: [], sequence: 2, active: true },
+            ],
+            customers: [{ id: 201, name: 'A', code: 'K201' }, { id: 202, name: 'B', code: 'K202' }],
+            // 2 đơn hôm nay của sale: 1 cho KH trong tuyến (201), 1 cho KH ngoài tuyến (999)
+            orders: [
+                { id: 1, customer: 201, total_cost: 500000, created_at: new Date().toISOString() },
+                { id: 2, customer: 999, total_cost: 250000, created_at: new Date().toISOString() },
+            ],
+        });
+        const r = await m.today_route({});
+        assert.equal(r.orders_today, 2);                 // TẤT CẢ đơn hôm nay của sale (kể cả ngoài tuyến)
+        assert.equal(r.orders_value_today, 750000);
+        const byId = {};
+        for (const c of r.customers) byId[c.id] = c;
+        assert.equal(byId[201].order_today, true);
+        assert.equal(byId[202].order_today, false);
+    });
+});

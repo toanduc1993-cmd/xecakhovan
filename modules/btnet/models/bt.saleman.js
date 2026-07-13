@@ -38,6 +38,7 @@ class BtnetSaleman extends Model {
             cancel_order: rtauth.MOBILE,
             preview: rtauth.MOBILE,
             orders: rtauth.MOBILE,
+            orders_summary: rtauth.MOBILE,
             customers: rtauth.MOBILE,
             customer_groups: rtauth.MOBILE,
             report: rtauth.MOBILE,
@@ -297,24 +298,30 @@ class BtnetSaleman extends Model {
         return map;
     }
 
-    async _orders_today_set(customerIds, date) {
-        const set = new Set();
-        if (!customerIds.length) return set;
+    /**
+     * 35A — Đơn HÔM NAY của sale (loại đơn huỷ): set KH có đơn (cờ order_today) + tổng số/giá trị
+     * cho dòng tổng cấp route. Lấy TẤT CẢ đơn của sale trong ngày (kể cả KH ngoài tuyến).
+     */
+    async _orders_today_stats(date) {
+        const out = { set: new Set(), count: 0, value: 0 };
         try {
             const Order = this.db.getModel('sale.order');
             const start = moment(date).startOf('day').toDate();
             const end = moment(date).endOf('day').toDate();
             const rows = await Order.search([
                 ['created_by', '=', this.user.username],
-                ['customer', 'IN', customerIds],
                 ['created_at', '>=', start], ['created_at', '<=', end],
                 ['status', '<>', Order.STATUS.CANCELED],
-            ], { fields: ['customer'] });
-            for (const o of rows) set.add(o.customer);
+            ], { fields: ['id', 'customer', 'total_cost'] });
+            for (const o of rows) {
+                if (o.customer != null) out.set.add(o.customer);
+                out.count += 1;
+                out.value += Number(o.total_cost) || 0;
+            }
         } catch (e) {
-            this.log.warn({ err: e.message }, 'orders_today_set fail');
+            this.log.warn({ err: e.message }, 'orders_today_stats fail');
         }
-        return set;
+        return out;
     }
 
     async _checkins_today_set(customerIds, date) {
@@ -365,13 +372,14 @@ class BtnetSaleman extends Model {
         const selected = selectLinesForDay(routeById, lines, dow);
         const custIds = selected.map((s) => s.customer);
 
-        const [custMap, tierMap, lastMap, orderSet, checkinSet] = await Promise.all([
+        const [custMap, tierMap, lastMap, orderStats, checkinSet] = await Promise.all([
             this._customers_map(custIds),
             this._tier_map(custIds),
             this._last_order_map(custIds),
-            this._orders_today_set(custIds, date),
+            this._orders_today_stats(date),
             this._checkins_today_set(custIds, date),
         ]);
+        const orderSet = orderStats.set;
 
         const customers = selected.map((s) => {
             const c = custMap[s.customer] || {};
@@ -399,6 +407,10 @@ class BtnetSaleman extends Model {
             customers,
             total: customers.length,
             visited: customers.filter((c) => c.checkin_today).length,
+            // 35A — tổng đơn HÔM NAY của sale ở cấp route (TẤT CẢ đơn, kể cả KH ngoài tuyến;
+            // loại đơn huỷ — cùng tiêu chí cờ order_today từng KH).
+            orders_today: orderStats.count,
+            orders_value_today: orderStats.value,
         };
     }
 
@@ -917,24 +929,55 @@ class BtnetSaleman extends Model {
         return [...new Set(members.map(m => m.customer))];
     }
 
+    /**
+     * Điều kiện lọc DÙNG CHUNG cho orders + orders_summary (35A) — App gửi CÙNG {q, from, to}
+     * cho cả 2 để tổng khớp danh sách. from/to dạng yyyy-MM-dd, INCLUSIVE (to = cuối ngày).
+     */
+    _orders_domains(domains, opts) {
+        const out = [['created_by', '=', this.user.username]].concat(domains || []);
+        if (opts && opts.q) {
+            const q = opts.q.trim();
+            out.push('|');
+            out.push('|');
+            out.push(['sale_order.code', 'ilike', q]);
+            out.push(['sale_order.shipping_mobile', 'ilike', q]);
+            out.push(['sale_order.shipping_name', 'ilike', q]);
+        }
+        if (opts && opts.from) out.push(['created_at', '>=', moment(opts.from).startOf('day').toDate()]);
+        if (opts && opts.to) out.push(['created_at', '<=', moment(opts.to).endOf('day').toDate()]);
+        return out;
+    }
+
     async orders(domains, opts){
         const Order = this.db.getModel('sale.order');
-        domains = [
-            ['created_by', '=', this.user.username]
-        ].concat(domains || []);
-        if (opts.q){
-            let q = opts.q.trim();
-            domains.push("|");
-            domains.push("|");
-            domains.push(["sale_order.code", "ilike", q]);
-            domains.push(["sale_order.shipping_mobile", "ilike", q]);
-            domains.push(["sale_order.shipping_name", "ilike", q]);
-        }
+        opts = opts || {};
+        domains = this._orders_domains(domains, opts);
+        delete opts.from; // đã chuyển thành domain — không để lọt vào options ORM
+        delete opts.to;
         opts = Object.assign({
             includes: ["customer"],
             fields: ["sale_order.*", "customer.name", "customer.code"]
         }, opts);
         return Order.search(domains, opts);
+    }
+
+    /**
+     * 35A — Tổng đơn khớp DANH SÁCH (cùng domain + q + from/to như orders), LOẠI đơn huỷ (QĐ #1).
+     * body [domain, {q, from, to}] → { count, total_value } (số, không phải chuỗi NUMERIC).
+     */
+    async orders_summary(domains, opts) {
+        const Order = this.db.getModel('sale.order');
+        const dom = this._orders_domains(domains, opts || {});
+        dom.push(['status', '<>', Order.STATUS.CANCELED]);
+        const rows = await Order.search(dom, {
+            fields: [
+                { col: 'id', func: 'COUNT', as: 'count' },
+                { col: 'total_cost', func: 'SUM', as: 'total_value' },
+            ],
+            orderBy: [],
+        });
+        const r = rows[0] || {};
+        return { count: parseInt(r.count, 10) || 0, total_value: Number(r.total_value) || 0 };
     }
     async check_product_availability(order_id, owner, lines){
         const SaleOrder = this.db.getModel('sale.order');
