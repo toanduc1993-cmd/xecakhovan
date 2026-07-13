@@ -6,6 +6,7 @@ const { buildPointRows, splitCustomerFields, buildHistoryRows, customerCoords, n
 const { parseSegments, segmentOfCustomer, resolveSegmentGroup, applySegmentGroup } = require('../../btnet/lib/segments');
 const { normalizeAdmin } = require('../lib/import_points');
 const { resolveCoords, sleep, GEOCODE_THROTTLE_MS } = require('../lib/geocode');
+const { routesOfCustomer } = require('../lib/route_membership');
 const required = true;
 
 /**
@@ -666,6 +667,10 @@ class RtCustomerExt extends Model {
         const phone = String(arg.contact_number).trim();
         const dup = await Cust.first([['contact_number', '=', phone]]);
         if (dup) throw new Error(`Số điện thoại đã tồn tại ở KH: ${dup.code} - ${dup.name}`);
+        // BẮT BUỘC (gói gộp C): Chủ cửa hàng + Nhóm KH khi TẠO. (Import Excel MIỄN TRỪ —
+        // import_points ghi ext trực tiếp, không qua create_full.)
+        if (!arg.contact_name || !String(arg.contact_name).trim()) throw new Error('Vui lòng nhập Chủ cửa hàng');
+        if (!arg.segment) throw new Error('Vui lòng chọn Nhóm KH (N1–N4)');
 
         // Địa chỉ hành chính từ ward_id (KHÔNG ghi lat/lng vào đây — dùng chung nhiều KH).
         const coords = await resolveCoords(this.db, arg, { log: this.log, geocoder: this._geocoder });
@@ -706,6 +711,18 @@ class RtCustomerExt extends Model {
         const customer = parseInt(arg.customer, 10);
         if (!customer) throw new Error('Thiếu điểm bán');
         arg = normalizeCustomerFields(arg); // 34A: validate nhẹ khi có nhập
+
+        // BẮT BUỘC (gói gộp C) — kiểm GIÁ TRỊ HIỆU LỰC SAU KHI ÁP changes, KHÔNG kiểm
+        // "changes có chứa trường không" (save_full chỉ nhận trường THAY ĐỔI → kiểm kiểu đó
+        // là chặn oan KH đã đủ thông tin mà sale chỉ sửa mỗi SĐT).
+        const existingExt = await this.first([['customer', '=', customer]]);
+        const effContact = Object.prototype.hasOwnProperty.call(arg, 'contact_name')
+            ? arg.contact_name
+            : (existingExt && existingExt.contact_name);
+        if (!effContact || !String(effContact).trim()) throw new Error('Vui lòng nhập Chủ cửa hàng');
+        const effSegment = arg.segment || await this._customer_segment(customer);
+        if (!effSegment) throw new Error('Vui lòng chọn Nhóm KH (N1–N4)');
+
         const { general, ext } = splitCustomerFields(arg);
 
         // Chặn trùng SĐT (trừ chính nó).
@@ -723,9 +740,8 @@ class RtCustomerExt extends Model {
 
         // Trường đi tuyến → rt_customer_ext (upsert, chỉ ghi đè field gửi lên).
         if (Object.keys(ext).length) {
-            const existing = await this.first([['customer', '=', customer]]);
-            const data = Object.assign({ customer, status: 'active' }, existing || {}, ext, { customer });
-            if (existing) data.id = existing.id;
+            const data = Object.assign({ customer, status: 'active' }, existingExt || {}, ext, { customer });
+            if (existingExt) data.id = existingExt.id;
             await this.write(data);
         }
         // 34A — đổi phân khúc: CHỈ HOÁN ĐỔI nhóm N1–N4, GIỮ nhóm vùng/chiến dịch (applySegmentGroup).
@@ -843,35 +859,17 @@ class RtCustomerExt extends Model {
     }
 
     /**
-     * Tuyến đang gán cho KH: rt.route.line (mã/tên tuyến DMS) + bt_saleman_route (NV + thứ pilot). Soft-fail.
-     * @returns {{code,name,staff,day_of_week}[]}
+     * Tuyến đang gán cho KH — đọc rt.* qua route_membership (mã/tên tuyến + NV phụ trách theo
+     * assignment hiệu lực + thứ ghé). KHÔNG còn đọc bt_saleman_route (bảng cũ lệch → thiếu tuyến).
+     * @returns {{code,name,staff,day_of_week}[]} Soft-fail [].
      */
     async _assigned_routes(customer) {
-        const out = [];
         try {
-            const Line = this.db.getModel('rt.route.line');
-            const lines = await Line.search([['customer', '=', customer]], {
-                includes: ['route'], fields: ['*', 'route.code', 'route.name'], limit: 1000,
-            });
-            for (const l of lines) {
-                if (!l.route_code) continue;
-                out.push({ code: l.route_code, name: l.route_name || '', staff: '', day_of_week: null });
-            }
+            return await routesOfCustomer(this.db, customer);
         } catch (e) {
-            this.log.warn({ err: e.message }, 'rt.customer.ext.detail tuyến (rt.route.line) soft-fail');
+            this.log.warn({ err: e.message }, 'rt.customer.ext.detail tuyến (rt.*) soft-fail');
+            return [];
         }
-        try {
-            const Sroute = this.db.getModel('bt.saleman.route');
-            const srs = await Sroute.search([['customer_id', '=', customer]], {
-                includes: ['saleman_id'], fields: ['*', 'saleman_id.name'], orderBy: 'day_of_week ASC', limit: 1000,
-            });
-            for (const s of srs) {
-                out.push({ code: s.external_id || '', name: '', staff: s.saleman_id_name || '', day_of_week: s.day_of_week });
-            }
-        } catch (e) {
-            this.log.warn({ err: e.message }, 'rt.customer.ext.detail tuyến (bt_saleman_route) soft-fail');
-        }
-        return out;
     }
 
     /** N viếng thăm gần nhất (bt.saleman.checkin) theo KH: giờ + NV + loại. Soft-fail. */

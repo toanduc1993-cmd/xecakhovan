@@ -23,6 +23,7 @@ function makeExt(models) {
 describe('điểm bán · rt.customer.ext.create_full', () => {
     function makeCreate(fx) {
         const spy = { custWrites: [], addrWrites: [], extWrites: [], addrFoc: [] };
+        const SEGS = JSON.stringify({ N1: ['KA'], N2: ['SIBUON'], N3: ['SHOP'], N4: ['MC'] });
         const m = makeExt({
             'wh.customer': {
                 first: async (d) => (fx.dupPhone && d[0][0] === 'contact_number' ? fx.dupPhone : null),
@@ -32,7 +33,12 @@ describe('điểm bán · rt.customer.ext.create_full', () => {
                 find_or_create: async (a) => { spy.addrFoc.push(a); return { id: 55, lat: null, lng: null }; },
                 write: async (a) => { spy.addrWrites.push(a); return a; },
             },
-            'res.setting': { readStr: async () => fx.apiKey || null },
+            'res.setting': { readStr: async (k) => (k === 'bt.saleman.segments' ? SEGS : (fx.apiKey || null)) },
+            'sale.customer.group': {
+                first: async (d) => ({ id: 3, code: String(d[0][2]), name: 'Nhóm' }),
+                search: async () => [{ id: 3, code: 'SHOP' }],
+            },
+            'sale.customer.group.member': { search: async () => [], write: async () => ({}), remove: async () => 1 },
         });
         m.write = async (a) => { spy.extWrites.push(a); return { id: 1 }; };
         if (fx.geocoder) m._geocoder = fx.geocoder;
@@ -60,7 +66,7 @@ describe('điểm bán · rt.customer.ext.create_full', () => {
         const r = await m.create_full({
             name: 'Tạp hóa A', contact_number: ' 0900 ', ward_id: 12, address_raw: '14 Mễ Trì',
             customer_type: 'Phân phối', area: 'CG', contact_name: 'Anh Tú', contact_title: 'Chủ quán',
-            notes: 'ghi chú', lat: 21.02, lng: 105.85,
+            notes: 'ghi chú', lat: 21.02, lng: 105.85, segment: 'N3',
         });
         assert.deepEqual(r, { id: 9, code: 'KH009', name: 'Tạp hóa A', lat: 21.02, lng: 105.85 });
         // res.address: dựng từ ward_id + line1 (KHÔNG ghi lat/lng — địa chỉ DÙNG CHUNG nhiều KH)
@@ -86,14 +92,14 @@ describe('điểm bán · rt.customer.ext.create_full', () => {
 
     it('nhóm KH gửi lên → gắn groups cho wh.customer (dạng [{id}])', async () => {
         const m = makeCreate({});
-        await m.create_full({ name: 'A', contact_number: '09', ward_id: 1, groups: [3, { id: 5 }] });
+        await m.create_full({ name: 'A', contact_number: '09', ward_id: 1, groups: [3, { id: 5 }], contact_name: 'Chủ quán', segment: 'N3' });
         assert.deepEqual(m._spy.custWrites[0].groups, [{ id: 3 }, { id: 5 }]);
     });
 
     it('không gửi toạ độ → geocode Goong từ địa chỉ; geocode lỗi KHÔNG chặn tạo KH', async () => {
         const okGeo = () => ({ geocode: async () => ({ lat: 10.5, lng: 106.7 }) });
         const m = makeCreate({ apiKey: 'k', geocoder: okGeo });
-        const r = await m.create_full({ name: 'A', contact_number: '09', ward_id: 1, address_raw: '1 Lê Lợi' });
+        const r = await m.create_full({ name: 'A', contact_number: '09', ward_id: 1, address_raw: '1 Lê Lợi', contact_name: 'Chủ quán', segment: 'N3' });
         assert.equal(r.lat, 10.5);
         assert.equal(m._spy.addrWrites.length, 0); // geocode cũng ghi vào EXT
         assert.equal(m._spy.extWrites[0].lat, 10.5);
@@ -101,7 +107,7 @@ describe('điểm bán · rt.customer.ext.create_full', () => {
 
         const badGeo = () => ({ geocode: async () => { throw new Error('goong down'); } });
         const m2 = makeCreate({ apiKey: 'k', geocoder: badGeo });
-        const r2 = await m2.create_full({ name: 'A', contact_number: '09', ward_id: 1, address_raw: '1 Lê Lợi' });
+        const r2 = await m2.create_full({ name: 'A', contact_number: '09', ward_id: 1, address_raw: '1 Lê Lợi', contact_name: 'Chủ quán', segment: 'N3' });
         assert.equal(r2.id, 9); // vẫn tạo
         assert.equal(r2.lat, null);
         assert.equal(m2._spy.addrWrites.length, 0);

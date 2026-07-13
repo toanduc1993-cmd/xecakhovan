@@ -28,7 +28,14 @@ describe('DMS sửa KH chờ duyệt · rt.mobile.customer_request_edit (BE-1)',
                 first: async () => fx.existedDraft || null,
                 write: async (a) => { draftWrites.push(a); return { id: 1, ...a }; },
             },
-            'bt.saleman.route': { first: async () => (fx.inRoute ? { id: 50, saleman_id: 7, customer_id: 115 } : null) },
+            // guard đọc rt.* (route_membership)
+            'rt.route.assignment': { search: async () => (fx.inRoute ? [{ saleman: 7, route: 10, from_date: null, to_date: null }] : []) },
+            'rt.route.line': { first: async () => (fx.inRoute ? { id: 50, route: 10, customer: 115, active: true } : null) },
+            // gói gộp C: kiểm bắt buộc lúc gửi — KH này đã đủ Chủ cửa hàng + phân khúc
+            'rt.customer.ext': {
+                first: async () => ({ id: 4, customer: 115, contact_name: 'Chị Hiền' }),
+                _customer_segment: async () => 'N3',
+            },
         });
         const m = new RtMobile(db);
         m.context = { user: { id: 7 } };
@@ -71,7 +78,8 @@ describe('DMS sửa KH chờ duyệt · rt.customer.draft.approve nhánh edit (B
         const extDb = baseDb({ 'wh.customer': wh });
         const ext = new RtCustomerExt(extDb);
         ext.context = { user: { id: 11, username: 'asm' } };
-        ext.first = async () => fx.existingExt || null;
+        ext.first = async () => (fx.existingExt !== undefined ? fx.existingExt : { id: 3, customer: 5, contact_name: 'Chị Hiền', status: 'active' });
+        ext._customer_segment = async () => (fx.segment !== undefined ? fx.segment : 'N3'); // KH đã có phân khúc
         ext.write = async (a) => { extWrites.push(a); return { id: a.id || 3 }; };
 
         const db = baseDb({ 'wh.customer': wh, 'rt.customer.ext': ext });

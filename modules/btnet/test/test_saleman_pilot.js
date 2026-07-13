@@ -193,8 +193,12 @@ describe('R-BE-2 · bt.saleman.routes', () => {
 
 describe('R-BE-4 · bt.saleman.create_customer', () => {
     it('tạo trực tiếp: set created_by_saleman + gắn res.address (từ ward_id); KHÔNG set nhom_member', async () => {
-        const m = makeSaleman({ newCode: 'KH001850', newName: 'Tạp hoá Minh Hiền' });
-        const r = await m.create_customer({ name: 'Tạp hoá Minh Hiền', contact_number: '0979578211', ward_id: 4567, address_raw: 'Mạn Lạn' });
+        const m = makeSaleman({
+            newCode: 'KH001850', newName: 'Tạp hoá Minh Hiền',
+            groups: [{ id: 2, code: 'BTNETSIBUON', name: 'Sỉ buôn' }],
+            settingsStr: { 'bt.saleman.segments': JSON.stringify({ N2: ['BTNETSIBUON'] }) },
+        });
+        const r = await m.create_customer({ name: 'Tạp hoá Minh Hiền', contact_number: '0979578211', ward_id: 4567, address_raw: 'Mạn Lạn', contact_name: 'Chị Hiền', segment: 'N2' });
         assert.equal(r.id, 1850);
         assert.equal(m._fx._written.created_by_saleman, 7);
         assert.equal(m._fx._written.address, 99);            // gắn res.address
@@ -203,8 +207,12 @@ describe('R-BE-4 · bt.saleman.create_customer', () => {
         assert.ok(!('lat' in m._fx._written));                // toạ độ ở res.address, không ở customer
     });
     it('toạ độ GPS ghi vào rt_customer_ext (per-KH, nguồn sale_gps), TUYỆT ĐỐI không ghi res_address', async () => {
-        const m = makeSaleman({ newCode: 'KH001850' });
-        const r = await m.create_customer({ name: 'A', contact_number: '0912', ward_id: 4567, address_raw: 'X', lat: 21.5, lng: 105.5 });
+        const m = makeSaleman({
+            newCode: 'KH001850',
+            groups: [{ id: 2, code: 'BTNETSIBUON', name: 'Sỉ buôn' }],
+            settingsStr: { 'bt.saleman.segments': JSON.stringify({ N2: ['BTNETSIBUON'] }) },
+        });
+        const r = await m.create_customer({ name: 'A', contact_number: '0912', ward_id: 4567, address_raw: 'X', lat: 21.5, lng: 105.5, contact_name: 'Chị Hiền', segment: 'N2' });
         assert.equal(r.lat, 21.5);
         // res_address DÙNG CHUNG nhiều KH — ghi lat/lng vào đây là đè toạ độ cả loạt KH khác
         assert.equal(m._fx._addrWrite, undefined);
@@ -367,11 +375,17 @@ describe('34A · bt.saleman.create_customer — trường mới + phân khúc N1
         assert.deepEqual(m._fx._memberWrites, [{ customer: 1850, customer_group: 2 }]);
     });
 
-    it('không gửi trường mới/segment → vẫn tạo được như cũ (tương thích App cũ)', async () => {
+    it('gói gộp C: thiếu Chủ cửa hàng / Nhóm KH → LỖI RÕ (App cũ không gửi 2 trường này sẽ bị chặn — chủ đích)', async () => {
         const m = makeSaleman({ newCode: 'KH001851' });
-        const r = await m.create_customer({ name: 'A', contact_number: '0912', ward_id: 1, address_raw: 'X' });
-        assert.equal(r.id, 1850);
-        assert.equal(m._fx._memberWrites, undefined); // không đụng nhóm
+        await assert.rejects(
+            () => m.create_customer({ name: 'A', contact_number: '0912', ward_id: 1, address_raw: 'X', segment: 'N2' }),
+            /Vui lòng nhập Chủ cửa hàng/
+        );
+        await assert.rejects(
+            () => m.create_customer({ name: 'A', contact_number: '0912', ward_id: 1, address_raw: 'X', contact_name: 'Chị Hiền' }),
+            /Vui lòng chọn Nhóm KH \(N1–N4\)/
+        );
+        assert.equal(m._fx._written, undefined); // KHÔNG tạo KH
     });
 
     it('segment N2 nhưng rổ NHIỀU nhóm chưa đánh dấu mặc định → lỗi RÕ RÀNG, KHÔNG tạo KH', async () => {
@@ -380,7 +394,7 @@ describe('34A · bt.saleman.create_customer — trường mới + phân khúc N1
             settingsStr: { 'bt.saleman.segments': JSON.stringify({ N2: ['BTNETSIBUON', 'GT2023'] }) },
         });
         await assert.rejects(
-            () => m.create_customer({ name: 'A', contact_number: '0912', ward_id: 1, segment: 'N2' }),
+            () => m.create_customer({ name: 'A', contact_number: '0912', ward_id: 1, segment: 'N2', contact_name: 'Chị Hiền' }),
             /Phân khúc N2 chưa gán nhóm khách hàng mặc định/
         );
         assert.equal(m._fx._written, undefined, 'lỗi phải chặn TRƯỚC khi tạo KH');

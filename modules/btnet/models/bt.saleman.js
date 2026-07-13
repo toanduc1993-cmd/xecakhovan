@@ -8,6 +8,7 @@ const { selectLinesForDay, countByDay } = require('../../route/lib/route_bridge'
 const { dowOf, dowLabel, classifyTier } = require('../lib/pilot');
 const { BUCKET_KEYS, OTHER_KEY, parseSegments, splitRefs, allBucketRefs, bucketCatalog, resolveSegmentGroup, applySegmentGroup } = require('../lib/segments');
 const { splitCustomerFields, normalizeCustomerFields } = require('../../route/lib/points');
+const { customersOfSaleman } = require('../../route/lib/route_membership');
 
 const auth = require('../auth');
 // Quyền App đi tuyến dùng CHUNG của module route (route là chủ sở hữu dài hạn).
@@ -153,12 +154,8 @@ class BtnetSaleman extends Model {
             return Number(rows[0] && rows[0].revenue) || 0;
         }, 0);
 
-        // ---- K2: tỷ lệ KH active (có ≥1 đơn) trong tuyến ----
-        const routeCustomerIds = await this._safe_kpi(async () => {
-            const Route = this.db.getModel('bt.saleman.route');
-            const rows = await Route.search([['saleman_id', '=', targetId]], { fields: ['customer_id'] });
-            return [...new Set(rows.map((r) => r.customer_id))];
-        }, []);
+        // ---- K2: tỷ lệ KH active (có ≥1 đơn) trong tuyến — đọc rt.* (nguồn sự thật, bảng cũ lệch) ----
+        const routeCustomerIds = await this._safe_kpi(() => customersOfSaleman(this.db, targetId), []);
         const k2_total = routeCustomerIds.length;
         const k2_actual = await this._safe_kpi(async () => {
             if (!routeCustomerIds.length) return 0;
@@ -452,8 +449,12 @@ class BtnetSaleman extends Model {
         const dup = await Customer.first([['contact_number', '=', phone]]);
         if (dup) throw new Error(`Số điện thoại đã tồn tại ở KH: ${dup.code} - ${dup.name}`);
         if (!arg.ward_id) throw new Error('Thiếu phường/xã (ward_id) — theo core, KH phải gắn địa chỉ hành chính');
+        // BẮT BUỘC (gói gộp C): Chủ cửa hàng + Nhóm KH khi TẠO. (Import Excel MIỄN TRỪ —
+        // đi đường import_points, không qua đây.)
+        if (!arg.contact_name || !String(arg.contact_name).trim()) throw new Error('Vui lòng nhập Chủ cửa hàng');
+        if (!arg.segment) throw new Error('Vui lòng chọn Nhóm KH (N1–N4)');
         // Phân khúc: validate SỚM (fail trước khi tạo KH, tránh KH nửa vời không nhóm).
-        if (arg.segment) await resolveSegmentGroup(this.db, arg.segment);
+        await resolveSegmentGroup(this.db, arg.segment);
 
         // Dựng/khớp địa chỉ chuẩn từ ward_id (tự suy tỉnh/huyện). KHÔNG ghi lat/lng vào res_address:
         // find_or_create TÁI SỬ DỤNG bản ghi (nhiều KH cùng ward+line1 dùng chung 1 res_address)
