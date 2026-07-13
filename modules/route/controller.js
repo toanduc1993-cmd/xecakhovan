@@ -9,6 +9,8 @@ const { routeLineToRow, rowToRouteLine } = require('./lib/excel');
 const lineTemplate = require('./lib/line_template');
 const { visitDetailColumns } = require('./lib/reports');
 const importPoints = require('./lib/import_points');
+const routeImport = require('./lib/route_import');
+const routeTemplate = require('./lib/route_template');
 
 const ctrl = {};
 
@@ -188,6 +190,79 @@ ctrl.import_points = async function (req, res) {
         res.json({ ok: true, message: msg, result });
     } catch (error) {
         res.json({ ok: false, message: error.message });
+    }
+};
+
+/**
+ * Import TUYẾN từ .xlsx (bám khuôn import_points: header-mapped + dry-run xem trước).
+ * Trùng mã tuyến → bỏ qua; NV không tìm thấy → tuyến vẫn tạo, không gán, cảnh báo.
+ */
+ctrl.import_routes = async function (req, res) {
+    try {
+        req.required(auth.MANAGE);
+        if (!req.file) throw new Error('Chưa chọn file Excel');
+
+        const Cell = require('aspose.cells.node');
+        const wb = new Cell.Workbook(req.file.path);
+        const cells = wb.getWorksheets().get(0).getCells();
+        const maxRow = cells.getMaxRow();
+        const maxCol = cells.getMaxColumn();
+
+        // Dòng 0 = header → map tên cột → chỉ số cột.
+        const headerIdx = {};
+        for (let c = 0; c <= maxCol; c++) {
+            const cell = cells.checkCell(0, c);
+            const h = cell.isNull() ? '' : String(cell.getValue()).trim();
+            if (h) headerIdx[h] = c;
+        }
+        for (const h of routeImport.ROUTE_REQUIRED_HEADERS) {
+            if (!(h in headerIdx)) throw new Error(`File không đúng mẫu import tuyến — thiếu cột "${h}" (bấm "Tải mẫu" để lấy mẫu chuẩn)`);
+        }
+
+        const rows = [];
+        for (let i = 1; i <= maxRow; i++) {
+            const rowObj = {};
+            for (const [h, c] of Object.entries(headerIdx)) {
+                const cell = cells.checkCell(i, c);
+                rowObj[h] = cell.isNull() ? '' : cell.getValue();
+            }
+            const rec = routeImport.mapRouteRecord(rowObj);
+            if (rec) rows.push(Object.assign(rec, { row: i + 1 }));
+        }
+        if (!rows.length) throw new Error('Không có dòng tuyến hợp lệ trong file');
+
+        const dryRun = String(req.body.dry_run || '') === '1' || req.body.dry_run === true;
+        const Route = req.db.getModel('rt.route', { user: req.user });
+        const result = await Route.import_routes({ rows, dryRun });
+        if (dryRun) {
+            const s = result.summary;
+            const msg = `Xem trước: ${s.create} sẽ tạo · ${s.skip} trùng mã (bỏ qua)`
+                + (s.no_saleman ? ` · ${s.no_saleman} không tìm thấy NV (vẫn tạo, không gán)` : '')
+                + (s.error ? ` · ${s.error} lỗi` : '');
+            return res.json({ ok: true, message: msg, result });
+        }
+        const msg = `Đã tạo ${result.created} tuyến · bỏ qua ${result.skipped} (trùng mã)`
+            + (result.warnings.length ? ` · ${result.warnings.length} cảnh báo NV` : '')
+            + (result.errors.length ? ` · ${result.errors.length} lỗi` : '');
+        res.json({ ok: true, message: msg, result });
+    } catch (error) {
+        res.json({ ok: false, message: error.message });
+    }
+};
+
+/** Tải mẫu Excel import tuyến (header + dòng hướng dẫn, khuôn lib/line_template). */
+ctrl.route_template = async function (req, res, next) {
+    try {
+        req.required(auth.MANAGE);
+        const buffer = routeTemplate.build_buffer([]);
+        if (!buffer) {
+            return res.status(501).json({ ok: false, message: 'Xuất Excel cần thư viện aspose.cells.node (chỉ chạy trên server Linux).' });
+        }
+        res.setHeader('Content-Type', 'application/vnd.ms-excel');
+        res.setHeader('Content-disposition', 'attachment;filename=mau-import-tuyen.xlsx');
+        res.end(buffer);
+    } catch (error) {
+        next(error);
     }
 };
 

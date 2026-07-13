@@ -161,6 +161,9 @@ rt.get('rt-route-history-export', '/routes/history/export', controller.export_ro
 rt.post('rt-line-import', '/lines/import', [xlsxUpload.single('file'), controller.import_lines]);
 // Import backup DMS (điểm bán) từ .xlsx — tạo điểm bán mới, trùng Mã KH thì bỏ qua.
 rt.post('rt-points-import', '/points/import', [xlsxUpload.single('file'), controller.import_points]);
+// Import TUYẾN từ .xlsx (dry-run xem trước → xác nhận) + tải mẫu — màn Quản lý tuyến.
+rt.post('rt-route-import', '/routes/import', [xlsxUpload.single('file'), controller.import_routes]);
+rt.get('rt-route-template', '/routes/template', controller.route_template);
 // B4 (13_DISPLAY_PHOTOS_GUIDE) — màn admin cấu hình "Loại ảnh viếng thăm" (route.display_photo_types).
 rt.get('rt-display-photos', '/settings/display-photos', controller.display_photos);
 rt.post('rt-display-photos-save', '/settings/display-photos', controller.display_photos_save);

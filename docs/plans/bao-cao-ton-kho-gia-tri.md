@@ -32,9 +32,16 @@ Hai sheet có layout **giống hệt nhau**, chỉ khác cơ sở giá ở cột
 | Số tháng tồn kho | `tổng tồn của mã / số bán tháng` |
 
 ## Số bán ("Số bán tháng trước")
-Theo `vw_inventory_sale` / `stock_card`: xuất bán = `wh_inventory` `type=20` ("Xuất bán"),
-join `wh_inventory_line_out.quantity` (base unit), `ship_date` trong kỳ, `status IN (2,3)`,
-lọc theo `loc_from → wh_location.warehouse` và `owner`.
+Nguồn = **phiếu xuất bán** (`wh_inventory` `type=20` "Xuất bán"), KHÔNG dùng đơn bán.
+Lấy **đúng sản phẩm ghi trên phiếu**: `SUM(wh_inventory_line_out.quantity)` (base unit)
+`GROUP BY si.product`, `ship_date` trong kỳ, `status IN (2,3)`,
+lọc theo `loc_from → wh_location.warehouse` và `owner`. `type=28/29` (lắp ráp combo nội bộ)
+KHÔNG tính.
+
+**Combo:** khi tạo yêu cầu xuất kho (`sale.order.create_request`), combo thường đã được
+tách thành phần nên phiếu xuất đã ở mức thành phần → không cần nổ. Phiếu nào còn để nguyên
+combo (do dữ liệu hoặc luồng riêng không tách) sẽ đếm ở mức combo — **chấp nhận** (quyết định
+của chủ dự án), không join `product_combo` để nổ.
 **Kỳ cố định = tháng trước (T-1)**, tính ở server (`moment().subtract(1,'month')`),
 KHÔNG cho chọn kỳ trên UI. Nhờ đó kỳ luôn đúng 1 tháng → "Số tháng tồn kho"
 (= tồn hiện tại / số bán T-1) nhất quán. Lưu ý: phần tồn kho là **tồn hiện tại (live)**,

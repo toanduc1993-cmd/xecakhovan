@@ -40,6 +40,7 @@ class RtRoute extends Model {
             route_points: auth.VIEW,
             route_point_history: auth.VIEW,
             route_directions: auth.VIEW,
+            delete_preview: auth.MANAGE,
         };
     }
 
@@ -160,6 +161,183 @@ class RtRoute extends Model {
             try { result.visit_weekdays = JSON.parse(result.visit_weekdays); } catch (e) { /* giữ nguyên */ }
         }
         return result;
+    }
+
+    /**
+     * Xem trước hậu quả khi XÓA CỨNG tuyến — view dựng hộp xác nhận có SỐ THẬT.
+     * arg { id } → { route, point_count, assignment_count, visit_count, open_visit_count, has_open_visit }.
+     */
+    async delete_preview(arg) {
+        arg = arg || {};
+        const id = parseInt(arg.id, 10);
+        if (!id) throw new Error('Thiếu tuyến');
+        const route = await this.first([['id', '=', id]]);
+        if (!route) throw new Error('Không tìm thấy tuyến');
+        const Line = this.db.getModel('rt.route.line');
+        const lines = await Line.search([['route', '=', id]], { fields: ['id'], limit: 100000 });
+        const lineIds = lines.map((l) => l.id);
+        const Assign = this.db.getModel('rt.route.assignment');
+        const Visit = this.db.getModel('rt.visit');
+        const [assignmentCount, visitCount, openVisitCount] = await Promise.all([
+            Assign.count([['route', '=', id]]),
+            lineIds.length ? Visit.count([['route_line', 'IN', lineIds]]) : 0,
+            lineIds.length ? Visit.count([['route_line', 'IN', lineIds], ['status', 'IN', [0, 1]]]) : 0,
+        ]);
+        return {
+            route: { id: route.id, code: route.code, name: route.name },
+            point_count: lines.length,
+            assignment_count: assignmentCount,
+            visit_count: visitCount,
+            open_visit_count: openVisitCount,
+            has_open_visit: openVisitCount > 0,
+        };
+    }
+
+    /**
+     * XÓA CỨNG tuyến — override để KHÔNG dựa vào CASCADE của DB:
+     * CASCADE xoá rt_route_line ở tầng CSDL → không đi qua rt.route.line.remove() → tombstone
+     * KHÔNG được ghi → App sync_delta không biết điểm bán đã bị gỡ → KH ma trên máy sale.
+     * Thứ tự: chặn nếu còn viếng thăm dở → gỡ line QUA MODEL (tombstone + sync bridge) →
+     * gỡ assignment qua model (sys_log) → xoá rt_route → sys_log "Xóa tuyến" (dấu vết duy nhất).
+     * rt_visit.route_line là SET NULL — lịch sử viếng thăm GIỮ NGUYÊN, chỉ mất liên kết tuyến.
+     */
+    async remove(domains, options) {
+        const routes = await this.search(domains, { fields: ['id', 'code', 'name'], limit: 1000 });
+        if (!routes.length) return super.remove(domains, options);
+        const ids = routes.map((r) => r.id);
+
+        const Line = this.db.getModel('rt.route.line');
+        const lines = await Line.search([['route', 'IN', ids]], { fields: ['id', 'route'], limit: 100000 });
+        if (lines.length) {
+            const Visit = this.db.getModel('rt.visit');
+            const open = await Visit.count([['route_line', 'IN', lines.map((l) => l.id)], ['status', 'IN', [0, 1]]]);
+            if (open > 0) {
+                const codes = routes.map((r) => r.code).join(', ');
+                throw new Error(`Tuyến ${codes} đang có ${open} viếng thăm chưa kết thúc — cần kết thúc/huỷ các viếng thăm này trước khi xóa`);
+            }
+        }
+
+        const pointsByRoute = {};
+        for (const l of lines) pointsByRoute[l.route] = (pointsByRoute[l.route] || 0) + 1;
+        for (const rid of ids) {
+            if (pointsByRoute[rid]) await Line.remove([['route', '=', rid]], options);
+        }
+        const Assign = this.db.getModel('rt.route.assignment');
+        await Assign.remove([['route', 'IN', ids]], options);
+
+        const result = await super.remove(domains, options);
+        const actor = this.user ? this.user.username : 'system';
+        for (const r of routes) {
+            await this.db.log(actor, 'Xóa tuyến', 'rt.route.delete',
+                { route: r.id, code: r.code, name: r.name, points_removed: pointsByRoute[r.id] || 0 }, r.id);
+        }
+        return result;
+    }
+
+    /**
+     * Import TUYẾN từ Excel (rows đã map qua lib/route_import.mapRouteRecord, kèm rec.row = số dòng).
+     * dryRun → CHỈ kiểm tra, trả preview + summary, KHÔNG ghi. Trùng mã (DB hoặc trong file) → skip.
+     * NV không tìm thấy → tuyến VẪN tạo, không gán, ghi cảnh báo (không chặn cả file).
+     * Gọi từ controller.import_routes (đã req.required(MANAGE)) — không phơi qua execute.
+     */
+    async import_routes(arg) {
+        const rows = (arg && arg.rows) || [];
+        const dryRun = !!(arg && arg.dryRun);
+        const Assign = this.db.getModel('rt.route.assignment');
+        const salemanCache = {};
+        const seenCodes = new Set();
+        let created = 0;
+        let skipped = 0;
+        const errors = [];
+        const warnings = [];
+        const preview = [];
+        let noSaleman = 0;
+
+        for (const rec of rows) {
+            const row = rec.row;
+            try {
+                if (rec.errors && rec.errors.length) {
+                    errors.push({ row, code: rec.code, message: rec.errors.join('; ') });
+                    if (dryRun) preview.push({ row, code: rec.code, name: rec.name, saleman: rec.saleman || '', status: 'error', message: rec.errors.join('; ') });
+                    continue;
+                }
+                if (!rec.name) {
+                    errors.push({ row, code: rec.code, message: 'Thiếu tên tuyến' });
+                    if (dryRun) preview.push({ row, code: rec.code, name: '', saleman: rec.saleman || '', status: 'error', message: 'Thiếu tên tuyến' });
+                    continue;
+                }
+                if (seenCodes.has(rec.code)) {
+                    skipped += 1;
+                    if (dryRun) preview.push({ row, code: rec.code, name: rec.name, saleman: rec.saleman || '', status: 'skip', message: 'Trùng mã với dòng phía trên trong file — sẽ bỏ qua' });
+                    continue;
+                }
+                const exist = await this.first([['code', '=', rec.code]]);
+                if (exist) {
+                    skipped += 1;
+                    if (dryRun) preview.push({ row, code: rec.code, name: rec.name, saleman: rec.saleman || '', status: 'skip', message: 'Trùng mã tuyến đã có — sẽ bỏ qua (không ghi đè)' });
+                    continue;
+                }
+                seenCodes.add(rec.code);
+
+                const salemanId = await this._resolve_saleman(rec.saleman, salemanCache);
+                let warn = '';
+                if (rec.saleman && !salemanId) {
+                    warn = `Không tìm thấy nhân viên "${rec.saleman}" — tuyến được tạo KHÔNG gán NV`;
+                    warnings.push({ row, code: rec.code, message: warn });
+                    noSaleman += 1;
+                }
+                if (dryRun) {
+                    preview.push({ row, code: rec.code, name: rec.name, saleman: rec.saleman || '', status: 'create', message: warn });
+                    continue;
+                }
+
+                const route = await this.write({
+                    code: rec.code,
+                    name: rec.name,
+                    region: rec.region,
+                    area: rec.area,
+                    unlimited: rec.unlimited,
+                    visit_weekdays: rec.visit_weekdays,
+                    start_date: rec.start_date,
+                    active: rec.active,
+                });
+                if (salemanId) await Assign.write({ route: route.id, saleman: salemanId });
+                created += 1;
+            } catch (e) {
+                errors.push({ row, code: rec.code, message: e.message });
+                if (dryRun) preview.push({ row, code: rec.code, name: rec.name || '', saleman: rec.saleman || '', status: 'error', message: e.message });
+            }
+        }
+
+        if (dryRun) {
+            return {
+                total: rows.length,
+                dryRun: true,
+                preview,
+                summary: {
+                    create: preview.filter((p) => p.status === 'create').length,
+                    skip: skipped,
+                    error: preview.filter((p) => p.status === 'error').length,
+                    no_saleman: noSaleman,
+                },
+            };
+        }
+        return { total: rows.length, created, skipped, warnings, errors };
+    }
+
+    /** NV phụ trách theo username, fallback tên đầy đủ (chỉ khi khớp DUY NHẤT 1 người). Cache theo chuỗi. */
+    async _resolve_saleman(ref, cache) {
+        const key = String(ref || '').trim();
+        if (!key) return null;
+        if (cache[key] !== undefined) return cache[key];
+        const User = this.db.getModel('user');
+        let u = await User.first([['username', '=', key]]);
+        if (!u) {
+            const byName = await User.search([['name', '=', key]], { limit: 2 });
+            u = byName.length === 1 ? byName[0] : null;
+        }
+        cache[key] = u ? u.id : null;
+        return cache[key];
     }
 
     /** Lấy ma trận khoảng cách Goong (tái dùng transport/lib/directions). Key từ Admin (goong.api_key). */
