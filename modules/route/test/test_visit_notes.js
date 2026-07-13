@@ -2,6 +2,7 @@ const { describe, it } = require('node:test');
 const assert = require('node:assert/strict');
 
 const { noteText, notesByVisit, notesByClientUuid } = require('../lib/visit_notes');
+const { buildVisitDetailRows, visitDetailColumns, VISIT_DETAIL_BASE_COLUMNS } = require('../lib/reports');
 
 const logger = { info() {}, debug() {}, warn() {}, error() {} };
 function baseDb(models = {}) {
@@ -84,5 +85,26 @@ describe('Ghi chú viếng thăm · notesByClientUuid (map check-in → visit)',
         assert.deepEqual(await notesByClientUuid(baseDb({}), []), {});
         const dbErr = baseDb({ 'rt.visit': { search: async () => { throw new Error('x'); } } });
         assert.deepEqual(await notesByClientUuid(dbErr, ['u1']), {});
+    });
+});
+
+/* ===================== BE-2 · báo cáo viếng thăm cột Ghi chú ===================== */
+describe('Ghi chú viếng thăm · báo cáo chi tiết (BE-2)', () => {
+    it('VISIT_DETAIL_BASE_COLUMNS có cột 14 "Ghi chú" (sau Địa chỉ checkin)', () => {
+        assert.equal(VISIT_DETAIL_BASE_COLUMNS.length, 14);
+        assert.equal(VISIT_DETAIL_BASE_COLUMNS[13], 'Ghi chú');
+    });
+    it('buildVisitDetailRows đổ ghi chú theo visit; không có → rỗng', () => {
+        const rows = buildVisitDetailRows(
+            [{ id: 1, customer: 5, checkin_at: new Date() }, { id: 2, customer: 5, checkin_at: new Date() }],
+            { notesByVisit: { 1: 'KH muốn thêm kệ' } }
+        );
+        assert.equal(rows[0]['Ghi chú'], 'KH muốn thêm kệ');
+        assert.equal(rows[1]['Ghi chú'], '');
+    });
+    it('visitDetailColumns (Excel) chứa Ghi chú trước các cột Ảnh', () => {
+        const cols = visitDetailColumns([{ photos: ['a', 'b'] }]);
+        assert.ok(cols.indexOf('Ghi chú') === 13);
+        assert.ok(cols.indexOf('Ảnh 1') > cols.indexOf('Ghi chú'));
     });
 });
