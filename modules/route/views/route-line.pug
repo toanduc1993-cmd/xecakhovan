@@ -6,6 +6,8 @@ block subheader
   #kt_subheader.kt-subheader.kt-grid__item
     .kt-subheader__main
       button.btn.btn-label-success.btn-bold(@click="create") Thêm điểm bán
+      //- PHẦN 3 — gỡ hàng loạt: chỉ bật khi có dòng được chọn (checkbox trong bảng)
+      button.btn.btn-label-danger.btn-bold.ml-2(v-if="selected.length", @click="removeSelected") Bỏ {{selected.length}} điểm bán khỏi tuyến
       span.ml-3 Tuyến:
       model-select.ml-2(model="rt.route", v-model="routeFilter", label="name", @input="onRoute")
     .kt-subheader__toolbar
@@ -25,6 +27,8 @@ block main
                   table.table.table-striped.table-hover
                     thead.my-datatable__head
                       tr.heading(role='row')
+                        th(style="width:28px;")
+                          input(type="checkbox", :checked="isAllSelected(data.items)", @change="toggleAll(data.items, $event)", title="Chọn tất cả dòng trang này")
                         th Tuyến
                         th Điểm bán
                         th Tên điểm bán
@@ -34,6 +38,8 @@ block main
                         th.text-right
                     tbody
                       tr(v-for="item in data.items")
+                        td
+                          input(type="checkbox", :value="item.id", v-model="selected")
                         td(@click="edit(item)").cursor-pointer {{item.route}}
                         td(@click="edit(item)").cursor-pointer {{item.customer}}
                         td(@click="edit(item)").cursor-pointer {{item.customer_code}} {{item.customer_name ? '— ' + item.customer_name : ''}}
@@ -111,6 +117,7 @@ block script
       el: '#vueapp',
       data: {
         busy: false, options: { includes: ['customer'], fields: ['*', 'customer.name', 'customer.code'] }, domains: [], routeFilter: '',
+        selected: [],
         modelId: '#{modelId}',
         modal: { title: "", form: Object.assign({}, templateModel), weekdaysText: '' },
         imp: { rows: [], summary: null, file: null, busy: false }
@@ -123,7 +130,35 @@ block script
           if (!text) return [];
           return String(text).split(/[ ,;]+/).filter(Boolean).map(function(s){ return parseInt(s, 10); }).filter(function(n){ return !isNaN(n); });
         },
-        onRoute: function(){ this.domains = this.routeFilter ? [['route','=', this.routeFilter]] : []; this._read(); },
+        onRoute: function(){ this.domains = this.routeFilter ? [['route','=', this.routeFilter]] : []; this.selected = []; this._read(); },
+        isAllSelected: function(items){
+          if (!items || !items.length) return false;
+          var sel = this.selected;
+          return items.every(function(it){ return sel.indexOf(it.id) !== -1; });
+        },
+        toggleAll: function(items, e){
+          var ids = (items || []).map(function(it){ return it.id; });
+          if (e.target.checked) {
+            // gộp thêm các dòng trang hiện tại (không mất lựa chọn trang khác)
+            var sel = this.selected;
+            this.selected = sel.concat(ids.filter(function(id){ return sel.indexOf(id) === -1; }));
+          } else {
+            this.selected = this.selected.filter(function(id){ return ids.indexOf(id) === -1; });
+          }
+        },
+        // PHẦN 3 — bỏ NHIỀU điểm bán khỏi tuyến 1 lần: cùng cơ chế removeLine
+        // (common-model-delete nhận MẢNG ids → model ghi tombstone → App tự gỡ khi đồng bộ).
+        removeSelected: function(){
+          var n = this.selected.length;
+          if (!n) return;
+          if (!window.confirm('Bỏ ' + n + ' điểm bán đã chọn khỏi tuyến?\nĐiểm bán và tuyến vẫn giữ nguyên, chỉ gỡ khỏi tuyến.')) return;
+          var vm = this;
+          this.$http.post('#{url("common-model-delete")}', { model: this.modelId, ids: this.selected }).then(function(){
+            toastr.success('Đã bỏ ' + n + ' điểm bán khỏi tuyến');
+            vm.selected = [];
+            vm._read();
+          }, function(res){ toastr.error((res.body && res.body.message) || 'Không bỏ được điểm bán khỏi tuyến'); });
+        },
         remove: function(){ this.$refs.datasource.remove(); },
         // Bỏ 1 điểm bán khỏi tuyến: xoá dòng rt_route_line (điểm bán + tuyến vẫn còn).
         // Xoá chuẩn qua common-model-delete → model ghi tombstone → App tự gỡ điểm khi đồng bộ.
