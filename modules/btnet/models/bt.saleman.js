@@ -6,7 +6,8 @@ const { haversineMeters } = require('../../route/lib/geo');
 const { assertCheckinPhoto } = require('../../route/lib/checkin_photo');
 const { selectLinesForDay, countByDay } = require('../../route/lib/route_bridge');
 const { dowOf, dowLabel, classifyTier } = require('../lib/pilot');
-const { BUCKET_KEYS, OTHER_KEY, parseSegments, splitRefs, allBucketRefs, bucketCatalog } = require('../lib/segments');
+const { BUCKET_KEYS, OTHER_KEY, parseSegments, splitRefs, allBucketRefs, bucketCatalog, resolveSegmentGroup, applySegmentGroup } = require('../lib/segments');
+const { splitCustomerFields, normalizeCustomerFields } = require('../../route/lib/points');
 
 const auth = require('../auth');
 // Quyền App đi tuyến dùng CHUNG của module route (route là chủ sở hữu dài hạn).
@@ -47,6 +48,7 @@ class BtnetSaleman extends Model {
             today_route: rtauth.MOBILE,
             routes: rtauth.MOBILE,
             create_customer: rtauth.MOBILE,
+            segments_for_create: rtauth.MOBILE,
             kpi_report: rtauth.MOBILE,
             // App CVKD — chấm công ca (alias → rt.attendance)
             attendance_check_in: rtauth.MOBILE,
@@ -421,17 +423,25 @@ class BtnetSaleman extends Model {
      * R-BE-4 (F4) — Tạo KH mới TRỰC TIẾP (không duyệt), set created_by_saleman (K4).
      * Realign (TechLead): nhóm thành viên quản lý ở sale_customer_group(.member) — KHÔNG set ở đây;
      * toạ độ gắn ở res.address — App BẮT BUỘC gửi `ward_id` (theo core res.address) để dựng địa chỉ chuẩn.
-     * body { name, contact_number, ward_id, address_raw|line1, lat?, lng?, notes } → { id, code, name, lat, lng }
+     * 34A — nhận thêm trường (đều KHÔNG bắt buộc): `segment` (N1–N4, resolve → nhóm thực),
+     * `email`/`tax_code` → wh.customer; `contact_name` (CHỦ CỬA HÀNG)/`zalo_phone`/`zalo_account`/
+     * `facebook_url` → rt_customer_ext. Validate nhẹ chỉ khi có nhập (normalizeCustomerFields).
+     * body { name, contact_number, ward_id, address_raw|line1, lat?, lng?, notes, segment?,
+     *        email?, tax_code?, contact_name?, zalo_phone?, zalo_account?, facebook_url? }
+     * → { id, code, name, lat, lng, segment }
      */
     async create_customer(arg) {
         arg = arg || {};
         if (!arg.name) throw new Error('Thiếu tên cửa hàng');
         if (!arg.contact_number) throw new Error('Thiếu số điện thoại');
+        arg = normalizeCustomerFields(arg); // email/tax_code/zalo/fb — validate nhẹ, trả bản đã chuẩn hoá
         const Customer = this.db.getModel('wh.customer');
         const phone = String(arg.contact_number).trim();
         const dup = await Customer.first([['contact_number', '=', phone]]);
         if (dup) throw new Error(`Số điện thoại đã tồn tại ở KH: ${dup.code} - ${dup.name}`);
         if (!arg.ward_id) throw new Error('Thiếu phường/xã (ward_id) — theo core, KH phải gắn địa chỉ hành chính');
+        // Phân khúc: validate SỚM (fail trước khi tạo KH, tránh KH nửa vời không nhóm).
+        if (arg.segment) await resolveSegmentGroup(this.db, arg.segment);
 
         // Dựng/khớp địa chỉ chuẩn từ ward_id (tự suy tỉnh/huyện). KHÔNG ghi lat/lng vào res_address:
         // find_or_create TÁI SỬ DỤNG bản ghi (nhiều KH cùng ward+line1 dùng chung 1 res_address)
@@ -440,32 +450,42 @@ class BtnetSaleman extends Model {
         const Address = this.db.getModel('res.address');
         const addr = await Address.find_or_create({ ward_id: arg.ward_id, line1: arg.line1 || arg.address_raw || '' });
 
-        const rec = await Customer.write({
+        const { general, ext } = splitCustomerFields(arg);
+        const rec = await Customer.write(Object.assign({}, general, {
             name: arg.name,
             contact_number: phone,
             address_raw: arg.address_raw,
             address: addr.id,
             notes: arg.notes || null,
             created_by_saleman: this.user.id,
-        });
+        }));
         const full = rec.code ? rec : await Customer.findById(rec.id);
 
-        // Toạ độ cửa hàng → rt_customer_ext (nguồn sale_gps). Best-effort: lỗi không chặn tạo KH.
-        if (coords.lat != null && coords.lng != null) {
+        // Phân khúc N1–N4 → nhóm thực (HOÁN ĐỔI qua member — KH mới nên chỉ thêm).
+        if (arg.segment) await applySegmentGroup(this.db, full.id, arg.segment);
+
+        // Hồ sơ đi tuyến: trường ext (chủ cửa hàng/Zalo/FB) + toạ độ (nguồn sale_gps).
+        // Best-effort: lỗi không chặn tạo KH.
+        const hasCoords = coords.lat != null && coords.lng != null;
+        delete ext.status; // KH mới luôn active (default cột) — không nhận status từ App
+        if (Object.keys(ext).length || hasCoords) {
             try {
                 const Ext = this.db.getModel('rt.customer.ext');
                 const existed = await Ext.first([['customer', '=', full.id]]);
-                const data = {
-                    customer: full.id, lat: coords.lat, lng: coords.lng,
-                    coords_updated_at: new Date(), coords_updated_by: this.user.id, coords_source: 'sale_gps',
-                };
+                const data = Object.assign({}, ext, { customer: full.id });
+                if (hasCoords) {
+                    Object.assign(data, {
+                        lat: coords.lat, lng: coords.lng,
+                        coords_updated_at: new Date(), coords_updated_by: this.user.id, coords_source: 'sale_gps',
+                    });
+                }
                 if (existed) data.id = existed.id;
                 await Ext.write(data);
             } catch (e) {
-                this.log.warn({ err: e.message }, 'create_customer ghi toạ độ ext soft-fail');
+                this.log.warn({ err: e.message }, 'create_customer ghi hồ sơ ext soft-fail');
             }
         }
-        return { id: full.id, code: full.code, name: full.name, lat: coords.lat, lng: coords.lng };
+        return { id: full.id, code: full.code, name: full.name, lat: coords.lat, lng: coords.lng, segment: arg.segment || null };
     }
 
     /**
@@ -856,6 +876,14 @@ class BtnetSaleman extends Model {
      */
     async customer_groups(){
         return bucketCatalog();
+    }
+
+    /**
+     * 34A — Danh mục Ô CHỌN phân khúc khi TẠO/SỬA KH: CHỈ N1–N4, KHÔNG có "Khác"
+     * ("Khác" là rổ phần dư phục vụ LỌC, không phải phân loại để gán). Nhãn giữ nguyên N1..N4.
+     */
+    async segments_for_create(){
+        return BUCKET_KEYS.map((k) => ({ id: k, code: k, name: k }));
     }
 
     /** Resolve danh sách ref (mã/ID nhóm) → mảng group id thật (sale_customer_group). */

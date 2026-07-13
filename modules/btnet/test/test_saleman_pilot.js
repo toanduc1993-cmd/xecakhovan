@@ -68,10 +68,16 @@ function makeSaleman(fx = {}) {
                 if (cgIn) rows = rows.filter((m) => cgIn.includes(m.customer_group));
                 return rows;
             },
+            write: async (a) => { (fx._memberWrites = fx._memberWrites || []).push(a); return a; },
+            remove: async (d) => { (fx._memberRemoves = fx._memberRemoves || []).push(d); return 1; },
         },
         // columns/tableName cần cho base Model resolve quan hệ field customer_group → sale.customer.group.
         // search tôn trọng filter id IN / code IN (resolve ref phân khúc → group id).
         'sale.customer.group': {
+            first: async (d) => {
+                const [field, , value] = d[0];
+                return (fx.groups || []).find((g) => String(g[field]) === String(value)) || null;
+            },
             search: async (dom) => {
                 const flat = (dom || []).filter(Array.isArray);
                 const codes = (flat.find((x) => x[0] === 'code' && x[1] === 'IN') || [])[2];
@@ -327,5 +333,76 @@ describe('R-BE-4 · bt.saleman.customers — lọc theo PHÂN KHÚC (segment N1�
         const { run, cap } = setup('N3');
         await run();
         assert.ok(cap().d.some((x) => Array.isArray(x) && x[0] === 'wh_customer.id' && x[1] === '=' && x[2] === -1));
+    });
+});
+
+describe('34A · bt.saleman.create_customer — trường mới + phân khúc N1–N4', () => {
+    const GROUPS_SEG = [{ id: 2, code: 'BTNETSIBUON', name: 'Sỉ buôn' }];
+    const SEG_CFG = JSON.stringify({ N1: ['KA'], N2: ['BTNETSIBUON'], N3: ['BTNETSHOP'], N4: ['BTNETMC'] });
+
+    it('gửi segment N2 + đủ trường mới → KH vào nhóm thực BTNETSIBUON; trường vào ĐÚNG bảng', async () => {
+        const m = makeSaleman({
+            newCode: 'KH001850',
+            groups: GROUPS_SEG,
+            settingsStr: { 'bt.saleman.segments': SEG_CFG },
+        });
+        const r = await m.create_customer({
+            name: 'Tạp hoá Minh Hiền', contact_number: '0979578211', ward_id: 4567, address_raw: 'Mạn Lạn',
+            segment: 'N2', email: 'shop@x.vn', tax_code: '0101234567',
+            contact_name: 'Chị Hiền', zalo_phone: '0979 578 211', zalo_account: 'minhhien', facebook_url: 'fb.com/minhhien',
+        });
+        assert.equal(r.id, 1850);
+        // wh.customer: trường CHUNG
+        assert.equal(m._fx._written.email, 'shop@x.vn');
+        assert.equal(m._fx._written.tax_code, '0101234567');
+        assert.ok(!('segment' in m._fx._written), 'segment không phải cột wh.customer');
+        assert.ok(!('zalo_phone' in m._fx._written), 'trường ext không lọt vào wh.customer');
+        // rt_customer_ext: trường ĐI TUYẾN (chủ cửa hàng + zalo + fb, đã chuẩn hoá)
+        const ext = m._fx._extWrite;
+        assert.equal(ext.contact_name, 'Chị Hiền');
+        assert.equal(ext.zalo_phone, '0979578211');
+        assert.equal(ext.zalo_account, 'minhhien');
+        assert.equal(ext.facebook_url, 'https://fb.com/minhhien');
+        // nhóm thực: HOÁN ĐỔI qua member (KH mới → chỉ thêm)
+        assert.deepEqual(m._fx._memberWrites, [{ customer: 1850, customer_group: 2 }]);
+    });
+
+    it('không gửi trường mới/segment → vẫn tạo được như cũ (tương thích App cũ)', async () => {
+        const m = makeSaleman({ newCode: 'KH001851' });
+        const r = await m.create_customer({ name: 'A', contact_number: '0912', ward_id: 1, address_raw: 'X' });
+        assert.equal(r.id, 1850);
+        assert.equal(m._fx._memberWrites, undefined); // không đụng nhóm
+    });
+
+    it('segment N2 nhưng rổ NHIỀU nhóm chưa đánh dấu mặc định → lỗi RÕ RÀNG, KHÔNG tạo KH', async () => {
+        const m = makeSaleman({
+            groups: GROUPS_SEG,
+            settingsStr: { 'bt.saleman.segments': JSON.stringify({ N2: ['BTNETSIBUON', 'GT2023'] }) },
+        });
+        await assert.rejects(
+            () => m.create_customer({ name: 'A', contact_number: '0912', ward_id: 1, segment: 'N2' }),
+            /Phân khúc N2 chưa gán nhóm khách hàng mặc định/
+        );
+        assert.equal(m._fx._written, undefined, 'lỗi phải chặn TRƯỚC khi tạo KH');
+    });
+
+    it('email sai định dạng → lỗi (validate nhẹ, chỉ khi có nhập)', async () => {
+        const m = makeSaleman({});
+        await assert.rejects(
+            () => m.create_customer({ name: 'A', contact_number: '0912', ward_id: 1, email: 'sai' }),
+            /Email không đúng định dạng/
+        );
+    });
+});
+
+describe('34A · bt.saleman.segments_for_create — danh mục Ô CHỌN (khác chip lọc)', () => {
+    it('trả đúng N1–N4, KHÔNG có "Khác"; quyền MOBILE; chip lọc customer_groups giữ nguyên', async () => {
+        const m = makeSaleman({});
+        const r = await m.segments_for_create();
+        assert.deepEqual(r.map((x) => x.id), ['N1', 'N2', 'N3', 'N4']);
+        const rtauth = require('../../route/auth');
+        assert.equal(m.permissions().segments_for_create, rtauth.MOBILE);
+        const chips = await m.customer_groups();
+        assert.equal(chips[chips.length - 1].id, 'KHAC'); // chip lọc vẫn có Khác
     });
 });

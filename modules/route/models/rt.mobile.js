@@ -7,6 +7,7 @@ const { buildBootstrap, buildDelta } = require('../lib/sync');
 const { scheduledLines, shapeTodayPoint } = require('../lib/schedule');
 const { pathDistanceMeters, haversineMeters } = require('../lib/geo');
 const { customerCoords } = require('../lib/points');
+const { parseSegments, segmentOfCustomer } = require('../../btnet/lib/segments');
 const { isAllowedMime, normalizeContext, buildFileId, MAX_EDGE } = require('../lib/upload');
 const Jimp = require('jimp');
 const crypto = require('crypto');
@@ -633,7 +634,22 @@ class RtMobile extends Model {
             return Visit.search([['customer', '=', customerId]], { orderBy: 'checkin_at DESC', limit: 5 });
         }, []);
         const notes = (customer && customer.notes) ? [{ text: customer.notes }] : [];
-        return { customer, orders, debt, notes, last_visits };
+        // 34A — phân khúc hiện tại (N1..N4 | null) cho màn Sửa KH của App (không "mù" khi mở form).
+        const segment = await this._safe(async () => {
+            const Setting = this.db.getModel('res.setting');
+            const cfg = parseSegments(await Setting.readStr('bt.saleman.segments'));
+            const Member = this.db.getModel('sale.customer.group.member');
+            const members = await Member.search([['customer', '=', customerId]], {
+                includes: ['customer_group'], fields: ['*', 'customer_group.code'], limit: 1000,
+            });
+            const refs = [];
+            for (const m of members) {
+                if (m.customer_group_code) refs.push(m.customer_group_code);
+                if (m.customer_group != null) refs.push(m.customer_group);
+            }
+            return segmentOfCustomer(cfg, refs);
+        }, null);
+        return { customer, segment, orders, debt, notes, last_visits };
     }
 
     /**
