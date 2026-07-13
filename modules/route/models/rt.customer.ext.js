@@ -3,6 +3,7 @@ const { DATATYPES, Model } = core.models;
 const auth = require('../auth');
 const { buildPointRows, splitCustomerFields, buildHistoryRows } = require('../lib/points');
 const { normalizeAdmin } = require('../lib/import_points');
+const { resolveCoords } = require('../lib/geocode');
 const required = true;
 
 /**
@@ -31,6 +32,7 @@ class RtCustomerExt extends Model {
             write: auth.MANAGE,
             save: auth.MANAGE,
             save_full: auth.MANAGE,
+            create_full: auth.MANAGE,
             points: auth.VIEW,
             detail: auth.VIEW,
             history: auth.VIEW,
@@ -251,6 +253,47 @@ class RtCustomerExt extends Model {
             routes,
             visits,
         };
+    }
+
+    /**
+     * create_full(arg) — THÊM ĐIỂM BÁN LẺ từ web admin (quyền MANAGE). Tái dùng đúng luồng
+     * bt.saleman.create_customer (App F4): bắt buộc name/SĐT/ward_id, chặn trùng SĐT,
+     * res.address.find_or_create + toạ độ ghi TRÊN res.address (ưu tiên lat/lng gửi lên,
+     * fallback geocode Goong — lỗi geocode KHÔNG chặn tạo). Tách trường bằng splitCustomerFields.
+     * arg { name, contact_number, ward_id, address_raw|line1, lat?, lng?, groups?[],
+     *       customer_type?, area?, contact_name?, contact_title?, delivery_address?, notes? }
+     * @returns {{id, code, name, lat, lng}}
+     */
+    async create_full(arg) {
+        arg = arg || {};
+        if (!arg.name || !String(arg.name).trim()) throw new Error('Thiếu tên điểm bán');
+        if (!arg.contact_number || !String(arg.contact_number).trim()) throw new Error('Thiếu số điện thoại');
+        if (!arg.ward_id) throw new Error('Thiếu phường/xã — điểm bán phải gắn địa chỉ hành chính (theo core res.address)');
+
+        const Cust = this.db.getModel('wh.customer');
+        const phone = String(arg.contact_number).trim();
+        const dup = await Cust.first([['contact_number', '=', phone]]);
+        if (dup) throw new Error(`Số điện thoại đã tồn tại ở KH: ${dup.code} - ${dup.name}`);
+
+        // Địa chỉ chuẩn từ ward_id; toạ độ lưu TRÊN res.address (như create_customer App F4).
+        const coords = await resolveCoords(this.db, arg, { log: this.log, geocoder: this._geocoder });
+        const Address = this.db.getModel('res.address');
+        const addr = await Address.find_or_create({ ward_id: arg.ward_id, line1: arg.line1 || arg.address_raw || '' });
+        if (coords.lat != null && coords.lng != null) {
+            await Address.write({ id: addr.id, lat: coords.lat, lng: coords.lng });
+        }
+
+        const { general, ext } = splitCustomerFields(arg);
+        const custArgs = Object.assign({}, general, { contact_number: phone, address: addr.id });
+        if (Array.isArray(arg.groups) && arg.groups.length) {
+            custArgs.groups = arg.groups.map((g) => (g && typeof g === 'object' ? { id: g.id } : { id: g }));
+        }
+        const rec = await Cust.write(custArgs);
+        const full = rec.code ? rec : await Cust.findById(rec.id);
+
+        // Hồ sơ đi tuyến: LUÔN khởi tạo active (ngừng hoạt động đi qua set_status, không qua đây).
+        await this.write(Object.assign({}, ext, { customer: full.id, status: 'active' }));
+        return { id: full.id, code: full.code, name: full.name, lat: coords.lat, lng: coords.lng };
     }
 
     /**

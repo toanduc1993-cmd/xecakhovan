@@ -13,6 +13,7 @@ block subheader
         option(value="unassigned") Chưa gán tuyến
       button.btn.btn-brand.mr-2(@click="search") Tìm
       if is_manager
+        button.btn.btn-label-success.btn-bold.mr-2(@click="openCreate") Thêm điểm bán
         button.btn.btn-label-warning.btn-bold(@click="$refs.importFile.click()", :disabled="importing") {{importing ? 'Đang import…' : 'Import'}}
         input(ref="importFile", type="file", accept=".xlsx,.xls", style="display:none", @change="doImport")
 block main
@@ -239,6 +240,58 @@ block main
               button.btn.btn-success(v-if="editing", type="button", @click="saveFull") Lưu lại
               button.btn.btn-default(v-if="editing", type="button", @click="cancelEdit") Hủy
             button.btn.btn-secondary(type="button", @click="closeDetail") Đóng
+    //- Thêm điểm bán lẻ (create_full) — ward_id BẮT BUỘC theo core res.address
+    #create_modal.modal(data-backdrop='static', aria-hidden='false')
+      .modal-dialog.modal-lg
+        .modal-content
+          .modal-header
+            h5.modal-title Thêm điểm bán
+            button.close(type='button', data-dismiss='modal', aria-hidden='true')
+          .modal-body
+            .form-row
+              .form-group.col-md-6
+                label Tên điểm bán #[span.text-danger *]
+                input.form-control(type="text", v-model="createForm.name")
+              .form-group.col-md-6
+                label SĐT #[span.text-danger *]
+                input.form-control(type="text", v-model="createForm.contact_number")
+            .form-row
+              .form-group.col-md-6
+                label Tỉnh/Thành phố #[span.text-danger *]
+                model-select(model="res.address.entity", :domains="provinceDomains", v-model="createForm.province_id", label="name", placeholder="Chọn tỉnh/thành", @input="createForm.ward_id = ''")
+              .form-group.col-md-6
+                label Phường/Xã #[span.text-danger *]
+                model-search(model="res.address.entity", :domains="wardDomains", v-model="createForm.ward_id", label="name", :disabled="!createForm.province_id", placeholder="Gõ tên phường/xã")
+            .form-group
+              label Địa chỉ (số nhà, đường)
+              input.form-control(type="text", v-model="createForm.address_raw")
+            .form-row
+              .form-group.col-md-6
+                label Nhóm KH
+                model-select(model="sale.customer.group", v-model="createForm.groups", label="name", :multiple="true", placeholder="Chọn nhóm")
+              .form-group.col-md-6
+                label Loại KH
+                input.form-control(type="text", v-model="createForm.customer_type", placeholder="vd Phân phối")
+            .form-row
+              .form-group.col-md-6
+                label Khu vực
+                input.form-control(type="text", v-model="createForm.area")
+              .form-group.col-md-6
+                label Địa chỉ giao hàng
+                input.form-control(type="text", v-model="createForm.delivery_address")
+            .form-row
+              .form-group.col-md-6
+                label Người liên hệ
+                input.form-control(type="text", v-model="createForm.contact_name")
+              .form-group.col-md-6
+                label Chức vụ
+                input.form-control(type="text", v-model="createForm.contact_title")
+            .form-group
+              label Ghi chú
+              textarea.form-control(rows="2", v-model="createForm.notes")
+          .modal-footer
+            button.btn.btn-default(type='button', data-dismiss='modal') Đóng
+            button.btn.btn-primary(type='button', @click="saveCreate", :disabled="creating") {{creating ? 'Đang lưu…' : 'Lưu điểm bán'}}
     #import_modal.modal(data-backdrop='static', aria-hidden='false')
       .modal-dialog.modal-lg
         .modal-content
@@ -271,9 +324,12 @@ block main
           .modal-footer
             button.btn.btn-default(type='button', data-dismiss='modal') Đóng
             button.btn.btn-primary(type='button', @click="confirmImport", :disabled="imp.busy || !imp.summary || !imp.summary.create") Nhập {{imp.summary ? imp.summary.create : 0}} điểm bán mới
+block css
+  link(rel='stylesheet', href='/vendors/vue-element/chalk.css')
 block script
   link(href="https://cdn.jsdelivr.net/npm/@goongmaps/goong-js@1.0.9/dist/goong-js.css", rel="stylesheet")
   script(src="https://cdn.jsdelivr.net/npm/@goongmaps/goong-js@1.0.9/dist/goong-js.js")
+  script(src="/vendors/vue-element/element.min.js")
   script(src="/themes/metronic/app/components.js")
   script.
     var MAPTILES_KEY = '#{goong_maptiles_key}';
@@ -296,6 +352,9 @@ block script
         history: [], historyLoaded: false, historyLoading: false,
         map: null, importing: false,
         imp: { rows: [], summary: null, file: null, busy: false },
+        creating: false,
+        createForm: { name: '', contact_number: '', province_id: '', ward_id: '', address_raw: '', groups: [], customer_type: '', area: '', delivery_address: '', contact_name: '', contact_title: '', notes: '' },
+        provinceDomains: [['parent', '=', null]],
       },
       computed: {
         page: function(){ return Math.floor(this.offset / this.limit) + 1; },
@@ -307,6 +366,10 @@ block script
         },
         hasCoord: function(){
           return !!(this.detail && this.detail.customer.lat !== '' && this.detail.customer.lng !== '' && MAPTILES_KEY);
+        },
+        wardDomains: function(){
+          // Phường/Xã = con trực tiếp của tỉnh đã chọn (cấu trúc hành chính 2 cấp).
+          return this.createForm.province_id ? [['parent', '=', this.createForm.province_id]] : [['parent', '<>', null]];
         }
       },
       methods: {
@@ -331,6 +394,31 @@ block script
           }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải danh sách điểm bán'); });
         },
         search: function(){ this.offset = 0; this.load(); },
+        openCreate: function(){
+          this.createForm = { name: '', contact_number: '', province_id: '', ward_id: '', address_raw: '', groups: [], customer_type: '', area: '', delivery_address: '', contact_name: '', contact_title: '', notes: '' };
+          $('#create_modal').modal('show');
+        },
+        saveCreate: function(){
+          if (this.creating) return;
+          var f = this.createForm;
+          if (!f.name || !String(f.name).trim()) return toastr.warning('Nhập tên điểm bán');
+          if (!f.contact_number || !String(f.contact_number).trim()) return toastr.warning('Nhập số điện thoại');
+          if (!f.ward_id) return toastr.warning('Chọn phường/xã');
+          var vm = this; this.creating = true;
+          var payload = {
+            name: f.name, contact_number: f.contact_number, ward_id: f.ward_id,
+            address_raw: f.address_raw, groups: f.groups, customer_type: f.customer_type,
+            area: f.area, delivery_address: f.delivery_address,
+            contact_name: f.contact_name, contact_title: f.contact_title, notes: f.notes,
+          };
+          this.$http.post('#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'create_full', args: [payload] }).then(function(res){
+            vm.creating = false;
+            var r = (res.body && res.body.result) || {};
+            toastr.success('Đã tạo điểm bán ' + (r.code || '') + (r.lat == null ? ' (chưa có toạ độ — kiểm tra địa chỉ)' : ''));
+            $('#create_modal').modal('hide');
+            vm.offset = 0; vm.load();
+          }, function(res){ vm.creating = false; toastr.error((res.body && res.body.message) || 'Tạo điểm bán thất bại'); });
+        },
         // Nhập Excel 2 bước (convention): chọn file → XEM TRƯỚC (dry_run, không tạo) → xác nhận nhập.
         doImport: function(e){
           var file = e.target.files[0]; if (!file) return;

@@ -1,0 +1,136 @@
+const { describe, it } = require('node:test');
+const assert = require('node:assert/strict');
+
+const RtCustomerExt = require('../models/rt.customer.ext');
+const RtRouteLine = require('../models/rt.route.line');
+const { resolveCoords } = require('../lib/geocode');
+
+const logger = { info() {}, debug() {}, warn() {}, error() {} };
+function baseDb(models = {}) {
+    return {
+        pool: {}, app: { logger, getContext: () => ({}) },
+        getModel: (n) => { if (!models[n]) throw new Error('no ' + n); const mm = models[n]; if (!mm.columns) mm.columns = []; if (!mm.tableName) mm.tableName = n.replace(/\./g, '_'); return mm; },
+    };
+}
+function makeExt(models) {
+    const m = new RtCustomerExt(baseDb(models));
+    m.context = { user: { id: 7 } };
+    return m;
+}
+
+/* ===================== PHẦN 1 — create_full (thêm điểm bán lẻ) ===================== */
+
+describe('điểm bán · rt.customer.ext.create_full', () => {
+    function makeCreate(fx) {
+        const spy = { custWrites: [], addrWrites: [], extWrites: [], addrFoc: [] };
+        const m = makeExt({
+            'wh.customer': {
+                first: async (d) => (fx.dupPhone && d[0][0] === 'contact_number' ? fx.dupPhone : null),
+                write: async (a) => { spy.custWrites.push(a); return Object.assign({ id: 9, code: 'KH009' }, a); },
+            },
+            'res.address': {
+                find_or_create: async (a) => { spy.addrFoc.push(a); return { id: 55, lat: null, lng: null }; },
+                write: async (a) => { spy.addrWrites.push(a); return a; },
+            },
+            'res.setting': { readStr: async () => fx.apiKey || null },
+        });
+        m.write = async (a) => { spy.extWrites.push(a); return { id: 1 }; };
+        if (fx.geocoder) m._geocoder = fx.geocoder;
+        m._spy = spy;
+        return m;
+    }
+
+    it('thiếu tên / SĐT / ward_id → lỗi tiếng Việt rõ ràng', async () => {
+        const m = makeCreate({});
+        await assert.rejects(() => m.create_full({ contact_number: '09', ward_id: 1 }), /Thiếu tên điểm bán/);
+        await assert.rejects(() => m.create_full({ name: 'A', ward_id: 1 }), /Thiếu số điện thoại/);
+        await assert.rejects(() => m.create_full({ name: 'A', contact_number: '09' }), /Thiếu phường\/xã/);
+    });
+
+    it('trùng SĐT → chặn, message nêu mã + tên KH', async () => {
+        const m = makeCreate({ dupPhone: { id: 3, code: 'KH9', name: 'B' } });
+        await assert.rejects(
+            () => m.create_full({ name: 'A', contact_number: '0900', ward_id: 1 }),
+            /Số điện thoại đã tồn tại ở KH: KH9 - B/
+        );
+    });
+
+    it('tạo OK: wh.customer (address từ find_or_create) + ext status=active; toạ độ gửi lên ghi TRÊN res.address', async () => {
+        const m = makeCreate({});
+        const r = await m.create_full({
+            name: 'Tạp hóa A', contact_number: ' 0900 ', ward_id: 12, address_raw: '14 Mễ Trì',
+            customer_type: 'Phân phối', area: 'CG', contact_name: 'Anh Tú', contact_title: 'Chủ quán',
+            notes: 'ghi chú', lat: 21.02, lng: 105.85,
+        });
+        assert.deepEqual(r, { id: 9, code: 'KH009', name: 'Tạp hóa A', lat: 21.02, lng: 105.85 });
+        // res.address: dựng từ ward_id + line1, toạ độ ghi trên address
+        assert.equal(m._spy.addrFoc[0].ward_id, 12);
+        assert.deepEqual(m._spy.addrWrites[0], { id: 55, lat: 21.02, lng: 105.85 });
+        // wh.customer: trường chung + address id + SĐT đã trim
+        const cw = m._spy.custWrites[0];
+        assert.equal(cw.address, 55);
+        assert.equal(cw.contact_number, '0900');
+        assert.equal(cw.name, 'Tạp hóa A');
+        assert.equal(cw.notes, 'ghi chú');
+        assert.ok(!('customer_type' in cw), 'trường ext không lọt vào wh.customer');
+        // rt_customer_ext: status active + trường đi tuyến
+        const ew = m._spy.extWrites[0];
+        assert.equal(ew.customer, 9);
+        assert.equal(ew.status, 'active');
+        assert.equal(ew.customer_type, 'Phân phối');
+        assert.equal(ew.contact_name, 'Anh Tú');
+    });
+
+    it('nhóm KH gửi lên → gắn groups cho wh.customer (dạng [{id}])', async () => {
+        const m = makeCreate({});
+        await m.create_full({ name: 'A', contact_number: '09', ward_id: 1, groups: [3, { id: 5 }] });
+        assert.deepEqual(m._spy.custWrites[0].groups, [{ id: 3 }, { id: 5 }]);
+    });
+
+    it('không gửi toạ độ → geocode Goong từ địa chỉ; geocode lỗi KHÔNG chặn tạo KH', async () => {
+        const okGeo = () => ({ geocode: async () => ({ lat: 10.5, lng: 106.7 }) });
+        const m = makeCreate({ apiKey: 'k', geocoder: okGeo });
+        const r = await m.create_full({ name: 'A', contact_number: '09', ward_id: 1, address_raw: '1 Lê Lợi' });
+        assert.equal(r.lat, 10.5);
+        assert.deepEqual(m._spy.addrWrites[0], { id: 55, lat: 10.5, lng: 106.7 });
+
+        const badGeo = () => ({ geocode: async () => { throw new Error('goong down'); } });
+        const m2 = makeCreate({ apiKey: 'k', geocoder: badGeo });
+        const r2 = await m2.create_full({ name: 'A', contact_number: '09', ward_id: 1, address_raw: '1 Lê Lợi' });
+        assert.equal(r2.id, 9); // vẫn tạo
+        assert.equal(r2.lat, null);
+        assert.equal(m2._spy.addrWrites.length, 0); // không ghi toạ độ
+    });
+
+    it('đăng ký quyền MANAGE', () => {
+        const m = makeExt({});
+        const auth = require('../auth');
+        assert.equal(m.permissions().create_full, auth.MANAGE);
+    });
+});
+
+/* ===================== lib/geocode.resolveCoords ===================== */
+
+describe('điểm bán · lib/geocode.resolveCoords (tái dùng cơ chế bt.saleman F4)', () => {
+    const db = (key) => baseDb({ 'res.setting': { readStr: async () => key } });
+    it('ưu tiên lat/lng gửi lên (không gọi API)', async () => {
+        let called = false;
+        const r = await resolveCoords(db('k'), { lat: 21, lng: 105 }, { geocoder: () => ({ geocode: async () => { called = true; } }) });
+        assert.deepEqual(r, { lat: 21, lng: 105, geocoded: false });
+        assert.equal(called, false);
+    });
+    it('không có toạ độ → geocode; geocoded=true (để throttle)', async () => {
+        const r = await resolveCoords(db('k'), { address_raw: '1 Lê Lợi' }, { geocoder: () => ({ geocode: async () => ({ lat: 1, lng: 2 }) }) });
+        assert.deepEqual(r, { lat: 1, lng: 2, geocoded: true });
+    });
+    it('thiếu api key / thiếu địa chỉ / lỗi API → {null,null}, không ném', async () => {
+        assert.deepEqual(await resolveCoords(db(null), { address_raw: 'x' }, {}), { lat: null, lng: null, geocoded: false });
+        assert.deepEqual(await resolveCoords(db('k'), {}, {}), { lat: null, lng: null, geocoded: false });
+        const r = await resolveCoords(db('k'), { address_raw: 'x' }, { geocoder: () => ({ geocode: async () => { throw new Error('down'); } }) });
+        assert.deepEqual(r, { lat: null, lng: null, geocoded: true });
+    });
+    it('lat/lng = 0 coi như không có (0,0 là toạ độ rác)', async () => {
+        const r = await resolveCoords(db(null), { lat: 0, lng: 0 }, {});
+        assert.equal(r.lat, null);
+    });
+});
