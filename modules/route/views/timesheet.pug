@@ -95,7 +95,7 @@ block script
         },
         load: function(){
           var vm = this;
-          this.$http.post('#{url("common-model-execute")}', { model: 'rt.timesheet', method: 'report', args: [this.filter] }).then(function(res){
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.timesheet', method: 'report', args: [this.filter] }).then(function(res){
             if (res.body && res.body.result) vm.data = res.body.result;
           }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải báo cáo chấm công'); });
         }

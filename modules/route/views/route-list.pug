@@ -318,7 +318,7 @@ block script
         fmtDate: function(s){ return s ? String(s).slice(0, 10) : ''; },
         load: function(){
           var vm = this;
-          this.$http.post('#{url("common-model-execute")}', { model: 'rt.route', method: 'list', args: [{ q: this.filter.q, limit: this.limit, offset: this.offset }] }).then(function(res){
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.route', method: 'list', args: [{ q: this.filter.q, limit: this.limit, offset: this.offset }] }).then(function(res){
             var r = (res.body && res.body.result) || {};
             vm.rows = r.rows || []; vm.total = r.total || 0;
           }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải danh sách tuyến'); });
@@ -328,7 +328,7 @@ block script
         next: function(){ if (this.offset + this.limit < this.total){ this.offset += this.limit; this.load(); } },
         edit: function(item){
           var vm = this;
-          this.$http.post('#{url("common-model-read")}', { model: this.modelId, id: item.id }).then(function(res){
+          callApi(this.$http, '#{url("common-model-read")}', { model: this.modelId, id: item.id }).then(function(res){
             var f = res.body.data || {};
             // Chuẩn hoá cho form: weekdays về mảng số, ngày về YYYY-MM-DD, unlimited boolean.
             f.visit_weekdays = Array.isArray(f.visit_weekdays) ? f.visit_weekdays.map(Number) : [];
@@ -338,12 +338,12 @@ block script
             vm.modal.form = f;
             vm.modal.title = "Cập nhật: " + vm.modal.form.name;
             $('#form_modal').modal('show');
-          });
+          }, function(res){ toastr.error((res.body && res.body.message) || 'Không đọc được bản ghi'); });
         },
         save: function(){
           if (this.busy) return;
           var vm = this; this.busy = true;
-          this.$http.post('#{url("common-model-write")}', { model: vm.modelId, args: vm.modal.form }).then(function(res){
+          callApi(this.$http, '#{url("common-model-write")}', { model: vm.modelId, args: vm.modal.form }).then(function(res){
             vm.busy = false; $('#form_modal').modal('hide');
             toastr.success(res.body.message); vm.load();
           }, function(res){ vm.busy = false; toastr.error((res.body && res.body.message) || "failed"); });
@@ -357,14 +357,14 @@ block script
           var code = prompt('Mã tuyến mới khi sao chép từ ' + item.code + ':');
           if (!code) return;
           var vm = this;
-          this.$http.post('#{url("common-model-execute")}', { model: 'rt.route', method: 'copy', args: [{ id: item.id, code: code }] }).then(function(res){
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.route', method: 'copy', args: [{ id: item.id, code: code }] }).then(function(res){
             toastr.success('Đã sao chép'); vm.load();
           }, function(res){ toastr.error((res.body && res.body.message) || 'failed'); });
         },
         // ===== Panel chi tiết tuyến (guide 23) =====
         openPanel: function(item){
           var vm = this;
-          this.$http.post('#{url("common-model-execute")}', { model: 'rt.route', method: 'route_points', args: [{ route: item.id }] }).then(function(res){
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.route', method: 'route_points', args: [{ route: item.id }] }).then(function(res){
             vm.panel = (res.body && res.body.result) || null;
             if (!vm.panel) { toastr.error('Không tải được chi tiết tuyến'); return; }
             vm.tab = 'general';
@@ -384,7 +384,7 @@ block script
         loadDirections: function(optimize){
           if (!this.mapKey || !this.panel) return;
           var vm = this; this.optBusy = true;
-          this.$http.post('#{url("common-model-execute")}', { model: 'rt.route', method: 'route_directions', args: [{ route: this.panel.route.id, optimize: !!optimize }] }).then(function(res){
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.route', method: 'route_directions', args: [{ route: this.panel.route.id, optimize: !!optimize }] }).then(function(res){
             vm.optBusy = false;
             var d = (res.body && res.body.result) || { ok: false, reason: 'api_error' };
             vm.optOrder = (optimize && d.ok && d.order) ? d.order : null;
@@ -397,10 +397,10 @@ block script
           var vm = this;
           if (!confirm('Lưu thứ tự ghé tối ưu này cho tuyến? Cột "Thứ tự VT" sẽ được cập nhật.')) return;
           this.optBusy = true;
-          this.$http.post('#{url("common-model-execute")}', { model: 'rt.route', method: 'optimize', args: [{ route: this.panel.route.id }] }).then(function(){
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.route', method: 'optimize', args: [{ route: this.panel.route.id }] }).then(function(){
             toastr.success('Đã lưu thứ tự tối ưu');
             // Tải lại panel (route_points) để lấy seq mới rồi vẽ lại theo thứ tự hiện tại.
-            vm.$http.post('#{url("common-model-execute")}', { model: 'rt.route', method: 'route_points', args: [{ route: vm.panel.route.id }] }).then(function(r2){
+            callApi(vm.$http, '#{url("common-model-execute")}', { model: 'rt.route', method: 'route_points', args: [{ route: vm.panel.route.id }] }).then(function(r2){
               vm.panel = (r2.body && r2.body.result) || vm.panel;
               vm.optOrder = null; vm.optBusy = false;
               vm.$nextTick(function(){ vm.loadDirections(false); });
@@ -416,7 +416,7 @@ block script
         loadHistory: function(){
           if (!this.panel) return;
           var vm = this; this.hist.loading = true;
-          this.$http.post('#{url("common-model-execute")}', { model: 'rt.route', method: 'route_point_history', args: [{ route: this.panel.route.id, from: this.hist.from || null, to: this.hist.to || null, q: this.hist.q || null }] }).then(function(res){
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.route', method: 'route_point_history', args: [{ route: this.panel.route.id, from: this.hist.from || null, to: this.hist.to || null, q: this.hist.q || null }] }).then(function(res){
             var r = (res.body && res.body.result) || {};
             vm.hist.rows = r.rows || []; vm.hist.loaded = true; vm.hist.loading = false;
           }, function(res){ vm.hist.loading = false; toastr.error((res.body && res.body.message) || 'Lỗi tải lịch sử'); });

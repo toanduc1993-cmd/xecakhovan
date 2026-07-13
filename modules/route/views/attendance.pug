@@ -63,7 +63,7 @@ block script
         photo: function(fid){ if(!fid) return ''; return (/^https?:\/\//.test(fid) || fid.charAt(0) === '/') ? fid : ('/' + fid); },
         load: function(){
           var vm = this;
-          this.$http.post('#{url("common-model-execute")}', { model: 'rt.attendance', method: 'detail', args: [this.filter] }).then(function(res){
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.attendance', method: 'detail', args: [this.filter] }).then(function(res){
             vm.rows = (res.body && res.body.result) || [];
           }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải chấm công'); });
         }

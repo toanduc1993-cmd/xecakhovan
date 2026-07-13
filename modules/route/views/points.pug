@@ -325,7 +325,7 @@ block script
         },
         load: function(){
           var vm = this;
-          this.$http.post('#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'points', args: [{ q: this.filter.q, route_status: this.filter.route_status, limit: this.limit, offset: this.offset }] }).then(function(res){
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'points', args: [{ q: this.filter.q, route_status: this.filter.route_status, limit: this.limit, offset: this.offset }] }).then(function(res){
             var r = (res.body && res.body.result) || {};
             vm.rows = r.rows || []; vm.total = r.total || 0;
           }, function(res){ toastr.error((res.body && res.body.message) || 'Lỗi tải danh sách điểm bán'); });
@@ -364,7 +364,7 @@ block script
         next: function(){ if (this.offset + this.limit < this.total){ this.offset += this.limit; this.load(); } },
         openDetail: function(row){
           var vm = this;
-          this.$http.post('#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'detail', args: [{ customer: row.customer }] }).then(function(res){
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'detail', args: [{ customer: row.customer }] }).then(function(res){
             vm.detail = (res.body && res.body.result) || null;
             if (!vm.detail) { toastr.error('Không tải được chi tiết'); return; }
             vm.tab = 'general'; vm.editing = false; vm.history = []; vm.historyLoaded = false;
@@ -380,7 +380,7 @@ block script
         },
         loadHistory: function(){
           var vm = this; this.historyLoading = true;
-          this.$http.post('#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'history', args: [{ customer: this.detail.customer.id }] }).then(function(res){
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'history', args: [{ customer: this.detail.customer.id }] }).then(function(res){
             var r = (res.body && res.body.result) || {};
             vm.history = r.rows || []; vm.historyLoaded = true; vm.historyLoading = false;
           }, function(res){ vm.historyLoading = false; toastr.error((res.body && res.body.message) || 'Lỗi tải lịch sử'); });
@@ -400,11 +400,11 @@ block script
           var vm = this;
           var payload = { customer: this.detail.customer.id };
           GENERAL_FIELDS.concat(EXT_FIELDS).forEach(function(f){ payload[f] = vm.form[f]; });
-          this.$http.post('#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'save_full', args: [payload] }).then(function(res){
+          callApi(this.$http, '#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'save_full', args: [payload] }).then(function(res){
             toastr.success((res.body && res.body.message) || 'Đã lưu');
             vm.editing = false;
             // tải lại chi tiết + danh sách
-            vm.$http.post('#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'detail', args: [{ customer: vm.detail.customer.id }] }).then(function(r2){
+            callApi(vm.$http, '#{url("common-model-execute")}', { model: 'rt.customer.ext', method: 'detail', args: [{ customer: vm.detail.customer.id }] }).then(function(r2){
               vm.detail = (r2.body && r2.body.result) || vm.detail; vm.historyLoaded = false;
               vm.$nextTick(function(){ vm.drawMap(); });
             });
