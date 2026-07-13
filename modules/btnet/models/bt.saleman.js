@@ -7,6 +7,7 @@ const { assertCheckinPhoto } = require('../../route/lib/checkin_photo');
 const { selectLinesForDay, countByDay } = require('../../route/lib/route_bridge');
 const { dowOf, dowLabel, classifyTier } = require('../lib/pilot');
 const { BUCKET_KEYS, OTHER_KEY, parseSegments, splitRefs, allBucketRefs, bucketCatalog } = require('../lib/segments');
+const { normalizeLineMoney } = require('../../sale/lib/order_totals');
 
 const auth = require('../auth');
 // Quyền App đi tuyến dùng CHUNG của module route (route là chủ sở hữu dài hạn).
@@ -613,6 +614,8 @@ class BtnetSaleman extends Model {
     }
     _calc_cost(lines){
         let c = lines.reduce((prev, cur) => {
+            // Cứng hoá y hệt sale.order._calc_cost: line thiếu vat/discount → 0, tránh preview ra NaN.
+            normalizeLineMoney(cur);
             cur.vat = utils.round(cur.vat, 2);
             if (cur.discount_rate > 0){
                 cur.discount = utils.round(cur.discount_rate * cur.price / 100, DISCOUNT_PRECISION);
@@ -1019,9 +1022,12 @@ class BtnetSaleman extends Model {
             },
             receivables: [],
             lines
-        }, { 
+        }, {
             _allow_expired_sale_price: true,
             _set_cod_amount: true,
+            // Đơn App luôn có dòng hàng giá thật — tổng tính ra 0đ/NaN là dữ liệu sai → chặn ngay,
+            // không để tích thành rác (SUM dính 1 đơn hỏng là thanh tổng/KPI/BC ra 0đ).
+            _forbid_zero_total: true,
         });
         //kiểm tra tồn.
         if (!await this.check_product_availability(order_.id, order.owner, order.lines)){
